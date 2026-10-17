@@ -3,7 +3,7 @@ import { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Contact | KOS",
   description:
-    "Call, email, or text the Kings of the Sea team — or send a charter inquiry. We reply within 24 hours.",
+    "Call, email, or text the KOS Yachts team — or send a charter inquiry. We reply within 24 hours.",
 };
 
 /* Every way to reach us, as hairline columns — values are the links,

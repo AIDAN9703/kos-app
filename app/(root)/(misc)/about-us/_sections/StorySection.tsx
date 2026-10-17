@@ -15,7 +15,7 @@ export default function StorySection() {
         <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
           <div className="lg:col-span-7">
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground sm:text-[11px]">
-              Kings of the Sea · Est. March 2020 · Miami, Florida
+              KOS Yachts · Est. March 2020 · Miami, Florida
             </p>
             {/* Forced two-line split only where the lines actually fit;
                 phones wrap naturally instead of orphaning "room.". */}
@@ -25,7 +25,7 @@ export default function StorySection() {
               Raised on the water.
             </h1>
             <p className="mt-6 text-lg font-medium leading-relaxed text-primary/90 sm:text-xl">
-              Rooted in the heart of South Florida for over a decade, Kings of the Sea originated
+              Rooted in the heart of South Florida for over a decade, KOS Yachts originated
               as an idea in a living room and blossomed into reality in March 2020 — starting
               with a modest 24ft boat.
             </p>

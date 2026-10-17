@@ -32,11 +32,7 @@ export function PreviewNav() {
       )}
     >
       <div className="mx-auto flex h-16 max-w-[1400px] items-center justify-between gap-6 px-4 sm:h-20 sm:px-8">
-        <Link
-          href="/"
-          className="flex items-center gap-3"
-          aria-label="Kings of the Sea Yachts, home"
-        >
+        <Link href="/" className="flex items-center gap-3" aria-label="KOS Yachts, home">
           <Image
             src="/icons/transparent-white-newer-logo.png"
             alt=""
@@ -46,7 +42,7 @@ export function PreviewNav() {
             priority
           />
           <span className="hidden text-[11px] font-semibold uppercase tracking-[0.28em] text-white sm:block">
-            Kings of the Sea
+            KOS Yachts
           </span>
         </Link>
 

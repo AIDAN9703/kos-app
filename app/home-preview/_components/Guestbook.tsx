@@ -45,7 +45,7 @@ const LAYOUT: Tile[] = [
   {
     kind: "photo",
     src: "/clients/koshat.jpeg",
-    alt: "A guest in a Kings of the Sea cap",
+    alt: "A guest in a KOS Yachts cap",
     aspect: "aspect-[3/4]",
   },
   { kind: "review", tone: 2 },

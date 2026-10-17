@@ -70,7 +70,7 @@ export default function KOSYachtClubPage() {
 
       {/* Cover-page footer line */}
       <p className="absolute inset-x-0 bottom-6 text-center text-[10px] font-semibold uppercase tracking-[0.22em] text-white/40">
-        Kings of the Sea · Miami, Florida
+        KOS Yachts · Miami, Florida
       </p>
     </section>
   );

@@ -97,7 +97,7 @@ export function renderCampaignEmail(content: CampaignContent, mode: RenderMode):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="x-apple-disable-message-reformatting">
-<title>${escapeHtml(content.heading || "Kings of the Sea Yachts")}</title>
+<title>${escapeHtml(content.heading || "KOS Yachts")}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#f4f1ea;font-family:Montserrat,'Helvetica Neue',Arial,sans-serif;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(content.previewText)}&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;&#8204;&nbsp;</div>
@@ -105,7 +105,7 @@ export function renderCampaignEmail(content: CampaignContent, mode: RenderMode):
 <tr><td align="center" style="padding:32px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:14px;overflow:hidden;">
 <tr><td align="center" style="padding:28px 24px 20px;border-bottom:3px solid ${GOLD};">
-<img src="${LOGO_URL}" width="64" height="64" alt="Kings of the Sea Yachts" style="display:block;width:64px;height:64px;border-radius:50%;">
+<img src="${LOGO_URL}" width="64" height="64" alt="KOS Yachts" style="display:block;width:64px;height:64px;border-radius:50%;">
 </td></tr>
 ${image ? `<tr><td><img src="${escapeHtml(image)}" width="600" alt="" style="display:block;width:100%;max-width:600px;height:auto;"></td></tr>` : ""}
 <tr><td style="padding:32px 32px 14px;">
@@ -120,7 +120,7 @@ ${
 }
 </td></tr>
 <tr><td style="padding:22px 32px 30px;border-top:1px solid #e2e8f0;">
-<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MUTED};">You're receiving this because you've chartered with, or been in touch with, Kings of the Sea Yachts.</p>
+<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MUTED};">You're receiving this because you've chartered with, or been in touch with, KOS Yachts.</p>
 ${address ? `<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MUTED};">${escapeHtml(address).replace(/\n/g, "<br>")}</p>` : ""}
 <p style="margin:0;font-size:12px;line-height:18px;"><a href="${unsubscribe}" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></p>
 </td></tr>
@@ -135,7 +135,7 @@ ${address ? `<p style="margin:0 0 8px;font-size:12px;line-height:18px;color:${MU
     ...paragraphs(content.body).map((p) => inlineText(p, mode)),
     button ? `${button.label}: ${button.url}` : null,
     "—",
-    "You're receiving this because you've chartered with, or been in touch with, Kings of the Sea Yachts.",
+    "You're receiving this because you've chartered with, or been in touch with, KOS Yachts.",
     address || null,
     `Unsubscribe: ${unsubscribe}`,
   ]

@@ -61,7 +61,7 @@ export default function CareersPage() {
             <div className="flex items-center gap-3">
               <span aria-hidden className="h-px w-10 bg-linear-to-r from-gold to-transparent" />
               <p className="text-[0.7rem] font-semibold uppercase tracking-[0.28em] text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.6)] sm:text-xs">
-                Careers at Kings of the Sea
+                Careers at KOS Yachts
               </p>
             </div>
             <h1 className="mt-4 max-w-2xl text-4xl font-black leading-[1.05] tracking-tight text-white [text-shadow:0_2px_12px_rgba(0,0,0,0.4)] sm:text-5xl md:text-6xl">

@@ -9,7 +9,7 @@ import { AUDIENCE_ALL } from "@/features/marketing/marketing.types";
  * broadcasts and runs the unsubscribe link and preference page.
  */
 
-export const MARKETING_FROM = "Kings of the Sea Yachts <marketing@kosyachts.com>";
+export const MARKETING_FROM = "KOS Yachts <marketing@kosyachts.com>";
 const MARKETING_REPLY_TO = "contact@kosyachts.com";
 
 /* Contacts are shared across the whole Resend team, so local dev and preview

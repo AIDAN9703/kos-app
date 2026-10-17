@@ -128,7 +128,7 @@ export default function Footer() {
           <div className="flex flex-col-reverse items-center gap-5 md:flex-row md:justify-between">
             <div className="flex flex-col items-center gap-2 md:flex-row md:gap-6">
               <p className="text-sm text-gray-600">
-                &copy; {new Date().getFullYear()} Kings of the Sea Yachts. All rights reserved.
+                &copy; {new Date().getFullYear()} Kings of the Sea Management LLC. All rights reserved.
               </p>
               <div className="flex flex-wrap items-center justify-center gap-4">
                 {LEGAL_LINKS.map((link) => (

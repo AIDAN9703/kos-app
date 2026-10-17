@@ -59,7 +59,7 @@ function logLinkInDevelopment(kind: string, email: string, url: string) {
 }
 
 const options = {
-  appName: "Kings Of The Sea Yachts",
+  appName: "KOS Yachts",
   baseURL,
   secret: process.env.BETTER_AUTH_SECRET ?? process.env.AUTH_SECRET,
   trustedOrigins: [baseURL, "https://kosyachts.com", "https://www.kosyachts.com"],
@@ -105,9 +105,9 @@ const options = {
         void sendAccountEmail({
           to: user.email,
           name: (user as { firstName?: string | null }).firstName ?? user.name,
-          subject: "Approve your new email — Kings Of The Sea",
+          subject: "Approve your new email — KOS Yachts",
           previewText: `Approve changing your sign-in email to ${newEmail}.`,
-          lead: `Someone asked to change the email on your Kings Of The Sea account to ${newEmail}. If that was you, approve it below and we'll send a confirmation to the new address.`,
+          lead: `Someone asked to change the email on your KOS Yachts account to ${newEmail}. If that was you, approve it below and we'll send a confirmation to the new address.`,
           buttonLabel: "Approve the change",
           url,
           footnote: "Didn't ask for this? Ignore this email and change your password; your email stays the same.",
@@ -161,9 +161,9 @@ const options = {
           ? {
               to: user.email,
               name,
-              subject: "Reset your password — Kings Of The Sea",
+              subject: "Reset your password — KOS Yachts",
               previewText: "Use this link to choose a new password.",
-              lead: "We received a request to reset the password on your Kings Of The Sea account. The link below works for one hour.",
+              lead: "We received a request to reset the password on your KOS Yachts account. The link below works for one hour.",
               buttonLabel: "Choose a new password",
               url,
               footnote: "Didn't ask for this? You can ignore this email; your password stays the same.",
@@ -171,9 +171,9 @@ const options = {
           : {
               to: user.email,
               name,
-              subject: "Set up your Kings Of The Sea account",
+              subject: "Set up your KOS Yachts account",
               previewText: "Choose a password to finish setting up your account.",
-              lead: "An account has been created for you at Kings Of The Sea. Choose a password to sign in. The link works for one hour; after that, use \"Forgot password\" on the sign-in page with this email.",
+              lead: "An account has been created for you at KOS Yachts. Choose a password to sign in. The link works for one hour; after that, use \"Forgot password\" on the sign-in page with this email.",
               buttonLabel: "Choose a password",
               url,
               footnote: "Not expecting this? You can ignore this email.",
@@ -200,7 +200,7 @@ const options = {
       void sendAccountEmail({
         to: user.email,
         name: (user as { firstName?: string | null }).firstName ?? user.name,
-        subject: "Confirm your email — Kings Of The Sea",
+        subject: "Confirm your email — KOS Yachts",
         previewText: "One click to confirm your email address.",
         lead: "Please confirm this is your email address. It's where we send proposals, receipts and trip details.",
         buttonLabel: "Confirm my email",

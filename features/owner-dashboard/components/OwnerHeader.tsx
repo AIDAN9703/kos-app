@@ -54,7 +54,7 @@ export function OwnerHeader({ view }: { view: OwnerView }) {
           >
             <Image
               src="/icons/logo.png"
-              alt="Kings of the Sea"
+              alt="KOS Yachts"
               width={40}
               height={40}
               priority

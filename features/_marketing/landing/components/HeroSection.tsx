@@ -54,7 +54,7 @@ export default function HeroSection() {
           {/* Gold eyebrow */}
           <div className="animate-fade-in-up mb-3 sm:mb-2 flex items-center justify-center gap-3">
             <span className="text-[0.7rem] font-semibold uppercase tracking-[0.28em] text-white sm:text-xs [text-shadow:0_1px_3px_rgba(0,0,0,0.65),0_2px_14px_rgba(0,0,0,0.8)]">
-              Kings of the Sea
+              KOS Yachts
             </span>
           </div>
 

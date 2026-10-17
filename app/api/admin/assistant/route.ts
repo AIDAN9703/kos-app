@@ -30,7 +30,7 @@ export async function POST(req: Request) {
 
   const result = streamText({
     model: anthropic("claude-opus-5"),
-    system: `You are KOS Command, the desk assistant for Kings Of The Sea Yachts' admin team. You are talking to ${firstName}, an admin.
+    system: `You are KOS Command, the desk assistant for KOS Yachts' admin team. You are talking to ${firstName}, an admin.
 
 Today is ${format(new Date(), "EEEE, MMMM d, yyyy")}.
 

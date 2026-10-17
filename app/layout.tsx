@@ -17,25 +17,25 @@ const montserrat = Montserrat({
 
 export const metadata: Metadata = {
   title: {
-    default: "Kings Of The Sea Yachts | Luxury Yacht Charters",
+    default: "KOS Yachts | Luxury Yacht Charters",
     template: "%s | KOS Yachts",
   },
   description:
-    "Set sail with Kings of the Sea Yachts' international fleet. From Miami luxury charters to worldwide parties & events, book unforgettable adventures.",
+    "Set sail with KOS Yachts' international fleet. From Miami luxury charters to worldwide parties & events, book unforgettable adventures.",
   // metadataBase is required for relative URLs in metadata fields (like openGraph images)
   metadataBase: new URL("https://www.kosyachts.com"),
   // OpenGraph metadata for social media sharing (Facebook, LinkedIn, etc.)
   openGraph: {
     type: "website",
     locale: "en_US",
-    siteName: "Kings Of The Sea Yachts",
+    siteName: "KOS Yachts",
     // Title and description inherit from root metadata if not specified
     images: [
       {
         url: "/images/herooption22.jpg", // Relative URL - uses metadataBase
         width: 1200,
         height: 630,
-        alt: "Luxury yachts in Miami waters - Kings Of The Sea Yachts",
+        alt: "Luxury yachts in Miami waters - KOS Yachts",
       },
     ],
   },
@@ -50,8 +50,9 @@ export const metadata: Metadata = {
     "application/ld+json": JSON.stringify({
       "@context": "https://schema.org",
       "@type": "LocalBusiness",
-      name: "Kings Of The Sea Yachts",
-      alternateName: "KOS Yachts",
+      name: "KOS Yachts",
+      legalName: "Kings of the Sea Management LLC",
+      alternateName: "Kings of the Sea",
       description:
         "Luxury yacht charters in Miami with premium boat rentals and private yacht experiences",
       url: "https://www.kosyachts.com",
