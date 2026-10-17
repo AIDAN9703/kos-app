@@ -122,15 +122,15 @@ export async function refreshOwnerDirectDeposit(accountId: string): Promise<Owne
 
 // ── The daily run (Vercel cron) ─────────────────────────────────────────────
 
-/** Pays direct deposit owners for charters that ended a day ago. Cron only. */
+/** Releases direct deposit owners' money for charters that ended a day ago. Cron only. */
 export async function runOwnerPayouts(
   authorization: string | null
-): Promise<payoutsService.AutoPayoutRun> {
+): Promise<payoutsService.PayoutRun> {
   const cronSecret = process.env.CRON_SECRET;
   if (cronSecret) {
     if (authorization !== `Bearer ${cronSecret}`) throw new AccessDenied("Unauthorized", 401);
   } else if (process.env.NODE_ENV === "production") {
     throw new Error("CRON_SECRET is not configured");
   }
-  return payoutsService.payDueOwners();
+  return payoutsService.runDailyPayouts();
 }

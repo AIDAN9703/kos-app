@@ -101,7 +101,7 @@ export function PayoutSetupCard({
             </p>
             <p className="text-xs text-muted-foreground">
               {setup.stripeReady
-                ? `Automatically the day after each trip, to your bank${setup.stripeBankLast4 ? ` ending ${setup.stripeBankLast4}` : ""}.`
+                ? `When a guest pays, your share is held in your Stripe account; it goes to your bank${setup.stripeBankLast4 ? ` ending ${setup.stripeBankLast4}` : ""} the day after the trip.`
                 : setup.stripeStarted
                   ? linkExpired
                     ? "That setup link expired. Pick up where you left off."

@@ -3,13 +3,17 @@ import { bigint, check, index, pgTable, text, timestamp, uniqueIndex, uuid } fro
 import { ownerPayoutMethodEnum, ownerPayoutStatusEnum } from "@/database/schema/enums";
 import { bookings } from "./bookings.table";
 import { ownerAccounts } from "./ownerAccounts.table";
+import { payments } from "./payments.table";
 import { users } from "./users.table";
 
 /**
- * Every payout to an owner for a charter: a Stripe transfer to their direct
- * deposit account, or a Zelle payment the team records. What's paid on a
- * booking is the sum of its PAID rows (booking_ops.sent_to_owner_cents
- * follows it); what's owed comes from its OWNER_PAYOUT expense lines.
+ * Every payout to an owner for a charter. Direct deposit: when the guest
+ * pays, the owner's share is transferred into their Stripe account and held
+ * (one row per guest payment, HELD), then released to their bank the day
+ * after the trip (PAID). Zelle: a payment the team records (PAID). What's
+ * paid on a booking is its PAID rows less reversals
+ * (booking_ops.sent_to_owner_cents follows it); what's owed comes from its
+ * OWNER_PAYOUT expense lines.
  */
 export const ownerPayouts = pgTable(
   "owner_payout",
@@ -27,6 +31,12 @@ export const ownerPayouts = pgTable(
     status: ownerPayoutStatusEnum("status").default("PENDING").notNull(),
     /** The Stripe transfer (tr_…), for Stripe payouts. */
     stripeTransferId: text("stripe_transfer_id").unique(),
+    /** The guest payment this share was split from (direct deposit). */
+    paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),
+    /** Pulled back from the owner's Stripe account (a cancellation or a lower payout). */
+    reversedCents: bigint("reversed_cents", { mode: "number" }).default(0).notNull(),
+    /** The release to the owner's bank (po_…), on the owner's Stripe account. */
+    stripePayoutId: text("stripe_payout_id"),
     /** What Stripe said when it refused. */
     failureReason: text("failure_reason"),
     /** A Zelle confirmation number or a note. */
@@ -44,5 +54,10 @@ export const ownerPayouts = pgTable(
     uniqueIndex("owner_payout_one_pending_idx")
       .on(table.bookingId)
       .where(sql`${table.status} = 'PENDING'`),
+    // One split per guest payment: the webhook and the success page can't both send it.
+    uniqueIndex("owner_payout_payment_idx")
+      .on(table.paymentId)
+      .where(sql`${table.paymentId} IS NOT NULL`),
+    check("owner_payout_reversed_range", sql`${table.reversedCents} BETWEEN 0 AND ${table.amountCents}`),
   ]
 );

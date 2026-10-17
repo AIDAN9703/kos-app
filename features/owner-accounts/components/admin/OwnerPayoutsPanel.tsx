@@ -29,14 +29,23 @@ import { autoPayoutDate, PAYOUT_METHOD_LABELS, zelleLabel } from "../../owner-ac
 import type { OwnerPayouts, OwnerPayoutSetup, PayoutLine } from "../../owner-accounts.types";
 
 const money = (cents: number, currency = "USD") => formatCentsAsCurrency(cents, { currency });
-const left = (l: PayoutLine) => l.owedCents - l.paidCents - l.pendingCents;
+/** Not on its way to the owner yet: what a Zelle payment can cover. */
+const left = (l: PayoutLine) => l.owedCents - l.paidCents - l.heldCents - l.pendingCents;
 const tripDate = (l: { startsAt: Date; timezone: string | null }) =>
   formatBoatLocal(l.startsAt, l.timezone, "EEE, MMM d, yyyy");
 
 const STATUS = {
-  PAID: "bg-success-soft text-success ring-success/25",
-  PENDING: "bg-info-soft text-info ring-info/25",
-  FAILED: "bg-destructive-soft text-destructive ring-destructive/25",
+  PAID: { label: "Paid", className: "bg-success-soft text-success ring-success/25" },
+  HELD: { label: "Held", className: "bg-info-soft text-info ring-info/25" },
+  PENDING: { label: "Sending", className: "bg-info-soft text-info ring-info/25" },
+  FAILED: {
+    label: "Failed",
+    className: "bg-destructive-soft text-destructive ring-destructive/25",
+  },
+  REVERSED: {
+    label: "Pulled back",
+    className: "bg-glass-inset text-muted-foreground ring-glass-border",
+  },
 } as const;
 const HISTORY_SHOWN = 8;
 const chip =
@@ -70,12 +79,13 @@ export function OwnerPayoutsPanel({
   const [showAll, setShowAll] = useState(false);
   const [removing, setRemoving] = useState<string | null>(null);
   const history = showAll ? payouts.history : payouts.history.slice(0, HISTORY_SHOWN);
-  const upcomingCents = payouts.upcoming.reduce((n, l) => n + left(l), 0);
+  const upcomingCents = payouts.upcoming.reduce((n, l) => n + l.owedCents - l.paidCents, 0);
+  const upcomingHeldCents = payouts.upcoming.reduce((n, l) => n + l.heldCents, 0);
   const paidAutomatically = !isHouse && setup.payoutMethod === "STRIPE" && setup.stripeReady;
   const note = isHouse
     ? "These boats' owners aren't set up yet. Record what you pay them here so it's tracked."
     : paidAutomatically
-      ? "Paid automatically by direct deposit the day after each trip."
+      ? "Paid by direct deposit: when the guest pays, their share moves to their Stripe account and is held; it goes to their bank the day after the trip."
       : setup.stripeReady
         ? `${ownerName} chose Zelle: send it from the bank app, then record it here.`
         : `Once ${ownerName} sets up direct deposit in their owner portal, they're paid automatically. Until then, send Zelle and record it here.`;
@@ -135,6 +145,9 @@ export function OwnerPayoutsPanel({
                   <p className="text-xs text-muted-foreground">
                     {tripDate(line)} · owed {money(line.owedCents, line.currency)}
                     {line.paidCents > 0 ? `, paid ${money(line.paidCents, line.currency)}` : ""}
+                    {line.heldCents > 0
+                      ? `, ${money(line.heldCents, line.currency)} held in their Stripe`
+                      : ""}
                     {line.pendingCents > 0
                       ? `, ${money(line.pendingCents, line.currency)} on its way`
                       : ""}
@@ -170,7 +183,11 @@ export function OwnerPayoutsPanel({
       {payouts.upcoming.length > 0 ? (
         <p className="text-xs text-muted-foreground">
           {payouts.upcoming.length} {payouts.upcoming.length === 1 ? "charter" : "charters"} ahead
-          {upcomingCents > 0 ? `, ${money(upcomingCents)} to pay once the trips are over` : ""}.
+          {upcomingCents > 0 ? `, ${money(upcomingCents)} to pay once the trips are over` : ""}
+          {upcomingHeldCents > 0
+            ? ` (${money(upcomingHeldCents)} already held in their Stripe)`
+            : ""}
+          .
         </p>
       ) : null}
       {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
@@ -195,18 +212,22 @@ export function OwnerPayoutsPanel({
                       ) : null}
                     </td>
                     <td className="py-2 pr-3 text-right font-medium text-foreground tabular-nums">
-                      {money(p.amountCents, p.currency)}
+                      {money(
+                        p.status === "REVERSED" ? p.amountCents : p.amountCents - p.reversedCents,
+                        p.currency
+                      )}
+                      {p.reversedCents > 0 && p.status !== "REVERSED" ? (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {money(p.reversedCents, p.currency)} pulled back
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-2 pr-3 whitespace-nowrap text-muted-foreground">
                       {PAYOUT_METHOD_LABELS[p.method]}
                     </td>
                     <td className="py-2 pr-3">
-                      <span className={cn(chip, STATUS[p.status])}>
-                        {p.status === "PAID"
-                          ? "Paid"
-                          : p.status === "PENDING"
-                            ? "Sending"
-                            : "Failed"}
+                      <span className={cn(chip, STATUS[p.status].className)}>
+                        {STATUS[p.status].label}
                       </span>
                     </td>
                     <td className="py-2 text-right">

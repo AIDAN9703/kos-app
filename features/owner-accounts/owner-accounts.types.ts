@@ -3,7 +3,7 @@
 export type OwnerAccountKind = "INDIVIDUAL" | "BUSINESS";
 export type OwnerAccountRole = "OWNER" | "MANAGER";
 export type OwnerPayoutMethod = "STRIPE" | "ZELLE";
-export type OwnerPayoutStatus = "PENDING" | "PAID" | "FAILED";
+export type OwnerPayoutStatus = "PENDING" | "PAID" | "FAILED" | "HELD" | "REVERSED";
 
 /** A person's place in one owner account. */
 export interface OwnerMembership {
@@ -119,7 +119,9 @@ export interface PayoutLine {
   currency: string;
   owedCents: number;
   paidCents: number;
-  /** Stripe payouts still waiting on Stripe. */
+  /** In the owner's Stripe account, released to their bank after the trip. */
+  heldCents: number;
+  /** Stripe transfers still waiting on Stripe. */
   pendingCents: number;
   /** The trip is over, so it can be paid. */
   payable: boolean;
@@ -131,6 +133,8 @@ export interface PayoutRecord {
   boatName: string;
   tripDate: Date | null;
   amountCents: number;
+  /** Pulled back from the owner's Stripe account. */
+  reversedCents: number;
   currency: string;
   method: OwnerPayoutMethod;
   status: OwnerPayoutStatus;

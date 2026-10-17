@@ -335,13 +335,23 @@ Unset boats fall back to America/New_York. Prod's remaining 12: 2 at La Coloma M
   **direct deposit** (a Stripe Connect Express account they set up on Stripe's site; KOS
   never sees bank or tax details; `owner_account.stripe_account_id`, readiness synced on
   return, on "Check with Stripe" and by Stripe's `account.updated` webhook) or **Zelle**
-  (an email or US phone). **Direct deposit is automatic**: the daily cron
-  (`/api/cron/owner-payouts`, 15:00 UTC) pays every charter that ended at least 24 hours
-  before (`AUTO_PAYOUT_DELAY_HOURS`) with a Stripe transfer from KOS's balance (row written
-  PENDING first; a unique index allows one in flight per charter; idempotency key per row;
-  a dropped connection is checked against Stripe before it's called failed). What the
-  available balance can't cover waits for the next run; the team gets one alert email for
-  anything that waited or failed. **Zelle stays manual**: the team sends it from the bank
+  (an email or US phone). **Direct deposit splits at payment (2026-10-16, migration
+  0078)**: when a guest's card payment settles (webhook or success page,
+  `splitGuestPayments`), the owner's share of it (their payout times the share of the
+  charter now paid, less what already moved) is transferred into their Stripe account
+  with `source_transaction` = the guest's charge, and held there (`HELD`; their Stripe
+  account is on manual payouts, set at creation or by the sync). The daily cron
+  (`/api/cron/owner-payouts`, 15:00 UTC, `runDailyPayouts`) handles charters that ended
+  at least 24 hours before (`AUTO_PAYOUT_DELAY_HOURS`): it makes up anything guests
+  didn't pay by card from KOS's balance (or pulls back the excess if the payout went
+  down), then releases what's held to the owner's bank, one Stripe payout per owner per
+  run (`PAID`, `stripe_payout_id`), and emails them. Cancelling a charter
+  (`bookingStatusService.cancel`) reverses whatever is still held (`REVERSED`); Stripe
+  can refuse while the card payment is still settling, so the daily run retries, and the
+  team is alerted about money already released. Every Stripe step writes the row first
+  (PENDING; one per guest payment, one in flight per charter), uses an idempotency key,
+  and checks Stripe after a dropped connection. KOS's own Stripe payouts can stay
+  automatic. **Zelle stays manual**: the team sends it from the bank
   app and clicks Record Zelle on the owner's page (`/admin/owners/<id>` → Payouts;
   removable if recorded by mistake). The owner's Owners get an email for every payout
   (off-production, only `@resend.dev` addresses are mailed; the rest are logged).
@@ -507,9 +517,10 @@ sitemap moves to a built-in `app/sitemap.ts`) and drizzle-kit/esbuild (local onl
    then live): Connect must be on with Express accounts allowed (test mode already works
    on dev), the platform profile filled in, and Connect branding set (name, icon, color),
    since owners see it on Stripe's setup pages. Decide 1099 tax forms (Connect → Tax
-   forms) before the first live payouts. Owner payouts are paid from KOS's available
-   Stripe balance, so KOS's own payouts must not sweep it: use manual payouts (or keep a
-   cushion), or the daily run waits and alerts the team. Add a second webhook endpoint at the same URL
+   forms) before the first live payouts. KOS's own payout schedule can stay automatic:
+   owners' shares move to their Stripe accounts when guests pay (only money guests paid
+   another way comes from KOS's balance; the Owners page says how much to keep). Add a
+   second webhook endpoint at the same URL
    (`/api/webhook/stripe`) listening to **Connected accounts** events `account.updated`,
    `account.application.deauthorized` and `payout.failed`, and put its signing secret in
    `STRIPE_LIVE_CONNECT_WEBHOOK_SECRET` (test mode: `STRIPE_CONNECT_WEBHOOK_SECRET`).
@@ -517,6 +528,9 @@ sitemap moves to a built-in `app/sitemap.ts`) and drizzle-kit/esbuild (local onl
    code that reads it. 0077 drops schema nothing reads (two dead tables, about 35 dead
    columns; old admin notes are copied into the activity log first): add it only after
    that code is live, like 0075.
+8. **Migration 0078 (owner payout holds)** is additive (HELD / REVERSED statuses,
+   `owner_payout.payment_id`, `reversed_cents`, `stripe_payout_id`): run it before the
+   code that reads it.
 
 **Money semantics (fixed 2026-08-19):** `booking_ops.expense_cents` aggregates
 ALL expense lines (owner payout + fuel/crew/dockage), so REV = GMV − every

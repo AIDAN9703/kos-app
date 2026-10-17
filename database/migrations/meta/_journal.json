@@ -519,6 +519,13 @@
       "when": 1792191290412,
       "tag": "0077_drop-unused-schema",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1792207690182,
+      "tag": "0078_owner-payout-holds",
+      "breakpoints": true
     }
   ]
 }

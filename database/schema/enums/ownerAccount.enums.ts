@@ -9,5 +9,10 @@ export const ownerAccountRoleEnum = pgEnum("OwnerAccountRole", ["OWNER", "MANAGE
 /** How KOS pays an owner: direct deposit through Stripe, or Zelle. */
 export const ownerPayoutMethodEnum = pgEnum("OwnerPayoutMethod", ["STRIPE", "ZELLE"]);
 
-/** A Stripe payout is PENDING while KOS asks Stripe for it; a Zelle one is recorded as PAID. */
-export const ownerPayoutStatusEnum = pgEnum("OwnerPayoutStatus", ["PENDING", "PAID", "FAILED"]);
+/**
+ * A direct deposit row is PENDING while KOS asks Stripe for the transfer,
+ * HELD once the money sits in the owner's Stripe account, and PAID when it's
+ * released to their bank after the trip (REVERSED if the charter was
+ * cancelled first). A Zelle row is recorded as PAID.
+ */
+export const ownerPayoutStatusEnum = pgEnum("OwnerPayoutStatus", ["PENDING", "PAID", "FAILED", "HELD", "REVERSED"]);

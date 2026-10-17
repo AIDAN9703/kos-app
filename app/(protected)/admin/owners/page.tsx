@@ -38,10 +38,10 @@ export default async function AdminOwnersPage() {
         actions={<NewOwnerButton />}
       />
       <p className="text-sm text-muted-foreground">
-        Direct deposit is paid from KOS&apos;s Stripe balance: keep at least{" "}
-        <span className="font-semibold text-foreground">{usd(keepCents)}</span> there (
-        {usd(outlook.dueNowCents)} owed now, {usd(outlook.comingCents)} for trips ending in the next
-        14 days).
+        Direct deposit that guests didn&apos;t pay by card comes from KOS&apos;s Stripe balance:
+        keep at least <span className="font-semibold text-foreground">{usd(keepCents)}</span> there
+        ({usd(outlook.dueNowCents)} owed now, {usd(outlook.comingCents)} for trips ending in the
+        next 14 days).
       </p>
       <OwnersList owners={owners} owedNow={Object.fromEntries(owed)} />
     </GlassPage>

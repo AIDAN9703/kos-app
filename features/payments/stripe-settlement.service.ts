@@ -175,6 +175,7 @@ async function handleCheckoutPaid(session: Stripe.Checkout.Session) {
   const existingPayments = await paymentService.getPaymentsByStripeCheckoutSessionId(session.id);
   if (existingPayments.length > 0 && existingPayments.every((p) => p.status === "SUCCEEDED")) {
     console.log(`[Webhook] Session ${session.id} already settled — skipping`);
+    await splitOwnerShares(session.id, intentIdOf(session.payment_intent));
     return;
   }
 
@@ -183,6 +184,26 @@ async function handleCheckoutPaid(session: Stripe.Checkout.Session) {
   } else {
     // Proposal pay-now or payment-link flows
     await handleBookingPayment(session, existingPayments);
+  }
+  await splitOwnerShares(session.id, intentIdOf(session.payment_intent));
+}
+
+/**
+ * Once a guest's payment is settled and its bookings are booked, each
+ * direct deposit owner's share moves into their Stripe account, held until
+ * the day after the trip. Idempotent (one split per payment) and never
+ * throws: the webhook and the success page both call it.
+ */
+async function splitOwnerShares(sessionId: string, paymentIntentId: string | null) {
+  try {
+    let ids = (await paymentService.getPaymentsByStripeCheckoutSessionId(sessionId)).map((p) => p.id);
+    if (ids.length === 0 && paymentIntentId) {
+      const byIntent = await paymentService.getPaymentByStripeIntentId(paymentIntentId);
+      if (byIntent) ids = [byIntent.id];
+    }
+    await ownerPayouts.splitGuestPayments(ids);
+  } catch (error) {
+    console.error(`[Payouts] Owner shares for ${sessionId} weren't moved:`, error);
   }
 }
 
@@ -663,7 +684,9 @@ export async function verifyCheckoutSession(sessionId: string): Promise<Checkout
 
     if (!bookingId) return { processing: true, message: "Payment successful — booking is still processing." };
   }
-  return buildVerifyResult(bookingId, paymentIntentId, sessionId);
+  const result = await buildVerifyResult(bookingId, paymentIntentId, sessionId);
+  await splitOwnerShares(sessionId, paymentIntentId);
+  return result;
 }
 
 async function buildVerifyResult(

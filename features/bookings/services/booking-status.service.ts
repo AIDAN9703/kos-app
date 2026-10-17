@@ -14,6 +14,7 @@ import { bookings, bookingStatusHistory } from "@/database/schema";
 import { eq } from "drizzle-orm";
 import { bookingEventsService } from "@/features/bookings/services/booking-events.service";
 import { bookingExpenseLineService } from "@/features/bookings/services/booking-expense-line.service";
+import { reverseForCancelledBooking } from "@/features/owner-accounts/owner-payouts.service";
 import type { BookingStatus, BookingStatusHistory } from "@/database/types";
 import { UserFacingError } from "@/shared/lib/errors";
 
@@ -200,12 +201,15 @@ class BookingStatusService {
       })
       .where(eq(bookings.id, bookingId));
 
-    return this.transitionStatus({
+    const history = await this.transitionStatus({
       bookingId,
       newStatus: "CANCELLED",
       changedByUserId: cancelledByUserId ?? null,
       reason,
     });
+    // Any share already moved to a direct deposit owner comes back to KOS.
+    await reverseForCancelledBooking(bookingId);
+    return history;
   }
 
   /**
