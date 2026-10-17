@@ -6,6 +6,7 @@ import { elapsed } from "./format";
 /** How an action item reads, wherever it's listed (the queue, the bell). */
 
 export const KIND_LABELS: Record<ActionKind, string> = {
+  confirm: "Needs confirmation",
   conflict: "Calendar conflict",
   "change-request": "Change request",
   stripe: "Stripe event failed",

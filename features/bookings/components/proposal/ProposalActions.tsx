@@ -97,13 +97,15 @@ export function ProposalActions({ publicToken, payment, totalPaidCents }: Propos
   } else if (isPaidInFull) {
     body = (
       <Banner tone="success">
-        Paid in full. You&apos;re booked, and your confirmation email is on its way.
+        Paid in full. Thank you! Our team will reach out shortly with your confirmation.
       </Banner>
     );
   } else if (isPartlyPaid) {
     body = (
       <>
-        <Banner tone="success">{fmt(totalPaidCents)} received. Your date is locked in.</Banner>
+        <Banner tone="success">
+          {fmt(totalPaidCents)} received. Our team will reach out shortly with your confirmation.
+        </Banner>
         {payButton(`Pay remaining balance · ${fmt(remainingCents)}`)}
       </>
     );

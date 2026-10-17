@@ -17,7 +17,7 @@ const resend = process.env.RESEND_API_KEY
   : null;
 
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'bookings@kossailing.com';
-const FROM_NAME = process.env.RESEND_FROM_NAME || 'Kings Of The Sea Yachts';
+const FROM_NAME = process.env.RESEND_FROM_NAME || 'KOS Yachts';
 
 // Brand colors
 const BRAND_NAVY = '#27445c';
@@ -100,7 +100,9 @@ const proposalEmailStyles = `
       margin: 8px 0 28px;
     }
     .proposal-next {
-      background: linear-gradient(180deg, #f8f6f2 0%, #f3f0ea 100%);
+      /* A solid color, not a gradient: Gmail's dark mode flips solid
+         backgrounds with the text, but leaves gradients light. */
+      background-color: #f6f3ee;
       border-radius: 10px;
       border: 1px solid #e5e0d6;
       padding: 20px 22px;
@@ -381,7 +383,7 @@ export async function sendProposalEmail(params: {
   const subject = isUpdate
     ? `Your charter proposal has been updated${boatName && !isGroup ? ` - ${boatName}` : ''}`
     : isGroup
-      ? `Your yacht charter proposal from Kings Of The Sea`
+      ? `Your yacht charter proposal from KOS Yachts`
       : `Your yacht charter proposal - ${boatName || 'KOS Yachts'}`;
 
   const safeName = escapeHtml((customerName || 'there').trim() || 'there');
@@ -445,7 +447,7 @@ export async function sendProposalEmail(params: {
 
               <p class="proposal-signoff">
                 Warm regards,<br>
-                <span class="company-name" style="display:inline-block;margin-top:8px;">Kings Of The Sea Yachts</span>
+                <span class="company-name" style="display:inline-block;margin-top:8px;">KOS Yachts</span>
               </p>`,
       }),
     });
@@ -512,7 +514,7 @@ function buildBrandEmailHtml(params: { previewText: string; contentHtml: string 
 
           <div class="proposal-shell">
             <div class="ack-header">
-              <img src="${EMAIL_LOGO_URL}" alt="Kings Of The Sea Yachts" width="72" height="72"
+              <img src="${EMAIL_LOGO_URL}" alt="KOS Yachts" width="72" height="72"
                 style="display:inline-block;width:72px;height:72px;border-radius:50%;" />
             </div>
 
@@ -525,7 +527,7 @@ ${params.contentHtml}
                 Questions? Reply directly to this message or write to<br>
                 <a href="mailto:${EMAIL_CONTACT}" style="color:${BRAND_NAVY};font-weight:600;text-decoration:none;">${EMAIL_CONTACT}</a>
               </p>
-              <p class="proposal-brand">Kings Of The Sea Yachts</p>
+              <p class="proposal-brand">KOS Yachts</p>
             </div>
           </div>
         </body>
@@ -636,7 +638,7 @@ function buildInquiryAcknowledgmentHtml(params: InquiryAckEmailParams): string {
               <p class="proposal-greeting">Hi ${safeName},</p>
 
               <p class="proposal-lead">
-                Thanks for reaching out to Kings Of The Sea. A charter specialist is reviewing
+                Thanks for reaching out to KOS Yachts. A charter specialist is reviewing
                 your request and will get back to you with ${isTerm ? 'itinerary options' : 'boat options'}
                 and pricing.
               </p>
@@ -653,7 +655,7 @@ function buildInquiryAcknowledgmentHtml(params: InquiryAckEmailParams): string {
 
               <p class="proposal-signoff">
                 Warm regards,<br>
-                <span class="company-name" style="display:inline-block;margin-top:8px;">Kings Of The Sea Yachts</span>
+                <span class="company-name" style="display:inline-block;margin-top:8px;">KOS Yachts</span>
               </p>`,
   });
 }
@@ -676,8 +678,8 @@ export async function sendInquiryAcknowledgmentEmail(
       to: params.customerEmail,
       subject:
         params.inquiryType === 'TERM_CHARTER'
-          ? 'We received your term charter inquiry — Kings Of The Sea'
-          : 'We received your charter inquiry — Kings Of The Sea',
+          ? 'We received your term charter inquiry — KOS Yachts'
+          : 'We received your charter inquiry — KOS Yachts',
       html: buildInquiryAcknowledgmentHtml(params),
     });
 
@@ -696,8 +698,23 @@ export async function sendInquiryAcknowledgmentEmail(
 /**
  * Send booking confirmation email (after payment)
  */
-export async function sendBookingConfirmationEmail(
-  booking: BookingDetails
+/**
+ * The guest's email when their payment lands: received, and the team will
+ * reach out to confirm. The confirmation itself goes out when an admin
+ * confirms the booking (sendBookingConfirmationEmail).
+ */
+export async function sendPaymentReceivedEmail(booking: BookingDetails): Promise<boolean> {
+  return sendBookingEmail(booking, "received");
+}
+
+/** The guest's confirmation, sent when an admin confirms the booking. */
+export async function sendBookingConfirmationEmail(booking: BookingDetails): Promise<boolean> {
+  return sendBookingEmail(booking, "confirmed");
+}
+
+async function sendBookingEmail(
+  booking: BookingDetails,
+  stage: "received" | "confirmed"
 ): Promise<boolean> {
   if (!resend) {
     console.warn('Resend not configured. Email not sent.');
@@ -738,28 +755,43 @@ export async function sendBookingConfirmationEmail(
                   <strong style="font-weight:${strong ? 700 : 600};">&nbsp;${value}</strong>
                 </p>`;
 
+  const boat = escapeHtml(booking.boatName || 'your yacht');
+  const balanceNote = isDeposit
+    ? ` The remaining <strong>${formatCentsAsCurrency(remainingCents)}</strong> is due before your trip, and you can pay it anytime from your proposal link.`
+    : '';
+  const received = stage === 'received';
+  const subject = received
+    ? `${isDeposit ? 'Deposit' : 'Payment'} received — ${booking.boatName || 'your yacht charter'}`
+    : `Booking confirmed — ${booking.boatName || 'your yacht charter'}`;
+  const previewText = received
+    ? 'Payment received. Our team will reach out shortly with your confirmation.'
+    : "Your charter is confirmed. See you on the water.";
+  const lead = received
+    ? `We've received your ${isDeposit ? `<strong>${formatCentsAsCurrency(paidCents)}</strong> deposit` : 'payment'} for <strong>${boat}</strong>. Our team will reach out shortly with your confirmation.${balanceNote}`
+    : `Your charter on <strong>${boat}</strong> is confirmed. We can't wait to welcome you aboard.${balanceNote}`;
+  const nextSteps = received
+    ? [
+        "Our team reviews your booking and sends your confirmation, usually the same day.",
+        'Questions or special requests? Reply to this email.',
+        'Need us sooner? Call or text <strong>(305) 521-8877</strong>.',
+      ]
+    : [
+        "We'll follow up before your trip with arrival instructions and your captain's details.",
+        'Questions or special requests? Reply to this email.',
+        'Need us sooner? Call or text <strong>(305) 521-8877</strong>.',
+      ];
+
   try {
     const { data, error } = await resend.emails.send({
       from: `${FROM_NAME} <${FROM_EMAIL}>`,
       to: customerEmail,
-      subject: isDeposit
-        ? `Deposit received — ${booking.boatName || 'your yacht charter'} is booked`
-        : `Booking confirmed — ${booking.boatName || 'your yacht charter'}`,
+      subject,
       html: buildBrandEmailHtml({
-        previewText: isDeposit
-          ? `Deposit received — your date is locked in. ${formatCentsAsCurrency(remainingCents)} is due before the trip.`
-          : 'Payment received — your charter is locked in. See you on the water.',
+        previewText,
         contentHtml: `
               <p class="proposal-greeting">Hi ${escapeHtml(customerName)},</p>
 
-              <p class="proposal-lead">
-                ${
-                  isDeposit
-                    ? `Your <strong>${formatCentsAsCurrency(paidCents)}</strong> deposit went through and your date is locked in. The remaining <strong>${formatCentsAsCurrency(remainingCents)}</strong> is due before your trip, and you can pay it anytime from your proposal link.`
-                    : `Your payment went through and your charter is confirmed.`
-                } We can't wait to
-                welcome you aboard <strong>${escapeHtml(booking.boatName || 'your yacht')}</strong>.
-              </p>
+              <p class="proposal-lead">${lead}</p>
 
               <div class="proposal-boat-card">
                 <div class="proposal-boat-label">Your booking</div>
@@ -792,25 +824,23 @@ export async function sendBookingConfirmationEmail(
               <div class="proposal-next">
                 <p class="proposal-next-title">What happens next</p>
                 <ul>
-                  <li>We'll follow up before your trip with arrival instructions and your captain's details.</li>
-                  <li>Questions or special requests? Reply to this email.</li>
-                  <li>Need us sooner? Call or text <strong>(305) 521-8877</strong>.</li>
+                  ${nextSteps.map((step) => `<li>${step}</li>`).join('\n                  ')}
                 </ul>
               </div>
 
               <p class="proposal-signoff">
-                See you on the water,<br>
-                <span class="company-name" style="display:inline-block;margin-top:8px;">Kings Of The Sea Yachts</span>
+                ${received ? 'Thank you,' : 'See you on the water,'}<br>
+                <span class="company-name" style="display:inline-block;margin-top:8px;">KOS Yachts</span>
               </p>`,
       }),
     });
 
     if (error) {
-      console.error('Failed to send confirmation email:', error);
+      console.error(`Failed to send ${stage} email:`, error);
       return false;
     }
 
-    console.log('Confirmation email sent successfully:', data?.id);
+    console.log(`Booking ${stage} email sent:`, data?.id);
     return true;
   } catch (error) {
     console.error('Error sending confirmation email:', error);

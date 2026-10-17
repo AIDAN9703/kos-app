@@ -19,6 +19,7 @@ import { CustomerDetailsCard } from "@/features/bookings/components/admin/view-b
 import { BreakdownCard } from "@/features/bookings/components/admin/view-booking/BreakdownCard";
 import type { SendToCustomerData } from "@/features/bookings/components/admin/view-booking/SendToCustomer";
 import { customerMoney, dealEconomics } from "@/features/bookings/lib/booking-money";
+import { ConfirmBookingButton } from "@/features/bookings/components/admin/view-booking/ConfirmBookingButton";
 import { DealActionsMenu } from "@/features/bookings/components/admin/view-booking/DealActionsMenu";
 import { CreateProposalModal } from "@/features/bookings/components/admin/view-booking/CreateProposalModal";
 import { ActivityComposer } from "@/features/bookings/components/admin/view-booking/ActivityComposer";
@@ -340,6 +341,13 @@ export async function DealPage({ deal }: { deal: DealPageData }) {
                   <p className="text-2xl font-semibold tabular-nums text-foreground">{headline.text}</p>
                 </div>
               ) : null}
+              {booking.bookingStatus === "BOOKED" && !booking.confirmedAt ? (
+                <ConfirmBookingButton
+                  bookingId={id}
+                  customerName={booking.customerName}
+                  customerEmail={booking.customerEmail ?? booking.userEmail ?? null}
+                />
+              ) : null}
               {isInquiry ? (
                 <>
                   <CreateProposalModal
@@ -354,6 +362,7 @@ export async function DealPage({ deal }: { deal: DealPageData }) {
               <DealActionsMenu
                 bookingId={id}
                 bookingStatus={booking.bookingStatus}
+                confirmed={booking.confirmedAt != null}
                 isArchived={booking.archivedAt != null}
                 assignedAdminId={booking.assignedAdminId}
                 admins={adminOptions}

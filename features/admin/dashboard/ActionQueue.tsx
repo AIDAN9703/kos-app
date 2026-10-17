@@ -12,7 +12,7 @@ import { Panel } from "./Panel";
 type Group = "all" | "customers" | "trips" | "system";
 
 const GROUPS: Record<Exclude<Group, "all">, ActionKind[]> = {
-  customers: ["lead", "change-request", "proposal-unpaid", "proposal-unsent"],
+  customers: ["confirm", "lead", "change-request", "proposal-unpaid", "proposal-unsent"],
   trips: ["conflict", "captain", "balance", "past-due"],
   system: ["calendar-sync", "stripe"],
 };

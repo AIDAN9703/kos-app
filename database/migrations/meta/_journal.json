@@ -526,6 +526,13 @@
       "when": 1792207690182,
       "tag": "0078_owner-payout-holds",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1792209175363,
+      "tag": "0079_booking-confirmation",
+      "breakpoints": true
     }
   ]
 }

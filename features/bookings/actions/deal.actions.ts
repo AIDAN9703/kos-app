@@ -156,6 +156,14 @@ export async function markBookingBooked(bookingId: string): Promise<Done> {
   }, "Failed to mark as booked");
 }
 
+export async function confirmBookingAction(bookingId: string): Promise<Done> {
+  return run(bookingId, async () => {
+    const { emailed, again } = await deals.confirmDeal(bookingId);
+    if (!emailed) return "Confirmed, but the email didn't send. Check the guest's email address.";
+    return again ? "Confirmation sent again" : "Confirmed. The guest has their confirmation.";
+  }, "Failed to confirm the booking");
+}
+
 export async function markBookingCompleted(bookingId: string): Promise<Done> {
   return run(bookingId, async () => {
     await deals.markDealCompleted(bookingId);

@@ -111,6 +111,8 @@ export interface BookingListItem {
   id: string;
   bookingType: string;
   bookingStatus: string;
+  /** The team confirmed it and emailed the guest; null = booked but not confirmed yet. */
+  confirmedAt?: Date | null;
   /** Channel the deal came through (bookings.source) — drives the origin line. */
   source: string | null;
 
@@ -234,6 +236,8 @@ export interface BookingDetails extends BookingListItem {
   publicToken: string | null;
   /** When the proposal link first went to the customer; null = never sent. */
   publishedAt: Date | null;
+  /** The team confirmed it and emailed the guest; null = not yet (a payment only says "received"). */
+  confirmedAt: Date | null;
 
   // Extended boat info
   boatCapacity: number | null;

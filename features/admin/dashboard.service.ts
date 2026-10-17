@@ -410,6 +410,7 @@ function truncate(text: string, max: number): string {
  *   conflicts (the same check the payment page runs);
  * - customer change requests nobody has answered with a resend;
  * - Stripe events that failed to process;
+ * - booked trips the team hasn't confirmed to the guest yet;
  * - booked trips missing a captain or carrying a balance (trip readiness);
  * - inbound leads nobody has touched;
  * - proposals sent but unpaid, or never sent;
@@ -417,7 +418,7 @@ function truncate(text: string, max: number): string {
  */
 export const getActionQueue = cache(async (): Promise<ActionItem[]> => {
   const now = Date.now();
-  const [trips, proposals, leads, changes, calendars, stripeFails] = await Promise.all([
+  const [trips, proposals, leads, changes, calendars, stripeFails, unconfirmed] = await Promise.all([
     loadDeskTrips(),
     loadOpenProposals(),
     db
@@ -509,10 +510,47 @@ export const getActionQueue = cache(async (): Promise<ActionItem[]> => {
       )
       .orderBy(desc(stripeEvents.receivedAt))
       .limit(10),
+    db
+      .select({
+        id: bookings.id,
+        customerName: bookings.customerName,
+        boatName: boats.name,
+        timezone: boats.timezone,
+        start: bookings.startDateTime,
+        bookedAt: bookings.updatedAt,
+      })
+      .from(bookings)
+      .leftJoin(boats, eq(bookings.boatId, boats.id))
+      .where(
+        and(
+          eq(bookings.bookingStatus, "BOOKED"),
+          isNull(bookings.confirmedAt),
+          isNull(bookings.archivedAt)
+        )
+      )
+      .orderBy(asc(bookings.startDateTime))
+      .limit(40),
   ]);
 
   const items: ActionItem[] = [];
   const href = (id: string) => `/admin/bookings/${id}`;
+
+  // The guest paid and was told the team will confirm: they're waiting.
+  for (const b of unconfirmed) {
+    items.push({
+      key: `confirm-${b.id}`,
+      bookingId: b.id,
+      kind: "confirm",
+      severity: 3,
+      subject: b.customerName ?? "Guest",
+      boatName: b.boatName,
+      detail: "Booked, waiting for the team's confirmation",
+      tripStart: b.start,
+      timezone: b.timezone,
+      since: b.bookedAt,
+      href: href(b.id),
+    });
+  }
 
   // Proposals the customer can't pay: run the payment page's own check.
   const checkable = proposals

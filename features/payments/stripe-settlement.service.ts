@@ -24,7 +24,7 @@ import {
 } from "@/features/payments/stripe-event.service";
 import config from "@/shared/lib/config";
 import { UserFacingError } from "@/shared/lib/errors";
-import { sendBookingConfirmationEmail } from "@/shared/lib/services/email.service";
+import { sendPaymentReceivedEmail } from "@/shared/lib/services/email.service";
 import { getStripe } from "@/shared/lib/services/stripe.service";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 
@@ -352,8 +352,8 @@ async function handleBookingPayment(
     const booking = await bookingService.getBookingById(bookingId);
     if (booking) {
       if (problems.length === 0) {
-        await sendBookingConfirmationEmail(booking).catch((e) =>
-          console.warn("[Webhook] Confirmation email failed:", e)
+        await sendPaymentReceivedEmail(booking).catch((e) =>
+          console.warn("[Webhook] Payment received email failed:", e)
         );
       }
       await alertTeam({
@@ -382,7 +382,7 @@ async function handleBookingPayment(
         note:
           problems.length > 0
             ? "The date was taken by another booking, or the booking was cancelled. Resolve it on the booking page and refund if needed."
-            : undefined,
+            : "The guest was told their payment was received and that the team will confirm. Click Confirm booking on the booking page to send their confirmation.",
       });
     }
   } catch (error) {
@@ -675,8 +675,8 @@ export async function verifyCheckoutSession(sessionId: string): Promise<Checkout
       if (fulfillment.status === "created") {
         const fullBooking = await bookingService.getBookingById(fulfillment.bookingId);
         if (fullBooking) {
-          await sendBookingConfirmationEmail(fullBooking).catch((e) =>
-            console.warn("[Verify] Instant-book confirmation email failed:", e)
+          await sendPaymentReceivedEmail(fullBooking).catch((e) =>
+            console.warn("[Verify] Instant-book payment received email failed:", e)
           );
         }
       }
@@ -746,7 +746,7 @@ async function buildVerifyResult(
     const fullBooking = await bookingService.getBookingById(bookingId);
     if (fullBooking) {
       if (confirmed) {
-        await sendBookingConfirmationEmail(fullBooking).catch((e) =>
+        await sendPaymentReceivedEmail(fullBooking).catch((e) =>
           console.warn("[Verify] Confirmation email failed:", e)
         );
       }

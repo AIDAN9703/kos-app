@@ -371,6 +371,16 @@ Unset boats fall back to America/New_York. Prod's remaining 12: 2 at La Coloma M
   deals assigned to the broker. Every deal action checks
   `features/bookings/lib/deal-access.ts`; brokers never see company costs/margin,
   payment recording, refunds, reassignment, settings or users.
+- **Payment received, then the team confirms (2026-10-17, migration 0079)** — per Luke:
+  a guest's payment (card, instant book or a recorded manual payment) sends "Payment
+  received — our team will reach out with your confirmation" (`sendPaymentReceivedEmail`);
+  the success page and proposal page say the same. The booking still becomes BOOKED at
+  payment, so the calendar is locked. Until an admin clicks **Confirm booking** on the
+  booking page (`confirmDeal`: stamps `booking.confirmed_at` for the whole party and
+  emails the confirmation, `sendBookingConfirmationEmail`), it's in the bell as "Needs
+  confirmation" and the guest's trip reads "Payment received". The ⋯ menu offers
+  "Resend confirmation" afterwards. Branding everywhere is "KOS Yachts"; legal text and
+  the copyright line say "Kings of the Sea Management LLC".
 - **Owner portal (`/owner`, redesigned 2026-10-08)** — the admin glass theme (the layout
   carries `data-admin-theme`). Glass header: logo, "Owner portal" with the owner account's
   name (a switcher for people in several), pill tabs (Overview / My boats / Charters, plus
@@ -531,6 +541,10 @@ sitemap moves to a built-in `app/sitemap.ts`) and drizzle-kit/esbuild (local onl
 8. **Migration 0078 (owner payout holds)** is additive (HELD / REVERSED statuses,
    `owner_payout.payment_id`, `reversed_cents`, `stripe_payout_id`): run it before the
    code that reads it.
+9. **Migration 0079 (booking confirmation)** is additive (`booking.confirmed_at`,
+   `confirmed_by_user_id`) and marks every booking already BOOKED / COMPLETED as
+   confirmed. Run it before the code that reads it. Check `RESEND_FROM_NAME` in Vercel:
+   if it's set to the old "Kings Of The Sea Yachts", change it to "KOS Yachts".
 
 **Money semantics (fixed 2026-08-19):** `booking_ops.expense_cents` aggregates
 ALL expense lines (owner payout + fuel/crew/dockage), so REV = GMV − every

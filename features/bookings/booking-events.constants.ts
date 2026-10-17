@@ -8,6 +8,8 @@ export const BOOKING_EVENT_TYPES = {
   NOTE_ADDED: "booking.note_added",
   CONTACT_LOGGED: "booking.contact_logged",
   PAYMENT_RECEIVED: "booking.payment_received",
+  /** The team confirmed the booking and emailed the guest their confirmation */
+  CONFIRMED: "booking.confirmed",
   /** The customer's bank opened a dispute (chargeback) on a card payment */
   DISPUTE_OPENED: "booking.dispute_opened",
   /** That dispute was decided or withdrawn */

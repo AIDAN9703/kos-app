@@ -10,7 +10,7 @@ import {
 } from "@/features/availability/services/availability.service";
 import { paymentService } from "@/features/payments/payment.service";
 import { confirmPaidBooking } from "@/features/bookings/services/confirm-paid-booking.service";
-import { sendBookingConfirmationEmail } from "@/shared/lib/services/email.service";
+import { sendPaymentReceivedEmail } from "@/shared/lib/services/email.service";
 import { alertTeam } from "@/features/bookings/lib/team-alerts";
 import { pgErrorCode } from "@/shared/lib/errors";
 import { dollarsToCents, formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
@@ -194,8 +194,8 @@ export async function fulfillInstantCheckoutSession(
   if (!holdReason && options?.sendConfirmationEmail !== false) {
     const fullBooking = await bookingService.getBookingById(newBooking.id);
     if (fullBooking) {
-      await sendBookingConfirmationEmail(fullBooking).catch((e) =>
-        console.warn("[InstantCheckout] Confirmation email failed:", e)
+      await sendPaymentReceivedEmail(fullBooking).catch((e) =>
+        console.warn("[InstantCheckout] Payment received email failed:", e)
       );
     }
   }
@@ -224,7 +224,7 @@ export async function fulfillInstantCheckoutSession(
       ],
       note: holdReason
         ? `Slot conflict: ${holdReason}. The money is captured — refund, move, or rebook.`
-        : undefined,
+        : "The guest was told their payment was received and that the team will confirm. Click Confirm booking on the booking page to send their confirmation.",
     });
   }
 

@@ -222,17 +222,17 @@ export default function PaymentSuccessClient() {
     >
       {/* ── Statement header ── */}
       <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground sm:text-[11px]">
-        Kings of the Sea · Booking confirmed
+        KOS Yachts · Payment received
       </p>
       <h1 className="mt-4 text-4xl font-black leading-[1.08] tracking-tight text-primary sm:text-5xl">
-        See you on the water.
+        Thank you{booking?.customerName ? `, ${booking.customerName.split(" ")[0]}` : ""}.
       </h1>
       <p className="mt-4 text-[15px] leading-7 text-slate-600 sm:text-base">
+        We&apos;ve received your payment. Our team will reach out shortly with your
+        confirmation.
         {remainingCents > 0
-          ? `Your payment went through and your date is locked in. The remaining ${formatCentsAsCurrency(remainingCents)} is due before your trip, and you can pay it anytime from your proposal link.`
-          : "Your payment went through and your charter is locked in."}{" "}
-        A confirmation email is on its way
-        {booking?.customerName ? `, ${booking.customerName.split(" ")[0]}` : ""}.
+          ? ` The remaining ${formatCentsAsCurrency(remainingCents)} is due before your trip, and you can pay it anytime from your proposal link.`
+          : ""}
       </p>
 
       {/* ── Boat photo ── */}
@@ -305,7 +305,8 @@ export default function PaymentSuccessClient() {
           What happens next
         </p>
         <ul className="mt-3 space-y-2 text-[15px] leading-7 text-slate-600">
-          <li>Your confirmation email has the full trip details.</li>
+          <li>A receipt for your payment is in your inbox.</li>
+          <li>Our team confirms your booking by email, usually the same day.</li>
           <li>We&apos;ll follow up before your trip with arrival instructions.</li>
           <li>
             Questions in the meantime? Call or text{" "}

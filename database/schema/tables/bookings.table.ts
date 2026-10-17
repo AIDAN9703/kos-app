@@ -84,6 +84,13 @@ export const bookings = pgTable(
     publicToken: uuid("public_token"), // Shareable link; set when "sent to customer"
     publishedAt: timestamp("published_at", { mode: "date", withTimezone: true }),
     /**
+     * The team confirmed the booking and emailed the guest their
+     * confirmation. A payment only says "received"; until this is set, the
+     * booking shows as needing confirmation.
+     */
+    confirmedAt: timestamp("confirmed_at", { mode: "date", withTimezone: true }),
+    confirmedByUserId: uuid("confirmed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    /**
      * The Stripe Checkout Session that created this booking (Instant Book
      * only). Unique, so the webhook and the payment-success page can never
      * both create a booking for one payment.

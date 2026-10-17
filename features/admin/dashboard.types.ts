@@ -48,6 +48,7 @@ export interface ActivityItem {
 /* ── Desk (the dashboard rebuilt 2026-10-07) ───────────────────────── */
 
 export type ActionKind =
+  | "confirm"
   | "conflict"
   | "change-request"
   | "stripe"

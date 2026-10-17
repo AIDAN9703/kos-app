@@ -21,7 +21,7 @@ import { bookingStatusService } from "@/features/bookings/services/booking-statu
 import { bookingService } from "@/features/bookings/services/booking.service";
 import { netPaidCents, paymentService } from "@/features/payments/payment.service";
 import { UserFacingError } from "@/shared/lib/errors";
-import { sendBookingConfirmationEmail } from "@/shared/lib/services/email.service";
+import { sendPaymentReceivedEmail } from "@/shared/lib/services/email.service";
 import {
   calculateBookingPriceCents,
   serviceFeeFromSnapshot,
@@ -307,8 +307,8 @@ export async function recordManualPayment(bookingId: string, rawInput: unknown):
     if (paidInFull && (locksIn || booking.bookingStatus === "BOOKED")) {
       const paidBooking = await bookingService.getBookingById(bookingId);
       if (paidBooking) {
-        await sendBookingConfirmationEmail(paidBooking).catch((e) =>
-          console.error("Confirmation email failed:", e)
+        await sendPaymentReceivedEmail(paidBooking).catch((e) =>
+          console.error("Payment received email failed:", e)
         );
       }
     }

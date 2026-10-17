@@ -35,7 +35,11 @@ export function tripStatus(trip: TripSummary): { label: string; tone: TripTone }
     case "PROPOSED":
       return { label: "Proposal ready", tone: "accent" };
     case "BOOKED":
-      if (trip.balanceCents <= 0) return { label: "Confirmed", tone: "success" };
+      if (trip.balanceCents <= 0) {
+        return trip.confirmed
+          ? { label: "Confirmed", tone: "success" }
+          : { label: "Payment received", tone: "accent" };
+      }
       if (trip.paidCents > 0) return { label: "Deposit paid", tone: "warning" };
       return { label: "Payment due", tone: "warning" };
     case "COMPLETED":

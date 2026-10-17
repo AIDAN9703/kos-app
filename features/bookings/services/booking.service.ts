@@ -733,6 +733,7 @@ class BookingService {
       id: bookings.id,
       bookingType: bookings.bookingType,
       bookingStatus: bookings.bookingStatus,
+      confirmedAt: bookings.confirmedAt,
       source: bookings.source,
       paymentStatus: sql<string>`(
         SELECT p.status FROM payment p 
@@ -936,6 +937,7 @@ class BookingService {
         dropoffLocation: bookings.dropoffLocation,
         publicToken: bookings.publicToken,
         publishedAt: bookings.publishedAt,
+        confirmedAt: bookings.confirmedAt,
         // Lead-phase fields (unified deal hub)
         customerMessage: bookings.customerMessage,
         preferredDate: bookings.preferredDate,
@@ -1409,6 +1411,16 @@ class BookingService {
   }
 
   /** Publish the proposal link. True only for the call that published it. */
+  /** The team confirmed these bookings (a party is confirmed together). */
+  async markConfirmed(bookingIds: string[], confirmedByUserId: string): Promise<void> {
+    if (bookingIds.length === 0) return;
+    const now = new Date();
+    await db
+      .update(bookings)
+      .set({ confirmedAt: now, confirmedByUserId, updatedAt: now })
+      .where(and(inArray(bookings.id, bookingIds), isNull(bookings.confirmedAt)));
+  }
+
   async markPublished(bookingId: string): Promise<boolean> {
     const now = new Date();
     const published = await db

@@ -94,6 +94,7 @@ const paidByBooking = db
 const tripColumns = {
   id: bookings.id,
   status: bookings.bookingStatus,
+  confirmedAt: bookings.confirmedAt,
   boatId: bookings.boatId,
   boatName: boats.name,
   boatDisplayTitle: boats.displayTitle,
@@ -146,6 +147,7 @@ function toTripSummary(row: TripRow): TripSummary {
   return {
     id: row.id,
     status: row.status,
+    confirmed: row.confirmedAt != null,
     boatId: row.boatId,
     boatName: row.boatDisplayTitle || row.boatName || "Charter",
     boatCategory: row.boatCategory,

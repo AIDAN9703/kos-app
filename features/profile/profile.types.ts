@@ -36,6 +36,8 @@ export type AccountUser = Pick<
 export interface TripSummary {
   id: string;
   status: BookingStatus;
+  /** The team confirmed it by email; until then a paid trip reads "Payment received". */
+  confirmed: boolean;
   boatId: string | null;
   boatName: string;
   boatCategory: string | null;

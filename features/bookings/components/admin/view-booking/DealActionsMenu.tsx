@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   Archive,
+  BadgeCheck,
   CalendarCheck,
   CheckCircle2,
   Loader2,
@@ -36,6 +37,7 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import {
   assignAdminToBooking,
   cancelBooking,
+  confirmBookingAction,
   markBookingBooked,
   markBookingCompleted,
 } from "@/features/bookings/actions/deal.actions";
@@ -49,6 +51,8 @@ interface DealAdminOption {
 interface DealActionsMenuProps {
   bookingId: string;
   bookingStatus: string;
+  /** The team already confirmed it (offers "Resend confirmation"). */
+  confirmed?: boolean;
   isArchived?: boolean;
   assignedAdminId?: string | null;
   admins?: DealAdminOption[];
@@ -67,6 +71,7 @@ interface DealActionsMenuProps {
 export function DealActionsMenu({
   bookingId,
   bookingStatus,
+  confirmed = false,
   isArchived = false,
   assignedAdminId = null,
   admins = [],
@@ -166,6 +171,16 @@ export function DealActionsMenu({
             >
               <CalendarCheck className="h-4 w-4" />
               Mark as booked
+            </DropdownMenuItem>
+          ) : null}
+
+          {bookingStatus === "BOOKED" && confirmed ? (
+            <DropdownMenuItem
+              onClick={() => run(() => confirmBookingAction(bookingId))}
+              className="cursor-pointer gap-2"
+            >
+              <BadgeCheck className="h-4 w-4" />
+              Resend confirmation
             </DropdownMenuItem>
           ) : null}
 

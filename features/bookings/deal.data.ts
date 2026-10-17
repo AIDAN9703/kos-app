@@ -27,7 +27,7 @@ import { crewProfileService } from "@/features/profiles/crew-profile.service";
 import { userService } from "@/features/users/user.service";
 import type { statement } from "@/shared/lib/auth/permissions";
 import { AccessDenied, pgErrorCode, UserFacingError } from "@/shared/lib/errors";
-import { sendProposalEmail } from "@/shared/lib/services/email.service";
+import { sendBookingConfirmationEmail, sendProposalEmail } from "@/shared/lib/services/email.service";
 import { sendSms } from "@/shared/lib/services/twilio.service";
 import { assertCan, can, type SessionUser } from "@/shared/lib/utils/auth-utils";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
@@ -394,10 +394,10 @@ export async function sendProposalUpdate(
   }
   if (channels.sms && row.customerPhone) {
     const body = isPaymentStage
-      ? `Kings Of The Sea: Complete your charter booking here: ${link}`
+      ? `KOS Yachts: Complete your charter booking here: ${link}`
       : isFirstSend
         ? proposalReadySms(link)
-        : `Kings Of The Sea: Your charter proposal has been updated. Latest details: ${link}`;
+        : `KOS Yachts: Your charter proposal has been updated. Latest details: ${link}`;
     const smsResult = await sendSms(row.customerPhone, body);
     if (!smsResult.success) {
       // Email may already be out — report the partial send honestly.
@@ -427,7 +427,7 @@ export async function sendProposalUpdate(
 }
 
 function proposalReadySms(link: string): string {
-  return `Kings Of The Sea: Your charter proposal is ready. View it and pay to book: ${link}`;
+  return `KOS Yachts: Your charter proposal is ready. View it and pay to book: ${link}`;
 }
 
 // ============================================================================
@@ -533,6 +533,45 @@ export async function markDealBooked(bookingId: string): Promise<number> {
     }
   }
   return booked;
+}
+
+/**
+ * The team confirms a booked charter: the whole party is marked confirmed
+ * and the guest gets their confirmation email (a payment only told them it
+ * was received). Confirming again resends the email. Returns whether the
+ * email went out.
+ */
+export async function confirmDeal(bookingId: string): Promise<{ emailed: boolean; again: boolean }> {
+  const user = await assertPartyAccess(bookingId, "edit");
+  const party = await bookingService.getChargeableParty(bookingId);
+  if (!party || party.length === 0) throw new UserFacingError("Booking not found", 404);
+  const booked = party.filter(
+    (m) => m.booking.bookingStatus === "BOOKED" || m.booking.bookingStatus === "COMPLETED"
+  );
+  if (booked.length === 0) {
+    throw new UserFacingError("Only a booked charter can be confirmed. Mark it booked first.");
+  }
+  const again = booked.every((m) => m.booking.confirmedAt);
+
+  await bookingService.markConfirmed(
+    booked.map((m) => m.booking.id),
+    user.id
+  );
+  const lead = await bookingService.getBookingById(bookingId);
+  const emailed = lead ? await sendBookingConfirmationEmail(lead) : false;
+  await bookingEventsService.logEvent({
+    bookingId,
+    eventType: BOOKING_EVENT_TYPES.CONFIRMED,
+    actorType: "admin",
+    actorId: user.id,
+    channel: "admin_portal",
+    displayMessage: emailed
+      ? again
+        ? "Confirmation emailed to the guest again"
+        : "Booking confirmed and the confirmation emailed to the guest"
+      : "Booking confirmed (the confirmation email didn't send)",
+  });
+  return { emailed, again };
 }
 
 /** Mark a booked trip as completed (the charter happened). */
