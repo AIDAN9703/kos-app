@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "crypto";
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import type Stripe from "stripe";
 import { db } from "@/database/db";
 import {
@@ -114,6 +114,12 @@ function bankLast4(account: Stripe.Account): string | null {
   return external && "last4" in external ? (external.last4 ?? null) : null;
 }
 
+type PayoutMethod = "STRIPE" | "ZELLE" | null;
+
+/** Switching to direct deposit starts it today: charters that ended before are the team's to settle. */
+const directDepositStart = (from: PayoutMethod, to: PayoutMethod) =>
+  to === "STRIPE" && from !== "STRIPE" ? { directDepositSince: new Date() } : {};
+
 /**
  * Reads where the owner's Stripe setup stands and saves it. A finished setup
  * becomes their payout method unless they chose Zelle. Their Stripe account
@@ -130,12 +136,14 @@ export async function syncStripeAccount(accountId: string): Promise<OwnerPayoutS
     });
   }
   const ready = Boolean(account.payouts_enabled) && account.capabilities?.transfers === "active";
+  const payoutMethod = ready && !owner.payoutMethod ? "STRIPE" : owner.payoutMethod;
   await db
     .update(ownerAccounts)
     .set({
       stripePayoutsEnabled: ready,
       stripeBankLast4: bankLast4(account),
-      payoutMethod: ready && !owner.payoutMethod ? "STRIPE" : owner.payoutMethod,
+      payoutMethod,
+      ...directDepositStart(owner.payoutMethod, payoutMethod),
       updatedAt: new Date(),
     })
     .where(eq(ownerAccounts.id, accountId));
@@ -151,18 +159,20 @@ export async function stripeDashboardLink(accountId: string): Promise<string> {
 
 export async function saveZelle(accountId: string, zelleContact: string | null): Promise<void> {
   const owner = await accountRow(accountId);
+  // Without a Zelle contact, Zelle can't be how they're paid.
+  const payoutMethod: PayoutMethod = zelleContact
+    ? (owner.payoutMethod ?? "ZELLE")
+    : owner.payoutMethod === "ZELLE"
+      ? owner.stripePayoutsEnabled
+        ? "STRIPE"
+        : null
+      : owner.payoutMethod;
   await db
     .update(ownerAccounts)
     .set({
       zelleContact,
-      // Without a Zelle contact, Zelle can't be how they're paid.
-      payoutMethod: zelleContact
-        ? (owner.payoutMethod ?? "ZELLE")
-        : owner.payoutMethod === "ZELLE"
-          ? owner.stripePayoutsEnabled
-            ? "STRIPE"
-            : null
-          : owner.payoutMethod,
+      payoutMethod,
+      ...directDepositStart(owner.payoutMethod, payoutMethod),
       updatedAt: new Date(),
     })
     .where(eq(ownerAccounts.id, accountId));
@@ -181,7 +191,11 @@ export async function choosePayoutMethod(
   }
   await db
     .update(ownerAccounts)
-    .set({ payoutMethod: method, updatedAt: new Date() })
+    .set({
+      payoutMethod: method,
+      ...directDepositStart(owner.payoutMethod, method),
+      updatedAt: new Date(),
+    })
     .where(eq(ownerAccounts.id, accountId));
 }
 
@@ -201,22 +215,32 @@ const owedByBooking = db
 /** A row's money less what was pulled back. */
 const netOf = sql`${ownerPayouts.amountCents} - ${ownerPayouts.reversedCents}`;
 
-/** Per charter: paid to the owner, held in their Stripe account, and still in flight. */
+/** The row is for whoever owns the charter now (a boat swap or move can change that). */
+const forCurrentOwner = sql`${ownerPayouts.ownerAccountId} = ${bookings.ownerAccountId}`;
+
+/**
+ * Per charter: paid out (to whoever owned it then: a charter is only paid
+ * once), and held in its current owner's Stripe account or still in flight
+ * to them. A previous owner's held share isn't counted: it's pulled back
+ * (reclaimFromPreviousOwners), so the current owner is paid instead.
+ */
 const sentByBooking = db
   .select({
     bookingId: ownerPayouts.bookingId,
     paidCents: sql<string>`sum(${netOf}) filter (where ${ownerPayouts.status} = 'PAID')`.as(
       "paid_cents"
     ),
-    heldCents: sql<string>`sum(${netOf}) filter (where ${ownerPayouts.status} = 'HELD')`.as(
-      "held_cents"
-    ),
+    heldCents:
+      sql<string>`sum(${netOf}) filter (where ${ownerPayouts.status} = 'HELD' and ${forCurrentOwner})`.as(
+        "held_cents"
+      ),
     pendingCents:
-      sql<string>`sum(${ownerPayouts.amountCents}) filter (where ${ownerPayouts.status} = 'PENDING')`.as(
+      sql<string>`sum(${ownerPayouts.amountCents}) filter (where ${ownerPayouts.status} = 'PENDING' and ${forCurrentOwner})`.as(
         "pending_cents"
       ),
   })
   .from(ownerPayouts)
+  .innerJoin(bookings, eq(bookings.id, ownerPayouts.bookingId))
   .groupBy(ownerPayouts.bookingId)
   .as("sent");
 
@@ -239,9 +263,15 @@ async function payoutLines(
       paidCents: sentByBooking.paidCents,
       heldCents: sentByBooking.heldCents,
       pendingCents: sentByBooking.pendingCents,
+      payoutMethod: ownerAccounts.payoutMethod,
+      stripeAccountId: ownerAccounts.stripeAccountId,
+      stripePayoutsEnabled: ownerAccounts.stripePayoutsEnabled,
+      isHouse: ownerAccounts.isHouse,
+      directDepositSince: ownerAccounts.directDepositSince,
     })
     .from(bookings)
     .innerJoin(boats, eq(boats.id, bookings.boatId))
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, bookings.ownerAccountId))
     .innerJoin(owedByBooking, eq(owedByBooking.bookingId, bookings.id))
     .leftJoin(sentByBooking, eq(sentByBooking.bookingId, bookings.id))
     .leftJoin(bookingPricing, eq(bookingPricing.bookingId, bookings.id))
@@ -257,7 +287,8 @@ async function payoutLines(
   const now = Date.now();
   return rows.map((r) => {
     const startsAt = r.startsAt as Date;
-    const over = (r.endsAt ?? startsAt).getTime() < now;
+    const end = (r.endsAt ?? startsAt).getTime();
+    const currency = r.currency ?? "USD";
     return {
       bookingId: r.bookingId,
       ownerAccountId: r.ownerAccountId as string,
@@ -265,12 +296,18 @@ async function payoutLines(
       startsAt,
       endsAt: r.endsAt,
       timezone: r.timezone,
-      currency: r.currency ?? "USD",
+      currency,
       owedCents: Number(r.owedCents ?? 0),
       paidCents: Number(r.paidCents ?? 0),
       heldCents: Number(r.heldCents ?? 0),
       pendingCents: Number(r.pendingCents ?? 0),
-      payable: over,
+      payable: end < now,
+      autoPaid:
+        r.payoutMethod === "STRIPE" &&
+        canReceive(r) &&
+        currency.toUpperCase() === "USD" &&
+        r.directDepositSince != null &&
+        end >= r.directDepositSince.getTime(),
     };
   });
 }
@@ -442,13 +479,27 @@ const canReceive = (o: {
   isHouse: boolean;
 }) => Boolean(o.stripeAccountId) && o.stripePayoutsEnabled && !o.isHouse;
 
+/** What a charter's owner payout has left that isn't paid, held for this owner or in flight to them. */
+const uncoveredNow = (bookingId: string, accountId: string) => sql`(
+  (SELECT coalesce(sum(${bookingExpenseLines.amountCents}), 0) FROM ${bookingExpenseLines}
+    WHERE ${bookingExpenseLines.bookingId} = ${bookingId}::uuid
+      AND ${bookingExpenseLines.category} = 'OWNER_PAYOUT')
+  - (SELECT coalesce(sum(${netOf}) FILTER (WHERE ${ownerPayouts.status} = 'PAID'
+          OR (${ownerPayouts.status} = 'HELD' AND ${ownerPayouts.ownerAccountId} = ${accountId}::uuid)), 0)
+      + coalesce(sum(${ownerPayouts.amountCents}) FILTER (WHERE ${ownerPayouts.status} = 'PENDING'
+          AND ${ownerPayouts.ownerAccountId} = ${accountId}::uuid), 0)
+    FROM ${ownerPayouts} WHERE ${ownerPayouts.bookingId} = ${bookingId}::uuid)
+)`;
+
 /**
  * Moves money into an owner's Stripe account, where it's held until it's
  * released after the trip: from the guest's charge when they pay
  * (`sourceChargeId`), or from KOS's available balance to make up a gap.
- * The row is written first (PENDING) so a repeat can't send it twice, and
- * Stripe gets an idempotency key per row. Returns false when another
- * request already claimed it; throws when Stripe refuses (row FAILED).
+ * The row is written first (PENDING), and only while the charter still has
+ * that much uncovered, checked in the same statement: a repeat, a second
+ * run or a payment landing mid-run finds nothing left to send. Stripe gets
+ * an idempotency key per row. Returns false when nothing was claimed;
+ * throws when Stripe refuses (row FAILED).
  */
 async function transferToOwner(params: {
   accountId: string;
@@ -461,19 +512,14 @@ async function transferToOwner(params: {
   const { accountId, stripeAccountId, line, amountCents } = params;
   let payoutId: string;
   try {
-    const [row] = await db
-      .insert(ownerPayouts)
-      .values({
-        ownerAccountId: accountId,
-        bookingId: line.bookingId,
-        paymentId: params.paymentId ?? null,
-        amountCents,
-        currency: "USD",
-        method: "STRIPE",
-        status: "PENDING",
-      })
-      .returning({ id: ownerPayouts.id });
-    payoutId = row.id;
+    const { rows } = await db.execute<{ id: string }>(sql`
+      INSERT INTO ${ownerPayouts} (owner_account_id, booking_id, payment_id, amount_cents, currency, method, status)
+      SELECT ${accountId}::uuid, ${line.bookingId}::uuid, ${params.paymentId ?? null}::uuid,
+        ${amountCents}::bigint, 'USD', 'STRIPE'::"OwnerPayoutMethod", 'PENDING'::"OwnerPayoutStatus"
+      WHERE ${uncoveredNow(line.bookingId, accountId)} >= ${amountCents}::bigint
+      RETURNING id`);
+    if (!rows[0]) return false;
+    payoutId = rows[0].id;
   } catch (error) {
     if (pgErrorCode(error) === "23505") return false;
     throw error;
@@ -528,11 +574,17 @@ async function transferToOwner(params: {
 
 /**
  * Pulls money back from an owner's Stripe account (it's still held there):
- * newest share first, until `amountCents` is back with KOS. Returns what it
- * couldn't pull back (Stripe refuses while the guest's card payment is still
- * settling; the daily run tries again).
+ * newest share first, until `amountCents` is back with KOS. `whose` limits
+ * it to one owner's shares, or to everyone's but one. Returns what it
+ * couldn't pull back (Stripe refuses while the guest's card payment is
+ * still settling; the daily run tries again).
  */
-async function reverseHeld(bookingId: string, amountCents: number, why: string): Promise<number> {
+async function reverseHeld(
+  bookingId: string,
+  amountCents: number,
+  why: string,
+  whose?: { accountId: string } | { exceptAccountId: string }
+): Promise<number> {
   const held = await db
     .select({
       id: ownerPayouts.id,
@@ -541,7 +593,16 @@ async function reverseHeld(bookingId: string, amountCents: number, why: string):
       reversedCents: ownerPayouts.reversedCents,
     })
     .from(ownerPayouts)
-    .where(and(eq(ownerPayouts.bookingId, bookingId), eq(ownerPayouts.status, "HELD")))
+    .where(
+      and(
+        eq(ownerPayouts.bookingId, bookingId),
+        eq(ownerPayouts.status, "HELD"),
+        whose && "accountId" in whose ? eq(ownerPayouts.ownerAccountId, whose.accountId) : undefined,
+        whose && "exceptAccountId" in whose
+          ? ne(ownerPayouts.ownerAccountId, whose.exceptAccountId)
+          : undefined
+      )
+    )
     .orderBy(desc(ownerPayouts.createdAt));
   let left = amountCents;
   for (const row of held) {
@@ -706,6 +767,52 @@ export async function reverseForCancelledBooking(bookingId: string): Promise<voi
   }
 }
 
+/**
+ * Charters moved to another owner (a boat swap, or boats moved with their
+ * charters): pulls back what's held for whoever owned them before, so the
+ * new owner is paid instead (from the guest's next payment, or made up at
+ * release). Never throws; the daily run retries what Stripe refused.
+ */
+export async function reclaimFromPreviousOwners(bookingIds: string[]): Promise<void> {
+  if (bookingIds.length === 0) return;
+  try {
+    const rows = await db
+      .select({
+        bookingId: ownerPayouts.bookingId,
+        ownerAccountId: bookings.ownerAccountId,
+        cents: sql<string>`sum(${netOf})`,
+      })
+      .from(ownerPayouts)
+      .innerJoin(bookings, eq(bookings.id, ownerPayouts.bookingId))
+      .where(
+        and(
+          inArray(ownerPayouts.bookingId, bookingIds),
+          eq(ownerPayouts.status, "HELD"),
+          sql`not (${forCurrentOwner})`
+        )
+      )
+      .groupBy(ownerPayouts.bookingId, bookings.ownerAccountId);
+    let stuck = 0;
+    for (const row of rows) {
+      if (!row.ownerAccountId) continue;
+      stuck += await reverseHeld(row.bookingId, Number(row.cents), "Charter moved to another owner", {
+        exceptAccountId: row.ownerAccountId,
+      });
+    }
+    if (stuck > 0) {
+      await alertTeamQuietly({
+        subject: "A moved charter's money is still with its old owner",
+        heading: "Owner money to pull back",
+        lines: [{ label: "Still held (tried again daily)", value: money(stuck) }],
+        bookingId: rows[0]?.bookingId ?? null,
+        note: "The charter now belongs to another owner. Stripe wouldn't pull the old owner's share back yet (the guest's payment may still be settling); the daily run keeps trying.",
+      });
+    }
+  } catch (error) {
+    console.error(`[Payouts] Couldn't pull back previous owners' shares:`, error);
+  }
+}
+
 // ── The daily run ───────────────────────────────────────────────────────────
 
 /** Owners that can receive direct deposit (method chosen or not: held money still goes out). */
@@ -743,7 +850,7 @@ export async function directDepositOutlook(
   let comingCents = 0;
   for (const line of lines) {
     const gap = uncovered(line);
-    if (gap <= 0 || line.currency.toUpperCase() !== "USD") continue;
+    if (gap <= 0 || !line.autoPaid) continue;
     const end = (line.endsAt ?? line.startsAt).getTime();
     if (end <= now.getTime()) dueNowCents += gap;
     else if (end <= horizon) comingCents += gap;
@@ -759,24 +866,45 @@ export type PayoutRun = {
   failed: number;
 };
 
+/** A transfer still PENDING after this long was cut off before its row was saved. */
+const STUCK_TRANSFER_MS = 30 * 60 * 1000;
+
+type Problem = {
+  owner: string;
+  line: { bookingId: string; boatName: string; startsAt: Date; timezone: string | null } | null;
+  why: string;
+};
+
 /**
  * The daily run, for charters that ended at least AUTO_PAYOUT_DELAY_HOURS
  * ago, for owners on direct deposit:
  * 1. makes up what guest payments didn't cover, from KOS's available
- *    balance (or pulls back the excess if the payout went down);
+ *    balance, for charters that ended after the owner set up direct
+ *    deposit (or pulls back the excess if the payout went down);
  * 2. releases what's held in each owner's Stripe account to their bank, one
- *    deposit per owner per run, and emails them;
- * and retries pulling back shares on cancelled charters. The team hears
- * about anything that waited or failed; everything is tried again tomorrow.
+ *    deposit per owner per run, and emails them.
+ * First it settles transfers that were cut off mid-way, and retries pulling
+ * back shares that aren't owed any more (cancelled, or moved to another
+ * owner). Safe to run twice at once: a transfer is only written while
+ * there's still a gap, and the same rows give the same deposit. The team
+ * hears about anything that waited or failed; it's all tried again tomorrow.
  */
 export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
   const run: PayoutRun = { released: 0, releasedCents: 0, madeUpCents: 0, waiting: 0, failed: 0 };
-  const problems: { owner: string; line: PayoutLine | null; why: string }[] = [];
-  await retryCancelledReversals();
+  const problems: Problem[] = [];
+  await settleStuckTransfers(now);
+  await retryReclaims();
 
   const accounts = await stripeReadyAccounts();
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const cutoff = now.getTime() - AUTO_PAYOUT_DELAY_HOURS * 36e5;
+  for (const stranded of await heldForPausedOwners(new Date(cutoff), accounts.map((a) => a.id))) {
+    problems.push({
+      owner: stranded.owner,
+      line: stranded,
+      why: `${money(stranded.cents)} is held in their Stripe account, but Stripe has paused their payouts until they update their details. Ask them to open their Stripe dashboard (Earnings → Stripe dashboard); it goes to their bank on the next run after that.`,
+    });
+  }
   const lines = (await payoutLines(accounts.map((a) => a.id))).filter(
     (l) =>
       (l.endsAt ?? l.startsAt).getTime() <= cutoff &&
@@ -784,14 +912,13 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
       unpaid(l) > 0 &&
       l.currency.toUpperCase() === "USD"
   );
-  if (lines.length === 0) return run;
 
   let available: number | null = null;
   const releasing = new Map<string, { bookingIds: string[] }>();
   for (const line of lines) {
     const owner = byId.get(line.ownerAccountId)!;
     const gap = uncovered(line);
-    if (gap > 0 && owner.payoutMethod === "STRIPE") {
+    if (gap > 0 && line.autoPaid) {
       available ??= await kosAvailableCents();
       if (gap > available) {
         run.waiting += 1;
@@ -823,7 +950,18 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
         }
       }
     } else if (gap < 0) {
-      await reverseHeld(line.bookingId, -gap, "Owner payout lowered");
+      const stuck = await reverseHeld(line.bookingId, -gap, "Owner payout lowered", {
+        accountId: owner.id,
+      });
+      if (stuck > 0) {
+        // Releasing now would send the excess to their bank too.
+        problems.push({
+          owner: owner.name,
+          line,
+          why: `Their payout went down, but Stripe wouldn't pull back the extra ${money(stuck)} yet, so nothing was released for this charter.`,
+        });
+        continue;
+      }
     }
     const entry = releasing.get(owner.id) ?? { bookingIds: [] };
     entry.bookingIds.push(line.bookingId);
@@ -835,8 +973,8 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
     const held = await db
       .select({
         id: ownerPayouts.id,
-        bookingId: ownerPayouts.bookingId,
         netCents: sql<string>`${netOf}`,
+        updatedAt: ownerPayouts.updatedAt,
       })
       .from(ownerPayouts)
       .where(
@@ -849,25 +987,31 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
       .orderBy(ownerPayouts.id);
     const total = held.reduce((n, r) => n + Number(r.netCents), 0);
     if (total <= 0) continue;
+    // The same rows as they stand give the same key, so two runs at once get
+    // one deposit; a row that changed since (pulled back, or put back after
+    // a failed deposit) gives a new one.
+    const releaseKey = createHash("sha256")
+      .update(held.map((r) => `${r.id}:${r.netCents}:${r.updatedAt.getTime()}`).join(","))
+      .digest("hex")
+      .slice(0, 32);
+    const stripeAccount = owner.stripeAccountId as string;
     try {
-      const payout = await getStripe().payouts.create(
-        {
-          amount: total,
-          currency: "usd",
-          statement_descriptor: "KOS YACHTS",
-          description: `KOS Yachts: ${bookingIds.length} ${bookingIds.length === 1 ? "charter" : "charters"}`,
-          metadata: { owner_account_id: accountId },
-        },
-        {
-          stripeAccount: owner.stripeAccountId as string,
-          idempotencyKey: `owner-release-${createHash("sha256")
-            .update(held.map((r) => r.id).join(","))
-            .digest("hex")
-            .slice(0, 32)}`,
-        }
-      );
+      const payout =
+        (await depositAlreadyMade(stripeAccount, releaseKey)) ??
+        (await getStripe().payouts.create(
+          {
+            amount: total,
+            currency: "usd",
+            statement_descriptor: "KOS YACHTS",
+            description: `KOS Yachts: ${bookingIds.length} ${bookingIds.length === 1 ? "charter" : "charters"}`,
+            metadata: { owner_account_id: accountId, release_key: releaseKey },
+          },
+          { stripeAccount, idempotencyKey: `owner-release-${releaseKey}` }
+        ));
       const paidAt = new Date();
-      await db
+      // Only the rows this run marked paid get synced and emailed, so a
+      // second run at once doesn't email the owner twice.
+      const marked = await db
         .update(ownerPayouts)
         .set({ status: "PAID", stripePayoutId: payout.id, paidAt, updatedAt: paidAt })
         .where(
@@ -878,16 +1022,24 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
             ),
             eq(ownerPayouts.status, "HELD")
           )
-        );
+        )
+        .returning({
+          bookingId: ownerPayouts.bookingId,
+          amountCents: ownerPayouts.amountCents,
+          reversedCents: ownerPayouts.reversedCents,
+        });
       const perBooking = new Map<string, number>();
-      for (const r of held)
-        perBooking.set(r.bookingId, (perBooking.get(r.bookingId) ?? 0) + Number(r.netCents));
+      for (const r of marked)
+        perBooking.set(
+          r.bookingId,
+          (perBooking.get(r.bookingId) ?? 0) + Number(r.amountCents) - Number(r.reversedCents)
+        );
       for (const [bookingId, cents] of perBooking) {
         await syncSentToOwner(bookingId);
         await emailOwnerPaid({ accountId, bookingId, amountCents: cents, method: "STRIPE" });
+        run.releasedCents += cents;
       }
       run.released += perBooking.size;
-      run.releasedCents += total;
     } catch (error) {
       // The guest's card payment is still settling in their Stripe account: tomorrow, quietly.
       if (stripeCode(error) === "balance_insufficient") continue;
@@ -921,22 +1073,149 @@ async function kosAvailableCents(): Promise<number> {
   return balance.available.filter((b) => b.currency === "usd").reduce((n, b) => n + b.amount, 0);
 }
 
-/** Shares still held on cancelled charters (Stripe said "not yet" before): try again. */
-async function retryCancelledReversals(): Promise<void> {
+/** A deposit Stripe already made for exactly these rows (a run cut off before saving it). */
+async function depositAlreadyMade(
+  stripeAccount: string,
+  releaseKey: string
+): Promise<Stripe.Payout | null> {
+  const { data } = await getStripe().payouts.list({ limit: 20 }, { stripeAccount });
+  return (
+    data.find(
+      (p) =>
+        p.metadata?.release_key === releaseKey && p.status !== "failed" && p.status !== "canceled"
+    ) ?? null
+  );
+}
+
+/**
+ * Transfers cut off before their row was saved (a crash, a dropped
+ * connection) stay PENDING and would block the charter: settle each from
+ * what Stripe actually did.
+ */
+async function settleStuckTransfers(now: Date): Promise<void> {
+  const stuck = await db
+    .select({ id: ownerPayouts.id, stripeAccountId: ownerAccounts.stripeAccountId })
+    .from(ownerPayouts)
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, ownerPayouts.ownerAccountId))
+    .where(
+      and(
+        eq(ownerPayouts.status, "PENDING"),
+        lt(ownerPayouts.createdAt, new Date(now.getTime() - STUCK_TRANSFER_MS))
+      )
+    );
+  for (const row of stuck) {
+    let transferId: string | null = null;
+    if (row.stripeAccountId) {
+      try {
+        transferId = await madeTransferId(row.stripeAccountId, row.id);
+      } catch {
+        continue; // Stripe didn't answer: next run.
+      }
+    }
+    await db
+      .update(ownerPayouts)
+      .set(
+        transferId
+          ? { status: "HELD", stripeTransferId: transferId, updatedAt: new Date() }
+          : {
+              status: "FAILED",
+              failureReason: "Stopped before Stripe confirmed; nothing was sent.",
+              updatedAt: new Date(),
+            }
+      )
+      .where(and(eq(ownerPayouts.id, row.id), eq(ownerPayouts.status, "PENDING")));
+  }
+}
+
+/**
+ * Shares held that aren't owed any more, where Stripe said "not yet"
+ * before: on cancelled charters, and previous owners' on charters that
+ * moved to another owner. Try again.
+ */
+async function retryReclaims(): Promise<void> {
   const rows = await db
-    .selectDistinct({ bookingId: ownerPayouts.bookingId })
+    .selectDistinct({
+      bookingId: ownerPayouts.bookingId,
+      bookingStatus: bookings.bookingStatus,
+      ownerAccountId: bookings.ownerAccountId,
+    })
     .from(ownerPayouts)
     .innerJoin(bookings, eq(bookings.id, ownerPayouts.bookingId))
-    .where(and(eq(ownerPayouts.status, "HELD"), eq(bookings.bookingStatus, "CANCELLED")));
-  for (const { bookingId } of rows) {
+    .where(
+      and(
+        eq(ownerPayouts.status, "HELD"),
+        or(eq(bookings.bookingStatus, "CANCELLED"), sql`not (${forCurrentOwner})`)
+      )
+    );
+  for (const row of rows) {
+    const cancelled = row.bookingStatus === "CANCELLED" || !row.ownerAccountId;
+    const whose = cancelled ? undefined : { exceptAccountId: row.ownerAccountId as string };
     const [held] = await db
       .select({ cents: sql<string>`coalesce(sum(${netOf}), 0)` })
       .from(ownerPayouts)
-      .where(and(eq(ownerPayouts.bookingId, bookingId), eq(ownerPayouts.status, "HELD")));
-    await reverseHeld(bookingId, Number(held?.cents ?? 0), "Charter cancelled").catch(
-      () => undefined
-    );
+      .where(
+        and(
+          eq(ownerPayouts.bookingId, row.bookingId),
+          eq(ownerPayouts.status, "HELD"),
+          whose ? ne(ownerPayouts.ownerAccountId, whose.exceptAccountId) : undefined
+        )
+      );
+    await reverseHeld(
+      row.bookingId,
+      Number(held?.cents ?? 0),
+      cancelled ? "Charter cancelled" : "Charter moved to another owner",
+      whose
+    ).catch(() => undefined);
   }
+}
+
+/**
+ * Money held for trips that are over, for owners Stripe has stopped paying
+ * out to (it wants more details from them): it can't reach their bank, so
+ * the team hears about it every run until it can.
+ */
+async function heldForPausedOwners(endedBefore: Date, readyAccountIds: string[]) {
+  const rows = await db
+    .select({
+      owner: ownerAccounts.name,
+      bookingId: ownerPayouts.bookingId,
+      boatName: boats.name,
+      boatTitle: boats.displayTitle,
+      startsAt: bookings.startDateTime,
+      timezone: boats.timezone,
+      cents: sql<string>`sum(${netOf})`,
+    })
+    .from(ownerPayouts)
+    .innerJoin(bookings, eq(bookings.id, ownerPayouts.bookingId))
+    .innerJoin(boats, eq(boats.id, bookings.boatId))
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, ownerPayouts.ownerAccountId))
+    .where(
+      and(
+        eq(ownerPayouts.status, "HELD"),
+        forCurrentOwner,
+        ne(bookings.bookingStatus, "CANCELLED"),
+        lt(sql`coalesce(${bookings.endDateTime}, ${bookings.startDateTime})`, endedBefore),
+        readyAccountIds.length > 0 ? notInArray(ownerPayouts.ownerAccountId, readyAccountIds) : undefined
+      )
+    )
+    .groupBy(
+      ownerAccounts.name,
+      ownerPayouts.bookingId,
+      boats.name,
+      boats.displayTitle,
+      bookings.startDateTime,
+      boats.timezone
+    );
+  return rows
+    .filter((r) => r.startsAt)
+    .map((r) => ({
+      owner: r.owner,
+      bookingId: r.bookingId,
+      boatName: r.boatTitle || r.boatName,
+      startsAt: r.startsAt as Date,
+      timezone: r.timezone,
+      cents: Number(r.cents),
+    }));
 }
 
 // ── Stripe's news about connected accounts (webhook) ────────────────────────
@@ -962,8 +1241,12 @@ export async function disconnectStripeAccount(stripeAccountId: string): Promise<
     .where(eq(ownerAccounts.stripeAccountId, stripeAccountId));
 }
 
-/** payout.failed: Stripe couldn't move an owner's money on to their bank. */
-export async function alertBankPayoutFailed(
+/**
+ * payout.failed: Stripe couldn't move an owner's money on to their bank, and
+ * it's back in their Stripe balance. Its rows go back to held, so the next
+ * daily run deposits them again (Stripe doesn't retry a manual payout).
+ */
+export async function handleBankPayoutFailed(
   stripeAccountId: string,
   payout: Stripe.Payout
 ): Promise<void> {
@@ -971,6 +1254,14 @@ export async function alertBankPayoutFailed(
     .select({ name: ownerAccounts.name })
     .from(ownerAccounts)
     .where(eq(ownerAccounts.stripeAccountId, stripeAccountId));
+  const putBack = await db
+    .update(ownerPayouts)
+    .set({ status: "HELD", stripePayoutId: null, paidAt: null, updatedAt: new Date() })
+    .where(and(eq(ownerPayouts.stripePayoutId, payout.id), eq(ownerPayouts.status, "PAID")))
+    .returning({ bookingId: ownerPayouts.bookingId });
+  for (const bookingId of new Set(putBack.map((r) => r.bookingId))) {
+    await syncSentToOwner(bookingId);
+  }
   await alertTeamQuietly({
     subject: `Stripe couldn't deposit an owner's payout${owner ? `: ${owner.name}` : ""}`,
     heading: "An owner's bank deposit failed",
@@ -979,7 +1270,7 @@ export async function alertBankPayoutFailed(
       { label: "Amount", value: money(payout.amount, payout.currency.toUpperCase()) },
       { label: "Why", value: payout.failure_message ?? payout.failure_code ?? null },
     ],
-    note: "The money is back in their Stripe balance. Ask them to check their bank details in their Stripe dashboard (Earnings → Stripe dashboard); Stripe retries once they fix it.",
+    note: "The money is back in their Stripe balance, and their earnings show it as not paid yet. Ask them to check their bank details in their Stripe dashboard (Earnings → Stripe dashboard); the daily run deposits it again after that.",
   });
 }
 

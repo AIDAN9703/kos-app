@@ -151,7 +151,7 @@ async function dispatch(event: Stripe.Event): Promise<void> {
       if (event.account) await ownerPayouts.disconnectStripeAccount(event.account);
       return;
     case "payout.failed":
-      if (event.account) await ownerPayouts.alertBankPayoutFailed(event.account, event.data.object);
+      if (event.account) await ownerPayouts.handleBankPayoutFailed(event.account, event.data.object);
       return;
     default:
       console.log(`[Webhook] Unhandled event type: ${event.type}`);

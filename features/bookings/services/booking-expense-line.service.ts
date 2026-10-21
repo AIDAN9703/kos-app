@@ -156,6 +156,36 @@ export const bookingExpenseLineService = {
     }
   },
 
+  /**
+   * The charter moved to another boat: an owner payout that came from the
+   * old boat's rate (BOAT_DEFAULT) goes, and the new boat's rate is locked
+   * in its place when it has one for this trip length. One the team typed
+   * stays as they set it.
+   */
+  async relockOwnerPayoutForNewBoat(bookingId: string): Promise<void> {
+    const rows = await db
+      .select()
+      .from(bookingExpenseLines)
+      .where(eq(bookingExpenseLines.bookingId, bookingId))
+      .orderBy(asc(bookingExpenseLines.sortOrder), asc(bookingExpenseLines.createdAt));
+    const stale = (r: (typeof rows)[number]) =>
+      r.category === "OWNER_PAYOUT" && r.source === "BOAT_DEFAULT";
+    if (!rows.some(stale)) return;
+    await this.saveLines(
+      bookingId,
+      rows
+        .filter((r) => !stale(r))
+        .map((r, i) => ({
+          category: r.category,
+          amountCents: r.amountCents,
+          label: r.label,
+          sortOrder: i,
+          source: r.source,
+        }))
+    );
+    await this.lockOwnerPayout(bookingId);
+  },
+
   async saveLines(
     bookingId: string,
     lines: BookingExpenseLineInput[]

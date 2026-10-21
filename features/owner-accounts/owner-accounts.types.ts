@@ -125,6 +125,11 @@ export interface PayoutLine {
   pendingCents: number;
   /** The trip is over, so it can be paid. */
   payable: boolean;
+  /**
+   * The daily run pays it: the owner is on direct deposit and the trip ended
+   * after they set it up. Otherwise the team pays it (Zelle) and records it.
+   */
+  autoPaid: boolean;
 }
 
 export interface PayoutRecord {

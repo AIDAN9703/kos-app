@@ -10,6 +10,7 @@ import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { INVITE_DAYS, OWNER_ACCOUNT_COOKIE, OWNER_ROLE_LABELS } from "./owner-accounts.constants";
 import * as accountsService from "./owner-accounts.service";
+import { reclaimFromPreviousOwners } from "./owner-payouts.service";
 import type {
   OwnerAccountDetail,
   OwnerAccountOption,
@@ -130,7 +131,9 @@ export async function listMovableBoats(): Promise<MovableBoat[]> {
 export async function moveBoatsToOwner(accountId: string, input: unknown): Promise<void> {
   await assertCan({ boat: ["edit"] });
   const { boatIds, moveHistory } = parse(moveBoatsSchema, input);
-  await accountsService.moveBoats(boatIds, id(accountId, "Owner"), moveHistory);
+  const moved = await accountsService.moveBoats(boatIds, id(accountId, "Owner"), moveHistory);
+  // What's held for the old owner on those charters comes back; the new owner is paid instead.
+  await reclaimFromPreviousOwners(moved);
 }
 
 export async function inviteToOwner(accountId: string, input: unknown): Promise<boolean> {

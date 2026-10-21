@@ -63,6 +63,7 @@ import { bookingPricingService } from "@/features/bookings/services/booking-pric
 import { bookingStatusService } from "@/features/bookings/services/booking-status.service";
 import { bookingEventsService } from "@/features/bookings/services/booking-events.service";
 import { bookingExpenseLineService } from "@/features/bookings/services/booking-expense-line.service";
+import { reclaimFromPreviousOwners } from "@/features/owner-accounts/owner-payouts.service";
 import { netPaidCentsSql, paymentService } from "@/features/payments/payment.service";
 import { BOOKING_EVENT_TYPES } from "@/features/bookings/booking-events.constants";
 import { fetchBoatAndTier, fetchBoatsAndTiersBulk } from "@/features/bookings/services/booking-helpers";
@@ -1164,6 +1165,7 @@ class BookingService {
     const [boat] = await db
       .select({
         id: boats.id,
+        ownerAccountId: boats.ownerAccountId,
         cleaningFee: boats.cleaningFee,
         depositAmount: boats.depositAmount,
         currency: boats.currency,
@@ -1227,11 +1229,13 @@ class BookingService {
       serviceFee
     );
 
+    // The charter now belongs to the new boat's owner: they're the one paid.
     await db
       .update(bookings)
       .set({
         boatId: newBoatId,
         pricingTierId: nextTierId,
+        ownerAccountId: boat.ownerAccountId,
         updatedAt: new Date(),
       })
       .where(eq(bookings.id, bookingId));
@@ -1250,6 +1254,10 @@ class BookingService {
         currency: boat.currency ?? "USD",
       })
       .where(eq(bookingPricing.bookingId, bookingId));
+
+    // The old boat's owner rate and anything held for the old owner don't follow.
+    await bookingExpenseLineService.relockOwnerPayoutForNewBoat(bookingId);
+    await reclaimFromPreviousOwners([bookingId]);
   }
 
   /**

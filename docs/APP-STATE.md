@@ -343,15 +343,27 @@ Unset boats fall back to America/New_York. Prod's remaining 12: 2 at La Coloma M
   account is on manual payouts, set at creation or by the sync). The daily cron
   (`/api/cron/owner-payouts`, 15:00 UTC, `runDailyPayouts`) handles charters that ended
   at least 24 hours before (`AUTO_PAYOUT_DELAY_HOURS`): it makes up anything guests
-  didn't pay by card from KOS's balance (or pulls back the excess if the payout went
-  down), then releases what's held to the owner's bank, one Stripe payout per owner per
-  run (`PAID`, `stripe_payout_id`), and emails them. Cancelling a charter
-  (`bookingStatusService.cancel`) reverses whatever is still held (`REVERSED`); Stripe
-  can refuse while the card payment is still settling, so the daily run retries, and the
-  team is alerted about money already released. Every Stripe step writes the row first
-  (PENDING; one per guest payment, one in flight per charter), uses an idempotency key,
-  and checks Stripe after a dropped connection. KOS's own Stripe payouts can stay
-  automatic. **Zelle stays manual**: the team sends it from the bank
+  didn't pay by card from KOS's balance, **only for charters that ended after the owner
+  switched to direct deposit** (`owner_account.direct_deposit_since`, migration 0080;
+  older ones show Record Zelle, since the ledger only started 2026-10-16 and earlier
+  charters were paid outside it). It pulls back the excess if the payout went down (and
+  releases nothing for that charter if Stripe refuses), then releases what's held to the
+  owner's bank, one Stripe payout per owner per run (`PAID`, `stripe_payout_id`), and
+  emails them. A failed bank deposit (`payout.failed`) puts its rows back to HELD, so the
+  next run deposits them again. Held money for an owner Stripe has paused is reported to
+  the team every run. Cancelling a charter (`bookingStatusService.cancel`) reverses
+  whatever is still held (`REVERSED`), and so does moving a charter to another owner (a
+  boat swap, or boats moved with their charters: `reclaimFromPreviousOwners`; the swap
+  also sets `booking.owner_account_id` and replaces the old boat's default owner rate).
+  Stripe can refuse while the card payment is still settling, so the daily run retries,
+  and the team is alerted about money already released. Held and in-flight money counts
+  only for the charter's current owner; PAID counts whoever got it (a charter is paid
+  once). Every Stripe step writes the row first (PENDING; one per guest payment, one in
+  flight per charter), and a transfer row is only written while that much is still
+  uncovered (checked in the same statement), so two runs at once send it once; a release
+  is keyed on its rows as they stand and looked up on Stripe first. Rows stuck PENDING
+  for 30 minutes are settled from what Stripe actually did. KOS's own Stripe payouts can
+  stay automatic. **Zelle stays manual**: the team sends it from the bank
   app and clicks Record Zelle on the owner's page (`/admin/owners/<id>` → Payouts;
   removable if recorded by mistake). The owner's Owners get an email for every payout
   (off-production, only `@resend.dev` addresses are mailed; the rest are logged).
@@ -545,6 +557,11 @@ sitemap moves to a built-in `app/sitemap.ts`) and drizzle-kit/esbuild (local onl
    `confirmed_by_user_id`) and marks every booking already BOOKED / COMPLETED as
    confirmed. Run it before the code that reads it. Check `RESEND_FROM_NAME` in Vercel:
    if it's set to the old "Kings Of The Sea Yachts", change it to "KOS Yachts".
+10. **Migration 0080 (direct deposit since)** is additive
+   (`owner_account.direct_deposit_since`) and starts every owner already on direct
+   deposit from the day it runs. Run it before the code that reads it, and before any
+   owner finishes live direct deposit setup: the daily run already on prod has no start
+   date and would send KOS's money for every past charter with an owner payout line.
 
 **Money semantics (fixed 2026-08-19):** `booking_ops.expense_cents` aggregates
 ALL expense lines (owner payout + fuel/crew/dockage), so REV = GMV − every

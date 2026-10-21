@@ -236,8 +236,8 @@ variables.
   pricing shipped 2026-10-16):
   - a "hold" on a charter's payout (damage claim, dispute) so the daily run skips it
   - split at payment shipped 2026-10-16 (owner's share held in their Stripe, released
-    the day after the trip, reversed on cancel). Still open: a held share whose
-    booking moves to another owner's boat isn't re-routed; a dispute doesn't touch the
+    the day after the trip, reversed on cancel; moved to another owner's boat →
+    pulled back from the old owner, 2026-10-21). Still open: a dispute doesn't touch the
     owner's held share (the team decides); refunds without a cancellation leave the
     owner's share alone (net-rate model: KOS absorbs discounts)
   - 1099s: let Stripe file them (Connect → Tax forms) or do it outside

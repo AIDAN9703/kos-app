@@ -319,12 +319,14 @@ export async function deleteAccount(id: string): Promise<void> {
  * Moves boats to another owner. With `moveHistory`, each boat's charters
  * that belonged to its old owner come along (the default when a boat leaves
  * KOS Yachts, which was only holding it). One batch, so it lands whole.
+ * Returns the charters that moved: the old owner's held shares on them are
+ * the caller's to pull back.
  */
 export async function moveBoats(
   boatIds: string[],
   toAccountId: string,
   moveHistory: boolean
-): Promise<void> {
+): Promise<string[]> {
   const [target] = await db
     .select({ id: ownerAccounts.id })
     .from(ownerAccounts)
@@ -344,6 +346,7 @@ export async function moveBoats(
             sql`"booking"."owner_account_id" = (SELECT b.owner_account_id FROM "boat" b WHERE b.id = "booking"."boat_id")`
           )
         )
+        .returning({ id: bookings.id })
     );
   }
   steps.push(
@@ -352,7 +355,8 @@ export async function moveBoats(
       .set({ ownerAccountId: toAccountId, updatedAt: now })
       .where(inArray(boats.id, boatIds))
   );
-  await db.batch(steps as [BatchItem<"pg">, ...BatchItem<"pg">[]]);
+  const results = await db.batch(steps as [BatchItem<"pg">, ...BatchItem<"pg">[]]);
+  return moveHistory ? (results[0] as { id: string }[]).map((r) => r.id) : [];
 }
 
 /** Every boat with its current owner, for moving boats between owners. */

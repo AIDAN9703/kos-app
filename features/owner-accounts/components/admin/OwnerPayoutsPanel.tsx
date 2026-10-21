@@ -82,10 +82,15 @@ export function OwnerPayoutsPanel({
   const upcomingCents = payouts.upcoming.reduce((n, l) => n + l.owedCents - l.paidCents, 0);
   const upcomingHeldCents = payouts.upcoming.reduce((n, l) => n + l.heldCents, 0);
   const paidAutomatically = !isHouse && setup.payoutMethod === "STRIPE" && setup.stripeReady;
+  const fromBefore = paidAutomatically && payouts.due.some((l) => !l.autoPaid);
   const note = isHouse
     ? "These boats' owners aren't set up yet. Record what you pay them here so it's tracked."
     : paidAutomatically
-      ? "Paid by direct deposit: when the guest pays, their share moves to their Stripe account and is held; it goes to their bank the day after the trip."
+      ? `Paid by direct deposit: when the guest pays, their share moves to their Stripe account and is held; it goes to their bank the day after the trip.${
+          fromBefore
+            ? " Charters that ended before they set it up aren't sent automatically: record how you paid those."
+            : ""
+        }`
       : setup.stripeReady
         ? `${ownerName} chose Zelle: send it from the bank app, then record it here.`
         : `Once ${ownerName} sets up direct deposit in their owner portal, they're paid automatically. Until then, send Zelle and record it here.`;
@@ -137,7 +142,7 @@ export function OwnerPayoutsPanel({
       ) : (
         <ul className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
           {payouts.due.map((line) => {
-            const auto = paidAutomatically && line.currency.toUpperCase() === "USD";
+            const auto = line.autoPaid;
             return (
               <li key={line.bookingId} className="flex flex-wrap items-center gap-3 px-5 py-3">
                 <div className="min-w-0 flex-1">

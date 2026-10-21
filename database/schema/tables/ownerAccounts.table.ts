@@ -38,6 +38,12 @@ export const ownerAccounts = pgTable(
     stripePayoutsEnabled: boolean("stripe_payouts_enabled").default(false).notNull(),
     /** Last four digits of the bank Stripe pays, for showing which one. */
     stripeBankLast4: text("stripe_bank_last4"),
+    /**
+     * When they last switched to direct deposit. The daily run only sends
+     * KOS's money for charters that ended after this; earlier ones were paid
+     * some other way, or are the team's to settle.
+     */
+    directDepositSince: timestamp("direct_deposit_since", { mode: "date", withTimezone: true }),
     /** Internal, admins only. */
     adminNotes: text("admin_notes"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
