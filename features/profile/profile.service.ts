@@ -8,7 +8,7 @@ import {
   bookingPricing,
   bookings,
   captainProfiles,
-  payments,
+  legacyPayments as payments,
   sessions,
   users,
 } from "@/database/schema";

@@ -10,7 +10,7 @@ import "server-only";
  */
 
 import { db } from '@/database/db';
-import { payments } from '@/database/schema';
+import { legacyPayments as payments } from '@/database/schema';
 import { eq, and, asc, desc, inArray, isNull, ne, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { 
   Payment, 
@@ -67,7 +67,7 @@ interface UpdatePaymentInput {
 export function netPaidCentsSql(bookingId: AnyColumn | SQL) {
   return sql<number>`GREATEST(COALESCE((
     SELECT SUM(CASE WHEN p.payment_type = 'REFUND' THEN -p.amount_cents ELSE p.amount_cents END)
-    FROM payment p
+    FROM legacy_payment p
     WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookingId} AND p.status = 'SUCCEEDED'
   ), 0), 0)`;
 }

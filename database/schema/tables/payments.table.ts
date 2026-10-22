@@ -1,68 +1,46 @@
-import { pgTable, uuid, text, bigint, timestamp, index, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
-import { 
-  paymentStatusEnum, 
-  paymentTypeEnum, 
-  paymentMethodTypeEnum, 
-  payableTypeEnum 
-} from "@/database/schema/enums";
+import { sql } from "drizzle-orm";
+import { check, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { CHECKOUT_OPTIONS, PAYMENT_METHODS, PAYMENT_STATES } from "@/shared/domain/values";
+import { cents, createdAt, oneOf, pk, ts, updatedAt } from "../columns";
+import { trips } from "./trips.table";
+import { users } from "./users.table";
 
 /**
- * Payments Table
- * 
- * Generic payment tracking table. Polymorphic design allows payments
- * to be attached to any payable entity (bookings, event tickets, etc.)
- * 
- * One booking can have many payments (deposit, remainder, refunds).
- * Money in is a SUCCEEDED row of any type but REFUND; a SUCCEEDED REFUND row
- * is money given back. Net paid = money in − refunds (see netPaidCentsSql).
- * 
- * NOTE: All monetary values are stored in CENTS (integer) for precision.
- * $10.50 = 1050 cents. Matches Stripe's API format.
+ * One real payment per row, keyed by trip (the old table is legacy_payment). A PENDING
+ * Stripe row is the open checkout: there is no separate checkout table.
  */
 export const payments = pgTable("payment", {
-  id: uuid("id").defaultRandom().notNull().primaryKey(),
-
-  // Polymorphic relationship - what this payment is for
-  payableType: payableTypeEnum("payable_type").notNull(),
-  payableId: uuid("payable_id").notNull(),
-
-  // Payment details (amount in cents)
-  paymentType: paymentTypeEnum("payment_type").notNull(),
-  amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
-  currency: text("currency").default("USD").notNull(),
-  status: paymentStatusEnum("status").default("PENDING").notNull(),
-
-  // How the payment was collected
-  paymentMethodType: paymentMethodTypeEnum("payment_method_type").notNull(),
-  paymentMethodDetail: text("payment_method_detail"), // card, bank_transfer, cash, check, etc.
-
-  // Stripe integration
-  stripePaymentIntentId: text("stripe_payment_intent_id"),
-  stripeCheckoutSessionId: text("stripe_checkout_session_id"),
-  stripePaymentLinkId: text("stripe_payment_link_id"),
+  id: pk(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "restrict" }),
+  amountCents: cents("amount_cents").notNull(),
+  state: text("state", { enum: PAYMENT_STATES }).notNull(),
+  method: text("method", { enum: PAYMENT_METHODS }),          // null until a Stripe payment settles
+  checkoutOption: text("checkout_option", { enum: CHECKOUT_OPTIONS }),
+  stripeCheckoutSessionId: text("stripe_checkout_session_id").unique(),
+  stripeCheckoutUrl: text("stripe_checkout_url"),
+  checkoutExpiresAt: ts("checkout_expires_at"),
+  stripePaymentIntentId: text("stripe_payment_intent_id").unique(),
+  stripeChargeId: text("stripe_charge_id"),
   stripeCustomerId: text("stripe_customer_id"),
-
-  // Refund rows (paymentType REFUND): the Stripe refund (re_…) and the charge
-  // row it gives money back on. One Stripe refund on a charter-party payment
-  // is split across the boats' rows, so the pair is unique, not the refund id.
-  stripeRefundId: text("stripe_refund_id"),
-  refundedPaymentId: uuid("refunded_payment_id").references((): AnyPgColumn => payments.id, {
-    onDelete: "set null",
-  }),
-
-  // Admin notes for manual payments
-  notes: text("notes"),
-
-  // Timestamps
-  processedAt: timestamp("processed_at", { mode: "date", withTimezone: true }),
-  createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-}, (table) => [
-  // Index for looking up payments by payable
-  index("payment_payable_idx").on(table.payableType, table.payableId),
-  // Index for status filtering
-  index("payment_status_idx").on(table.status),
-  // Index for Stripe lookups
-  index("payment_stripe_intent_idx").on(table.stripePaymentIntentId),
-  index("payment_stripe_session_idx").on(table.stripeCheckoutSessionId),
-  unique("payment_stripe_refund_unique").on(table.stripeRefundId, table.refundedPaymentId),
+  stripeMethodType: text("stripe_method_type"),               // 'card' | 'us_bank_account' | 'link' | …
+  stripeFeeCents: cents("stripe_fee_cents"),
+  reference: text("reference"),                               // Zelle confirmation, check number, "Visa •••• 4242"
+  note: text("note"),
+  idempotencyKey: text("idempotency_key").unique(),           // staff form submissions
+  recordedByUserId: uuid("recorded_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  receivedAt: ts("received_at"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("payment_trip_idx").on(t.tripId),
+  index("payment_state_idx").on(t.state),
+  index("payment_pending_idx").on(t.checkoutExpiresAt).where(sql`${t.state} = 'PENDING'`),
+  check("payment_state_valid", oneOf(t.state, PAYMENT_STATES)),
+  check("payment_method_valid", oneOf(t.method, PAYMENT_METHODS)),
+  check("payment_checkout_option_valid", oneOf(t.checkoutOption, CHECKOUT_OPTIONS)),
+  check("payment_amount_positive", sql`${t.amountCents} > 0`),
+  check("payment_fee", sql`coalesce(${t.stripeFeeCents}, 0) >= 0`),
+  check("payment_succeeded_facts", sql`${t.state} <> 'SUCCEEDED' OR (${t.receivedAt} IS NOT NULL AND ${t.method} IS NOT NULL)`),
+  check("payment_manual_shape", sql`${t.method} IS NULL OR ${t.method} IN ('CARD','BANK_DEBIT','BNPL')
+    OR (${t.state} = 'SUCCEEDED' AND ${t.stripeCheckoutSessionId} IS NULL AND ${t.stripePaymentIntentId} IS NULL)`),
 ]);

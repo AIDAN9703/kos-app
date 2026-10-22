@@ -1,63 +1,46 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { ownerPayoutMethodEnum, ownerPayoutStatusEnum } from "@/database/schema/enums";
-import { bookings } from "./bookings.table";
+import { check, index, pgTable, text, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { PAYOUT_METHODS, PAYOUT_STATUSES } from "@/shared/domain/values";
+import { cents, createdAt, oneOf, pk, ts, updatedAt } from "../columns";
 import { ownerAccounts } from "./ownerAccounts.table";
 import { payments } from "./payments.table";
+import { tripBoats } from "./tripBoats.table";
 import { users } from "./users.table";
 
 /**
- * Every payout to an owner for a charter. Direct deposit: when the guest
- * pays, the owner's share is transferred into their Stripe account and held
- * (one row per guest payment, HELD), then released to their bank the day
- * after the trip (PAID). Zelle: a payment the team records (PAID). What's
- * paid on a booking is its PAID rows less reversals
- * (booking_ops.sent_to_owner_cents follows it); what's owed comes from its
- * OWNER_PAYOUT expense lines.
+ * Every payout to an owner, keyed by trip boat (the old table is legacy_owner_payout;
+ * its rows are copied with the same ids). A voided Zelle or outside-the-app payout is a
+ * new negative row that points at it, never an edit.
  */
-export const ownerPayouts = pgTable(
-  "owner_payout",
-  {
-    id: uuid("id").defaultRandom().notNull().primaryKey(),
-    ownerAccountId: uuid("owner_account_id")
-      .notNull()
-      .references(() => ownerAccounts.id, { onDelete: "restrict" }),
-    bookingId: uuid("booking_id")
-      .notNull()
-      .references(() => bookings.id, { onDelete: "restrict" }),
-    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
-    currency: text("currency").default("USD").notNull(),
-    method: ownerPayoutMethodEnum("method").notNull(),
-    status: ownerPayoutStatusEnum("status").default("PENDING").notNull(),
-    /** The Stripe transfer (tr_…), for Stripe payouts. */
-    stripeTransferId: text("stripe_transfer_id").unique(),
-    /** The guest payment this share was split from (direct deposit). */
-    paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),
-    /** Pulled back from the owner's Stripe account (a cancellation or a lower payout). */
-    reversedCents: bigint("reversed_cents", { mode: "number" }).default(0).notNull(),
-    /** The release to the owner's bank (po_…), on the owner's Stripe account. */
-    stripePayoutId: text("stripe_payout_id"),
-    /** What Stripe said when it refused. */
-    failureReason: text("failure_reason"),
-    /** A Zelle confirmation number or a note. */
-    reference: text("reference"),
-    paidAt: timestamp("paid_at", { mode: "date", withTimezone: true }),
-    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
-    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [
-    index("owner_payout_booking_idx").on(table.bookingId),
-    index("owner_payout_account_idx").on(table.ownerAccountId),
-    check("owner_payout_amount_positive", sql`${table.amountCents} > 0`),
-    // One Stripe payout in flight per charter: a double click can't send two.
-    uniqueIndex("owner_payout_one_pending_idx")
-      .on(table.bookingId)
-      .where(sql`${table.status} = 'PENDING'`),
-    // One split per guest payment: the webhook and the success page can't both send it.
-    uniqueIndex("owner_payout_payment_idx")
-      .on(table.paymentId)
-      .where(sql`${table.paymentId} IS NOT NULL`),
-    check("owner_payout_reversed_range", sql`${table.reversedCents} BETWEEN 0 AND ${table.amountCents}`),
-  ]
-);
+export const ownerPayouts = pgTable("owner_payout", {
+  id: pk(),
+  ownerAccountId: uuid("owner_account_id").notNull().references(() => ownerAccounts.id, { onDelete: "restrict" }),
+  tripBoatId: uuid("trip_boat_id").notNull().references(() => tripBoats.id, { onDelete: "restrict" }),
+  paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),   // the guest payment it was split from
+  amountCents: cents("amount_cents").notNull(),               // negative only on a void row
+  method: text("method", { enum: PAYOUT_METHODS }).notNull(),
+  status: text("status", { enum: PAYOUT_STATUSES }).notNull().default("PENDING"),
+  stripeTransferId: text("stripe_transfer_id").unique(),
+  stripePayoutId: text("stripe_payout_id"),
+  reversedCents: cents("reversed_cents").notNull().default(0),
+  failureReason: text("failure_reason"),
+  reference: text("reference"),
+  paidAt: ts("paid_at"),
+  voidsPayoutId: uuid("voids_payout_id").references((): AnyPgColumn => ownerPayouts.id, { onDelete: "restrict" }).unique(),
+  voidReason: text("void_reason"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("owner_payout_trip_boat_idx").on(t.tripBoatId),
+  index("owner_payout_owner_idx").on(t.ownerAccountId),
+  uniqueIndex("owner_payout_one_pending_idx").on(t.tripBoatId).where(sql`${t.status} = 'PENDING'`),
+  uniqueIndex("owner_payout_split_idx").on(t.paymentId, t.tripBoatId).where(sql`${t.paymentId} IS NOT NULL`),
+  check("owner_payout_method_valid", oneOf(t.method, PAYOUT_METHODS)),
+  check("owner_payout_status_valid", oneOf(t.status, PAYOUT_STATUSES)),
+  check("owner_payout_amount_sign", sql`(${t.voidsPayoutId} IS NULL AND ${t.amountCents} > 0)
+    OR (${t.voidsPayoutId} IS NOT NULL AND ${t.amountCents} < 0 AND ${t.status} = 'PAID'
+        AND ${t.method} IN ('ZELLE','OUTSIDE_APP') AND ${t.reversedCents} = 0 AND ${t.voidReason} IS NOT NULL)`),
+  check("owner_payout_reversed_range", sql`${t.reversedCents} >= 0 AND (${t.reversedCents} = 0 OR ${t.reversedCents} <= ${t.amountCents})`),
+  check("owner_payout_paid_at", sql`${t.status} <> 'PAID' OR ${t.paidAt} IS NOT NULL`),
+]);

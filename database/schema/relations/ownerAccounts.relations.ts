@@ -13,17 +13,6 @@ export const ownerAccountsRelations = relations(ownerAccounts, ({ many }) => ({
   payouts: many(ownerPayouts),
 }));
 
-export const ownerPayoutsRelations = relations(ownerPayouts, ({ one }) => ({
-  ownerAccount: one(ownerAccounts, {
-    fields: [ownerPayouts.ownerAccountId],
-    references: [ownerAccounts.id],
-  }),
-  booking: one(bookings, {
-    fields: [ownerPayouts.bookingId],
-    references: [bookings.id],
-  }),
-}));
-
 export const ownerAccountMembersRelations = relations(ownerAccountMembers, ({ one }) => ({
   ownerAccount: one(ownerAccounts, {
     fields: [ownerAccountMembers.ownerAccountId],

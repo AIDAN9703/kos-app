@@ -15,7 +15,7 @@ import "server-only";
 import { randomUUID } from "crypto";
 
 import { db, withTransaction } from "@/database/db";
-import { bookings, boats, users, bookingPricing, bookingGroups, bookingStatusHistory, payments, bookingOps, boatPricingTiers } from "@/database/schema";
+import { bookings, boats, users, bookingPricing, bookingGroups, bookingStatusHistory, legacyPayments as payments, bookingOps, boatPricingTiers } from "@/database/schema";
 import {
   and,
   count,
@@ -757,13 +757,13 @@ class BookingService {
       confirmedAt: bookings.confirmedAt,
       source: bookings.source,
       paymentStatus: sql<string>`(
-        SELECT p.status FROM payment p 
+        SELECT p.status FROM legacy_payment p 
         WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id} AND p.payment_type != 'REFUND'
         ORDER BY p.created_at DESC LIMIT 1
       )`.as("paymentStatus"),
       totalPaidCents: netPaidCentsSql(bookings.id).as("totalPaidCents"),
       hasRefund: sql<boolean>`EXISTS (
-        SELECT 1 FROM payment p
+        SELECT 1 FROM legacy_payment p
         WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id}
           AND (p.status = 'REFUNDED' OR (p.payment_type = 'REFUND' AND p.status = 'SUCCEEDED'))
       )`.as("hasRefund"),
@@ -991,18 +991,18 @@ class BookingService {
         depositAmountCents: bookingPricing.depositAmountCents,
         currency: bookingPricing.currency,
         paymentStatus: sql<string>`(
-          SELECT p.status FROM payment p 
+          SELECT p.status FROM legacy_payment p 
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id} AND p.payment_type != 'REFUND'
           ORDER BY p.created_at DESC LIMIT 1
         )`.as("paymentStatus"),
         paymentMethod: sql<string>`(
-          SELECT p.payment_method_type FROM payment p 
+          SELECT p.payment_method_type FROM legacy_payment p 
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id} AND p.payment_type != 'REFUND'
           ORDER BY p.created_at DESC LIMIT 1
         )`.as("paymentMethod"),
         totalPaidCents: netPaidCentsSql(bookings.id).as("totalPaidCents"),
         hasRefund: sql<boolean>`EXISTS (
-          SELECT 1 FROM payment p
+          SELECT 1 FROM legacy_payment p
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id}
             AND (p.status = 'REFUNDED' OR (p.payment_type = 'REFUND' AND p.status = 'SUCCEEDED'))
         )`.as("hasRefund"),
@@ -1699,7 +1699,7 @@ function boardConditions(filters?: BookingFilterInput) {
       whereConditions.push(
         sql`${netPaid} = 0`,
         sql`NOT EXISTS (
-          SELECT 1 FROM payment p
+          SELECT 1 FROM legacy_payment p
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id}
             AND (p.status = 'REFUNDED' OR (p.payment_type = 'REFUND' AND p.status = 'SUCCEEDED'))
         )`
@@ -1711,7 +1711,7 @@ function boardConditions(filters?: BookingFilterInput) {
     } else if (ps === "REFUNDED") {
       whereConditions.push(
         sql`EXISTS (
-          SELECT 1 FROM payment p
+          SELECT 1 FROM legacy_payment p
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id}
             AND (p.status = 'REFUNDED' OR (p.payment_type = 'REFUND' AND p.status = 'SUCCEEDED'))
         )`
@@ -1719,12 +1719,12 @@ function boardConditions(filters?: BookingFilterInput) {
     } else if (ps === "FAILED") {
       whereConditions.push(
         sql`EXISTS (
-          SELECT 1 FROM payment p
+          SELECT 1 FROM legacy_payment p
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id}
             AND p.status = 'FAILED'
         )`,
         sql`NOT EXISTS (
-          SELECT 1 FROM payment p
+          SELECT 1 FROM legacy_payment p
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id}
             AND p.status = 'SUCCEEDED'
         )`
@@ -1732,7 +1732,7 @@ function boardConditions(filters?: BookingFilterInput) {
     } else if (ps === "PROCESSING") {
       whereConditions.push(
         sql`EXISTS (
-          SELECT 1 FROM payment p
+          SELECT 1 FROM legacy_payment p
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id}
             AND p.status = 'PROCESSING'
         )`
@@ -1740,7 +1740,7 @@ function boardConditions(filters?: BookingFilterInput) {
     } else if (ps === "CHARGEBACK") {
       whereConditions.push(
         sql`EXISTS (
-          SELECT 1 FROM payment p
+          SELECT 1 FROM legacy_payment p
           WHERE p.payable_type = 'BOOKING' AND p.payable_id = ${bookings.id}
             AND p.status = 'CHARGEBACK'
         )`

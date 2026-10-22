@@ -11,8 +11,8 @@ import {
   bookings,
   ownerAccountMembers,
   ownerAccounts,
-  ownerPayouts,
-  payments,
+  legacyOwnerPayouts as ownerPayouts,
+  legacyPayments as payments,
   users,
 } from "@/database/schema";
 import { effectiveTotalCents } from "@/features/bookings/lib/booking-money";
@@ -291,7 +291,7 @@ async function payoutLines(
         FROM (
           SELECT coalesce(sum(CASE WHEN p.payment_type = 'REFUND' THEN -p.amount_cents ELSE p.amount_cents END), 0) AS net,
             max(coalesce(p.processed_at, p.created_at)) FILTER (WHERE p.payment_type = 'REFUND') AS last_refund
-          FROM payment p
+          FROM legacy_payment p
           WHERE p.payable_type = 'BOOKING' AND p.status = 'SUCCEEDED'
             AND p.payable_id IN (
               SELECT pb.id FROM booking pb

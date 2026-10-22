@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   uuid,
@@ -7,7 +8,9 @@ import {
   bigint,
   timestamp,
   index,
+  check,
 } from "drizzle-orm/pg-core";
+import { cents } from "../columns";
 import { addOnCategoryEnum } from "../enums/addOn.enums";
 
 /**
@@ -23,6 +26,10 @@ export const addOns = pgTable(
     category: addOnCategoryEnum("category").default("OTHER").notNull(),
     /** Suggested price (USD cents). Per-boat price can override this. */
     defaultPriceCents: bigint("default_price_cents", { mode: "number" }),
+    /** What it usually costs KOS (USD cents), copied onto the trip line. */
+    defaultCostCents: cents("default_cost_cents"),
+    /** Who KOS buys it from. */
+    vendor: text("vendor"),
     isActive: boolean("is_active").default(true).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
     imageUrl: text("image_url"),
@@ -33,5 +40,8 @@ export const addOns = pgTable(
       .defaultNow()
       .notNull(),
   },
-  (table) => [index("add_on_active_idx").on(table.isActive)]
+  (table) => [
+    index("add_on_active_idx").on(table.isActive),
+    check("add_on_default_cost", sql`coalesce(${table.defaultCostCents}, 0) >= 0`),
+  ]
 );

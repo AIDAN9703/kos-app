@@ -10,7 +10,7 @@ import {
   bookings,
   bookingPricing,
   bookingStatusHistory,
-  payments,
+  legacyPayments,
   boatPricingTiers,
   captainProfiles,
   crewProfiles,
@@ -64,10 +64,10 @@ export type BookingExpenseCategory = (typeof bookingExpenseCategoryEnum.enumValu
 export type BookingExpenseLineSource = (typeof bookingExpenseLineSourceEnum.enumValues)[number];
 
 // ========================================
-// PAYMENTS
+// PAYMENTS (legacy_payment; the old model, removed in wave 4)
 // ========================================
 
-export type Payment = typeof payments.$inferSelect;
+export type Payment = typeof legacyPayments.$inferSelect;
 export type PaymentStatus = (typeof paymentStatusEnum.enumValues)[number];
 export type PaymentType = (typeof paymentTypeEnum.enumValues)[number];
 export type PaymentMethodType = (typeof paymentMethodTypeEnum.enumValues)[number];

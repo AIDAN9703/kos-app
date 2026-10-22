@@ -561,6 +561,34 @@
       "when": 1792634047171,
       "tag": "0083_owner-payout-history",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1792692303802,
+      "tag": "0084_legacy-rename",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1792692722373,
+      "tag": "0085_trip-core",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1792692743569,
+      "tag": "0086_trip-core-custom",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1792695610654,
+      "tag": "0087_rebuild-data",
+      "breakpoints": true
     }
   ]
 }

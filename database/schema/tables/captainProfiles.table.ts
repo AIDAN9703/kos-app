@@ -1,4 +1,6 @@
-import { pgTable, text, integer, boolean, uuid, timestamp, index, jsonb } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { pgTable, text, integer, boolean, uuid, timestamp, index, jsonb, check } from "drizzle-orm/pg-core";
+import { cents } from "../columns";
 import { users } from "@/database/schema/tables";
 import { captainStatusEnum } from "@/database/schema/enums";
 
@@ -58,6 +60,9 @@ export const captainProfiles = pgTable("captain_profile", {
   verifiedAt: timestamp("verified_at", { mode: "date", withTimezone: true }),
   verifiedByUserId: uuid("verified_by_user_id").references(() => users.id, { onDelete: "set null" }),
 
+  // What KOS usually pays this captain for a trip (USD cents); the trip boat's captain cost starts here.
+  defaultTripCostCents: cents("default_trip_cost_cents"),
+
   // Metrics (updated by system)
   totalTripsCompleted: integer("total_trips_completed").default(0),
 
@@ -68,4 +73,5 @@ export const captainProfiles = pgTable("captain_profile", {
   index("captain_profile_status_idx").on(table.status),
   index("captain_profile_location_idx").on(table.city, table.state),
   index("captain_profile_license_expiry_idx").on(table.licenseExpiry),
+  check("captain_profile_trip_cost", sql`coalesce(${table.defaultTripCostCents}, 0) >= 0`),
 ]);

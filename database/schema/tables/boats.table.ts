@@ -1,10 +1,12 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, integer, boolean, doublePrecision, uuid, timestamp, index, geometry, check, foreignKey } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, smallint, boolean, doublePrecision, uuid, timestamp, index, geometry, check, foreignKey } from "drizzle-orm/pg-core";
 import { boatCategoryEnum, boatListingStatusEnum, boatManagedByEnum, timezoneEnum } from "@/database/schema/enums";
 import { users } from "@/database/schema/tables";
 import { boatMakes } from "./boatMakes.table";
 import { boatModels } from "./boatModels.table";
 import { ownerAccounts } from "./ownerAccounts.table";
+import { regions } from "./regions.table";
+import { cents } from "../columns";
 
 
 export const boats = pgTable("boat",{
@@ -38,9 +40,9 @@ export const boats = pgTable("boat",{
     captainArrangement: text("captain_arrangement"),
     /**
      * KOS's markup on the owner's rates, percent: guest price = rate plus this,
-     * rounded up to $5. Set in listing review; empty means the default (15).
+     * rounded up to $5. 15 unless staff set it (required since 0087).
      */
-    markupPercent: integer("markup_percent"),
+    markupPercent: integer("markup_percent").default(15).notNull(),
     
     // Boat Specifications
     /** The make, from boat_make. Empty when it isn't listed (an owner picked "Other"). */
@@ -68,8 +70,12 @@ export const boats = pgTable("boat",{
     currency: text("currency").default("USD").notNull(),
     depositAmount: doublePrecision("deposit_amount"),
     cleaningFee: doublePrecision("cleaning_fee"), // Added cleaning fee
+    /** The cleaning fee in cents (USD), a line on every trip on this boat. Replaces cleaning_fee. */
+    cleaningFeeCents: cents("cleaning_fee_cents"),
     
     // Location
+    /** Where it runs trips, and so its time zone. A live boat needs one (boat_live_requires_region, 0087). */
+    regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),
     locationLabel: text("location_label"), // Human-readable label for the geo point
     location: geometry('location', { type: 'point', srid: 4326 }),
     timezone: timezoneEnum("timezone"), // IANA timezone identifier
@@ -111,6 +117,13 @@ export const boats = pgTable("boat",{
     // Availability
     minRentalHours: integer("min_rental_hours"), // Added minimum rental hours
     advanceBookingDays: integer("advance_booking_days"), // Added advance booking days
+    /** Operating hours, in minutes after local midnight. Both empty means no limit. */
+    operatingStartMinute: smallint("operating_start_minute"),
+    operatingEndMinute: smallint("operating_end_minute"),
+    /** How far ahead a trip must be booked, in hours (from advance_booking_days, which 0088 drops). */
+    advanceNoticeHours: integer("advance_notice_hours"),
+    /** Bumped to retire the boat's calendar feed links (the version is in the feed token). */
+    feedTokenVersion: integer("feed_token_version").default(1).notNull(),
     
     averageRating: doublePrecision("average_rating"),
     totalReviews: integer("total_reviews").default(0),
@@ -129,6 +142,8 @@ export const boats = pgTable("boat",{
     index("boat_listing_status_idx").on(table.listingStatus),
     // Only a reviewed listing can be live.
     check("boat_live_requires_approval", sql`NOT ${table.active} OR ${table.listingStatus} = 'APPROVED'`),
+    // A live boat has a region, so its trips have a time zone (added by 0087).
+    check("boat_live_requires_region", sql`NOT ${table.active} OR ${table.regionId} IS NOT NULL`),
     index("boat_make_idx").on(table.makeId),
     index("boat_model_idx").on(table.modelId),
     // A boat's model is always one of its make's.
@@ -139,5 +154,11 @@ export const boats = pgTable("boat",{
     }).onDelete("restrict"),
     check("boat_model_needs_make", sql`${table.modelId} IS NULL OR ${table.makeId} IS NOT NULL`),
     check("boat_markup_range", sql`${table.markupPercent} IS NULL OR ${table.markupPercent} BETWEEN 0 AND 50`),
+    check("boat_cleaning_fee", sql`coalesce(${table.cleaningFeeCents}, 0) >= 0`),
+    check("boat_operating_hours", sql`(${table.operatingStartMinute} IS NULL AND ${table.operatingEndMinute} IS NULL)
+      OR (${table.operatingStartMinute} IS NOT NULL AND ${table.operatingEndMinute} IS NOT NULL
+        AND 0 <= ${table.operatingStartMinute} AND ${table.operatingStartMinute} < ${table.operatingEndMinute}
+        AND ${table.operatingEndMinute} <= 1440)`),
+    check("boat_advance_notice", sql`coalesce(${table.advanceNoticeHours}, 0) >= 0`),
   ]
 );

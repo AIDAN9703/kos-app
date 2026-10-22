@@ -1,0 +1,47 @@
+import { sql } from "drizzle-orm";
+import { check, index, integer, pgTable, smallint, text, unique, uuid } from "drizzle-orm/pg-core";
+import { cents, createdAt, pk, ts, updatedAt } from "../columns";
+import { boatRates } from "./boatRates.table";
+import { boats } from "./boats.table";
+import { ownerAccounts } from "./ownerAccounts.table";
+import { trips } from "./trips.table";
+import { users } from "./users.table";
+
+/** One boat on a trip. Migrated rows keep the old booking ids. */
+export const tripBoats = pgTable("trip_boat", {
+  id: pk(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  boatId: uuid("boat_id").notNull().references(() => boats.id, { onDelete: "restrict" }),
+  ownerAccountId: uuid("owner_account_id").notNull().references(() => ownerAccounts.id, { onDelete: "restrict" }),  // owner at the time (11.8)
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  guestCount: integer("guest_count").notNull(),
+  pickupLocation: text("pickup_location"),
+  rateId: uuid("rate_id").references(() => boatRates.id, { onDelete: "set null" }),
+  ownerPayCents: cents("owner_pay_cents"),                    // null = not set (house boats: always null)
+  ownerPaySetAt: ts("owner_pay_set_at"),                      // last decision on owner pay; gates payouts (phase 0 semantics)
+  ownerPaySetByUserId: uuid("owner_pay_set_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  captainUserId: uuid("captain_user_id").references(() => users.id, { onDelete: "set null" }),
+  captainCostCents: cents("captain_cost_cents"),
+  ownerConfirmedAt: ts("owner_confirmed_at"),
+  ownerConfirmedByUserId: uuid("owner_confirmed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  ownerConfirmationNote: text("owner_confirmation_note"),
+  removedAt: ts("removed_at"),                                // dropped from the trip (rule 7.5)
+  removedByUserId: uuid("removed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  removedReason: text("removed_reason"),
+  sortOrder: smallint("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  unique("trip_boat_id_boat_unique").on(t.id, t.boatId),     // target of busy_time's composite FK
+  unique("trip_boat_id_trip_unique").on(t.id, t.tripId),     // target of trip_line / trip_cost composite FKs
+  index("trip_boat_trip_idx").on(t.tripId),
+  index("trip_boat_boat_starts_idx").on(t.boatId, t.startsAt),
+  index("trip_boat_captain_starts_idx").on(t.captainUserId, t.startsAt),
+  index("trip_boat_owner_idx").on(t.ownerAccountId),
+  check("trip_boat_range", sql`${t.endsAt} > ${t.startsAt}`),
+  check("trip_boat_guests", sql`${t.guestCount} > 0`),
+  check("trip_boat_money", sql`coalesce(${t.ownerPayCents}, 0) >= 0 AND coalesce(${t.captainCostCents}, 0) >= 0`),
+  check("trip_boat_owner_pay_set", sql`${t.ownerPayCents} IS NULL OR ${t.ownerPaySetAt} IS NOT NULL`),
+  check("trip_boat_removed_pair", sql`(${t.removedAt} IS NULL) = (${t.removedReason} IS NULL)`),
+]);

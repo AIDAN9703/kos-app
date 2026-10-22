@@ -8,7 +8,7 @@ import {
   bookingOps,
   bookingPricing,
   bookings,
-  payments,
+  legacyPayments as payments,
   stripeEvents,
   users,
 } from "@/database/schema";

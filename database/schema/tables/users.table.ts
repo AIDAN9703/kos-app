@@ -35,6 +35,8 @@ export const users = pgTable(
     // Verification (sign-in methods live in the `account` table)
     emailVerified: boolean("email_verified").default(false).notNull(),
     phoneVerified: boolean("phone_verified").default(false).notNull(),
+    // Better Auth twoFactor plugin: TOTP is set up (the secret lives in two_factor)
+    twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
 
     // Notification Preferences
     emailNotifications: notificationPreferenceEnum("email_notifications").default("ALL"),

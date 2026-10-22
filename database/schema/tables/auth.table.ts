@@ -1,4 +1,5 @@
 import { pgTable, uuid, text, timestamp, integer, bigint, index, uniqueIndex } from "drizzle-orm/pg-core";
+import { ts } from "../columns";
 import { users } from "./users.table";
 
 /**
@@ -21,6 +22,8 @@ export const sessions = pgTable(
     userAgent: text("user_agent"),
     // Set while an admin is signed in as this user (admin plugin).
     impersonatedBy: uuid("impersonated_by"),
+    // When this session last passed the admin two-factor step-up.
+    twoFactorVerifiedAt: ts("two_factor_verified_at"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
