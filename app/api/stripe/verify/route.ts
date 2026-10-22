@@ -21,7 +21,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       bookingId: result.bookingId,
-      status: "BOOKED",
       booking: result.booking,
     });
   } catch (error) {

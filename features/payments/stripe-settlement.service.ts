@@ -10,9 +10,7 @@ import { BOOKING_EVENT_TYPES } from "@/features/bookings/booking-events.constant
 import type { BookingAddOn } from "@/features/bookings/booking.types";
 import { alertTeam } from "@/features/bookings/lib/team-alerts";
 import { bookingEventsService } from "@/features/bookings/services/booking-events.service";
-import { bookingStatusService } from "@/features/bookings/services/booking-status.service";
 import { bookingService } from "@/features/bookings/services/booking.service";
-import { expireOpenCheckouts } from "@/features/bookings/services/checkout.service";
 import { confirmPaidBooking, type ConfirmOutcome } from "@/features/bookings/services/confirm-paid-booking.service";
 import { fulfillInstantCheckoutSession } from "@/features/bookings/services/instant-checkout-fulfillment.service";
 import * as ownerPayouts from "@/features/owner-accounts/owner-payouts.service";
@@ -307,7 +305,7 @@ async function announcePayment(
     ],
     note:
       problems.length > 0
-        ? "The money is captured, but the date was taken by another booking (or a block), or the booking was cancelled. Resolve it on the booking page and refund if needed. The guest wasn't emailed."
+        ? "The money is captured, but the date was taken (by another booking, a block or an imported calendar event), or the booking was cancelled. Resolve it on the booking page and refund if needed. The guest wasn't emailed."
         : "The guest was told their payment was received and that the team will confirm. Click Confirm booking on the booking page to send their confirmation.",
   });
 }
@@ -376,9 +374,10 @@ const isLiveRefund = (refund: Stripe.Refund) =>
  * id, so a repeated or out-of-order event changes nothing and a refund that
  * fails later is marked failed. Refunds are issued in the Stripe Dashboard.
  *
- * When the whole payment has been given back, its bookings (and party
- * siblings) that kept no money are cancelled; a refund of one charge never
- * cancels a booking that still holds another payment.
+ * A refund never cancels a trip by itself (rule 9.2). When the whole payment
+ * has been given back and a trip it paid for (or a party sibling) kept no
+ * money but is still on, the team is told once, so staff can cancel it if
+ * it's off.
  */
 async function syncRefunds(paymentIntentId: string | null) {
   if (!paymentIntentId) {
@@ -395,69 +394,101 @@ async function syncRefunds(paymentIntentId: string | null) {
     await getStripe().refunds.list({ payment_intent: paymentIntentId, limit: 100 }).autoPagingToArray({ limit: 1000 })
   ).sort((a, b) => a.created - b.created || a.id.localeCompare(b.id));
 
-  // Rows written before refunds were keyed by id (they held Stripe's running
-  // total, so a second partial refund counted twice). Stripe's list replaces them.
-  await paymentService.deleteUnkeyedRefundRows(paymentIntentId);
-
+  const paidFor = [...new Set(chargeRows.filter((r) => r.payableType === "BOOKING").map((r) => r.payableId))];
   const weights = chargeRows.map((row) => Number(row.amountCents));
-  // A boat cancelled out of the party takes the refund before the boats still sailing.
-  const statuses = new Map(
-    (
-      await db
-        .select({ id: bookings.id, status: bookings.bookingStatus })
-        .from(bookings)
-        .where(inArray(bookings.id, [...new Set(chargeRows.map((r) => r.payableId))]))
-    ).map((b) => [b.id, b.status])
-  );
-  const cancelledFirst = chargeRows.map((row) => statuses.get(row.payableId) === "CANCELLED");
-  const live = refunds.filter(isLiveRefund);
-  const liveShares = new Map(
-    allocateRefunds(weights, live.map((r) => r.amount), cancelledFirst).map((s, i) => [live[i].id, s])
-  );
-
-  for (const refund of refunds) {
-    const shares = liveShares.get(refund.id) ?? splitWithPriority(refund.amount, weights, cancelledFirst);
-    const status = REFUND_STATUS[refund.status ?? ""] ?? "PENDING";
-    for (const [i, row] of chargeRows.entries()) {
-      if (shares[i] > 0) {
-        await paymentService.upsertRefund({
-          refundedPayment: row,
-          stripeRefundId: refund.id,
-          amountCents: shares[i],
-          status,
-          processedAt: new Date(refund.created * 1000),
-          notes: refund.reason ? `Stripe refund (${refund.reason.replace(/_/g, " ")})` : "Stripe refund",
-        });
-      } else {
-        await paymentService.deleteRefundShare(refund.id, row.id);
-      }
-    }
-  }
-
   const refundedCents = refunds.filter((r) => r.status === "succeeded").reduce((sum, r) => sum + r.amount, 0);
   const chargedCents = weights.reduce((sum, w) => sum + w, 0);
-  console.log(`[Webhook] Refunds synced for ${paymentIntentId}: ${refundedCents} of ${chargedCents} cents refunded`);
-  if (refundedCents < chargedCents) return;
 
-  const candidates = new Set(chargeRows.filter((r) => r.payableType === "BOOKING").map((r) => r.payableId));
-  for (const id of [...candidates]) {
-    for (const sibling of await bookingService.getPartyIds(id)) candidates.add(sibling);
-  }
-  for (const id of candidates) {
-    const [booking] = await db
-      .select({ status: bookings.bookingStatus, start: bookings.startDateTime, end: bookings.endDateTime })
-      .from(bookings)
-      .where(eq(bookings.id, id))
-      .limit(1);
-    if (booking?.status !== "PROPOSED" && booking?.status !== "BOOKED") continue;
-    // A refund after the trip sailed is a goodwill refund: the charter (and
-    // the owner's pay for it) stands. The team settles anything else by hand.
-    const tripEnd = booking.end ?? booking.start;
-    if (tripEnd && tripEnd.getTime() < Date.now()) continue;
-    if (netPaidCents(await paymentService.getBookingPayments(id)) > 0) continue;
-    await bookingStatusService.cancel(id, "Payment fully refunded via Stripe");
-    await expireOpenCheckouts(id);
-  }
+  // The refund rows and the "tell the team" decision land together, with the
+  // bookings locked: a sync that fails rolls back, so Stripe's retry still
+  // sees the money go, and Stripe's events for one refund (which arrive
+  // together) run one after the other, so only one of them tells the team.
+  const alert = await withTransaction(async () => {
+    for (const id of paidFor) await bookingService.lockForUpdate(id);
+
+    // Rows written before refunds were keyed by id (they held Stripe's running
+    // total, so a second partial refund counted twice). Stripe's list replaces them.
+    await paymentService.deleteUnkeyedRefundRows(paymentIntentId);
+
+    const keptBefore = await paymentService.getPaidCentsByBooking(paidFor);
+    // A boat cancelled out of the party takes the refund before the boats still sailing.
+    const statuses = new Map(
+      (
+        await db
+          .select({ id: bookings.id, status: bookings.bookingStatus })
+          .from(bookings)
+          .where(inArray(bookings.id, [...new Set(chargeRows.map((r) => r.payableId))]))
+      ).map((b) => [b.id, b.status])
+    );
+    const cancelledFirst = chargeRows.map((row) => statuses.get(row.payableId) === "CANCELLED");
+    const live = refunds.filter(isLiveRefund);
+    const liveShares = new Map(
+      allocateRefunds(weights, live.map((r) => r.amount), cancelledFirst).map((s, i) => [live[i].id, s])
+    );
+
+    for (const refund of refunds) {
+      const shares = liveShares.get(refund.id) ?? splitWithPriority(refund.amount, weights, cancelledFirst);
+      const status = REFUND_STATUS[refund.status ?? ""] ?? "PENDING";
+      for (const [i, row] of chargeRows.entries()) {
+        if (shares[i] > 0) {
+          await paymentService.upsertRefund({
+            refundedPayment: row,
+            stripeRefundId: refund.id,
+            amountCents: shares[i],
+            status,
+            processedAt: new Date(refund.created * 1000),
+            notes: refund.reason ? `Stripe refund (${refund.reason.replace(/_/g, " ")})` : "Stripe refund",
+          });
+        } else {
+          await paymentService.deleteRefundShare(refund.id, row.id);
+        }
+      }
+    }
+
+    console.log(`[Webhook] Refunds synced for ${paymentIntentId}: ${refundedCents} of ${chargedCents} cents refunded`);
+    if (refundedCents < chargedCents) return null;
+    // Only the sync that took the last of the money back tells the team;
+    // Stripe's other events for the same refund find nothing left to take.
+    const keptAfter = await paymentService.getPaidCentsByBooking(paidFor);
+    if (!paidFor.some((id) => (keptBefore.get(id) ?? 0) > 0 && keptAfter.get(id) === 0)) return null;
+
+    const candidates = new Set(paidFor);
+    for (const id of [...candidates]) {
+      for (const sibling of await bookingService.getPartyIds(id)) candidates.add(sibling);
+    }
+    const stillOn: { id: string; booked: boolean }[] = [];
+    for (const id of candidates) {
+      const [booking] = await db
+        .select({ status: bookings.bookingStatus, start: bookings.startDateTime, end: bookings.endDateTime })
+        .from(bookings)
+        .where(eq(bookings.id, id))
+        .limit(1);
+      if (booking?.status !== "PROPOSED" && booking?.status !== "BOOKED") continue;
+      // A refund after the trip sailed is a goodwill refund: the charter (and
+      // the owner's pay for it) stands. The team settles anything else by hand.
+      const tripEnd = booking.end ?? booking.start;
+      if (tripEnd && tripEnd.getTime() < Date.now()) continue;
+      if (netPaidCents(await paymentService.getBookingPayments(id)) > 0) continue;
+      stillOn.push({ id, booked: booking.status === "BOOKED" });
+    }
+    if (stillOn.length === 0) return null;
+    return { stillOn, booking: await bookingService.getBookingById(stillOn[0].id) };
+  });
+  if (!alert) return;
+
+  // Cancelling is the staff's call; their cancel also closes the trip's
+  // payment links and pulls back any owner pay still held.
+  const { stillOn, booking } = alert;
+  await alertTeam({
+    subject: `⚠ Payment fully refunded — ${booking?.customerName ?? paymentIntentId}`,
+    heading: `Payment fully refunded, and the trip is still ${stillOn.some((t) => t.booked) ? "booked" : "open"}`,
+    booking,
+    extraLines: [
+      { label: "Refunded", value: formatCentsAsCurrency(refundedCents, { currency: chargeRows[0].currency }) },
+      { label: "Boats", value: stillOn.length > 1 ? `${stillOn.length} (charter party)` : null },
+    ],
+    note: "A refund doesn't cancel the trip. If the trip is off, cancel it on the booking page: that frees the date, closes its payment links and pulls back any owner pay still held.",
+  });
 }
 
 // ============================================================================
