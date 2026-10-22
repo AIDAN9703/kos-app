@@ -1,0 +1,158 @@
+import { logEvent } from "@/features/history/log";
+import { getPayment, getRefund } from "@/features/payments/queries/payments.reads";
+import {
+  cancelOpenCheckouts,
+  insertRefund,
+  lockPayment,
+  setRefundCredit,
+} from "@/features/payments/queries/payments.writes";
+import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
+import { lockTrip } from "@/features/trips/queries/trips.writes";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { STRIPE_PAYMENT_METHODS, type RefundReason } from "@/shared/domain/values";
+import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
+import { AccessDenied, RuleError, type RuleViolation } from "@/shared/lib/errors";
+import type { UseCase } from "@/shared/lib/use-case";
+import {
+  assertCents,
+  formatCents,
+  paidCents,
+  refundableCents,
+  tripTotalCents,
+} from "@/shared/money";
+import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
+import { sendRefundIssuedFlow } from "./payment-messages.flow";
+import { alertIfFullyRefunded } from "./record-refund-result";
+
+/**
+ * tx1 of a refund (4.6): lock the trip, check the amount against what's
+ * refundable, insert the refund (PENDING for Stripe, SUCCEEDED for a manual
+ * method) and its credit line.
+ *
+ * A manual refund is staff sending the money back themselves (a Zelle back),
+ * so it is done when recorded. creditCents (0 … the refund) is how much of it
+ * lowers the price; the dialog starts from the suggestion (rule 9.1). The
+ * idempotency key makes a double click return the first refund.
+ */
+export const prepareRefund: UseCase<
+  {
+    paymentId: string;
+    amountCents: number;
+    reason: RefundReason;
+    note?: string | null;
+    creditCents: number;
+    notifyGuest: boolean;
+    idempotencyKey: string;
+  },
+  { refundId: string; stripe: { paymentIntentId: string } | null }
+> = async (ctx, input) => {
+  requireActorCan(ctx.actor, { payment: ["refund"] });
+  assertCents(input.amountCents, "amountCents");
+  assertCents(input.creditCents, "creditCents");
+  const found = await getPayment(ctx.tx, input.paymentId);
+  if (!found) throw new AccessDenied("That payment wasn't found.", 404);
+  const trip = await lockTrip(ctx.tx, found.tripId);
+  const payment = await lockPayment(ctx.tx, found.id);
+  // The method decides the path. A Stripe payment with no intent (some migrated
+  // rows) can't be refunded from here, and is never marked refunded on paper only.
+  const viaStripe =
+    payment.method !== null &&
+    (STRIPE_PAYMENT_METHODS as readonly string[]).includes(payment.method);
+  if (viaStripe && payment.stripePaymentIntentId === null) {
+    throw new RuleError([
+      {
+        code: "NO_STRIPE_LINK",
+        message:
+          "This card payment isn't linked to Stripe. Refund it in the Stripe Dashboard and it will sync.",
+        hard: true,
+      },
+    ]);
+  }
+
+  const facts = (await loadTripMoneyFacts(ctx.tx, [trip.id])).get(trip.id);
+  if (!facts) throw new Error(`prepareRefund: no money facts for trip ${trip.id}`);
+  const refundable = refundableCents(payment.id, facts);
+
+  const refund = await insertRefund(ctx.tx, {
+    paymentId: payment.id,
+    kind: "REFUND",
+    amountCents: input.amountCents,
+    status: viaStripe ? "PENDING" : "SUCCEEDED",
+    reason: input.reason,
+    note: input.note ?? null,
+    needsReview: false,
+    decidedByUserId: actorFields(ctx.actor).actorUserId,
+    idempotencyKey: input.idempotencyKey,
+    refundedAt: viaStripe ? null : ctx.now,
+  });
+  if (!refund.created) {
+    // A double click: the first refund, and Stripe again with the same key if it never answered.
+    const first = await getRefund(ctx.tx, refund.id);
+    const unsent = first?.status === "PENDING" && first.stripeRefundId === null;
+    const intent = payment.stripePaymentIntentId;
+    return {
+      refundId: refund.id,
+      stripe: viaStripe && unsent && intent ? { paymentIntentId: intent } : null,
+    };
+  }
+
+  // Checked against the facts from before the insert; a refusal rolls the insert back.
+  const problems: RuleViolation[] = [];
+  if (input.amountCents <= 0 || input.amountCents > refundable) {
+    problems.push({
+      code: "OVER_REFUNDABLE",
+      message:
+        refundable > 0
+          ? `Refund up to ${formatCents(refundable)} from this payment.`
+          : "Nothing is left to refund from this payment.",
+      hard: true,
+    });
+  }
+  if (input.creditCents < 0 || input.creditCents > input.amountCents) {
+    problems.push({
+      code: "CREDIT_RANGE",
+      message: "The price can come down by at most the refund.",
+      hard: true,
+    });
+  }
+  if (problems.length > 0) throw new RuleError(problems);
+
+  if (input.creditCents > 0) {
+    await setRefundCredit(ctx.tx, {
+      tripId: trip.id,
+      refundId: refund.id,
+      creditCents: input.creditCents,
+    });
+  }
+  const totalBefore = tripTotalCents(facts.lines);
+  const paidBefore = paidCents(facts);
+  await logEvent(ctx, {
+    tripId: trip.id,
+    type: EVENT_TYPES.REFUND_ISSUED,
+    summary:
+      `Refund ${viaStripe ? "sent to Stripe" : "recorded"}: ${formatCents(input.amountCents)}` +
+      (input.creditCents > 0
+        ? `, price lowered by ${formatCents(input.creditCents)}`
+        : ", price unchanged"),
+    content: input.note ?? null,
+    before: { totalCents: totalBefore, paidCents: paidBefore },
+    after: {
+      totalCents: totalBefore - input.creditCents,
+      paidCents: viaStripe ? paidBefore : paidBefore - input.amountCents,
+      creditCents: input.creditCents,
+    },
+    data: { refundId: refund.id, paymentId: payment.id, reason: input.reason, viaStripe },
+  });
+
+  // A manual refund is done now; a Stripe one is checked when Stripe answers (recordRefundResult).
+  if (!viaStripe) await alertIfFullyRefunded(ctx, trip, paidBefore);
+
+  const sessions = await cancelOpenCheckouts(ctx.tx, trip.id); // what's owed changed
+  if (sessions.length > 0) ctx.after(() => expireCheckoutSessionsFlow(sessions));
+  // A Stripe refund's email waits for Stripe's answer (refundPaymentFlow).
+  if (!viaStripe && input.notifyGuest)
+    ctx.after(() => sendRefundIssuedFlow({ refundId: refund.id }));
+
+  const intent = payment.stripePaymentIntentId;
+  return { refundId: refund.id, stripe: viaStripe && intent ? { paymentIntentId: intent } : null };
+};
