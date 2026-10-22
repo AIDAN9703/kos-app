@@ -116,6 +116,21 @@ class BookingStatusService {
         );
       }
 
+      // Rule 6.5: a trip is never completed before it ends (completing it frees the date).
+      if (newStatus === "COMPLETED") {
+        const [trip] = await db
+          .select({ endDateTime: bookings.endDateTime })
+          .from(bookings)
+          .where(eq(bookings.id, bookingId))
+          .limit(1);
+        if (!trip?.endDateTime) {
+          throw new UserFacingError("This trip has no end time, so it can't be marked completed. Set its times first.");
+        }
+        if (trip.endDateTime > new Date()) {
+          throw new UserFacingError("This trip hasn't ended yet. It can be marked completed once it's over.");
+        }
+      }
+
       await db
         .update(bookings)
         .set({
@@ -187,7 +202,7 @@ class BookingStatusService {
   // ============================================================================
 
   /**
-   * Mark booking as completed (BOOKED → COMPLETED)
+   * Mark booking as completed (BOOKED → COMPLETED). Only once the trip has ended.
    */
   async complete(bookingId: string, adminId?: string): Promise<BookingStatusHistory> {
     return this.transitionStatus({
