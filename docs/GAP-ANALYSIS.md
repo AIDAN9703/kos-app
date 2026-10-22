@@ -117,6 +117,12 @@ migrations set the pace.
 ## 6. Fix now
 These problems are live today and small, and they don't need to wait for the redesign.
 
+_Progress (2026-10-21):_ coded on the `redesign` branch, one commit per fix, with
+section 7's two reworks done. They pass typecheck and lint, but haven't run against a
+database yet. Moved to phase 3: the "Card processing fee" wording, which only holds up
+once the Zelle waiver goes too (33 files). Still open: calendar feed links never
+expire, which needs a new token scheme.
+
 | Problem | Why it matters | Size |
 |---|---|---|
 | The calendar feed shares guests' names, emails and phone numbers | Privacy: anyone with a link sees them, and the links never expire | S |
