@@ -9,8 +9,10 @@ import "server-only";
  * balance. Amounts are cents end to end, matching Stripe.
  */
 
+import { withTransaction } from "@/database/db";
 import { bookingService } from "@/features/bookings/services/booking.service";
 import { paymentService } from "@/features/payments/payment.service";
+import { UserFacingError } from "@/shared/lib/errors";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { getStripe, getOrCreateStripeCustomer } from "@/shared/lib/services/stripe.service";
 import { dollarsToCents } from "@/shared/lib/utils/money-utils";
@@ -257,19 +259,23 @@ async function createSession(
     cancel_url: `${baseUrl}/bookings/payment-success?session_id={CHECKOUT_SESSION_ID}&cancelled=true`,
   });
 
-  for (const l of plan.lines) {
-    await paymentService.createPayment({
-      payableType: "BOOKING",
-      payableId: l.bookingId,
-      paymentType: plan.kind,
-      amountCents: l.amountCents,
-      currency: currency.toUpperCase(),
-      status: "PENDING",
-      paymentMethodType: "STRIPE_CHECKOUT",
-      stripeCheckoutSessionId: session.id,
-      stripeCustomerId: customerId,
-    });
-  }
+  // Every boat's row is written, or none: a session missing a boat's row
+  // would leave that boat's share unrecorded when the guest pays.
+  await withTransaction(async () => {
+    for (const l of plan.lines) {
+      await paymentService.createPayment({
+        payableType: "BOOKING",
+        payableId: l.bookingId,
+        paymentType: plan.kind,
+        amountCents: l.amountCents,
+        currency: currency.toUpperCase(),
+        status: "PENDING",
+        paymentMethodType: "STRIPE_CHECKOUT",
+        stripeCheckoutSessionId: session.id,
+        stripeCustomerId: customerId,
+      });
+    }
+  });
 
   return session.url!;
 }
@@ -297,33 +303,53 @@ export async function getOrCreateCheckoutUrl(
 
   if (pending?.stripeCheckoutSessionId) {
     const stripe = getStripe();
-    try {
-      const session = await stripe.checkout.sessions.retrieve(pending.stripeCheckoutSessionId);
-      if (session.status === "open" && session.url) {
-        const sameCharge =
-          pending.paymentType === plan.kind &&
-          Number(pending.amountCents) === leadLine.amountCents &&
-          session.amount_total === plan.amountCents;
-        if (sameCharge) return session.url;
-        try {
-          await stripe.checkout.sessions.expire(session.id);
-        } catch {
-          // Already expired or completed — the rows below are cancelled either way.
-        }
-      }
-    } catch {
-      // Session missing or invalid — fall through and open a new one.
+    const session = await stripe.checkout.sessions
+      .retrieve(pending.stripeCheckoutSessionId)
+      .catch(() => null); // Missing or invalid: open a new one.
+    // The guest just paid it and it's still being recorded: a new checkout
+    // would charge them twice.
+    if (session?.status === "complete") {
+      throw new UserFacingError("That payment is going through right now. Refresh in a minute.", 409);
     }
-
+    if (session?.status === "open" && session.url) {
+      const sameCharge =
+        pending.paymentType === plan.kind &&
+        Number(pending.amountCents) === leadLine.amountCents &&
+        session.amount_total === plan.amountCents;
+      if (sameCharge) return session.url;
+      await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+    }
     // Cancel every pending row on that session, across the whole party.
-    const sessionRows = await paymentService.getPaymentsByStripeCheckoutSessionId(
-      pending.stripeCheckoutSessionId
-    );
-    for (const row of sessionRows) {
-      if (row.status === "PENDING")
-        await paymentService.updatePayment(row.id, { status: "CANCELLED" });
-    }
+    await paymentService.setStatusForSession(pending.stripeCheckoutSessionId, ["PENDING"], "CANCELLED");
   }
 
   return createSession(bookingId, party, boats, plan);
+}
+
+/**
+ * Closes the party's open Stripe checkouts, so nobody pays a price or a
+ * balance that just changed: a price edit, a payment recorded by hand, a
+ * cancellation, another boat. A checkout the guest already completed is left
+ * alone (its payment is being recorded). Never throws.
+ */
+export async function expireOpenCheckouts(bookingId: string): Promise<void> {
+  try {
+    const sessionIds = new Set<string>();
+    for (const id of await bookingService.getPartyIds(bookingId)) {
+      for (const p of await paymentService.getPaymentsForPayable("BOOKING", id)) {
+        if (p.status === "PENDING" && p.paymentMethodType === "STRIPE_CHECKOUT" && p.stripeCheckoutSessionId) {
+          sessionIds.add(p.stripeCheckoutSessionId);
+        }
+      }
+    }
+    const stripe = getStripe();
+    for (const sessionId of sessionIds) {
+      const session = await stripe.checkout.sessions.retrieve(sessionId).catch(() => null);
+      if (session?.status === "complete") continue;
+      if (session?.status === "open") await stripe.checkout.sessions.expire(sessionId);
+      await paymentService.setStatusForSession(sessionId, ["PENDING"], "CANCELLED");
+    }
+  } catch (error) {
+    console.error(`[Checkout] Couldn't close the open checkouts for ${bookingId}:`, error);
+  }
 }

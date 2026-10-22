@@ -9,7 +9,6 @@ import {
   isOverlapConstraintError,
 } from "@/features/availability/services/availability.service";
 import { paymentService } from "@/features/payments/payment.service";
-import { confirmPaidBooking } from "@/features/bookings/services/confirm-paid-booking.service";
 import { sendPaymentReceivedEmail } from "@/shared/lib/services/email.service";
 import { alertTeam } from "@/features/bookings/lib/team-alerts";
 import { pgErrorCode } from "@/shared/lib/errors";
@@ -66,15 +65,16 @@ async function alreadyFulfilled(sessionId: string): Promise<InstantCheckoutFulfi
 }
 
 /**
- * Create (or idempotently confirm) an instant-booking from a paid Stripe Checkout
- * session. Shared by the webhook handler and the success-page verify fallback.
+ * Create an instant booking from a paid Stripe Checkout session, once. The
+ * webhook and the success page both call it (through fulfillCheckoutSession);
+ * whichever creates the booking sends the guest's email and the team alert,
+ * and the other finds it already done.
  */
 export async function fulfillInstantCheckoutSession(
   session: Stripe.Checkout.Session,
   existingPayment: Awaited<
     ReturnType<typeof paymentService.getPaymentByStripeCheckoutSessionId>
-  >,
-  options?: { sendConfirmationEmail?: boolean }
+  >
 ): Promise<InstantCheckoutFulfillmentResult> {
   const metadata = session.metadata || {};
 
@@ -98,11 +98,10 @@ export async function fulfillInstantCheckoutSession(
       : session.payment_intent?.id ?? null;
 
   if (existingPayment) {
-    // A held overlap booking stays held; a cancelled one is never revived.
-    await confirmPaidBooking(existingPayment.payableId, "Payment received (instant book)");
-    if (existingPayment.status !== "SUCCEEDED" && paymentIntentId) {
-      await paymentService.markPaymentSucceeded(existingPayment.id, paymentIntentId);
-    }
+    // Already created: it was booked then, or held for a taken slot (blocks
+    // and outside calendars included) and stays held until an admin resolves
+    // it. Only a row still waiting is settled; a disputed one never is.
+    await paymentService.settleWaitingRows({ paymentId: existingPayment.id }, paymentIntentId);
     return { status: "already_processed", bookingId: existingPayment.payableId };
   }
 
@@ -191,7 +190,7 @@ export async function fulfillInstantCheckoutSession(
 
   // A held booking is NOT booked — the customer must not get a
   // confirmation email until an admin resolves the conflict.
-  if (!holdReason && options?.sendConfirmationEmail !== false) {
+  if (!holdReason) {
     const fullBooking = await bookingService.getBookingById(newBooking.id);
     if (fullBooking) {
       await sendPaymentReceivedEmail(fullBooking).catch((e) =>

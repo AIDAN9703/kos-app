@@ -12,7 +12,7 @@ import {
   stripeEvents,
   users,
 } from "@/database/schema";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { cache } from "react";
 import {
   startOfDay,
@@ -108,8 +108,8 @@ const ROW_GMV = sql`COALESCE(${bookingOps.gmvCents}, ${bookingPricing.totalAmoun
 const GMV = sql`COALESCE(SUM(${ROW_GMV}), 0)`;
 /** KOS revenue = GMV − expenses (owner payout, fuel, crew, …), per trip summed. */
 const REVENUE = sql`COALESCE(SUM(${ROW_GMV} - COALESCE(${bookingOps.expenseCents}, 0)), 0)`;
-/** Real trips only — INQUIRY deals aren't booked, CANCELLED aren't happening. */
-const REAL_TRIPS = notInArray(bookings.bookingStatus, ["CANCELLED", "INQUIRY"]);
+/** Real trips only: booked or sailed. A proposal isn't booked until it's paid or marked booked. */
+const REAL_TRIPS = inArray(bookings.bookingStatus, ["BOOKED", "COMPLETED"]);
 
 /**
  * Monthly charter volume for the trailing window, oldest first, current month

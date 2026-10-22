@@ -7,7 +7,7 @@ import "server-only";
  * revenue = GMV − every cost, not just the owner's cut.
  */
 
-import { db } from "@/database/db";
+import { db, withSavepoint, withTransaction } from "@/database/db";
 import {
   bookingExpenseLines,
   bookings,
@@ -110,50 +110,56 @@ export const bookingExpenseLineService = {
    * payout yet, its trip length's rate (boat_pricing_tier.owner_payout_cents)
    * becomes the OWNER_PAYOUT line, so a later rate change doesn't touch it.
    * Skipped when the trip isn't that length (a custom or multi-day quote);
-   * the team enters those by hand. Never throws: the booking comes first.
+   * the team enters those by hand. Never throws: the booking comes first
+   * (inside a transaction, a failure undoes only this step).
    */
   async lockOwnerPayout(bookingId: string): Promise<void> {
     try {
-      const [booking] = await db
-        .select({
-          startsAt: bookings.startDateTime,
-          endsAt: bookings.endDateTime,
-          tierHours: boatPricingTiers.hours,
-          ownerRateCents: boatPricingTiers.ownerPayoutCents,
-        })
-        .from(bookings)
-        .innerJoin(boatPricingTiers, eq(boatPricingTiers.id, bookings.pricingTierId))
-        .where(eq(bookings.id, bookingId))
-        .limit(1);
-      if (!booking?.startsAt || !booking.endsAt || booking.ownerRateCents == null) return;
-      const hours = (booking.endsAt.getTime() - booking.startsAt.getTime()) / 36e5;
-      if (Math.abs(hours - booking.tierHours) > 0.25) return;
-
-      const rows = await db
-        .select()
-        .from(bookingExpenseLines)
-        .where(eq(bookingExpenseLines.bookingId, bookingId))
-        .orderBy(asc(bookingExpenseLines.sortOrder), asc(bookingExpenseLines.createdAt));
-      if (rows.some((r) => r.category === "OWNER_PAYOUT")) return;
-      await this.saveLines(bookingId, [
-        {
-          category: "OWNER_PAYOUT",
-          amountCents: Number(booking.ownerRateCents),
-          label: null,
-          sortOrder: 0,
-          source: "BOAT_DEFAULT",
-        },
-        ...rows.map((r, i) => ({
-          category: r.category,
-          amountCents: r.amountCents,
-          label: r.label,
-          sortOrder: i + 1,
-          source: r.source,
-        })),
-      ]);
+      await withSavepoint(() => this.lockOwnerPayoutNow(bookingId));
     } catch (error) {
       console.error(`[Expenses] Couldn't lock the owner payout on ${bookingId}:`, error);
     }
+  },
+
+  /** lockOwnerPayout's work, which may throw. */
+  async lockOwnerPayoutNow(bookingId: string): Promise<void> {
+    const [booking] = await db
+      .select({
+        startsAt: bookings.startDateTime,
+        endsAt: bookings.endDateTime,
+        tierHours: boatPricingTiers.hours,
+        ownerRateCents: boatPricingTiers.ownerPayoutCents,
+      })
+      .from(bookings)
+      .innerJoin(boatPricingTiers, eq(boatPricingTiers.id, bookings.pricingTierId))
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+    if (!booking?.startsAt || !booking.endsAt || booking.ownerRateCents == null) return;
+    const hours = (booking.endsAt.getTime() - booking.startsAt.getTime()) / 36e5;
+    if (Math.abs(hours - booking.tierHours) > 0.25) return;
+
+    const rows = await db
+      .select()
+      .from(bookingExpenseLines)
+      .where(eq(bookingExpenseLines.bookingId, bookingId))
+      .orderBy(asc(bookingExpenseLines.sortOrder), asc(bookingExpenseLines.createdAt));
+    if (rows.some((r) => r.category === "OWNER_PAYOUT")) return;
+    await this.saveLines(bookingId, [
+      {
+        category: "OWNER_PAYOUT",
+        amountCents: Number(booking.ownerRateCents),
+        label: null,
+        sortOrder: 0,
+        source: "BOAT_DEFAULT",
+      },
+      ...rows.map((r, i) => ({
+        category: r.category,
+        amountCents: r.amountCents,
+        label: r.label,
+        sortOrder: i + 1,
+        source: r.source,
+      })),
+    ]);
   },
 
   /**
@@ -163,29 +169,32 @@ export const bookingExpenseLineService = {
    * stays as they set it.
    */
   async relockOwnerPayoutForNewBoat(bookingId: string): Promise<void> {
-    const rows = await db
-      .select()
-      .from(bookingExpenseLines)
-      .where(eq(bookingExpenseLines.bookingId, bookingId))
-      .orderBy(asc(bookingExpenseLines.sortOrder), asc(bookingExpenseLines.createdAt));
-    const stale = (r: (typeof rows)[number]) =>
-      r.category === "OWNER_PAYOUT" && r.source === "BOAT_DEFAULT";
-    if (!rows.some(stale)) return;
-    await this.saveLines(
-      bookingId,
-      rows
-        .filter((r) => !stale(r))
-        .map((r, i) => ({
-          category: r.category,
-          amountCents: r.amountCents,
-          label: r.label,
-          sortOrder: i,
-          source: r.source,
-        }))
-    );
-    await this.lockOwnerPayout(bookingId);
+    await withTransaction(async () => {
+      const rows = await db
+        .select()
+        .from(bookingExpenseLines)
+        .where(eq(bookingExpenseLines.bookingId, bookingId))
+        .orderBy(asc(bookingExpenseLines.sortOrder), asc(bookingExpenseLines.createdAt));
+      const stale = (r: (typeof rows)[number]) =>
+        r.category === "OWNER_PAYOUT" && r.source === "BOAT_DEFAULT";
+      if (!rows.some(stale)) return;
+      await this.saveLines(
+        bookingId,
+        rows
+          .filter((r) => !stale(r))
+          .map((r, i) => ({
+            category: r.category,
+            amountCents: r.amountCents,
+            label: r.label,
+            sortOrder: i,
+            source: r.source,
+          }))
+      );
+      await this.lockOwnerPayout(bookingId);
+    });
   },
 
+  /** Replaces the booking's lines, and its expense total with them (one transaction). */
   async saveLines(
     bookingId: string,
     lines: BookingExpenseLineInput[]
@@ -195,38 +204,36 @@ export const bookingExpenseLineService = {
     // dockage alike. REV on the board means "GMV minus all costs".
     const expenseTotal = lines.reduce((sum, line) => sum + line.amountCents, 0);
 
-    // Sequential, not transactional: the neon-http driver has no transaction
-    // support (db.transaction throws at runtime). Delete-then-insert leaves a
-    // brief window where lines are missing if the insert fails — acceptable
-    // for an admin-only editor; the modal re-save recovers.
-    await db
-      .delete(bookingExpenseLines)
-      .where(eq(bookingExpenseLines.bookingId, bookingId));
+    return withTransaction(async () => {
+      await db
+        .delete(bookingExpenseLines)
+        .where(eq(bookingExpenseLines.bookingId, bookingId));
 
-    let savedLines: BookingExpenseLine[] = [];
-    if (lines.length > 0) {
-      const inserted = await db
-        .insert(bookingExpenseLines)
-        .values(
-          lines.map((line, index) => ({
-            bookingId,
-            category: line.category,
-            amountCents: line.amountCents,
-            label: line.label ?? null,
-            sortOrder: line.sortOrder ?? index,
-            source: line.source ?? "MANUAL",
-            createdAt: now,
-            updatedAt: now,
-          }))
-        )
-        .returning();
-      savedLines = inserted.map(mapRow);
-    }
+      let savedLines: BookingExpenseLine[] = [];
+      if (lines.length > 0) {
+        const inserted = await db
+          .insert(bookingExpenseLines)
+          .values(
+            lines.map((line, index) => ({
+              bookingId,
+              category: line.category,
+              amountCents: line.amountCents,
+              label: line.label ?? null,
+              sortOrder: line.sortOrder ?? index,
+              source: line.source ?? "MANUAL",
+              createdAt: now,
+              updatedAt: now,
+            }))
+          )
+          .returning();
+        savedLines = inserted.map(mapRow);
+      }
 
-    await bookingOpsService.upsert(bookingId, {
-      expenseCents: expenseTotal > 0 ? expenseTotal : null,
+      await bookingOpsService.upsert(bookingId, {
+        expenseCents: expenseTotal > 0 ? expenseTotal : null,
+      });
+
+      return savedLines;
     });
-
-    return savedLines;
   },
 };

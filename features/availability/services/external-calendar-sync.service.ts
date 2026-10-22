@@ -4,7 +4,7 @@ import type { VEvent, ParameterValue } from "node-ical";
 import { eq } from "drizzle-orm";
 import { fromZonedTime } from "date-fns-tz";
 
-import { db } from "@/database/db";
+import { db, withTransaction } from "@/database/db";
 import {
   boats,
   boatExternalCalendars,
@@ -218,36 +218,37 @@ export async function syncExternalCalendar(calendarId: string): Promise<SyncResu
     const text = await fetchIcsText(calendar.icalUrl);
     const parsed = await parseIcsBusyEvents(text, syncWindow(now), boatTimezone);
 
-    // Replace this calendar's events. neon-http has no interactive
-    // transactions, so we delete then bulk-insert; the insert is a single
-    // statement to keep the empty window as small as possible.
-    await db
-      .delete(boatExternalCalendarEvents)
-      .where(eq(boatExternalCalendarEvents.externalCalendarId, calendar.id));
+    // Replace this calendar's events in one transaction: the boat's blocked
+    // dates are never briefly empty.
+    await withTransaction(async () => {
+      await db
+        .delete(boatExternalCalendarEvents)
+        .where(eq(boatExternalCalendarEvents.externalCalendarId, calendar.id));
 
-    if (parsed.length > 0) {
-      await db.insert(boatExternalCalendarEvents).values(
-        parsed.map((e) => ({
-          externalCalendarId: calendar.id,
-          boatId: calendar.boatId,
-          uid: e.uid,
-          summary: e.summary,
-          startTime: e.start,
-          endTime: e.end,
-        }))
-      );
-    }
+      if (parsed.length > 0) {
+        await db.insert(boatExternalCalendarEvents).values(
+          parsed.map((e) => ({
+            externalCalendarId: calendar.id,
+            boatId: calendar.boatId,
+            uid: e.uid,
+            summary: e.summary,
+            startTime: e.start,
+            endTime: e.end,
+          }))
+        );
+      }
 
-    await db
-      .update(boatExternalCalendars)
-      .set({
-        lastSyncedAt: now,
-        lastSyncStatus: "SUCCESS",
-        lastSyncError: null,
-        lastEventCount: parsed.length,
-        updatedAt: now,
-      })
-      .where(eq(boatExternalCalendars.id, calendar.id));
+      await db
+        .update(boatExternalCalendars)
+        .set({
+          lastSyncedAt: now,
+          lastSyncStatus: "SUCCESS",
+          lastSyncError: null,
+          lastEventCount: parsed.length,
+          updatedAt: now,
+        })
+        .where(eq(boatExternalCalendars.id, calendar.id));
+    });
 
     return { status: "SUCCESS", eventCount: parsed.length };
   } catch (error) {

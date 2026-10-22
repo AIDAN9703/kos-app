@@ -15,6 +15,8 @@ import {
 import { effectiveTotalCents } from "@/features/bookings/lib/booking-money";
 import { depositCharge } from "@/features/bookings/lib/charge-plan";
 import { serviceFeeFromSnapshot } from "@/shared/lib/utils/pricing-utils";
+import { bookingService } from "@/features/bookings/services/booking.service";
+import { paymentService } from "@/features/payments/payment.service";
 import type {
   AccountUser,
   CaptainAssignment,
@@ -168,6 +170,50 @@ function toTripSummary(row: TripRow): TripSummary {
   };
 }
 
+/**
+ * A charter party's money as checkout charges it (every boat at once): its
+ * total, what's paid, the balance, and the deposit option. Nothing for a
+ * single boat, whose own row already says it.
+ */
+async function partyMoney(
+  bookingId: string
+): Promise<Partial<Pick<TripDetail, "totalCents" | "paidCents" | "balanceCents" | "depositChargeCents">> & { partyBoats: number }> {
+  const party = await bookingService.getChargeableParty(bookingId);
+  if (!party || party.length <= 1) return { partyBoats: 1 };
+  const paidByBoat = await paymentService.getPaidCentsByBooking(party.map((m) => m.booking.id));
+  let totalCents = 0;
+  let paidCents = 0;
+  let depositCents = 0;
+  for (const { booking, pricing } of party) {
+    const paid = paidByBoat.get(booking.id) ?? 0;
+    totalCents += effectiveTotalCents({
+      totalAmountCents: pricing?.totalAmountCents != null ? Number(pricing.totalAmountCents) : null,
+      serviceFeeCents: pricing?.serviceFeeCents != null ? Number(pricing.serviceFeeCents) : null,
+      serviceFeeWaived: pricing?.serviceFeeWaived ?? false,
+    });
+    paidCents += paid;
+    const deposit = pricing
+      ? depositCharge({
+          bookingId: booking.id,
+          totalCents: Number(pricing.totalAmountCents ?? 0),
+          serviceFeeCents: Number(pricing.serviceFeeCents ?? 0),
+          serviceFee: serviceFeeFromSnapshot(pricing),
+          serviceFeeWaived: Boolean(pricing.serviceFeeWaived),
+          depositCents: pricing.depositAmountCents != null ? Number(pricing.depositAmountCents) : null,
+          paidCents: paid,
+        })
+      : null;
+    depositCents += deposit?.amountCents ?? 0;
+  }
+  return {
+    partyBoats: party.length,
+    totalCents,
+    paidCents,
+    balanceCents: Math.max(0, totalCents - paidCents),
+    depositChargeCents: paidCents === 0 && depositCents > 0 ? depositCents : null,
+  };
+}
+
 /** Every booking the user owns, unsorted — callers order with splitTrips(). */
 export async function getTrips(userId: string): Promise<TripSummary[]> {
   const rows = await tripQuery().where(eq(bookings.userId, userId));
@@ -195,6 +241,7 @@ export async function getTrip(userId: string, bookingId: string): Promise<TripDe
   if (!row) return null;
   return {
     ...toTripSummary(row),
+    ...(await partyMoney(bookingId)),
     dropoffLocation: row.dropoffLocation,
     specialRequests: row.specialRequests,
     occasionType: row.occasionType,

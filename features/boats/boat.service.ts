@@ -1,7 +1,7 @@
 import 'server-only';
 
 //drizzle
-import { db } from '@/database/db';
+import { db, withTransaction } from '@/database/db';
 import { boats, boatPricingTiers, addOns, boatAddOns, boatMakes, boatModels, ownerAccounts } from '@/database/schema';
 import { and, asc, count, eq, desc, inArray, isNotNull, or, ilike, SQL, sql } from 'drizzle-orm';
 import { getTableColumns } from 'drizzle-orm';
@@ -469,8 +469,7 @@ class BoatService {
   }
 
   /**
-   * Create a new boat with pricing tiers
-   * Note: neon-http driver doesn't support transactions, so operations are sequential
+   * Create a new boat with its pricing tiers and add-ons (one transaction).
    */
   async createBoat(boatData: CreateBoatInput): Promise<{ id: string }> {
     // Extract pricing tiers, add-on offerings, and location data
@@ -492,27 +491,26 @@ class BoatService {
       insertData.location = sql`ST_SetSRID(ST_MakePoint(${locationCoordinates.lng}, ${locationCoordinates.lat}), 4326)`;
     }
 
-    // Insert boat
-    const [boatRow] = await db.insert(boats).values(insertData as NewBoat).returning({ id: boats.id });
+    return withTransaction(async () => {
+      const [boatRow] = await db.insert(boats).values(insertData as NewBoat).returning({ id: boats.id });
 
-    // Insert pricing tiers if provided
-    if (pricingTiers && pricingTiers.length > 0) {
-      const tiersWithBoatId = pricingTiers.map(({ ownerRate, ...tier }) => ({
-        ...tier,
-        ownerPayoutCents: rateToCents(ownerRate),
-        boatId: boatRow.id,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      }));
-      await db.insert(boatPricingTiers).values(tiersWithBoatId);
-    }
+      if (pricingTiers && pricingTiers.length > 0) {
+        const tiersWithBoatId = pricingTiers.map(({ ownerRate, ...tier }) => ({
+          ...tier,
+          ownerPayoutCents: rateToCents(ownerRate),
+          boatId: boatRow.id,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }));
+        await db.insert(boatPricingTiers).values(tiersWithBoatId);
+      }
 
-    // Insert add-on offerings if provided
-    if (addOnAssignments && addOnAssignments.length > 0) {
-      await this.updateBoatAddOns(boatRow.id, addOnAssignments);
-    }
+      if (addOnAssignments && addOnAssignments.length > 0) {
+        await this.updateBoatAddOns(boatRow.id, addOnAssignments);
+      }
 
-    return boatRow;
+      return boatRow;
+    });
   }
 
   /**
@@ -542,20 +540,21 @@ class BoatService {
       updateData.location = null;
     }
 
-    await db
-      .update(boats)
-      .set(updateData)
-      .where(eq(boats.id, id));
+    // The boat, its tiers and its add-ons save together (one transaction).
+    await withTransaction(async () => {
+      await db
+        .update(boats)
+        .set(updateData)
+        .where(eq(boats.id, id));
 
-    // Update pricing tiers if provided
-    if (pricingTiers !== undefined) {
-      await this.updateBoatPricingTiers(id, pricingTiers);
-    }
+      if (pricingTiers !== undefined) {
+        await this.updateBoatPricingTiers(id, pricingTiers);
+      }
 
-    // Update add-on offerings if provided
-    if (addOnAssignments !== undefined) {
-      await this.updateBoatAddOns(id, addOnAssignments);
-    }
+      if (addOnAssignments !== undefined) {
+        await this.updateBoatAddOns(id, addOnAssignments);
+      }
+    });
   }
 
   /**

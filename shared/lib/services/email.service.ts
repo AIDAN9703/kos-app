@@ -703,18 +703,31 @@ export async function sendInquiryAcknowledgmentEmail(
  * reach out to confirm. The confirmation itself goes out when an admin
  * confirms the booking (sendBookingConfirmationEmail).
  */
-export async function sendPaymentReceivedEmail(booking: BookingDetails): Promise<boolean> {
-  return sendBookingEmail(booking, "received");
+export async function sendPaymentReceivedEmail(booking: BookingDetails, party?: PartyMoney): Promise<boolean> {
+  return sendBookingEmail(booking, "received", party);
 }
 
 /** The guest's confirmation, sent when an admin confirms the booking. */
-export async function sendBookingConfirmationEmail(booking: BookingDetails): Promise<boolean> {
-  return sendBookingEmail(booking, "confirmed");
+export async function sendBookingConfirmationEmail(booking: BookingDetails, party?: PartyMoney): Promise<boolean> {
+  return sendBookingEmail(booking, "confirmed", party);
+}
+
+/**
+ * The guest's money across the whole charter party (bookingService.getPartyMoney),
+ * so the email speaks for every boat, not just the one the guest paid from.
+ */
+export interface PartyMoney {
+  boats: number;
+  totalCents: number;
+  paidCents: number;
+  /** What this payment paid ("Paid today"); 0 outside a payment. */
+  paidNowCents: number;
 }
 
 async function sendBookingEmail(
   booking: BookingDetails,
-  stage: "received" | "confirmed"
+  stage: "received" | "confirmed",
+  party?: PartyMoney
 ): Promise<boolean> {
   if (!resend) {
     console.warn('Resend not configured. Email not sent.');
@@ -743,10 +756,13 @@ async function sendBookingEmail(
 
   // Say exactly what was paid. A deposit payer must never read "Total" as
   // "what you paid" — that line scared a real guest.
-  const totalCents = booking.serviceFeeWaived
-    ? (booking.totalAmountCents ?? 0) - (booking.serviceFeeCents ?? 0)
-    : (booking.totalAmountCents ?? 0);
-  const paidCents = booking.totalPaidCents ?? 0;
+  const totalCents =
+    party?.totalCents ??
+    (booking.serviceFeeWaived
+      ? (booking.totalAmountCents ?? 0) - (booking.serviceFeeCents ?? 0)
+      : (booking.totalAmountCents ?? 0));
+  const paidCents = party?.paidCents ?? booking.totalPaidCents ?? 0;
+  const paidNowCents = party?.paidNowCents ?? 0;
   const remainingCents = Math.max(0, totalCents - paidCents);
   const isDeposit = paidCents > 0 && remainingCents > 0;
   const moneyRow = (label: string, value: string, strong = false) => `
@@ -755,7 +771,11 @@ async function sendBookingEmail(
                   <strong style="font-weight:${strong ? 700 : 600};">&nbsp;${value}</strong>
                 </p>`;
 
-  const boat = escapeHtml(booking.boatName || 'your yacht');
+  const boatLabel =
+    party && party.boats > 1
+      ? `${booking.boatName || 'your yacht'} + ${party.boats - 1} more`
+      : booking.boatName || 'your yacht';
+  const boat = escapeHtml(boatLabel);
   const balanceNote = isDeposit
     ? ` The remaining <strong>${formatCentsAsCurrency(remainingCents)}</strong> is due before your trip, and you can pay it anytime from your proposal link.`
     : '';
@@ -767,7 +787,7 @@ async function sendBookingEmail(
     ? 'Payment received. Our team will reach out shortly with your confirmation.'
     : "Your charter is confirmed. See you on the water.";
   const lead = received
-    ? `We've received your ${isDeposit ? `<strong>${formatCentsAsCurrency(paidCents)}</strong> deposit` : 'payment'} for <strong>${boat}</strong>. Our team will reach out shortly with your confirmation.${balanceNote}`
+    ? `We've received your ${isDeposit ? `<strong>${formatCentsAsCurrency(paidNowCents || paidCents)}</strong> deposit` : 'payment'} for <strong>${boat}</strong>. Our team will reach out shortly with your confirmation.${balanceNote}`
     : `Your charter on <strong>${boat}</strong> is confirmed. We can't wait to welcome you aboard.${balanceNote}`;
   const nextSteps = received
     ? [
@@ -800,8 +820,8 @@ async function sendBookingEmail(
                   <strong style="font-weight:600;">&nbsp;#${booking.id.substring(0, 6).toUpperCase()}</strong>
                 </p>
                 <p style="margin:6px 0 0;font-size:14px;color:${BRAND_NAVY};">
-                  <span style="color:#6b7b8b;">Yacht:</span>
-                  <strong style="font-weight:600;">&nbsp;${escapeHtml(booking.boatName || '—')}</strong>
+                  <span style="color:#6b7b8b;">${party && party.boats > 1 ? 'Yachts' : 'Yacht'}:</span>
+                  <strong style="font-weight:600;">&nbsp;${party && party.boats > 1 ? boat : escapeHtml(booking.boatName || '—')}</strong>
                 </p>
                 <p style="margin:6px 0 0;font-size:14px;color:${BRAND_NAVY};">
                   <span style="color:#6b7b8b;">Date &amp; time:</span>
@@ -817,7 +837,8 @@ async function sendBookingEmail(
                     : ''
                 }
                 ${moneyRow('Charter total', formatCentsAsCurrency(totalCents))}
-                ${paidCents > 0 ? moneyRow(isDeposit ? 'Deposit paid' : 'Paid', formatCentsAsCurrency(paidCents), true) : ''}
+                ${paidNowCents > 0 ? moneyRow('Paid today', formatCentsAsCurrency(paidNowCents), true) : ''}
+                ${paidCents > 0 && paidCents !== paidNowCents ? moneyRow(paidNowCents > 0 ? 'Paid in all' : isDeposit ? 'Deposit paid' : 'Paid', formatCentsAsCurrency(paidCents), paidNowCents === 0) : ''}
                 ${remainingCents > 0 ? moneyRow('Remaining balance', formatCentsAsCurrency(remainingCents)) : ''}
               </div>
 

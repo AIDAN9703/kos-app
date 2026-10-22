@@ -2,8 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, count, desc, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
-import { db } from "@/database/db";
+import { db, withTransaction } from "@/database/db";
 import {
   boats,
   bookings,
@@ -138,16 +137,6 @@ export async function listAccountOptions(): Promise<OwnerAccountOption[]> {
     .select({ id: ownerAccounts.id, name: ownerAccounts.name, isHouse: ownerAccounts.isHouse })
     .from(ownerAccounts)
     .orderBy(desc(ownerAccounts.isHouse), asc(sql`lower(${ownerAccounts.name})`));
-}
-
-export async function getHouseAccountId(): Promise<string> {
-  const [house] = await db
-    .select({ id: ownerAccounts.id })
-    .from(ownerAccounts)
-    .where(eq(ownerAccounts.isHouse, true))
-    .limit(1);
-  if (!house) throw new Error("The KOS Yachts house account is missing (migration 0074).");
-  return house.id;
 }
 
 /** Every owner with its boat and people counts: KOS Yachts first, then A to Z. */
@@ -318,7 +307,7 @@ export async function deleteAccount(id: string): Promise<void> {
 /**
  * Moves boats to another owner. With `moveHistory`, each boat's charters
  * that belonged to its old owner come along (the default when a boat leaves
- * KOS Yachts, which was only holding it). One batch, so it lands whole.
+ * KOS Yachts, which was only holding it). One transaction, so it lands whole.
  * Returns the charters that moved: the old owner's held shares on them are
  * the caller's to pull back.
  */
@@ -334,29 +323,26 @@ export async function moveBoats(
   if (!target) throw new UserFacingError("Owner not found", 404);
 
   const now = new Date();
-  const steps: BatchItem<"pg">[] = [];
-  if (moveHistory) {
-    steps.push(
-      db
-        .update(bookings)
-        .set({ ownerAccountId: toAccountId, updatedAt: now })
-        .where(
-          and(
-            inArray(bookings.boatId, boatIds),
-            sql`"booking"."owner_account_id" = (SELECT b.owner_account_id FROM "boat" b WHERE b.id = "booking"."boat_id")`
+  return withTransaction(async () => {
+    // Charters first: they're matched on the boat's owner before it changes.
+    const moved = moveHistory
+      ? await db
+          .update(bookings)
+          .set({ ownerAccountId: toAccountId, updatedAt: now })
+          .where(
+            and(
+              inArray(bookings.boatId, boatIds),
+              sql`"booking"."owner_account_id" = (SELECT b.owner_account_id FROM "boat" b WHERE b.id = "booking"."boat_id")`
+            )
           )
-        )
-        .returning({ id: bookings.id })
-    );
-  }
-  steps.push(
-    db
+          .returning({ id: bookings.id })
+      : [];
+    await db
       .update(boats)
       .set({ ownerAccountId: toAccountId, updatedAt: now })
-      .where(inArray(boats.id, boatIds))
-  );
-  const results = await db.batch(steps as [BatchItem<"pg">, ...BatchItem<"pg">[]]);
-  return moveHistory ? (results[0] as { id: string }[]).map((r) => r.id) : [];
+      .where(inArray(boats.id, boatIds));
+    return moved.map((r) => r.id);
+  });
 }
 
 /** Every boat with its current owner, for moving boats between owners. */
@@ -472,8 +458,8 @@ export async function createInvite(params: {
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
-  await db.batch([
-    db
+  await withTransaction(async () => {
+    await db
       .delete(ownerAccountInvites)
       .where(
         and(
@@ -481,16 +467,16 @@ export async function createInvite(params: {
           eq(ownerAccountInvites.email, email),
           isNull(ownerAccountInvites.acceptedAt)
         )
-      ),
-    db.insert(ownerAccountInvites).values({
+      );
+    await db.insert(ownerAccountInvites).values({
       ownerAccountId: params.accountId,
       email,
       role: params.role,
       tokenHash: hashToken(token),
       invitedByUserId: params.invitedByUserId,
       expiresAt,
-    }),
-  ]);
+    });
+  });
   return token;
 }
 
@@ -595,17 +581,17 @@ export async function acceptInvite(
       403
     );
   }
-  await db.batch([
-    db
+  await withTransaction(async () => {
+    await db
       .insert(ownerAccountMembers)
       .values({ ownerAccountId: invite.accountId, userId: user.id, role: invite.role })
-      .onConflictDoNothing(),
-    db
+      .onConflictDoNothing();
+    await db
       .update(ownerAccountInvites)
       .set({ acceptedAt: new Date() })
-      .where(eq(ownerAccountInvites.id, invite.id)),
-    db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id)),
-  ]);
+      .where(eq(ownerAccountInvites.id, invite.id));
+    await db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
+  });
   return invite.accountId;
 }
 

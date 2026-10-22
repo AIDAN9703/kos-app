@@ -5,9 +5,8 @@ import "server-only";
  * actions go through the data layer (deal.data.ts, proposal.data.ts,
  * booking-request.data.ts), which checks who's asking first.
  *
- * - No interactive transactions (neon-http): multi-step writes are
- *   sequential and safe to re-run, or one db.batch (atomic) when nothing
- *   needs reading in between.
+ * - Multi-step writes run in one transaction (withTransaction): they land
+ *   together or not at all.
  * - Delegates to the pricing, status and events services, and to payments
  *   (features/payments).
  * - All money is in CENTS.
@@ -15,7 +14,7 @@ import "server-only";
 
 import { randomUUID } from "crypto";
 
-import { db } from "@/database/db";
+import { db, withTransaction } from "@/database/db";
 import { bookings, boats, users, bookingPricing, bookingGroups, bookingStatusHistory, payments, bookingOps, boatPricingTiers } from "@/database/schema";
 import {
   and,
@@ -64,7 +63,7 @@ import { bookingStatusService } from "@/features/bookings/services/booking-statu
 import { bookingEventsService } from "@/features/bookings/services/booking-events.service";
 import { bookingExpenseLineService } from "@/features/bookings/services/booking-expense-line.service";
 import { reclaimFromPreviousOwners } from "@/features/owner-accounts/owner-payouts.service";
-import { netPaidCentsSql, paymentService } from "@/features/payments/payment.service";
+import { netPaidCents, netPaidCentsSql, paymentService } from "@/features/payments/payment.service";
 import { BOOKING_EVENT_TYPES } from "@/features/bookings/booking-events.constants";
 import { fetchBoatAndTier, fetchBoatsAndTiersBulk } from "@/features/bookings/services/booking-helpers";
 import { getAppSettings } from "@/features/app-settings/app-settings.service";
@@ -251,7 +250,7 @@ class BookingService {
       if (upgradeDealId) {
         // Compare-and-swap: only a row still at INQUIRY can be upgraded. Two
         // admins pricing the same lead → second one fails loudly here instead
-        // of silently overwriting (no transactions on the neon-http driver).
+        // of silently overwriting.
         const [upgraded] = await db
           .update(bookings)
           .set({
@@ -452,11 +451,18 @@ class BookingService {
     const [lead] = await db.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1);
     if (!lead) return null;
 
+    // A boat cancelled out of the party is no longer part of it: it isn't
+    // shown, charged or booked (the booking asked for always is).
     const partyRows = lead.bookingGroupId
       ? await db
           .select()
           .from(bookings)
-          .where(eq(bookings.bookingGroupId, lead.bookingGroupId))
+          .where(
+            and(
+              eq(bookings.bookingGroupId, lead.bookingGroupId),
+              or(ne(bookings.bookingStatus, "CANCELLED"), eq(bookings.id, bookingId))
+            )
+          )
           .orderBy(bookings.startDateTime)
       : [lead];
 
@@ -516,10 +522,16 @@ class BookingService {
     if (!first.publishedAt) return null;
 
     if (first.bookingGroupId) {
+      // Boats cancelled out of the party drop off the guest's page and total.
       const groupBookings = await db
         .select()
         .from(bookings)
-        .where(eq(bookings.bookingGroupId, first.bookingGroupId))
+        .where(
+          and(
+            eq(bookings.bookingGroupId, first.bookingGroupId),
+            or(ne(bookings.bookingStatus, "CANCELLED"), eq(bookings.id, first.id))
+          )
+        )
         .orderBy(bookings.startDateTime);
       return groupBookings;
     }
@@ -632,12 +644,12 @@ class BookingService {
       : "Instant booking - payment received";
     const bookingCurrency = boat.currency ?? "USD";
 
-    // One atomic batch: the booking, its pricing, its first status and its
+    // One transaction: the booking, its pricing, its first status and its
     // payment land together or not at all. The checkout session id is unique
     // on the booking, so when the webhook and the success page race, the
     // second insert fails as a whole and the caller finds the first booking.
-    const [[newBooking]] = await db.batch([
-      db
+    const newBooking = await withTransaction(async () => {
+      const [created] = await db
       .insert(bookings)
       .values({
         id: bookingId,
@@ -664,8 +676,8 @@ class BookingService {
         createdAt: now,
         updatedAt: now,
       })
-      .returning(),
-      db.insert(bookingPricing).values({
+      .returning();
+      await db.insert(bookingPricing).values({
         bookingId,
         basePriceCents: priceBreakdown.basePriceCents,
         captainFeeCents: priceBreakdown.captainFeeCents || null,
@@ -676,15 +688,15 @@ class BookingService {
         depositAmountCents: depositAmountCents || null,
         totalAmountCents: priceBreakdown.totalPriceCents,
         currency: bookingCurrency,
-      }),
-      db.insert(bookingStatusHistory).values({
+      });
+      await db.insert(bookingStatusHistory).values({
         bookingId,
         fromStatus: null,
         toStatus: status,
         changedByUserId: input.userId ?? null,
         reason: historyReason,
-      }),
-      db.insert(payments).values({
+      });
+      await db.insert(payments).values({
         payableType: "BOOKING",
         payableId: bookingId,
         paymentType: "FULL_PAYMENT",
@@ -696,8 +708,9 @@ class BookingService {
         stripeCheckoutSessionId: input.stripeCheckoutSessionId ?? null,
         stripeCustomerId: input.stripeCustomerId ?? null,
         processedAt: now,
-      }),
-    ]);
+      });
+      return created;
+    });
 
     await bookingEventsService.logStatusChange({
       bookingId,
@@ -902,6 +915,14 @@ class BookingService {
       .orderBy(asc(bookings.startDateTime))
       .limit(1000);
     return rows.flatMap((r) => (r.startDateTime ? [{ ...r, startDateTime: r.startDateTime }] : []));
+  }
+
+  /**
+   * Locks the booking's row until the open transaction ends, so money
+   * changes to one booking happen one after another. Call inside withTransaction.
+   */
+  async lockForUpdate(bookingId: string): Promise<void> {
+    await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.id, bookingId)).for("update");
   }
 
   /**
@@ -1229,34 +1250,44 @@ class BookingService {
       serviceFee
     );
 
-    // The charter now belongs to the new boat's owner: they're the one paid.
-    await db
-      .update(bookings)
-      .set({
-        boatId: newBoatId,
-        pricingTierId: nextTierId,
-        ownerAccountId: boat.ownerAccountId,
-        updatedAt: new Date(),
-      })
-      .where(eq(bookings.id, bookingId));
+    // Once the guest has paid, the price and deposit they agreed to stay as
+    // they are: a new boat's price could fall below what's paid. The team
+    // re-prices on purpose (the price editor checks it), never by a swap.
+    const paid = netPaidCents(await paymentService.getBookingPayments(bookingId));
 
-    await db
-      .update(bookingPricing)
-      .set({
-        basePriceCents: breakdown.basePriceCents,
-        cleaningFeeCents: breakdown.cleaningFeeCents || null,
-        captainFeeCents: breakdown.captainFeeCents || null,
-        serviceFeeCents: breakdown.serviceFeeCents,
-        serviceFeeBps: serviceFee.bps,
-        serviceFeeFixedCents: serviceFee.fixedCents,
-        totalAmountCents: breakdown.totalPriceCents,
-        depositAmountCents: dollarsToCents(boat.depositAmount ?? 0) || null,
-        currency: boat.currency ?? "USD",
-      })
-      .where(eq(bookingPricing.bookingId, bookingId));
+    await withTransaction(async () => {
+      // The charter now belongs to the new boat's owner: they're the one paid.
+      await db
+        .update(bookings)
+        .set({
+          boatId: newBoatId,
+          pricingTierId: nextTierId,
+          ownerAccountId: boat.ownerAccountId,
+          updatedAt: new Date(),
+        })
+        .where(eq(bookings.id, bookingId));
 
-    // The old boat's owner rate and anything held for the old owner don't follow.
-    await bookingExpenseLineService.relockOwnerPayoutForNewBoat(bookingId);
+      if (paid === 0) {
+        await db
+          .update(bookingPricing)
+          .set({
+            basePriceCents: breakdown.basePriceCents,
+            cleaningFeeCents: breakdown.cleaningFeeCents || null,
+            captainFeeCents: breakdown.captainFeeCents || null,
+            serviceFeeCents: breakdown.serviceFeeCents,
+            serviceFeeBps: serviceFee.bps,
+            serviceFeeFixedCents: serviceFee.fixedCents,
+            totalAmountCents: breakdown.totalPriceCents,
+            depositAmountCents: dollarsToCents(boat.depositAmount ?? 0) || null,
+            currency: boat.currency ?? "USD",
+          })
+          .where(eq(bookingPricing.bookingId, bookingId));
+      }
+
+      // The old boat's owner rate doesn't follow the charter.
+      await bookingExpenseLineService.relockOwnerPayoutForNewBoat(bookingId);
+    });
+    // Anything held for the old owner comes back (Stripe, so once it's saved).
     await reclaimFromPreviousOwners([bookingId]);
   }
 
@@ -1349,7 +1380,12 @@ class BookingService {
   }
 
   /** This booking's charter party: its own id plus every group sibling's. */
-  async getPartyIds(bookingId: string): Promise<string[]> {
+  /**
+   * The booking and its charter-party siblings. With `active`, a sibling
+   * that was cancelled (taken out of the party) is left out; the booking
+   * itself always stays.
+   */
+  async getPartyIds(bookingId: string, options?: { active?: boolean }): Promise<string[]> {
     const [row] = await db
       .select({ id: bookings.id, bookingGroupId: bookings.bookingGroupId })
       .from(bookings)
@@ -1358,10 +1394,61 @@ class BookingService {
     if (!row) return [];
     if (!row.bookingGroupId) return [row.id];
     const siblings = await db
-      .select({ id: bookings.id })
+      .select({ id: bookings.id, status: bookings.bookingStatus })
       .from(bookings)
       .where(eq(bookings.bookingGroupId, row.bookingGroupId));
-    return siblings.map((s) => s.id);
+    return siblings
+      .filter((s) => !options?.active || s.id === bookingId || s.status !== "CANCELLED")
+      .map((s) => s.id);
+  }
+
+  /**
+   * The guest's money across the whole charter party (a single booking is a
+   * party of one): what they owe in all, what they've paid net of refunds,
+   * and what one checkout session paid. A boat taken out of the party
+   * counts only for money it kept.
+   */
+  async getPartyMoney(
+    bookingId: string,
+    checkoutSessionId?: string | null
+  ): Promise<{ boats: number; totalCents: number; paidCents: number; paidNowCents: number }> {
+    const ids = await this.getPartyIds(bookingId);
+    const [rows, partyPayments] = await Promise.all([
+      db
+        .select({
+          id: bookings.id,
+          status: bookings.bookingStatus,
+          totalAmountCents: bookingPricing.totalAmountCents,
+          serviceFeeCents: bookingPricing.serviceFeeCents,
+          serviceFeeWaived: bookingPricing.serviceFeeWaived,
+        })
+        .from(bookings)
+        .leftJoin(bookingPricing, eq(bookingPricing.bookingId, bookings.id))
+        .where(inArray(bookings.id, ids)),
+      db
+        .select()
+        .from(payments)
+        .where(and(eq(payments.payableType, "BOOKING"), inArray(payments.payableId, ids))),
+    ]);
+    const money = { boats: 0, totalCents: 0, paidCents: 0, paidNowCents: 0 };
+    for (const row of rows) {
+      const own = partyPayments.filter((p) => p.payableId === row.id);
+      const paid = netPaidCents(own);
+      if (row.status === "CANCELLED" && paid === 0 && row.id !== bookingId) continue;
+      money.boats += 1;
+      money.totalCents += effectiveTotalCents({
+        totalAmountCents: row.totalAmountCents != null ? Number(row.totalAmountCents) : null,
+        serviceFeeCents: row.serviceFeeCents != null ? Number(row.serviceFeeCents) : null,
+        serviceFeeWaived: row.serviceFeeWaived ?? false,
+      });
+      money.paidCents += paid;
+      if (checkoutSessionId) {
+        money.paidNowCents += own
+          .filter((p) => p.status === "SUCCEEDED" && p.paymentType !== "REFUND" && p.stripeCheckoutSessionId === checkoutSessionId)
+          .reduce((sum, p) => sum + Number(p.amountCents), 0);
+      }
+    }
+    return money;
   }
 
   /** The pipeline flags the deal actions act on. */

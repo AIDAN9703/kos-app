@@ -1,7 +1,7 @@
 import "server-only";
 
 import { and, asc, desc, eq, inArray, notInArray, sql, type SQL } from "drizzle-orm";
-import { db } from "@/database/db";
+import { db, withTransaction } from "@/database/db";
 import {
   boatMakes,
   boatModels,
@@ -196,23 +196,23 @@ export async function saveTrips(
   const now = new Date();
   const hours = input.trips.map((t) => t.hours);
   const shortest = Math.min(...hours);
-  await db.batch([
-    db
+  await withTransaction(async () => {
+    await db
       .update(boats)
       .set({
         captainArrangement: input.captainArrangement,
         fuelIncluded: input.fuelIncluded,
         updatedAt: now,
       })
-      .where(eq(boats.id, boatId)),
-    db
+      .where(eq(boats.id, boatId));
+    await db
       .update(boatPricingTiers)
       .set({ isActive: false, isDefault: false, updatedAt: now })
-      .where(and(eq(boatPricingTiers.boatId, boatId), notInArray(boatPricingTiers.hours, hours))),
-    ...input.trips.map((trip) => {
+      .where(and(eq(boatPricingTiers.boatId, boatId), notInArray(boatPricingTiers.hours, hours)));
+    for (const trip of input.trips) {
       const price = guestPriceFor(trip.rate, own.markupPercent);
       const ownerPayoutCents = Math.round(trip.rate * 100);
-      return db
+      await db
         .insert(boatPricingTiers)
         .values({
           boatId,
@@ -233,8 +233,8 @@ export async function saveTrips(
             updatedAt: now,
           },
         });
-    }),
-  ]);
+    }
+  });
 }
 
 export async function submitDraft(userId: string, boatId: string): Promise<void> {
@@ -373,25 +373,24 @@ export async function setMarkup(boatId: string, markupPercent: number): Promise<
     .innerJoin(boats, eq(boats.id, boatPricingTiers.boatId))
     .where(and(eq(boatPricingTiers.boatId, boatId), eq(boats.managedBy, "OWNER")));
   const now = new Date();
-  const [updated] = await db.batch([
-    db
+  await withTransaction(async () => {
+    const updated = await db
       .update(boats)
       .set({ markupPercent, updatedAt: now })
       .where(and(eq(boats.id, boatId), eq(boats.managedBy, "OWNER")))
-      .returning({ id: boats.id }),
-    ...tiers
-      .filter((t) => t.ownerPayoutCents != null)
-      .map((t) =>
-        db
-          .update(boatPricingTiers)
-          .set({
-            price: guestPriceFor(Number(t.ownerPayoutCents) / 100, markupPercent),
-            updatedAt: now,
-          })
-          .where(eq(boatPricingTiers.id, t.id))
-      ),
-  ]);
-  if (updated.length === 0) throw new UserFacingError("Listing not found", 404);
+      .returning({ id: boats.id });
+    if (updated.length === 0) throw new UserFacingError("Listing not found", 404);
+    for (const t of tiers) {
+      if (t.ownerPayoutCents == null) continue;
+      await db
+        .update(boatPricingTiers)
+        .set({
+          price: guestPriceFor(Number(t.ownerPayoutCents) / 100, markupPercent),
+          updatedAt: now,
+        })
+        .where(eq(boatPricingTiers.id, t.id));
+    }
+  });
 }
 
 /** Approve and publish in one step (the check constraint needs both together). */

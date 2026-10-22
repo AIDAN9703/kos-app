@@ -134,18 +134,26 @@ export function TripDetailView({ trip }: { trip: TripDetail }) {
           </h2>
           {trip.totalCents > 0 ? (
             <dl className="mt-3 space-y-2 text-sm">
-              <MoneyLine label="Total" cents={trip.totalCents} currency={trip.currency} strong />
+              <MoneyLine
+                label={trip.partyBoats > 1 ? `Total (${trip.partyBoats} boats)` : "Total"}
+                cents={trip.totalCents}
+                currency={trip.currency}
+                strong
+              />
               {trip.depositChargeCents && trip.paidCents === 0 ? (
                 <MoneyLine label="Deposit option" cents={trip.depositChargeCents} currency={trip.currency} />
               ) : null}
               <MoneyLine label="Paid" cents={trip.paidCents} currency={trip.currency} />
-              <MoneyLine
-                label="Balance"
-                cents={trip.balanceCents}
-                currency={trip.currency}
-                strong
-                divided
-              />
+              {/* A cancelled trip owes nothing more. */}
+              {trip.status !== "CANCELLED" ? (
+                <MoneyLine
+                  label="Balance"
+                  cents={trip.balanceCents}
+                  currency={trip.currency}
+                  strong
+                  divided
+                />
+              ) : null}
             </dl>
           ) : (
             <p className="mt-3 text-sm leading-6 text-slate-600">

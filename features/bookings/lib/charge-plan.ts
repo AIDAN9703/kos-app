@@ -123,6 +123,34 @@ export function planCharge(
   return { ok: true, plan: summarize("PARTIAL", lines) };
 }
 
+/**
+ * The card fee the guest has already paid on card payments. A deposit carries
+ * its own share (deposit × rate + the fixed fee); a full or balance card
+ * payment means the whole fee is paid. Used when the rest is settled
+ * off-card, so waiving the fee on what's left never gives back the part
+ * already charged.
+ */
+export function cardFeePaidCents(
+  cardPayments: { paymentType: string; amountCents: number }[],
+  fee: ServiceFee,
+  bookingFeeCents: number
+): number {
+  if (cardPayments.some((p) => p.paymentType !== "DEPOSIT")) return bookingFeeCents;
+  let paid = 0;
+  for (const [i, p] of cardPayments.entries()) {
+    // The fixed part comes with the first payment only.
+    const fixed = i === 0 ? fee.fixedCents : 0;
+    const guess = Math.round(((p.amountCents - fixed) * 10_000) / (10_000 + fee.bps));
+    // Rounding can be a cent off either way: take the base that charges exactly this amount.
+    const base =
+      [guess, guess - 1, guess + 1].find(
+        (b) => b + serviceFeeOn(b, fee, { withFixed: false }) + fixed === p.amountCents
+      ) ?? guess;
+    paid += p.amountCents - base;
+  }
+  return Math.min(paid, bookingFeeCents);
+}
+
 function summarize(kind: PaymentKind, lines: ChargeLine[]): ChargePlan {
   return {
     kind,

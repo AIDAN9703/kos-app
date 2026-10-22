@@ -208,14 +208,42 @@ class PaymentService {
   }
 
   /**
-   * Mark a payment as succeeded
+   * A paid checkout's rows become paid, but only from a waiting state:
+   * PENDING, PROCESSING (a bank debit that cleared) or CANCELLED (a link
+   * replaced while the guest was paying it: the money is real). A disputed,
+   * refunded or failed row is never counted as paid again. Returns the rows
+   * this call settled: empty when another call already did, so exactly one
+   * caller records a payment.
    */
-  async markPaymentSucceeded(id: string, stripePaymentIntentId?: string): Promise<Payment> {
-    return this.updatePayment(id, {
-      status: 'SUCCEEDED',
-      processedAt: new Date(),
-      ...(stripePaymentIntentId && { stripePaymentIntentId }),
-    });
+  async settleWaitingRows(
+    where: { checkoutSessionId: string } | { paymentId: string },
+    stripePaymentIntentId: string | null
+  ): Promise<Payment[]> {
+    return db
+      .update(payments)
+      .set({
+        status: 'SUCCEEDED',
+        processedAt: new Date(),
+        ...(stripePaymentIntentId && { stripePaymentIntentId }),
+      })
+      .where(
+        and(
+          'checkoutSessionId' in where
+            ? eq(payments.stripeCheckoutSessionId, where.checkoutSessionId)
+            : eq(payments.id, where.paymentId),
+          ne(payments.paymentType, 'REFUND'),
+          inArray(payments.status, ['PENDING', 'PROCESSING', 'CANCELLED'])
+        )
+      )
+      .returning();
+  }
+
+  /** Fills in the payment intent on a session's rows that don't have it yet (refunds and disputes find rows by it). */
+  async backfillIntentForSession(checkoutSessionId: string, stripePaymentIntentId: string): Promise<void> {
+    await db
+      .update(payments)
+      .set({ stripePaymentIntentId })
+      .where(and(eq(payments.stripeCheckoutSessionId, checkoutSessionId), isNull(payments.stripePaymentIntentId)));
   }
 
   /**

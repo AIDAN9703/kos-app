@@ -13,7 +13,10 @@ export async function GET(request: NextRequest) {
   try {
     const result = await verifyCheckout(request.nextUrl.searchParams.get("session_id"));
     if (result.processing) {
-      return NextResponse.json({ success: true, message: result.message }, { status: 202 });
+      return NextResponse.json(
+        { success: true, message: result.message, bankDebit: result.bankDebit ?? false },
+        { status: 202 }
+      );
     }
     return NextResponse.json({
       success: true,

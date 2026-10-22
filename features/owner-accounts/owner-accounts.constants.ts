@@ -21,6 +21,14 @@ export const zelleLabel = (contact: string) =>
   contact.includes("@") ? contact : formatPhoneNumberForDisplay(contact);
 
 /**
+ * Owner payouts are tracked in the app for charters that end from here on
+ * (midnight in Miami, the night of 2026-10-21). Every charter before was
+ * sailed and paid outside the app, and migration 0081 records those owners
+ * as paid, so they're never shown as owed or sent again.
+ */
+export const PAYOUTS_TRACKED_FROM = new Date("2026-10-22T04:00:00Z");
+
+/**
  * Direct deposit owners are paid automatically this long after a trip ends
  * (a day to catch a problem first). The run is daily: see vercel.json.
  */

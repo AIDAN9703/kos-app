@@ -24,7 +24,7 @@ import { getStripe } from "@/shared/lib/services/stripe.service";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
-import { AUTO_PAYOUT_DELAY_HOURS, zelleLabel } from "./owner-accounts.constants";
+import { AUTO_PAYOUT_DELAY_HOURS, PAYOUTS_TRACKED_FROM, zelleLabel } from "./owner-accounts.constants";
 import { payoutSetupFrom } from "./owner-accounts.service";
 import type {
   OwnerPayoutSetup,
@@ -280,6 +280,8 @@ async function payoutLines(
         inArray(bookings.ownerAccountId, accountIds),
         inArray(bookings.bookingStatus, ["BOOKED", "COMPLETED"]),
         sql`${bookings.startDateTime} is not null`,
+        // Charters before tracking started were paid outside the app.
+        sql`coalesce(${bookings.endDateTime}, ${bookings.startDateTime}) >= ${PAYOUTS_TRACKED_FROM.toISOString()}::timestamptz`,
         bookingId ? eq(bookings.id, bookingId) : undefined
       )
     )

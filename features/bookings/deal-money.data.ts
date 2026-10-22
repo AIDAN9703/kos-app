@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import { withTransaction } from "@/database/transaction";
 import { getAppSettings } from "@/features/app-settings/app-settings.service";
 import { availabilityService, isOverlapConstraintError } from "@/features/availability/services/availability.service";
 import { BOOKING_EVENT_TYPES } from "@/features/bookings/booking-events.constants";
@@ -9,6 +10,7 @@ import type { BookingExpenseLine } from "@/features/bookings/booking-expense.typ
 import { bookingExpenseLineInputSchema } from "@/features/bookings/booking.validation";
 import { assertDealAccess } from "@/features/bookings/deal.data";
 import { effectiveTotalCents } from "@/features/bookings/lib/booking-money";
+import { cardFeePaidCents } from "@/features/bookings/lib/charge-plan";
 import {
   MANUAL_PAYMENT_METHODS,
   MANUAL_PAYMENT_METHOD_LABELS,
@@ -19,6 +21,7 @@ import { bookingOpsService } from "@/features/bookings/services/booking-ops.serv
 import { bookingPricingService } from "@/features/bookings/services/booking-pricing.service";
 import { bookingStatusService } from "@/features/bookings/services/booking-status.service";
 import { bookingService } from "@/features/bookings/services/booking.service";
+import { expireOpenCheckouts } from "@/features/bookings/services/checkout.service";
 import { netPaidCents, paymentService } from "@/features/payments/payment.service";
 import { UserFacingError } from "@/shared/lib/errors";
 import { sendPaymentReceivedEmail } from "@/shared/lib/services/email.service";
@@ -160,28 +163,31 @@ export async function updateDealPricing(bookingId: string, rawInput: unknown): P
   };
   if (JSON.stringify(previous) === JSON.stringify(next)) return;
 
-  // No transactions on the neon-http driver: booking row first, then the
-  // pricing row. Both writes are idempotent re-runs of the same values.
-  await bookingService.setQuoteSelection(bookingId, { pricingTierId: input.pricingTierId, addOns });
-  await bookingPricingService.updatePricing(bookingId, {
-    basePriceCents: breakdown.basePriceCents,
-    captainFeeCents: breakdown.captainFeeCents || null,
-    cleaningFeeCents: breakdown.cleaningFeeCents || null,
-    serviceFeeCents: breakdown.serviceFeeCents,
-    serviceFeeBps: fee.bps,
-    serviceFeeFixedCents: fee.fixedCents,
-    depositAmountCents: input.depositAmountCents || null,
-    totalAmountCents: total,
-  });
+  // The quote, the price and its timeline entry land together.
+  await withTransaction(async () => {
+    await bookingService.setQuoteSelection(bookingId, { pricingTierId: input.pricingTierId, addOns });
+    await bookingPricingService.updatePricing(bookingId, {
+      basePriceCents: breakdown.basePriceCents,
+      captainFeeCents: breakdown.captainFeeCents || null,
+      cleaningFeeCents: breakdown.cleaningFeeCents || null,
+      serviceFeeCents: breakdown.serviceFeeCents,
+      serviceFeeBps: fee.bps,
+      serviceFeeFixedCents: fee.fixedCents,
+      depositAmountCents: input.depositAmountCents || null,
+      totalAmountCents: total,
+    });
 
-  // Logged as an UPDATED event so the Breakdown counts it as an unsent change.
-  await bookingEventsService.logBookingUpdated({
-    bookingId,
-    actorId: user.id,
-    previousState: { pricing: previous },
-    newState: { pricing: next },
-    changedFields: ["pricing"],
+    // Logged as an UPDATED event so the Breakdown counts it as an unsent change.
+    await bookingEventsService.logBookingUpdated({
+      bookingId,
+      actorId: user.id,
+      previousState: { pricing: previous },
+      newState: { pricing: next },
+      changedFields: ["pricing"],
+    });
   });
+  // A checkout the guest opened before this edit would charge the old price.
+  await expireOpenCheckouts(bookingId);
 }
 
 // ============================================================================
@@ -233,94 +239,123 @@ export async function recordManualPayment(bookingId: string, rawInput: unknown):
     throw new UserFacingError("Price the booking before recording a payment.");
   }
 
-  // Waive first so the remaining-balance math below sees the new total.
-  const waivesNow = waiveServiceFee && !booking.serviceFeeWaived;
-  if (waivesNow) await bookingPricingService.updatePricing(bookingId, { serviceFeeWaived: true });
-
-  const targetCents = effectiveTotalCents({ ...booking, serviceFeeWaived: booking.serviceFeeWaived || waiveServiceFee });
-  const recordedCents = await paidCents(bookingId);
-  const remainingCents = targetCents - recordedCents;
-  if (remainingCents <= 0) throw new UserFacingError("This booking has no remaining balance to record.");
-  if (amountCents > remainingCents) {
-    throw new UserFacingError("That amount is more than the remaining balance. Refresh the page and try again.");
-  }
-
-  const newRecordedTotal = recordedCents + amountCents;
   const label = MANUAL_PAYMENT_METHOD_LABELS[method];
+  const waivesNow = waiveServiceFee && !booking.serviceFeeWaived;
+  const subtotalCents = (booking.totalAmountCents ?? 0) - (booking.serviceFeeCents ?? 0);
 
   // Locking in a proposal claims the slot — check it BEFORE recording money
   // so we never hold a payment against a date that just sold elsewhere.
   const locksIn = booking.bookingStatus === "PROPOSED";
-  if (locksIn && booking.boatId && booking.startDateTime && booking.endDateTime) {
+  const slotTaken = new UserFacingError(
+    "That slot was just taken on the calendar — move the trip before recording a payment.",
+    409
+  );
+  // A payment books the whole charter party, as a card payment does.
+  const toLockIn = locksIn
+    ? ((await bookingService.getChargeableParty(bookingId)) ?? []).filter(
+        (m) => m.booking.bookingStatus === "PROPOSED"
+      )
+    : [];
+  for (const { booking: b } of toLockIn) {
+    if (!b.boatId || !b.startDateTime || !b.endDateTime) continue;
     const { isAvailable } = await availabilityService.checkTimeSlotAvailability(
-      booking.boatId,
-      new Date(booking.startDateTime),
-      new Date(booking.endDateTime),
-      bookingId
+      b.boatId,
+      new Date(b.startDateTime),
+      new Date(b.endDateTime),
+      b.id
     );
-    if (!isAvailable) {
-      throw new UserFacingError(
-        "That slot was just taken on the calendar — move the trip before recording a payment.",
-        409
-      );
-    }
+    if (!isAvailable) throw slotTaken;
   }
 
-  await paymentService.createPayment({
-    payableType: "BOOKING",
-    payableId: bookingId,
-    paymentType: recordedCents === 0 && newRecordedTotal >= targetCents ? "FULL_PAYMENT" : "PARTIAL",
-    amountCents,
-    status: "SUCCEEDED",
-    paymentMethodType: "MANUAL",
-    paymentMethodDetail: label,
-    notes: `Recorded via admin — ${label}${waiveServiceFee ? ", card fee waived" : ""}`,
-    processedAt: new Date(),
-  });
-  await bookingOpsService.upsert(bookingId, {
-    paidCents: newRecordedTotal,
-    clientPaid: newRecordedTotal >= targetCents,
-  });
-
-  if (waivesNow) {
-    await bookingEventsService.logEvent({
-      bookingId,
-      eventType: BOOKING_EVENT_TYPES.UPDATED,
-      actorType: "admin",
-      actorId: user.id,
-      channel: "admin_portal",
-      displayMessage: `Card fee waived — paid by ${label}`,
-    });
-  }
-
-  // Status follows the money.
-  const paidInFull = newRecordedTotal >= targetCents;
+  // The waiver, the payment and the lock-in land together or not at all.
+  let paidInFull = false;
   try {
-    if (locksIn) {
-      await bookingStatusService.markBooked(bookingId, {
-        changedByUserId: user.id,
-        reason: `Payment recorded (${label}) — booked`,
-        actorType: "admin",
-        channel: "admin_portal",
-      });
-    }
-    if (paidInFull && (locksIn || booking.bookingStatus === "BOOKED")) {
-      const paidBooking = await bookingService.getBookingById(bookingId);
-      if (paidBooking) {
-        await sendPaymentReceivedEmail(paidBooking).catch((e) =>
-          console.error("Payment received email failed:", e)
+    await withTransaction(async () => {
+      // Read what's in with the booking locked, so two people recording at
+      // once can't both fill the same balance.
+      await bookingService.lockForUpdate(bookingId);
+      const paymentsSoFar = await paymentService.getBookingPayments(bookingId);
+      const recordedCents = netPaidCents(paymentsSoFar);
+      // Waiving the card fee covers what's left: the fee already charged on
+      // card payments (a card deposit's share) stays part of the total.
+      const cardFeeKeptCents = waivesNow
+        ? cardFeePaidCents(
+            paymentsSoFar
+              .filter((p) => p.status === "SUCCEEDED" && p.paymentType !== "REFUND" && p.paymentMethodType !== "MANUAL")
+              .map((p) => ({ paymentType: p.paymentType, amountCents: Number(p.amountCents) })),
+            serviceFeeFromSnapshot(booking),
+            booking.serviceFeeCents ?? 0
+          )
+        : 0;
+      const targetCents = waivesNow ? subtotalCents + cardFeeKeptCents : effectiveTotalCents(booking);
+      const remainingCents = targetCents - recordedCents;
+      if (remainingCents <= 0) throw new UserFacingError("This booking has no remaining balance to record.");
+      if (amountCents > remainingCents) {
+        throw new UserFacingError("That amount is more than the remaining balance. Refresh the page and try again.");
+      }
+      const newRecordedTotal = recordedCents + amountCents;
+      paidInFull = newRecordedTotal >= targetCents;
+
+      if (waivesNow) {
+        await bookingPricingService.updatePricing(
+          bookingId,
+          cardFeeKeptCents > 0
+            ? { serviceFeeCents: cardFeeKeptCents, totalAmountCents: subtotalCents + cardFeeKeptCents }
+            : { serviceFeeWaived: true }
         );
       }
-    }
+      await paymentService.createPayment({
+        payableType: "BOOKING",
+        payableId: bookingId,
+        paymentType: recordedCents === 0 && paidInFull ? "FULL_PAYMENT" : "PARTIAL",
+        amountCents,
+        status: "SUCCEEDED",
+        paymentMethodType: "MANUAL",
+        paymentMethodDetail: label,
+        notes: `Recorded via admin — ${label}${waiveServiceFee ? ", card fee waived" : ""}`,
+        processedAt: new Date(),
+      });
+      await bookingOpsService.upsert(bookingId, {
+        paidCents: newRecordedTotal,
+        clientPaid: paidInFull,
+      });
+      if (waivesNow) {
+        await bookingEventsService.logEvent({
+          bookingId,
+          eventType: BOOKING_EVENT_TYPES.UPDATED,
+          actorType: "admin",
+          actorId: user.id,
+          channel: "admin_portal",
+          displayMessage:
+            cardFeeKeptCents > 0
+              ? `Card fee waived on the rest — paid by ${label} (the ${(cardFeeKeptCents / 100).toFixed(2)} already charged by card stays)`
+              : `Card fee waived — paid by ${label}`,
+        });
+      }
+      // Status follows the money.
+      for (const { booking: b } of toLockIn) {
+        await bookingStatusService.markBooked(b.id, {
+          changedByUserId: user.id,
+          reason: `Payment recorded (${label}) — booked`,
+          actorType: "admin",
+          channel: "admin_portal",
+        });
+      }
+    });
   } catch (error) {
-    // Race loser on the no-overlap constraint: the payment IS recorded, the
-    // slot isn't ours. Say so instead of pretending.
-    if (isOverlapConstraintError(error)) {
-      throw new UserFacingError(
-        "Payment recorded, but the slot was taken at the same moment — move the trip, then mark it booked.",
-        409
+    // The slot sold at the same moment (the no-overlap constraint): nothing was recorded.
+    if (isOverlapConstraintError(error)) throw slotTaken;
+    throw error;
+  }
+  // A checkout the guest opened before would charge a balance that's now smaller.
+  await expireOpenCheckouts(bookingId);
+
+  if (paidInFull && (locksIn || booking.bookingStatus === "BOOKED")) {
+    const paidBooking = await bookingService.getBookingById(bookingId);
+    if (paidBooking) {
+      await sendPaymentReceivedEmail(paidBooking).catch((e) =>
+        console.error("Payment received email failed:", e)
       );
     }
-    throw error;
   }
 }

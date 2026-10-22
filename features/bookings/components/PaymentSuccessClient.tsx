@@ -63,6 +63,7 @@ interface BookingSummary {
   cleaningFeeCents: number | null;
   serviceFeeCents: number | null;
   captainFeeCents: number | null;
+  addOnsCents?: number | null;
   depositAmountCents: number | null;
   /** Settled by this checkout session. */
   paidNowCents?: number;
@@ -94,6 +95,8 @@ export default function PaymentSuccessClient() {
   const [booking, setBooking] = useState<BookingSummary | null>(null);
   const [showAnimation, setShowAnimation] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const [waitMessage, setWaitMessage] = useState<string | null>(null);
+  const [bankDebit, setBankDebit] = useState(false);
 
   useEffect(() => {
     // Guests don't have a profile — home is the only safe landing.
@@ -111,8 +114,14 @@ export default function PaymentSuccessClient() {
       .then(({ res, data }) => {
         if (stale) return;
         if (res.status === 202) {
-          // Webhook hasn't processed yet — retry with backoff
           setState("processing");
+          setWaitMessage(typeof data.message === "string" ? data.message : null);
+          // A bank payment takes days: say so and stop asking. Anything else
+          // is the payment still being recorded: ask again, a little slower each time.
+          if (data.bankDebit) {
+            setBankDebit(true);
+            return;
+          }
           const delay = Math.min(2000 * Math.pow(1.5, retryCount), 10000);
           retryTimer = setTimeout(() => setRetryCount((c) => c + 1), delay);
           return;
@@ -176,9 +185,15 @@ export default function PaymentSuccessClient() {
     return (
       <div className="flex min-h-[70vh] items-center justify-center">
         <div className="text-center">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-b-2 border-primary" />
+          {bankDebit ? null : (
+            <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-b-2 border-primary" />
+          )}
           <p className="text-sm text-slate-600">
-            {state === "processing" ? "Finalizing your booking…" : "Confirming your payment…"}
+            {state === "processing"
+              ? bankDebit || retryCount >= 4
+                ? (waitMessage ?? "Finalizing your booking…")
+                : "Finalizing your booking…"
+              : "Confirming your payment…"}
           </p>
         </div>
       </div>
@@ -211,6 +226,7 @@ export default function PaymentSuccessClient() {
     { label: "Base price", cents: booking?.basePriceCents ?? 0 },
     { label: "Cleaning fee", cents: booking?.cleaningFeeCents ?? 0 },
     { label: "Captain fee", cents: booking?.captainFeeCents ?? 0 },
+    { label: "Add-ons", cents: booking?.addOnsCents ?? 0 },
     { label: "Card processing fee", cents: booking?.serviceFeeCents ?? 0 },
   ].filter((r) => r.cents > 0);
 

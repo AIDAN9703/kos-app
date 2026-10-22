@@ -1,5 +1,6 @@
 import "server-only";
 
+import { withTransaction } from "@/database/transaction";
 import { BOOKING_EVENT_TYPES } from "@/features/bookings/booking-events.constants";
 import { bookingSingleFieldUpdateSchema } from "@/features/bookings/booking-single-field-update";
 import type { BookingListItem, PaginatedBookingsResponse } from "@/features/bookings/booking.types";
@@ -15,6 +16,7 @@ import { bookingExpenseLineService } from "@/features/bookings/services/booking-
 import { bookingOpsService } from "@/features/bookings/services/booking-ops.service";
 import { bookingStatusService } from "@/features/bookings/services/booking-status.service";
 import { bookingService } from "@/features/bookings/services/booking.service";
+import { expireOpenCheckouts } from "@/features/bookings/services/checkout.service";
 import {
   availabilityService,
   isOverlapConstraintError,
@@ -308,6 +310,7 @@ export async function markDealLost(bookingId: string, reason: string): Promise<v
   await requireDealState(bookingId);
 
   await bookingStatusService.cancel(bookingId, trimmed, user.id);
+  await expireOpenCheckouts(bookingId);
   // The menu promises "moves to the archive bucket" — make it true.
   await bookingService.setArchived(bookingId, true);
 }
@@ -512,27 +515,31 @@ export async function markDealBooked(bookingId: string): Promise<number> {
     }
   }
 
-  let booked = 0;
-  for (const m of open) {
-    try {
-      await bookingStatusService.markBooked(m.booking.id, {
-        changedByUserId: user.id,
-        reason: "Marked as booked by admin",
-        actorType: "admin",
-        channel: "admin_portal",
-      });
-      booked += 1;
-    } catch (error) {
-      if (isOverlapConstraintError(error)) {
-        throw new UserFacingError(
-          `${m.boat?.name ?? "A boat"} was taken at the same moment — ${booked} of ${open.length} booked; move that trip and retry.`,
-          409
-        );
+  // The whole party is booked, or none of it is.
+  let current: (typeof open)[number] | null = null;
+  try {
+    await withTransaction(async () => {
+      for (const m of open) {
+        current = m;
+        await bookingStatusService.markBooked(m.booking.id, {
+          changedByUserId: user.id,
+          reason: "Marked as booked by admin",
+          actorType: "admin",
+          channel: "admin_portal",
+        });
       }
-      throw error;
+    });
+  } catch (error) {
+    if (isOverlapConstraintError(error)) {
+      const name = (current as (typeof open)[number] | null)?.boat?.name ?? "A boat";
+      throw new UserFacingError(
+        `${name} was taken at the same moment, so nothing was booked. Move that trip and try again.`,
+        409
+      );
     }
+    throw error;
   }
-  return booked;
+  return open.length;
 }
 
 /**
@@ -558,7 +565,9 @@ export async function confirmDeal(bookingId: string): Promise<{ emailed: boolean
     user.id
   );
   const lead = await bookingService.getBookingById(bookingId);
-  const emailed = lead ? await sendBookingConfirmationEmail(lead) : false;
+  const emailed = lead
+    ? await sendBookingConfirmationEmail(lead, await bookingService.getPartyMoney(bookingId))
+    : false;
   await bookingEventsService.logEvent({
     bookingId,
     eventType: BOOKING_EVENT_TYPES.CONFIRMED,
@@ -586,6 +595,8 @@ export async function cancelDeal(bookingId: string, reason: string): Promise<voi
   const trimmed = reason?.trim();
   if (!trimmed) throw new UserFacingError("A cancellation reason is required");
   await bookingStatusService.cancel(bookingId, trimmed, user.id);
+  // Nobody can pay for it from a checkout opened before.
+  await expireOpenCheckouts(bookingId);
 }
 
 // ============================================================================
@@ -597,6 +608,8 @@ export async function updateDealField(bookingId: string, rawUpdate: unknown): Pr
   const user = await assertDealAccess(bookingId, "edit");
   const update = bookingSingleFieldUpdateSchema.parse(rawUpdate);
   await bookingService.applyBookingSingleFieldUpdate(bookingId, update, user.id);
+  // Another boat re-prices the trip: a checkout opened before would charge the old price.
+  if (update.field === "boatId") await expireOpenCheckouts(bookingId);
 }
 
 /**
@@ -604,9 +617,9 @@ export async function updateDealField(bookingId: string, rawUpdate: unknown): Pr
  * party — start and end move independently, so an end-time-only change
  * (longer/shorter trip) propagates like a date move, and any deliberate
  * stagger between boats stays intact. Each sibling goes through the same
- * single-field update (availability re-check, timeline event). Sequential and
- * non-transactional (neon-http): a mid-party failure names the boat that
- * stopped it, with earlier boats already moved. Returns how many moved.
+ * single-field update (availability re-check, timeline event), all in one
+ * transaction: if one boat can't move, none of the others do, and the error
+ * names the boat that stopped it. Returns how many moved.
  */
 export async function shiftCharterPartyWindows(
   bookingId: string,
@@ -627,30 +640,31 @@ export async function shiftCharterPartyWindows(
       m.booking.endDateTime != null
   );
 
-  let moved = 0;
-  for (const m of siblings) {
-    const start = new Date(new Date(m.booking.startDateTime as Date).getTime() + startDelta);
-    const end = new Date(new Date(m.booking.endDateTime as Date).getTime() + endDelta);
-    try {
-      await bookingService.applyBookingSingleFieldUpdate(
-        m.booking.id,
-        {
-          field: "tripWindow",
-          value: { startDateTime: start.toISOString(), endDateTime: end.toISOString() },
-        },
-        user.id
-      );
-      moved += 1;
-    } catch (error) {
-      console.error("Party shift failed on sibling:", m.booking.id, error);
-      const name = m.boat?.name ?? "one of the boats";
-      throw new UserFacingError(
-        `${name} couldn't move (likely a calendar conflict). ${moved} of ${siblings.length} other boats were moved — fix ${name} on its own page.`,
-        409
-      );
-    }
+  let stoppedAt: string | null = null;
+  try {
+    await withTransaction(async () => {
+      for (const m of siblings) {
+        stoppedAt = m.boat?.name ?? "one of the boats";
+        const start = new Date(new Date(m.booking.startDateTime as Date).getTime() + startDelta);
+        const end = new Date(new Date(m.booking.endDateTime as Date).getTime() + endDelta);
+        await bookingService.applyBookingSingleFieldUpdate(
+          m.booking.id,
+          {
+            field: "tripWindow",
+            value: { startDateTime: start.toISOString(), endDateTime: end.toISOString() },
+          },
+          user.id
+        );
+      }
+    });
+  } catch (error) {
+    console.error("Party shift failed on sibling:", stoppedAt, error);
+    throw new UserFacingError(
+      `${stoppedAt} couldn't move (likely a calendar conflict), so the other boats stayed where they were. Move ${stoppedAt} on its own page, or pick another time.`,
+      409
+    );
   }
-  return moved;
+  return siblings.length;
 }
 
 /**
@@ -715,86 +729,92 @@ export async function createDeal(rawInput: CreateBookingFullInput): Promise<Crea
   const publishNow = sendEmail || sendText;
   const isParty = input.bookings.length > 1;
 
-  // 1. The booking row(s): pricing, status history and the audit trail.
-  const result = await bookingService.createBookings(
-    {
-      dealId: input.dealId ?? null,
-      numberOfPassengers: input.numberOfPassengers,
-      pickupLocation: input.pickupLocation ?? null,
-      dropoffLocation: input.dropoffLocation ?? null,
-      adminNotes: input.adminNotes ?? null,
-      bookings: input.bookings,
-      groupName: isParty ? `${input.bookings[0].customerName}'s charter party` : null,
-      sendProposalEmail: sendEmail,
-      sendProposalSms: sendText,
-      publishNow,
-    },
-    user.id
-  );
-  const bookingId = result.bookingIds[0];
-  if (!bookingId) throw new Error("Booking was not created");
+  // Steps 1 and 2 land together (one transaction): a failure leaves no
+  // half-made deal behind. Sending (step 3) only happens once it's saved.
+  const result = await withTransaction(async () => {
+    // 1. The booking row(s): pricing, status history and the audit trail.
+    const created = await bookingService.createBookings(
+      {
+        dealId: input.dealId ?? null,
+        numberOfPassengers: input.numberOfPassengers,
+        pickupLocation: input.pickupLocation ?? null,
+        dropoffLocation: input.dropoffLocation ?? null,
+        adminNotes: input.adminNotes ?? null,
+        bookings: input.bookings,
+        groupName: isParty ? `${input.bookings[0].customerName}'s charter party` : null,
+        sendProposalEmail: sendEmail,
+        sendProposalSms: sendText,
+        publishNow,
+      },
+      user.id
+    );
+    const bookingId = created.bookingIds[0];
+    if (!bookingId) throw new Error("Booking was not created");
 
-  // 2. Per-boat financials. Every boat in a party has its own owner, costs
-  //    and share of the gross — pooling them onto the lead would double-count
-  //    GMV on the board. GMV is DERIVED from each boat's own pricing
-  //    (total − card fee), never taken from the client.
-  const pricingByBooking = new Map(
-    (await bookingService.getPricingTotals(result.bookingIds)).map((r) => [r.bookingId, r])
-  );
-  const sourceOverride = input.source?.trim() || null;
-  let partyGmvCents = 0;
-  let partyOwnerPayoutCents = 0;
+    // 2. Per-boat financials. Every boat in a party has its own owner, costs
+    //    and share of the gross — pooling them onto the lead would double-count
+    //    GMV on the board. GMV is DERIVED from each boat's own pricing
+    //    (total − card fee), never taken from the client.
+    const pricingByBooking = new Map(
+      (await bookingService.getPricingTotals(created.bookingIds)).map((r) => [r.bookingId, r])
+    );
+    const sourceOverride = input.source?.trim() || null;
+    let partyGmvCents = 0;
+    let partyOwnerPayoutCents = 0;
 
-  for (const [index, id] of result.bookingIds.entries()) {
-    const lines = input.bookings[index]?.expenseLines ?? [];
-    // Expense lines first: saveLines totals every line (owner payout + other
-    // costs) into booking_ops.expense_cents, which the ops upsert below folds
-    // into revenue.
-    if (lines.length > 0) {
-      await bookingExpenseLineService.saveLines(
-        id,
-        lines.map((line, i) => ({
-          category: line.category,
-          amountCents: line.amountCents,
-          label: line.label ?? null,
-          sortOrder: line.sortOrder ?? i,
-          source: line.source ?? "MANUAL",
-        }))
-      );
-      partyOwnerPayoutCents += lines
-        .filter((l) => l.category === "OWNER_PAYOUT")
-        .reduce((sum, l) => sum + l.amountCents, 0);
+    for (const [index, id] of created.bookingIds.entries()) {
+      const lines = input.bookings[index]?.expenseLines ?? [];
+      // Expense lines first: saveLines totals every line (owner payout + other
+      // costs) into booking_ops.expense_cents, which the ops upsert below folds
+      // into revenue.
+      if (lines.length > 0) {
+        await bookingExpenseLineService.saveLines(
+          id,
+          lines.map((line, i) => ({
+            category: line.category,
+            amountCents: line.amountCents,
+            label: line.label ?? null,
+            sortOrder: line.sortOrder ?? i,
+            source: line.source ?? "MANUAL",
+          }))
+        );
+        partyOwnerPayoutCents += lines
+          .filter((l) => l.category === "OWNER_PAYOUT")
+          .reduce((sum, l) => sum + l.amountCents, 0);
+      }
+
+      const pricing = pricingByBooking.get(id);
+      if (pricing) partyGmvCents += Number(pricing.totalAmountCents) - Number(pricing.serviceFeeCents ?? 0);
+
+      // GMV is NOT stored here: left empty it follows the booking's price, so
+      // later price edits move revenue too. Only a manual override sets it.
+      await bookingOpsService.upsert(id, { sourceOverride });
     }
 
-    const pricing = pricingByBooking.get(id);
-    if (pricing) partyGmvCents += Number(pricing.totalAmountCents) - Number(pricing.serviceFeeCents ?? 0);
-
-    // GMV is NOT stored here: left empty it follows the booking's price, so
-    // later price edits move revenue too. Only a manual override sets it.
-    await bookingOpsService.upsert(id, { sourceOverride });
-  }
-
-  const expenseLineCount = input.bookings.reduce((sum, b) => sum + (b.expenseLines?.length ?? 0), 0);
-  if (expenseLineCount > 0 || sourceOverride) {
-    await bookingEventsService.logEvent({
-      bookingId,
-      eventType: BOOKING_EVENT_TYPES.UPDATED,
-      actorType: "admin",
-      actorId: user.id,
-      channel: "admin_portal",
-      displayMessage:
-        result.bookingIds.length > 1
-          ? `Financials captured for ${result.bookingIds.length}-boat charter party`
-          : "Financials captured at booking creation",
-      newState: {
-        boats: result.bookingIds.length,
-        partyGmvCents,
-        partyOwnerPayoutCents,
-        expenseLineCount,
-        source: sourceOverride,
-      },
-    });
-  }
+    const expenseLineCount = input.bookings.reduce((sum, b) => sum + (b.expenseLines?.length ?? 0), 0);
+    if (expenseLineCount > 0 || sourceOverride) {
+      await bookingEventsService.logEvent({
+        bookingId,
+        eventType: BOOKING_EVENT_TYPES.UPDATED,
+        actorType: "admin",
+        actorId: user.id,
+        channel: "admin_portal",
+        displayMessage:
+          created.bookingIds.length > 1
+            ? `Financials captured for ${created.bookingIds.length}-boat charter party`
+            : "Financials captured at booking creation",
+        newState: {
+          boats: created.bookingIds.length,
+          partyGmvCents,
+          partyOwnerPayoutCents,
+          expenseLineCount,
+          source: sourceOverride,
+        },
+      });
+    }
+    return created;
+  });
+  const bookingId = result.bookingIds[0];
 
   // 3. Send. AWAITED on purpose: the toast must tell the truth. A failed
   //    send is logged on the timeline so the desk can see it and resend.

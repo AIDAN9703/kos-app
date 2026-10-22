@@ -236,6 +236,9 @@ export async function DealPage({ deal }: { deal: DealPageData }) {
     totalAmountCents: booking.totalAmountCents,
     serviceFeeCents: booking.serviceFeeCents,
     serviceFeeWaived: booking.serviceFeeWaived,
+    // The fee the booking was priced with, so labels and the deposit quote match checkout.
+    serviceFeeBps: booking.serviceFeeBps,
+    serviceFeeFixedCents: booking.serviceFeeFixedCents,
     totalPaidCents: booking.totalPaidCents,
     depositAmountCents: booking.depositAmountCents,
     latestPaymentStatus: booking.paymentStatus,

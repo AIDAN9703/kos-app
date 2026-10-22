@@ -172,12 +172,6 @@ export async function removeOwnerMember(accountId: string, memberId: string): Pr
   });
 }
 
-/** A person's owners, for their admin page. */
-export async function listOwnersForUser(userId: string) {
-  await assertCan({ boat: ["edit"] });
-  return isUuid(userId) ? accountsService.membershipsWithBoats(userId) : [];
-}
-
 // ── Owner portal ────────────────────────────────────────────────────────────
 
 export interface OwnerContext {

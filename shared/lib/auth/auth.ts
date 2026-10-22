@@ -70,9 +70,10 @@ const options = {
 
   database: drizzleAdapter(db, {
     provider: "pg",
-    // Keyed by Better Auth model name. No `transaction` option: the neon-http
-    // driver can't run transactions, and the adapter writes sequentially
-    // without one.
+    // Better Auth runs its multi-step writes (sign-up, a new Google login,
+    // linking an account) in one transaction, and our database hooks after it.
+    transaction: true,
+    // Keyed by Better Auth model name.
     schema: {
       user: users,
       session: sessions,

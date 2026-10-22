@@ -1,5 +1,6 @@
 import "server-only";
 
+import { withSavepoint } from "@/database/db";
 import { bookingStatusService } from "@/features/bookings/services/booking-status.service";
 import { bookingEventsService } from "@/features/bookings/services/booking-events.service";
 import { isOverlapConstraintError } from "@/features/availability/services/availability.service";
@@ -19,7 +20,9 @@ export type ConfirmOutcome =
  * proposal becomes booked (through the status service, so history and the
  * timeline stay right). A cancelled or completed booking is never flipped
  * back, and a paid booking that collides with a taken slot is held instead
- * of throwing, so a webhook retry can't loop forever on it.
+ * of throwing, so a webhook retry can't loop forever on it. Inside the
+ * payment's transaction the booking runs in a savepoint: a taken slot undoes
+ * only the booking, never the payment.
  */
 export async function confirmPaidBooking(
   bookingId: string,
@@ -30,11 +33,13 @@ export async function confirmPaidBooking(
   if (status !== "PROPOSED") return "not_bookable";
 
   try {
-    await bookingStatusService.markBooked(bookingId, {
-      reason,
-      actorType: "system",
-      channel: "stripe",
-    });
+    await withSavepoint(() =>
+      bookingStatusService.markBooked(bookingId, {
+        reason,
+        actorType: "system",
+        channel: "stripe",
+      })
+    );
     return "booked";
   } catch (error) {
     if (!isOverlapConstraintError(error)) throw error;

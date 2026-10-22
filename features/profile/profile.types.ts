@@ -63,6 +63,11 @@ export interface TripSummary {
 }
 
 export interface TripDetail extends TripSummary {
+  /**
+   * Boats in its charter party (1 for a single boat). A party is paid as one,
+   * so the money fields above cover every boat, as checkout charges them.
+   */
+  partyBoats: number;
   dropoffLocation: string | null;
   specialRequests: string | null;
   occasionType: string | null;

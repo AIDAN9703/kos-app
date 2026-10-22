@@ -9,7 +9,7 @@ import "server-only";
  * Every status change creates a history entry for full traceability.
  */
 
-import { db } from "@/database/db";
+import { db, withTransaction } from "@/database/db";
 import { bookings, bookingStatusHistory } from "@/database/schema";
 import { eq } from "drizzle-orm";
 import { bookingEventsService } from "@/features/bookings/services/booking-events.service";
@@ -83,55 +83,70 @@ class BookingStatusService {
    *
    * @throws Error if transition is invalid
    */
+  /** The status, with the row locked until the open transaction ends: two changes at once go one after the other. */
+  private async lockStatus(bookingId: string): Promise<BookingStatus | null> {
+    const [booking] = await db
+      .select({ bookingStatus: bookings.bookingStatus })
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .for("update")
+      .limit(1);
+    return booking?.bookingStatus ?? null;
+  }
+
+  /**
+   * Transition booking to a new status. The status, its history entry and
+   * its timeline event land together (one transaction).
+   *
+   * @throws Error if transition is invalid
+   */
   async transitionStatus(input: StatusTransitionInput): Promise<BookingStatusHistory> {
     const { bookingId, newStatus, changedByUserId, reason, metadata } = input;
 
-    // Get current status
-    const currentStatus = await this.getCurrentStatus(bookingId);
-    if (currentStatus === null) {
-      throw new UserFacingError("Booking not found", 404);
-    }
+    return withTransaction(async () => {
+      const currentStatus = await this.lockStatus(bookingId);
+      if (currentStatus === null) {
+        throw new UserFacingError("Booking not found", 404);
+      }
 
-    // Validate transition
-    if (!isValidStatusTransition(currentStatus, newStatus)) {
-      throw new UserFacingError(
-        `Invalid status transition: ${currentStatus} → ${newStatus}. ` +
-          `Valid transitions from ${currentStatus}: ${VALID_TRANSITIONS[currentStatus].join(", ") || "none"}`
-      );
-    }
+      if (!isValidStatusTransition(currentStatus, newStatus)) {
+        throw new UserFacingError(
+          `Invalid status transition: ${currentStatus} → ${newStatus}. ` +
+            `Valid transitions from ${currentStatus}: ${VALID_TRANSITIONS[currentStatus].join(", ") || "none"}`
+        );
+      }
 
-    // Update booking status
-    await db
-      .update(bookings)
-      .set({
-        bookingStatus: newStatus,
-        updatedAt: new Date(),
-      })
-      .where(eq(bookings.id, bookingId));
+      await db
+        .update(bookings)
+        .set({
+          bookingStatus: newStatus,
+          updatedAt: new Date(),
+        })
+        .where(eq(bookings.id, bookingId));
 
-    // Create history entry
-    const [historyEntry] = await db
-      .insert(bookingStatusHistory)
-      .values({
+      const [historyEntry] = await db
+        .insert(bookingStatusHistory)
+        .values({
+          bookingId,
+          fromStatus: currentStatus,
+          toStatus: newStatus,
+          changedByUserId: changedByUserId ?? null,
+          reason: reason ?? null,
+          metadata: metadata ?? null,
+        })
+        .returning();
+
+      await bookingEventsService.logStatusChange({
         bookingId,
         fromStatus: currentStatus,
         toStatus: newStatus,
-        changedByUserId: changedByUserId ?? null,
+        actorType: changedByUserId ? "admin" : "system",
+        actorId: changedByUserId ?? null,
         reason: reason ?? null,
-        metadata: metadata ?? null,
-      })
-      .returning();
+      });
 
-    await bookingEventsService.logStatusChange({
-      bookingId,
-      fromStatus: currentStatus,
-      toStatus: newStatus,
-      actorType: changedByUserId ? "admin" : "system",
-      actorId: changedByUserId ?? null,
-      reason: reason ?? null,
+      return historyEntry;
     });
-
-    return historyEntry;
   }
 
   /**
@@ -191,25 +206,29 @@ class BookingStatusService {
     bookingId: string,
     reason: string,
     cancelledByUserId?: string | null
-  ): Promise<BookingStatusHistory> {
-    await db
-      .update(bookings)
-      .set({
-        cancellationReason: reason,
-        cancelledAt: new Date(),
-        cancelledBy: cancelledByUserId ?? null,
-      })
-      .where(eq(bookings.id, bookingId));
-
-    const history = await this.transitionStatus({
-      bookingId,
-      newStatus: "CANCELLED",
-      changedByUserId: cancelledByUserId ?? null,
-      reason,
+  ): Promise<void> {
+    const cancelledNow = await withTransaction(async () => {
+      // Already cancelled (Stripe sends a refund twice, two clicks): nothing to do.
+      if ((await this.lockStatus(bookingId)) === "CANCELLED") return false;
+      await this.transitionStatus({
+        bookingId,
+        newStatus: "CANCELLED",
+        changedByUserId: cancelledByUserId ?? null,
+        reason,
+      });
+      await db
+        .update(bookings)
+        .set({
+          cancellationReason: reason,
+          cancelledAt: new Date(),
+          cancelledBy: cancelledByUserId ?? null,
+        })
+        .where(eq(bookings.id, bookingId));
+      return true;
     });
-    // Any share already moved to a direct deposit owner comes back to KOS.
-    await reverseForCancelledBooking(bookingId);
-    return history;
+    // Any share already moved to a direct deposit owner comes back to KOS
+    // (Stripe, so only once the cancellation is saved).
+    if (cancelledNow) await reverseForCancelledBooking(bookingId);
   }
 
   /**
@@ -227,40 +246,42 @@ class BookingStatusService {
       channel?: string;
     }
   ): Promise<BookingStatusHistory> {
-    const currentStatus = await this.getCurrentStatus(bookingId);
-    if (currentStatus === null) throw new UserFacingError("Booking not found", 404);
-    if (currentStatus !== "PROPOSED")
-      throw new UserFacingError(`Only a proposal can be marked booked (status: ${currentStatus})`);
-
-    await db
-      .update(bookings)
-      .set({ bookingStatus: "BOOKED", updatedAt: new Date() })
-      .where(eq(bookings.id, bookingId));
-
     const reason = options?.reason ?? "Booked";
-    const [historyEntry] = await db
-      .insert(bookingStatusHistory)
-      .values({
+    const historyEntry = await withTransaction(async () => {
+      const currentStatus = await this.lockStatus(bookingId);
+      if (currentStatus === null) throw new UserFacingError("Booking not found", 404);
+      if (currentStatus !== "PROPOSED")
+        throw new UserFacingError(`Only a proposal can be marked booked (status: ${currentStatus})`);
+
+      await db
+        .update(bookings)
+        .set({ bookingStatus: "BOOKED", updatedAt: new Date() })
+        .where(eq(bookings.id, bookingId));
+
+      const [entry] = await db
+        .insert(bookingStatusHistory)
+        .values({
+          bookingId,
+          fromStatus: "PROPOSED",
+          toStatus: "BOOKED",
+          changedByUserId: options?.changedByUserId ?? null,
+          reason,
+        })
+        .returning();
+
+      await bookingEventsService.logStatusChange({
         bookingId,
         fromStatus: "PROPOSED",
         toStatus: "BOOKED",
-        changedByUserId: options?.changedByUserId ?? null,
+        actorType: options?.actorType ?? (options?.changedByUserId ? "admin" : "system"),
+        actorId: options?.changedByUserId ?? null,
         reason,
-      })
-      .returning();
-
-    await bookingEventsService.logStatusChange({
-      bookingId,
-      fromStatus: "PROPOSED",
-      toStatus: "BOOKED",
-      actorType: options?.actorType ?? (options?.changedByUserId ? "admin" : "system"),
-      actorId: options?.changedByUserId ?? null,
-      reason,
-      channel: options?.channel,
+        channel: options?.channel,
+      });
+      // The owner's rate for this trip length becomes its owner payout.
+      await bookingExpenseLineService.lockOwnerPayout(bookingId);
+      return entry;
     });
-
-    // The owner's rate for this trip length becomes its owner payout.
-    await bookingExpenseLineService.lockOwnerPayout(bookingId);
 
     return historyEntry;
   }
