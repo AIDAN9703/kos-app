@@ -10,6 +10,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { CaptainStatus } from "@/database/types";
 import type { PromoteCaptainFormInput } from "@/features/profiles/promote-captain.validation";
 import { addUserRole, notDeactivatedSql } from "@/features/users/user-access.service";
+import { UserFacingError } from "@/shared/lib/errors";
 
 /** Profiles in these states cannot be overwritten by admin promote (already captain or restricted). */
 const NON_PROMOTABLE_CAPTAIN_STATUSES = new Set<CaptainStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
@@ -61,7 +62,7 @@ class CaptainProfileService {
       where: eq(captainProfiles.userId, userId),
     });
     if (existing && NON_PROMOTABLE_CAPTAIN_STATUSES.has(existing.status)) {
-      throw new Error("This user already has a captain profile.");
+      throw new UserFacingError("This user already has a captain profile.", 409);
     }
 
     const expiryRaw = data.licenseExpiry?.trim();
