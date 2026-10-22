@@ -1,6 +1,6 @@
 import "server-only";
 
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 
 import { db, withSavepoint } from "@/database/db";
 import { bookings } from "@/database/schema";
@@ -29,7 +29,8 @@ export type ConfirmOutcome =
  * back, and a paid booking whose slot isn't free is held instead of
  * throwing, so a webhook retry can't loop forever on it. The boat's whole
  * calendar is checked first (blocks, imported calendars and turnaround,
- * which the database constraint doesn't see); the constraint catches a race.
+ * which the database constraint doesn't see). Payments for the same boat take
+ * turns (lockBoatsOf), and the constraint is the last guard.
  * Inside the payment's transaction the booking runs in a savepoint: a taken
  * slot undoes only the booking, never the payment.
  */
@@ -65,6 +66,23 @@ export async function confirmPaidBooking(
       bookingId,
       "⚠ Paid, but the date was taken by another booking — held for manual resolution"
     );
+  }
+}
+
+/**
+ * Inside the payment's transaction, waits for any other payment on the same
+ * boats to finish (until commit). Boats are locked in id order, so two
+ * parties sharing boats can't deadlock.
+ */
+export async function lockBoatsOf(bookingIds: string[]): Promise<void> {
+  if (bookingIds.length === 0) return;
+  const rows = await db
+    .selectDistinct({ boatId: bookings.boatId })
+    .from(bookings)
+    .where(inArray(bookings.id, bookingIds));
+  const boatIds = rows.map((r) => r.boatId).filter((id): id is string => Boolean(id)).sort();
+  for (const boatId of boatIds) {
+    await db.execute(sql`select pg_advisory_xact_lock(hashtext(${"boat:" + boatId}))`);
   }
 }
 

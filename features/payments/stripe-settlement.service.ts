@@ -11,7 +11,11 @@ import type { BookingAddOn } from "@/features/bookings/booking.types";
 import { alertTeam } from "@/features/bookings/lib/team-alerts";
 import { bookingEventsService } from "@/features/bookings/services/booking-events.service";
 import { bookingService } from "@/features/bookings/services/booking.service";
-import { confirmPaidBooking, type ConfirmOutcome } from "@/features/bookings/services/confirm-paid-booking.service";
+import {
+  confirmPaidBooking,
+  lockBoatsOf,
+  type ConfirmOutcome,
+} from "@/features/bookings/services/confirm-paid-booking.service";
 import { fulfillInstantCheckoutSession } from "@/features/bookings/services/instant-checkout-fulfillment.service";
 import * as ownerPayouts from "@/features/owner-accounts/owner-payouts.service";
 import { netPaidCents, paymentService } from "@/features/payments/payment.service";
@@ -190,6 +194,9 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session): 
     leadId = result.status === "skipped" ? null : result.bookingId;
   } else {
     const recorded = await recordCheckoutPayment(session, paymentIntentId);
+    // Refund events that arrived before the payment was recorded found nothing
+    // to attach to; the call that records it picks those refunds up.
+    if (recorded?.outcomes && paymentIntentId) await syncRefunds(paymentIntentId);
     if (recorded?.outcomes) await announcePayment(session, recorded.leadId, recorded.outcomes);
     leadId = recorded?.leadId ?? null;
   }
@@ -253,6 +260,9 @@ async function recordCheckoutPayment(
     const toBook = new Set<string>([leadId, ...settled.map((p) => p.payableId)]);
     for (const id of await bookingService.getPartyIds(leadId, { active: true })) toBook.add(id);
     const outcomes = new Map<string, ConfirmOutcome>();
+    // Payments landing at once for the same boat take turns, so each one's
+    // calendar check sees the other's booking (the database rule alone misses turnaround).
+    await lockBoatsOf([...toBook]);
     for (const id of toBook) outcomes.set(id, await confirmPaidBooking(id, "Payment received"));
     console.log(
       `[Checkout] ${session.id}: ${[...outcomes.entries()].map(([id, o]) => `${id}=${o}`).join(", ")}`
@@ -390,14 +400,10 @@ async function syncRefunds(paymentIntentId: string | null) {
     return;
   }
 
-  const refunds = (
-    await getStripe().refunds.list({ payment_intent: paymentIntentId, limit: 100 }).autoPagingToArray({ limit: 1000 })
-  ).sort((a, b) => a.created - b.created || a.id.localeCompare(b.id));
-
   const paidFor = [...new Set(chargeRows.filter((r) => r.payableType === "BOOKING").map((r) => r.payableId))];
   const weights = chargeRows.map((row) => Number(row.amountCents));
-  const refundedCents = refunds.filter((r) => r.status === "succeeded").reduce((sum, r) => sum + r.amount, 0);
   const chargedCents = weights.reduce((sum, w) => sum + w, 0);
+  let refundedCents = 0;
 
   // The refund rows and the "tell the team" decision land together, with the
   // bookings locked: a sync that fails rolls back, so Stripe's retry still
@@ -405,6 +411,12 @@ async function syncRefunds(paymentIntentId: string | null) {
   // together) run one after the other, so only one of them tells the team.
   const alert = await withTransaction(async () => {
     for (const id of paidFor) await bookingService.lockForUpdate(id);
+    // Stripe's list is read only once the bookings are locked, so a sync that
+    // waited its turn never writes an older list over a newer one.
+    const refunds = (
+      await getStripe().refunds.list({ payment_intent: paymentIntentId, limit: 100 }).autoPagingToArray({ limit: 1000 })
+    ).sort((a, b) => a.created - b.created || a.id.localeCompare(b.id));
+    refundedCents = refunds.filter((r) => r.status === "succeeded").reduce((sum, r) => sum + r.amount, 0);
 
     // Rows written before refunds were keyed by id (they held Stripe's running
     // total, so a second partial refund counted twice). Stripe's list replaces them.
