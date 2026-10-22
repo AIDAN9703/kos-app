@@ -1,0 +1,79 @@
+import { format, parseISO } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
+import type { TripEmailData } from "@/features/trips/trip-email.types";
+import { greetingName } from "@/shared/domain/contact";
+import type { LocalDate } from "@/shared/domain/local-time";
+import { formatCents } from "@/shared/money";
+import type { DraftRow } from "./draft";
+
+/** The wording helpers the templates share. Pure. */
+
+export const money = (cents: number) => formatCents(cents);
+
+/** "2026-10-30" → "Friday, October 30". A local date needs no time zone. */
+export const longDate = (d: LocalDate) => format(parseISO(d), "EEEE, MMMM d");
+
+/** "2026-10-30" → "Oct 30". */
+export const shortDate = (d: LocalDate) => format(parseISO(d), "MMM d");
+
+/** An ISO time in the trip's zone: "Sat, Oct 24 at 6:00 PM EDT". */
+export const localTime = (iso: string, timezone: string) =>
+  formatInTimeZone(new Date(iso), timezone, "EEE, MMM d 'at' h:mm a zzz");
+
+/** "Hi Maria," (a blank name greets "there"). */
+export const hi = (name: string | null | undefined) => `Hi ${greetingName(name ?? "")},`;
+
+/** "Azimut 60", or "Azimut 60 + 1 more" for a party. */
+export function boatLabel(trip: TripEmailData): string {
+  const [first, ...rest] = trip.boats;
+  if (!first) return "your yacht";
+  return rest.length > 0 ? `${first.name} + ${rest.length} more` : first.name;
+}
+
+/** The trip box: its reference, then each boat's name, time, meeting point and guests. */
+export function tripRows(trip: TripEmailData): DraftRow[] {
+  const rows: DraftRow[] = [{ label: "Trip", value: trip.tripRef }];
+  const several = trip.boats.length > 1;
+  trip.boats.forEach((boat, index) => {
+    const n = several ? ` ${index + 1}` : "";
+    rows.push({ label: `Yacht${n}`, value: boat.name });
+    rows.push({ label: "When", value: boat.localWhen });
+    const where = boat.pickupLocation ?? boat.dockInfo;
+    if (where) rows.push({ label: "Where", value: where });
+    rows.push({ label: "Guests", value: String(boat.guestCount) });
+  });
+  if (trip.occasion) rows.push({ label: "Occasion", value: trip.occasion });
+  return rows;
+}
+
+/**
+ * The price box: every line by its own label, then the full price. The service
+ * fee is one of the lines and is in the total (rules 4.1 and 4.2).
+ */
+export function priceRows(lines: TripEmailData["lines"], totalCents: number): DraftRow[] {
+  return [
+    ...lines.map((l) => ({ label: l.label, value: money(l.amountCents) })),
+    { label: "Total", value: money(totalCents), strong: true },
+  ];
+}
+
+/** What's been paid and what's left, with the due date when something is (rule 8.6). */
+export function balanceRows(trip: TripEmailData): DraftRow[] {
+  const m = trip.money;
+  const rows: DraftRow[] = [
+    { label: "Total", value: money(m.totalCents) },
+    { label: "Paid", value: money(m.paidCents) },
+    { label: "Left to pay", value: money(m.balanceCents), strong: m.balanceCents > 0 },
+  ];
+  if (m.balanceCents > 0 && m.dueDate) rows.push({ label: "Due by", value: longDate(m.dueDate) });
+  return rows;
+}
+
+/** "The remaining $1,200.00 is due by Friday, October 30." or null when nothing is left. */
+export function balanceSentence(trip: TripEmailData): string | null {
+  const m = trip.money;
+  if (m.balanceCents <= 0) return null;
+  return m.dueDate
+    ? `The remaining ${money(m.balanceCents)} is due by ${longDate(m.dueDate)}. You can pay it anytime from your trip page.`
+    : `The remaining ${money(m.balanceCents)} is due before your trip. You can pay it anytime from your trip page.`;
+}

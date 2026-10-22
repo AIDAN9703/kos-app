@@ -1,0 +1,490 @@
+import type { TripEmailData } from "@/features/trips/trip-email.types";
+import type { CancelReason, PaymentMethod } from "@/shared/domain/values";
+import { tripTotalCents } from "@/shared/money";
+import { KOS_CONTACT_PHONE, type DraftBlock, type EmailDraft } from "./draft";
+import {
+  balanceRows,
+  balanceSentence,
+  boatLabel,
+  hi,
+  localTime,
+  longDate,
+  money,
+  priceRows,
+  shortDate,
+  tripRows,
+} from "./format";
+import type { TemplateData } from "./index";
+
+/**
+ * The guest templates, as plain drafts and texts. The wording follows today's
+ * emails (email.service.ts) where one exists. Every price is the full price
+ * with the "Service fee" line in it (rules 4.1, 4.2); every receipt says what
+ * was paid today, in total, what's left and when it's due (8.6).
+ */
+
+export interface Built {
+  email: EmailDraft;
+  sms: string;
+}
+
+const NEED_US_SOONER = `Need us sooner? Call or text ${KOS_CONTACT_PHONE}.`;
+
+/** A guest email with the house greeting, sign-off and contact footer. */
+function guestEmail(
+  name: string | null | undefined,
+  subject: string,
+  previewText: string,
+  blocks: (DraftBlock | null | false)[],
+  signOff = "Warm regards,"
+): EmailDraft {
+  return {
+    subject,
+    previewText,
+    greeting: hi(name),
+    blocks: blocks.filter((b): b is DraftBlock => Boolean(b)),
+    signOff,
+    footer: "contact",
+  };
+}
+
+const paragraph = (text: string | null): DraftBlock | null =>
+  text ? { kind: "paragraph", text } : null;
+const tripBox = (trip: TripEmailData): DraftBlock => ({
+  kind: "rows",
+  title: "Your trip",
+  rows: tripRows(trip),
+});
+const priceBox = (trip: TripEmailData): DraftBlock => ({
+  kind: "rows",
+  title: "Price",
+  rows: priceRows(trip.lines, trip.money.totalCents),
+});
+const balanceBox = (trip: TripEmailData): DraftBlock => ({
+  kind: "rows",
+  title: "Your payments",
+  rows: balanceRows(trip),
+});
+const openTrip = (trip: TripEmailData, label = "View your trip"): DraftBlock => ({
+  kind: "action",
+  label,
+  url: trip.tripUrl,
+});
+
+/** What the guest can pay now, from the trip's checkout options. */
+function payToBookSentence(trip: TripEmailData): string {
+  const options = trip.money.options;
+  const deposit = options.find((o) => o.option === "DEPOSIT");
+  const full = options.find((o) => o.option === "FULL");
+  const balance = options.find((o) => o.option === "BALANCE");
+  if (deposit && full) {
+    return `Pay the ${money(deposit.amountCents)} deposit, or the full ${money(full.amountCents)}, to reserve your date.`;
+  }
+  if (full) return `Pay ${money(full.amountCents)} to reserve your date.`;
+  if (balance) return `You have ${money(balance.amountCents)} left to pay.`;
+  return "Open your trip to review the price and pay to book.";
+}
+
+const CANCEL_WHY: Record<CancelReason, string> = {
+  GUEST: ", as you asked",
+  WEATHER: " because of the weather",
+  BOAT: " because of a problem with the boat",
+  KOS: "",
+  OTHER: "",
+};
+
+const REFUND_HOW: Record<PaymentMethod, string> = {
+  CARD: " to your card",
+  BANK_DEBIT: " to your bank account",
+  BNPL: " to your pay-over-time plan",
+  ZELLE: " by Zelle",
+  CASH: " in cash",
+  CHECK: " by check",
+  WIRE: " by wire transfer",
+  MARKETPLACE: " through the platform you booked on",
+  OTHER: "",
+};
+
+const STRIPE_REFUND_NOTE = "It usually shows on your statement within 5 to 10 business days.";
+
+export const guestTemplates = {
+  "guest.inquiry_received": (d: TemplateData["guest.inquiry_received"]): Built => {
+    const rows = [
+      d.boatName ? { label: "Yacht", value: d.boatName } : null,
+      d.preferredDate ? { label: "Date", value: longDate(d.preferredDate) } : null,
+    ].filter((r) => r !== null);
+    return {
+      email: guestEmail(
+        d.name,
+        "We received your charter inquiry — KOS Yachts",
+        "Your inquiry is with our team. A charter specialist will reach out shortly.",
+        [
+          paragraph(
+            "Thanks for reaching out to KOS Yachts. A charter specialist is reviewing your request and will get back to you with boat options and pricing."
+          ),
+          rows.length > 0 && { kind: "rows", title: "Your request", rows },
+          {
+            kind: "list",
+            title: "What happens next",
+            items: [
+              "A charter specialist reviews your request.",
+              `We reply within ${d.replyWithinHours} hours with options and pricing.`,
+              NEED_US_SOONER,
+            ],
+          },
+        ]
+      ),
+      sms: `KOS Yachts: thanks for your inquiry. A charter specialist will reply within ${d.replyWithinHours} hours.`,
+    };
+  },
+
+  "guest.request_received": ({ trip }: TemplateData["guest.request_received"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `We received your request — ${boatLabel(trip)}`,
+      "We're checking the boat and will send you the link to book.",
+      [
+        paragraph(
+          `Thanks for your request to book ${boatLabel(trip)}. We're checking with the boat and will send you the link to review the price and pay to book.`
+        ),
+        tripBox(trip),
+        {
+          kind: "list",
+          title: "What happens next",
+          items: [
+            "We check the boat is free for your time.",
+            "You get a link to review the full price and pay to book.",
+            NEED_US_SOONER,
+          ],
+        },
+      ]
+    ),
+    sms: `KOS Yachts: we received your request for ${boatLabel(trip)} (${trip.tripRef}). We'll send you the link to book shortly.`,
+  }),
+
+  "guest.trip_link": (d: TemplateData["guest.trip_link"]): Built => {
+    const { trip } = d;
+    const hold = d.holdExpiresAt
+      ? `We're holding your date until ${localTime(d.holdExpiresAt, trip.timezone)}.`
+      : null;
+    return {
+      email: guestEmail(
+        trip.customerName,
+        `Your trip is ready to book — ${boatLabel(trip)}`,
+        "Your trip is ready. Open it to review the price and pay to book.",
+        [
+          paragraph(
+            `Your trip on ${boatLabel(trip)} is ready. Open it to review the full price and pay to book.`
+          ),
+          paragraph(hold),
+          tripBox(trip),
+          priceBox(trip),
+          { kind: "action", label: "View your trip", url: d.tripUrl },
+          {
+            kind: "list",
+            title: "What happens next",
+            items: [
+              payToBookSentence(trip),
+              "Gratuity for the crew isn't included in the price.",
+              "Questions or special requests? Reply to this email.",
+            ],
+          },
+        ]
+      ),
+      sms: `KOS Yachts: your trip ${trip.tripRef} is ready. Review the price and pay to book: ${d.tripUrl}${hold ? ` ${hold}` : ""}`,
+    };
+  },
+
+  "guest.payment_receipt": ({ trip, receipt }: TemplateData["guest.payment_receipt"]): Built => {
+    const left = receipt.leftCents;
+    const rows = [
+      { label: "Paid today", value: money(receipt.paidTodayCents), strong: true },
+      { label: "Paid in total", value: money(receipt.paidTotalCents) },
+      { label: "Left to pay", value: money(left) },
+      ...(left > 0 && receipt.dueDate
+        ? [{ label: "Due by", value: longDate(receipt.dueDate) }]
+        : []),
+    ];
+    const total = tripTotalCents(receipt.lines);
+    const leftSentence =
+      left > 0
+        ? receipt.dueDate
+          ? `The remaining ${money(left)} is due by ${longDate(receipt.dueDate)}. You can pay it anytime from your trip page.`
+          : `The remaining ${money(left)} is due before your trip. You can pay it anytime from your trip page.`
+        : "Your trip is paid in full.";
+    return {
+      email: guestEmail(
+        trip.customerName,
+        `Payment received — ${trip.tripRef}`,
+        `We received your payment of ${money(receipt.paidTodayCents)}.`,
+        [
+          paragraph(
+            `We've received your payment of ${money(receipt.paidTodayCents)} for ${boatLabel(trip)}. Thank you!`
+          ),
+          paragraph(leftSentence),
+          { kind: "rows", title: "Your payment", rows },
+          { kind: "rows", title: "Price", rows: priceRows(receipt.lines, total) },
+          tripBox(trip),
+          openTrip(trip),
+        ],
+        "Thank you,"
+      ),
+      sms:
+        `KOS Yachts: we received ${money(receipt.paidTodayCents)} for ${trip.tripRef}. Paid in total: ${money(receipt.paidTotalCents)}.` +
+        (left > 0
+          ? ` Left to pay: ${money(left)}${receipt.dueDate ? `, due ${shortDate(receipt.dueDate)}` : ""}.`
+          : " You're paid in full."),
+    };
+  },
+
+  "guest.payment_clearing": ({
+    trip,
+    amountCents,
+  }: TemplateData["guest.payment_clearing"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `Your bank payment is on its way — ${trip.tripRef}`,
+      `Your bank payment of ${money(amountCents)} is clearing.`,
+      [
+        paragraph(
+          `Your bank payment of ${money(amountCents)} for ${boatLabel(trip)} is on its way. Bank payments take a few business days to clear, and your date stays held while it does.`
+        ),
+        paragraph("We'll email you a receipt as soon as it lands."),
+        tripBox(trip),
+        openTrip(trip),
+      ]
+    ),
+    sms: `KOS Yachts: your bank payment of ${money(amountCents)} for ${trip.tripRef} is clearing. It takes a few business days; your date stays held.`,
+  }),
+
+  "guest.payment_failed": ({ trip, amountCents }: TemplateData["guest.payment_failed"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `Your payment didn't go through — ${trip.tripRef}`,
+      `Your payment of ${money(amountCents)} didn't go through.`,
+      [
+        paragraph(
+          `Your payment of ${money(amountCents)} for ${boatLabel(trip)} didn't go through, so nothing was charged.`
+        ),
+        paragraph("You can try again, or use another way to pay, from your trip page."),
+        openTrip(trip, "Pay from your trip"),
+        { kind: "list", title: null, items: [NEED_US_SOONER] },
+      ]
+    ),
+    sms: `KOS Yachts: your payment of ${money(amountCents)} for ${trip.tripRef} didn't go through. Try again here: ${trip.tripUrl}`,
+  }),
+
+  "guest.trip_confirmed": ({ trip }: TemplateData["guest.trip_confirmed"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `Booking confirmed — ${boatLabel(trip)}`,
+      "Your charter is confirmed. See you on the water.",
+      [
+        paragraph(
+          `Your charter on ${boatLabel(trip)} is confirmed. We can't wait to welcome you aboard.`
+        ),
+        paragraph(balanceSentence(trip)),
+        tripBox(trip),
+        balanceBox(trip),
+        openTrip(trip),
+        {
+          kind: "list",
+          title: "What happens next",
+          items: [
+            "Two days before your trip we'll send where to meet and what to bring.",
+            "Questions or special requests? Reply to this email.",
+            NEED_US_SOONER,
+          ],
+        },
+      ],
+      "See you on the water,"
+    ),
+    sms: `KOS Yachts: your trip ${trip.tripRef} on ${boatLabel(trip)} is confirmed. Details: ${trip.tripUrl}`,
+  }),
+
+  "guest.balance_changed": ({
+    trip,
+    totalBeforeCents,
+  }: TemplateData["guest.balance_changed"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `Your trip was updated — ${trip.tripRef}`,
+      `Your new total is ${money(trip.money.totalCents)}.`,
+      [
+        paragraph(
+          `We've updated your trip on ${boatLabel(trip)}. The new total is ${money(trip.money.totalCents)} (it was ${money(totalBeforeCents)}).`
+        ),
+        paragraph(balanceSentence(trip)),
+        priceBox(trip),
+        balanceBox(trip),
+        openTrip(trip, trip.money.balanceCents > 0 ? "Pay the difference" : "View your trip"),
+      ]
+    ),
+    sms: `KOS Yachts: your trip ${trip.tripRef} was updated. New total ${money(trip.money.totalCents)}, ${money(trip.money.balanceCents)} left to pay: ${trip.tripUrl}`,
+  }),
+
+  "guest.balance_reminder": ({ trip, dueDate }: TemplateData["guest.balance_reminder"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `Your balance is due ${shortDate(dueDate)} — ${trip.tripRef}`,
+      `${money(trip.money.balanceCents)} is due by ${longDate(dueDate)}.`,
+      [
+        paragraph(
+          `A friendly reminder: the remaining ${money(trip.money.balanceCents)} for your trip on ${boatLabel(trip)} is due by ${longDate(dueDate)}.`
+        ),
+        balanceBox(trip),
+        openTrip(trip, "Pay the balance"),
+      ]
+    ),
+    sms: `KOS Yachts: ${money(trip.money.balanceCents)} for ${trip.tripRef} is due ${shortDate(dueDate)}. Pay here: ${trip.tripUrl}`,
+  }),
+
+  "guest.balance_due": ({ trip, dueDate }: TemplateData["guest.balance_due"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `Your balance is due today — ${trip.tripRef}`,
+      `${money(trip.money.balanceCents)} is due today.`,
+      [
+        paragraph(
+          `The remaining ${money(trip.money.balanceCents)} for your trip on ${boatLabel(trip)} is due today, ${longDate(dueDate)}.`
+        ),
+        balanceBox(trip),
+        openTrip(trip, "Pay the balance"),
+        {
+          kind: "list",
+          title: null,
+          items: [`Questions about paying? Call or text ${KOS_CONTACT_PHONE}.`],
+        },
+      ]
+    ),
+    sms: `KOS Yachts: ${money(trip.money.balanceCents)} for ${trip.tripRef} is due today. Pay here: ${trip.tripUrl}`,
+  }),
+
+  "guest.trip_details": ({ trip, tripBoatId }: TemplateData["guest.trip_details"]): Built => {
+    const boat = trip.boats.find((b) => b.tripBoatId === tripBoatId) ?? trip.boats[0];
+    const name = boat?.name ?? "your yacht";
+    const where = boat?.pickupLocation ?? boat?.dockInfo ?? null;
+    const rows = [
+      { label: "Trip", value: trip.tripRef },
+      { label: "Yacht", value: name },
+      ...(boat ? [{ label: "When", value: boat.localWhen }] : []),
+      { label: "Where", value: where ?? "We'll confirm the meeting point with you." },
+      ...(boat ? [{ label: "Guests", value: String(boat.guestCount) }] : []),
+    ];
+    const gratuity =
+      "Gratuity isn't included in your price. It's up to you, usually 10 to 20%, and goes to the crew directly after the trip.";
+    return {
+      email: guestEmail(
+        trip.customerName,
+        `Your trip details — ${name}`,
+        `Where to meet and what to bring for ${name}.`,
+        [
+          paragraph(`Your trip on ${name} is almost here. Here's where to meet and what to bring.`),
+          { kind: "rows", title: "Where and when", rows },
+          {
+            kind: "list",
+            title: "What to bring",
+            items: [
+              "A photo ID for the lead guest",
+              "Sunscreen, sunglasses and a hat",
+              "Swimwear and a towel",
+              "Soft-soled shoes, or bare feet on deck",
+              "A light layer for the breeze",
+            ],
+          },
+          paragraph("Please arrive a few minutes early so you can board on time."),
+          paragraph(gratuity),
+          paragraph(balanceSentence(trip)),
+          openTrip(trip),
+        ],
+        "See you on the water,"
+      ),
+      sms:
+        `KOS Yachts: your trip on ${name}${boat ? `, ${boat.localWhen}` : ""}. Meet at: ${where ?? "we'll confirm the meeting point"}. ` +
+        "Bring ID, sunscreen and a towel. Gratuity isn't included in your price.",
+    };
+  },
+
+  "guest.thank_you": ({ trip, reviewUrl }: TemplateData["guest.thank_you"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      "Thank you for sailing with KOS Yachts",
+      "We hope you had a wonderful time on the water.",
+      [
+        paragraph(
+          `Thank you for sailing with us on ${boatLabel(trip)}. We hope you had a wonderful time on the water.`
+        ),
+        paragraph(
+          reviewUrl
+            ? "Would you take a minute to tell others about your trip? It helps us a lot."
+            : "We'd love to have you aboard again. Reply any time to plan your next trip."
+        ),
+        reviewUrl ? { kind: "action", label: "Leave a review", url: reviewUrl } : null,
+      ],
+      "With thanks,"
+    ),
+    sms: `KOS Yachts: thank you for sailing with us on ${boatLabel(trip)}!${reviewUrl ? ` Tell others about your trip: ${reviewUrl}` : ""}`,
+  }),
+
+  "guest.trip_cancelled": ({ trip, reason }: TemplateData["guest.trip_cancelled"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `Your trip ${trip.tripRef} is cancelled`,
+      `Your trip on ${boatLabel(trip)} is cancelled.`,
+      [
+        paragraph(`Your trip on ${boatLabel(trip)} is cancelled${CANCEL_WHY[reason]}.`),
+        paragraph(
+          "Our team will be in touch about any refund, and we'll email you as soon as one is issued."
+        ),
+        tripBox(trip),
+        { kind: "list", title: null, items: ["Questions? Reply to this email.", NEED_US_SOONER] },
+      ]
+    ),
+    sms: `KOS Yachts: your trip ${trip.tripRef} on ${boatLabel(trip)} is cancelled${CANCEL_WHY[reason]}. Our team will be in touch about any refund.`,
+  }),
+
+  "guest.refund_issued": ({
+    trip,
+    amountCents,
+    method,
+  }: TemplateData["guest.refund_issued"]): Built => {
+    const how = method ? REFUND_HOW[method] : "";
+    const viaStripe = method === "CARD" || method === "BANK_DEBIT" || method === "BNPL";
+    return {
+      email: guestEmail(
+        trip.customerName,
+        `Your refund of ${money(amountCents)} — ${trip.tripRef}`,
+        `We've refunded ${money(amountCents)}.`,
+        [
+          paragraph(`We've refunded ${money(amountCents)}${how} for your trip ${trip.tripRef}.`),
+          paragraph(viaStripe ? STRIPE_REFUND_NOTE : null),
+          balanceBox(trip),
+          openTrip(trip),
+        ]
+      ),
+      sms: `KOS Yachts: we've refunded ${money(amountCents)}${how} for ${trip.tripRef}.${viaStripe ? ` ${STRIPE_REFUND_NOTE}` : ""}`,
+    };
+  },
+
+  "guest.account_invite": (d: TemplateData["guest.account_invite"]): Built => ({
+    email: guestEmail(
+      d.name,
+      "See your trip on KOS Yachts",
+      "Sign in with your email to see your trip and pay online.",
+      [
+        paragraph(
+          `You can see your trip${d.tripRef ? ` ${d.tripRef}` : ""} online: the price, what's paid, and every update.`
+        ),
+        paragraph(
+          `Sign in with ${d.email}. We'll email you a code, so there's no password to remember.`
+        ),
+        { kind: "action", label: "Sign in", url: d.signInUrl },
+      ]
+    ),
+    sms: `KOS Yachts: see your trip${d.tripRef ? ` ${d.tripRef}` : ""} online. Sign in with ${d.email}: ${d.signInUrl}`,
+  }),
+} satisfies {
+  [K in keyof TemplateData as K extends `guest.${string}` ? K : never]: (
+    d: TemplateData[K]
+  ) => Built;
+};
