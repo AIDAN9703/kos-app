@@ -36,8 +36,9 @@ BEGIN
   LEFT JOIN "booking_pricing" p ON p."booking_id" = b."id"
   WHERE b."booking_status" IN ('BOOKED', 'COMPLETED')
     AND b."owner_account_id" IS NOT NULL
-    -- Trips that ended later stay owed until the team records how they were paid.
-    AND coalesce(b."end_datetime", b."start_datetime") < '2026-10-22T04:00:00Z'
+    -- Trips that ended later (or haven't ended yet) stay owed until the team
+    -- records how they were paid.
+    AND coalesce(b."end_datetime", b."start_datetime") < least('2026-10-22T04:00:00Z'::timestamptz, now())
     -- Not a trip the daily run pays (a null method isn't direct deposit).
     AND (oa."payout_method" IS DISTINCT FROM 'STRIPE' OR oa."direct_deposit_since" IS NULL
       OR coalesce(b."end_datetime", b."start_datetime") < oa."direct_deposit_since")

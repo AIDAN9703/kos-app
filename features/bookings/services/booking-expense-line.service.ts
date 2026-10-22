@@ -14,7 +14,7 @@ import {
   boatPricingTiers,
   bookingOps,
 } from "@/database/schema";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { bookingOpsService } from "@/features/bookings/services/booking-ops.service";
 import type {
   BookingExpenseLine,
@@ -205,6 +205,21 @@ export const bookingExpenseLineService = {
     const expenseTotal = lines.reduce((sum, line) => sum + line.amountCents, 0);
 
     return withTransaction(async () => {
+      // Owner-payout lines keep their updated_at unless the owner's pay
+      // changes, so it says when the pay was last set; editing fuel or crew
+      // doesn't count (the payout run reads it).
+      const ownerBefore = await db
+        .select({ amountCents: bookingExpenseLines.amountCents, updatedAt: bookingExpenseLines.updatedAt })
+        .from(bookingExpenseLines)
+        .where(and(eq(bookingExpenseLines.bookingId, bookingId), eq(bookingExpenseLines.category, "OWNER_PAYOUT")));
+      const ownerTotal = (rows: { amountCents: number }[]) => rows.reduce((sum, r) => sum + Number(r.amountCents), 0);
+      const ownerUnchanged =
+        ownerBefore.length > 0 &&
+        ownerTotal(ownerBefore) === ownerTotal(lines.filter((l) => l.category === "OWNER_PAYOUT"));
+      const ownerStamp = ownerUnchanged
+        ? new Date(Math.max(...ownerBefore.map((r) => r.updatedAt.getTime())))
+        : now;
+
       await db
         .delete(bookingExpenseLines)
         .where(eq(bookingExpenseLines.bookingId, bookingId));
@@ -222,7 +237,7 @@ export const bookingExpenseLineService = {
               sortOrder: line.sortOrder ?? index,
               source: line.source ?? "MANUAL",
               createdAt: now,
-              updatedAt: now,
+              updatedAt: line.category === "OWNER_PAYOUT" ? ownerStamp : now,
             }))
           )
           .returning();

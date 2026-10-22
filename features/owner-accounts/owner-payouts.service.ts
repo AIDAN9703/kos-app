@@ -273,11 +273,17 @@ async function payoutLines(
       directDepositSince: ownerAccounts.directDepositSince,
       // The guest (the whole party, for a multi-boat trip) got everything back,
       // the last refund came before the trip ended, nobody has cancelled it,
-      // and the team hasn't set this owner's pay since: the pay waits for the
-      // team (rule 9.3). A refund after the trip is goodwill; the owner is paid (9.7).
+      // and the team hasn't changed this owner's pay since (an owner-payout
+      // line's updated_at moves only when the pay changes): the pay waits for
+      // the team (rule 9.3). A refund after the trip is goodwill; the owner is paid (9.7).
       refundedBeforeTrip: sql<boolean>`(
         SELECT m.net <= 0 AND m.last_refund IS NOT NULL
           AND m.last_refund < coalesce(${bookings.endDateTime}, ${bookings.startDateTime})
+          -- Removing the owner's pay is a decision too: what's held comes back.
+          AND EXISTS (
+            SELECT 1 FROM booking_expense_line l
+            WHERE l.booking_id = ${bookings.id} AND l.category = 'OWNER_PAYOUT'
+          )
           AND NOT EXISTS (
             SELECT 1 FROM booking_expense_line l
             WHERE l.booking_id = ${bookings.id} AND l.category = 'OWNER_PAYOUT' AND l.updated_at > m.last_refund
@@ -298,7 +304,7 @@ async function payoutLines(
     .from(bookings)
     .innerJoin(boats, eq(boats.id, bookings.boatId))
     .innerJoin(ownerAccounts, eq(ownerAccounts.id, bookings.ownerAccountId))
-    .innerJoin(owedByBooking, eq(owedByBooking.bookingId, bookings.id))
+    .leftJoin(owedByBooking, eq(owedByBooking.bookingId, bookings.id))
     .leftJoin(sentByBooking, eq(sentByBooking.bookingId, bookings.id))
     .leftJoin(bookingPricing, eq(bookingPricing.bookingId, bookings.id))
     .where(
@@ -306,6 +312,9 @@ async function payoutLines(
         inArray(bookings.ownerAccountId, accountIds),
         inArray(bookings.bookingStatus, ["BOOKED", "COMPLETED"]),
         sql`${bookings.startDateTime} is not null`,
+        // A charter with owner pay, or one whose pay was removed while money
+        // is still held for the owner (so the run can pull it back).
+        sql`(${owedByBooking.owedCents} is not null or ${sentByBooking.heldCents} > 0)`,
         bookingId ? eq(bookings.id, bookingId) : undefined
       )
     )
@@ -886,7 +895,8 @@ export async function directDepositOutlook(
   let comingCents = 0;
   for (const line of lines) {
     const gap = uncovered(line);
-    if (gap <= 0 || !line.autoPaid) continue;
+    // The run holds these for the team (refunded in full before the trip).
+    if (gap <= 0 || !line.autoPaid || line.refundedBeforeTrip) continue;
     const end = (line.endsAt ?? line.startsAt).getTime();
     if (end <= now.getTime()) dueNowCents += gap;
     else if (end <= horizon) comingCents += gap;
@@ -945,7 +955,8 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
     (l) =>
       (l.endsAt ?? l.startsAt).getTime() <= cutoff &&
       l.pendingCents === 0 &&
-      unpaid(l) > 0 &&
+      // Still owed, or more is held for the owner than they're owed now.
+      (unpaid(l) > 0 || (l.heldCents > 0 && uncovered(l) < 0)) &&
       l.currency.toUpperCase() === "USD"
   );
 
@@ -958,7 +969,7 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
       problems.push({
         owner: owner.name,
         line,
-        why: "The guest was refunded in full before the trip, but it's still booked, so nothing was sent or released. If the trip is off, cancel it in the app (that pulls back what's held). If the owner should still be paid, save their pay on the trip again and the next run pays it.",
+        why: "The guest was refunded in full before the trip, but it's still booked, so nothing was sent or released. If the trip is off, cancel it in the app (that pulls back what's held). If the owner should still be paid, set what they get on the trip, and the next run follows that.",
       });
       continue;
     }
@@ -995,7 +1006,8 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
         }
       }
     } else if (gap < 0) {
-      const stuck = await reverseHeld(line.bookingId, -gap, "Owner payout lowered", {
+      // Only held money can come back; anything already paid stays paid.
+      const stuck = await reverseHeld(line.bookingId, Math.min(-gap, line.heldCents), "Owner payout lowered", {
         accountId: owner.id,
       });
       if (stuck > 0) {
