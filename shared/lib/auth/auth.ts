@@ -1,30 +1,63 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
-import { admin, customSession, haveIBeenPwned, lastLoginMethod } from "better-auth/plugins";
+import {
+  admin,
+  customSession,
+  emailOTP,
+  haveIBeenPwned,
+  lastLoginMethod,
+  twoFactor,
+} from "better-auth/plugins";
+import { waitUntil } from "@vercel/functions";
 import { compare, hash } from "bcryptjs";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
 
-import { db } from "@/database/db";
-import { users, sessions, accounts, authVerifications, rateLimits } from "@/database/schema";
+import { db } from "@/database/client";
+import {
+  users,
+  sessions,
+  accounts,
+  authVerifications,
+  rateLimits,
+  twoFactors,
+} from "@/database/schema";
+import { linkCustomerToUser } from "@/features/customers/use-cases";
+import { sendNow } from "@/features/messaging/send";
+import type { TemplateData, TemplateName } from "@/features/messaging/templates";
 import { hasMembership } from "@/features/owner-accounts/owner-accounts.service";
-import { claimGuestBookingsForUser } from "@/features/users/claim-guest-bookings.service";
-import { sendAccountEmail } from "@/shared/lib/services/email.service";
+import { runUseCase } from "@/shared/lib/use-case";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
+import { systemActor } from "./actor";
 import { ac, roles, DEFAULT_ROLE } from "./permissions";
 import { phoneBookingPlugin } from "./phone-booking-plugin";
 import { displayName, toSessionUser } from "./session-user";
 
 /**
  * The one authentication setup for the whole app: email + password, Google,
- * texted codes in the booking flow, roles, and the signed-in session.
+ * a code by email (sign-in and sign-up), texted codes in the booking flow,
+ * admin two-factor (TOTP and backup codes), roles, and the signed-in session.
  *
  * Server code reads the session through shared/lib/utils/auth-utils.ts;
  * browser code through shared/lib/auth/auth-client.ts.
+ *
+ * Account emails leave through features/messaging (sendNow), which writes a
+ * message row and applies the outside-production delivery rules. A verified
+ * email links the person's customer record (linkCustomerToUser) from the hooks
+ * below; Better Auth runs its database after-hooks once its transaction has
+ * committed, so each link is its own transaction.
  */
 
 const baseURL = getBaseUrl();
+
+/** The account hooks act as the system: there is no staff member behind them. */
+const AUTH_ACTOR = systemActor("auth");
+
+/** A sign-in code is good for this long, and 5 wrong tries spend it. */
+const SIGN_IN_CODE_MINUTES = 10;
+const SIGN_IN_CODE_TRIES = 5;
 
 /** Same scheme the old sign-up used, so usernames stay recognisable. */
 function makeUsername(email: string): string {
@@ -42,12 +75,19 @@ async function fillMissingPhotoFromGoogle(account: {
 }) {
   if (account.providerId !== "google" || !account.idToken) return;
   try {
-    const claims = JSON.parse(Buffer.from(account.idToken.split(".")[1], "base64url").toString("utf8"));
+    const claims = JSON.parse(
+      Buffer.from(account.idToken.split(".")[1], "base64url").toString("utf8")
+    );
     if (typeof claims.picture !== "string") return;
     await db
       .update(users)
       .set({ profileImage: claims.picture })
-      .where(and(eq(users.id, account.userId), or(isNull(users.profileImage), eq(users.profileImage, ""))));
+      .where(
+        and(
+          eq(users.id, account.userId),
+          or(isNull(users.profileImage), eq(users.profileImage, ""))
+        )
+      );
   } catch (error) {
     console.error("Saving the Google photo failed:", error);
   }
@@ -55,18 +95,230 @@ async function fillMissingPhotoFromGoogle(account: {
 
 /** Local development only: print account links so they can be opened without an inbox (never in production). */
 function logLinkInDevelopment(kind: string, email: string, url: string) {
-  if (process.env.NODE_ENV === "development") console.info(`[auth] ${kind} link for ${email}: ${url}`);
+  if (process.env.NODE_ENV === "development")
+    console.info(`[auth] ${kind} link for ${email}: ${url}`);
 }
+
+/**
+ * Sends an account email without making the request wait for it (no timing
+ * hint about whether an account exists), kept alive past the response on
+ * Vercel (waitUntil).
+ */
+function sendAuthEmail<T extends TemplateName>(
+  template: T,
+  to: { address: string; name?: string | null },
+  data: TemplateData[T]
+): void {
+  waitUntil(
+    sendNow({ channel: "EMAIL", template, data, to, audience: "auth", links: {} })
+      .then((sent) => {
+        if (!sent) console.error(`[auth] ${template} to ${to.address} was not sent`);
+      })
+      .catch((error) => console.error(`[auth] ${template} to ${to.address} failed:`, error))
+  );
+}
+
+/** The person's first name for a greeting, as Better Auth hands us the user. */
+function firstNameOf(user: { name: string; firstName?: unknown }): string | null {
+  const first = typeof user.firstName === "string" ? user.firstName : null;
+  return first || user.name || null;
+}
+
+/** Links (or creates) the customer for a user whose email is verified. Never throws: sign-in must not fail on it. */
+async function linkCustomer(userId: string): Promise<void> {
+  try {
+    await runUseCase(linkCustomerToUser, { userId }, AUTH_ACTOR);
+  } catch (error) {
+    console.error("Linking the customer to the account failed:", error);
+  }
+}
+
+/** The step-up proof the admin door checks (section 9): this session passed a TOTP or backup code. */
+const TWO_FACTOR_VERIFY_PATHS = new Set([
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+]);
+
+/**
+ * Endpoints that show, replace or remove an enrolled account's second factor.
+ * A bare session (which anyone with the inbox can get by email code) must not
+ * read the TOTP secret, mint backup codes or turn two-factor off, or the
+ * step-up protects nothing (rule 13.2). They need a step-up passed in the last
+ * TWO_FACTOR_MANAGE_MINUTES. Recovery without a code is reset-admin-2fa.ts.
+ */
+const TWO_FACTOR_MANAGE_PATHS = new Set([
+  "/two-factor/get-totp-uri",
+  "/two-factor/generate-backup-codes",
+  "/two-factor/disable",
+  "/two-factor/enable",
+]);
+const TWO_FACTOR_MANAGE_MINUTES = 15;
+
+/**
+ * Wrong step-up codes on a signed-in session, counted per account on the
+ * plugin's own two_factor counter and with its sign-in budget: 10 wrong codes
+ * in a row lock the account's codes for 15 minutes. The plugin counts only
+ * sign-in challenges, never the step-up.
+ */
+const STEP_UP_MAX_FAILURES = 10;
+const STEP_UP_LOCK_MINUTES = 15;
+
+type StepUpSession = {
+  session: { twoFactorVerifiedAt?: Date | string | null };
+  user: { id: string; twoFactorEnabled?: boolean | null };
+};
+
+/** The user behind a signed-in session that has two-factor on, else null. */
+function enrolledUserId(current: StepUpSession | null | undefined): string | null {
+  return current?.session && current.user.twoFactorEnabled ? current.user.id : null;
+}
+
+/** Whether this session passed the step-up within the last `minutes`. */
+function passedStepUpWithin(current: StepUpSession, now: Date, minutes: number): boolean {
+  const stamp = current.session.twoFactorVerifiedAt;
+  if (!stamp) return false;
+  const age = now.getTime() - new Date(stamp).getTime();
+  return Number.isFinite(age) && age <= minutes * 60_000;
+}
+
+/** Whether the account's codes are locked now. An expired lock is cleared, as the plugin does. */
+async function stepUpLocked(userId: string, now: Date): Promise<boolean> {
+  const [row] = await db
+    .select({ lockedUntil: twoFactors.lockedUntil })
+    .from(twoFactors)
+    .where(eq(twoFactors.userId, userId))
+    .limit(1);
+  if (!row?.lockedUntil) return false;
+  if (row.lockedUntil > now) return true;
+  await db
+    .update(twoFactors)
+    .set({ failedVerificationCount: 0, lockedUntil: null })
+    .where(and(eq(twoFactors.userId, userId), lte(twoFactors.lockedUntil, now)));
+  return false;
+}
+
+/** One more wrong step-up code, in one statement; the STEP_UP_MAX_FAILURES-th locks the codes. */
+async function recordStepUpFailure(userId: string): Promise<void> {
+  try {
+    await db
+      .update(twoFactors)
+      .set({
+        failedVerificationCount: sql`${twoFactors.failedVerificationCount} + 1`,
+        lockedUntil: sql`CASE WHEN ${twoFactors.failedVerificationCount} + 1 >= ${STEP_UP_MAX_FAILURES}
+          THEN now() + make_interval(mins => ${STEP_UP_LOCK_MINUTES}::int) ELSE ${twoFactors.lockedUntil} END`,
+      })
+      .where(eq(twoFactors.userId, userId));
+  } catch (error) {
+    console.error("Counting a wrong two-factor code failed:", error);
+  }
+}
+
+/** A passed step-up starts the count again. */
+async function resetStepUpFailures(userId: string): Promise<void> {
+  try {
+    await db
+      .update(twoFactors)
+      .set({ failedVerificationCount: 0, lockedUntil: null })
+      .where(eq(twoFactors.userId, userId));
+  } catch (error) {
+    console.error("Clearing the two-factor failure count failed:", error);
+  }
+}
+
+/** The plugin's answer to a wrong TOTP or backup code (other errors aren't guesses). */
+function isWrongCode(error: APIError): boolean {
+  const code = (error.body as { code?: unknown } | undefined)?.code;
+  return code === "INVALID_CODE" || code === "INVALID_BACKUP_CODE";
+}
+
+/**
+ * Runs before every auth endpoint. For an account with two-factor on, signed
+ * in (a sign-in challenge has no session yet, and the plugin guards that
+ * itself; an account still enrolling has nothing to protect):
+ * - a step-up code is refused while the account's codes are locked;
+ * - managing the second factor needs a recent step-up on this session.
+ */
+const beforeAuthHook = createAuthMiddleware(async (ctx) => {
+  const verifying = TWO_FACTOR_VERIFY_PATHS.has(ctx.path ?? "");
+  const managing = TWO_FACTOR_MANAGE_PATHS.has(ctx.path ?? "");
+  if (!verifying && !managing) return;
+  const current = await getSessionFromCtx<StepUpSession["user"], StepUpSession["session"]>(ctx);
+  const userId = enrolledUserId(current);
+  if (!current || !userId) return;
+  const now = new Date();
+  if (verifying) {
+    if (await stepUpLocked(userId, now)) {
+      throw new APIError("TOO_MANY_REQUESTS", {
+        code: "ACCOUNT_TEMPORARILY_LOCKED",
+        message: `Too many wrong codes. Try again in ${STEP_UP_LOCK_MINUTES} minutes.`,
+      });
+    }
+    return;
+  }
+  if (!passedStepUpWithin(current, now, TWO_FACTOR_MANAGE_MINUTES)) {
+    throw new APIError("FORBIDDEN", {
+      code: "TWO_FACTOR_STEP_UP_REQUIRED",
+      message: "Enter a code from your authenticator app first.",
+    });
+  }
+});
+
+/**
+ * Runs after every auth endpoint, once its response is known:
+ * - any new session for a verified email links the customer, which covers a
+ *   code sign-in that just proved an existing account's email;
+ * - a step-up code on a signed-in, enrolled account is counted: a wrong one
+ *   toward the lock, a right one clears the count;
+ * - a passed two-factor check stamps session.two_factor_verified_at on the
+ *   session it leaves signed in (a new one after a sign-in challenge or
+ *   enrolment; the current one after a step-up).
+ */
+const afterAuthHook = createAuthMiddleware(async (ctx) => {
+  // A new session, even one that ends in a redirect (Google's callback), may link.
+  const fresh = ctx.context.newSession;
+  if (fresh?.user.emailVerified) await linkCustomer(fresh.user.id);
+
+  if (!ctx.path || !TWO_FACTOR_VERIFY_PATHS.has(ctx.path)) return;
+  const returned = ctx.context.returned;
+  // The session the request came with (read by the hook above or the plugin).
+  const stepUpUserId = enrolledUserId(ctx.context.session as StepUpSession | null);
+  if (isAPIError(returned)) {
+    if (stepUpUserId && isWrongCode(returned)) await recordStepUpFailure(stepUpUserId);
+    return;
+  }
+  if (!returned || returned instanceof Response) return;
+  if (stepUpUserId) await resetStepUpFailures(stepUpUserId);
+  const token =
+    fresh?.session.token ??
+    (typeof (returned as { token?: unknown }).token === "string"
+      ? (returned as { token: string }).token
+      : null);
+  if (!token) return;
+  try {
+    await ctx.context.internalAdapter.updateSession(token, { twoFactorVerifiedAt: new Date() });
+  } catch (error) {
+    console.error("Stamping the two-factor check on the session failed:", error);
+  }
+});
 
 const options = {
   appName: "KOS Yachts",
   baseURL,
   secret: process.env.BETTER_AUTH_SECRET ?? process.env.AUTH_SECRET,
   trustedOrigins: [baseURL, "https://kosyachts.com", "https://www.kosyachts.com"],
-  // Profile edits go through our own actions (features/profile/actions), which
-  // reset a changed email's or phone's verified flag. Better Auth's generic
-  // update endpoint wouldn't, so it's off.
-  disabledPaths: ["/update-user"],
+  disabledPaths: [
+    // Profile edits go through our own actions (features/profile/actions), which
+    // reset a changed email's or phone's verified flag. Better Auth's generic
+    // update endpoint wouldn't, so it's off.
+    "/update-user",
+    // The email-code plugin's password reset and email change: the links below
+    // already do both, with their own approvals. The code is for signing in.
+    "/email-otp/request-password-reset",
+    "/forget-password/email-otp",
+    "/email-otp/reset-password",
+    "/email-otp/request-email-change",
+    "/email-otp/change-email",
+  ],
 
   database: drizzleAdapter(db, {
     provider: "pg",
@@ -80,6 +332,7 @@ const options = {
       account: accounts,
       verification: authVerifications,
       rateLimit: rateLimits,
+      twoFactor: twoFactors,
     },
   }),
 
@@ -103,16 +356,15 @@ const options = {
       enabled: true,
       sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
         logLinkInDevelopment("email change approval", user.email, url);
-        void sendAccountEmail({
-          to: user.email,
-          name: (user as { firstName?: string | null }).firstName ?? user.name,
-          subject: "Approve your new email — KOS Yachts",
-          previewText: `Approve changing your sign-in email to ${newEmail}.`,
-          lead: `Someone asked to change the email on your KOS Yachts account to ${newEmail}. If that was you, approve it below and we'll send a confirmation to the new address.`,
-          buttonLabel: "Approve the change",
-          url,
-          footnote: "Didn't ask for this? Ignore this email and change your password; your email stays the same.",
-        });
+        sendAuthEmail(
+          "auth.change_email",
+          { address: user.email, name: user.name },
+          {
+            name: firstNameOf(user),
+            newEmail,
+            url,
+          }
+        );
       },
     },
   },
@@ -122,6 +374,10 @@ const options = {
     updateAge: 60 * 60 * 24,
     // No cookie cache: every request reads the session row, so sign-outs,
     // bans and role changes apply immediately.
+    additionalFields: {
+      // When this session last passed the admin two-factor step-up (afterAuthHook).
+      twoFactorVerifiedAt: { type: "date", required: false, input: false },
+    },
   },
 
   account: {
@@ -148,48 +404,26 @@ const options = {
       verify: ({ hash: stored, password }) => compare(password, stored),
     },
     revokeSessionsOnPasswordReset: true,
+    // An account an admin created has no password yet: this link is its
+    // invitation to choose one. Both cases use the reset template.
     sendResetPassword: async ({ user, url }) => {
-      const name = (user as { firstName?: string | null }).firstName ?? user.name;
-      // No password yet = an account an admin created: this is its invitation.
-      const [credential] = await db
-        .select({ id: accounts.id })
-        .from(accounts)
-        .where(and(eq(accounts.userId, user.id), eq(accounts.providerId, "credential")))
-        .limit(1);
-      logLinkInDevelopment(credential ? "password reset" : "account setup", user.email, url);
-      void sendAccountEmail(
-        credential
-          ? {
-              to: user.email,
-              name,
-              subject: "Reset your password — KOS Yachts",
-              previewText: "Use this link to choose a new password.",
-              lead: "We received a request to reset the password on your KOS Yachts account. The link below works for one hour.",
-              buttonLabel: "Choose a new password",
-              url,
-              footnote: "Didn't ask for this? You can ignore this email; your password stays the same.",
-            }
-          : {
-              to: user.email,
-              name,
-              subject: "Set up your KOS Yachts account",
-              previewText: "Choose a password to finish setting up your account.",
-              lead: "An account has been created for you at KOS Yachts. Choose a password to sign in. The link works for one hour; after that, use \"Forgot password\" on the sign-in page with this email.",
-              buttonLabel: "Choose a password",
-              url,
-              footnote: "Not expecting this? You can ignore this email.",
-            }
+      logLinkInDevelopment("password reset", user.email, url);
+      sendAuthEmail(
+        "auth.reset_password",
+        { address: user.email, name: user.name },
+        {
+          name: firstNameOf(user),
+          url,
+        }
       );
     },
     // The reset link went to their inbox, so finishing it proves the email:
-    // mark it verified (an admin-created account's first sign-in) and adopt
-    // guest bookings made with it.
+    // mark it verified (an admin-created account's first sign-in) and link
+    // the customer with that email.
     onPasswordReset: async ({ user }) => {
       if (user.emailVerified) return;
       await db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
-      await claimGuestBookingsForUser(user.id).catch((err) =>
-        console.error("Guest-booking claim failed:", err)
-      );
+      await linkCustomer(user.id);
     },
   },
 
@@ -198,22 +432,18 @@ const options = {
     autoSignInAfterVerification: true,
     sendVerificationEmail: async ({ user, url }) => {
       logLinkInDevelopment("email verification", user.email, url);
-      void sendAccountEmail({
-        to: user.email,
-        name: (user as { firstName?: string | null }).firstName ?? user.name,
-        subject: "Confirm your email — KOS Yachts",
-        previewText: "One click to confirm your email address.",
-        lead: "Please confirm this is your email address. It's where we send proposals, receipts and trip details.",
-        buttonLabel: "Confirm my email",
-        url,
-        footnote: "Didn't create an account with us? You can ignore this email.",
-      });
-    },
-    // A newly proven email can adopt guest bookings made with it.
-    afterEmailVerification: async (user) => {
-      await claimGuestBookingsForUser(user.id).catch((err) =>
-        console.error("Guest-booking claim failed:", err)
+      sendAuthEmail(
+        "auth.verify_email",
+        { address: user.email, name: user.name },
+        {
+          name: firstNameOf(user),
+          url,
+        }
       );
+    },
+    // A newly proven email links the customer with it.
+    afterEmailVerification: async (user) => {
+      await linkCustomer(user.id);
     },
   },
 
@@ -238,8 +468,20 @@ const options = {
       "/sign-up/email": { window: 60 * 60, max: 5 },
       "/request-password-reset": { window: 10 * 60, max: 3 },
       "/send-verification-email": { window: 10 * 60, max: 3 },
+      // Email codes: 3 sent per 10 minutes, and room for the 5 tries a code allows.
+      "/email-otp/send-verification-otp": { window: 10 * 60, max: 3 },
+      "/sign-in/email-otp": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
+      "/email-otp/check-verification-otp": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
+      "/email-otp/verify-email": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
+      // Two-factor codes, at a sign-in challenge and at the admin step-up (the
+      // plugin's default is 3 per 10 seconds), backed by the per-account lock
+      // (beforeAuthHook) that a spread of addresses can't get round.
+      "/two-factor/verify-totp": { window: 10 * 60, max: 5 },
+      "/two-factor/verify-backup-code": { window: 10 * 60, max: 5 },
     },
   },
+
+  hooks: { before: beforeAuthHook, after: afterAuthHook },
 
   databaseHooks: {
     user: {
@@ -266,12 +508,8 @@ const options = {
           };
         },
         after: async (user) => {
-          // Google-verified sign-ups adopt guest bookings made with their email.
-          if (user.emailVerified) {
-            await claimGuestBookingsForUser(user.id).catch((err) =>
-              console.error("Guest-booking claim failed:", err)
-            );
-          }
+          // Google and email-code sign-ups arrive verified: link the customer with that email.
+          if (user.emailVerified) await linkCustomer(user.id);
         },
       },
     },
@@ -285,6 +523,35 @@ const options = {
   plugins: [
     admin({ ac, roles, defaultRole: DEFAULT_ROLE, adminRoles: ["admin"] }),
     phoneBookingPlugin(),
+    // Sign in (or sign up: booking needs an account) with a code sent by email.
+    emailOTP({
+      otpLength: 6,
+      expiresIn: SIGN_IN_CODE_MINUTES * 60,
+      allowedAttempts: SIGN_IN_CODE_TRIES,
+      storeOTP: "hashed",
+      disableSignUp: false,
+      rateLimit: { window: 10 * 60, max: 3 },
+      sendVerificationOTP: async ({ email, otp }) => {
+        sendAuthEmail(
+          "auth.sign_in_code",
+          { address: email },
+          {
+            code: otp,
+            expiresInMinutes: SIGN_IN_CODE_MINUTES,
+          }
+        );
+      },
+    }),
+    // Admin two-factor (rule 13.2): TOTP plus backup codes. A password
+    // sign-in of an enrolled account is challenged by the plugin itself;
+    // every other sign-in meets the step-up at the admin door.
+    twoFactor({
+      issuer: "KOS Yachts",
+      // Admins who sign in with Google or a code have no password to confirm
+      // with. A password isn't the guard anyway: once enrolled, showing,
+      // replacing or removing the factor needs a recent step-up (beforeAuthHook).
+      allowPasswordless: true,
+    }),
     haveIBeenPwned({
       customPasswordCompromisedMessage:
         "That password has appeared in a data breach. Please choose a different one.",

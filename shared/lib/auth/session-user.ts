@@ -15,6 +15,8 @@ export interface SessionUser {
   phoneNumber: string | null;
   phoneVerified: boolean;
   emailVerified: boolean;
+  /** TOTP is set up (Better Auth twoFactor). The admin step-up also checks the session's stamp. */
+  twoFactorEnabled: boolean;
   roles: Role[];
   isAdmin: boolean;
   isBroker: boolean;
@@ -34,6 +36,7 @@ interface AuthUserRow {
   lastName?: string | null;
   phoneNumber?: string | null;
   phoneVerified?: boolean | null;
+  twoFactorEnabled?: boolean | null;
   role?: string | null;
 }
 
@@ -53,6 +56,7 @@ export function toSessionUser(user: AuthUserRow, isOwner: boolean): SessionUser 
     phoneNumber: user.phoneNumber ?? null,
     phoneVerified: Boolean(user.phoneVerified),
     emailVerified: user.emailVerified,
+    twoFactorEnabled: Boolean(user.twoFactorEnabled),
     roles,
     isAdmin: roles.includes("admin"),
     isBroker: roles.includes("broker"),

@@ -4,16 +4,24 @@ import { createAuthClient } from "better-auth/react";
 import {
   adminClient,
   customSessionClient,
+  emailOTPClient,
   inferAdditionalFields,
   lastLoginMethodClient,
+  twoFactorClient,
 } from "better-auth/client/plugins";
 
 import type { auth } from "./auth";
 import { ac, roles } from "./permissions";
 
 /**
- * Browser side of auth: sign in/up/out, Google, linking sign-in methods,
- * password reset, and useSession(). Talks to /api/auth on this site.
+ * Browser side of auth: sign in/up/out, Google, a code by email
+ * (authClient.emailOtp.sendVerificationOtp + authClient.signIn.emailOtp),
+ * linking sign-in methods, password reset, two-factor (authClient.twoFactor),
+ * and useSession(). Talks to /api/auth on this site.
+ *
+ * Two-factor has no redirect here: a password sign-in of an enrolled account
+ * resolves with `data.twoFactorRedirect`, and the sign-in form asks for the
+ * code itself (authClient.twoFactor.verifyTotp / verifyBackupCode).
  */
 export const authClient = createAuthClient({
   plugins: [
@@ -21,6 +29,8 @@ export const authClient = createAuthClient({
     inferAdditionalFields<typeof auth>(),
     customSessionClient<typeof auth>(),
     lastLoginMethodClient(),
+    emailOTPClient(),
+    twoFactorClient(),
   ],
 });
 
