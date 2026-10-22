@@ -1,0 +1,104 @@
+import { releaseTripDates } from "@/features/availability/use-cases/release-trip-dates";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { RuleError } from "@/shared/lib/errors";
+import type { UseCase } from "@/shared/lib/use-case";
+import { tripTotalCents } from "@/shared/money";
+import { draftLines } from "../domain/pricing";
+import { getTripBoats } from "../queries/trip-boats.reads";
+import { updateTripBoat } from "../queries/trip-boats.writes";
+import { getLines } from "../queries/trip-lines.reads";
+import { deleteLinesForTripBoat } from "../queries/trip-lines.writes";
+import {
+  actorUserId,
+  assertOnTrip,
+  assertOpenTrip,
+  cancelCheckouts,
+  confirmIfReady,
+  lockTripOfBoat,
+  requireStaff,
+  tripEvent,
+} from "./trip-helpers";
+import { lineSummary, priceInputFromLines, writePricedLines } from "./trip-pricing";
+
+/**
+ * Rule 7.5: the boat's lines go, and its owner pay waits on a decision.
+ *
+ * Needs trip:edit, on an open trip, and the trip keeps at least one boat (to
+ * close it, mark it lost or cancel it). The boat's dates are released and the
+ * service fee is rebuilt on what's left; a discount larger than what's left is
+ * cut to it, and a discount whose share of what's left goes over the brokers'
+ * limit needs an admin (rule 13). Any refund is staff's call (9.1). The owner pay stays as it was,
+ * and its payout waits (DROPPED_AWAITING_DECISION) until staff set it again
+ * (9.3). If the boat was the last one unconfirmed, the trip is Confirmed.
+ */
+export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void> = async (
+  ctx,
+  input
+) => {
+  requireStaff(ctx, { trip: ["edit"] });
+  const reason = input.reason.trim();
+  if (!reason) {
+    throw new RuleError([
+      { code: "DROP_REASON", message: "Say why the boat is dropped.", hard: true },
+    ]);
+  }
+  const { trip, boats: locked, boat } = await lockTripOfBoat(ctx, input.tripBoatId);
+  assertOpenTrip(trip);
+  assertOnTrip(trip, boat);
+  if (!locked.some((b) => b.removedAt === null && b.id !== boat.id)) {
+    throw new RuleError([
+      {
+        code: "LAST_BOAT",
+        message: "A trip needs a boat: mark it lost or cancel it instead.",
+        hard: true,
+      },
+    ]);
+  }
+  const name =
+    (await getTripBoats(ctx.tx, trip.id)).find((b) => b.id === boat.id)?.boatName ?? "The boat";
+  const was = await getLines(ctx.tx, trip.id);
+  const totalBeforeCents = tripTotalCents(was);
+
+  const removed = await deleteLinesForTripBoat(ctx.tx, boat.id);
+  await updateTripBoat(ctx.tx, boat.id, {
+    removedAt: ctx.now,
+    removedByUserId: actorUserId(ctx),
+    removedReason: reason,
+  });
+  await releaseTripDates(ctx, { tripId: trip.id, tripBoatIds: [boat.id] });
+
+  const left = await getLines(ctx.tx, trip.id);
+  const remaining = await getTripBoats(ctx.tx, trip.id);
+  const redraft = priceInputFromLines(
+    left,
+    new Map(remaining.map((b) => [b.id, b.boatName])),
+    trip.serviceFeeBps
+  );
+  const base = tripTotalCents(
+    left.filter(
+      (l) =>
+        l.kind === "CHARTER" || l.kind === "CLEANING" || l.kind === "ADD_ON" || l.kind === "OTHER"
+    )
+  );
+  const discountCut = redraft.discountCents > base;
+  const written = await writePricedLines(
+    ctx,
+    trip,
+    draftLines({ ...redraft, discountCents: Math.min(redraft.discountCents, Math.max(0, base)) }),
+    // The discount limit compares with the lines before the drop: a smaller base can't stretch it.
+    { was, data: { why: `${name} dropped`, discountCut }, keepCheckouts: true }
+  );
+  // Open checkouts were for the total before the boat's lines went.
+  if (written.totalAfterCents !== totalBeforeCents) await cancelCheckouts(ctx, trip);
+  await tripEvent(ctx, trip.id, {
+    tripBoatId: boat.id,
+    boatId: boat.boatId,
+    type: EVENT_TYPES.BOAT_DROPPED,
+    summary: `${name} dropped: ${reason}`,
+    content: reason,
+    before: { totalCents: totalBeforeCents, lines: removed.map(lineSummary) },
+    after: { totalCents: written.totalAfterCents, ownerPayCents: boat.ownerPayCents },
+    data: { discountCut },
+  });
+  await confirmIfReady(ctx, trip.id);
+};

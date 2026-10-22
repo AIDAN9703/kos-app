@@ -1,0 +1,177 @@
+import { and, asc, eq, getTableColumns, gt, inArray, isNull, lt, ne } from "drizzle-orm";
+import type { Queryable } from "@/database/client";
+import {
+  boatRates,
+  boats,
+  captainProfiles,
+  ownerAccounts,
+  tripBoatCrew,
+  tripBoats,
+  trips,
+} from "@/database/schema";
+import type { RegionId, TripStage } from "@/shared/domain/values";
+import type { BoatRuleFacts } from "../domain/boat-rules";
+import type { TripBoatRow } from "../trip.types";
+import { boatTimezoneSql, uniqueIds } from "./trip-sql";
+
+/** The stages in which a captain is taken for the trip's time (rule 12.2). */
+const CAPTAIN_BUSY_STAGES: TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED"];
+
+/** The trip's boats in sort order; removed ones only with includeRemoved. */
+export async function getTripBoats(
+  q: Queryable,
+  tripId: string,
+  o: { includeRemoved?: boolean } = {}
+): Promise<
+  (TripBoatRow & {
+    boatName: string;
+    ownerIsHouse: boolean;
+    turnaroundMinutes: number;
+    crew: { userId: string; role: string | null }[];
+  })[]
+> {
+  const rows = await q
+    .select({
+      ...getTableColumns(tripBoats),
+      boatName: boats.name,
+      ownerIsHouse: ownerAccounts.isHouse,
+      turnaroundMinutes: boats.turnaroundMinutes,
+    })
+    .from(tripBoats)
+    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, tripBoats.ownerAccountId))
+    .where(
+      o.includeRemoved
+        ? eq(tripBoats.tripId, tripId)
+        : and(eq(tripBoats.tripId, tripId), isNull(tripBoats.removedAt))
+    )
+    .orderBy(asc(tripBoats.sortOrder), asc(tripBoats.startsAt), asc(tripBoats.id));
+  if (rows.length === 0) return [];
+  const crew = await q
+    .select({
+      tripBoatId: tripBoatCrew.tripBoatId,
+      userId: tripBoatCrew.userId,
+      role: tripBoatCrew.role,
+    })
+    .from(tripBoatCrew)
+    .where(
+      inArray(
+        tripBoatCrew.tripBoatId,
+        rows.map((r) => r.id)
+      )
+    )
+    .orderBy(asc(tripBoatCrew.sortOrder), asc(tripBoatCrew.createdAt));
+  return rows.map((r) => ({
+    ...r,
+    crew: crew.filter((c) => c.tripBoatId === r.id).map(({ userId, role }) => ({ userId, role })),
+  }));
+}
+
+export async function getTripBoat(q: Queryable, id: string): Promise<TripBoatRow | null> {
+  const [row] = await q.select().from(tripBoats).where(eq(tripBoats.id, id)).limit(1);
+  return row ?? null;
+}
+
+/**
+ * The captain's other trip boats in RESERVED, CONFIRMED or QUOTED that overlap
+ * this time (rule 12.2). Dropped boats don't count.
+ */
+export async function findCaptainClashes(
+  q: Queryable,
+  captainUserId: string,
+  startsAt: Date,
+  endsAt: Date,
+  exceptTripBoatId?: string
+): Promise<{ tripBoatId: string; tripId: string; number: number }[]> {
+  return q
+    .select({ tripBoatId: tripBoats.id, tripId: trips.id, number: trips.number })
+    .from(tripBoats)
+    .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .where(
+      and(
+        eq(tripBoats.captainUserId, captainUserId),
+        isNull(tripBoats.removedAt),
+        inArray(trips.stage, CAPTAIN_BUSY_STAGES),
+        lt(tripBoats.startsAt, endsAt),
+        gt(tripBoats.endsAt, startsAt),
+        exceptTripBoatId ? ne(tripBoats.id, exceptTripBoatId) : undefined
+      )
+    )
+    .orderBy(asc(tripBoats.startsAt));
+}
+
+/** What checkBoatWindow reads about each boat, rates included (inactive ones too: the rules skip them). */
+export async function getBoatRuleFacts(
+  q: Queryable,
+  boatIds: string[]
+): Promise<Map<string, BoatRuleFacts>> {
+  const ids = uniqueIds(boatIds);
+  const out = new Map<string, BoatRuleFacts>();
+  if (ids.length === 0) return out;
+  const rows = await q
+    .select({
+      boatId: boats.id,
+      name: boats.name,
+      active: boats.active,
+      regionId: boats.regionId,
+      timezone: boatTimezoneSql,
+      capacity: boats.capacity,
+      minRentalHours: boats.minRentalHours,
+      advanceNoticeHours: boats.advanceNoticeHours,
+      operatingStartMinute: boats.operatingStartMinute,
+      operatingEndMinute: boats.operatingEndMinute,
+      insuranceExpiry: boats.insuranceExpiry,
+      instantBook: boats.instantBook,
+      turnaroundMinutes: boats.turnaroundMinutes,
+      ownerAccountId: boats.ownerAccountId,
+      ownerIsHouse: ownerAccounts.isHouse,
+      markupPercent: boats.markupPercent,
+      cleaningFeeCents: boats.cleaningFeeCents,
+    })
+    .from(boats)
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
+    .where(inArray(boats.id, ids));
+  const rates = await q
+    .select({
+      boatId: boatRates.boatId,
+      id: boatRates.id,
+      unit: boatRates.unit,
+      quantity: boatRates.quantity,
+      guestPriceCents: boatRates.guestPriceCents,
+      ownerNetCents: boatRates.ownerNetCents,
+      isActive: boatRates.isActive,
+    })
+    .from(boatRates)
+    .where(inArray(boatRates.boatId, ids))
+    .orderBy(asc(boatRates.sortOrder), asc(boatRates.unit), asc(boatRates.quantity));
+  for (const r of rows) {
+    out.set(r.boatId, {
+      ...r,
+      regionId: r.regionId as RegionId | null,
+      rates: rates.filter((x) => x.boatId === r.boatId).map(({ boatId: _b, ...rate }) => rate),
+    });
+  }
+  return out;
+}
+
+export async function getCaptainFacts(
+  q: Queryable,
+  userId: string
+): Promise<{
+  status: string;
+  licenseExpiry: Date | null;
+  maxPassengers: number | null;
+  defaultTripCostCents: number | null;
+} | null> {
+  const [row] = await q
+    .select({
+      status: captainProfiles.status,
+      licenseExpiry: captainProfiles.licenseExpiry,
+      maxPassengers: captainProfiles.maxPassengers,
+      defaultTripCostCents: captainProfiles.defaultTripCostCents,
+    })
+    .from(captainProfiles)
+    .where(eq(captainProfiles.userId, userId))
+    .limit(1);
+  return row ?? null;
+}

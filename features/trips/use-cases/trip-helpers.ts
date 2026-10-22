@@ -1,0 +1,341 @@
+import {
+  importClashKey,
+  listFlaggedImportClashes,
+  type ImportClash,
+} from "@/features/availability/queries/imported-events.reads";
+import { revertCheckoutHold } from "@/features/availability/use-cases/revert-checkout-hold";
+import { logEvent, type EventInput } from "@/features/history/log";
+import { alertTeam, type TeamAlert } from "@/features/messaging/alerts";
+import { sendMessage } from "@/features/messaging/send";
+import type { TemplateData, TemplateName } from "@/features/messaging/templates";
+import { cancelOpenCheckouts } from "@/features/payments/queries/payments.writes";
+import { expireCheckoutSessionsFlow } from "@/features/payments/use-cases/expire-checkout-sessions.flow";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { formatTripRef } from "@/shared/domain/trip-ref";
+import type { TripStage } from "@/shared/domain/values";
+import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
+import type { PermissionRequest } from "@/shared/lib/auth/permissions";
+import { AccessDenied, StageError, type RuleViolation } from "@/shared/lib/errors";
+import type { Ctx } from "@/shared/lib/use-case";
+import { getBaseUrl } from "@/shared/lib/utils/base-url";
+import { tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
+import { confirmationGaps, readyToConfirm } from "../domain/confirmation";
+import { assertMove } from "../domain/stages";
+import { loadOneTripMoneyFacts } from "../queries/trip-money.reads";
+import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
+import { getTripBoat, getTripBoats } from "../queries/trip-boats.reads";
+import { lockTripBoats } from "../queries/trip-boats.writes";
+import { getTripEmailData } from "../queries/trip-views.reads";
+import { getTripTimezone } from "../queries/trips.reads";
+import { lockTrip, updateTrip } from "../queries/trips.writes";
+import type { TripEmailData } from "../trip-email.types";
+import { STAGE_LABELS } from "../trip-presentation";
+import type { TripBoatRow, TripRow } from "../trip.types";
+
+/**
+ * What the trip use cases share: who is acting, the trip's money today, the
+ * one way a stage moves, and the after-commit messages. Not in the barrel:
+ * doors call the use cases, never these.
+ */
+
+/** The acting user, or null for Stripe, cron and the system. */
+export function actorUserId(ctx: Ctx): string | null {
+  return actorFields(ctx.actor).actorUserId;
+}
+
+/** A staff member's own action: their user id. Anyone else is refused (403). */
+export function requireStaff(ctx: Ctx, request?: PermissionRequest): string {
+  if (ctx.actor.kind !== "STAFF") throw new AccessDenied("Only staff can do that.", 403);
+  if (request) requireActorCan(ctx.actor, request);
+  return ctx.actor.userId;
+}
+
+/** Staff with this permission, or the cron and the system (actorCan lets them through). */
+export function requireStaffOrSystem(ctx: Ctx, request: PermissionRequest): void {
+  if (ctx.actor.kind === "GUEST" || ctx.actor.kind === "OWNER") {
+    throw new AccessDenied("Only staff can do that.", 403);
+  }
+  requireActorCan(ctx.actor, request);
+}
+
+export function tripRef(trip: Pick<TripRow, "number">): string {
+  return formatTripRef(trip.number);
+}
+
+/** A hidden Instant Book trip is still in checkout: no one but the checkout touches it. */
+export function assertVisible(trip: TripRow): void {
+  if (trip.hiddenUntilPaid) {
+    throw new StageError(trip.stage, trip.stage, `${tripRef(trip)} is still in checkout.`);
+  }
+}
+
+/** Requested, Quoted, Reserved or Confirmed; a closed or completed trip can't change this way. */
+export function assertOpenTrip(trip: TripRow): void {
+  assertVisible(trip);
+  if (trip.stage === "LOST") {
+    throw new StageError(trip.stage, trip.stage, `${tripRef(trip)} is Lost: reopen it first.`);
+  }
+  if (trip.stage === "COMPLETED" || trip.stage === "CANCELLED") {
+    throw new StageError(
+      trip.stage,
+      trip.stage,
+      `${tripRef(trip)} is ${STAGE_LABELS[trip.stage]}: it can't change.`
+    );
+  }
+}
+
+/**
+ * A trip boat's trip, locked in the lock order (2.4): the trip, then its boats
+ * in id order. The boat is read first without a lock, only to find its trip.
+ */
+export async function lockTripOfBoat(
+  ctx: Ctx,
+  tripBoatId: string
+): Promise<{ trip: TripRow; boats: TripBoatRow[]; boat: TripBoatRow }> {
+  const found = await getTripBoat(ctx.tx, tripBoatId);
+  if (!found) throw new AccessDenied("That boat isn't on a trip.", 404);
+  const trip = await lockTrip(ctx.tx, found.tripId);
+  const boats = await lockTripBoats(ctx.tx, trip.id);
+  const boat = boats.find((b) => b.id === tripBoatId);
+  if (!boat) throw new AccessDenied("That boat isn't on a trip.", 404);
+  return { trip, boats, boat };
+}
+
+/** A dropped boat can't be changed. */
+export function assertOnTrip(trip: TripRow, boat: TripBoatRow): void {
+  if (boat.removedAt !== null) {
+    throw new StageError(trip.stage, trip.stage, "That boat was dropped from the trip.");
+  }
+}
+
+export interface MoneyNow {
+  facts: TripMoneyFacts;
+  money: TripMoney;
+  timezone: string;
+  /** The region-local date the money is worked out on. */
+  today: LocalDate;
+}
+
+/**
+ * The trip's money facts and figures, read inside the transaction (so they
+ * see its writes), as of `asOf` (default ctx.now) in the trip's time zone.
+ */
+export async function moneyNow(ctx: Ctx, tripId: string, asOf: Date = ctx.now): Promise<MoneyNow> {
+  const facts = await loadOneTripMoneyFacts(ctx.tx, tripId);
+  if (!facts) throw new AccessDenied("That trip doesn't exist.", 404);
+  const timezone = (await getTripTimezone(ctx.tx, tripId)) ?? DEFAULT_TIMEZONE;
+  const today = localDate(asOf, timezone);
+  return { facts, money: tripMoney(facts, today), timezone, today };
+}
+
+/**
+ * The one way a trip's stage moves: the domain rule (assertMove), the row,
+ * and a trip.stage_changed event with before and after. `patch` carries the
+ * columns that go with the move (close reason, confirmed_at …).
+ */
+export async function moveStage(
+  ctx: Ctx,
+  trip: TripRow,
+  to: TripStage,
+  o: {
+    receivedCents: number;
+    patch?: Parameters<typeof updateTrip>[2];
+    summary?: string;
+    content?: string | null;
+    data?: Record<string, unknown>;
+  }
+): Promise<string> {
+  assertMove(trip.stage, to, { receivedCents: o.receivedCents });
+  await updateTrip(ctx.tx, trip.id, { ...o.patch, stage: to });
+  return logEvent(ctx, {
+    tripId: trip.id,
+    type: EVENT_TYPES.STAGE_CHANGED,
+    summary: o.summary ?? `${STAGE_LABELS[trip.stage]} → ${STAGE_LABELS[to]}`,
+    content: o.content ?? null,
+    before: { stage: trip.stage },
+    after: { stage: to, ...o.patch },
+    data: o.data,
+  });
+}
+
+/** Writes an event on this trip. */
+export function tripEvent(
+  ctx: Ctx,
+  tripId: string,
+  e: Omit<EventInput, "tripId">
+): Promise<string> {
+  return logEvent(ctx, { ...e, tripId });
+}
+
+/**
+ * The amount owed changed (or the trip closed): the trip's open checkouts are
+ * cancelled now and their Stripe sessions expired after commit. A Quoted
+ * trip's checkout hold goes back to its quote hold (4.3).
+ */
+export async function cancelCheckouts(
+  ctx: Ctx,
+  trip: Pick<TripRow, "id" | "stage">
+): Promise<void> {
+  const sessions = await cancelOpenCheckouts(ctx.tx, trip.id);
+  if (trip.stage === "QUOTED") await revertCheckoutHold(ctx, { tripId: trip.id });
+  if (sessions.length > 0) ctx.after(() => expireCheckoutSessionsFlow(sessions));
+}
+
+/** Imported-calendar clashes staff were warned about on one trip boat. */
+export interface AcceptedImportClashes {
+  tripBoatId: string;
+  boatName: string;
+  clashes: readonly ImportClash[];
+}
+
+/**
+ * Staff were warned about these imported-calendar clashes and went ahead
+ * (5.3). Each one not flagged yet gets a trip.import_clash event on its trip
+ * boat, in the layout holdTripDates' "warn" writes, so the hourly
+ * flagImportClashes doesn't alert the team about a clash staff accepted. Call
+ * it after the warnings were acknowledged, under the trip's lock.
+ */
+export async function recordAcceptedImportClashes(
+  ctx: Ctx,
+  tripId: string,
+  accepted: readonly AcceptedImportClashes[]
+): Promise<void> {
+  const items = accepted.filter((a) => a.clashes.length > 0);
+  if (items.length === 0) return;
+  const flagged = await listFlaggedImportClashes(ctx.tx, [
+    ...new Set(items.map((a) => a.tripBoatId)),
+  ]);
+  for (const a of items) {
+    for (const c of a.clashes) {
+      const key = `${a.tripBoatId}|${importClashKey(c)}`;
+      if (flagged.has(key)) continue; // flagged before, or a second calendar with the same event
+      flagged.add(key);
+      await logEvent(ctx, {
+        tripId,
+        tripBoatId: a.tripBoatId,
+        boatId: c.boatId,
+        type: EVENT_TYPES.IMPORT_CLASH,
+        summary: `Imported calendar clash accepted by staff: ${a.boatName}'s calendar has ${c.summary ? `"${c.summary}"` : "an event"} at this trip's time.`,
+        data: {
+          uid: c.uid,
+          summary: c.summary,
+          startsAt: c.startsAt.toISOString(),
+          endsAt: c.endsAt.toISOString(),
+          acknowledged: true,
+        },
+      });
+    }
+  }
+}
+
+/** The trip's email data, read inside the transaction for a message sent after it commits. */
+export function emailData(ctx: Ctx, tripId: string): Promise<TripEmailData> {
+  return getTripEmailData(ctx.tx, tripId, ctx.now);
+}
+
+/**
+ * Queues a guest email and/or text for after commit. The text goes only with
+ * SMS consent (checked when sending), keyed per number as section 7 says for
+ * a second recipient. A guest with no email or phone simply gets nothing on
+ * that channel.
+ */
+export function queueGuestMessage<T extends TemplateName>(
+  ctx: Ctx,
+  m: {
+    template: T;
+    data: TemplateData[T];
+    dedupeKey: string;
+    trip: TripEmailData;
+    customerId: string;
+    email?: boolean;
+    sms?: boolean;
+  }
+): void {
+  const links = { customerId: m.customerId, tripId: m.trip.tripId };
+  const email = m.trip.customerEmail;
+  const phone = m.trip.customerPhone;
+  if ((m.email ?? true) && email) {
+    ctx.after(() =>
+      sendMessage({
+        dedupeKey: m.dedupeKey,
+        channel: "EMAIL",
+        template: m.template,
+        data: m.data,
+        to: { address: email, name: m.trip.customerName },
+        audience: "guest",
+        links,
+      })
+    );
+  }
+  if (m.sms && phone) {
+    ctx.after(() =>
+      sendMessage({
+        dedupeKey: `${m.dedupeKey}:to:${phone}`,
+        channel: "SMS",
+        template: m.template,
+        data: m.data,
+        to: { address: phone, name: m.trip.customerName },
+        audience: "guest",
+        links,
+        requireConsent: "sms",
+      })
+    );
+  }
+}
+
+/** A team alert after commit (alertTeam never throws). */
+export function queueTeamAlert(ctx: Ctx, a: TeamAlert): void {
+  ctx.after(() => alertTeam(a));
+}
+
+/** The staff trip page, for alert links. */
+export function adminTripUrl(tripId: string): string {
+  return `${getBaseUrl()}/admin/trips/${tripId}`;
+}
+
+/**
+ * A Reserved trip whose every boat has the owner's OK and a captain becomes
+ * Confirmed (rule 6.3), and the guest is told after commit
+ * (guest.trip_confirmed, once per confirmation). True when it moved.
+ */
+export async function confirmIfReady(ctx: Ctx, tripId: string): Promise<boolean> {
+  const trip = await lockTrip(ctx.tx, tripId);
+  if (trip.stage !== "RESERVED") return false;
+  const boats = await getTripBoats(ctx.tx, tripId);
+  if (boats.length === 0) return false;
+  const gaps = confirmationGaps(
+    boats.map((b) => ({
+      tripBoatId: b.id,
+      removedAt: b.removedAt,
+      ownerConfirmedAt: b.ownerConfirmedAt,
+      captainUserId: b.captainUserId,
+    }))
+  );
+  if (!readyToConfirm(gaps)) return false;
+  const { money } = await moneyNow(ctx, tripId);
+  await moveStage(ctx, trip, "CONFIRMED", {
+    receivedCents: money.receivedCents,
+    patch: { confirmedAt: ctx.now, confirmedByUserId: actorUserId(ctx) },
+    summary: "Confirmed: every boat has the owner's OK and a captain",
+  });
+  const data = await emailData(ctx, tripId);
+  queueGuestMessage(ctx, {
+    template: "guest.trip_confirmed",
+    data: { trip: data },
+    dedupeKey: `trip_confirmed:${tripId}:${ctx.now.toISOString()}`,
+    trip: data,
+    customerId: trip.customerId,
+  });
+  return true;
+}
+
+/** A quote hold lasts 1 hour to 14 days (app_setting's own range for quote_hold_hours). */
+const MAX_HOLD_HOURS = 336;
+
+/** What's wrong with a hold length (it must be whole hours, 1 to 336), or null. */
+export function holdHoursProblem(hours: number): RuleViolation | null {
+  return Number.isSafeInteger(hours) && hours >= 1 && hours <= MAX_HOLD_HOURS
+    ? null
+    : { code: "HOLD_HOURS", message: "A hold lasts from 1 hour to 14 days.", hard: true };
+}

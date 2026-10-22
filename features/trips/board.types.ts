@@ -1,0 +1,39 @@
+import type { LocalDate } from "@/shared/domain/local-time";
+import type { BusyKind, PaymentStatus, RegionId, TripStage } from "@/shared/domain/values";
+import type { AttentionFlag } from "./domain/attention";
+
+/** One trip on the trips board. */
+export interface BoardRow {
+  tripId: string;
+  tripRef: string;
+  stage: TripStage;
+  customerName: string;
+  boats: { name: string; startsAt: Date; endsAt: Date }[];
+  regionId: RegionId | null;
+  timezone: string;
+  staffUserId: string | null;
+  staffName: string | null;
+  totalCents: number;
+  paidCents: number;
+  balanceCents: number;
+  paymentStatus: PaymentStatus;
+  holdExpiresAt: Date | null;
+  dueDate: LocalDate | null;
+  attention: AttentionFlag[];
+  updatedAt: Date;
+}
+
+/** One block on a calendar: a trip, a hold, a block or an imported event. */
+export interface CalendarItem {
+  kind: "TRIP" | "HOLD" | "BLOCK" | "IMPORTED";
+  id: string;
+  tripId: string | null;
+  tripRef: string | null;
+  boatId: string;
+  boatName: string;
+  startsAt: Date;
+  endsAt: Date;
+  stage: TripStage | null;
+  busyKind: BusyKind | null;
+  label: string;
+}

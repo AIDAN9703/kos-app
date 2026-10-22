@@ -1,0 +1,115 @@
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { requireActorCan } from "@/shared/lib/auth/actor";
+import { assertNoHardViolations, RuleError, type RuleViolation } from "@/shared/lib/errors";
+import type { UseCase } from "@/shared/lib/use-case";
+import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
+import { getCaptainFacts } from "../queries/trip-boats.reads";
+import { updateTripBoat } from "../queries/trip-boats.writes";
+import { getTripTimezone, getUserName } from "../queries/trips.reads";
+import { captainViolations, lockCaptains } from "./captain-checks";
+import {
+  assertOnTrip,
+  confirmIfReady,
+  assertOpenTrip,
+  lockTripOfBoat,
+  requireStaff,
+  tripEvent,
+} from "./trip-helpers";
+
+/**
+ * Under the captain's advisory lock, with the checks in 5.5. It can complete the confirmation.
+ *
+ * Needs trip:confirm (rule 13: brokers assign captains). The captain must be
+ * ACTIVE, licensed through the trip's last local day (an expiry on file), and
+ * on no other Quoted, Reserved or Confirmed trip at the same time: those are
+ * hard. A captain whose max_passengers is below the guest count is a warning
+ * to acknowledge.
+ *
+ * The captain cost starts at the captain's default trip cost (or stays, for
+ * the same captain); setting it by hand is economics (trip:view-economics).
+ * Null unassigns, and the cost goes with the captain.
+ */
+export const assignCaptain: UseCase<
+  {
+    tripBoatId: string;
+    captainUserId: string | null;
+    costCents?: number | null;
+    acknowledgeWarnings?: boolean;
+  },
+  { tripConfirmed: boolean }
+> = async (ctx, input) => {
+  requireStaff(ctx, { trip: ["confirm"] });
+  if (input.costCents !== undefined) {
+    requireActorCan(
+      ctx.actor,
+      { trip: ["view-economics"] },
+      "Only an admin can set a captain's cost."
+    );
+    if (
+      input.costCents !== null &&
+      (!Number.isSafeInteger(input.costCents) || input.costCents < 0)
+    ) {
+      throw new RuleError([
+        {
+          code: "CAPTAIN_COST",
+          message: "A captain's cost is whole cents, 0 or more.",
+          hard: true,
+        },
+      ]);
+    }
+  }
+  const { trip, boat } = await lockTripOfBoat(ctx, input.tripBoatId);
+  assertOpenTrip(trip);
+  assertOnTrip(trip, boat);
+  const before = { captainUserId: boat.captainUserId, captainCostCents: boat.captainCostCents };
+
+  if (input.captainUserId === null) {
+    if (boat.captainUserId === null) return { tripConfirmed: false };
+    await updateTripBoat(ctx.tx, boat.id, { captainUserId: null, captainCostCents: null });
+    await tripEvent(ctx, trip.id, {
+      tripBoatId: boat.id,
+      type: EVENT_TYPES.CAPTAIN_ASSIGNED,
+      summary: "Captain removed",
+      before,
+      after: { captainUserId: null, captainCostCents: null },
+    });
+    return { tripConfirmed: false };
+  }
+
+  const captainUserId = input.captainUserId;
+  await lockCaptains(ctx, [captainUserId]);
+  const facts = await getCaptainFacts(ctx.tx, captainUserId);
+  const name = (await getUserName(ctx.tx, captainUserId)) ?? "The captain";
+  const timezone = (await getTripTimezone(ctx.tx, trip.id)) ?? DEFAULT_TIMEZONE;
+  const v: RuleViolation[] = await captainViolations(
+    ctx,
+    captainUserId,
+    {
+      tripBoatId: boat.id,
+      startsAt: boat.startsAt,
+      endsAt: boat.endsAt,
+      guestCount: boat.guestCount,
+    },
+    { timezone, checks: "all" }
+  );
+  assertNoHardViolations(v, input.acknowledgeWarnings ?? false);
+
+  const costCents =
+    input.costCents !== undefined
+      ? input.costCents
+      : boat.captainUserId === captainUserId
+        ? boat.captainCostCents
+        : (facts?.defaultTripCostCents ?? null);
+  await updateTripBoat(ctx.tx, boat.id, { captainUserId, captainCostCents: costCents });
+  await tripEvent(ctx, trip.id, {
+    tripBoatId: boat.id,
+    subjectUserId: captainUserId,
+    type: EVENT_TYPES.CAPTAIN_ASSIGNED,
+    // No cost in the summary: brokers read the timeline, and captain cost is economics.
+    summary: `Captain: ${name}`,
+    before,
+    after: { captainUserId, captainCostCents: costCents },
+    data: { warnings: v.map((x) => x.code) },
+  });
+  return { tripConfirmed: await confirmIfReady(ctx, trip.id) };
+};

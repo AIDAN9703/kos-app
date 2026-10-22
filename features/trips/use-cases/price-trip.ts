@@ -1,0 +1,112 @@
+import { requireActorCan } from "@/shared/lib/auth/actor";
+import { assertNoHardViolations, StageError, type RuleViolation } from "@/shared/lib/errors";
+import type { UseCase } from "@/shared/lib/use-case";
+import { isBooked } from "../domain/stages";
+import { getLines } from "../queries/trip-lines.reads";
+import { lockTripBoats } from "../queries/trip-boats.writes";
+import { lockTrip } from "../queries/trips.writes";
+import type { PriceTripInput } from "../trip.types";
+import {
+  assertVisible,
+  emailData,
+  moneyNow,
+  queueGuestMessage,
+  requireStaffOrSystem,
+  tripRef,
+} from "./trip-helpers";
+import {
+  loadPricingBoats,
+  priceBoats,
+  pricingWarnings,
+  resolveAddOns,
+  writePricedBoats,
+  writePricedLines,
+} from "./trip-pricing";
+import { retryReserve } from "./retry-reserve";
+
+/**
+ * Lines through draftLines; owner pay from rates only while it was never set
+ * (an amount already there changes only by hand); the discount rule. After
+ * commit: open checkouts expire. A booked trip whose balance rose, with
+ * notifyGuest, sends guest.balance_changed (rule 9.6).
+ *
+ * Needs trip:price; owner pay by hand needs trip:owner-pay, and a discount
+ * above broker_max_discount_bps of what it comes off needs
+ * trip:discount-over-limit (rule 13) when this pricing puts it over the
+ * limit or raises its share (checkDiscountLimit). Owner pay above a boat's
+ * charter is a warning to acknowledge. A Requested or Quoted trip that is now paid enough
+ * reserves (a lower price can do that). Lost and Cancelled trips can't be
+ * repriced; a Completed one can (changes after the trip, rule 9.6).
+ */
+export const priceTrip: UseCase<
+  PriceTripInput,
+  { totalCents: number; balanceCents: number; refundDueCents: number; warnings: RuleViolation[] }
+> = async (ctx, input) => {
+  requireStaffOrSystem(ctx, { trip: ["price"] });
+  if (input.boats.some((b) => b.ownerPayCents !== undefined)) {
+    requireActorCan(ctx.actor, { trip: ["owner-pay"] }, "Only an admin can set owner pay by hand.");
+  }
+  const trip = await lockTrip(ctx.tx, input.tripId);
+  assertVisible(trip);
+  if (trip.stage === "LOST" || trip.stage === "CANCELLED") {
+    throw new StageError(
+      trip.stage,
+      trip.stage,
+      trip.stage === "LOST"
+        ? `${tripRef(trip)} is Lost: reopen it first.`
+        : `${tripRef(trip)} is Cancelled: its price can't change.`
+    );
+  }
+  await lockTripBoats(ctx.tx, trip.id);
+  const before = await moneyNow(ctx, trip.id);
+  const boats = await loadPricingBoats(ctx, trip.id);
+  const addOns = await resolveAddOns(ctx, input.addOns, boats, "staff");
+  const current = await getLines(ctx.tx, trip.id);
+  const priced = priceBoats(
+    boats,
+    current,
+    {
+      boats: input.boats,
+      addOns,
+      discountCents: input.discountCents,
+      other: input.other,
+    },
+    trip.serviceFeeBps
+  );
+
+  const warnings = pricingWarnings(
+    boats,
+    priced.lines,
+    new Map(
+      priced.boats.filter((b) => b.ownerPay !== null).map((b) => [b.tripBoatId, b.ownerPay!.cents])
+    )
+  );
+  assertNoHardViolations(warnings, input.acknowledgeWarnings ?? false);
+
+  // The discount limit (rule 13) is checked as the lines are written.
+  const written = await writePricedLines(ctx, trip, priced.lines, { was: current });
+  await writePricedBoats(ctx, boats, priced.boats, "trip priced");
+
+  await retryReserve(ctx, trip.id);
+  const after = await moneyNow(ctx, trip.id);
+  if (
+    input.notifyGuest &&
+    isBooked(trip.stage) &&
+    after.money.balanceCents > before.money.balanceCents
+  ) {
+    const data = await emailData(ctx, trip.id);
+    queueGuestMessage(ctx, {
+      template: "guest.balance_changed",
+      data: { trip: data, totalBeforeCents: written.totalBeforeCents },
+      dedupeKey: `balance_changed:${trip.id}:${written.eventId}`,
+      trip: data,
+      customerId: trip.customerId,
+    });
+  }
+  return {
+    totalCents: after.money.totalCents,
+    balanceCents: after.money.balanceCents,
+    refundDueCents: after.money.refundDueCents,
+    warnings,
+  };
+};

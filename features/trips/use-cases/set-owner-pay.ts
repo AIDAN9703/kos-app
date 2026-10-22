@@ -1,0 +1,46 @@
+import { RuleError } from "@/shared/lib/errors";
+import type { UseCase } from "@/shared/lib/use-case";
+import { getTripBoats } from "../queries/trip-boats.reads";
+import { assertVisible, lockTripOfBoat, requireStaff } from "./trip-helpers";
+import { writeOwnerPay } from "./trip-pricing";
+
+/**
+ * Stamps owner_pay_set_at (a decision, even at the same amount). After commit:
+ * settleTripBoatPayoutFlow.
+ *
+ * Needs trip:owner-pay. It works on any trip, a cancelled one or a dropped
+ * boat included: that's where the decision a payout waits on is made (rules
+ * 9.3, 7.5). A house boat never has owner pay. Null clears it.
+ */
+export const setOwnerPay: UseCase<
+  { tripBoatId: string; ownerPayCents: number | null; note?: string | null },
+  void
+> = async (ctx, input) => {
+  requireStaff(ctx, { trip: ["owner-pay"] });
+  const cents = input.ownerPayCents;
+  if (cents !== null && (!Number.isSafeInteger(cents) || cents < 0)) {
+    throw new RuleError([
+      { code: "OWNER_PAY", message: "Owner pay is whole cents, 0 or more.", hard: true },
+    ]);
+  }
+  const { trip, boat } = await lockTripOfBoat(ctx, input.tripBoatId);
+  assertVisible(trip);
+  const info = (await getTripBoats(ctx.tx, trip.id, { includeRemoved: true })).find(
+    (b) => b.id === boat.id
+  )!;
+  if (info.ownerIsHouse && cents !== null) {
+    throw new RuleError([
+      {
+        code: "HOUSE_OWNER_PAY",
+        message: `${info.boatName} is KOS's own boat: it has no owner pay.`,
+        hard: true,
+      },
+    ]);
+  }
+  await writeOwnerPay(ctx, boat, cents, {
+    byHand: true,
+    boatName: info.boatName,
+    note: input.note?.trim() || null,
+    why: "owner pay set",
+  });
+};

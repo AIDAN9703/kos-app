@@ -1,0 +1,54 @@
+import { formatTripRef } from "@/shared/domain/trip-ref";
+import type { UseCase } from "@/shared/lib/use-case";
+import type { GuestTripInput } from "../trip.types";
+import { createGuestTrip } from "./new-trip";
+import { adminTripUrl, emailData, queueGuestMessage, queueTeamAlert } from "./trip-helpers";
+
+/**
+ * GUEST. A REQUESTED trip with booked_via REQUEST.
+ *
+ * The boat's rules are hard for a guest, and a time already busy or booked
+ * on another calendar is refused ("not available", 5.3), though nothing is
+ * held until staff send the quote. It is priced from the boat's rates when it
+ * has one for the length; otherwise staff price it. After commit: the guest's
+ * guest.request_received and a team alert.
+ */
+export const requestToBook: UseCase<GuestTripInput, { tripId: string; number: number }> = async (
+  ctx,
+  input
+) => {
+  const made = await createGuestTrip(ctx, input, {
+    stage: "REQUESTED",
+    bookedVia: "REQUEST",
+    instantBook: false,
+    checkAvailability: true,
+  });
+  const data = await emailData(ctx, made.tripId);
+  queueGuestMessage(ctx, {
+    template: "guest.request_received",
+    data: { trip: data },
+    dedupeKey: `request_received:${made.tripId}`,
+    trip: data,
+    customerId: made.customer.id,
+  });
+  const ref = formatTripRef(made.number);
+  queueTeamAlert(ctx, {
+    kind: "request_to_book",
+    subject: `${ref}: a request to book ${made.boat.name}`,
+    heading: "A guest asked to book",
+    lines: [
+      { label: "Trip", value: ref },
+      { label: "Guest", value: made.customer.name },
+      { label: "Boat", value: made.boat.name },
+      { label: "When", value: data.boats[0]?.localWhen ?? null },
+      { label: "Guests", value: String(input.boat.guestCount) },
+    ],
+    note: made.priced
+      ? "Check with the owner, then send the quote."
+      : "It has no rate for this length: price it, check with the owner, then send the quote.",
+    link: adminTripUrl(made.tripId),
+    tripId: made.tripId,
+    dedupeKey: `team:request:${made.tripId}`,
+  });
+  return { tripId: made.tripId, number: made.number };
+};

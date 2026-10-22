@@ -1,0 +1,296 @@
+import { getPolicy } from "@/features/app-settings/queries/policy.reads";
+import { findBusyConflicts } from "@/features/availability/queries/busy-time.reads";
+import { findImportClashes } from "@/features/availability/queries/imported-events.reads";
+import { moveTripBoatBusy } from "@/features/availability/use-cases/move-trip-boat-busy";
+import { busyWindow } from "@/features/availability/domain/busy-window";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { RULES } from "@/shared/domain/policy";
+import { MARKETPLACE_CHANNELS, type Channel, type RegionId } from "@/shared/domain/values";
+import {
+  assertNoHardViolations,
+  RuleError,
+  SlotTakenError,
+  type RuleViolation,
+} from "@/shared/lib/errors";
+import type { UseCase } from "@/shared/lib/use-case";
+import { checkBoatWindow } from "../domain/boat-rules";
+import { draftLines } from "../domain/pricing";
+import { holdsDates } from "../domain/stages";
+import { getBoatRuleFacts } from "../queries/trip-boats.reads";
+import { lockTripBoats, updateTripBoat } from "../queries/trip-boats.writes";
+import { getLines } from "../queries/trip-lines.reads";
+import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
+import { getTripTimezone } from "../queries/trips.reads";
+import { lockTrip, updateTrip } from "../queries/trips.writes";
+import { CHANNEL_LABELS } from "../trip-presentation";
+import type { TripRow } from "../trip.types";
+import { captainViolations, lockCaptains } from "./captain-checks";
+import { retryReserve } from "./retry-reserve";
+import {
+  assertOpenTrip,
+  assertVisible,
+  cancelCheckouts,
+  moneyNow,
+  moveStage,
+  recordAcceptedImportClashes,
+  requireStaff,
+  tripEvent,
+  type AcceptedImportClashes,
+} from "./trip-helpers";
+import { loadPricingBoats, priceInputFromLines, writePricedLines } from "./trip-pricing";
+
+type BoatChange = {
+  tripBoatId: string;
+  startsAt?: Date;
+  endsAt?: Date;
+  guestCount?: number;
+  pickupLocation?: string | null;
+};
+
+const isMarketplace = (c: Channel) => (MARKETPLACE_CHANNELS as readonly Channel[]).includes(c);
+
+/** A text field as given: undefined keeps it, blank clears it. */
+const text = (v: string | null | undefined) => (v === undefined ? undefined : v?.trim() || null);
+
+/**
+ * Times, guests and notes. A boat or time change on a CONFIRMED trip goes back to RESERVED (rule
+ * 6.4).
+ *
+ * Needs trip:edit. Each changed boat's rules are checked again (5.4, staff
+ * warnings). Its captain is checked again under their lock (5.5): a new time
+ * in full (active, licensed through the new end, free), a new guest count
+ * against their max passengers. An imported calendar clash warns (5.3); once
+ * staff accept it, it is logged so the hourly check doesn't alert it again.
+ * On a trip that holds its dates, a new time that's taken is refused before
+ * anything is written, then the busy row moves with it (moveTripBoatBusy). A boat whose time moved needs its owner's OK again.
+ * Moving into or out of a marketplace channel changes the service fee
+ * (marketplace trips carry none), so the lines are redrafted. A paid trip
+ * whose dates were taken may reserve once it moves to free ones.
+ */
+export const updateTripDetails: UseCase<
+  {
+    tripId: string;
+    boats?: BoatChange[];
+    occasion?: string | null;
+    guestNotes?: string | null;
+    staffNotes?: string | null;
+    channel?: Channel;
+    acknowledgeWarnings?: boolean;
+  },
+  { backToReserved: boolean }
+> = async (ctx, input) => {
+  requireStaff(ctx, { trip: ["edit"] });
+  const trip: TripRow = await lockTrip(ctx.tx, input.tripId);
+  const changes = input.boats ?? [];
+  if (changes.length > 0 || input.channel !== undefined) assertOpenTrip(trip);
+  else assertVisible(trip);
+  const locked = await lockTripBoats(ctx.tx, trip.id);
+
+  type Planned = {
+    change: BoatChange;
+    boat: (typeof locked)[number];
+    startsAt: Date;
+    endsAt: Date;
+    guestCount: number;
+    moved: boolean;
+  };
+  const planned: Planned[] = [];
+  for (const change of changes) {
+    const boat = locked.find((b) => b.id === change.tripBoatId);
+    if (!boat || boat.removedAt !== null) {
+      throw new RuleError([
+        { code: "NOT_ON_TRIP", message: "That boat isn't on this trip.", hard: true },
+      ]);
+    }
+    const startsAt = change.startsAt ?? boat.startsAt;
+    const endsAt = change.endsAt ?? boat.endsAt;
+    const guestCount = change.guestCount ?? boat.guestCount;
+    const moved =
+      startsAt.getTime() !== boat.startsAt.getTime() || endsAt.getTime() !== boat.endsAt.getTime();
+    planned.push({ change, boat, startsAt, endsAt, guestCount, moved });
+  }
+
+  const facts = await getBoatRuleFacts(
+    ctx.tx,
+    planned.map((p) => p.boat.boatId)
+  );
+  const v: RuleViolation[] = [];
+  const holding = holdsDates(trip.stage);
+  const timezone = (await getTripTimezone(ctx.tx, trip.id)) ?? DEFAULT_TIMEZONE;
+  const accepted: AcceptedImportClashes[] = [];
+  // The captains of the boats that change, under their locks (lock order 6, after the trip's).
+  await lockCaptains(
+    ctx,
+    planned
+      .filter((p) => p.moved || p.guestCount !== p.boat.guestCount)
+      .map((p) => p.boat.captainUserId)
+  );
+  for (const p of planned) {
+    const boatFacts = facts.get(p.boat.boatId)!;
+    const guestsChanged = p.guestCount !== p.boat.guestCount;
+    if (p.moved || guestsChanged) {
+      v.push(
+        ...checkBoatWindow({
+          boat: boatFacts,
+          tripRegionId: trip.regionId as RegionId | null,
+          startsAt: p.startsAt,
+          endsAt: p.endsAt,
+          guestCount: p.guestCount,
+          now: ctx.now,
+          mode: "staff",
+          instantBook: false,
+        })
+      );
+      if (p.boat.captainUserId) {
+        // A new time re-checks the captain in full (5.5); a new guest count, their max passengers.
+        v.push(
+          ...(await captainViolations(
+            ctx,
+            p.boat.captainUserId,
+            {
+              tripBoatId: p.boat.id,
+              startsAt: p.startsAt,
+              endsAt: p.endsAt,
+              guestCount: p.guestCount,
+            },
+            { timezone, checks: p.moved ? "all" : "guests" }
+          ))
+        );
+      }
+    }
+    if (!p.moved) continue;
+    if (p.endsAt > p.startsAt) {
+      const window = {
+        boatId: p.boat.boatId,
+        ...busyWindow(p.startsAt, p.endsAt, boatFacts.turnaroundMinutes),
+      };
+      if (holding) {
+        const taken = await findBusyConflicts(
+          ctx.tx,
+          [window],
+          locked.map((b) => b.id),
+          ctx.now
+        );
+        if (taken.length > 0)
+          throw new SlotTakenError(taken, `${boatFacts.name} is busy at the new time.`);
+      }
+      const imported = await findImportClashes(ctx.tx, [window]);
+      if (imported.length > 0) {
+        v.push({
+          code: "IMPORTED_CLASH",
+          message: `${boatFacts.name} is booked on another calendar at the new time.`,
+          hard: false,
+        });
+        accepted.push({ tripBoatId: p.boat.id, boatName: boatFacts.name, clashes: imported });
+      }
+    }
+  }
+  assertNoHardViolations(v, input.acknowledgeWarnings ?? false);
+
+  let anyMoved = false;
+  for (const p of planned) {
+    const pickup = text(p.change.pickupLocation);
+    const otherChanges =
+      p.guestCount !== p.boat.guestCount ||
+      (pickup !== undefined && pickup !== p.boat.pickupLocation);
+    if (!p.moved && !otherChanges) continue;
+    await updateTripBoat(ctx.tx, p.boat.id, {
+      startsAt: p.startsAt,
+      endsAt: p.endsAt,
+      guestCount: p.guestCount,
+      ...(pickup !== undefined ? { pickupLocation: pickup } : {}),
+      // The owner agreed to the old time (rule 6.4: reconfirm).
+      ...(p.moved
+        ? { ownerConfirmedAt: null, ownerConfirmedByUserId: null, ownerConfirmationNote: null }
+        : {}),
+    });
+    if (p.moved) {
+      anyMoved = true;
+      // It clears the boat's lapsed holds first, then rewrites the row (a 23P01 is SlotTakenError).
+      await moveTripBoatBusy(ctx, { tripBoatId: p.boat.id });
+      await tripEvent(ctx, trip.id, {
+        tripBoatId: p.boat.id,
+        type: EVENT_TYPES.RESCHEDULED,
+        summary: `${facts.get(p.boat.boatId)!.name} moved`,
+        before: { startsAt: p.boat.startsAt, endsAt: p.boat.endsAt },
+        after: { startsAt: p.startsAt, endsAt: p.endsAt },
+        data: { warnings: v.map((x) => x.code) },
+      });
+    }
+    if (otherChanges) {
+      await tripEvent(ctx, trip.id, {
+        tripBoatId: p.boat.id,
+        type: EVENT_TYPES.DETAILS_CHANGED,
+        summary: `${facts.get(p.boat.boatId)!.name}: details changed`,
+        before: { guestCount: p.boat.guestCount, pickupLocation: p.boat.pickupLocation },
+        after: { guestCount: p.guestCount, pickupLocation: pickup ?? p.boat.pickupLocation },
+      });
+    }
+  }
+
+  await recordAcceptedImportClashes(ctx, trip.id, accepted);
+
+  const tripPatch: Parameters<typeof updateTrip>[2] = {};
+  const occasion = text(input.occasion);
+  const guestNotes = text(input.guestNotes);
+  const staffNotes = text(input.staffNotes);
+  if (occasion !== undefined && occasion !== trip.occasion) tripPatch.occasion = occasion;
+  if (guestNotes !== undefined && guestNotes !== trip.guestNotes) tripPatch.guestNotes = guestNotes;
+  if (staffNotes !== undefined && staffNotes !== trip.staffNotes) tripPatch.staffNotes = staffNotes;
+  const channelChanged = input.channel !== undefined && input.channel !== trip.channel;
+  let feeChanged = false;
+  if (channelChanged) {
+    tripPatch.channel = input.channel;
+    if (isMarketplace(input.channel!) !== isMarketplace(trip.channel)) {
+      tripPatch.serviceFeeBps = isMarketplace(input.channel!)
+        ? RULES.marketplaceServiceFeeBps
+        : (await getPolicy(ctx.tx)).serviceFeeBps;
+      feeChanged = tripPatch.serviceFeeBps !== trip.serviceFeeBps;
+    }
+  }
+  if (Object.keys(tripPatch).length > 0) {
+    await updateTrip(ctx.tx, trip.id, tripPatch);
+    const before = Object.fromEntries(
+      Object.keys(tripPatch).map((k) => [k, trip[k as keyof typeof tripPatch]])
+    );
+    await tripEvent(ctx, trip.id, {
+      type: EVENT_TYPES.DETAILS_CHANGED,
+      summary: channelChanged
+        ? `Channel: ${CHANNEL_LABELS[trip.channel]} → ${CHANNEL_LABELS[input.channel!]}`
+        : "Trip details changed",
+      before,
+      after: tripPatch,
+    });
+  }
+  if (feeChanged) {
+    const boats = await loadPricingBoats(ctx, trip.id);
+    const lines = await getLines(ctx.tx, trip.id);
+    if (lines.some((l) => l.kind !== "REFUND_CREDIT")) {
+      const redraft = priceInputFromLines(
+        lines,
+        new Map(boats.map((b) => [b.row.id, b.boatName])),
+        tripPatch.serviceFeeBps!
+      );
+      await writePricedLines(ctx, trip, draftLines(redraft), {
+        was: lines,
+        data: { why: "service fee changed with the channel" },
+      });
+    }
+  }
+
+  let backToReserved = false;
+  if (anyMoved) {
+    if (trip.stage === "CONFIRMED") {
+      const { money } = await moneyNow(ctx, trip.id);
+      await moveStage(ctx, trip, "RESERVED", {
+        receivedCents: money.receivedCents,
+        summary: "Back to Reserved: a boat or time changed (reconfirm with the owner)",
+      });
+      backToReserved = true;
+    }
+    // The checkout's description and the due date can both move with the dates.
+    await cancelCheckouts(ctx, trip);
+    await retryReserve(ctx, trip.id);
+  }
+  return { backToReserved };
+};

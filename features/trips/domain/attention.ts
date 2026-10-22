@@ -2,6 +2,7 @@ import type { Policy } from "@/shared/domain/policy";
 import { OPEN_STAGES, type TripStage } from "@/shared/domain/values";
 import type { PayoutHold } from "@/shared/money/owner";
 import type { TripMoney } from "@/shared/money/trip-money";
+import type { Cents } from "@/shared/money/types";
 import type { ConfirmationGap } from "./confirmation";
 
 export type AttentionFlag =
@@ -20,6 +21,18 @@ export type AttentionFlag =
 /** A quote's hold is "expiring" in its last 12 hours. */
 const HOLD_EXPIRING_HOURS = 12;
 const HOUR_MS = 3_600_000;
+
+/** A payment received after the trip closed that hasn't all gone back. */
+function paidAfterClosing(
+  closedAt: Date | null,
+  payments: readonly { receivedAt: Date | null; refundableCents: Cents }[]
+): boolean {
+  if (closedAt === null) return false;
+  return payments.some(
+    (p) =>
+      p.receivedAt !== null && p.receivedAt.getTime() > closedAt.getTime() && p.refundableCents > 0
+  );
+}
 
 const DECISION_HOLDS: readonly PayoutHold[] = [
   "CANCELLED_AWAITING_DECISION",
@@ -42,10 +55,14 @@ const OWNER_PAY_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED
  * - OWNER_PAY_DECISION: a boat's pay waits on a decision (cancelled, dropped, refunded)
  * - REFUND_NEEDS_REVIEW: a Dashboard refund to classify
  * - DISPUTE_OPEN, IMPORT_CLASH (open trips)
- * - PAYMENT_ON_CLOSED_TRIP: money landed on a Lost trip and hasn't gone back.
+ * - PAYMENT_ON_CLOSED_TRIP: money landed on a closed trip and hasn't gone back.
  *   A Lost trip had nothing received when it closed, so any money paid on it
- *   came later. A late payment on a Cancelled trip isn't visible here: it is
- *   raised by the payment.on_closed_trip event and a team alert (4.2).
+ *   came later: the flag stays while anything is paid. A Cancelled trip keeps
+ *   what it was paid before it closed, so only a payment received after
+ *   `closedAt` counts, while some of it is still refundable. That needs the
+ *   optional `closedAt` and `payments` (the trip's SUCCEEDED payments); without
+ *   them a late payment on a Cancelled trip is raised only by the
+ *   payment.on_closed_trip event and a team alert (4.2).
  */
 export function attentionFlags(i: {
   stage: TripStage;
@@ -59,6 +76,10 @@ export function attentionFlags(i: {
   importClash: boolean;
   now: Date;
   policy: Policy;
+  /** When the trip was closed (Lost or Cancelled): trip.closed_at. */
+  closedAt?: Date | null;
+  /** The trip's SUCCEEDED payments: when each landed and how much of it can still be refunded. */
+  payments?: readonly { receivedAt: Date | null; refundableCents: Cents }[];
 }): AttentionFlag[] {
   const { stage, money } = i;
   const now = i.now.getTime();
@@ -98,6 +119,11 @@ export function attentionFlags(i: {
   if (i.refundsNeedingReview > 0) flags.push("REFUND_NEEDS_REVIEW");
   if (money.disputed) flags.push("DISPUTE_OPEN");
   if (i.importClash && OPEN_STAGES.includes(stage)) flags.push("IMPORT_CLASH");
-  if (stage === "LOST" && money.paidCents > 0) flags.push("PAYMENT_ON_CLOSED_TRIP");
+  if (
+    (stage === "LOST" && money.paidCents > 0) ||
+    (stage === "CANCELLED" && paidAfterClosing(i.closedAt ?? null, i.payments ?? []))
+  ) {
+    flags.push("PAYMENT_ON_CLOSED_TRIP");
+  }
   return flags;
 }

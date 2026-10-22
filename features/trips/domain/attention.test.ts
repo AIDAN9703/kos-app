@@ -175,6 +175,58 @@ describe("attentionFlags", () => {
     expect(flags({ stage: "LOST", money: partly })).toEqual(["PAYMENT_ON_CLOSED_TRIP"]);
   });
 
+  it("PAYMENT_ON_CLOSED_TRIP: money received on a Cancelled trip after it closed", () => {
+    const closedAt = inHours(-48);
+    const kept = money({ receivedCents: 60_000, paidCents: 60_000 });
+    // Paid before it closed: KOS may keep it (a cancellation), nothing to flag.
+    expect(
+      flags({
+        stage: "CANCELLED",
+        money: kept,
+        closedAt,
+        payments: [{ receivedAt: inHours(-72), refundableCents: 50_000 }],
+      })
+    ).toEqual([]);
+    // A payment landed after closing and is still refundable.
+    expect(
+      flags({
+        stage: "CANCELLED",
+        money: kept,
+        closedAt,
+        payments: [
+          { receivedAt: inHours(-72), refundableCents: 50_000 },
+          { receivedAt: inHours(-1), refundableCents: 10_000 },
+        ],
+      })
+    ).toEqual(["PAYMENT_ON_CLOSED_TRIP"]);
+  });
+
+  it("PAYMENT_ON_CLOSED_TRIP on a Cancelled trip clears once the late payment went back", () => {
+    const closedAt = inHours(-48);
+    const late = { receivedAt: inHours(-1), refundableCents: 0 };
+    expect(flags({ stage: "CANCELLED", closedAt, payments: [late] })).toEqual([]);
+    // Exactly at closing isn't after it; no receipt time can't be judged.
+    expect(
+      flags({
+        stage: "CANCELLED",
+        closedAt,
+        payments: [
+          { receivedAt: closedAt, refundableCents: 5_000 },
+          { receivedAt: null, refundableCents: 5_000 },
+        ],
+      })
+    ).toEqual([]);
+  });
+
+  it("PAYMENT_ON_CLOSED_TRIP needs closedAt and payments for a Cancelled trip", () => {
+    const late = [{ receivedAt: inHours(-1), refundableCents: 5_000 }];
+    expect(flags({ stage: "CANCELLED", payments: late })).toEqual([]);
+    expect(flags({ stage: "CANCELLED", closedAt: null, payments: late })).toEqual([]);
+    expect(flags({ stage: "CANCELLED", closedAt: inHours(-48) })).toEqual([]);
+    // Other stages never read them.
+    expect(flags({ stage: "COMPLETED", closedAt: inHours(-48), payments: late })).toEqual([]);
+  });
+
   it("lists several flags in the declared order", () => {
     expect(
       flags({
