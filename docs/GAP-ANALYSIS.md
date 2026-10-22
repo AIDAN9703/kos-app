@@ -118,8 +118,10 @@ migrations set the pace.
 These problems are live today and small, and they don't need to wait for the redesign.
 
 _Progress (2026-10-21):_ coded on the `redesign` branch, one commit per fix, with
-section 7's two reworks done. They pass typecheck and lint, but haven't run against a
-database yet. Moved to phase 3: the "Card processing fee" wording, which only holds up
+section 7's two reworks done. They pass typecheck and lint. They were tested on the
+Neon `redesign` branch, each fix area on its own throwaway copy: the original suites
+(63 checks), a test-card payment in the browser, and new tests for every fix. The bugs
+those tests found are fixed in follow-up commits. Moved to phase 3: the "Card processing fee" wording, which only holds up
 once the Zelle waiver goes too (33 files). Still open: calendar feed links never
 expire, which needs a new token scheme.
 
