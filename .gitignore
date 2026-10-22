@@ -55,3 +55,11 @@ TODO-AUTH-MODERNIZATION.md
 
 # Drizzle
 drizzle/meta
+.neon
+
+# Neon agent tooling, local to this machine (the repo is public)
+.mcp.json
+skills-lock.json
+.claude/skills/neon/
+.claude/skills/neon-postgres/
+.claude/skills/neon-postgres-branches/
