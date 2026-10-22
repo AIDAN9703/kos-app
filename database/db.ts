@@ -1,53 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { attachDatabasePool } from "@vercel/functions";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
-import config from "@/shared/lib/config";
+import { pool } from "./client";
 import * as schema from "./schema";
 
 /**
- * One connection pool per server instance (Vercel Fluid compute reuses an
- * instance across requests), so queries share open connections and
- * transactions work. Vercel closes idle connections before an instance
- * sleeps (attachDatabasePool; a no-op off Vercel). DATABASE_URL is Neon's
- * pooled string (PgBouncer, transaction mode), so nothing may rely on
- * session state: no SET, session advisory locks or temp tables outside a
- * transaction.
+ * The old data layer's database: withTransaction, withSavepoint and the `db`
+ * proxy, for old code only (wave 4 deletes this file). It shares the one
+ * pool in ./client. New code imports `@/database/client` and runUseCase.
  */
-const globalForDb = globalThis as unknown as { kosDbPool?: Pool };
-
-/**
- * Neon's string asks for TLS with libpq's names (sslmode=require,
- * channel_binding=require), which pg warns it reads differently. Say it in
- * pg's terms instead: TLS with the certificate checked, and channel binding.
- */
-function poolConfig(databaseUrl: string) {
-  const url = new URL(databaseUrl);
-  const sslmode = url.searchParams.get("sslmode");
-  const channelBinding = url.searchParams.get("channel_binding");
-  url.searchParams.delete("sslmode");
-  url.searchParams.delete("channel_binding");
-  return {
-    connectionString: url.toString(),
-    ssl: sslmode != null && sslmode !== "disable",
-    enableChannelBinding: channelBinding === "require" || channelBinding === "prefer",
-  };
-}
-
-const pool =
-  globalForDb.kosDbPool ??
-  new Pool({
-    ...poolConfig(config.databaseUrl),
-    // Vercel's guidance for functions: let idle connections go quickly.
-    idleTimeoutMillis: 5_000,
-    // Scripts and builds can exit once nothing is running.
-    allowExitOnIdle: true,
-  });
-// Dev reloads modules on every change: keep one pool instead of leaking one per reload.
-if (process.env.NODE_ENV !== "production") globalForDb.kosDbPool = pool;
-attachDatabasePool(pool);
-
 const root = drizzle({ client: pool, schema });
 
 type Database = typeof root;

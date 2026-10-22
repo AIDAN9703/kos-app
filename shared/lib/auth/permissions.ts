@@ -15,6 +15,33 @@ import { adminAc, defaultStatements } from "better-auth/plugins/admin/access";
 export const statement = {
   // user + session management for the admin plugin (list, ban, impersonate…)
   ...defaultStatements,
+  // The rebuild's statements (ARCHITECTURE section 9). WHICH rows stays a
+  // query's job: a broker sees their own and the unassigned ones.
+  inquiry: ["view", "view-all", "create", "edit", "claim", "assign"],
+  customer: ["view", "edit"],
+  trip: [
+    "view",
+    "view-all",
+    "create",
+    "edit",
+    "price",
+    "send",
+    "claim",
+    "assign",
+    "confirm",
+    "mark-lost",
+    "cancel-paid", // cancel a trip that received money (with nothing received, it's mark-lost)
+    "discount-over-limit", // a discount above broker_max_discount_bps
+    "pay-later",
+    "set-schedule",
+    "owner-pay",
+    "view-economics", // the company's costs, margin and owner pay
+  ],
+  payment: ["record-manual", "refund", "correct"],
+  payout: ["view", "manage"],
+  owner: ["view", "edit"],
+  commission: ["view-own", "view-all", "manage"],
+  // Kept for the old code until wave 4 deletes it.
   booking: [
     "view", // open deals (a broker: only the ones assigned to them)
     "view-all", // every deal, whoever it's assigned to
@@ -26,7 +53,7 @@ export const statement = {
     "refund",
     "view-economics", // the company's costs and margin on a deal
   ],
-  boat: ["view", "edit", "delete"],
+  boat: ["view", "edit", "delete", "block"],
   blog: ["edit"], // write, publish and delete news posts
   marketing: ["send"], // marketing contacts and email campaigns
   settings: ["edit"],
@@ -37,6 +64,13 @@ export const ac = createAccessControl(statement);
 export const roles = {
   admin: ac.newRole({
     ...adminAc.statements,
+    inquiry: [...statement.inquiry],
+    customer: [...statement.customer],
+    trip: [...statement.trip],
+    payment: [...statement.payment],
+    payout: [...statement.payout],
+    owner: [...statement.owner],
+    commission: [...statement.commission],
     booking: [...statement.booking],
     boat: [...statement.boat],
     blog: ["edit"],
@@ -44,9 +78,18 @@ export const roles = {
     settings: ["edit"],
   }),
   // Works deals in the broker portal (/brokers): the deals assigned to them,
-  // plus new ones they create. Sees boats to price trips; never the company's
-  // margins, payments, refunds, settings or other people's deals.
-  broker: ac.newRole({ booking: ["view", "create", "edit", "price"], boat: ["view"] }),
+  // plus new ones they create. Sees boats to price trips and records off-card
+  // payments; never the company's margins, refunds, settings or other people's
+  // deals.
+  broker: ac.newRole({
+    inquiry: ["view", "create", "edit", "claim"],
+    customer: ["view", "edit"],
+    trip: ["view", "create", "edit", "price", "send", "claim", "confirm", "mark-lost"],
+    payment: ["record-manual"],
+    commission: ["view-own"],
+    booking: ["view", "create", "edit", "price"],
+    boat: ["view"],
+  }),
   captain: ac.newRole({}),
   crew: ac.newRole({}),
   customer: ac.newRole({}),
