@@ -128,8 +128,9 @@ card-fee change, since both touch checkout.
 Since 2026-10-06, "paid" means money in minus money refunded. Example: a charter costs
 $5,000 and the guest paid $5,000.
 
-- **Cancellation:** you refund everything → paid $0, and the booking cancels itself.
-  Correct.
+- **Cancellation:** you refund everything before the trip → paid $0, and the booking
+  cancels itself. Correct. (A full refund after the trip has sailed leaves the booking
+  and the owner's pay as they are, since 2026-10-21.)
 - **Goodwill gesture:** you refund $500 after the trip → paid $4,500. The total is still
   $5,000, so the app shows **$500 due**. That's technically right (the price didn't
   change), but it isn't what you mean.

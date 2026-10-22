@@ -51,9 +51,14 @@ add-ons, auth, admin, booking-groups, app-settings, `_marketing`.
 
 ### Hard constraints
 
-- **No interactive transactions.** The Neon HTTP driver throws on `db.transaction()`.
-  Multi-step writes are sequential and idempotent, or one `db.batch([...])`, which IS
-  atomic, when no statement needs another's result.
+- **Multi-step writes are one transaction.** `database/db.ts` is a `pg` pool on Neon's
+  pooled string (Vercel Fluid compute, `attachDatabasePool`). Wrap the writes in
+  `withTransaction(async () => { ... })`: every `db` query inside it, in any service,
+  joins the same transaction, and an error rolls it all back. Keep Stripe calls and
+  emails outside it, after it returns. A best-effort step that catches its own errors
+  uses `withSavepoint` so a failure doesn't spoil the rest. The pooler is PgBouncer in
+  transaction mode: no SET, session advisory locks or temp tables outside a transaction.
+  Better Auth's adapter runs with `transaction: true`.
 - **Availability is enforced by a Postgres exclusion constraint**, so double-booking
   is impossible regardless of which code path writes.
 - **Charter times are stored as absolute instants** (timestamptz) and displayed in
@@ -243,19 +248,34 @@ Unset boats fall back to America/New_York. Prod's remaining 12: 2 at La Coloma M
   never pays more than the proposal total). Shared math in `shared/lib/utils/pricing-utils.ts`
   (`ServiceFee`, `serviceFeeOn`, `calculateBookingPriceCents`). One planner,
   `features/bookings/lib/charge-plan.ts`, prices checkout, the proposal page, the trip
-  page and the Breakdown. Payment confirms through `lib/confirm-paid-booking.ts`: only
-  PROPOSED → BOOKED, cancelled deals are never revived, a taken slot is held and the
-  team alerted. The per-booking "allow online payment" switch is gone (column unused).
+  page and the Breakdown. **A paid checkout is recorded by ONE function,
+  `fulfillCheckoutSession`** (`features/payments/stripe-settlement.service.ts`, Stripe's
+  "fulfill orders" pattern): the webhook and the success page both call it. In one
+  transaction it settles the session's rows, but only from PENDING / PROCESSING /
+  CANCELLED, never a disputed or refunded row, and books what was paid for. Only the call
+  that settled sends the guest email and the one team alert ("needs attention" when a
+  boat couldn't be booked). A failure rolls back for Stripe's retry. Booking goes through
+  `confirm-paid-booking.service.ts`: only PROPOSED → BOOKED, cancelled deals are never
+  revived, a taken slot is held (in a savepoint, so the payment still lands). A held
+  instant booking stays held. Open checkouts are expired (`expireOpenCheckouts`) when the
+  price changes, a payment is recorded by hand, the booking is cancelled or the boat
+  swapped, and a checkout the guest already completed is never reopened. The per-booking
+  "allow online payment" switch is gone (column unused).
 - **Boat-local charter times (input AND display)** — what an admin types is the boat's
   wall clock, never the browser's, so booking a Miami charter from anywhere stores the
   Miami hour; every surface (proposal page, emails, board, detail page) displays
   boat-local with a zone label. Verified across New York / Chicago / Nassau /
   Santo Domingo, including the no-DST Santo Domingo case.
 - **Charter parties (multi-boat)** — one group, a row per boat, one proposal link, one
-  Stripe session with per-boat line items, one payment row per boat, webhook/verify
-  confirm every boat. Refunds are split across the boats by what each paid; a
-  full refund cancels the whole party. Board shows a violet
-  "×N party" badge; detail page has a Charter Party card.
+  Stripe session with per-boat line items, one payment row per boat, and every boat
+  confirmed when it's paid (by card or recorded by hand, all-or-nothing). A boat
+  cancelled out of the party drops off the guest's page, total and checkout
+  (`getChargeableParty`), and takes a refund before the boats still sailing; otherwise
+  refunds split by what each paid. A full refund cancels the whole party, unless the
+  trip has already sailed (a goodwill refund leaves the charter and the owner's pay).
+  Receipts, the success page and the guest's trip page show the party's totals
+  (`getPartyMoney`). Board shows a violet "×N party" badge; detail page has a Charter
+  Party card.
 - **Admin** — bookings board (money columns, status emblems, filters, assignment),
   unified booking detail page, dashboard, calendar, boats/users/add-ons/
   blog/settings CRUD.
@@ -501,9 +521,9 @@ sitemap moves to a built-in `app/sitemap.ts`) and drizzle-kit/esbuild (local onl
   refund list: one REFUND row per Stripe refund per boat (`stripe_refund_id` +
   `refunded_payment_id`, unique). Disputes move the charge to CHARGEBACK (not paid)
   until won, and alert the team with the evidence deadline.
-- **Instant Book** writes booking + pricing + history + payment in one atomic
-  `db.batch`; the booking's unique `stripe_checkout_session_id` stops the webhook and
-  the success page from both creating it.
+- **Instant Book** writes booking + pricing + history + payment in one transaction;
+  the booking's unique `stripe_checkout_session_id` stops the webhook and the success
+  page from both creating it.
 - **Emails** all render from one shared brand shell (logo header, photo backdrop,
   contact@kosyachts.com footer) in `shared/lib/services/email.service.ts`.
 
@@ -562,6 +582,14 @@ sitemap moves to a built-in `app/sitemap.ts`) and drizzle-kit/esbuild (local onl
    deposit from the day it runs. Run it before the code that reads it, and before any
    owner finishes live direct deposit setup: the daily run already on prod has no start
    date and would send KOS's money for every past charter with an owner payout line.
+11. **Migration 0081 (past trips complete)** changes data, once: every BOOKED trip that's
+   over becomes COMPLETED (with a history row each), and the owner of every completed
+   charter before `PAYOUTS_TRACKED_FROM` (2026-10-22, `owner-accounts.constants.ts`) is
+   recorded as paid (`booking_ops.sent_to_owner_cents`), since those were all sailed and
+   paid outside the app. Run it with the code that has the cutoff.
+12. **The database connection is a `pg` pool** (`database/db.ts`, packages `pg` and
+   `@vercel/functions`), which needs **Fluid compute on** for the Vercel project
+   (Settings → Functions; turned on 2026-10-21). `DATABASE_URL` stays Neon's pooled string.
 
 **Money semantics (fixed 2026-08-19):** `booking_ops.expense_cents` aggregates
 ALL expense lines (owner payout + fuel/crew/dockage), so REV = GMV − every

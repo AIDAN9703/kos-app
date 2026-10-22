@@ -1,0 +1,393 @@
+# KOS Yachts business rules
+
+_Status: **DRAFT for sign-off** (2026-10-21). Written from Aidan's answers in
+`docs/BUSINESS-MODEL.md`. Once Aidan and Luke sign off, this is what the app has to do.
+The data model (`docs/DATA-MODEL.md`) follows from it, then the code plan
+(`docs/ARCHITECTURE.md`)._
+
+**How to read it**
+- Rules are numbered (3.2, 8.1) so you can point at one.
+- ❓ A number or choice Luke still has to confirm. The app is built with the default
+  shown. Most of these are settings, so they can change later without new code. All of
+  them are listed in section 16.
+- ⚖️ Needs a lawyer or an accountant (also in section 16).
+
+---
+
+## 1. What KOS sells
+- **1.1** KOS Yachts sells **crewed** boat charters. Every boat on every trip has a
+  licensed KOS captain. No self-drive.
+- **1.2** KOS is the seller: the guest pays KOS, and KOS pays the owner. (Bookings made
+  on Boatsetter or GetMyBoat are the exception; see 5.4.)
+- **1.3** **Concierge first.** KOS runs the bookings for every boat. Owners can use the
+  owner portal, but they don't have to, and most won't.
+- **1.4** A trip lasts a few hours, a full day, several days, or a week (term charters on
+  the bigger boats).
+- **1.5** **Regions:** Miami, Chicago, Connecticut and Greece. Each boat is in one
+  region, and its trips are shown and run in that region's local time. Prices are in US
+  dollars; Greece ❓ (euros?).
+
+## 2. The people
+- **2.1** **Customers.** Everyone KOS deals with has one customer record: guests,
+  people who only asked a question, corporate clients, and the marketing list. It's
+  found by email or phone, so a repeat guest is recognized.
+- **2.2** **Accounts.** Asking a question needs no account. Booking or paying online
+  needs one (Luke's rule).
+  - Staff can set up a trip for a customer who has no account yet. The customer signs
+    in with their email to see the trip and pay.
+  - When staff record a payment (Zelle, cash, check), the guest doesn't have to sign
+    in. They get an invite to see the trip in their account.
+- **2.3** **Owners.** Every boat has its real owner on record, a person or a company.
+  - Most owners will never log in: KOS manages their boats. Any owner can be invited to
+    the portal at any time.
+  - KOS is the owner of record for its own 2 boats, which have no owner pay.
+- **2.4** **Staff.** Admins and brokers (sales). One person can hold several roles, and
+  can also be a customer or a captain.
+- **2.5** **Captains and crew** are KOS employees, paid through payroll outside the
+  app. The app records who's on each trip and what they cost KOS.
+- **2.6** **Brokers** bring deals to KOS or work on them. Some are on the KOS team and
+  some are outside brokers. Like owners, a broker doesn't need a login. Commissions
+  aren't the first thing to build, but the data model makes room for them now:
+  - A broker on a trip earns a **commission out of KOS's revenue** (15.2). It never
+    comes out of the owner's pay or the guest's price.
+  - A trip can credit more than one broker, such as the one who brought the deal and
+    the one who worked it ❓.
+  - How much ❓: by default, a % of KOS's revenue on the trip, set per broker.
+  - It's worked out after any refund and paid after the trip, by Zelle or direct
+    deposit ❓. Every commission payment is recorded, like owner payouts.
+  - From the start, every trip records who brought the deal (a broker, or KOS itself)
+    and who's working it, so commissions can be worked out later.
+
+## 3. Boats
+- **3.1** A boat belongs to one owner and one region.
+- **3.2** **Rates.** Each boat has rates for set lengths (2, 3, 4, 6 or 8 hours, a day,
+  a week). Each rate has two amounts:
+  - the **owner's net**: what the owner gets
+  - the **guest price**: it starts at the net plus the boat's KOS margin %, rounded up
+    to the nearest $5 ❓, and staff can override it
+
+  KOS's own boats have a guest price and no owner net.
+- **3.3** Staff can change the price on any single trip.
+- **3.4** Owners in the portal can change their boat's details, photos, blocked dates
+  and net rates. New rates apply to new trips only: trips already priced keep their
+  prices. Staff get a notice, and there's no review queue.
+  - If staff set a rate's guest price by hand, an owner's new net doesn't change it. The
+    notice asks staff to check the margin.
+  - A new boat an owner lists stays off the site until staff turn it on and set its
+    margin.
+- **3.5** The guest count can never be more than the boat's legal passenger limit ⚖️.
+- **3.6** Minimum hours, advance notice, operating hours and turnaround time are set per
+  boat and checked by the server, not only in the browser.
+- **3.7** A boat with expired insurance can't be booked. Staff and the owner get a
+  reminder before it expires.
+
+## 4. What the guest pays
+Every trip's price is a list of lines:
+
+| Line | Rule |
+|---|---|
+| Charter | The boat's price for the time booked, one line per boat. Fuel ❓ and the captain ❓ are included. |
+| Cleaning | The boat's cleaning fee, if it has one. |
+| Add-ons | Catering, decorations and so on. Each has a guest price and what it costs KOS. Vendors are paid outside the app. Owners get no share. |
+| Service fee | **One fee on every trip, however the guest pays: a flat 3.99%**, on the charter, cleaning and add-ons ❓. |
+| Discount | Staff can add one. Brokers can give up to 10% ❓; more needs an admin. Promo codes later. |
+| Sales tax | None, until the accountant says otherwise ⚖️. |
+
+- **4.1** The guest sees the **full price**, service fee included, from the first price
+  they're shown: the boat page, the trip page and checkout. Some states and the EU
+  require mandatory fees to be in the advertised price ⚖️.
+- **4.2** **The fee's name.** Call it a **Service fee**, not a "credit card processing
+  fee". It's charged however the guest pays, so a card-fee name would describe it
+  wrongly. And a fee that looks like a card surcharge falls under the surcharge rules:
+  - Visa caps surcharges at 3%, on credit cards only, never debit.
+  - Connecticut bans card surcharges.
+  - The EU (Greece) bans them on consumer cards.
+
+  A service fee that's the same for every payment method avoids all of that. The lawyer
+  should confirm the name and the wording ⚖️.
+- **4.3** **Gratuity isn't part of the price.** It's up to the guest, usually 10–20%,
+  and they give it to the crew directly, usually by Zelle or Venmo after the trip. The
+  app doesn't charge it. The trip page and the trip-details email say it isn't included.
+
+## 5. How a trip starts
+There are three ways, and all three make the same kind of record: a **trip**.
+
+| Way | Who | What happens |
+|---|---|---|
+| Instant Book | A signed-in guest, on an Instant Book boat | They pick a time and pay. The time is held while they're in checkout, and it becomes a trip, already Reserved, once they've paid. An unfinished checkout leaves nothing behind. |
+| Request to book | A signed-in guest, on any other boat | They ask for a boat and a time. Staff check with the owner, then send the link to pay, or decline. |
+| Staff | A broker or an admin, after a call, a text or an inquiry | Staff set up the trip, set the price and send the guest the link. |
+
+- **5.1** **An inquiry is a question, not a booking.** Inquiries include:
+  - the homepage and contact forms
+  - phone calls, Instagram, WhatsApp and email
+  - marketplace leads (Boatsetter, GetMyBoat)
+
+  No account is needed. Staff reply. If it leads to a booking, staff start a trip from
+  the inquiry, and the inquiry is marked Converted, so conversion can be reported.
+  Otherwise it's Closed, with a reason.
+- **5.2** Each inquiry and trip has one staff owner. Brokers can take unassigned ones, and
+  admins can reassign.
+- **5.3** The site promises a reply within 24 hours. Staff are alerted before that time
+  runs out.
+- **5.4** A booking a guest makes on Boatsetter or GetMyBoat for one of KOS's listings
+  becomes a KOS trip, marked with that channel, so KOS can assign a captain and pay the
+  owner. The platform's payout to KOS is recorded as the payment, and the guest doesn't
+  need a KOS account ❓.
+
+## 6. Trip stages
+
+| Stage | Means | Holds the date? |
+|---|---|---|
+| **Requested** | Someone asked for this boat and time, or staff saved a trip they haven't sent yet. | No |
+| **Quoted** | KOS set the price and sent the guest the link to pay. | Yes, for 48 hours ❓ (staff can extend it), for as long as the guest's checkout is open, and while a bank payment is clearing |
+| **Reserved** | The deposit (or the full price) is paid. | Yes |
+| **Confirmed** | For every boat, staff reconfirmed with the owner or company and assigned a captain. | Yes |
+| **Completed** | The trip happened. | No (it's over) |
+| **Lost** | Never paid: declined, no answer, or the date sold. | No |
+| **Cancelled** | Paid, then called off. | No (the date is released) |
+
+- **6.1** **There's no separate proposal.** A quote is simply the trip at the Quoted
+  stage, and the guest's link always shows the trip as it is now. Editing a quoted trip
+  changes it in place: there are no versions or options.
+- **6.2** A trip isn't Reserved without money, unless an admin marks it **pay later**,
+  with a reason (a corporate client paying by invoice, say).
+- **6.3** **Confirming.** For each boat, staff record the owner's OK (by phone or text,
+  with a note) and assign a captain. If a trip isn't Confirmed 48 hours before it starts
+  ❓, staff are alerted.
+- **6.4** Changing the boat or the time on a Confirmed trip sends it back to Reserved
+  until it's reconfirmed.
+- **6.5** A trip becomes Completed automatically once it ends, and never before. Staff
+  can mark a **no-show**: it still counts as completed, the money is kept, and the owner
+  is paid as normal.
+- **6.6** A Quoted trip stays open until the guest pays, staff close it, or the date
+  passes (it's then Lost automatically). Once its hold runs out, someone else can book
+  the date. If that happens, the guest can't pay, and staff are told.
+- **6.7** A Lost or Cancelled trip records why, from a short list:
+  - **Lost:** price, went elsewhere, date not available, no answer, other
+  - **Cancelled:** the guest, weather, the boat, KOS, other
+- **6.8** "Booked" on the dashboard and in reports means Reserved, Confirmed and
+  Completed.
+
+## 7. Several boats or several days
+- **7.1** A trip has one or more boats. Each boat on the trip has its own time (usually
+  the same), guest count, captain, owner and owner pay.
+- **7.2** All the boats on a trip are in one region.
+- **7.3** One boat can be on a trip for hours, a day or a week. Separate days on the
+  same boat (Friday and Saturday) are two entries on one trip.
+- **7.4** A trip has one payer and one price. A payment is never split across boats.
+- **7.5** Staff can drop one boat from a trip. Its price lines go, and any refund is
+  handled by hand (9.1). Its owner pay is handled like a cancellation (9.3).
+
+## 8. Paying
+- **8.1** **One schedule for every trip**, however it was booked:
+  - **Deposit:** 50% of the total ❓, paid to reserve.
+  - **Balance:** due 7 days before the trip ❓ (today's terms say 24 hours). A trip
+    booked inside that window is paid in full up front.
+  - **Reminders** by email, 3 days before the due date and on the day ❓.
+  - **Overdue:** staff are alerted and decide whether to remind, extend or cancel.
+  - **Later, optional:** charge the guest's saved card on the due date, if they agreed
+    at checkout.
+- **8.2** Instant Book follows the same schedule. (Today it takes 100%.)
+- **8.3** Ways to pay:
+  - through Stripe: card, Apple Pay, Google Pay and US bank debit
+  - recorded by staff: Zelle, cash, check or wire
+  - Affirm and Klarna ❓
+- **8.4** The service fee is part of the price, so it's the same however the guest pays.
+  There's no fee waiver for Zelle.
+- **8.5** What's been paid is the payments received minus refunds. The app works it out
+  each time and never keeps a second copy.
+- **8.6** Every receipt says what was paid today, what's been paid in total, and what's
+  left and when it's due.
+
+## 9. Changes, cancellations and refunds
+- **9.1** **Refunds are decided by staff, case by case**, for now. The boat's
+  cancellation policy is a guide, not a rule the app applies. The app records every
+  refund: the amount, the reason, and who decided. When a refund lowers what the trip
+  costs (a goodwill refund, or a refund on a cancellation), it also goes on the trip as
+  a negative line, so the guest never shows as owing it. Refunding money paid twice
+  doesn't.
+- **9.2** Staff cancel with a reason. Cancelling releases the date, and any open payment
+  link stops working. A refund never cancels a trip by itself, not even a full one.
+- **9.3** **The owner's pay on a cancelled trip.** The owner gets the same share of
+  whatever money KOS keeps as they would have had of the full price ❓. Once staff have
+  decided the refund, the app suggests the owner's amount, and staff can change it.
+  Until then, the owner's pay waits. (Today the owner gets nothing.)
+- **9.4** **Weather:** KOS (the captain) decides. Staff reschedule, or cancel and refund.
+  Trip credits come later.
+- **9.5** **Reschedules:** staff change the date or time if the boat is free. It's
+  recorded in the trip's history, and any price difference is billed or refunded.
+- **9.6** **Changes after paying** (more hours, more guests, add-ons): staff edit the
+  trip. If more is owed, the guest gets a link for the difference. If less, staff refund
+  it.
+- **9.7** **Goodwill refunds** after the trip come out of KOS's share. The owner keeps
+  their pay unless the owner was at fault.
+- **9.8** **Chargebacks:** the team is alerted, and any owner pay still waiting for
+  that trip stays held until the dispute is settled. If the owner was already paid, KOS
+  absorbs it ❓.
+
+## 10. What holds a date
+- **10.1** A boat can't be booked while it's busy with:
+  - a Reserved or Confirmed trip
+  - a quote's hold, a checkout in progress, or a bank payment that's still clearing
+    (bank debits take a few days)
+  - owner use, maintenance or weather (blocked by staff or the owner)
+  - the owner's bookings on other platforms (from their imported calendars)
+  - the boat's turnaround time after each of these
+- **10.2** The database enforces this for everything KOS controls (trips, holds and
+  blocks), so two trips can never overlap, even if two guests pay at the same moment.
+  Bookings imported from other platforms are checked when a trip is booked. KOS can't
+  stop those from happening, so a clash is flagged instead (10.4).
+- **10.3** Holds end on their own.
+- **10.4** If an imported calendar clashes with a KOS trip, staff are told. Nothing is
+  dropped silently.
+- **10.5** The calendar feed KOS shares with other platforms shows busy times only: no
+  guest names, emails or phone numbers.
+
+## 11. Owners
+- **11.1** **Owner pay** is the owner's net amount for each boat on each trip. It's set
+  from the boat's rates when the trip is priced, and staff can change it on a trip.
+- **11.2** Owners are paid **the day after the trip**, by direct deposit (through Stripe)
+  or by Zelle (staff record it). For direct deposit, the owner's share is set aside when
+  the guest pays and released the day after the trip.
+- **11.3** Every payment to an owner is recorded. That includes the ones made before the
+  app tracked payouts, recorded as "paid outside the app", so no old trip ever shows as
+  owed.
+- **11.4** Staff confirm each trip with the owner or company and record it. (Owners
+  confirming in the portal can come later.)
+- **11.5** **The owner portal** is optional. Owners see their boats, calendar, upcoming
+  trips ❓, earnings and payouts. They edit their boat details and net rates (3.4) and
+  block dates. Managers an owner adds see no money.
+- **11.6** Each owner gets a monthly statement. 1099s go through Stripe ⚖️.
+- **11.7** An owner agreement (rates, payout timing, cancellations, insurance) comes
+  later. Until then, these rules apply.
+- **11.8** When a boat changes owner, its past trips stay with the old owner, and its
+  upcoming trips move to the new one, with any held pay returned. Correcting a boat that
+  was filed under the wrong owner moves everything.
+
+## 12. Captains and crew
+- **12.1** Staff assign a KOS captain to every boat on a trip ❓ (big yachts with their
+  own crew).
+- **12.2** A captain can't be on two trips at once. Their license must be valid on the
+  trip date and right for the boat ⚖️.
+- **12.3** The app records each captain's cost per trip, for KOS's revenue. Their pay
+  goes through payroll. Tips that guests give the crew directly are theirs ⚖️.
+- **12.4** Captains don't use the app yet. A captain view (upcoming trips, check-in) can
+  come later.
+
+## 13. Who can do what (staff)
+
+| Action | Broker (sales) | Admin |
+|---|---|---|
+| Inquiries, customers, trips and quotes | ✓ | ✓ |
+| Record a Zelle, cash or check payment | ✓ | ✓ |
+| Confirm a trip, assign a captain | ✓ | ✓ |
+| Give a discount up to 10% ❓ | ✓ | ✓ |
+| A bigger discount, "pay later", cancelling a paid trip, refunds | | ✓ |
+| Owner payouts, owner records, settings, staff accounts | | ✓ |
+| See their own commissions (when built) | ✓ | ✓ |
+| Set commission rates, record commission payments (when built) | | ✓ |
+
+- **13.1** Every money action is logged: who, when, and what changed.
+- **13.2** Admins sign in with two-factor authentication.
+
+## 14. Messages
+
+| To the guest | When | Today |
+|---|---|---|
+| We got your question or request | Right away | ✓ |
+| Your trip, with the link to pay | When staff send it | ✓ (the proposal email) |
+| Payment received, with the receipt | Each payment | ✓ |
+| Your trip is confirmed | When staff confirm | ✓ |
+| Balance reminder, then balance due | 3 days before the due date, and on the day ❓ | New |
+| Trip details: where, when, what to bring, and that gratuity isn't included | 48 hours before | New (the FAQ promises it) |
+| Thank you, and a review request | The day after | New |
+| Cancellation; refund | When it happens | New |
+
+- **14.1** Texts go only to guests who agreed to texts, and replying STOP stops them ⚖️.
+- **14.2** Marketing email goes only to people who agreed, recorded with when and how.
+  Every email has an unsubscribe link ⚖️.
+- **14.3** Analytics load only after the visitor accepts cookies ⚖️.
+- **14.4** Every message sent is logged on the trip.
+- **14.5** The team is alerted about:
+  - new inquiries and requests
+  - payments
+  - trips not confirmed 48 hours before
+  - overdue balances
+  - calendar clashes
+  - payout problems
+
+## 15. Reports
+- **15.1** Reports are per region, in that region's local time.
+- **15.2** **KOS revenue** on a trip is what the guest pays, minus:
+  - any tax (it's passed on)
+  - owner pay and captain cost
+  - add-on costs and other costs (fuel, dockage)
+
+  KOS revenue is then split between any broker commission (2.6) and what KOS keeps.
+  Stripe's fees are recorded on each payment and come out of what KOS keeps.
+- **15.3** Money KOS keeps from a cancelled trip counts as revenue.
+- **15.4** When revenue counts (booked, paid or sailed) is the accountant's call ⚖️.
+  Today it's the month the trip sails.
+- **15.5** A monthly export for QuickBooks: payments, refunds, owner payouts and fees.
+
+## 16. Still open
+Nothing here blocks the data model, and each item has a default.
+
+**For Luke**
+
+| # | Question | Default |
+|---|---|---|
+| 1 | The deposit | 50% of the total |
+| 2 | When the balance is due | 7 days before the trip (today's terms say 24 hours) |
+| 3 | How long a quote holds the date | 48 hours |
+| 4 | What the 3.99% service fee is charged on | The charter, cleaning and add-ons, after any discount |
+| 5 | Fuel | Included in the price |
+| 6 | The captain | Included in the charter price, not a separate line |
+| 7 | Owner pay when a trip is cancelled | Their share of whatever KOS keeps |
+| 8 | Discounts | Brokers up to 10%; more needs an admin |
+| 9 | Greece | Sold in euros? Are Greek owners paid in euros? |
+| 10 | Big yachts and charter companies with their own crew | Does a KOS captain still go? |
+| 11 | Bookings made on Boatsetter or GetMyBoat | Entered as a KOS trip, paid by the platform |
+| 12 | What owners see about a trip | Date, time, boat, guest count, occasion. No guest contact details, no guest price. |
+| 13 | Affirm and Klarna | Luke's call. They cost KOS about 6%, and the service fee stays the same. |
+| 14 | A chargeback after the owner was paid | KOS absorbs it |
+| 15 | Reminder and alert timing | Balance reminders 3 days before the due date and on the day; "not confirmed" alert 48 hours before the trip |
+| 16 | Broker commissions: who earns one on a trip | The broker who brought the deal and the one who worked it, each with their own % |
+| 17 | Broker commissions: how much, and when they're paid | A % of KOS's revenue on the trip, set per broker; paid after the trip |
+| 18 | Boats listed outside the four regions (August's data had boats in Nassau, Santo Domingo and Singapore, and some with no time zone) | Hidden from the site until each is given a region |
+| 19 | Rounding guest prices worked out from the margin | Up to the nearest $5, as owner-listed boats do today |
+
+**For the accountant**
+- Taxes on charters in each region: sales tax in Florida, Illinois and Connecticut
+  (plus any local tax), and VAT in Greece. Do they apply to the service fee too?
+- Tips guests give captains directly (Zelle, Venmo): what captains have to report for
+  payroll.
+- When revenue counts, and what the QuickBooks export needs.
+- 1099s: Stripe can file them for owners paid by direct deposit. Owners paid by Zelle
+  need their tax details (a W-9), which the app doesn't collect yet.
+
+**For the lawyer**
+- The service fee: its name and wording, and showing the full price up front (4.1, 4.2).
+- Passengers for hire: captain licenses and passenger limits by boat (3.5, 12.2).
+- Texting consent and STOP handling, and marketing email consent (14.1, 14.2).
+- Privacy and cookies (14.3).
+- The public terms, cancellation and privacy pages must match these rules (see Part 3 of
+  `BUSINESS-MODEL.md`).
+
+## 17. What this changes in the app
+These are the big changes; the gap analysis will cover the rest.
+- An inquiry is no longer a booking. A trip starts as Requested, Quoted or Reserved.
+- No proposals: one trip, one link, in the guest's account.
+- A multi-boat trip is one trip with several boats, not a "party" of separate bookings.
+- Every boat uses net rate + margin. Owner pay is a real amount on each boat of a trip,
+  not an expense line.
+- One service fee on every trip, a flat 3.99% (no $0.99, no card-fee waiver). No
+  gratuity in the price.
+- Broker commissions come back, as a share of KOS's revenue (a later phase).
+- One payment schedule (deposit %, due date, reminders) for every trip, Instant Book
+  included.
+- Everything that holds a date goes through one calendar that the database guards.
+- An account to book, and a customer record for everyone.
+- Every boat has its real owner on record. KOS's own record keeps only its 2 boats.
+- Past owner payouts are recorded as history, instead of a cutoff date in the code.

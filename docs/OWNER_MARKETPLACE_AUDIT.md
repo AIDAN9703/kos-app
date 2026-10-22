@@ -104,7 +104,8 @@ Stripe Connect onboarding, an owner write surface, and owner notifications.
 - `charge.dispute.created` is not handled — `CHARGEBACK` status is unreachable; a disputed
   booking still looks paid.
 - Expense-line save is delete-then-insert without a transaction (Neon HTTP has none); a
-  crash zeroes a booking's owner payout and inflates REV.
+  crash zeroes a booking's owner payout and inflates REV. (Fixed 2026-10-21: the app
+  moved to a `pg` pool and the save is one transaction.)
 - Partial refunds on charter parties are booked against the lead boat only.
 - `ownerProfiles.taxId` is commented "(encrypted)" and is plain text.
 
