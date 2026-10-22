@@ -3,6 +3,8 @@ import type {
   OwnerAccountRole,
   OwnerMembership,
 } from "@/features/owner-accounts/owner-accounts.types";
+import type { TripStage } from "@/shared/domain/values";
+import type { PayoutPosition } from "@/shared/money";
 
 /**
  * The owner portal (/owner) — what a boat owner sees about their
@@ -138,4 +140,25 @@ export interface OwnerAnalytics {
   monthly: MonthlyPoint[];
   byBoat: BoatPerformance[];
   upcoming: OwnerCharter[];
+}
+
+/**
+ * One of the owner's boats on a trip, for the rebuilt owner portal
+ * (listOwnerTripBoats). Date, time, boat, guest count and occasion only: no
+ * guest contact details and no guest price (Luke #12).
+ */
+export interface OwnerTripRow {
+  tripBoatId: string;
+  tripRef: string;
+  stage: TripStage;
+  boatId: string;
+  boatName: string;
+  startsAt: Date;
+  endsAt: Date;
+  timezone: string;
+  guestCount: number;
+  occasion: string | null;
+  /** Null for a MANAGER, who sees no money. */
+  ownerPayCents: number | null;
+  payout: PayoutPosition | null;
 }
