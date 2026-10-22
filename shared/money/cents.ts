@@ -1,0 +1,112 @@
+import type { Bps, Cents } from "./types";
+
+const ZERO = BigInt(0);
+const ONE = BigInt(1);
+const TWO = BigInt(2);
+const BPS_DENOMINATOR = BigInt(10_000);
+const DOLLARS = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
+/** The number, if it is whole cents (a safe integer). Throws RangeError otherwise. */
+export function assertCents(n: number, what = "amount"): Cents {
+  if (!Number.isSafeInteger(n)) throw new RangeError(`${what} must be whole cents, got ${n}`);
+  return n;
+}
+
+function assertWhole(n: number, what: string): void {
+  if (!Number.isSafeInteger(n)) throw new RangeError(`${what} must be a whole number, got ${n}`);
+}
+
+/** floor(n / d) for d > 0 (BigInt division truncates toward zero). */
+function floorDiv(n: bigint, d: bigint): bigint {
+  const q = n / d;
+  return n < ZERO && n % d !== ZERO ? q - ONE : q;
+}
+
+/** n / d rounded half up (a tie goes toward +∞), for d > 0. */
+function divRoundHalfUp(n: bigint, d: bigint): bigint {
+  return floorDiv(TWO * n + d, TWO * d);
+}
+
+/** cents × bps / 10000, rounded half up. Exact: the product is taken in BigInt. */
+export function mulBps(cents: Cents, bps: Bps): Cents {
+  assertCents(cents, "cents");
+  assertWhole(bps, "bps");
+  return assertCents(
+    Number(divRoundHalfUp(BigInt(cents) * BigInt(bps), BPS_DENOMINATOR)),
+    "result"
+  );
+}
+
+/** cents × num / den, rounded half up. den must be > 0. */
+export function mulRatio(cents: Cents, num: Cents, den: Cents): Cents {
+  assertCents(cents, "cents");
+  assertCents(num, "num");
+  assertCents(den, "den");
+  if (den <= 0) throw new RangeError(`den must be more than 0, got ${den}`);
+  return assertCents(Number(divRoundHalfUp(BigInt(cents) * BigInt(num), BigInt(den))), "result");
+}
+
+/** The smallest multiple of step that is ≥ cents. step must be ≥ 1. */
+export function ceilToStep(cents: Cents, step: Cents): Cents {
+  assertCents(cents, "cents");
+  assertCents(step, "step");
+  if (step < 1) throw new RangeError(`step must be at least 1, got ${step}`);
+  const over = ((cents % step) + step) % step;
+  return over === 0 ? cents : assertCents(cents + (step - over), "result");
+}
+
+export function sumCents(values: readonly Cents[]): Cents {
+  let total = 0;
+  for (const v of values) total += assertCents(v);
+  return assertCents(total, "sum");
+}
+
+/**
+ * Splits total in proportion to the weights (each ≥ 0), by largest
+ * remainder: every share is the floor of its exact share, and the cents left
+ * over go to the largest remainders, the earlier weight first on a tie. The
+ * shares always sum to total. A negative total splits as the negative of its
+ * absolute value.
+ */
+export function splitProportionally(total: Cents, weights: readonly Cents[]): Cents[] {
+  assertCents(total, "total");
+  let sum = ZERO;
+  weights.forEach((w, i) => {
+    assertCents(w, `weight ${i}`);
+    if (w < 0) throw new RangeError(`weight ${i} must be 0 or more, got ${w}`);
+    sum += BigInt(w);
+  });
+  if (sum === ZERO) {
+    if (total === 0) return weights.map(() => 0);
+    throw new RangeError("Can't split an amount by weights that are all 0");
+  }
+  const whole = BigInt(Math.abs(total));
+  const exact = weights.map((w) => whole * BigInt(w));
+  const shares = exact.map((x) => x / sum);
+  let left = Number(whole - shares.reduce((a, b) => a + b, ZERO));
+  const byRemainder = exact
+    .map((x, i) => ({ i, remainder: x % sum }))
+    .sort((a, b) => (a.remainder === b.remainder ? a.i - b.i : a.remainder > b.remainder ? -1 : 1));
+  for (const { i } of byRemainder) {
+    if (left === 0) break;
+    shares[i] += ONE;
+    left -= 1;
+  }
+  return shares.map((s) => (total < 0 ? 0 - Number(s) : Number(s)));
+}
+
+/** "$1,234.50", "-$12.00". With showZeroCents: false, whole dollars drop the ".00". USD only. */
+export function formatCents(
+  cents: Cents,
+  opts: { currency?: "USD"; showZeroCents?: boolean } = {}
+): string {
+  assertCents(cents, "cents");
+  const abs = Math.abs(cents);
+  const rest = abs % 100;
+  const dollars = DOLLARS.format((abs - rest) / 100);
+  const body =
+    rest === 0 && opts.showZeroCents === false
+      ? dollars
+      : `${dollars}.${String(rest).padStart(2, "0")}`;
+  return `${cents < 0 ? "-" : ""}$${body}`;
+}
