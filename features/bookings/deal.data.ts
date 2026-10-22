@@ -356,7 +356,7 @@ export async function shareProposalLink(bookingId: string): Promise<boolean> {
  */
 export async function sendProposalUpdate(
   bookingId: string,
-  channels: { email: boolean; sms: boolean }
+  channels: { email: boolean; sms: boolean; confirmSmsConsent?: boolean }
 ): Promise<{ sent: string[]; isFirstSend: boolean }> {
   const user = await assertDealAccess(bookingId, "edit");
   if (!channels.email && !channels.sms) {
@@ -376,6 +376,14 @@ export async function sendProposalUpdate(
   if (channels.sms && !row.customerPhone?.trim()) {
     throw new UserFacingError("This customer has no phone number on file");
   }
+  if (channels.sms && !row.smsConsent) {
+    // Staff ticked Text knowing the guest hadn't agreed yet: they're confirming
+    // the guest told them yes, as the composer's box does.
+    if (!channels.confirmSmsConsent) {
+      throw new UserFacingError("This guest hasn't agreed to get texts — send it by email instead");
+    }
+    await bookingService.setSmsConsent(bookingId, true);
+  }
 
   const isPaymentStage = row.bookingStatus === "BOOKED";
   const link = proposalUrl(row.publicToken);
@@ -383,6 +391,23 @@ export async function sendProposalUpdate(
   const isFirstSend = await bookingService.markPublished(bookingId);
 
   const sent: string[] = [];
+  // One timeline event for the channels that actually went out (rule 14.4).
+  const logSend = () =>
+    bookingEventsService.logEvent({
+      bookingId,
+      eventType: isFirstSend
+        ? BOOKING_EVENT_TYPES.PROPOSAL_PUBLISHED
+        : BOOKING_EVENT_TYPES.PROPOSAL_UPDATE_SENT,
+      actorType: "admin",
+      actorId: user.id,
+      channel: "admin_portal",
+      displayMessage: isPaymentStage
+        ? `Payment link re-sent by ${sent.join(" and ")}`
+        : isFirstSend
+          ? `Proposal sent to the customer by ${sent.join(" and ")}`
+          : `Updated proposal re-sent by ${sent.join(" and ")}`,
+      metadata: { publicToken: row.publicToken, channels: sent },
+    });
   if (channels.email && row.customerEmail) {
     const ok = await sendProposalEmail({
       customerName: row.customerName ?? "there",
@@ -401,9 +426,13 @@ export async function sendProposalUpdate(
       : isFirstSend
         ? proposalReadySms(link)
         : `KOS Yachts: Your charter proposal has been updated. Latest details: ${link}`;
-    const smsResult = await sendSms(row.customerPhone, body);
-    if (!smsResult.success) {
-      // Email may already be out — report the partial send honestly.
+    const text = await textGuest(bookingId, row.customerPhone, body);
+    if (text !== "sent") {
+      // Email may already be out — log it, then report the partial send honestly.
+      if (sent.length > 0) await logSend();
+      if (text === "opted-out") {
+        throw new UserFacingError(`${sent.length > 0 ? "Email sent, but not texted. " : ""}${GUEST_OPTED_OUT}`);
+      }
       throw new UserFacingError(
         sent.length > 0 ? "Email sent, but the text failed — try SMS again" : "Text failed to send — try again"
       );
@@ -411,26 +440,31 @@ export async function sendProposalUpdate(
     sent.push("text");
   }
 
-  await bookingEventsService.logEvent({
-    bookingId,
-    eventType: isFirstSend
-      ? BOOKING_EVENT_TYPES.PROPOSAL_PUBLISHED
-      : BOOKING_EVENT_TYPES.PROPOSAL_UPDATE_SENT,
-    actorType: "admin",
-    actorId: user.id,
-    channel: "admin_portal",
-    displayMessage: isPaymentStage
-      ? `Payment link re-sent by ${sent.join(" and ")}`
-      : isFirstSend
-        ? `Proposal sent to the customer by ${sent.join(" and ")}`
-        : `Updated proposal re-sent by ${sent.join(" and ")}`,
-    metadata: { publicToken: row.publicToken, channels: sent },
-  });
+  await logSend();
   return { sent, isFirstSend };
 }
 
 function proposalReadySms(link: string): string {
   return `KOS Yachts: Your charter proposal is ready. View it and pay to book: ${link}`;
+}
+
+const GUEST_OPTED_OUT = "This guest opted out of texts (they replied STOP).";
+
+/**
+ * Text the guest. Callers text only guests who agreed to it (rule 14.1). When
+ * Twilio refuses because the guest replied STOP, their consent is cleared so
+ * nobody keeps trying.
+ */
+async function textGuest(
+  bookingId: string,
+  phone: string,
+  body: string
+): Promise<"sent" | "opted-out" | "failed"> {
+  const result = await sendSms(phone, body);
+  if (result.success) return "sent";
+  if (!result.optedOut) return "failed";
+  await bookingService.setSmsConsent(bookingId, false);
+  return "opted-out";
 }
 
 // ============================================================================
@@ -694,6 +728,8 @@ export type CreateDealResult = {
   /** Per-channel outcome: null = not requested, false = requested but failed. */
   emailSent: boolean | null;
   smsSent: boolean | null;
+  /** Why the text didn't go when resending won't help (the guest opted out). */
+  smsNotSentReason: string | null;
 };
 
 /**
@@ -705,8 +741,9 @@ export type CreateDealResult = {
  * or texts the proposal.
  *
  * A broker prices only their own inquiries, every deal they create is theirs,
- * they can't link a booking to someone's account, and the company's costs
- * (expense lines) stay admin-only.
+ * they can't link a booking to someone's account (an inquiry they price keeps
+ * the account it has), and the company's costs (expense lines) stay admin-only.
+ * Ticking "text the link" is staff confirming the guest agreed to texts.
  */
 export async function createDeal(rawInput: CreateBookingFullInput): Promise<CreateDealResult> {
   const user = await assertCan({ booking: ["create"] });
@@ -750,6 +787,8 @@ export async function createDeal(rawInput: CreateBookingFullInput): Promise<Crea
     );
     const bookingId = created.bookingIds[0];
     if (!bookingId) throw new Error("Booking was not created");
+    // Staff confirmed the guest agreed to texts (rule 14.1): record it.
+    if (sendText) await bookingService.setSmsConsent(bookingId, true);
 
     // 2. Per-boat financials. Every boat in a party has its own owner, costs
     //    and share of the gross — pooling them onto the lead would double-count
@@ -820,6 +859,7 @@ export async function createDeal(rawInput: CreateBookingFullInput): Promise<Crea
   //    send is logged on the timeline so the desk can see it and resend.
   let emailSent: boolean | null = null;
   let smsSent: boolean | null = null;
+  let smsNotSentReason: string | null = null;
   if (result.publicToken && publishNow) {
     const link = proposalUrl(result.publicToken);
     const lead = input.bookings[0];
@@ -840,18 +880,20 @@ export async function createDeal(rawInput: CreateBookingFullInput): Promise<Crea
       });
     }
     if (sendText) {
-      smsSent = lead.customerPhone?.trim()
-        ? await sendSms(lead.customerPhone, proposalReadySms(link))
-            .then((r) => r.success)
-            .catch((err) => {
-              console.error("Proposal SMS failed:", err);
-              return false;
-            })
-        : false;
+      // The guest's consent was recorded above, with the booking.
+      const text = lead.customerPhone?.trim()
+        ? await textGuest(bookingId, lead.customerPhone, proposalReadySms(link)).catch((err) => {
+            console.error("Proposal SMS failed:", err);
+            return "failed" as const;
+          })
+        : "failed";
+      smsSent = text === "sent";
+      if (text === "opted-out") smsNotSentReason = GUEST_OPTED_OUT;
     }
-    const failed = [emailSent === false ? "email" : null, smsSent === false ? "text" : null].filter(
-      (c): c is string => c !== null
-    );
+    const failed = [
+      emailSent === false ? "email" : null,
+      smsSent === false && !smsNotSentReason ? "text" : null,
+    ].filter((c): c is string => c !== null);
     if (failed.length > 0) {
       await bookingEventsService.logEvent({
         bookingId,
@@ -871,5 +913,6 @@ export async function createDeal(rawInput: CreateBookingFullInput): Promise<Crea
     proposalSent: publishNow,
     emailSent,
     smsSent,
+    smsNotSentReason,
   };
 }

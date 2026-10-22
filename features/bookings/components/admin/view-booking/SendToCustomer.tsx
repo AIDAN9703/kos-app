@@ -18,6 +18,8 @@ export interface SendToCustomerData {
   stage: "proposal" | "payment";
   customerEmail: string | null;
   customerPhone: string | null;
+  /** The guest agreed to get texts; if not, ticking Text records that they did (rule 14.1). */
+  smsConsent: boolean;
   /** When the customer last got the link; null = never sent. */
   lastSentAt: string | null;
   /** Admin edits since that send — the customer's link has changed. */
@@ -39,6 +41,7 @@ export function SendToCustomer({ data }: { data: SendToCustomerData }) {
     stage,
     customerEmail,
     customerPhone,
+    smsConsent,
     lastSentAt,
     editsSinceSend,
     serviceFeeWaived,
@@ -63,7 +66,7 @@ export function SendToCustomer({ data }: { data: SendToCustomerData }) {
   async function handleSend() {
     setSending(true);
     try {
-      const r = await sendProposalUpdate(bookingId, { email, sms });
+      const r = await sendProposalUpdate(bookingId, { email, sms, confirmSmsConsent: sms && !smsConsent });
       toast(
         r.success
           ? { title: "Sent", description: r.message }
@@ -125,6 +128,11 @@ export function SendToCustomer({ data }: { data: SendToCustomerData }) {
           Text
         </label>
       </div>
+      {sms && !smsConsent && (
+        <p className="text-xs text-muted-foreground">
+          They haven&apos;t agreed to texts yet. Sending by text confirms they told you they agree.
+        </p>
+      )}
 
       <div className="flex items-center gap-2">
         <Button

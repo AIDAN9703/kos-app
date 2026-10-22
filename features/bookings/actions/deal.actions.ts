@@ -100,7 +100,7 @@ export async function shareProposalLink(bookingId: string): Promise<Done> {
 
 export async function sendProposalUpdate(
   bookingId: string,
-  channels: { email: boolean; sms: boolean }
+  channels: { email: boolean; sms: boolean; confirmSmsConsent?: boolean }
 ): Promise<Done> {
   return run(bookingId, async () => {
     const { sent, isFirstSend } = await deals.sendProposalUpdate(bookingId, channels);

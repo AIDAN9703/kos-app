@@ -275,6 +275,7 @@ export async function DealPage({ deal }: { deal: DealPageData }) {
           stage: booking.bookingStatus === "PROPOSED" ? "proposal" : "payment",
           customerEmail: booking.customerEmail,
           customerPhone: booking.customerPhone,
+          smsConsent: booking.smsConsent,
           lastSentAt: lastSentAt ? new Date(lastSentAt).toISOString() : null,
           editsSinceSend: changesSinceLastSend,
           serviceFeeWaived: money.serviceFeeWaived,

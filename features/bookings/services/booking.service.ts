@@ -179,6 +179,7 @@ class BookingService {
     const publicToken = crypto.randomUUID();
     const bookingIds: string[] = [];
     let leadBookingType: BookingType | null = null;
+    let leadUserId: string | null = null;
 
     for (let i = 0; i < input.bookings.length; i++) {
       const b = input.bookings[i];
@@ -255,6 +256,9 @@ class BookingService {
           .update(bookings)
           .set({
             ...dealFields,
+            // The inquiry keeps its guest's account unless staff picked one
+            // (undefined leaves the column as it is).
+            userId: b.userId ?? undefined,
             // crewRequired boats force a captain; otherwise the customer's
             // stored preference survives the upgrade untouched.
             ...(boat.crewRequired ? { needsCaptain: true } : {}),
@@ -263,7 +267,7 @@ class BookingService {
           .where(
             and(eq(bookings.id, upgradeDealId), eq(bookings.bookingStatus, "INQUIRY"))
           )
-          .returning({ id: bookings.id, bookingType: bookings.bookingType });
+          .returning({ id: bookings.id, bookingType: bookings.bookingType, userId: bookings.userId });
         if (!upgraded) {
           throw new UserFacingError(
             "This deal is no longer at the inquiry stage — it may have just been priced by another admin. Refresh to see the latest."
@@ -276,6 +280,7 @@ class BookingService {
           reason: "Priced into a proposal",
         });
         leadBookingType = upgraded.bookingType;
+        leadUserId = upgraded.userId;
         bookingId = upgraded.id;
       } else {
         const [created] = await db
@@ -288,6 +293,8 @@ class BookingService {
             source: "ADMIN" as BookingSource,
             needsCaptain: boat.crewRequired,
             ...dealFields,
+            // Party siblings of a priced inquiry join the lead's account.
+            userId: b.userId ?? leadUserId,
           })
           .returning({ id: bookings.id });
         await bookingStatusService.createInitialHistory(
@@ -1495,6 +1502,7 @@ class BookingService {
         customerName: bookings.customerName,
         customerEmail: bookings.customerEmail,
         customerPhone: bookings.customerPhone,
+        smsConsent: bookings.smsConsent,
         bookingGroupId: bookings.bookingGroupId,
         boatName: boats.name,
       })
@@ -1503,6 +1511,14 @@ class BookingService {
       .where(eq(bookings.id, bookingId))
       .limit(1);
     return row ?? null;
+  }
+
+  /**
+   * Whether the guest agreed to texts (rule 14.1): staff record a yes, a STOP
+   * clears it. Not a trip edit, so the proposal's "Updated" date stays.
+   */
+  async setSmsConsent(bookingId: string, smsConsent: boolean): Promise<void> {
+    await db.update(bookings).set({ smsConsent }).where(eq(bookings.id, bookingId));
   }
 
   /** Publish the proposal link. True only for the call that published it. */

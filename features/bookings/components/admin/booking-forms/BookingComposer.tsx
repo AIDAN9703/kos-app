@@ -112,9 +112,10 @@ function ModePill({
  * link, one payment for every hull. GMV is DERIVED from the charter total
  * (base + cleaning + add-ons per boat) — never hand-typed.
  *
- * Customer identity: pricing an inquiry (dealPrefill) is guest-by-definition
- * — contact fields only. Scratch creates may link an existing account, whose
- * contact details are read from the account rather than copied into inputs.
+ * Customer identity: pricing an inquiry (dealPrefill) shows contact fields
+ * only, and keeps the account the inquiry is linked to, if any. Scratch
+ * creates may link an existing account, whose contact details are read from
+ * the account rather than copied into inputs.
  */
 export function BookingComposer({
   pricingTiers,
@@ -175,9 +176,9 @@ export function BookingComposer({
       name: customerName,
       email: customerEmail,
       phone: customerPhone || null,
-      userId: null,
+      userId: dealPrefill?.userId ?? null,
     };
-  }, [customerMode, selectedUser, customerName, customerEmail, customerPhone]);
+  }, [customerMode, selectedUser, customerName, customerEmail, customerPhone, dealPrefill?.userId]);
 
   // ── Boat sections ──
   const makeSection = useCallback((): ComposerSection => {
@@ -271,14 +272,13 @@ export function BookingComposer({
   const kosRevenue = charterTotal - ownerPayoutTotal - otherExpenseTotal;
 
   // ── Send options ──
-  // Coming from a lead, the point is to SEND — default the channels on
-  // (SMS only with consent) instead of silently saving it unsent.
+  // Coming from a lead, the point is to SEND — default email on instead of
+  // silently saving it unsent. The text box always starts unticked: ticking
+  // it is staff confirming the guest agreed to texts (rule 14.1).
   const [sendProposalEmail, setSendProposalEmail] = useState(
     Boolean(dealPrefill?.customerEmail)
   );
-  const [sendProposalSms, setSendProposalSms] = useState(
-    Boolean(dealPrefill?.smsConsent && dealPrefill.customerPhone)
-  );
+  const [sendProposalSms, setSendProposalSms] = useState(false);
 
   // ── Step gating ──
   const customerValid =
@@ -353,6 +353,7 @@ export function BookingComposer({
           </ToastAction>
         );
         // The row is saved either way; only claim "sent" when it actually went.
+        const { smsNotSentReason } = result.data;
         const failedChannels = [
           sendProposalEmail && result.data.emailSent === false ? "email" : null,
           sendProposalSms && result.data.smsSent === false ? "text" : null,
@@ -362,7 +363,9 @@ export function BookingComposer({
             title: isDealMode
               ? "Proposal saved, but it didn't send"
               : "Booking created, but the proposal didn't send",
-            description: `The ${failedChannels.join(" and ")} failed. Open the booking and use Resend.`,
+            description: smsNotSentReason
+              ? `${smsNotSentReason}${result.data.emailSent === false ? " The email failed too: open the booking and use Resend." : ""}`
+              : `The ${failedChannels.join(" and ")} failed. Open the booking and use Resend.`,
             variant: "destructive",
             action: viewAction,
           });
@@ -798,7 +801,13 @@ export function BookingComposer({
                 onCheckedChange={(c) => setSendProposalSms(!!c)}
                 className="mt-0.5"
               />
-              <span>Text the proposal link (SMS)</span>
+              <span>
+                Text the proposal link (SMS)
+                <span className="block text-xs text-muted-foreground">
+                  Ticking this confirms the guest agreed to get texts from us.
+                  {dealPrefill?.smsConsent ? " They said yes on their inquiry." : ""}
+                </span>
+              </span>
             </label>
           </div>
 

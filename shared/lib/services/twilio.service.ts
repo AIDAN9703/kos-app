@@ -6,15 +6,40 @@
 
 import { formatPhoneNumberE164 } from '../utils/general-utils';
 
+/** Every text ends with this. Twilio itself handles STOP and HELP replies. */
+const STOP_LINE = 'Reply STOP to opt out.';
+
+/** Twilio's error for a number that replied STOP. */
+const TWILIO_OPTED_OUT = 21610;
+
+/**
+ * Real texts go out only from the production deployment (the same rule as the
+ * Stripe keys in shared/lib/config.ts), or anywhere with ALLOW_REAL_SMS=1.
+ * Dev and preview log the text instead, so a test never texts a guest.
+ */
+const smsIsLive =
+  process.env.ALLOW_REAL_SMS === '1' ||
+  (process.env.VERCEL_ENV
+    ? process.env.VERCEL_ENV === 'production'
+    : process.env.NODE_ENV === 'production');
+
 /**
  * Send an SMS message (Twilio Messages API)
  * Requires TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER
+ * Callers check the guest agreed to texts first (rule 14.1). `optedOut`:
+ * the number replied STOP, so Twilio refused it.
  */
 export async function sendSms(
   to: string,
   body: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; optedOut?: boolean }> {
   try {
+    const text = body.trimEnd().endsWith(STOP_LINE) ? body : `${body.trimEnd()}\n${STOP_LINE}`;
+    if (!smsIsLive) {
+      console.info(`[dev] Text not sent to ${to} (set ALLOW_REAL_SMS=1 to send):\n${text}`);
+      return { success: true };
+    }
+
     const accountSid = process.env.TWILIO_ACCOUNT_SID;
     const authToken = process.env.TWILIO_AUTH_TOKEN;
     const fromNumber = process.env.TWILIO_PHONE_NUMBER;
@@ -41,7 +66,7 @@ export async function sendSms(
         body: new URLSearchParams({
           To: formattedTo,
           From: fromNumber,
-          Body: body,
+          Body: text,
         }).toString(),
       }
     );
@@ -49,6 +74,9 @@ export async function sendSms(
     const data = await response.json();
     if (response.ok) {
       return { success: true };
+    }
+    if (data.code === TWILIO_OPTED_OUT) {
+      return { success: false, optedOut: true, error: 'This number opted out of texts' };
     }
     console.error('Twilio SMS error:', data);
     return { success: false, error: data.message || 'Failed to send SMS' };

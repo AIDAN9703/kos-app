@@ -10,6 +10,8 @@ export type DealPrefill = {
   /** The INQUIRY booking row being priced — threaded through the form so
    *  createBookings upgrades it instead of inserting a duplicate. */
   dealId: string;
+  /** The guest's account, when the inquiry is linked to one — pricing keeps it. */
+  userId: string | null;
   customerName: string;
   customerEmail: string;
   customerPhone: string;
@@ -17,7 +19,7 @@ export type DealPrefill = {
   startDateTime: string;
   endDateTime: string;
   adminNotes: string;
-  /** TCPA: lead opted into SMS — safe to default the SMS send toggle on. */
+  /** The guest agreed to texts on their inquiry (shown by the text box). */
   smsConsent: boolean;
   /** Boat-page inquiries carry the boat — prefill it so tier/pricing start filled. */
   boatId: string;
@@ -71,6 +73,7 @@ export function buildDealPrefillForBookingForm(deal: BookingDetails): DealPrefil
 
   return {
     dealId: deal.id,
+    userId: deal.userId,
     customerName: deal.customerName ?? "",
     customerEmail: deal.customerEmail ?? "",
     customerPhone: deal.customerPhone?.trim() ?? "",
