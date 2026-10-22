@@ -19,6 +19,43 @@ const resend = process.env.RESEND_API_KEY
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'bookings@kossailing.com';
 const FROM_NAME = process.env.RESEND_FROM_NAME || 'KOS Yachts';
 
+/* Off the production deployment, mail goes to Resend's test inbox instead of
+   real people, unless ALLOW_REAL_EMAIL=1. Team alerts still reach an
+   ADMIN_ALERT_EMAIL that is set on purpose. */
+const isProduction = process.env.VERCEL_ENV
+  ? process.env.VERCEL_ENV === 'production'
+  : process.env.NODE_ENV === 'production';
+const realEmailAllowed = isProduction || process.env.ALLOW_REAL_EMAIL === '1';
+const TEST_INBOX = 'delivered@resend.dev';
+
+interface EmailMessage {
+  from: string;
+  to: string | string[];
+  subject: string;
+  html: string;
+}
+
+/** Every email in this file goes out through here, so the rule above covers them all.
+    A held email's link is logged, so a reset or invite sent off production can still be opened. */
+function sendEmail(
+  message: EmailMessage,
+  { teamAlert = false, link }: { teamAlert?: boolean; link?: string } = {}
+) {
+  const mayDeliver = (address: string) =>
+    realEmailAllowed ||
+    address.toLowerCase().endsWith('@resend.dev') ||
+    (teamAlert && Boolean(process.env.ADMIN_ALERT_EMAIL?.trim()));
+  const to = [message.to].flat();
+  const held = to.filter((address) => !mayDeliver(address));
+  if (held.length > 0) {
+    console.info(
+      `[dev] "${message.subject}" for ${held.join(', ')} went to ${TEST_INBOX} instead${link ? `; link: ${link}` : ''}`
+    );
+    message = { ...message, to: [...new Set(to.map((a) => (mayDeliver(a) ? a : TEST_INBOX)))] };
+  }
+  return resend!.emails.send(message);
+}
+
 // Brand colors
 const BRAND_NAVY = '#27445c';
 const BRAND_GOLD = '#b2a37a';
@@ -390,7 +427,7 @@ export async function sendProposalEmail(params: {
   const safeBoat = boatName ? escapeHtml(boatName.trim()) : '';
 
   try {
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await sendEmail({
       from: `${FROM_NAME} <${FROM_EMAIL}>`,
       to: customerEmail,
       subject,
@@ -581,12 +618,12 @@ export async function sendAccountEmail(params: {
   });
 
   try {
-    const { error } = await resend.emails.send({
+    const { error } = await sendEmail({
       from: `${FROM_NAME} <${FROM_EMAIL}>`,
       to: params.to,
       subject: params.subject,
       html,
-    });
+    }, { link: params.url });
     if (error) {
       console.error(`Failed to send "${params.subject}":`, error);
       return false;
@@ -673,7 +710,7 @@ export async function sendInquiryAcknowledgmentEmail(
   }
 
   try {
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await sendEmail({
       from: `${FROM_NAME} <${FROM_EMAIL}>`,
       to: params.customerEmail,
       subject:
@@ -802,7 +839,7 @@ async function sendBookingEmail(
       ];
 
   try {
-    const { data, error } = await resend.emails.send({
+    const { data, error } = await sendEmail({
       from: `${FROM_NAME} <${FROM_EMAIL}>`,
       to: customerEmail,
       subject,
@@ -931,12 +968,12 @@ export async function sendAdminAlertEmail(params: AdminAlertEmailParams): Promis
           </div>
         </body>
         </html>`;
-    const { error } = await resend.emails.send({
+    const { error } = await sendEmail({
       from: `${FROM_NAME} <${FROM_EMAIL}>`,
       to: ADMIN_ALERT_RECIPIENTS,
       subject: params.subject,
       html,
-    });
+    }, { teamAlert: true });
     if (error) {
       console.error('Admin alert email failed:', error);
       return false;
