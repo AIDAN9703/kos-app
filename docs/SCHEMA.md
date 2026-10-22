@@ -1,0 +1,1647 @@
+# KOS Yachts schema and data migration
+
+_Status: **DRAFT for the rebuild, 2026-10-22**. It goes with `docs/ARCHITECTURE.md`
+(the code) and follows `docs/DATA-MODEL.md` (the records) and
+`docs/BUSINESS-RULES.md`. This file is exact: column names, types, constraints, the
+migration files, and the old-to-new mapping. When it and the code disagree, fix one of
+them in the same commit._
+
+**Contents**
+1. Conventions
+2. Value lists (`shared/domain/values.ts`)
+3. New tables
+4. The `busy_time` constraint
+5. Existing tables
+6. Migration files and drizzle-kit rules
+7. Custom DDL
+8. Data migration (0087)
+9. Verification (inside 0087)
+10. The report and edge cases
+11. Fixtures and rehearsal
+12. Dropping the old (0088)
+13. Running it on prod
+
+---
+
+## 1. Conventions
+
+```ts
+// database/schema/columns.ts
+import { sql, type SQL } from "drizzle-orm";
+import { bigint, timestamp, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+export const pk = () => uuid("id").defaultRandom().primaryKey();
+export const ts = (name: string) => timestamp(name, { mode: "date", withTimezone: true });
+export const cents = (name: string) => bigint(name, { mode: "number" });            // integer cents, always
+export const createdAt = () => ts("created_at").defaultNow().notNull();
+export const updatedAt = () => ts("updated_at").defaultNow().notNull();
+/** CHECK (col IN ('A','B')). A NULL passes, so it works for nullable columns too. */
+export const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
+  sql`${column} IN (${sql.raw(values.map((v) => `'${v}'`).join(", "))})`;
+```
+
+- **Money.** Integer cents in `bigint` (`mode: "number"`), the same type today's cents
+  columns use. Rates of pay are integer basis points (`_bps`). `markup_percent` stays a
+  whole percent. SQL `sum()` comes back as a string, so read it with `.mapWith(Number)`.
+- **New value lists.** A `text` column typed with `{ enum: X }` plus a `check()` named
+  `<table>_<column>_valid` built with `oneOf`. The lists live once, in
+  `shared/domain/values.ts`. **No new pg enums.**
+- **Kept pg enums.** `PreferredTimeOfDay`, `ContactMethod`, `InboundEmailParseStatus`
+  and `OwnerPayoutMethod` (on `owner_account`) are kept and reused as they are.
+- **Ids and times.** Ids are `uuid` with `defaultRandom()`. Times are
+  `timestamptz` read as `Date`. Calendar dates are `date` read as strings ("YYYY-MM-DD").
+- **Files.** One table per `database/schema/tables/<camelName>.table.ts`, as today.
+  Relations go in `database/schema/relations/<camelName>.relations.ts`.
+- **Names.** Constraint and index names are written out (`<table>_<what>_idx`,
+  `<table>_<what>`). Index names are global to the schema, so legacy ones get the
+  `legacy_` prefix (§7.1).
+
+---
+
+## 2. Value lists
+
+`shared/domain/values.ts` is written word for word in W0. It has no imports, so the
+browser can load it.
+
+```ts
+export const REGION_IDS = ["miami", "chicago", "connecticut", "greece"] as const;
+
+export const TRIP_STAGES = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED", "COMPLETED", "LOST", "CANCELLED"] as const;
+export const OPEN_STAGES = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"] as const;
+export const BOOKED_STAGES = ["RESERVED", "CONFIRMED", "COMPLETED"] as const;             // rule 6.8
+export const DATE_HOLDING_STAGES = ["QUOTED", "RESERVED", "CONFIRMED"] as const;
+export const BOOKED_VIA = ["INSTANT_BOOK", "REQUEST", "STAFF"] as const;
+export const CHANNELS = ["WEBSITE", "PHONE", "TEXT", "EMAIL", "INSTAGRAM", "WHATSAPP", "REFERRAL", "BROKER",
+  "BOATSETTER", "GETMYBOAT", "WALK_IN", "OTHER"] as const;
+export const MARKETPLACE_CHANNELS = ["BOATSETTER", "GETMYBOAT"] as const;
+export const WEBSITE_FORMS = ["HOME", "CONTACT", "TERM_CHARTER", "BOAT_PAGE"] as const;
+export const LOST_REASONS = ["PRICE", "WENT_ELSEWHERE", "DATE_NOT_AVAILABLE", "NO_ANSWER", "OTHER"] as const;   // rule 6.7
+export const CANCEL_REASONS = ["GUEST", "WEATHER", "BOAT", "KOS", "OTHER"] as const;                           // rule 6.7
+
+export const INQUIRY_STATUSES = ["NEW", "REPLIED", "CONVERTED", "CLOSED"] as const;
+export const INQUIRY_CLOSE_REASONS = ["NO_ANSWER", "NOT_A_FIT", "DATE_NOT_AVAILABLE", "PRICE", "WENT_ELSEWHERE",
+  "SPAM", "DUPLICATE", "OTHER"] as const;
+export const TIMES_OF_DAY = ["MORNING", "AFTERNOON", "EVENING", "FLEXIBLE"] as const;       // = pg enum PreferredTimeOfDay
+export const CONTACT_METHODS = ["EMAIL", "PHONE", "SMS", "IN_PERSON", "OTHER"] as const;   // = pg enum ContactMethod
+
+export const LINE_KINDS = ["CHARTER", "CLEANING", "ADD_ON", "SERVICE_FEE", "DISCOUNT", "REFUND_CREDIT", "TAX", "OTHER"] as const;
+export const CREDIT_LINE_KINDS = ["DISCOUNT", "REFUND_CREDIT"] as const;                   // amount ≤ 0
+export const BOAT_LINE_KINDS = ["CHARTER", "CLEANING"] as const;                           // need a trip boat
+export const TRIP_LEVEL_LINE_KINDS = ["SERVICE_FEE", "DISCOUNT", "REFUND_CREDIT"] as const; // never on a trip boat
+export const FEE_BASE_KINDS = ["CHARTER", "CLEANING", "ADD_ON", "OTHER", "DISCOUNT"] as const;
+export const TRIP_COST_KINDS = ["FUEL", "DOCKAGE", "CREW", "OTHER"] as const;
+
+export const BUSY_KINDS = ["QUOTE_HOLD", "CHECKOUT_HOLD", "PAYMENT_CLEARING", "TRIP", "OWNER_USE", "MAINTENANCE", "WEATHER", "BLOCK"] as const;
+export const TRIP_BUSY_KINDS = ["QUOTE_HOLD", "CHECKOUT_HOLD", "PAYMENT_CLEARING", "TRIP"] as const;
+export const HOLD_KINDS = ["QUOTE_HOLD", "CHECKOUT_HOLD"] as const;
+export const BLOCK_KINDS = ["OWNER_USE", "MAINTENANCE", "WEATHER", "BLOCK"] as const;
+
+export const PAYMENT_METHODS = ["CARD", "BANK_DEBIT", "BNPL", "ZELLE", "CASH", "CHECK", "WIRE", "MARKETPLACE", "OTHER"] as const;
+export const STRIPE_PAYMENT_METHODS = ["CARD", "BANK_DEBIT", "BNPL"] as const;
+export const MANUAL_PAYMENT_METHODS = ["ZELLE", "CASH", "CHECK", "WIRE", "MARKETPLACE", "OTHER"] as const;
+export const PAYMENT_STATES = ["PENDING", "PROCESSING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;
+export const CHECKOUT_OPTIONS = ["DEPOSIT", "FULL", "BALANCE"] as const;
+export const PAYMENT_STATUSES = ["UNPAID", "PARTLY_PAID", "DEPOSIT_PAID", "PAID", "OVERPAID", "PARTLY_REFUNDED", "REFUNDED"] as const; // derived, never stored
+export const REFUND_KINDS = ["REFUND", "CORRECTION"] as const;
+export const REFUND_STATUSES = ["PENDING", "SUCCEEDED", "FAILED", "CANCELLED"] as const;
+export const REFUND_REASONS = ["CANCELLATION", "GOODWILL", "PRICE_CHANGE", "DUPLICATE", "MISTAKE", "OTHER"] as const;
+export const DISPUTE_STATUSES = ["OPEN", "WON", "LOST"] as const;
+export const PAYOUT_METHODS = ["STRIPE", "ZELLE", "OUTSIDE_APP"] as const;
+export const PAYOUT_STATUSES = ["PENDING", "HELD", "PAID", "FAILED", "REVERSED"] as const;
+export const BROKER_PAYOUT_METHODS = ["STRIPE", "ZELLE"] as const;
+export const RATE_UNITS = ["HOUR", "DAY", "WEEK"] as const;
+export const ACTOR_KINDS = ["STAFF", "GUEST", "OWNER", "STRIPE", "CRON", "SYSTEM"] as const;
+export const MESSAGE_CHANNELS = ["EMAIL", "SMS"] as const;
+export const MESSAGE_STATUSES = ["SENDING", "SENT", "SKIPPED", "FAILED"] as const;
+export const COMMISSION_ROLES = ["BROUGHT", "WORKED"] as const;
+export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
+
+// One type per list, named in the singular: TripStage, Channel, LineKind, BusyKind, PaymentState, …
+export type RegionId = (typeof REGION_IDS)[number];
+export type TripStage = (typeof TRIP_STAGES)[number];
+export type BookedVia = (typeof BOOKED_VIA)[number];
+export type Channel = (typeof CHANNELS)[number];
+export type WebsiteForm = (typeof WEBSITE_FORMS)[number];
+export type LostReason = (typeof LOST_REASONS)[number];
+export type CancelReason = (typeof CANCEL_REASONS)[number];
+export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];
+export type InquiryCloseReason = (typeof INQUIRY_CLOSE_REASONS)[number];
+export type PreferredTimeOfDay = (typeof TIMES_OF_DAY)[number];
+export type ContactMethod = (typeof CONTACT_METHODS)[number];
+export type LineKind = (typeof LINE_KINDS)[number];
+export type TripCostKind = (typeof TRIP_COST_KINDS)[number];
+export type BusyKind = (typeof BUSY_KINDS)[number];
+export type TripBusyKind = (typeof TRIP_BUSY_KINDS)[number];
+export type BlockKind = (typeof BLOCK_KINDS)[number];
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export type ManualPaymentMethod = (typeof MANUAL_PAYMENT_METHODS)[number];
+export type PaymentState = (typeof PAYMENT_STATES)[number];
+export type CheckoutOption = (typeof CHECKOUT_OPTIONS)[number];
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+export type RefundKind = (typeof REFUND_KINDS)[number];
+export type RefundStatus = (typeof REFUND_STATUSES)[number];
+export type RefundReason = (typeof REFUND_REASONS)[number];
+export type DisputeStatus = (typeof DISPUTE_STATUSES)[number];
+export type PayoutMethod = (typeof PAYOUT_METHODS)[number];
+export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
+export type RateUnit = (typeof RATE_UNITS)[number];
+export type ActorKind = (typeof ACTOR_KINDS)[number];
+export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
+export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
+export type CommissionRole = (typeof COMMISSION_ROLES)[number];
+export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
+```
+
+---
+
+## 3. New tables
+
+The usual imports are left out. `users`, `boats`, `ownerAccounts` and `addOns` are the
+existing tables. Generated by `drizzle-kit generate` into 0085, except where a comment
+says otherwise.
+
+```ts
+// regions.table.ts — a short fixed list, seeded by 0086
+export const regions = pgTable("region", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  timezone: text("timezone").notNull(),                       // IANA
+  currency: text("currency").notNull().default("USD"),
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: smallint("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+}, (t) => [
+  check("region_id_valid", oneOf(t.id, REGION_IDS)),
+  check("region_currency_usd", sql`${t.currency} = 'USD'`),
+]);
+
+// customers.table.ts — everyone KOS deals with; the marketing list is folded in
+export const customers = pgTable("customer", {
+  id: pk(),
+  name: text("name").notNull(),
+  email: text("email").unique(),                              // lowercased; never a marketplace relay
+  phone: text("phone"),                                       // E.164 when known
+  relayEmail: text("relay_email"),                            // a marketplace relay address; never matched on
+  socialHandle: text("social_handle"),
+  company: text("company"),
+  notes: text("notes"),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }).unique(),
+  source: text("source").notNull(),                           // 'account' | 'booking' | 'inquiry' | 'staff' | 'import:<list>'
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  marketingConsentAt: ts("marketing_consent_at"),
+  marketingConsentSource: text("marketing_consent_source"),   // how: 'booking_form' | 'legacy:<list>' | 'staff:<user id>' | …
+  marketingUnsubscribedAt: ts("marketing_unsubscribed_at"),
+  smsConsentAt: ts("sms_consent_at"),
+  smsConsentSource: text("sms_consent_source"),
+  smsOptedOutAt: ts("sms_opted_out_at"),                      // STOP
+  resendContactId: text("resend_contact_id"),
+  resendSyncedAt: ts("resend_synced_at"),                     // null = a change waits to go to Resend
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("customer_phone_idx").on(t.phone),
+  index("customer_name_idx").on(t.name),
+  index("customer_resend_pending_idx").on(t.updatedAt).where(sql`${t.resendSyncedAt} IS NULL`),
+  check("customer_email_normalized", sql`${t.email} IS NULL OR ${t.email} = lower(btrim(${t.email}))`),
+  check("customer_marketing_consent_pair", sql`(${t.marketingConsentAt} IS NULL) = (${t.marketingConsentSource} IS NULL)`),
+  check("customer_sms_consent_pair", sql`(${t.smsConsentAt} IS NULL) = (${t.smsConsentSource} IS NULL)`),
+]);
+
+// brokers.table.ts — the schema now, commissions built later
+export const brokers = pgTable("broker", {
+  id: pk(),
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }).unique(),
+  name: text("name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  isTeam: boolean("is_team").notNull().default(false),
+  defaultCommissionBps: integer("default_commission_bps"),
+  payoutMethod: text("payout_method", { enum: BROKER_PAYOUT_METHODS }),
+  zelleContact: text("zelle_contact"),
+  stripeAccountId: text("stripe_account_id").unique(),
+  isActive: boolean("is_active").notNull().default(true),
+  notes: text("notes"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  check("broker_payout_method_valid", oneOf(t.payoutMethod, BROKER_PAYOUT_METHODS)),
+  check("broker_commission_range", sql`${t.defaultCommissionBps} IS NULL OR ${t.defaultCommissionBps} BETWEEN 0 AND 10000`),
+]);
+
+// inquiries.table.ts — a question, not a booking
+export const inquiries = pgTable("inquiry", {
+  id: pk(),
+  customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
+  channel: text("channel", { enum: CHANNELS }).notNull(),
+  websiteForm: text("website_form", { enum: WEBSITE_FORMS }),
+  status: text("status", { enum: INQUIRY_STATUSES }).notNull().default("NEW"),
+  message: text("message"),
+  regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),
+  boatId: uuid("boat_id").references(() => boats.id, { onDelete: "set null" }),
+  preferredDate: date("preferred_date", { mode: "string" }),
+  dateFlexible: boolean("date_flexible").notNull().default(false),
+  preferredTimeOfDay: preferredTimeOfDayEnum("preferred_time_of_day"),
+  durationHours: integer("duration_hours"),
+  durationDays: integer("duration_days"),
+  guestCount: integer("guest_count"),
+  occasion: text("occasion"),
+  destination: text("destination"),
+  budgetCents: cents("budget_cents"),
+  staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),
+  firstRepliedAt: ts("first_replied_at"),
+  closedAt: ts("closed_at"),
+  closedByUserId: uuid("closed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  closeReason: text("close_reason", { enum: INQUIRY_CLOSE_REASONS }),
+  closeNote: text("close_note"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("inquiry_status_created_idx").on(t.status, t.createdAt),
+  index("inquiry_staff_idx").on(t.staffUserId),
+  index("inquiry_customer_idx").on(t.customerId),
+  check("inquiry_channel_valid", oneOf(t.channel, CHANNELS)),
+  check("inquiry_website_form_valid", oneOf(t.websiteForm, WEBSITE_FORMS)),
+  check("inquiry_status_valid", oneOf(t.status, INQUIRY_STATUSES)),
+  check("inquiry_close_reason_valid", oneOf(t.closeReason, INQUIRY_CLOSE_REASONS)),
+  check("inquiry_closed", sql`(${t.status} = 'CLOSED') = (${t.closeReason} IS NOT NULL AND ${t.closedAt} IS NOT NULL)`),
+  check("inquiry_numbers", sql`coalesce(${t.guestCount}, 1) > 0 AND coalesce(${t.durationHours}, 1) > 0
+    AND coalesce(${t.durationDays}, 1) > 0 AND coalesce(${t.budgetCents}, 0) >= 0`),
+]);
+
+// trips.table.ts
+export const trips = pgTable("trip", {
+  id: pk(),
+  number: integer("number").notNull().unique().generatedByDefaultAsIdentity({ startWith: 1001 }),  // shown as KOS-1042
+  customerId: uuid("customer_id").notNull().references(() => customers.id, { onDelete: "restrict" }),
+  stage: text("stage", { enum: TRIP_STAGES }).notNull().default("REQUESTED"),
+  bookedVia: text("booked_via", { enum: BOOKED_VIA }).notNull(),
+  channel: text("channel", { enum: CHANNELS }).notNull().default("OTHER"),
+  inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }).unique(),
+  regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),   // set by the app for every new trip (7.2)
+  currency: text("currency").notNull().default("USD"),
+  staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // the staff owner, "worked by"
+  broughtByBrokerId: uuid("brought_by_broker_id").references(() => brokers.id, { onDelete: "set null" }),  // null = KOS itself
+  serviceFeeBps: integer("service_fee_bps").notNull(),       // snapshots: each trip keeps the numbers it was priced with
+  depositBps: integer("deposit_bps").notNull(),
+  balanceDueDays: integer("balance_due_days").notNull(),
+  balanceDueOn: date("balance_due_on", { mode: "string" }),   // a staff override (region-local date)
+  payLaterReason: text("pay_later_reason"),
+  payLaterSetByUserId: uuid("pay_later_set_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  payLaterSetAt: ts("pay_later_set_at"),
+  hiddenUntilPaid: boolean("hidden_until_paid").notNull().default(false),   // Instant Book in checkout
+  occasion: text("occasion"),
+  guestNotes: text("guest_notes"),
+  staffNotes: text("staff_notes"),
+  noShow: boolean("no_show").notNull().default(false),
+  confirmedAt: ts("confirmed_at"),
+  confirmedByUserId: uuid("confirmed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  completedAt: ts("completed_at"),
+  closedAt: ts("closed_at"),
+  closedByUserId: uuid("closed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  lostReason: text("lost_reason", { enum: LOST_REASONS }),
+  cancelReason: text("cancel_reason", { enum: CANCEL_REASONS }),
+  closeNote: text("close_note"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("trip_stage_idx").on(t.stage),
+  index("trip_customer_idx").on(t.customerId),
+  index("trip_staff_idx").on(t.staffUserId),
+  index("trip_region_idx").on(t.regionId),
+  index("trip_created_idx").on(t.createdAt),
+  index("trip_hidden_idx").on(t.createdAt).where(sql`${t.hiddenUntilPaid}`),
+  check("trip_stage_valid", oneOf(t.stage, TRIP_STAGES)),
+  check("trip_booked_via_valid", oneOf(t.bookedVia, BOOKED_VIA)),
+  check("trip_channel_valid", oneOf(t.channel, CHANNELS)),
+  check("trip_lost_reason_valid", oneOf(t.lostReason, LOST_REASONS)),
+  check("trip_cancel_reason_valid", oneOf(t.cancelReason, CANCEL_REASONS)),
+  check("trip_lost_reason", sql`(${t.stage} = 'LOST') = (${t.lostReason} IS NOT NULL)`),
+  check("trip_cancel_reason", sql`(${t.stage} = 'CANCELLED') = (${t.cancelReason} IS NOT NULL)`),
+  check("trip_closed_at", sql`(${t.stage} IN ('LOST','CANCELLED')) = (${t.closedAt} IS NOT NULL)`),
+  check("trip_completed_at", sql`(${t.stage} = 'COMPLETED') = (${t.completedAt} IS NOT NULL)`),
+  check("trip_confirmed_at", sql`${t.stage} <> 'CONFIRMED' OR ${t.confirmedAt} IS NOT NULL`),
+  check("trip_no_show", sql`NOT ${t.noShow} OR ${t.stage} = 'COMPLETED'`),
+  check("trip_hidden_instant_book", sql`NOT ${t.hiddenUntilPaid} OR (${t.bookedVia} = 'INSTANT_BOOK' AND ${t.stage} = 'QUOTED')`),
+  check("trip_pay_later_pair", sql`(${t.payLaterReason} IS NULL) = (${t.payLaterSetAt} IS NULL)`),
+  check("trip_policy_ranges", sql`${t.serviceFeeBps} BETWEEN 0 AND 2000 AND ${t.depositBps} BETWEEN 0 AND 10000
+    AND ${t.balanceDueDays} BETWEEN 0 AND 365`),
+  check("trip_currency_usd", sql`${t.currency} = 'USD'`),
+]);
+
+// tripBoats.table.ts — one boat on a trip (ids = old booking ids)
+export const tripBoats = pgTable("trip_boat", {
+  id: pk(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  boatId: uuid("boat_id").notNull().references(() => boats.id, { onDelete: "restrict" }),
+  ownerAccountId: uuid("owner_account_id").notNull().references(() => ownerAccounts.id, { onDelete: "restrict" }),  // owner at the time (11.8)
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  guestCount: integer("guest_count").notNull(),
+  pickupLocation: text("pickup_location"),
+  rateId: uuid("rate_id").references(() => boatRates.id, { onDelete: "set null" }),
+  ownerPayCents: cents("owner_pay_cents"),                    // null = not set (house boats: always null)
+  ownerPaySetAt: ts("owner_pay_set_at"),                      // last decision on owner pay; gates payouts (phase 0 semantics)
+  ownerPaySetByUserId: uuid("owner_pay_set_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  captainUserId: uuid("captain_user_id").references(() => users.id, { onDelete: "set null" }),
+  captainCostCents: cents("captain_cost_cents"),
+  ownerConfirmedAt: ts("owner_confirmed_at"),
+  ownerConfirmedByUserId: uuid("owner_confirmed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  ownerConfirmationNote: text("owner_confirmation_note"),
+  removedAt: ts("removed_at"),                                // dropped from the trip (rule 7.5)
+  removedByUserId: uuid("removed_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  removedReason: text("removed_reason"),
+  sortOrder: smallint("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  unique("trip_boat_id_boat_unique").on(t.id, t.boatId),     // target of busy_time's composite FK
+  unique("trip_boat_id_trip_unique").on(t.id, t.tripId),     // target of trip_line / trip_cost composite FKs
+  index("trip_boat_trip_idx").on(t.tripId),
+  index("trip_boat_boat_starts_idx").on(t.boatId, t.startsAt),
+  index("trip_boat_captain_starts_idx").on(t.captainUserId, t.startsAt),
+  index("trip_boat_owner_idx").on(t.ownerAccountId),
+  check("trip_boat_range", sql`${t.endsAt} > ${t.startsAt}`),
+  check("trip_boat_guests", sql`${t.guestCount} > 0`),
+  check("trip_boat_money", sql`coalesce(${t.ownerPayCents}, 0) >= 0 AND coalesce(${t.captainCostCents}, 0) >= 0`),
+  check("trip_boat_owner_pay_set", sql`${t.ownerPayCents} IS NULL OR ${t.ownerPaySetAt} IS NOT NULL`),
+  check("trip_boat_removed_pair", sql`(${t.removedAt} IS NULL) = (${t.removedReason} IS NULL)`),
+]);
+
+// tripBoatCrew.table.ts (from booking_crew; who, not what they cost)
+export const tripBoatCrew = pgTable("trip_boat_crew", {
+  id: pk(),
+  tripBoatId: uuid("trip_boat_id").notNull().references(() => tripBoats.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role"),
+  sortOrder: smallint("sort_order").notNull().default(0),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("trip_boat_crew_unique").on(t.tripBoatId, t.userId)]);
+
+// tripLines.table.ts — the price
+export const tripLines = pgTable("trip_line", {
+  id: pk(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  tripBoatId: uuid("trip_boat_id"),
+  kind: text("kind", { enum: LINE_KINDS }).notNull(),
+  label: text("label").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  unitCents: cents("unit_cents").notNull(),
+  amountCents: cents("amount_cents").notNull(),
+  addOnId: uuid("add_on_id").references(() => addOns.id, { onDelete: "set null" }),
+  kosCostCents: cents("kos_cost_cents"),                      // what the add-on costs KOS (whole line)
+  vendor: text("vendor"),
+  rateId: uuid("rate_id").references(() => boatRates.id, { onDelete: "set null" }),
+  refundId: uuid("refund_id").references((): AnyPgColumn => refunds.id, { onDelete: "cascade" }).unique(),
+  sortOrder: smallint("sort_order").notNull().default(0),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  foreignKey({ name: "trip_line_trip_boat_fk", columns: [t.tripBoatId, t.tripId],
+    foreignColumns: [tripBoats.id, tripBoats.tripId] }).onDelete("cascade"),
+  index("trip_line_trip_idx").on(t.tripId),
+  uniqueIndex("trip_line_one_fee_idx").on(t.tripId).where(sql`${t.kind} = 'SERVICE_FEE'`),
+  uniqueIndex("trip_line_one_cleaning_idx").on(t.tripBoatId).where(sql`${t.kind} = 'CLEANING'`),
+  check("trip_line_kind_valid", oneOf(t.kind, LINE_KINDS)),
+  check("trip_line_amount", sql`${t.amountCents} = ${t.quantity} * ${t.unitCents}`),
+  check("trip_line_quantity", sql`${t.quantity} > 0`),
+  check("trip_line_sign", sql`CASE WHEN ${t.kind} IN ('DISCOUNT','REFUND_CREDIT') THEN ${t.amountCents} <= 0 ELSE ${t.amountCents} >= 0 END`),
+  check("trip_line_boat_kinds", sql`${t.kind} NOT IN ('CHARTER','CLEANING') OR ${t.tripBoatId} IS NOT NULL`),
+  check("trip_line_trip_kinds", sql`${t.kind} NOT IN ('SERVICE_FEE','DISCOUNT','REFUND_CREDIT') OR ${t.tripBoatId} IS NULL`),
+  check("trip_line_refund", sql`(${t.kind} = 'REFUND_CREDIT') = (${t.refundId} IS NOT NULL)`),
+  check("trip_line_cost", sql`coalesce(${t.kosCostCents}, 0) >= 0`),
+]);
+
+// tripCosts.table.ts — KOS's other costs: fuel, dockage, extra crew, other
+export const tripCosts = pgTable("trip_cost", {
+  id: pk(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  tripBoatId: uuid("trip_boat_id"),
+  kind: text("kind", { enum: TRIP_COST_KINDS }).notNull(),
+  label: text("label"),
+  vendor: text("vendor"),
+  amountCents: cents("amount_cents").notNull(),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  foreignKey({ name: "trip_cost_trip_boat_fk", columns: [t.tripBoatId, t.tripId],
+    foreignColumns: [tripBoats.id, tripBoats.tripId] }).onDelete("cascade"),
+  index("trip_cost_trip_idx").on(t.tripId),
+  check("trip_cost_kind_valid", oneOf(t.kind, TRIP_COST_KINDS)),
+  check("trip_cost_amount", sql`${t.amountCents} >= 0`),
+]);
+
+// payments.table.ts (NEW; the old table is legacy_payment) — one real payment per row, keyed by trip.
+// A PENDING Stripe row is the open checkout: there is no separate checkout table.
+export const payments = pgTable("payment", {
+  id: pk(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "restrict" }),
+  amountCents: cents("amount_cents").notNull(),
+  state: text("state", { enum: PAYMENT_STATES }).notNull(),
+  method: text("method", { enum: PAYMENT_METHODS }),          // null until a Stripe payment settles
+  checkoutOption: text("checkout_option", { enum: CHECKOUT_OPTIONS }),
+  stripeCheckoutSessionId: text("stripe_checkout_session_id").unique(),
+  stripeCheckoutUrl: text("stripe_checkout_url"),
+  checkoutExpiresAt: ts("checkout_expires_at"),
+  stripePaymentIntentId: text("stripe_payment_intent_id").unique(),
+  stripeChargeId: text("stripe_charge_id"),
+  stripeCustomerId: text("stripe_customer_id"),
+  stripeMethodType: text("stripe_method_type"),               // 'card' | 'us_bank_account' | 'link' | …
+  stripeFeeCents: cents("stripe_fee_cents"),
+  reference: text("reference"),                               // Zelle confirmation, check number, "Visa •••• 4242"
+  note: text("note"),
+  idempotencyKey: text("idempotency_key").unique(),           // staff form submissions
+  recordedByUserId: uuid("recorded_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  receivedAt: ts("received_at"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("payment_trip_idx").on(t.tripId),
+  index("payment_state_idx").on(t.state),
+  index("payment_pending_idx").on(t.checkoutExpiresAt).where(sql`${t.state} = 'PENDING'`),
+  check("payment_state_valid", oneOf(t.state, PAYMENT_STATES)),
+  check("payment_method_valid", oneOf(t.method, PAYMENT_METHODS)),
+  check("payment_checkout_option_valid", oneOf(t.checkoutOption, CHECKOUT_OPTIONS)),
+  check("payment_amount_positive", sql`${t.amountCents} > 0`),
+  check("payment_fee", sql`coalesce(${t.stripeFeeCents}, 0) >= 0`),
+  check("payment_succeeded_facts", sql`${t.state} <> 'SUCCEEDED' OR (${t.receivedAt} IS NOT NULL AND ${t.method} IS NOT NULL)`),
+  check("payment_manual_shape", sql`${t.method} IS NULL OR ${t.method} IN ('CARD','BANK_DEBIT','BNPL')
+    OR (${t.state} = 'SUCCEEDED' AND ${t.stripeCheckoutSessionId} IS NULL AND ${t.stripePaymentIntentId} IS NULL)`),
+]);
+
+// refunds.table.ts — money given back (REFUND), or a staff mistake undone (CORRECTION)
+export const refunds = pgTable("refund", {
+  id: pk(),
+  paymentId: uuid("payment_id").notNull().references(() => payments.id, { onDelete: "restrict" }),
+  kind: text("kind", { enum: REFUND_KINDS }).notNull().default("REFUND"),
+  amountCents: cents("amount_cents").notNull(),
+  status: text("status", { enum: REFUND_STATUSES }).notNull(),
+  reason: text("reason", { enum: REFUND_REASONS }).notNull(),
+  note: text("note"),
+  needsReview: boolean("needs_review").notNull().default(false),   // made in the Stripe Dashboard, not yet classified
+  stripeRefundId: text("stripe_refund_id").unique(),
+  decidedByUserId: uuid("decided_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  idempotencyKey: text("idempotency_key").unique(),
+  refundedAt: ts("refunded_at"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("refund_payment_idx").on(t.paymentId),
+  index("refund_review_idx").on(t.createdAt).where(sql`${t.needsReview}`),
+  check("refund_kind_valid", oneOf(t.kind, REFUND_KINDS)),
+  check("refund_status_valid", oneOf(t.status, REFUND_STATUSES)),
+  check("refund_reason_valid", oneOf(t.reason, REFUND_REASONS)),
+  check("refund_amount_positive", sql`${t.amountCents} > 0`),
+  check("refund_succeeded_at", sql`${t.status} <> 'SUCCEEDED' OR ${t.refundedAt} IS NOT NULL`),
+  check("refund_correction_shape", sql`${t.kind} <> 'CORRECTION' OR (${t.stripeRefundId} IS NULL AND ${t.status} = 'SUCCEEDED')`),
+]);
+// "Does it lower the price?" is the trip_line of kind REFUND_CREDIT with this refund_id (0 … amount). No flag here.
+
+// disputes.table.ts
+export const disputes = pgTable("dispute", {
+  id: pk(),
+  paymentId: uuid("payment_id").notNull().references(() => payments.id, { onDelete: "restrict" }),
+  stripeDisputeId: text("stripe_dispute_id").notNull().unique(),   // 'legacy:<payment id>' for history without one
+  amountCents: cents("amount_cents").notNull(),
+  status: text("status", { enum: DISPUTE_STATUSES }).notNull().default("OPEN"),
+  reason: text("reason"),
+  evidenceDueAt: ts("evidence_due_at"),
+  openedAt: ts("opened_at").notNull(),
+  closedAt: ts("closed_at"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("dispute_payment_idx").on(t.paymentId),
+  index("dispute_open_idx").on(t.openedAt).where(sql`${t.status} = 'OPEN'`),
+  check("dispute_status_valid", oneOf(t.status, DISPUTE_STATUSES)),
+  check("dispute_amount_positive", sql`${t.amountCents} > 0`),
+  check("dispute_closed", sql`(${t.status} = 'OPEN') = (${t.closedAt} IS NULL)`),
+]);
+
+// ownerPayouts.table.ts (NEW shape; legacy rows copied with the same ids) — keyed by trip boat
+export const ownerPayouts = pgTable("owner_payout", {
+  id: pk(),
+  ownerAccountId: uuid("owner_account_id").notNull().references(() => ownerAccounts.id, { onDelete: "restrict" }),
+  tripBoatId: uuid("trip_boat_id").notNull().references(() => tripBoats.id, { onDelete: "restrict" }),
+  paymentId: uuid("payment_id").references(() => payments.id, { onDelete: "set null" }),   // the guest payment it was split from
+  amountCents: cents("amount_cents").notNull(),               // negative only on a void row
+  method: text("method", { enum: PAYOUT_METHODS }).notNull(),
+  status: text("status", { enum: PAYOUT_STATUSES }).notNull().default("PENDING"),
+  stripeTransferId: text("stripe_transfer_id").unique(),
+  stripePayoutId: text("stripe_payout_id"),
+  reversedCents: cents("reversed_cents").notNull().default(0),
+  failureReason: text("failure_reason"),
+  reference: text("reference"),
+  paidAt: ts("paid_at"),
+  voidsPayoutId: uuid("voids_payout_id").references((): AnyPgColumn => ownerPayouts.id, { onDelete: "restrict" }).unique(),
+  voidReason: text("void_reason"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("owner_payout_trip_boat_idx").on(t.tripBoatId),
+  index("owner_payout_owner_idx").on(t.ownerAccountId),
+  uniqueIndex("owner_payout_one_pending_idx").on(t.tripBoatId).where(sql`${t.status} = 'PENDING'`),
+  uniqueIndex("owner_payout_split_idx").on(t.paymentId, t.tripBoatId).where(sql`${t.paymentId} IS NOT NULL`),
+  check("owner_payout_method_valid", oneOf(t.method, PAYOUT_METHODS)),
+  check("owner_payout_status_valid", oneOf(t.status, PAYOUT_STATUSES)),
+  check("owner_payout_amount_sign", sql`(${t.voidsPayoutId} IS NULL AND ${t.amountCents} > 0)
+    OR (${t.voidsPayoutId} IS NOT NULL AND ${t.amountCents} < 0 AND ${t.status} = 'PAID'
+        AND ${t.method} IN ('ZELLE','OUTSIDE_APP') AND ${t.reversedCents} = 0 AND ${t.voidReason} IS NOT NULL)`),
+  check("owner_payout_reversed_range", sql`${t.reversedCents} >= 0 AND (${t.reversedCents} = 0 OR ${t.reversedCents} <= ${t.amountCents})`),
+  check("owner_payout_paid_at", sql`${t.status} <> 'PAID' OR ${t.paidAt} IS NOT NULL`),
+]);
+
+// commissions.table.ts — the schema now, built later
+export const commissions = pgTable("commission", {
+  id: pk(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "restrict" }),
+  brokerId: uuid("broker_id").notNull().references(() => brokers.id, { onDelete: "restrict" }),
+  role: text("role", { enum: COMMISSION_ROLES }).notNull(),
+  rateBps: integer("rate_bps"),                               // null = a fixed amount (spreadsheet history)
+  amountCents: cents("amount_cents").notNull(),
+  status: text("status", { enum: COMMISSION_STATUSES }).notNull().default("OWED"),
+  paidAt: ts("paid_at"),
+  reference: text("reference"),
+  note: text("note"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  unique("commission_trip_broker_role_unique").on(t.tripId, t.brokerId, t.role),
+  index("commission_broker_idx").on(t.brokerId),
+  check("commission_role_valid", oneOf(t.role, COMMISSION_ROLES)),
+  check("commission_status_valid", oneOf(t.status, COMMISSION_STATUSES)),
+  check("commission_amount", sql`${t.amountCents} >= 0`),
+  check("commission_rate", sql`${t.rateBps} IS NULL OR ${t.rateBps} BETWEEN 0 AND 10000`),
+  check("commission_paid", sql`(${t.status} = 'PAID') = (${t.paidAt} IS NOT NULL)`),
+]);
+
+// busyTimes.table.ts — the one calendar the database guards (constraint: §4)
+export const busyTimes = pgTable("busy_time", {
+  id: pk(),
+  boatId: uuid("boat_id").notNull().references(() => boats.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: BUSY_KINDS }).notNull(),
+  tripBoatId: uuid("trip_boat_id").unique(),                  // one row per trip boat; its kind changes
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),                            // the real end (shown)
+  busyUntil: ts("busy_until").notNull(),                      // ends_at + the boat's turnaround (only the end is padded)
+  expiresAt: ts("expires_at"),                                // holds only
+  note: text("note"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  foreignKey({ name: "busy_time_trip_boat_fk", columns: [t.tripBoatId, t.boatId],
+    foreignColumns: [tripBoats.id, tripBoats.boatId] }).onDelete("cascade").onUpdate("cascade"),  // a boat swap moves the row
+  index("busy_time_boat_starts_idx").on(t.boatId, t.startsAt),
+  index("busy_time_busy_until_idx").on(t.busyUntil),
+  index("busy_time_expires_idx").on(t.expiresAt).where(sql`${t.expiresAt} IS NOT NULL`),
+  check("busy_time_kind_valid", oneOf(t.kind, BUSY_KINDS)),
+  check("busy_time_range", sql`${t.endsAt} > ${t.startsAt} AND ${t.busyUntil} >= ${t.endsAt}`),
+  check("busy_time_trip_link", sql`(${t.kind} IN ('QUOTE_HOLD','CHECKOUT_HOLD','PAYMENT_CLEARING','TRIP')) = (${t.tripBoatId} IS NOT NULL)`),
+  check("busy_time_expiry", sql`(${t.kind} IN ('QUOTE_HOLD','CHECKOUT_HOLD')) = (${t.expiresAt} IS NOT NULL)`),
+  // EXCLUDE busy_time_no_overlap lives in 0086 (drizzle can't express it; drizzle-kit never touches it).
+]);
+
+// boatRates.table.ts (replaces boat_pricing_tier; same ids)
+export const boatRates = pgTable("boat_rate", {
+  id: pk(),
+  boatId: uuid("boat_id").notNull().references(() => boats.id, { onDelete: "cascade" }),
+  unit: text("unit", { enum: RATE_UNITS }).notNull(),
+  quantity: integer("quantity").notNull(),                    // 4 HOUR, 1 DAY, 1 WEEK
+  ownerNetCents: cents("owner_net_cents"),                    // null: KOS's own boat, or not filled in yet
+  guestPriceCents: cents("guest_price_cents").notNull(),
+  guestPriceSetByStaff: boolean("guest_price_set_by_staff").notNull().default(false),   // rule 3.4: an owner's net never overwrites it
+  label: text("label"),
+  description: text("description"),
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: smallint("sort_order").notNull().default(0),
+  updatedByUserId: uuid("updated_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  unique("boat_rate_length_unique").on(t.boatId, t.unit, t.quantity),
+  index("boat_rate_boat_idx").on(t.boatId),
+  check("boat_rate_unit_valid", oneOf(t.unit, RATE_UNITS)),
+  check("boat_rate_quantity", sql`${t.quantity} > 0`),
+  check("boat_rate_money", sql`${t.guestPriceCents} >= 0 AND coalesce(${t.ownerNetCents}, 0) >= 0`),
+]);
+
+// events.table.ts — one append-only history (merges booking_event + booking_status_history)
+export const events = pgTable("event", {
+  id: pk(),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "cascade" }),
+  tripBoatId: uuid("trip_boat_id").references(() => tripBoats.id, { onDelete: "set null" }),
+  inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "cascade" }),
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "cascade" }),
+  ownerAccountId: uuid("owner_account_id").references(() => ownerAccounts.id, { onDelete: "cascade" }),
+  boatId: uuid("boat_id").references(() => boats.id, { onDelete: "cascade" }),
+  subjectUserId: uuid("subject_user_id").references(() => users.id, { onDelete: "cascade" }),  // role and settings changes
+  type: text("type").notNull(),                               // EVENT_TYPES; migrated 'booking.*' and 'legacy.status_changed'
+  actorKind: text("actor_kind", { enum: ACTOR_KINDS }).notNull(),
+  actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
+  channel: text("channel"),
+  summary: text("summary").notNull(),                         // the timeline line
+  content: text("content"),                                   // a note body or contact summary
+  contactMethod: contactMethodEnum("contact_method"),
+  before: jsonb("before"),
+  after: jsonb("after"),
+  data: jsonb("data"),                                        // ids (payment_id, refund_id, payout_id …), amounts, metadata
+  createdAt: createdAt(),
+}, (t) => [
+  index("event_trip_idx").on(t.tripId, t.createdAt),
+  index("event_inquiry_idx").on(t.inquiryId, t.createdAt),
+  index("event_customer_idx").on(t.customerId, t.createdAt),
+  index("event_owner_idx").on(t.ownerAccountId, t.createdAt),
+  index("event_boat_idx").on(t.boatId, t.createdAt),
+  index("event_type_idx").on(t.type),
+  index("event_created_idx").on(t.createdAt),
+  check("event_actor_kind_valid", oneOf(t.actorKind, ACTOR_KINDS)),
+  check("event_has_subject", sql`num_nonnulls(${t.tripId}, ${t.inquiryId}, ${t.customerId}, ${t.ownerAccountId},
+    ${t.boatId}, ${t.subjectUserId}) >= 1`),
+]);
+
+// messages.table.ts — every email and text, keyed so nothing sends twice (rule 14.4)
+export const messages = pgTable("message", {
+  id: pk(),
+  dedupeKey: text("dedupe_key").notNull().unique(),
+  channel: text("channel", { enum: MESSAGE_CHANNELS }).notNull(),
+  template: text("template").notNull(),
+  toAddress: text("to_address").notNull(),
+  subject: text("subject"),
+  data: jsonb("data").notNull(),                              // the template data, so a retry can re-render
+  customerId: uuid("customer_id").references(() => customers.id, { onDelete: "set null" }),
+  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+  inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }),
+  ownerAccountId: uuid("owner_account_id").references(() => ownerAccounts.id, { onDelete: "set null" }),
+  status: text("status", { enum: MESSAGE_STATUSES }).notNull().default("SENDING"),
+  attempts: integer("attempts").notNull().default(1),
+  providerMessageId: text("provider_message_id"),
+  error: text("error"),
+  skippedReason: text("skipped_reason"),                      // 'no_sms_consent' | 'sms_opted_out' | 'no_recipient' | …
+  redirectedTo: text("redirected_to"),                        // outside production
+  sentAt: ts("sent_at"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index("message_trip_idx").on(t.tripId, t.createdAt),
+  index("message_inquiry_idx").on(t.inquiryId, t.createdAt),
+  index("message_retry_idx").on(t.status, t.updatedAt).where(sql`${t.status} IN ('FAILED','SENDING')`),
+  check("message_channel_valid", oneOf(t.channel, MESSAGE_CHANNELS)),
+  check("message_status_valid", oneOf(t.status, MESSAGE_STATUSES)),
+]);
+
+// jobRuns.table.ts
+export const jobRuns = pgTable("job_run", {
+  id: pk(),
+  job: text("job").notNull(),
+  startedAt: ts("started_at").defaultNow().notNull(),
+  finishedAt: ts("finished_at"),
+  ok: boolean("ok"),
+  result: jsonb("result"),
+  error: text("error"),
+}, (t) => [index("job_run_job_idx").on(t.job, t.startedAt)]);
+
+// legacyQuoteLinks.table.ts — old /bookings/proposal/<token> links → the trip
+export const legacyQuoteLinks = pgTable("legacy_quote_link", {
+  token: uuid("token").primaryKey(),
+  tripId: uuid("trip_id").notNull().references(() => trips.id, { onDelete: "cascade" }),
+  createdAt: createdAt(),
+});
+
+// twoFactors.table.ts — Better Auth twoFactor plugin (1.7.7 schema), model name "twoFactor"
+export const twoFactors = pgTable("two_factor", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  verified: boolean("verified").notNull().default(true),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: ts("locked_until"),
+}, (t) => [index("two_factor_user_idx").on(t.userId), index("two_factor_secret_idx").on(t.secret)]);
+```
+
+**Not in the TS schema.** The helper tables `rebuild_booking_map`,
+`rebuild_payment_map` and `rebuild_log` (§8.2). They're created and dropped by custom
+migrations, and drizzle never sees them.
+
+---
+
+## 4. The `busy_time` constraint
+
+It is written into 0086 by hand. `btree_gist` has been installed since 0056.
+
+```sql
+ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
+  EXCLUDE USING gist ("boat_id" WITH =, tstzrange("starts_at", "busy_until", '[)') WITH &&);
+```
+
+- **No WHERE clause.** Every row blocks, so expired holds must be deleted before a new
+  row goes in. `holdTripDates` deletes them inside the booking transaction, and the
+  sweeper does too.
+- **Stored, not computed.** `busy_until` is written by the app.
+  `timestamptz + interval` is STABLE, not IMMUTABLE, so it can't go inside the
+  constraint or a generated column.
+- **Ranges.** They are half-open (`[)`), so `starts_at` = the previous row's `busy_until`
+  is allowed.
+- **Trip boats.** A trip boat's row moves with it. The composite FK
+  `(trip_boat_id, boat_id) → trip_boat(id, boat_id) ON UPDATE CASCADE` re-checks the
+  constraint on a boat swap.
+- **Stage to kind.** The table is ARCHITECTURE 5.1.
+- **Imported calendar events.** They stay in `boat_external_calendar_event`. The app
+  checks them (ARCHITECTURE 5.3).
+
+---
+
+## 5. Existing tables
+
+| Table | Verdict | Change (TS and 0085, unless marked 0087 or 0088) |
+|---|---|---|
+| `boat` | kept, changed | <ul><li>**Adds:**<ul><li>`region_id text` FK `region` restrict, null</li><li>`cleaning_fee_cents bigint` (CHECK ≥ 0)</li><li>`operating_start_minute smallint`, `operating_end_minute smallint`: minutes after local midnight, both null = no limit. CHECK `boat_operating_hours`: both null, or `0 ≤ start < end ≤ 1440`.</li><li>`advance_notice_hours integer` (CHECK ≥ 0)</li><li>`feed_token_version integer NOT NULL DEFAULT 1`</li></ul></li><li>**In 0087, after the backfill:** `markup_percent` becomes `NOT NULL DEFAULT 15` (the 0..50 CHECK is kept), and CHECK `boat_live_requires_region`: `NOT active OR region_id IS NOT NULL`.</li><li>**Dropped in 0088:** `deposit_amount`, `cleaning_fee`, `currency`, `timezone`, `advance_booking_days`.</li><li>`capacity` is the legal passenger limit (3.5). `listing_status` and its CHECK stay. Only the review queue screen goes.</li></ul> |
+| `app_setting` | kept, grows | <ul><li>**Adds (integers, NOT NULL, with defaults and range CHECKs):**<ul><li>`deposit_bps` 5000 (0..10000)</li><li>`balance_due_days` 7 (0..60)</li><li>`quote_hold_hours` 48 (1..336)</li><li>`balance_reminder_days` 3 (0..30)</li><li>`not_confirmed_alert_hours` 48 (1..336)</li><li>`broker_max_discount_bps` 1000 (0..10000)</li><li>`price_rounding_cents` 500 (1..10000)</li></ul></li><li>CHECK `app_setting_service_fee_range` (0..2000) on the existing `service_fee_bps`.</li><li>0086 inserts row 1 if it's missing, and sets `service_fee_fixed_cents = 0`. 0088 drops that column.</li></ul> |
+| `add_on` | kept, changed | Adds `default_cost_cents bigint` (≥ 0) and `vendor text`. |
+| `boat_add_on` | kept, changed | Adds `cost_cents bigint` (≥ 0). |
+| `captain_profile` | kept, changed | Adds `default_trip_cost_cents bigint` (≥ 0). |
+| `review` | kept, changed | Adds `trip_id uuid` FK `trip` set null, with `review_trip_idx`. 0088 drops `booking_id`. |
+| `inbound_email` | kept, changed | Adds `inquiry_id uuid` FK `inquiry` set null, with `inbound_email_inquiry_idx`. 0088 drops `deal_id`. |
+| `user` | kept, changed | Adds `two_factor_enabled boolean NOT NULL DEFAULT false` (Better Auth). 0088 drops `marketing_emails_enabled` (moved to customer consent) and `stripe_customer_id` (moved to customer). |
+| `session` | kept, changed | Adds `two_factor_verified_at timestamptz` (the admin step-up). |
+| `owner_account`, `owner_account_member`, `owner_account_invite`, `crew_profile`, `boat_make`, `boat_model`, `blog_post`, `marketing_campaign`, `stripe_event`, `boat_external_calendar`, `boat_external_calendar_event`, `account`, `auth_verification`, `rate_limit` | kept as is | 0087 rewrites `marketing_campaign.audience` to the new customer sources (§8.13). |
+| `payment` | replaced | Renamed `legacy_payment` (0084), copied into `payment`, `refund` and `dispute`, dropped in 0088 |
+| `owner_payout` | replaced (same ids) | Renamed `legacy_owner_payout` (0084), copied into the new `owner_payout`, dropped in 0088 |
+| `boat_pricing_tier` | replaced (same ids) | → `boat_rate`, dropped in 0088 |
+| `boat_blocking` | replaced | → `busy_time` (current and future rows), dropped in 0088 |
+| `marketing_contact` | replaced | → `customer`, dropped in 0088 |
+| `booking`, `booking_group`, `booking_pricing`, `booking_ops`, `booking_status_history`, `booking_event`, `booking_expense_line`, `booking_crew` | dropped in 0088 | → `trip`, `trip_boat`, `trip_line`, `trip_cost`, `trip_boat_crew`, `event`, `inquiry`, `customer`, `commission` |
+| pg enums | dropped in 0088 | `BookingType`, `BookingStatus`, `BookingSource`, `BookingExpenseCategory`, `BookingExpenseLineSource`, `PaymentStatus`, `PaymentType`, `PaymentMethodType`, `PayableType`, `BlockingType`, `OwnerPayoutStatus`, `timezone` |
+
+---
+
+## 6. Migration files and drizzle-kit rules
+
+| File | Kind | Owner | First line | What |
+|---|---|---|---|---|
+| `0084_legacy-rename.sql` | `--custom` | W1-A | `-- kos:tx-group rebuild` | Renames the two tables and every constraint and index on them (§7.1) |
+| `0085_trip-core.sql` | generated | W1-A | `-- kos:tx-group rebuild` (added by hand after generating) | New tables, new columns, CHECKs, indexes |
+| `0086_trip-core-custom.sql` | `--custom` | W1-A | `-- kos:tx-group rebuild` | The EXCLUDE, the region seed, the `app_setting` row (§7.3) |
+| `0087_rebuild-data.sql` | `--custom` | W1-B | `-- kos:tx-group rebuild` | Helper tables, the data copy, verification, late constraints (§8, §9, §7.2) |
+| `0088_drop-legacy.sql` | `--custom` | W4-2 | `-- kos:tx-group drop-legacy` | Drops (§12) |
+
+The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
+anywhere rolls back the rename too. On `redesign`, W1-B applies the group once, at the
+end of wave 1. Until then every run is on a throwaway branch.
+
+**Generating with drizzle-kit, which can't be answered interactively here**
+1. **No add and remove together.** Never add and remove tables or columns in the same
+   `generate`. That pair is what triggers the rename prompt. So: 0084 is a TS rename
+   only (`--custom` + re-baseline), and 0085 is additions only.
+2. **No new pg enums.** Use text + CHECK (§1), so no `ADD VALUE` ordering.
+3. **Late constraints.** A CHECK or NOT NULL that existing rows would fail is left out of
+   the TS when 0085 is generated. The constraint goes into 0087 after its backfill, then
+   into the TS, then `schema-sync rebaseline 0087`. Today there are two:
+   `boat_live_requires_region` and `boat.markup_percent NOT NULL`.
+4. **Things drizzle can't express** (the EXCLUDE, seeds, data) go in custom files.
+5. **Re-baselining.** `generate --custom` copies the previous snapshot, which was
+   checked in the drizzle-kit 0.31 source. So after every custom file, run
+   `npx tsx database/scripts/schema-sync.ts rebaseline <tag>`. It writes
+   `generateDrizzleJson(schema)` (from `drizzle-kit/api`) into
+   `meta/<tag>_snapshot.json`, keeping that file's `id` and `prevId`.
+6. **Checking.** `npm run db:schema-check` runs `schema-sync check` and
+   `schema-sync drift`.
+   - `check`: `generateMigration(lastSnapshot, generateDrizzleJson(schema))` must be
+     empty.
+   - `drift` is advisory: `pushSchema` against `DATABASE_URL`, filtered to skip
+     `rebuild_*` and the PostGIS tables, printed and not applied. Anything other than
+     CHECK text formatting is a bug.
+7. **If `generate` still prompts:** stop, re-baseline the previous snapshot from the TS
+   state it should have had, and generate again.
+
+---
+
+## 7. Custom DDL
+
+### 7.1 `0084_legacy-rename.sql`
+
+```sql
+-- kos:tx-group rebuild
+-- The old payment and payout tables step aside, so the new tables can take their names.
+-- Index and PK/unique names are global to the schema, so every name on them gets a legacy_ prefix.
+ALTER TABLE "payment" RENAME TO "legacy_payment";
+--> statement-breakpoint
+ALTER TABLE "owner_payout" RENAME TO "legacy_owner_payout";
+--> statement-breakpoint
+DO $rename$
+DECLARE t text; r record;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['legacy_payment', 'legacy_owner_payout'] LOOP
+    FOR r IN SELECT conname FROM pg_constraint WHERE conrelid = t::regclass AND conname NOT LIKE 'legacy\_%' LOOP
+      IF length('legacy_' || r.conname) > 63 THEN RAISE EXCEPTION 'name too long: legacy_%', r.conname; END IF;
+      EXECUTE format('ALTER TABLE %I RENAME CONSTRAINT %I TO %I', t, r.conname, 'legacy_' || r.conname);  -- PK/unique rename their index
+    END LOOP;
+    FOR r IN SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+             WHERE i.indrelid = t::regclass AND c.relname NOT LIKE 'legacy\_%'
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint k WHERE k.conindid = i.indexrelid) LOOP
+      IF length('legacy_' || r.relname) > 63 THEN RAISE EXCEPTION 'name too long: legacy_%', r.relname; END IF;
+      EXECUTE format('ALTER INDEX %I RENAME TO %I', r.relname, 'legacy_' || r.relname);
+    END LOOP;
+  END LOOP;
+END $rename$;
+```
+
+The TS for the two legacy tables must match the result:
+- SQL names `legacy_payment` and `legacy_owner_payout`.
+- Every explicit index and constraint name gets `legacy_` in front.
+- Drizzle's derived names (`.unique()`, the FKs to `user`, `booking` and
+  `owner_account`) come out the same as the renamed DB names on their own.
+- The two FKs that point at `legacy_payment` are written with `foreignKey({ name })`:
+  `legacy_payment_refunded_payment_id_payment_id_fk` and
+  `legacy_owner_payout_payment_id_payment_id_fk`. Drizzle would otherwise derive
+  `…_legacy_payment_id_fk`.
+
+Then `schema-sync rebaseline 0084`, and `schema-sync drift` on the branch must be quiet
+for the two tables.
+
+**The codemod** (7 files): imports become `legacyPayments as payments` and
+`legacyOwnerPayouts as ownerPayouts`, and raw SQL becomes `legacy_payment`:
+- `features/payments/payment.service.ts` (line 70)
+- `features/payments/stripe-settlement.service.ts`
+- `features/bookings/services/booking.service.ts` (lines 760, 766, 994, 999, 1005, 1702,
+  1714, 1722, 1727, 1735, 1743)
+- `features/bookings/services/confirm-paid-booking.service.ts`
+- `features/admin/dashboard.service.ts`
+- `features/profile/profile.service.ts`
+- `features/owner-accounts/owner-payouts.service.ts` (line 294)
+
+Also `database/schema/relations/ownerAccounts.relations.ts`.
+
+### 7.2 Late constraints (the end of 0087)
+
+```sql
+UPDATE "boat" SET "markup_percent" = 15 WHERE "markup_percent" IS NULL;
+ALTER TABLE "boat" ALTER COLUMN "markup_percent" SET DEFAULT 15, ALTER COLUMN "markup_percent" SET NOT NULL;
+ALTER TABLE "boat" ADD CONSTRAINT "boat_live_requires_region" CHECK (NOT "active" OR "region_id" IS NOT NULL);
+```
+
+### 7.3 `0086_trip-core-custom.sql`
+
+```sql
+-- kos:tx-group rebuild
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+--> statement-breakpoint
+ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
+  EXCLUDE USING gist ("boat_id" WITH =, tstzrange("starts_at", "busy_until", '[)') WITH &&);
+--> statement-breakpoint
+INSERT INTO "region" ("id", "name", "timezone", "currency", "sort_order") VALUES
+  ('miami', 'Miami', 'America/New_York', 'USD', 1),
+  ('chicago', 'Chicago', 'America/Chicago', 'USD', 2),
+  ('connecticut', 'Connecticut', 'America/New_York', 'USD', 3),
+  ('greece', 'Greece', 'Europe/Athens', 'USD', 4)        -- euros later (Luke #9)
+ON CONFLICT ("id") DO NOTHING;
+--> statement-breakpoint
+INSERT INTO "app_setting" ("id") VALUES (1) ON CONFLICT ("id") DO NOTHING;   -- the row may never have been saved
+--> statement-breakpoint
+UPDATE "app_setting" SET "service_fee_fixed_cents" = 0 WHERE "id" = 1;      -- the flat 3.99% (rule 4)
+```
+
+---
+
+## 8. Data migration (0087)
+
+### 8.1 Principles and order
+
+- **One transaction with 0084–0086.** Any `RAISE EXCEPTION` rolls the whole rebuild back.
+- **Kept or deterministic ids.** Old ids carry over (table below). Everything else is
+  `md5('<kind>:<key>')::uuid`.
+- **Inserts and conflicts.**
+  - Every insert is `INSERT … ON CONFLICT (<named target>) DO NOTHING`. The target is
+    always named: without one, `DO NOTHING` would also swallow exclusion violations.
+  - Backfills are `UPDATE … WHERE col IS DISTINCT FROM new`.
+  - Helper tables are `CREATE TABLE IF NOT EXISTS`.
+  - Re-running on a database where it already ran changes nothing.
+- **Nothing is skipped silently.** Anything a person should look at becomes a
+  `rebuild_log` row (§10). Real conflicts RAISE.
+- **One clock.** `now()` is the transaction's start time, the same in every statement.
+
+| Kept ids | Deterministic ids |
+|---|---|
+| <ul><li>`trip_boat.id` = `booking.id`</li><li>`trip.id` = `booking_group_id`, or the booking id</li><li>`inquiry.id` = `booking.id` (inquiry-class bookings)</li><li>`boat_rate.id` = `boat_pricing_tier.id`</li><li>`owner_payout.id`</li><li>`trip_boat_crew.id` = `booking_crew.id`</li><li>`trip_cost.id` = `booking_expense_line.id`</li><li>`event.id` = `booking_event.id`, or `booking_status_history.id`</li><li>a merged payment keeps its earliest row's id</li></ul> | <ul><li>`customer`: `customer:email:<email>`, `customer:phone:<digits>`, `customer:booking:<booking id>`</li><li>`broker`: `broker:user:<id>`, `broker:agent:<code>`</li><li>`inquiry`: `inquiry:converted:<trip id>`</li><li>`trip_line`: `line:<booking id>:<part>`, `line:fee:<trip id>`, `line:credit:<refund id>`, `line:kept:<booking id>`, `line:discount:<booking id>`</li><li>`refund`: `refund:<stripe refund id or row id>`, `refund:legacy:<payment id>`</li><li>`dispute`: `dispute:<dispute id or legacy:payment id>`</li><li>history payment: `payment:outside:<trip id>`</li><li>`busy_time`: `busy:<trip boat id>`, `busy:block:<blocking id>`</li><li>`commission`: `commission:<trip id>:<broker id>`</li><li>migrated event: `event:migrated:<trip id>`, `event:note:<booking id>`</li></ul> |
+
+**Order inside 0087**
+
+| # | Step | Writes |
+|---|---|---|
+| R0 | Preconditions (RAISE) | — |
+| R1 | Helper tables | `rebuild_*` |
+| R2 | Boats, regions, rates | `boat`, `boat_rate` |
+| R3 | Customers and brokers | `customer`, `broker` |
+| R4 | Classify every booking | `rebuild_booking_map` |
+| R5 | Inquiries | `inquiry` |
+| R6 | Trips | `trip` |
+| R7 | Trip boats | `trip_boat`, `trip_boat_crew`, `legacy_quote_link` |
+| R8 | Lines and costs | `trip_line`, `trip_cost`, `trip_boat.owner_pay_*`, `captain_cost_cents` |
+| R9 | Money | `payment`, `refund`, `dispute`, `rebuild_payment_map`, refund credits, history payments |
+| R10 | Payouts and commissions | `owner_payout`, `commission`, `trip.brought_by_broker_id` |
+| R11 | History | `event` |
+| R12 | Calendar | `busy_time` |
+| R13 | Links and leftovers | `inbound_email.inquiry_id`, `review.trip_id`, `marketing_campaign.audience` |
+| V | Verification (§9) | — |
+| L | Late constraints (§7.2) | `boat` |
+
+**R0 preconditions** (each `RAISE EXCEPTION` with the first 20 ids)
+- Every `booking_pricing.currency`, `legacy_payment.currency` and
+  `legacy_owner_payout.currency` is `USD`. A boat with currency ≠ USD and no bookings is
+  only logged.
+- No booking in `PROPOSED`, `BOOKED` or `COMPLETED` lacks `boat_id`, `start_datetime` or
+  `end_datetime`.
+- No booking with money received (§8.2 `received_cents` > 0) lacks a boat or times.
+
+### 8.2 Helper tables (dropped in 0088)
+
+```sql
+CREATE TABLE IF NOT EXISTS rebuild_log (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, kind text NOT NULL, ref_table text, ref_id text,
+  detail jsonb, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS rebuild_booking_map (
+  booking_id uuid PRIMARY KEY,
+  class text NOT NULL CHECK (class IN ('TRIP', 'INQUIRY')),
+  trip_id uuid, inquiry_id uuid, converted_inquiry_id uuid,
+  customer_id uuid NOT NULL,
+  member_active boolean NOT NULL,          -- status <> CANCELLED
+  received_cents bigint NOT NULL,          -- Σ charge rows SUCCEEDED | REFUNDED | CHARGEBACK
+  kept_cents bigint NOT NULL);             -- old netPaidCents, unfloored: SUCCEEDED charges − SUCCEEDED refunds
+CREATE TABLE IF NOT EXISTS rebuild_payment_map (
+  legacy_id uuid PRIMARY KEY, kind text NOT NULL CHECK (kind IN ('CHARGE', 'REFUND')),
+  payment_id uuid, refund_id uuid);
+```
+
+Per-booking money, used by R0, R4 and R9:
+
+```sql
+CREATE TEMP TABLE rb_money ON COMMIT DROP AS
+SELECT payable_id AS booking_id,
+  coalesce(sum(amount_cents) FILTER (WHERE payment_type <> 'REFUND' AND status IN ('SUCCEEDED','REFUNDED','CHARGEBACK')), 0) AS received_cents,
+  coalesce(sum(CASE WHEN payment_type = 'REFUND' THEN -amount_cents ELSE amount_cents END) FILTER (WHERE status = 'SUCCEEDED'), 0) AS kept_cents
+FROM legacy_payment WHERE payable_type = 'BOOKING' GROUP BY payable_id;
+```
+
+### 8.3 Customers and brokers (R3)
+
+**The relay test** is the same regex as `RELAY_ADDRESS_PATTERN` in
+`shared/domain/contact.ts`:
+
+```sql
+-- relay(e) := lower(e) ~ '@((reply|relay|inquiry)[a-z0-9.-]*|([a-z0-9-]+\.)*(boatsetter|getmyboat))\.[a-z]{2,}$'
+-- email_norm(e) := CASE WHEN nullif(btrim(e), '') IS NULL OR relay(e) THEN NULL ELSE lower(btrim(e)) END
+-- digits(p) := CASE WHEN length(regexp_replace(coalesce(p,''), '\D', '', 'g')) >= 7 THEN regexp_replace(p, '\D', '', 'g') END
+```
+
+**Which customer a booking belongs to**, first match wins:
+
+| # | Booking | Customer id | Note |
+|---|---|---|---|
+| 1 | `booking.user_id` is set | `md5('customer:email:' \|\| lower(user.email))` | The guest booked signed in, so today's "trips by account" stay visible |
+| 2 | `email_norm(customer_email)` is set | `md5('customer:email:' \|\| email_norm)` | |
+| 3 | `digits(customer_phone)` is set | `md5('customer:phone:' \|\| digits)` | |
+| 4 | otherwise | `md5('customer:booking:' \|\| booking.id)` | `relay_email` = the raw address when it's a relay. Logged `relay_customer` or `customer_without_contact`. |
+
+**Which customers exist**: the union of these sources, one row per id.
+- Every `user` that is email-verified or has a booking (`source 'account'`, with
+  `user_id`). Unverified users with no booking get a customer later, when they sign in
+  (`linkCustomerToUser`).
+- Every booking key above (`source 'booking'`).
+- Every `marketing_contact` (`md5('customer:email:' || email)`, `source 'import:' ||
+  source`).
+
+**Fields**
+
+| Field | Rule |
+|---|---|
+| `email` | The key's email. Null for phone and booking keys. |
+| `user_id` | The user for user keys. Two users with the same lowercased email: the verified one, then the oldest, is linked. The other is logged as `duplicate_user_email`. |
+| `name` | user first + last > the latest booking's `customer_name` > the contact's first + last > the email's local part > `'Guest'` |
+| `phone` | `user.phone_number` > the latest booking's `customer_phone` (E.164 when it parses as a 10-digit US or `+` number, else as given) |
+| `source` | contact > `'booking'` > `'account'` (the contact source becomes `'import:' \|\| source`) |
+| `stripe_customer_id` | `user.stripe_customer_id`, else the latest `legacy_payment.stripe_customer_id` on its bookings. If the same Stripe id would go to two customers, the oldest keeps it and the other is logged as `stripe_customer_collision`. |
+| `marketing_consent_at`, `marketing_consent_source` | A contact with `unsubscribed_at IS NULL` → `created_at`, `'legacy:' \|\| source` |
+| `marketing_unsubscribed_at` | The contact's `unsubscribed_at`. Else, for a user with `marketing_emails_enabled = false` and no consent, `user.updated_at`. |
+| `sms_consent_at`, `sms_consent_source` | The earliest booking `created_at` with `sms_consent`, and `'legacy:booking_form'` |
+| `resend_contact_id`, `resend_synced_at` | From the contact (`synced_at`) |
+| `created_at` | The earliest of its sources |
+
+**Brokers**
+- A user whose roles include `broker` → `md5('broker:user:' || id)`, `is_team = true`,
+  `user_id`, name and email.
+- Each distinct non-empty `lower(btrim(booking_ops.agent_code))` →
+  `md5('broker:agent:' || code)`, `name = agent_code`, `is_team = false`.
+
+### 8.4 Boats, regions, rates (R2)
+
+**Region**, first match wins. The result is logged (`boat_region`) with the method and
+the boat's old time zone.
+
+| Test | Region |
+|---|---|
+| `location` in lat 24.0–31.1, lon −87.7 to −79.9 (Florida) | `miami` |
+| `location` in lat 40.9–42.1, lon −73.8 to −71.7 | `connecticut` |
+| `location` in lat 41.0–43.0, lon −88.5 to −86.5 | `chicago` |
+| `location` in lat 34.5–42.0, lon 19.0 to 30.0 | `greece` |
+| no location, `location_label ~* '(miami\|florida\|,\s*fl\b\|lauderdale\|key biscayne\|bal harbou?r\|haulover)'` | `miami` |
+| no location, label `~* '(connecticut\|,\s*ct\b\|greenwich\|stamford\|norwalk\|new haven\|mystic)'` | `connecticut` |
+| no location, label `~* '(chicago\|,\s*il\b)'` | `chicago` |
+| no location, label `~* '(greece\|mykonos\|athens\|santorini)'` | `greece` |
+| otherwise | null. **No guess.** |
+
+**Other boat columns**
+- `cleaning_fee_cents` = `round(cleaning_fee * 100)` when > 0.
+- `advance_notice_hours` = `advance_booking_days * 24` when > 0.
+- `UPDATE boat SET active = false WHERE active AND region_id IS NULL`, each logged as
+  `boat_deactivated_no_region` with `{was_active: true, timezone, location_label}`
+  (Luke #18).
+- On dev this deactivates the 12 New York-time boats at about 44°N, the Nassau, Santo
+  Domingo and Singapore boats that sit outside Florida, and every boat with no location
+  and no matching label.
+
+**Rates** (`boat_pricing_tier` → `boat_rate`, same ids)
+
+| Column | Rule |
+|---|---|
+| `unit`, `quantity` | `hours % 168 = 0` → `WEEK`, `hours / 168`. Else `hours % 24 = 0` → `DAY`, `hours / 24`. Else `HOUR`, `hours`. This is one-to-one because `(boat_id, hours)` was unique. |
+| `guest_price_cents` | `greatest(0, round(price * 100))` |
+| `owner_net_cents` | `owner_payout_cents` |
+| `guest_price_set_by_staff` | `owner_payout_cents IS NULL OR guest_price_cents <> ((owner_payout_cents * (100 + coalesce(markup_percent, 15)) + 49999) / 50000) * 500`. This is integer division on bigint, so a ceiling to $5. |
+| `label`, `description`, `is_active` | From `name`, `description`, `is_active` |
+| `sort_order` | 0 for `is_default`, else 1 + the rank by hours |
+
+A non-house boat whose rate has no net is logged as `rate_no_owner_net`.
+
+### 8.5 Classifying bookings (R4)
+
+```sql
+INSERT INTO rebuild_booking_map (booking_id, class, trip_id, inquiry_id, customer_id, member_active, received_cents, kept_cents)
+SELECT b.id,
+  CASE WHEN c.has_slot AND (
+         b.booking_status IN ('PROPOSED','BOOKED','COMPLETED')
+      OR (b.booking_status = 'INQUIRY' AND b.booking_type IN ('BOAT_REQUEST','REQUEST','INSTANT_BOOK'))      -- boat-page requests
+      OR (b.booking_status = 'CANCELLED' AND (coalesce(bp.total_amount_cents, 0) > 0 OR coalesce(m.received_cents, 0) > 0
+          OR b.booking_group_id IS NOT NULL OR b.published_at IS NOT NULL
+          OR EXISTS (SELECT 1 FROM booking_status_history h WHERE h.booking_id = b.id AND h.to_status IN ('PROPOSED','BOOKED','COMPLETED')))))
+       THEN 'TRIP' ELSE 'INQUIRY' END,
+  coalesce(b.booking_group_id, b.id), b.id, cust.customer_id, b.booking_status <> 'CANCELLED',
+  coalesce(m.received_cents, 0), coalesce(m.kept_cents, 0)
+FROM booking b
+LEFT JOIN booking_pricing bp ON bp.booking_id = b.id
+LEFT JOIN rb_money m ON m.booking_id = b.id
+CROSS JOIN LATERAL (SELECT b.boat_id IS NOT NULL AND b.start_datetime IS NOT NULL AND b.end_datetime IS NOT NULL AS has_slot) c
+JOIN rb_customer_of_booking cust ON cust.booking_id = b.id          -- temp from R3
+ON CONFLICT (booking_id) DO NOTHING;
+-- then: trip_id := NULL for INQUIRY; inquiry_id := NULL for TRIP.
+```
+
+The rules after classifying:
+- **Groups stay together.** If any member of a group is `TRIP`, every member with a slot
+  becomes `TRIP`. A slotless member in such a group RAISEs.
+- **Converted inquiries.** `converted_inquiry_id` = `md5('inquiry:converted:' ||
+  trip_id)` when the trip's lead booking has `booking_type` in `GENERAL_QUOTE`,
+  `TERM_CHARTER`, `MANUAL` or `MARKETPLACE`.
+- **The lead booking** is a trip's earliest member by (`created_at`, `id`).
+- **A `COMPLETED` booking whose end is still in the future** is treated as `BOOKED` for
+  the stage, and logged `future_completed`. Rule 6.5: never completed before it ends.
+
+### 8.6 Inquiries and trips (R5, R6)
+
+**Inquiries** come from `INQUIRY`-class bookings (`id` = booking id), plus one converted
+inquiry per trip with a `converted_inquiry_id`.
+
+| inquiry | From the booking |
+|---|---|
+| `customer_id` | the map |
+| `channel`, `website_form` | `source`:<ul><li>`HOME_PAGE` → `WEBSITE`/`HOME`</li><li>`CONTACT_PAGE` → `WEBSITE`/`CONTACT`</li><li>`TERM_CHARTER_PAGE` → `WEBSITE`/`TERM_CHARTER`</li><li>`BOAT_PAGE` → `WEBSITE`/`BOAT_PAGE`</li><li>`WEBSITE` → `WEBSITE`, with the form from the type (`GENERAL_QUOTE` → `HOME`, `TERM_CHARTER` → `TERM_CHARTER`, `BOAT_REQUEST` → `BOAT_PAGE`)</li><li>`PHONE`, `INSTAGRAM`, `WHATSAPP`, `BOATSETTER`, `GETMYBOAT` as is</li><li>`BROKER` → `BROKER`</li><li>`ADMIN`, `OTHER` or null → the marketplace for `MARKETPLACE` bookings with a marketplace relay, else `OTHER`</li></ul> |
+| `status` | archived or `CANCELLED` → `CLOSED`; `first_contacted_at` set → `REPLIED`; else `NEW`. A converted inquiry → `CONVERTED`. |
+| `close_reason` | From `cancellation_reason` text:<ul><li>`~* 'spam'` → `SPAM`</li><li>`'price\|expensive\|budget'` → `PRICE`</li><li>`'elsewhere\|another\|competitor'` → `WENT_ELSEWHERE`</li><li>`'avail\|booked\|sold\|taken'` → `DATE_NOT_AVAILABLE`</li><li>`'duplicate'` → `DUPLICATE`</li><li>`'no (answer\|response\|reply)\|ghost\|unresponsive'` → `NO_ANSWER`</li><li>archived with no reason → `NO_ANSWER`</li><li>else `OTHER`</li></ul>`close_note` = the original text. `closed_at` = `coalesce(cancelled_at, archived_at, updated_at)`. `closed_by_user_id` = `cancelled_by`. |
+| `message` | `concat_ws(E'\n\n', customer_message, special_requests)` |
+| `boat_id`, `region_id` | `boat_id`, and that boat's region |
+| `preferred_date` | `preferred_date`, else the local date of `start_datetime` in the boat's region time zone (else America/New_York) |
+| `preferred_time_of_day` | as is |
+| `duration_days`, `duration_hours` | `requested_duration_days`, and `round(hours between start and end)` for a same-day slot |
+| `guest_count`, `occasion`, `destination`, `budget_cents` | `nullif(number_of_passengers, 0)`, `occasion_type`, `destination`, `budget_cents` |
+| `staff_user_id`, `first_replied_at` | `assigned_admin_id`, `first_contacted_at` (a converted one: `coalesce(first_contacted_at, published_at)`) |
+| `created_at`, `updated_at` | as is |
+| `admin_notes` | becomes a `note.added` event (`event:note:<booking id>`) |
+
+**Trip stage.** It is worked out per trip over its members, in this order. "Active"
+means the member's status ≠ `CANCELLED`. "Sold" means an active `BOOKED` or
+`COMPLETED` member. Future means `end_datetime > now()`.
+
+| # | Condition | Stage | Close fields and extras |
+|---|---|---|---|
+| 1 | no active member, received > 0 | `CANCELLED` | `cancel_reason`, from the text: `'weather\|storm\|rain\|wind'` → `WEATHER`; `'boat\|mechanic\|engine\|broke'` → `BOAT`; `'guest\|customer\|client\|changed'` → `GUEST`; else `OTHER`. `close_note` = the text. `closed_at` = `coalesce(max(cancelled_at), max(updated_at))`. `closed_by_user_id` = the lead's `cancelled_by`. |
+| 2 | no active member, received = 0 | `LOST` | `lost_reason` from the inquiry text map (§8.6 above), `SPAM`/`DUPLICATE` → `OTHER`. Date passed or archived → `NO_ANSWER`. Same close fields. |
+| 3 | sold, and any active member is in the future | `RESERVED` | If received = 0: `pay_later_reason` 'Marked booked before the rebuild, with no payment recorded', and `pay_later_set_at` = the lead's `updated_at`. Logged `pay_later_migrated`. A mix of sold and unsold active members is logged `mixed_member_statuses`. |
+| 4 | sold (all ended) | `COMPLETED` | `completed_at` = the max active end. `confirmed_at` = the lead's `confirmed_at`. `no_show` = false. |
+| 5 | active `PROPOSED` with received > 0, any in the future | `QUOTED` | Paid, not reserved. Logged `paid_not_reserved` and shown in Needs attention. |
+| 6 | active `PROPOSED` with received > 0, all past | `CANCELLED` | `cancel_reason` `OTHER`, note 'Paid, but the date was never secured (before the rebuild)'. Logged. |
+| 7 | active `PROPOSED`, unpaid, first start passed or archived | `LOST` | `NO_ANSWER`, note 'Date passed before the rebuild' |
+| 8 | active `PROPOSED`, unpaid, `published_at` set | `QUOTED` | — |
+| 9 | active `PROPOSED`, unpaid, unpublished | `REQUESTED` | — |
+| 10 | an `INQUIRY`-status boat request: start passed or archived | `LOST` | `NO_ANSWER` |
+| 11 | an `INQUIRY`-status boat request: future | `REQUESTED` | — |
+
+**Trip columns**
+
+| trip | From |
+|---|---|
+| `id` | `trip_id` |
+| `number` | `1000 + row_number() OVER (ORDER BY min(created_at), trip_id)`. After the insert: `SELECT setval(pg_get_serial_sequence('trip','number'), greatest(1000, (SELECT max(number) FROM trip)))`. |
+| `customer_id` | The lead's customer. Members with other customers are logged `multiple_customers_in_trip`. |
+| `booked_via` | The lead's `booking_type`: `INSTANT_BOOK` → `INSTANT_BOOK`; `BOAT_REQUEST` or `REQUEST` → `REQUEST`; else `STAFF` (`EXTERNAL_BOOKING`, `MANUAL`, `GENERAL_QUOTE` …) |
+| `channel` | The lead's `source`: website sources → `WEBSITE`; `PHONE`, `INSTAGRAM`, `WHATSAPP`, `BOATSETTER`, `GETMYBOAT` as is; `BROKER` → `BROKER`; else `OTHER`. Overridden by `booking_ops.source_override` (ILIKE `%boatsetter%`, `%getmyboat%`, `%instagram%`, `%whatsapp%`, `%referr%`, `%phone%`, `%website%`/`%direct%`). |
+| `inquiry_id` | `converted_inquiry_id` |
+| `region_id`, `currency` | The lead boat's region (open trips with none are logged `open_trip_without_region`). `'USD'`. |
+| `staff_user_id` | The lead's `assigned_admin_id` |
+| `service_fee_bps` | The lead's `booking_pricing.service_fee_bps`, else `round(10000 × fee ÷ (total − fee))` when `total > fee > 0`, else 399 |
+| `deposit_bps` | `least(10000, round(10000 × Σ valid deposit ÷ Σ subtotal))` over the active priced members, where a deposit is valid when 0 < deposit < subtotal (today's `charge-plan.ts`). 10000 when none had one: they were "pay in full" terms. |
+| `balance_due_days` | 1. Migrated trips keep today's 24-hour terms, so no reminder fires early. |
+| `occasion`, `guest_notes`, `staff_notes` | The lead's `occasion_type`; `string_agg(DISTINCT special_requests)`; `string_agg(admin_notes)`, plus `'Drop-off: ' \|\| dropoff_location` when set |
+| `created_by_user_id`, `created_at`, `updated_at` | `booking_group.created_by_id`; min and max over the members |
+
+### 8.7 Trip boats (R7)
+
+Each `TRIP`-class booking becomes a trip boat with the same id.
+
+| trip_boat | From the booking |
+|---|---|
+| `trip_id`, `boat_id`, `starts_at`, `ends_at` | map `trip_id`, `boat_id`, `start_datetime`, `end_datetime` |
+| `owner_account_id` | `coalesce(booking.owner_account_id, boat.owner_account_id)` |
+| `guest_count` | `coalesce(nullif(number_of_passengers, 0), 1)` |
+| `pickup_location`, `captain_user_id` | as is |
+| `rate_id` | `pricing_tier_id`, if that id exists in `boat_rate` |
+| `owner_pay_cents`, `owner_pay_set_at` | Σ and max(`updated_at`) of its `OWNER_PAYOUT` expense lines. Null when it has none. |
+| `captain_cost_cents` | Σ `CAPTAIN` expense lines, null when none |
+| `owner_confirmed_at`, `owner_confirmed_by_user_id` | `COMPLETED` trips only: the booking's `confirmed_at` and `confirmed_by_user_id`. Future trips are reconfirmed: today's "confirmed" only meant the guest was emailed. |
+| `removed_at`, `removed_by_user_id`, `removed_reason` | A `CANCELLED` member of a trip that has an active member: `coalesce(cancelled_at, updated_at)`, `cancelled_by`, `coalesce(nullif(btrim(cancellation_reason), ''), 'Cancelled before the rebuild')` |
+| `sort_order` | The rank by (`start_datetime`, `id`) |
+
+Also in R7:
+- **Crew.** `booking_crew` → `trip_boat_crew`, same id, user and role.
+- **Quote links.** `booking.public_token` (`TRIP` class) → `legacy_quote_link(token,
+  trip_id)`. A token on an `INQUIRY`-class booking is logged.
+
+### 8.8 Lines and costs (R8)
+
+**Included members.** A trip's lines come from its active members, or from all of them
+when the trip has none active.
+
+For each included member that has a `booking_pricing` row:
+
+| Line | kind | unit × qty | Other fields |
+|---|---|---|---|
+| `line:<id>:charter` | `CHARTER` | `base_price_cents` × 1 | label `'Charter: ' \|\| boat.name`, `rate_id`, `trip_boat_id` |
+| `line:<id>:captain` | `OTHER` | `captain_fee_cents` × 1, when > 0 | label 'Captain' |
+| `line:<id>:cleaning` | `CLEANING` | `cleaning_fee_cents` × 1, when > 0 | label 'Cleaning' |
+| `line:<id>:addon:<n>` | `ADD_ON` | for each element n of `jsonb_array_elements(add_ons::jsonb)`: `round((unitPrice)*100)` × `greatest(1, quantity)`, or unit 0 when `isComplimentary` | label `name`, `add_on_id` = `catalogAddOnId` if it exists in `add_on` |
+| `line:<id>:adjust` | `OTHER` (+) | residual × 1, when residual > 0 | label 'Price adjustment (before the rebuild)', `trip_boat_id` |
+| `line:discount:<id>` | `DISCOUNT` (−) | residual × 1, when residual < 0 | label 'Price adjustment (before the rebuild): ' \|\| boat, trip-level |
+
+Where `residual = (total_amount_cents − coalesce(service_fee_cents, 0)) − Σ the member's
+lines above`. This makes every member exact.
+
+Then, per trip:
+- **The service fee.** `line:fee:<trip id>` (`SERVICE_FEE`) = Σ `service_fee_cents` of
+  included priced members where `service_fee_waived = false`, if > 0.
+  So Σ lines = Σ effective totals, with a waived member counting `total − fee`.
+- **No pricing row.** An included member with none but `booking_ops.gmv_cents > 0` gets
+  a `CHARTER` line = `gmv_cents`, logged `gmv_only`. A GMV that differs from a pricing
+  total is logged `gmv_override_ignored` and kept in `trip.migrated` data.
+- **Money kept from a dropped boat.** A removed member (active trip) with
+  `kept_cents > 0` gets `line:kept:<id>`, `OTHER`, label 'Kept from ' || boat || '
+  (removed from the trip)', with `trip_boat_id` = that removed trip boat. The trip's
+  total then still matches its money.
+
+**Costs.** `booking_expense_line` in `FUEL`, `DOCKAGE`, `CREW` and `OTHER` →
+`trip_cost`: same id, `kind = category`, `trip_boat_id = booking_id`, label and amount,
+`vendor` null. `OWNER_PAYOUT` and `CAPTAIN` lines went to trip boat columns (R7).
+
+### 8.9 Money (R9)
+
+**Charges** (`payment_type <> 'REFUND'`). Rows are grouped so party splits join back
+into one payment:
+
+```sql
+CREATE TEMP TABLE rp ON COMMIT DROP AS
+SELECT lp.*, map.trip_id,
+  coalesce(lp.stripe_checkout_session_id,
+           min(lp.stripe_checkout_session_id) OVER (PARTITION BY lp.stripe_payment_intent_id),   -- intent-only rows join their session
+           lp.stripe_payment_intent_id, lp.id::text) AS group_key
+FROM legacy_payment lp JOIN rebuild_booking_map map ON map.booking_id = lp.payable_id
+WHERE lp.payable_type = 'BOOKING' AND lp.payment_type <> 'REFUND';
+-- RAISE if a group spans two trips, or has two distinct session ids, or two distinct intent ids.
+```
+
+| payment | Per group |
+|---|---|
+| `id` | `(array_agg(id ORDER BY created_at, id))[1]` |
+| `trip_id`, `amount_cents` | the one trip; Σ `amount_cents` |
+| `state` | `SUCCEEDED`, `REFUNDED`, `CHARGEBACK` → `SUCCEEDED`; `PENDING` → `PENDING`; `PROCESSING` → `PROCESSING`; `FAILED` → `FAILED`; `CANCELLED` → `CANCELLED`. A group must map to one state, or it RAISEs. |
+| `method` | `MANUAL` + `SUCCEEDED`, from `payment_method_detail`: `Zelle` → `ZELLE`, `Wire transfer` → `WIRE`, `Cash` → `CASH`, `Check` → `CHECK`, `~* 'boatsetter\|getmyboat'` → `MARKETPLACE`, else `OTHER`. A Stripe type + `SUCCEEDED` → `CARD` (corrected later by `after-rebuild.ts` from Stripe). Stripe + `PROCESSING` → `BANK_DEBIT`. Otherwise null. |
+| Stripe ids | the first non-null session, intent and customer id in the group |
+| `checkout_option` | `DEPOSIT` / `FULL_PAYMENT` → `DEPOSIT` / `FULL`, `PARTIAL` / `ADDITIONAL` → `BALANCE`, for Stripe rows |
+| `checkout_expires_at` | `created_at` + 24 hours, for `PENDING` (Stripe's old default). The sweeper resolves them against Stripe. |
+| `received_at` | `min(coalesce(processed_at, created_at))` for `SUCCEEDED` |
+| `reference`, `note` | `string_agg(DISTINCT notes)` → `note`; the manual detail label → `reference` |
+| `created_at` | min |
+
+- Every legacy row goes into `rebuild_payment_map(legacy_id, 'CHARGE', payment_id)`.
+- Legacy rows that carry only a `stripe_payment_link_id` and no session are migrated as
+  `CANCELLED`, logged `payment_link_row`. Their links are deactivated at cutover.
+- `PENDING` rows from the last 24 hours are logged `open_checkout_migrated`.
+
+**Refunds** (`payment_type = 'REFUND'`). Grouped by
+`coalesce(stripe_refund_id, id::text)` → `refund`.
+
+| refund | Per group |
+|---|---|
+| `id` | `md5('refund:' \|\| key)` |
+| `payment_id`, first match | <ol><li>the map of `refunded_payment_id`</li><li>the payment with the same `stripe_payment_intent_id`</li><li>the trip's only `SUCCEEDED` payment, logged `refund_payment_inferred`</li><li>otherwise RAISE</li></ol>A group must resolve to one payment. |
+| `amount_cents` | Σ |
+| `status` | `SUCCEEDED` → `SUCCEEDED`; `PENDING`/`PROCESSING` → `PENDING`; `FAILED` → `FAILED`; `CANCELLED` → `CANCELLED`; anything else RAISEs |
+| `kind`, `reason`, `note` | `REFUND`, `OTHER`, `coalesce(notes, 'Refund before the rebuild')` |
+| `refunded_at`, `stripe_refund_id` | `coalesce(processed_at, created_at)` for `SUCCEEDED`; as is |
+| `needs_review`, `decided_by_user_id` | false, null |
+
+- **Synthesized refunds.** For each legacy charge row with status `REFUNDED`, a refund
+  of `row.amount − Σ` the `PENDING`/`SUCCEEDED` REFUND rows whose `refunded_payment_id`
+  is that row, if > 0. Id `md5('refund:legacy:' || row.id)`, `SUCCEEDED`,
+  `refunded_at = coalesce(processed_at, created_at)`, note 'Refunded before refunds
+  were tracked'. Logged `refund_synthesized`.
+- Every REFUND row goes into `rebuild_payment_map(legacy_id, 'REFUND', refund_id)`.
+
+**Disputes**
+- **From events.** For each distinct `metadata->>'disputeId'` in `booking_event` with
+  `event_type` in (`booking.dispute_opened`, `booking.dispute_closed`):
+
+  | dispute | From |
+  |---|---|
+  | `id` | `md5('dispute:' \|\| disputeId)` |
+  | `stripe_dispute_id` | `disputeId` |
+  | `payment_id` | Among the trip's Stripe payments: the one with a `CHARGEBACK` legacy row, else the only Stripe payment, else the largest. Those two fallbacks are logged `dispute_payment_guessed`, and `after-rebuild.ts` corrects them from Stripe. |
+  | `amount_cents`, `reason`, `evidence_due_at` | `metadata.amountCents`, `metadata.reason`, `metadata.evidenceDueBy` |
+  | `opened_at` | The first opened event's `created_at` (else the first event's) |
+  | `status` | From the last closed event's `metadata.status`: `won`, `warning_closed`, `prevented` → `WON`; `lost` → `LOST`. With no closed event: `OPEN` if the payment's legacy rows are still `CHARGEBACK`, else `WON`. |
+  | `closed_at` | That closed event's `created_at` |
+
+- **Without events.** A payment with a `CHARGEBACK` row and no dispute gets
+  `stripe_dispute_id = 'legacy:' || payment_id`, `OPEN`, the payment's amount and
+  `opened_at = received_at`. Logged `dispute_legacy_id`.
+
+**Refund credits** (rule 9.1, every trip, partial credits). A refund first absorbs any
+overpayment, and only the rest lowers the price.
+
+```sql
+WITH g AS (SELECT trip_id, sum(amount_cents) AS gross FROM trip_line WHERE kind <> 'REFUND_CREDIT' GROUP BY trip_id),
+     rcv AS (SELECT trip_id, sum(amount_cents) AS received FROM payment WHERE state = 'SUCCEEDED' GROUP BY trip_id),
+     r AS (SELECT f.id, p.trip_id, f.amount_cents,
+                  sum(f.amount_cents) OVER (PARTITION BY p.trip_id ORDER BY coalesce(f.refunded_at, f.created_at), f.id) AS cum,
+                  greatest(0, coalesce(rcv.received, 0) - coalesce(g.gross, 0)) AS overpaid
+           FROM refund f JOIN payment p ON p.id = f.payment_id
+           LEFT JOIN rcv ON rcv.trip_id = p.trip_id LEFT JOIN g ON g.trip_id = p.trip_id
+           WHERE f.kind = 'REFUND' AND f.status IN ('PENDING', 'SUCCEEDED'))
+INSERT INTO trip_line (id, trip_id, kind, label, quantity, unit_cents, amount_cents, refund_id, sort_order, created_at, updated_at)
+SELECT md5('line:credit:' || id)::uuid, trip_id, 'REFUND_CREDIT', 'Refund credit', 1, -credit, -credit, id, 100, now(), now()
+FROM (SELECT *, greatest(0, cum - overpaid) - greatest(0, cum - amount_cents - overpaid) AS credit FROM r) c
+WHERE credit > 0
+ON CONFLICT (id) DO NOTHING;
+```
+
+**Paid before the app tracked payments** (Aidan confirmed on 2026-10-21 that every past
+trip was paid). This uses 0083's fixed cutoff, not the cutover date, so later trips keep
+a real balance:
+
+```sql
+-- For COMPLETED trips with completed_at < '2026-10-22T04:00:00Z':
+--   fill = total (lines incl. credits) − (Σ SUCCEEDED payments − Σ SUCCEEDED refunds)     -- disputes ignored on purpose
+-- If fill > 0: payment md5('payment:outside:' || trip_id), method OTHER, state SUCCEEDED, amount fill,
+--   received_at = completed_at, reference 'Paid before the app tracked payments'. Logged history_payment_added.
+-- A completed trip with a LOST dispute keeps that amount as a balance; logged lost_dispute_balance.
+```
+
+`booking_ops.paid_cents` or `client_paid` that disagree with the rows are logged
+`ops_paid_mismatch` and nothing more. Manual payments always wrote a row as well.
+
+### 8.10 Payouts and commissions (R10)
+
+**`legacy_owner_payout` → `owner_payout`**
+- Same id, owner, amount, method, status, `stripe_transfer_id`, `stripe_payout_id`,
+  `reversed_cents`, `failure_reason`, `reference`, `created_by_user_id`, `created_at`
+  and `updated_at`.
+- `trip_boat_id = booking_id`. A booking that isn't a trip boat RAISEs.
+- `payment_id` = the map of the legacy `payment_id`.
+- `paid_at` = `coalesce(paid_at, updated_at)` for `PAID`, logged when it was null.
+- 0083's `OUTSIDE_APP` history rows carry over unchanged.
+- `booking_ops.sent_to_owner_cents` is never turned into payouts. It was a copy. A
+  mismatch is logged `ops_sent_to_owner_mismatch`.
+
+**Commissions.** One per (trip, agent broker), from the members' `booking_ops`.
+
+| commission | Rule |
+|---|---|
+| `id` | `md5('commission:' \|\| trip_id \|\| ':' \|\| broker_id)` |
+| `role`, `rate_bps` | `BROUGHT`, null |
+| `amount_cents` | Σ `coalesce(commission_agent_cents, commission_cents, 0)`, only if > 0 |
+| `status` | `PAID` for `COMPLETED` trips (`paid_at` = `completed_at`, reference 'Paid outside the app (old spreadsheet)'); `CANCELLED` for `LOST`/`CANCELLED`; else `OWED` |
+| `note` | 'From the old spreadsheet; KOS share ' \|\| `commission_kos_cents` |
+
+`trip.brought_by_broker_id` = that broker. If there are several, the first by amount is
+used and the case is logged `multiple_agents`.
+
+### 8.11 History (R11)
+
+| Old | → event |
+|---|---|
+| `booking_event` | <ul><li>Same id.</li><li>`trip_id` + `trip_boat_id` (`TRIP` class), or `inquiry_id` (`INQUIRY` class).</li><li>`type` = `event_type` (the `booking.*` strings render through `summary`).</li><li>`actor_kind`: `admin` → `STAFF`, `user` → `GUEST`, `channel = 'stripe'` → `STRIPE`, else `SYSTEM`.</li><li>`actor_user_id` = `actor_id`; `channel`; `summary` = `coalesce(display_message, event_type)`; `content`; `contact_method`.</li><li>`before` = `previous_state`, `after` = `new_state`, `data` = `metadata` \|\| `{"legacyBookingId": …}`.</li><li>`created_at` as is.</li></ul> |
+| `booking_status_history` | Same id, type `legacy.status_changed`. `actor_kind` `STAFF` when `changed_by_user_id` is set, else `SYSTEM`. `summary` 'Status FROM → TO (before the rebuild)'. `data` {from, to, reason, metadata}. |
+| One per trip | `event:migrated:<trip id>`, type `trip.migrated`, `SYSTEM`, summary 'Moved to the new trip model'. `data`: the members' old statuses and types, the group name, `dropoff_location`, `estimated_value_cents`, `deposit_amount_cents`, the `booking_ops` row (`paid_cents`, `client_paid`, `expense_cents`, `sent_to_owner_cents`, `gmv_cents`, `source_override`, `commission_kos_cents`). |
+| `admin_notes` on inquiries | `event:note:<booking id>`, type `note.added`, `SYSTEM`, `content` = the notes |
+
+### 8.12 Calendar (R12)
+
+Kinds are written in this order. Each later kind must fit around the earlier ones.
+
+1. **`TRIP` rows.** For the active trip boats of `RESERVED`, `CONFIRMED` and `COMPLETED`
+   trips with `ends_at + turnaround > now()`. They're plain inserts, so a true overlap
+   RAISEs. A gap shorter than the turnaround is fitted:
+
+   ```sql
+   -- Pre-check first: true overlaps between candidates RAISE with both ids (fix by hand, as with 0056).
+   WITH c AS (
+     SELECT tb.id, tb.boat_id, tb.starts_at, tb.ends_at, b.turnaround_minutes,
+            lead(tb.starts_at) OVER (PARTITION BY tb.boat_id ORDER BY tb.starts_at, tb.id) AS next_start
+     FROM trip_boat tb JOIN trip t ON t.id = tb.trip_id JOIN boat b ON b.id = tb.boat_id
+     WHERE t.stage IN ('RESERVED','CONFIRMED','COMPLETED') AND tb.removed_at IS NULL
+       AND tb.ends_at + make_interval(mins => b.turnaround_minutes) > now())
+   INSERT INTO busy_time (id, boat_id, kind, trip_boat_id, starts_at, ends_at, busy_until, created_at, updated_at)
+   SELECT md5('busy:' || id)::uuid, boat_id, 'TRIP', id, starts_at, ends_at,
+          CASE WHEN next_start IS NOT NULL AND next_start < ends_at + make_interval(mins => turnaround_minutes)
+               THEN greatest(ends_at, next_start) ELSE ends_at + make_interval(mins => turnaround_minutes) END,
+          now(), now()
+   FROM c
+   ON CONFLICT (id) DO NOTHING;
+   -- Every fitted row → rebuild_log 'turnaround_shortened' {trip_boat_id, wanted, got}.
+   ```
+
+2. **`PAYMENT_CLEARING`.** For the active trip boats of `QUOTED` trips with a
+   `PROCESSING` payment. `busy_until` = end + turnaround.
+3. **Blocks.** `boat_blocking` rows with `end_time + turnaround > now()`:
+   - `kind`: `MAINTENANCE`, `OWNER_USE` and `WEATHER` stay as they are. `ADMIN_BLOCK`,
+     `HOLIDAY`, `SEASONAL` and `CUSTOM` → `BLOCK`, with note = `blocking_type || ': ' ||
+     reason`.
+   - `busy_until` = end + turnaround. `created_by_user_id = created_by`.
+   - A recurring row copies only the stored occurrence, logged `recurring_block`.
+4. **`QUOTE_HOLD`.** For the active trip boats of `QUOTED` trips that are not hidden,
+   with no clearing payment, a future start, and a lead whose `published_at > now() −
+   make_interval(hours => app_setting.quote_hold_hours)`. `expires_at = published_at +
+   quote_hold_hours`.
+
+Steps 2–4 insert row by row in a PL/pgSQL loop, so a conflict is reported, never
+skipped silently:
+
+```sql
+DO $busy$ DECLARE r record; BEGIN
+  FOR r IN SELECT … FROM candidates ORDER BY kind_rank, boat_id, starts_at LOOP
+    BEGIN
+      INSERT INTO busy_time (…) VALUES (…) ON CONFLICT (id) DO NOTHING;
+    EXCEPTION WHEN exclusion_violation THEN
+      INSERT INTO rebuild_log (kind, ref_table, ref_id, detail)
+      VALUES (r.skip_kind, r.ref_table, r.ref_id, jsonb_build_object('boat_id', r.boat_id, 'starts_at', r.starts_at));
+    END;
+  END LOOP;
+END $busy$;
+```
+
+The skip kinds are `clearing_hold_skipped`, `block_skipped` and `quote_hold_skipped`. A
+skipped clearing hold is a real conflict (paid, but the date was taken). It shows up as
+`paid_not_reserved` too.
+
+### 8.13 Links and leftovers (R13)
+
+- **Inbound emails.** `inbound_email.inquiry_id` = the map's `inquiry_id` for
+  `deal_id`. For a deal that became a trip, it's that trip's converted inquiry, else
+  null and logged `inbound_email_unlinked`.
+- **Reviews.** `review.trip_id` = the map's `trip_id` for `booking_id`.
+- **Campaign audiences.** `marketing_campaign.audience`: `'Accounts'` → `'account'`,
+  `'Bookings'` → `'booking'`, `'ALL'` stays, anything else → `'import:' || audience`.
+
+---
+
+## 9. Verification (inside 0087)
+
+One `DO $verify$` block, run before the late constraints. Each check
+`RAISE EXCEPTION 'V<n> …: %', <first 20 offending ids>`, so a mismatch rolls the whole
+rebuild back.
+
+| # | Check |
+|---|---|
+| V1 | **Coverage.** Every `booking` is in `rebuild_booking_map` exactly once. `TRIP` ⇒ a `trip_boat` with its id. `INQUIRY` ⇒ an `inquiry` with its id. |
+| V2 | **Trips.** `count(trip)` = the count of distinct `trip_id` over `TRIP`. Every trip has ≥ 1 trip boat. No `hidden_until_paid`. |
+| V3 | **Price per trip.** Σ `trip_line` excluding `REFUND_CREDIT` = Σ effective totals of its included priced members (`total − fee` when waived) + Σ gmv-only charters + Σ kept-from-removed. |
+| V4 | **Payments.** Σ `amount_cents` of `SUCCEEDED` payments not `payment:outside:*` = Σ legacy charge rows in `SUCCEEDED`, `REFUNDED` and `CHARGEBACK`. Counts by mapped state are equal. Every `legacy_payment` row is in `rebuild_payment_map`, and every map row resolves. |
+| V5 | **Refunds.** Σ refunds by status, not synthesized, = Σ legacy REFUND rows by mapped status. Per payment, Σ `PENDING` + `SUCCEEDED` refunds ≤ the payment's amount. |
+| V6 | **Paid per trip.** Paid (`SUCCEEDED` payments − `SUCCEEDED` refunds − `LOST` disputes − history fills) = Σ members' `kept_cents` + Σ `CHARGEBACK` row amounts − Σ `LOST` dispute amounts − Σ synthesized refunds + Σ `REFUNDED` row amounts. For trips with no `REFUNDED` or `CHARGEBACK` rows this reduces to "new paid = old unfloored net paid", which must hold exactly. |
+| V7 | **Credits.** Each credit ≤ its refund. A credit line exists only for live `REFUND`-kind refunds. |
+| V8 | **Owner payouts.** Count, Σ `amount_cents`, Σ `reversed_cents` and the count per status equal `legacy_owner_payout`. Every `trip_boat_id` resolves. `payment_id` is null exactly where it was. |
+| V9 | **Owner pay and costs.** Σ `owner_pay_cents` = Σ `OWNER_PAYOUT` lines. Σ `captain_cost_cents` = Σ `CAPTAIN` lines. Σ `trip_cost` = Σ `FUEL`, `DOCKAGE`, `CREW` and `OTHER` lines (TRIP class). `count(trip_boat_crew)` = the TRIP-class `booking_crew`. |
+| V10 | **Customers.** Every trip and inquiry has one. No `customer.email` matches the relay regex. Every non-relay booking email that didn't go to a user's customer has a customer with that email. |
+| V11 | **Calendar.** Every active trip boat of a `RESERVED`/`CONFIRMED` trip with `ends_at > now()` has exactly one `TRIP` row. No busy row on `LOST`/`CANCELLED` trips or removed trip boats. Every `TRIP` row has `busy_until = ends_at + turnaround`, unless logged `turnaround_shortened`. |
+| V12 | **Rates.** `count(boat_rate)` = `count(boat_pricing_tier)`, and Σ `guest_price_cents` = Σ `greatest(0, round(price*100))`. |
+| V13 | **Regions.** No active boat has a null region. |
+| V14 | **Links.** `count(legacy_quote_link)` = the distinct TRIP-class `public_token`s. Every `inbound_email` with a `deal_id` has an `inquiry_id`, or an `inbound_email_unlinked` log row. |
+| V15 | **History.** `count(event)` ≥ `count(booking_event)` + `count(booking_status_history)` + `count(trip)`. |
+| V16 | **Stages.** No `RESERVED` trip with nothing received and no pay later. The trip CHECKs did the rest. |
+
+---
+
+## 10. The report and edge cases
+
+`database/scripts/rebuild-report.sql` is read-only. It prints `rebuild_log` grouped by
+kind with every row, plus these lists:
+- trips per stage, before and after
+- money per sail month, before and after
+- house-account boats with trips
+- rates with no net on non-house boats
+- customers with 2 or more trips (a sanity check of the merge)
+- inquiries per status and channel
+
+| `rebuild_log` kind | Meaning | Who acts |
+|---|---|---|
+| `boat_region`, `boat_deactivated_no_region` | How each region was set. Boats hidden for lacking one (`was_active`). | Staff set regions in the boat form. Luke reviews the prod list (#18). |
+| `rate_no_owner_net` | A non-house boat's rate has no net | Staff fill in nets before quoting |
+| `future_completed`, `mixed_member_statuses`, `multiple_customers_in_trip` | Odd old data, migrated by the rules | Review |
+| `paid_not_reserved`, `pay_later_migrated` | Money without a held date. Booked with $0. | Needs attention shows both |
+| `refund_synthesized`, `refund_payment_inferred` | Refunds rebuilt from status, or attached by inference | Review |
+| `dispute_legacy_id`, `dispute_payment_guessed` | Disputes to re-sync | `after-rebuild.ts` |
+| `history_payment_added`, `lost_dispute_balance` | Completed trips filled as paid outside the app. A lost chargeback left as a balance. | Review |
+| `ops_paid_mismatch`, `ops_sent_to_owner_mismatch`, `gmv_only`, `gmv_override_ignored` | `booking_ops` copies that disagree | Review |
+| `turnaround_shortened`, `clearing_hold_skipped`, `block_skipped`, `quote_hold_skipped`, `recurring_block` | Calendar fits and conflicts | Staff check those boats |
+| `stripe_customer_collision`, `duplicate_user_email`, `relay_customer`, `customer_without_contact` | Customer merge notes | Review |
+| `open_trip_without_region`, `inbound_email_unlinked`, `multiple_agents`, `payment_link_row`, `open_checkout_migrated` | Loose ends | Review |
+
+**Edge cases**
+
+| Case | Handling |
+|---|---|
+| A party payment split across rows | Merged by session or intent (§8.9). Shared refunds are merged by Stripe refund id. |
+| `CHARGEBACK` rows | Payment `SUCCEEDED` plus a dispute. An open dispute counts as paid, and a lost one subtracts. |
+| `REFUNDED` rows with no refund rows | A synthesized refund for the rest |
+| Unkeyed REFUND rows | Their own refund, attached by `refunded_payment_id` or the intent |
+| Refunding money paid twice | No credit. A refund that straddles the overpayment gets a partial credit. |
+| Inquiry types (`GENERAL_QUOTE`, `TERM_CHARTER`, `MANUAL`, `MARKETPLACE`) | An inquiry. Priced ones become a trip plus a converted inquiry. |
+| Boat-page requests | A boat and times → a `REQUESTED` trip (or `LOST` if past). Priced only if a pricing row exists. |
+| Overlap holds (`PROPOSED` with money) | `QUOTED` if future (paid, not reserved), `CANCELLED` if past |
+| Booked with $0 | `RESERVED` with pay later and a reason |
+| A cancelled boat inside a sold trip | A removed trip boat with no busy row. Its kept money becomes a "Kept from" line. |
+| House-account boats | Migrated as they are. Luke's list is applied after cutover with `correctBoatOwner`. |
+| Future trips confirmed today | `RESERVED`. Staff reconfirm per boat (6.3). |
+| Old proposal and draft links | `legacy_quote_link` → the trip page, after sign-in |
+| Open checkouts | Migrated `PENDING` and found by session id. On prod they're expired first (§13). |
+| Migrated cancelled trips and dropped boats | `owner_pay_set_at` = the last owner-line edit, so the decision hold applies as for new ones. Needs attention shows only those that ended within the last 30 days or later. Older ones are in the report. |
+| Prices of 0 on old rates | Kept as 0. Pricing treats a 0 rate as no rate. |
+
+---
+
+## 11. Fixtures and rehearsal
+
+**Fixtures.** `database/scripts/rebuild-fixtures.sql` inserts synthetic legacy rows. The
+ids start with `f1x7…` so they're easy to spot. It runs only on a throwaway branch from
+`redesign-base`, before the rebuild group. The cases:
+
+| Area | Cases |
+|---|---|
+| Groups | 1. A 2-boat group paid by one session (split rows), with one Stripe refund split across both rows. 15. A cancelled boat inside a sold group, with money kept. |
+| Disputes | 2. A `CHARGEBACK` with an opened event (open); one opened and closed `won`; one closed `lost`. 3. A `CHARGEBACK` with no events. |
+| Refunds | 4. A `REFUNDED` row with no refund rows, on a completed trip. 5. An unkeyed REFUND row. 6. A trip paid twice and refunded once (no credit), and one where the refund straddles the overpayment (partial credit). |
+| Inquiries | 7. A marketplace relay lead with an `inbound_email.deal_id`. 8. A future boat-page request, and a past one. 9. A `GENERAL_QUOTE` priced to `PROPOSED`, a cancelled unpriced one, and an archived inquiry. |
+| Calendar | 10. Two future booked trips 15 minutes apart, with 30 minutes' turnaround (fitted). 21. A block overlapping a future trip (skipped and logged), and a recurring block. 24. A quote published 1 hour ago (held) and one published 3 days ago (not held). |
+| Rates and boats | 11. A house boat with no net, and a non-house rate with no net. 19. A boat with no location labelled "Venetian Marina", and one at 44°N (both deactivated). |
+| Spreadsheet | 12. `booking_ops` with an agent, a commission, `paid_cents` beyond the rows, and a GMV-only trip. |
+| Payments and stages | 13. A `PROCESSING` bank debit on a `PROPOSED` trip. 14. A `PENDING` session from today, and one from last week. 16. A future `BOOKED` trip with $0. 17. A `PROPOSED` trip with money, future, and another past. 18. A completed trip before the cutoff with no payments (filled), and one after the cutoff (stays owing). |
+| Payouts | 20. Legacy payouts: one `HELD`, one `PAID` `OUTSIDE_APP`, one Zelle `PAID`. |
+| Customers | 22. A user with `marketing_emails_enabled = false`, an unsubscribed contact, and a contact who has an account. 23. A booking with a blank email and only a phone. |
+
+`database/scripts/rebuild-fixtures-overlap.sql` adds a future `COMPLETED` booking that
+overlaps a future `BOOKED` one on the same boat. 0056's constraint covers `BOOKED` only,
+so this can exist. The rebuild **must RAISE** on it.
+
+**Rehearsal.** `npm run db:rehearse -- [--fixtures] [--overlap] [--keep]` runs
+`database/scripts/rehearse-rebuild.ts`:
+1. `neon branches create --project-id plain-base-30929906 --name rh-<timestamp> --parent redesign-base --output json`,
+   then `neon connection-string rh-<timestamp> --project-id plain-base-30929906`.
+2. A guard: the host must differ from `PROD_DATABASE_URL` and from `DATABASE_URL`.
+3. Apply the fixtures, if asked.
+4. Run the runner with `--url-env REHEARSAL_DATABASE_URL`.
+5. Print `rebuild-report.sql`.
+6. Delete the branch unless `--keep`.
+
+It exits non-zero on any failure, or when `--overlap` did not fail.
+
+**After applying** (`database/scripts/after-rebuild.ts`, test or live mode by
+deployment):
+- re-sync disputes logged `dispute_legacy_id` or `dispute_payment_guessed` from Stripe
+- backfill `stripe_fee_cents`, `stripe_charge_id`, `stripe_method_type` and `method`
+- list `PENDING` payments with their Stripe status
+
+It is safe to re-run.
+
+---
+
+## 12. Dropping the old (0088, wave 4)
+
+```sql
+-- kos:tx-group drop-legacy
+DROP TABLE "booking_crew", "booking_expense_line", "booking_event", "booking_status_history", "booking_ops",
+  "booking_pricing", "legacy_owner_payout", "legacy_payment", "booking", "booking_group", "boat_pricing_tier",
+  "boat_blocking", "marketing_contact", "rebuild_booking_map", "rebuild_payment_map", "rebuild_log" CASCADE;
+--> statement-breakpoint
+ALTER TABLE "boat" DROP COLUMN "deposit_amount", DROP COLUMN "cleaning_fee", DROP COLUMN "currency",
+  DROP COLUMN "timezone", DROP COLUMN "advance_booking_days";
+--> statement-breakpoint
+ALTER TABLE "app_setting" DROP COLUMN "service_fee_fixed_cents";
+--> statement-breakpoint
+ALTER TABLE "review" DROP COLUMN "booking_id";
+--> statement-breakpoint
+ALTER TABLE "inbound_email" DROP COLUMN "deal_id";
+--> statement-breakpoint
+ALTER TABLE "user" DROP COLUMN "marketing_emails_enabled", DROP COLUMN "stripe_customer_id";
+--> statement-breakpoint
+DROP TYPE "BookingType", "BookingStatus", "BookingSource", "BookingExpenseCategory", "BookingExpenseLineSource",
+  "PaymentStatus", "PaymentType", "PaymentMethodType", "PayableType", "BlockingType", "OwnerPayoutStatus", "timezone";
+```
+
+W4-2 deletes the matching TS (tables, columns, enums, relations), then runs
+`schema-sync rebaseline 0088`. After that, `drizzle-kit generate` must report no changes.
+
+---
+
+## 13. Running it on prod
+
+**Before (days ahead)**
+1. **Phase 0.** It ships first, as planned (GAP section 7). Prod is then at 0083. If it
+   isn't, the runner applies 0077–0083 file by file before the rebuild group.
+2. **The prod check.** Run the read-only queries (GAP section 9).
+3. **Rehearse on a branch made from prod.**
+   - `neon branches create --project-id plain-base-30929906 --name prod-rehearsal-<date> --parent production`
+   - Run every pending migration there with `--url-env` (not the prod host, so no
+     `--confirm-prod` is needed).
+   - Run `rebuild-report.sql`.
+   - **Who reads the report.** Luke and Aidan: regions, owners, overlaps, the paid
+     history.
+   - **Fixing what it finds.** Either fix the still-unreleased rebuild SQL, or fix prod
+     data by hand in reviewed statements (as with 0056).
+   - Rehearse again on a fresh branch until it's clean.
+4. **Stripe.** The live webhook endpoint subscribes to the events in ARCHITECTURE 4.9.
+   Create the payment method configuration (card, wallets, US bank debit; Affirm and
+   Klarna off), and put its id in `STRIPE_PAYMENT_METHOD_CONFIGURATION`.
+5. **Twilio and Resend.** Point the Twilio messaging webhook at `/api/webhook/twilio`.
+   Check the Resend webhook.
+6. **Vercel production environment.** Set `REQUIRE_ADMIN_2FA=1`, `ADMIN_ALERT_EMAIL` and
+   `STRIPE_PAYMENT_METHOD_CONFIGURATION`.
+7. **Vercel builds.** Turn off auto-assigning production domains, so the merged build
+   waits to be promoted.
+8. **The maintenance switch.** A small commit on `clean-branch` before cutover:
+   - With `MAINTENANCE=1`, `proxy.ts` serves a "back shortly" page and refuses server
+     actions and checkout starts. The webhook still runs.
+   - With `MAINTENANCE_WEBHOOKS=1`, `/api/webhook/stripe` returns 503, and Stripe
+     retries for up to 3 days.
+
+**Cutover (a quiet hour)**
+1. Set `MAINTENANCE=1` on the current production deployment.
+2. `npx tsx database/scripts/cutover-stripe.ts --live`:
+   - expire every open Checkout session
+   - deactivate every active Payment Link
+   - wait until `stripe_event` has had nothing new for 2 minutes, so the old code has
+     fulfilled anything in flight, Instant Book sessions included
+
+   Then set `MAINTENANCE_WEBHOOKS=1`.
+3. In the Neon console, note the time, and create the branch `pre-rebuild-<date>` from
+   `production`.
+4. Merge `redesign` into `clean-branch`. The build runs but isn't promoted.
+5. From `clean-branch`: `npm run db:migrate:prod -- --confirm-prod=<prod host>`. The
+   rebuild group runs in one transaction, with its checks.
+6. Run `rebuild-report.sql`, and spot-check three trips against the old admin pages,
+   using the restore branch.
+7. Promote the new build. The new deployment doesn't set either maintenance variable.
+   Stripe's retried webhooks land on the new handler, which dedupes through
+   `stripe_event` and finds payments by their kept session ids.
+8. `npx tsx database/scripts/after-rebuild.ts --live`.
+9. Check one trip page, one owner page and the dashboard. No live test payments.
+
+**Rollback**
+- **Before any new writes:** restore `production` from `pre-rebuild-<date>` (Neon
+  restore), then promote the previous deployment.
+- **After new writes:** fix forward.
+- **0088** (the drops) ships about a week later as release B, once the user is happy.
+  Until then the legacy tables are still there to compare against.
+
+**Writes during the gap.** Nothing is lost. Maintenance mode blocks every write path in
+the old app, and webhooks are queued by Stripe, not dropped.

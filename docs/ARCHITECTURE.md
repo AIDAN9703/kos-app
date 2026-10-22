@@ -1,323 +1,2053 @@
-# KOS Yachts: architecture plan
+# KOS Yachts architecture
 
-_Status: **ON HOLD** (2026-10-21). The business model comes first: see
-`docs/BUSINESS-MODEL.md`. This draft organizes today's data model; once the business
-rules (`docs/BUSINESS-RULES.md`) and the new data model (`docs/DATA-MODEL.md`) are
-signed off, it gets rewritten for them. The business policies (P1–P11) below moved to
-`docs/BUSINESS-MODEL.md`._
+_Status: **DRAFT for the rebuild, 2026-10-22**. It replaces the ON HOLD plan of
+2026-10-21. It follows `docs/BUSINESS-RULES.md` (with the defaults in its section 16),
+`docs/DATA-MODEL.md` and `docs/GAP-ANALYSIS.md`. The exact tables, constraints and the
+data migration are in `docs/SCHEMA.md`. Together the two files are the contract for
+the agents that build the rebuild, so names and signatures here are exact._
 
----
+**How to read it**
+- Sections 1–10 say how the code is built.
+- Section 11 is the module contract: exact TypeScript signatures. Wave 2 starts by
+  writing every one of them as a stub, so parallel agents build against it.
+- Section 12 is the build plan, with exact file ownership.
+- Section 13 lists risks and open questions. Each has the default the build uses.
+- "Rule 8.1" means `docs/BUSINESS-RULES.md` rule 8.1. "SCHEMA §4" means
+  `docs/SCHEMA.md` section 4.
 
-## Why this exists
-
-The app works, but the same business event (a payment landing, a trip being
-cancelled, a boat being swapped) is handled in more than one place, and the copies
-drift apart. Most of the bugs found in October came from that. Fixes then landed
-wherever the bug was, which is why recent changes felt patched on instead of
-designed. This plan says where each kind of code lives, so every change has one
-obvious home.
-
-**What doesn't change:**
-- The stack: Next.js on Vercel, Neon Postgres, Drizzle, Better Auth, Stripe, Resend
-  and Twilio.
-- The data-layer door: pages, actions and routes go through a `*.data.ts` file, which
-  checks who's asking.
-- The double-booking guard in the database.
-- Stripe Checkout for guests, and Stripe Connect for owners.
-
-This is a reorganization in place, not a rebuild.
+**Where it runs**
+- The git worktree `/Users/aidan/kos-app-redesign`, branch `redesign`.
+- Its `.env.local` `DATABASE_URL` is the Neon `redesign` branch (host
+  `ep-bold-brook-a49hyug4-pooler`). That was checked on 2026-10-22: its host differs
+  from `PROD_DATABASE_URL`, which is also in that file. The runner's guard (12.1) exists
+  because of that second line.
+- The dev branch holds 5 bookings, 224 boats (223 under the house account) and 548
+  rates (544 with no owner net). So the migration is tested mostly on fixtures (SCHEMA
+  §11) and later on a branch made from prod.
 
 ---
 
-## The rules (short version)
+## 0. The choices, in one table
 
-1. **Every business event has exactly one function**, used by everyone who can cause it
-   (an admin, the guest, Stripe, the daily job).
-2. **That function owns one database transaction.** Its writes land together or not at
-   all. Calls to Stripe and emails happen outside the transaction, never inside it.
-3. **Money math lives in one module** (`features/bookings/lib/`). No other file adds up
-   totals, balances, fees or owner shares.
-4. **Every fact has one source of truth.** A stored copy (a cache) may exist for speed,
-   but only the code that owns the fact writes it.
-5. **History is fixed with data, not code.** A one-time correction is a migration that
-   writes honest records. Business code never carries special dates or special cases
-   for the past.
-6. **Business policies are written down here** before they're coded, and the code
-   follows the written policy.
-7. **One concern per commit**, small enough to review and undo on its own.
+| Choice | What it means | Why |
+|---|---|---|
+| **The trip is the core** | `customer`, `inquiry`, `trip`, `trip_boat`, `trip_line`, `trip_cost`, `event`, `payment` (keyed by trip), `refund`, `dispute`, `owner_payout` (keyed by trip boat), `busy_time`, `region`, `boat_rate`, settings, `broker` and `commission` | Today one `booking` row does five jobs |
+| **Old ids are kept** | `trip_boat.id` = `booking.id`. `trip.id` = the group id, or the booking id. Inquiries, owner payouts, rates and events keep their ids. | Links, payouts and history carry over with no remapping |
+| **Two old tables are renamed, not copied around** | `payment` → `legacy_payment`, `owner_payout` → `legacy_owner_payout`. The new tables take the real names. | One schema tree. Old code keeps compiling through 7 alias imports. |
+| **New value lists are `text` + CHECK** | Typed from `shared/domain/values.ts`. No new pg enums. | No `ALTER TYPE … ADD VALUE` ordering trap, so the whole rebuild can run in one transaction |
+| **The rebuild migrates in one transaction** | 0084–0087 carry a `-- kos:tx-group rebuild` header, and the runner applies a group as one transaction, checks included | Prod gets all of it or none of it |
+| **Explicit transactions** | `runUseCase(useCase, input, actor)` opens one transaction. Write queries take `tx: Tx`. Effects (Stripe, email) run after COMMIT. | You can see what is inside a transaction. A write without `tx` doesn't compile. |
+| **One home per business event** | A use case in `features/<area>/use-cases/`. Admins, guests, Stripe and cron all call the same one. | Stops the copies that drifted apart |
+| **One money module** | `shared/money`: pure, integer cents, tested | Totals, paid, balance and owner shares are worked out in one place |
+| **One calendar the database guards** | `busy_time` with one exclusion constraint. `busy_until = ends_at + turnaround` is stored, and every kind is padded. | Rules 10.1 and 10.2. `timestamptz + interval` isn't IMMUTABLE, so it can't be computed inside the constraint. |
+| **One Stripe fulfill path** | The webhook, the trip page's return and the sweeper all call `fulfillCheckoutFlow`. Instant Book uses it too. | Rule 5, and GAP section 7 |
+| **Messages are rows** | A `message` row per email or text, with a dedupe key. Failed sends are retried by a job. | Rule 14.4. No job sends twice. |
+| **Every money action is an `event` row** | Written in the same transaction as the change | Rule 13.1 |
+| **Corrections are new rows** | Refund kind `CORRECTION`. A voided Zelle payout is a new negative payout row. | DATA-MODEL: never edit what succeeded |
+| **Admin two-factor is built now** | Better Auth `twoFactor` plus a step-up at the admin door | Rule 13.2 |
 
 ---
 
-## 1. Where code lives
+## 1. Layers and folders
 
-| Layer | Where | Does | Never does |
-|---|---|---|---|
-| Doors | `app/`: pages, `"use server"` actions, API routes (webhook, cron) | Read the request, call one data function, refresh the page, turn errors into responses | Business rules, database access |
-| Data files | `features/<area>/<area>.data.ts` | Check who's asking (`assertCan`, Stripe's signature, `CRON_SECRET`, a proposal token), validate input, call **one** use case (writes) or query (reads) | Multi-step writes, money math |
-| **Use cases** (new home) | `features/<area>/use-cases/<event>.ts` | One business event: open the transaction, call queries, apply rules, then call Stripe and send emails once the transaction has committed | Checking permissions (already done), building UI shapes |
-| Queries | `features/<area>/*.service.ts` | Read and write that area's tables; take part in the caller's transaction | Decisions that span areas, Stripe, email |
-| Rules (pure) | `features/<area>/lib/` | Money math, status rules, charge plans: plain functions, no database, no I/O | Anything with side effects |
-| Integrations | `shared/lib/services/` | Stripe, Resend and Twilio clients and email templates | Business decisions |
+### 1.1 The layers
 
-**Who calls whom.** Doors → data files → use cases → queries and rules. Use cases also
-call integrations. Reads skip the use-case layer (data file → query). Simple CRUD with
-no business event (blog posts, add-on catalog, boat photos) stays data file → query.
+| Layer | Files | Does | May import | May not import |
+|---|---|---|---|---|
+| **Pure** | `shared/domain/**`, `shared/money/**`, `features/*/domain/**`, `features/messaging/templates/**` | Rules and math: data in, data out | other pure modules, `date-fns`, `date-fns-tz`, `zod`, `@/shared/lib/errors`, `@/shared/lib/auth/permissions` | the database, queries, use cases, doors, services, `server-only`, `react`, `next/*` |
+| **Queries** | `features/*/queries/*.reads.ts`, `features/*/queries/*.writes.ts` | SQL. Reads take `q: Queryable`. Writes take `tx: Tx` and never open a transaction. | `@/database/schema`, types from `@/database/client`, pure modules, errors | use cases, doors, services, messaging, `@/shared/lib/use-case`, any value import of `@/database/client` |
+| **Use cases** | `features/*/use-cases/*.ts`, `features/history/log.ts` | One business event, as `UseCase<I, O>` run inside `ctx.tx` | <ul><li>queries (any feature), pure modules</li><li>`@/shared/lib/use-case` (types, `trySavepoint`)</li><li>other use cases, `features/history/log`</li><li>flows and `features/messaging/*`, but only to pass to `ctx.after` as effects</li></ul> | `@/database/client`, schema, doors, actions, components, `react`, `next/*`, services, `features/*/stripe/*` |
+| **Flows** | `features/*/use-cases/*.flow.ts`, `features/jobs/**` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts` | An event with an outside call between transactions (Stripe, an LLM, Resend) | everything a use case may, plus `runUseCase`, `inTransaction`, `db` (reads only), `features/*/stripe/*`, `shared/lib/services/*` | schema, doors, actions, components |
+| **Doors** | `features/**/*.data.ts` | Who is asking (`assertCan`, a signature, `CRON_SECRET`), zod, then one use case or flow (writes), or reads, then a view model | `db` (reads only), reads, use-case barrels, flows, `runUseCase`, auth utils, actor, pure modules, `*.validation.ts`, `*.types.ts` | writes, schema, services, components |
+| **UI** | `app/**`, `features/**/*.tsx`, `features/**/*.actions.ts`, `features/**/hooks/**`, `shared/components/**`, `shared/admin/**` | Pages call door reads. Client components call `"use server"` actions, which call doors. Routes call doors. | doors, actions, pure modules, `*.types.ts`, UI kits, pg enum value lists from `@/database/schema` | `@/database/client`, queries, use cases, flows, `@/shared/lib/use-case`, services, `features/*/stripe/*` |
+| **Integrations** | `shared/lib/services/**`, `features/*/stripe/*`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts` | Stripe, Resend and Twilio clients and thin wrappers | npm SDKs, config, pure modules | `@/database/*`, queries, use cases |
 
-**What this replaces.** Today multi-step writes are split between data files
-(`recordManualPayment`, `createDeal`, `markDealBooked`, `shiftCharterPartyWindows`) and
-services (`bookingStatusService.cancel`, `stripe-settlement.service`). In this plan
-they all become use cases. `booking.service.ts` (1,800 lines) splits into per-concern
-query files as its events move out.
+**Who calls whom**
+- UI → door → use case or flow → queries and pure rules.
+- Reads skip the use-case layer: door → reads.
+- A use case calls another use case with the **same** `ctx`. That's one transaction and
+  one effects queue. A use case never opens a second transaction.
+- A flow calls `runUseCase` once per transaction. Between them it calls Stripe.
+- Kept CRUD areas (blog, add-on catalog, boat makes and models, media, users, profiles)
+  keep their `*.service.ts` + `*.data.ts` style. A service there is their query layer.
+  Wave 4 switches them from `@/database/db` to `@/database/client`.
 
-**The events** (each gets one use case):
+### 1.2 Folders (final state)
 
-| Area | Event | Triggered by | Today's code |
-|---|---|---|---|
-| Bookings | Create a proposal | Admin | `deal.data.createDeal` + `booking.service.createBookings` |
-| | Change the price | Admin | `deal-money.data.updateDealPricing` |
-| | Change the boat or dates | Admin | `booking.service.applyBoatIdChange`, `shiftCharterPartyWindows` |
-| | Book | A payment landing, or an admin | `bookingStatusService.markBooked`, `confirmPaidBooking`, `markDealBooked` |
-| | Confirm | Admin | `deal.data.confirmDeal` |
-| | Cancel | Admin, or a full refund | `bookingStatusService.cancel` + extras in data files and settlement |
-| | Complete | Admin (later automatic; see **D7**) | `bookingStatusService.complete` |
-| Guest money | Card payment landed | Stripe webhook, success page | `fulfillCheckoutSession` (already one function) |
-| | Off-card payment recorded | Admin | `deal-money.data.recordManualPayment` |
-| | Refund synced | Stripe | `syncRefunds` |
-| | Dispute opened or closed | Stripe | `handleDispute` |
-| Owner money | Owner's share moves at payment | Card payment landed | `splitGuestPayments` |
-| | Daily payout run | Cron | `runDailyPayouts` |
-| | Zelle payout recorded | Admin | `recordZellePayout` |
-| | Boats move to another owner | Admin | `moveBoats` + reclaim |
+```
+database/
+  client.ts                 pool, db, Db, Tx, Queryable                         (new)
+  schema/{columns.ts, enums/**, tables/**, relations/**, index.ts}
+  migrations/               0084…0088 + meta
+  scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
+           rebuild-report.sql, after-rebuild.ts, cutover-stripe.ts}
+shared/
+  domain/                   values.ts, policy.ts, local-time.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
+  money/                    types, cents, lines, rates, paid, schedule, refunds, owner, revenue, receipt, trip-money (+ *.test.ts)
+  lib/use-case.ts           Ctx, UseCase, runUseCase, inTransaction, trySavepoint            (server)
+  lib/errors.ts             + SlotTakenError, StageError, RuleError, ConflictError, pg helpers
+  lib/auth/                 auth.ts (+emailOTP, twoFactor), auth-client.ts, permissions.ts, actor.ts (new), session-user.ts
+  lib/services/             stripe.service.ts, twilio.service.ts, resend.client.ts (new), email-transport.ts (new), imagekit-server.ts
+features/
+  customers/  inquiries/  trips/  payments/  availability/  owner-payouts/  history/
+  messaging/  reports/    commissions/  jobs/                                        (new or rebuilt)
+  boats/  app-settings/  owner-accounts/                                             (kept, plus new queries/ and use-cases/)
+  admin/  profile/  owner-dashboard/  owner-listing/  search/  listing/  marketing/
+  users/  profiles/  auth/  blog/  add-ons/  boat-catalog/  media/  _marketing/  _validation/   (kept, rewired)
+DELETED in wave 4: features/bookings/**, features/booking-groups/**, the old payment, settlement,
+  payout and availability services, shared/lib/utils/{ops-revenue,payment-display,pricing-utils}.ts,
+  shared/lib/services/email.service.ts, database/db.ts, database/transaction.ts
+```
+
+### 1.3 A feature folder
+
+```
+features/<area>/
+  domain/*.ts                  pure rules (+ *.test.ts)
+  queries/<thing>.reads.ts     SELECTs. First argument q: Queryable.
+  queries/<thing>.writes.ts    INSERT, UPDATE, DELETE, row locks. First argument tx: Tx.
+  use-cases/<event>.ts         export const <event>: UseCase<I, O>
+  use-cases/<event>.flow.ts    export async function <event>Flow(input, actor): Promise<O>
+  use-cases/index.ts           barrel: the use cases and flows that doors may call
+  <screen>.data.ts             doors
+  <screen>.actions.ts          "use server" wrappers that return ActionResponse
+  <screen>.types.ts            view models (client-safe)
+  <thing>.validation.ts        zod schemas
+  components/**
+```
+
+### 1.4 Who writes which table
+
+- The SQL that writes a table lives only in its owning feature's `*.writes.ts`.
+- Any use case may call those write functions: `cancelTrip` calls
+  `paymentWrites.cancelOpenCheckouts`, for example.
+- Reads may join anything.
+
+| Owner | Tables |
+|---|---|
+| customers | `customer` |
+| inquiries | `inquiry`, `inbound_email.inquiry_id` |
+| trips | `trip`, `trip_boat`, `trip_boat_crew`, `trip_line` (all kinds except `REFUND_CREDIT`), `trip_cost`, `legacy_quote_link` |
+| payments | `payment`, `refund`, `dispute`, `trip_line` of kind `REFUND_CREDIT`, `stripe_event` |
+| availability | `busy_time`, `boat_external_calendar`, `boat_external_calendar_event` |
+| owner-payouts | `owner_payout`, the payout columns of `owner_account` |
+| owner-accounts | `owner_account` (other columns), `owner_account_member`, `owner_account_invite`, `boat.owner_account_id` |
+| history | `event` |
+| messaging | `message` |
+| jobs | `job_run` |
+| boats | `boat` (other columns), `boat_rate`, `boat_add_on` |
+| app-settings | `app_setting` |
+| commissions | `broker`, `commission` |
+| shared/lib/auth (Better Auth) | `user`, `session`, `account`, `auth_verification`, `rate_limit`, `two_factor` |
+
+### 1.5 Lint (`eslint.config.mjs`)
+
+Notes on how the config works:
+- **The rule.** `@typescript-eslint/no-restricted-imports` is the right one. Core ESLint
+  9.34's `no-restricted-imports` rejects `allowTypeImports`. The plugin is already
+  loaded by `eslint-config-next/typescript` (v8.49).
+- **Overlaps.** Flat config doesn't merge a rule's options. The **last** block that
+  matches a file wins. So the blocks run from broad to specific, and every layer block
+  carries the full ban list for that layer.
+- **The old rule.** The old core-rule block stays in place for old and kept code until
+  wave 4. The new blocks turn the core rule off for the files they cover.
+
+```js
+import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
+import nextTypescript from "eslint-config-next/typescript";
+import prettier from "eslint-config-prettier";
+
+const msg = {
+  pure: "Pure modules take data in and return data.",
+  queries: "Queries are SQL only: no use cases, services or messaging.",
+  useCases: "Use cases run inside ctx.tx: no database client, schema, services or UI.",
+  flows: "Flows orchestrate transactions and outside calls: no schema, doors or UI.",
+  doors: "Doors check access, validate, then call one use case or flow, or read.",
+  ui: "UI goes through a *.data.ts door or a *.actions.ts action.",
+  legacy: "The old booking model is being deleted. Use the new modules.",
+};
+const G = {
+  client: ["@/database/client"],
+  schema: ["@/database/schema", "@/database/schema/*"],
+  writes: ["@/features/*/queries/*.writes"],
+  queries: ["@/features/*/queries/*"],
+  useCases: ["@/features/*/use-cases", "@/features/*/use-cases/*"],
+  runner: ["@/shared/lib/use-case"],
+  doors: ["@/features/**/*.data"],
+  actions: ["@/features/**/*.actions"],
+  services: ["@/shared/lib/services/*", "@/features/*/stripe/*", "@/features/owner-payouts/stripe-connect",
+             "@/features/marketing/resend-marketing.service"],
+  messaging: ["@/features/messaging/*", "@/features/messaging/use-cases/*"],
+  ui: ["@/features/**/components/*", "react", "react-dom", "next", "next/*"],
+  legacy: ["@/features/bookings/*", "@/features/bookings/**", "@/features/booking-groups/*",
+           "@/features/payments/payment.service", "@/features/payments/stripe-settlement.service",
+           "@/features/payments/refund-allocation", "@/features/payments/stripe-event.service",
+           "@/features/payments/payments.data", "@/features/owner-accounts/owner-payouts.service",
+           "@/features/owner-accounts/owner-payouts.data", "@/features/availability/services/*",
+           "@/features/users/claim-guest-bookings.service", "@/database/db", "@/database/transaction",
+           "@/database/types", "@/shared/lib/utils/ops-revenue", "@/shared/lib/utils/payment-display",
+           "@/shared/lib/utils/pricing-utils", "@/shared/lib/services/email.service"],
+};
+const ban = (groups, message, extra = {}) => ({
+  "no-restricted-imports": "off",
+  "@typescript-eslint/no-restricted-imports": ["error",
+    { patterns: [{ group: groups.flat(), message, allowTypeImports: true }] }],
+  ...extra,
+});
+// db.transaction / insert / update / delete outside queries and use cases.
+const noDbWrites = { "no-restricted-syntax": ["error", {
+  selector: "MemberExpression[object.name='db'][property.name=/^(transaction|insert|update|delete)$/]",
+  message: "Writes go through a use case (runUseCase) and a *.writes.ts query." }] };
+
+const NEW_FEATURES = "{customers,inquiries,trips,owner-payouts,history,messaging,reports,commissions,jobs}";
+const REBUILT = "{payments,availability,boats,app-settings,owner-accounts}";   // new subfolders only, until wave 4
+// Doors in kept folders are rewritten during wave 3 and join the door rules in wave 4.
+const NEW_DOORS = [`features/${NEW_FEATURES}/**/*.data.ts`, "features/payments/{checkout,staff-payments,stripe-webhook}.data.ts",
+  "features/boats/boat-rates.data.ts", "features/auth/two-factor.data.ts", "features/*/*-access.ts"];
+// New infrastructure and integration files: the old core rule would flag their Stripe imports.
+const NEW_INFRA = ["features/*/stripe/**", "features/owner-payouts/stripe-connect.ts", "features/messaging/*.ts",
+  "features/inquiries/marketplace-email.ts", "shared/lib/use-case.ts", "shared/lib/auth/actor.ts", "database/client.ts",
+  "shared/lib/services/{resend.client,email-transport}.ts"];
+const LEGACY_FILES = [
+  "features/bookings/**", "features/booking-groups/**", "features/payments/payment.service.ts",
+  "features/payments/stripe-settlement.service.ts", "features/payments/refund-allocation.ts",
+  "features/payments/stripe-event.service.ts", "features/payments/payments.data.ts",
+  "features/owner-accounts/owner-payouts.service.ts", "features/owner-accounts/owner-payouts.data.ts",
+  "features/availability/services/**", "features/users/claim-guest-bookings.service.ts",
+];
+
+export default [
+  ...nextCoreWebVitals, ...nextTypescript, prettier,
+  { rules: { "@typescript-eslint/no-unused-vars": ["warn",
+      { ignoreRestSiblings: true, argsIgnorePattern: "^_", varsIgnorePattern: "^_" }] } },
+  ...TODAYS_TWO_BOUNDARY_BLOCKS,   // unchanged until wave 4 (core no-restricted-imports)
+  // UI: from wave 1, banned from the new internals (old UI doesn't import them).
+  // `@/database/schema` stays allowed: 5 kept components read pg enum lists (`boatCategoryEnum.enumValues`).
+  { files: ["app/**/*.{ts,tsx}", "features/**/*.tsx", "features/**/*.actions.ts", "features/**/hooks/**",
+            "shared/components/**", "shared/admin/**"],
+    rules: { "@typescript-eslint/no-restricted-imports": ["error", { patterns: [{
+      group: [...G.client, ...G.queries, ...G.useCases, ...G.runner, ...G.services],
+      message: msg.ui, allowTypeImports: true }] }] } },
+  { files: NEW_INFRA, rules: ban([G.doors, G.actions, G.ui, G.legacy], msg.flows) },
+  { files: NEW_DOORS, ignores: LEGACY_FILES,
+    rules: ban([G.schema, G.writes, G.services, G.ui, G.legacy], msg.doors, noDbWrites) },
+  { files: [`features/${NEW_FEATURES}/use-cases/*.flow.ts`, `features/${REBUILT}/use-cases/*.flow.ts`,
+            "features/jobs/**/*.ts"],
+    ignores: ["features/jobs/jobs.data.ts"],
+    rules: ban([G.schema, G.doors, G.actions, G.ui, G.legacy], msg.flows, noDbWrites) },
+  { files: [`features/${NEW_FEATURES}/use-cases/*.ts`, `features/${REBUILT}/use-cases/*.ts`, "features/history/log.ts"],
+    ignores: ["**/*.flow.ts", "features/jobs/**"],
+    rules: ban([G.client, G.schema, G.doors, G.actions, G.services, G.ui, G.legacy], msg.useCases) },
+  { files: [`features/${NEW_FEATURES}/queries/**`, `features/${REBUILT}/queries/**`],
+    rules: ban([G.client, G.useCases, G.runner, G.doors, G.actions, G.services, G.messaging, G.ui, G.legacy],
+               msg.queries, { "no-restricted-syntax": ["error", {
+                 selector: "MemberExpression[property.name='transaction']",
+                 message: "Queries never open a transaction." }] }) },
+  { files: ["shared/domain/**", "shared/money/**", "features/*/domain/**", "features/messaging/templates/**"],
+    rules: ban([G.client, G.schema, G.queries, G.useCases, G.runner, G.doors, G.actions, G.services,
+                ["server-only"], G.ui, G.legacy], msg.pure) },
+  { ignores: [".next/**", "node_modules/**", "public/**"] },
+];
+```
+
+`TODAYS_TWO_BOUNDARY_BLOCKS` are the two blocks in today's file, kept word for word.
+
+Wave 4 changes:
+- It deletes them and adds a `ban([...G.legacy], msg.legacy)` block for every file.
+- The door block widens to every `features/**/*.data.ts`, and the layer blocks to every
+  feature folder.
+- Kept CRUD folders get a block that treats `*.service.ts` as their query layer:
+  services may use `@/database/client`, nothing else may.
+- **Why the door list is narrow until then.** Today's kept doors, such as
+  `availability.data.ts` and `owner-accounts.data.ts`, still import old services until
+  their wave 3 owner rewrites them. A wide glob would fail lint in wave 1.
 
 ---
 
 ## 2. Transactions
 
-- **Only a use case opens a transaction**, and one event is one transaction. Data files
-  and queries never open their own.
-- **Lock what you're changing.** A money event starts by locking the booking's row
-  (`SELECT … FOR UPDATE`), so two events on the same booking happen one after the
-  other. That replaces the special tricks added for concurrency: the "only insert if
-  still uncovered" SQL in owner payouts, and the conditional status updates.
-- **Outside calls after the commit.** The pattern for Stripe:
-  1. Write our record as PENDING.
-  2. Commit.
-  3. Call Stripe with an idempotency key made from our record's id.
-  4. Record the result.
+```ts
+// shared/lib/use-case.ts
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db, type Tx } from "@/database/client";
+import type { Actor } from "@/shared/lib/auth/actor";
 
-  A reconciler settles anything left PENDING. That reconciler already exists for owner
-  transfers.
-- **Style** (how the transaction reaches the queries): see **D2**.
+export interface Ctx {
+  readonly tx: Tx;
+  readonly actor: Actor;
+  readonly now: Date;
+  /** Runs once, after COMMIT, in order. A failing effect is logged and never undoes the event. */
+  after(effect: () => Promise<unknown>): void;
+}
+export type UseCase<I, O> = (ctx: Ctx, input: I) => Promise<O>;
 
----
+/** One business event = one transaction. */
+export async function runUseCase<I, O>(uc: UseCase<I, O>, input: I, actor: Actor, opts: { now?: Date } = {}): Promise<O> {
+  const effects: Array<() => Promise<unknown>> = [];
+  const now = opts.now ?? new Date();
+  const result = await db.transaction(async (tx) => {
+    const out = await uc({ tx, actor, now, after: (e) => void effects.push(e) }, input);
+    await tx.execute(sql`select 1`); // a swallowed query error fails here, not as a silent ROLLBACK at COMMIT
+    return out;
+  });
+  for (const effect of effects) {
+    try { await effect(); } catch (error) { console.error("[after-commit]", error); }
+  }
+  return result;
+}
 
-## 3. One source of truth per fact
+/** A step that may fail without failing the event: a savepoint. Its ctx shares the effects queue. */
+export async function trySavepoint<T>(ctx: Ctx, work: (sp: Ctx) => Promise<T>):
+  Promise<{ ok: true; value: T } | { ok: false; error: unknown }> {
+  try { return { ok: true, value: await ctx.tx.transaction((sp) => work({ ...ctx, tx: sp })) }; }
+  catch (error) { return { ok: false, error }; }
+}
 
-| Fact | Source of truth | Copies allowed | Today's problem |
-|---|---|---|---|
-| What the guest owes | `booking_pricing` (price, fee snapshot) | — | The card fee is one number per booking, but it's charged per payment (see **D4**) |
-| What the guest paid | `payment` rows, net of refunds | — | `booking_ops.paid_cents` / `client_paid` is a second copy that only manual payments update (see **D5**) |
-| What the owner is owed | OWNER_PAYOUT expense lines | `booking_ops.expense_cents` (cache, written only by the expense-lines code) | OK |
-| What the owner was paid | `owner_payout` ledger | `booking_ops.sent_to_owner_cents` (cache, written only by the payout code) | Today's uncommitted migration writes this cache directly (see **D3**) |
-| Booking status | `booking.booking_status` + its history | — | OK |
-| Availability | The exclusion constraint | — | OK |
-| Who gets paid for a trip | `booking.owner_account_id` (snapshot of the boat's owner) | — | OK since the swap fix |
-| Party totals | One function in the money module | — | Computed in 3 places today (`getPartyMoney`, the trip page's `partyMoney`, checkout) |
+/** Infrastructure writes with no actor (message claims, job runs, Stripe event claims). */
+export function inTransaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> { /* db.transaction + select 1 */ }
+```
 
----
+**A use case**
 
-## 4. Money module
+```ts
+// features/payments/use-cases/record-manual-payment.ts
+export const recordManualPayment: UseCase<RecordManualPaymentInput, { paymentId: string; reserve: ReserveOutcome }> =
+  async (ctx, input) => {
+    requireActorCan(ctx.actor, { payment: ["record-manual"] });
+    const trip = await tripWrites.lockTrip(ctx.tx, input.tripId);           // 1. lock the trip first, always
+    if (trip.hiddenUntilPaid) throw new StageError(trip.stage, trip.stage, "This trip is still in checkout.");
+    const payment = await paymentWrites.insertManualPayment(ctx.tx, {      // 2. ON CONFLICT (idempotency_key) DO NOTHING
+      ...input, recordedByUserId: actorFields(ctx.actor).actorUserId!, receivedAt: input.receivedAt });
+    if (!payment.created) return { paymentId: payment.id, reserve: "unchanged" };
+    await logEvent(ctx, { tripId: trip.id, type: EVENT_TYPES.PAYMENT_RECORDED, summary: `Payment recorded: ${formatCents(input.amountCents)} by ${input.method}`,
+      after: { amountCents: input.amountCents, method: input.method, reference: input.reference }, data: { paymentId: payment.id } });
+    const reserve = await reserveIfPaid(ctx, { tripId: trip.id, via: "manual_payment" });   // 3. same ctx: same transaction
+    const sessions = await paymentWrites.cancelOpenCheckouts(ctx.tx, trip.id);              // the amount owed changed
+    ctx.after(() => expireCheckoutSessionsFlow(sessions));                                  // 4. Stripe after COMMIT (a flow)
+    ctx.after(() => sendReceiptFlow({ paymentId: payment.id }));
+    ctx.after(() => maybeInviteGuestFlow({ tripId: trip.id }));                             // rule 2.2
+    return { paymentId: payment.id, reserve };
+  };
+```
 
-`features/bookings/lib/booking-money.ts` and `charge-plan.ts` already call themselves
-"ONE place for a booking's money math". The rule becomes literal:
-- Booking totals, balances, deposits, fees, party totals, owner shares and refund
-  splits are computed there, from data passed in. They're pure functions.
-- Use cases and queries load the data and call these functions. Screens and emails
-  show what these functions return; they never re-add numbers.
-- Party totals today exist in three versions. Two of them came from this week's
-  changes, and they already disagree on a cancelled boat that kept money. They
-  collapse into one function.
+**A flow** (Stripe between two transactions)
 
----
+```ts
+// features/payments/use-cases/start-checkout.flow.ts
+export async function startCheckoutFlow(input: { tripId: string; option: CheckoutOption }, actor: GuestActor) {
+  await ensureStripeCustomerFlow({ tripId: input.tripId });                  // Stripe customer created once, stored by its own tx
+  const prep = await runUseCase(prepareCheckout, input, actor);              // tx1: lock, hold, PENDING row
+  if (prep.reuseUrl) return { url: prep.reuseUrl };
+  const session = await createCheckoutSession(prep);                         // Stripe, idempotencyKey checkout-<paymentId>
+  await runUseCase(attachCheckoutSession, { paymentId: prep.paymentId, sessionId: session.id, url: session.url }, actor); // tx2
+  await expireSessions(prep.expireSessionIds);                               // never throws
+  return { url: session.url };
+}
+```
 
-## 5. Stripe and other outside services
+Use cases never import `features/*/stripe/*` or `shared/lib/services/*`. An outside call
+they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
+`splitGuestPaymentFlow`, `sendMessage`).
 
-- Only `checkout` (sessions), the card-payment use cases and the owner-payout use
-  cases call Stripe.
-- Every Stripe write has an idempotency key derived from our own record.
-- A webhook verifies the signature, records the event once (`stripe_event`), and calls
-  the **same use case** the success page or the admin uses. There are no separate
-  webhook versions of business logic.
-- Emails and team alerts are sent by the use case after commit, once per event.
-- Outside production, mail goes only to test inboxes by default (see **D8**).
+**The rules**
+1. **Only `runUseCase` and `inTransaction` call `db.transaction`.** Lint enforces it.
+2. **Write queries take `tx: Tx`.** Drizzle's transaction type has `rollback()` and `Db`
+   doesn't, so passing `db` to a write doesn't compile.
+3. **Never `Promise.all` on one `tx`.** One connection runs one query at a time.
+4. **Lock order.**
+   1. `lockTrip` (`SELECT … FOR UPDATE`).
+   2. The trip's `trip_boat` rows, in id order.
+   3. Payments.
+   4. Owner payouts.
+   5. `busy_time` rows are written in `boat_id` order.
+   6. Captain checks take `pg_advisory_xact_lock(hashtext('captain:' || user_id))` after the
+      trip lock.
 
----
-
-## 6. Data fixes
-
-- A one-time correction is a migration that writes true records, with a short comment
-  saying why.
-- **Past trips (today's uncommitted 0081).**
-  - Marking finished trips COMPLETED: keep. It's the data fix you asked for.
-  - The payout part changes to **D3**: payout-history rows, not a date in code and not
-    a direct write to the cache.
-  - 0081 has only run on dev, so it can be rewritten before prod.
-
----
-
-## 7. Open decisions: architecture
-
-### D1. Where multi-step business events live
-- **A. Recommended: a use-case layer** (`features/<area>/use-cases/`). One home per
-  event, callable by admins, guests, Stripe and cron alike. Data files stay thin.
-- **B. Data files are the use cases.** Fewer files, but Stripe and cron events then
-  need their own copies (which is how today's drift happened).
-
-### D2. How a transaction reaches the queries
-- **A. Recommended: explicit.**
-  - The use case runs `db.transaction(async (tx) => …)` and passes `tx` to each query
-    (`paymentQueries.markPaid(tx, …)`).
-  - Write queries **require** `tx`, so forgetting it is a compile error, not a silent bug.
-  - It's obvious from the code what's inside a transaction, and it's Drizzle's
-    standard style.
-  - This is practical once use cases call queries directly. Today it would mean
-    threading `tx` through services that call services.
-- **B. Implicit (today's `withTransaction`).** `db` joins the open transaction
-  automatically, the way Better Auth, Rails and Django work. You can't forget it, but
-  it's invisible when reading a query.
-- If **A**: `withTransaction`, `withSavepoint` and `database/transaction.ts` are
-  removed as each event moves over. Better Auth keeps its own `transaction: true`
-  either way.
-
-### D3. Payout history before tracking started
-- **A. Recommended: write it into the ledger.**
-  - One `owner_payout` row per past charter (status PAID, a new method value "paid
-    outside the app", dated, reference "before payout tracking").
-  - The cache follows from the ledger as usual.
-  - `PAYOUTS_TRACKED_FROM` and the payout-code date check are deleted.
-- **B. Keep the date cutoff in code** (today's uncommitted change).
-- Related: `owner_account.direct_deposit_since` ("automatic payouts start when the
-  owner turns on direct deposit") is a rule about the owner, stored on the owner, not
-  a history patch. Recommended: keep. It's listed in **P11** so Luke can confirm the
-  rule.
-
-### D4. Where the card fee is recorded
-- **A. Recommended: on each payment.**
-  - A `fee_cents` column on each card payment row. The booking's fee is the sum of
-    fees charged.
-  - Waiving the fee for an off-card remainder is then trivial and exact, and reports
-    can show fees collected.
-  - Existing rows can be backfilled from the charge plan.
-- **B. Keep one fee per booking.** Today's off-card-after-deposit fix re-prices the
-  booking's fee to match.
-
-### D5. `booking_ops` copies
-- **A. Recommended:**
-  - Drop `paid_cents` and `client_paid`. "Paid" always comes from `payment` rows.
-  - Keep `expense_cents` and `sent_to_owner_cents` as caches, each written only by
-    its owner.
-  - Keep `gmv_cents` as the manual override it is.
-- **B. Keep the copies** and update them from every payment path.
-
-### D6. Multi-boat trips (charter parties)
-- **A. Recommended now:**
-  - Keep the model, with all party logic in one module: load the party's active boats,
-    party money, booking every boat.
-  - Every surface uses it, and the scattered party fixes collapse into it.
-- **B. Redesign:** the trip (order) owns the payments, and boats are line items. This
-  is cleanest, but it's a big change. Only worth it if parties are common.
-- **C. Turn off multi-boat proposals** until they're needed. Existing ones keep
-  working.
-- Needs from you: how often do multi-boat trips actually happen?
-
-### D7. Finishing trips
-- **A. Recommended:** the daily job marks a BOOKED trip COMPLETED the day after it ends
-  (the same timing as owner payouts). Otherwise "past but still BOOKED" comes back
-  after every trip.
-- **B. Manual only** (today).
-
-### D8. Email from dev and preview
-- **A. Recommended:** outside production, team alerts and guest emails go only to
-  `@resend.dev` test inboxes unless a setting says otherwise. Owner emails already
-  work this way. Today, dev team alerts go to contact@kosyachts.com.
-- **B. Leave it to the `ADMIN_ALERT_EMAIL` setting.**
+   This is what serializes every money event on a trip.
+5. **Outside calls happen after COMMIT, in `ctx.after`, or in a flow.**
+   - The Stripe pattern: write our row `PENDING`, commit, call Stripe with an
+     idempotency key made from our row id, then record the result in a second
+     transaction.
+   - `reconcileStripeFlow` (daily) settles anything left `PENDING`.
+6. **Never catch a database error inside a transaction**, except with `trySavepoint`.
+   Today it's used in one place: claiming a slot after money has landed
+   (`reserveIfPaid`).
+7. **`ctx.now` is the clock.** Use cases never call `new Date()`, so tests can pin time.
+8. **Retiring the old style.** `withTransaction`, `withSavepoint`, the AsyncLocalStorage
+   proxy and `database/transaction.ts` stay for old code only. Wave 4 deletes them.
+   Better Auth keeps `transaction: true`. Its after-hooks run after commit and call
+   `runUseCase`.
 
 ---
 
-## 8. Open decisions: business policies (Aidan and Luke)
+## 3. The money module (`shared/money`)
 
-Each says what the code does today. "Uncommitted" means this week's changes, which
-aren't live.
+Pure and integer-only.
+- `assertCents` throws on anything that isn't a safe integer.
+- Rounding is half up, on integers.
+- Nothing reads the clock: `today` (a region-local `LocalDate`) is passed in.
 
-| # | Question | Today | Options |
-|---|---|---|---|
-| P1 | A guest cancels before the trip: what does the owner get? | Their whole share is pulled back | Nothing / a share of any forfeited deposit / per a written cancellation policy |
-| P2 | A refund after the trip (goodwill): does it cancel the trip? | Uncommitted: no. The trip and the owner's pay stand | Confirm / cancel and claw back |
-| P3 | Swapping boats after the guest paid | Uncommitted: the agreed price and deposit stay; the team re-prices on purpose | Confirm / re-price automatically (refused if below what's paid) |
-| P4 | Paying the rest by Zelle after a card deposit | Uncommitted: the card fee already charged stays; no fee on the Zelle part | Confirm / refund the card fee / charge fee on everything |
-| P5 | What "Booked" counts on the dashboard | Uncommitted: booked and sailed trips only | Confirm / include sent proposals as a separate "pipeline" figure |
-| P6 | The 3.99% + $0.99 card fee | Charged on every card payment | Stripe allows at most 3%, on credit cards only: lawyer, or build it into prices |
-| P7 | Booking deposit vs damage deposit | The boat's "security deposit" becomes the booking's deposit by default | Keep / separate the two concepts |
-| P8 | A damage hold on the guest's card | None | Add one (a hold placed before the trip and released after, as Boatsetter does) / no |
-| P9 | A chargeback after the owner was paid | The team is alerted; nothing automatic | Take it from the owner's next payouts (put this in the owner agreement) / KOS absorbs it |
-| P10 | Affirm and Klarna at checkout | On in Stripe; cost about 6%, more than the fee KOS charges | Keep / turn off / price for it |
-| P11 | Automatic payouts start when the owner turns on direct deposit | Built (0080) | Confirm / pay everything owed regardless |
+Signatures are in 11.3. These are the rules:
 
----
-
-## 9. This week's uncommitted changes, against this plan
-
-| Change | Verdict |
+| Figure | Rule |
 |---|---|
-| One function records a card payment (`fulfillCheckoutSession`), and only waiting payments become paid | **Keep.** Moves into a payments use case (D1) |
-| Database connection is a pooled `pg` connection (Neon/Vercel's recommendation) | **Keep** |
-| Better Auth `transaction: true` | **Keep** |
-| `withTransaction` / `withSavepoint` / `database/transaction.ts` | **Depends on D2.** Replaced by explicit `tx` if A |
-| Transactions opened in data files | **Rework:** these move into use cases (D1) |
-| Status changes lock the booking; cancelling twice is harmless | **Keep** |
-| Open checkouts closed after price changes, Zelle payments, cancellations and swaps; a paid checkout is never reopened | **Keep** |
-| A held instant booking stays held | **Keep** |
-| `PAYOUTS_TRACKED_FROM` and 0081's direct cache write | **Replace** with D3 |
-| Party totals in `getPartyMoney` and the trip page's `partyMoney` | **Rework** into one money-module function (rule 3, D6) |
-| Owner-payout "only insert if uncovered" SQL | **Replace** with a row lock in the use case (section 2) |
-| Fee kept on Zelle after a card deposit (re-prices the fee) | **Depends on D4 and P4** |
-| Cancelled boats dropped from a party; refunds hit them first | **Keep** for now; folds into D6 |
-| Refund after the trip doesn't cancel; swap keeps a paid price; dashboard "Booked" | **Pending P2, P3, P5** |
-| A Zelle payment books the whole party; marking a party booked is all-or-nothing | **Keep** |
-| Success page add-ons line and bank-payment message; cancelled trip hides its balance; admin uses the real fee | **Keep** |
-
-Also local and unpushed: the four commits `548fbdf…4fc816b` (owner payouts and the
-confirm flow). The owner-payout commit's concurrency SQL gets the row-lock treatment
-above.
+| **Total** | Σ `trip_line.amount_cents`, refund credits included |
+| **Fee base** | Σ `CHARTER`, `CLEANING`, `ADD_ON`, `OTHER`, `DISCOUNT`, floored at 0 (Luke #4: after the discount). `TAX` and `REFUND_CREDIT` are outside it. |
+| **Service fee** | One `SERVICE_FEE` line = round(fee base × `trip.service_fee_bps` / 10000). It is rebuilt whenever priced lines change, and a refund credit never changes it. Marketplace trips (channel `BOATSETTER` or `GETMYBOAT`) are priced with 0 bps. |
+| **Received** | Σ `SUCCEEDED` payments − Σ `SUCCEEDED` refunds of kind `CORRECTION`. A payment entered by mistake and corrected was never received. |
+| **Paid** | received − Σ `SUCCEEDED` refunds of kind `REFUND` − Σ `LOST` disputes. An open dispute still counts as paid (DATA-MODEL). Pending refunds don't count yet. |
+| **Clearing** | Σ `PROCESSING` payments. It isn't paid yet. |
+| **Balance** | max(0, total − paid). It is 0 once the trip is `LOST` or `CANCELLED`. |
+| **Refund due** | max(0, paid − total) for open and completed trips. This is the "overpaid" attention flag. |
+| **Deposit** | min(total, round(total × `deposit_bps` / 10000)) |
+| **Due date** | `trip.balance_due_on` (a staff override), else the first boat's start date in the region's time zone minus `balance_due_days` |
+| **Needed to reserve** | The deposit before the due date, or the total from the due date on (rule 8.1). Nothing when the total is 0: a comped trip is reserved only by "pay later". |
+| **Checkout options** | <ul><li>`QUOTED` before the due date: `DEPOSIT` (deposit − paid, if > 0) and `FULL` (total − paid)</li><li>`QUOTED` from the due date: `FULL` only</li><li>`RESERVED`, `CONFIRMED` and `COMPLETED`: `BALANCE` (total − paid), if > 0</li><li>`REQUESTED`, `LOST`, `CANCELLED`: none</li></ul> |
+| **Payment status** | Checked in this order:<ol><li>received = 0 → `UNPAID`</li><li>paid ≤ 0 → `REFUNDED`</li><li>paid > total → `OVERPAID`</li><li>refunds of kind `REFUND` > 0 → `PARTLY_REFUNDED`</li><li>paid = total → `PAID`</li><li>paid ≥ deposit → `DEPOSIT_PAID`</li><li>otherwise `PARTLY_PAID`</li></ol> |
+| **Refund credit suggestion** | clamp(refund − max(0, paid before − total before), 0, refund). Giving back money paid twice lowers nothing (rule 9.1). |
+| **Owner shares at payment** | <ul><li>For each eligible boat: due = round(owner pay × min(1, paid ÷ total)) − covered.</li><li>If Σ due is more than this payment, the payment is split proportionally (largest remainder).</li><li>A transfer never exceeds its charge.</li></ul> |
+| **Owner pay after cancelling or dropping (9.3, 7.5)** | Suggested as round(owner pay × kept ÷ total before credits). Staff confirm or change it. |
+| **Payout hold** | Checked in this order:<ol><li>`DISPUTE_OPEN` (9.8)</li><li>`CANCELLED_AWAITING_DECISION`: the trip is `CANCELLED` and owner pay was set before `closed_at`</li><li>`DROPPED_AWAITING_DECISION`: the boat has `removed_at`, and owner pay was set before it</li><li>`REFUNDED_BEFORE_TRIP`: paid ≤ 0, the last refund came before the boat's end, and owner pay was set before that refund. This is phase 0's semantics.</li><li>`NOT_BOOKED`: `REQUESTED`, `QUOTED` or `LOST`</li></ol>"Set" means `trip_boat.owner_pay_set_at`. Saving owner pay again, even at the same amount, is a decision and lifts the hold. |
+| **KOS revenue (15.2, 15.3)** | <ul><li>gross: total; paid when `CANCELLED`; 0 when `LOST`</li><li>revenue = gross − tax − Σ owner pay − Σ captain cost − Σ add-on `kos_cost_cents` − Σ `trip_cost`</li><li>what KOS keeps = revenue − Σ commissions (not `CANCELLED`) − Σ Stripe fees</li></ul> |
+| **Guest price from net (3.2)** | ceil(net × (100 + markup) / 100) to the next `price_rounding_cents`, in integers: `((net × (100 + m) + 100·r − 1) / (100·r)) × r` |
+| **All-in "from" price (4.1)** | The cheapest active rate + the cleaning fee + the service fee on both |
+| **Charter from rates** | <ul><li>An exact `HOUR` rate for the length → quantity 1.</li><li>Otherwise whole days with a `DAY` rate → quantity = days.</li><li>Otherwise whole weeks with a `WEEK` rate → quantity = weeks.</li><li>Otherwise none: staff price it by hand.</li></ul>Owner pay suggestion = the rate's net × quantity. A house boat has none. |
 
 ---
 
-## 10. Order of work
+## 4. Stripe
 
-Each step is its own small commit or series, checked on dev before the next one.
+### 4.1 Checkout, one at a time per trip
+- **`prepareCheckout`** (one transaction):
+  1. Lock the trip. Check the stage (`QUOTED`, `RESERVED`, `CONFIRMED` or `COMPLETED`) and
+     that the option is among `checkoutOptions`.
+  2. If the trip isn't reserved yet, claim or extend `CHECKOUT_HOLD` with
+     `holdTripDates`. A 23P01 becomes `SlotTakenError`: "These dates were just taken",
+     and staff are alerted (6.6).
+  3. Reuse an open `PENDING` payment for the same option and amount that has more than
+     5 minutes left. Otherwise insert a new `PENDING` row, and return the old session
+     ids so they can be expired after commit.
+- **`createCheckoutSession`** (Stripe, after commit):
+  - `mode: "payment"`, `customer` = `customer.stripe_customer_id` (created once, stored)
+  - one line item, "KOS-1042 · Deposit (50%)", "· Balance" or "· Full payment", for the
+    amount from the money module. The receipt itemizes.
+  - `client_reference_id = trip.id`
+  - `metadata` and `payment_intent_data.metadata` = `{ trip_id, payment_id, trip_ref }`
+  - `payment_intent_data.description` = "KOS-1042 · {boat} · {date}"
+  - `expires_at` = now + 30 minutes (`RULES.checkoutHoldMinutes`, Stripe's minimum)
+  - `success_url` = `/profile/trips/{tripId}?paid={CHECKOUT_SESSION_ID}`,
+    `cancel_url` = `/profile/trips/{tripId}`
+  - `idempotencyKey` = `checkout-<paymentId>`
+  - The payment methods come from `STRIPE_PAYMENT_METHOD_CONFIGURATION`, if set. That's a
+    Stripe payment method configuration: card, Apple Pay, Google Pay and US bank debit,
+    with Affirm and Klarna off (Luke #13). If it isn't set, the Dashboard default
+    applies. Quotes and Instant Book use the same configuration.
+- **`attachCheckoutSession`** (second transaction) stores the session id, its URL and
+  `checkout_expires_at`.
 
-1. **Decide.** Settle D1–D8 and as many of P1–P11 as possible. Update this file.
-2. **Foundation, no behavior change:**
-   - Create the `use-cases/` homes.
-   - Set up the transaction style (D2).
-   - Gather party money and every other total into the money module.
-3. **Move events one at a time**, in this order:
-   1. Card payment
-   2. Off-card payment
-   3. Cancel
-   4. Refunds and disputes
-   5. Change price
-   6. Change boat or dates
-   7. Create proposal
-   8. Book, confirm, complete
-   9. The owner-payout events
+### 4.2 One fulfill path
+`fulfillCheckoutFlow(sessionOrId, source)` is called by:
+- the webhook (`checkout.session.completed`, `checkout.session.async_payment_succeeded`)
+- the trip page return (`?paid=`)
+- the legacy `/bookings/payment-success?session_id=`
+- the `expire-checkouts` sweeper
 
-   Each move deletes the old copies.
-4. **Data fixes as migrations:** rewrite 0081 (past trips complete plus payout history,
-   D3).
-5. **Lifecycle:** trips complete themselves (D7). Dev email safety (D8).
-6. **Multi-boat** per D6.
-7. **Then**, as agreed: automated tests for the money module and use cases, CI on every
-   push, and error monitoring.
-8. **Live Stripe Connect checklist** (platform profile, Express payout settings off,
-   1099s) before the first owner goes on direct deposit.
+What it does:
+1. **Outside any transaction.** Retrieve the session with
+   `expand: ["payment_intent.latest_charge.balance_transaction"]`. Map it to
+   `StripeFacts` (pure): outcome `paid`, `processing` or `failed`, intent, charge, fee,
+   method (`CARD`, `BANK_DEBIT` or `BNPL`), and the Stripe method type.
+2. **Find the payment** by `stripe_checkout_session_id`, else by `metadata.payment_id`.
+   If none is found, it's an unknown session: alert the team with the amount and email,
+   and return `{ kind: "unknown_session" }`.
+3. **Session `expired`** → `expireCheckout`. **Session `open`** → `{ kind: "open" }`.
+4. **`recordCheckoutPayment`** (one transaction):
+   1. Lock the trip, then the payment.
+   2. Already `SUCCEEDED` → return `already`. That keeps it idempotent: exactly one call
+      records and announces.
+   3. Outcome `processing` → state `PROCESSING`, method `BANK_DEBIT`. The busy row
+      becomes `PAYMENT_CLEARING`, `hidden_until_paid` becomes false, and an event is
+      written.
+   4. Outcome `paid` → state `SUCCEEDED`, with `received_at`, the intent, charge,
+      method, `stripe_method_type` and `stripe_fee_cents`. Then `reserveIfPaid` runs.
+   5. **Real money is never refused.** It is recorded even on a `LOST` or `CANCELLED`
+      trip, or when the date was taken. The problem is raised with an event and a team
+      alert.
+5. **After commit**, only when this call made the change:
+   - the receipt (`guest.payment_receipt`, or `guest.payment_clearing`)
+   - a team alert
+   - `splitGuestPaymentFlow` (paid only)
+   - `syncRefundsFlow(intent)`, for refunds that arrived early
+
+**`reserveIfPaid`** (trips use case) runs when stage is `REQUESTED` or `QUOTED`, and
+either paid ≥ needed to reserve or pay later is set. Then:
+1. Claim `TRIP` busy rows for every active boat, inside `trySavepoint`.
+2. If the slot was taken, return `slot_taken`. The trip stays `QUOTED` and paid, and
+   it is flagged and alerted.
+3. Otherwise set stage `RESERVED` and `hidden_until_paid = false`, and write the event.
+4. Check imported calendars. A clash is flagged, never refused.
+
+### 4.3 Failed and expired checkouts
+- **`checkoutPaymentFailed`** (`async_payment_failed`):
+  - The payment becomes `FAILED`.
+  - If the trip is still `QUOTED`, its `PAYMENT_CLEARING` row is released (deleted).
+  - The team is alerted, and the guest gets `guest.payment_failed` ("pay again from your
+    trip page").
+- **`expireCheckout`** (`checkout.session.expired`, or the sweeper):
+  - The `PENDING` payment becomes `CANCELLED`.
+  - A hidden Instant Book trip with nothing paid or in flight is deleted
+    (`deleteAbandonedInstantBook`).
+  - Otherwise `revertCheckoutHold` sets `CHECKOUT_HOLD` back to `QUOTE_HOLD` if
+    `expires_at` is still ahead, or deletes it.
+
+### 4.4 Instant Book
+`startInstantBookFlow`:
+1. `createInstantBookTrip` (one transaction, guest actor):
+   - checks: `checkBoatWindow` in guest mode, a rate for the length, owner net set for a
+     non-house boat, imported calendars refuse
+   - finds the customer (`customerForGuest`)
+   - creates the trip: `QUOTED`, `booked_via = INSTANT_BOOK`, `hidden_until_paid = true`
+   - prices it from rates, with owner pay from the net
+   - claims `CHECKOUT_HOLD`
+   - inserts a `PENDING` payment for the chosen option
+   - A taken slot fails the whole transaction (`SlotTakenError`), so nothing is left
+     behind.
+2. `ensureStripeCustomerFlow`, then Stripe, as in 4.1.
+3. `attachCheckoutSession`.
+
+It uses the same schedule (rule 8.2) and the same fulfill path. A hidden trip appears in
+no list, report or calendar except as a busy time. Every list query filters
+`hidden_until_paid = false`, and a DB test checks this.
+
+### 4.5 Manual payments (staff)
+`recordManualPayment` handles Zelle, cash, check, wire, marketplace payout or other:
+- It needs `payment:record-manual`, and the form's `idempotency_key` stops a double
+  click from recording twice.
+- The guest gets the receipt.
+- If the customer has no account, they get `guest.account_invite`: "see your trip:
+  sign in with your email" (rule 2.2).
+
+A mistake is fixed with `correctPayment` (admin):
+- It writes a refund row of kind `CORRECTION`, `SUCCEEDED`, for the full amount.
+- The payment row itself is never edited.
+- A `CORRECTION` doesn't count as "refunded" in the payment status or on receipts.
+
+### 4.6 Refunds
+- **In the app** (`refundPaymentFlow`, admin, `payment:refund`):
+  1. tx1 `prepareRefund`:
+     - Lock the trip.
+     - Check the amount ≤ refundable (the amount − live refunds and corrections).
+     - Insert the refund: `PENDING` for Stripe, or `SUCCEEDED` for a manual method,
+       where staff send the Zelle back themselves.
+     - If staff chose a credit, insert the `REFUND_CREDIT` line. The default is the
+       suggestion.
+     - Write the event.
+  2. Stripe `refunds.create({ payment_intent, amount, metadata: { refund_id, trip_id } },
+     { idempotencyKey: "refund-<id>" })`.
+  3. tx2 `recordRefundResult`: store the Stripe id and status. On failure the refund
+     becomes `FAILED`, the credit line is deleted and the team is alerted.
+- **From Stripe** (`syncRefundsFlow(intentId)` on `charge.refunded` and `refund.*`):
+  1. List Stripe's refunds for the intent, outside the transaction.
+  2. `applyRefundList` (one transaction, trip locked) upserts by `stripe_refund_id` or
+     `metadata.refund_id`. Status only moves forward: `PENDING` → `SUCCEEDED` →
+     `FAILED`/`CANCELLED`. So a stale list can't undo a newer one.
+  3. A Dashboard refund arrives with `decided_by_user_id = null` and
+     `needs_review = true`, and the suggested credit line is added. The team gets
+     "decide whether this lowers the price".
+  4. A refund that fails or is cancelled loses its credit line.
+- **Refunds and the trip.** A refund never changes the stage, not even a full one
+  (rule 9.2). A full refund on a trip that's still on alerts the team once.
+- **The credit line is the decision.** "Does this refund lower the price?" is answered
+  by the `REFUND_CREDIT` line with that `refund_id` (0 to the refund's amount).
+  `classifyRefund` sets it and clears `needs_review`.
+
+### 4.7 Disputes
+`syncDispute` (on `charge.dispute.created`, `.updated` and `.closed`) upserts by
+`stripe_dispute_id`.
+- **Status.** `needs_response`, `under_review`, `warning_needs_response` and
+  `warning_under_review` → `OPEN`. `won`, `warning_closed` and `prevented` → `WON`.
+  `lost` → `LOST`.
+- **Fields.** It records `evidence_due_at`, writes events, and after commit alerts the
+  team with the deadline.
+- **Payouts.** An open dispute holds the owner's waiting pay (9.8). A lost one is
+  absorbed by KOS (Luke #14). Nothing is clawed back automatically.
+
+### 4.8 Connect payouts (the engine, re-keyed to `trip_boat`)
+The engine is moved from `features/owner-accounts/owner-payouts.service.ts` to
+`features/owner-payouts/**`. These parts are kept as they are:
+- split at payment: transfers with `source_transaction` = the charge, held as `HELD`
+  rows, idempotency `owner-payout-<rowId>`
+- the daily release: `payouts.create` on the connected account, idempotency
+  `owner-release-<key>`, made up from KOS's balance when short
+- reversals: idempotency `owner-reverse-<rowId>-<reversedSoFar>-<cents>`
+- `settleStuckTransfers`, `retryReclaims`, `depositAlreadyMade`, `handleBankPayoutFailed`
+  (moves `PAID` back to `HELD`, because the money is back in the owner's Stripe
+  balance), `direct_deposit_since`, and the house account never being paid
+
+What changes:
+- **Re-keyed.** Every row is keyed by `trip_boat_id`. The owed amount is
+  `trip_boat.owner_pay_cents`, and the holds come from `payoutHold` (section 3).
+- **A row lock replaces the old guard.** The "insert only if uncovered" SQL is replaced
+  by locking the `trip_boat` row inside a short transaction.
+- **Gone.** `booking_ops.sent_to_owner_cents` (now derived) and `PAYOUTS_TRACKED_FROM`.
+  History is in `OUTSIDE_APP` rows (0083).
+- **Corrections are new rows.** A Zelle or `OUTSIDE_APP` payout entered by mistake is
+  voided by a **new** row: negative amount, `voids_payout_id` set, status `PAID`, same
+  method. The mistaken row is never edited or deleted.
+- **After a decision.** `settleTripBoatPayoutFlow(tripBoatId)` runs after owner pay
+  changes. It reverses held money above the new amount right away. A gap is made up by
+  the daily run.
+- **A boat changes owner (11.8).** `changeBoatOwner` (a sale) moves the upcoming open
+  trip boats. `correctBoatOwner` (a correction) moves every trip boat. Both then call
+  `reclaimFromPreviousOwnersFlow`.
+
+### 4.9 Webhook
+- **The route.** `app/api/webhook/stripe/route.ts` → `handleStripeWebhook(body, signature)`
+  (door). It verifies against all five secrets, as today, and checks `livemode` against
+  the deployment.
+- **`handleStripeEventFlow`.** It claims `stripe_event`, dispatches, then marks the event
+  processed or failed. Throwing returns 500, so Stripe retries.
+
+Subscriptions needed, live and test:
+
+| Events | Handler |
+|---|---|
+| `checkout.session.completed`, `checkout.session.async_payment_succeeded` | `fulfillCheckoutFlow` |
+| `checkout.session.async_payment_failed` | `checkoutPaymentFailed` |
+| `checkout.session.expired` | `expireCheckout` |
+| `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed` | `syncRefundsFlow` |
+| `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed` | `syncDispute` |
+| Connect: `account.updated`, `account.application.deauthorized`, `payout.failed` | the owner-payouts handlers |
+
+### 4.10 Reconcile (daily `stripe-reconcile`)
+It catches up on what the webhooks and the success page may have missed:
+- backfill `stripe_fee_cents`, `stripe_charge_id` and `stripe_method_type` on Stripe
+  payments, and correct `method` from Stripe's facts. These are Stripe-owned facts, the
+  one allowed edit of a succeeded payment.
+- `PROCESSING` payments older than 7 days: re-read them from Stripe
+- `PENDING` refunds with no Stripe id: retry `refunds.create` with the same key
+- disputes with `legacy:` ids: `disputes.list({ payment_intent })`
+- open disputes: refresh their status
+- stuck owner transfers
+
+---
+
+## 5. Availability
+
+### 5.1 The calendar the database guards
+`busy_time` has one row per busy period. Its exclusion constraint is
+`EXCLUDE USING gist (boat_id WITH =, tstzrange(starts_at, busy_until, '[)') WITH &&)`
+(SCHEMA §4).
+- `busy_until` = `ends_at` + the boat's turnaround, written by the app, for **every**
+  kind. Blocks are padded too (rule 10.1).
+- Only the end is padded, so two rows never double the gap.
+- Holds, payments clearing, trips and blocks all go through it, so the advisory locks
+  of phase 0 go away.
+
+**One row per trip boat, whose kind changes.** A trip can never clash with its own hold.
+
+| Event | Stage after | Busy row for each active trip boat |
+|---|---|---|
+| Guest request, or a staff draft | `REQUESTED` | none |
+| Quote sent | `QUOTED` | `QUOTE_HOLD`, `expires_at` = now + `quote_hold_hours` (staff can extend) |
+| Guest opens checkout | `QUOTED` | `CHECKOUT_HOLD`, `expires_at` = greatest(`expires_at`, session expiry + 5 min). Re-inserted if it had lapsed. |
+| Checkout expires | `QUOTED` | `QUOTE_HOLD` if `expires_at` is still ahead, else deleted |
+| Bank debit submitted | `QUOTED` | `PAYMENT_CLEARING`, no expiry |
+| Bank debit fails | `QUOTED` | deleted |
+| Paid enough, or pay later | `RESERVED` | `TRIP` |
+| Paid, but the date was taken | `QUOTED` | none. The trip is paid, not reserved, and flagged. |
+| Every boat confirmed | `CONFIRMED` | `TRIP` |
+| Boat or time changed | `RESERVED` (6.4) | Times rewritten in place. A boat swap moves the row through the composite FK (`ON UPDATE CASCADE`), and the constraint re-checks it. |
+| Boat dropped | unchanged | that row deleted |
+| Lost or cancelled | `LOST` / `CANCELLED` | rows deleted |
+| Trip ended | `COMPLETED` | `TRIP` row kept until `busy_until` passes, so the turnaround after it stays guarded. Then the sweeper deletes it. |
+| Instant Book checkout starts | `QUOTED`, hidden | `CHECKOUT_HOLD` |
+| Instant Book checkout expires | trip deleted | deleted by cascade |
+| Staff or owner block | — | `OWNER_USE`, `MAINTENANCE`, `WEATHER` or `BLOCK` |
+
+### 5.2 Holds
+- **One writer.** `holdTripDates(ctx, { tripId, kind, expiresAt, imports })` is the only
+  code that writes trip busy rows. For each active trip boat, in `boat_id` order, it:
+  1. deletes expired holds on that boat (`expires_at < ctx.now`)
+  2. checks imported events, if asked
+  3. upserts by `trip_boat_id`
+  4. turns a 23P01 into `SlotTakenError` with the clashing rows read back
+- **The others.** `releaseTripDates` deletes rows. `moveTripBoatBusy` rewrites times,
+  boat and `busy_until`, keeping the kind. `revertCheckoutHold` is described in 4.3.
+- **The sweeper.** `sweepExpiredHolds` runs every 15 minutes. It deletes expired holds
+  (logging `trip.hold_expired`) and rows whose `busy_until < now`.
+- **Abandoned Instant Book.** `expire-checkouts` asks Stripe about each stale hidden
+  trip's session: complete → `fulfillCheckoutFlow`, otherwise `expireCheckout`.
+
+### 5.3 Imported calendars
+Imported events stay in `boat_external_calendar_event`. The hourly iCal import is kept;
+it can safely re-run.
+
+| Where | A clash with an imported event |
+|---|---|
+| Guest flows (Instant Book, request to book) | Refused: "Not available" |
+| Staff flows (send quote, reschedule, add or swap a boat) | A warning (`RuleError`, code `IMPORTED_CLASH`, not hard). Staff resubmit with `acknowledgeWarnings: true`. Never refused (rule 10.2). |
+| A payment landing | Flagged: an event and a team alert |
+| After each sync | `flagImportClashes` alerts once per (event `uid`, start, trip boat). Event ids change on every re-sync, so they can't be the key. |
+
+### 5.4 Server checks (rules 3.5–3.7)
+`checkBoatWindow` (pure) runs on every create, change, quote and Instant Book.
+
+| Code | Guest | Staff |
+|---|---|---|
+| `BAD_RANGE`, `IN_PAST`, `INACTIVE`, `NO_REGION`, `REGION_MISMATCH`, `OVER_CAPACITY` ⚖️, `INSURANCE_EXPIRED` | hard | hard |
+| `BELOW_MIN_HOURS`, `OUTSIDE_HOURS`, `INSIDE_NOTICE` | hard | warning |
+| `NOT_INSTANT_BOOK`, `NO_RATE`, `NO_OWNER_NET` | hard (Instant Book only) | — |
+| `IMPORTED_CLASH` | hard | warning |
+
+### 5.5 Captains (rule 12.2)
+`assignCaptain` runs under the captain's advisory lock.
+
+| Check | Effect |
+|---|---|
+| `captain_profile.status = ACTIVE` | hard |
+| License expiry ≥ the trip's local date | hard |
+| No overlapping trip boat in `RESERVED`, `CONFIRMED` or `QUOTED` | hard |
+| `max_passengers` (when set) ≥ the guest count | warning |
+
+### 5.6 Feeds and public availability
+- **The export feed** (`/api/calendar/feed.ics`) carries busy times only, labelled
+  "Busy" (rule 10.5).
+- **Feed tokens.** They now include `boat.feed_token_version`, so staff can revoke a
+  link by bumping it.
+- **The boat page** reads `listBusyWindows`: busy rows, imported events and operating
+  hours, with no names.
+
+---
+
+## 6. The event log
+
+- **One writer.** `logEvent(ctx, input)` fills the actor from `ctx`, writes in the same
+  transaction, and returns the id.
+- **Before and after.** Money and edit events carry `before`/`after` (lines, totals,
+  owner pay) per rule 13.1.
+- **What gets logged.** Every money action:
+  - price changes
+  - owner pay set
+  - payments: received, clearing, failed, recorded, corrected
+  - refunds: issued, synced, credit changed
+  - disputes
+  - payouts: split, made up, released, recorded, voided, reversed, failed
+  - pay later and its reason
+  - a discount over the limit
+  - settings changes and role changes
+- **Also logged:** stage changes, edits, notes, contact logs, holds and alerts.
+- **Type names.** They live in `shared/domain/event-types.ts`. Migrated `booking.*`
+  types render through their `summary`.
+- **The timeline.** `listTimeline` merges `event` and `message` rows for a trip, an
+  inquiry, a customer or an owner, by time (rule 14.4).
+
+---
+
+## 7. Messaging
+
+- **The gate.** `features/messaging/send.ts` is the only place mail and texts leave from.
+
+**Sending: `sendMessage(m: OutgoingMessage)`**. It is called from `ctx.after` or a job
+and never throws.
+1. **Claim the row.**
+   - The claim:
+     ```sql
+     INSERT INTO message … ON CONFLICT (dedupe_key) DO UPDATE
+       SET attempts = message.attempts + 1, status = 'SENDING', updated_at = now()
+       WHERE message.status = 'FAILED' OR (message.status = 'SENDING' AND message.updated_at < now() - interval '10 minutes')
+       RETURNING id
+     ```
+   - No row back means it's already sent or in flight.
+   - The row stores the template `data`, so a retry re-renders it.
+2. **Check consent.**
+   - A text needs `customer.sms_consent_at` and no `sms_opted_out_at` (rule 14.1).
+   - Marketing needs consent and no unsubscribe (14.2).
+   - Otherwise the row becomes `SKIPPED` with the reason.
+3. **Render.** `renderEmail` and `renderSms` are pure.
+4. **Deliver.**
+   - Email goes through `email-transport.ts` (Resend, `idempotencyKey` = message id).
+   - Texts go through `twilio.service.sendSms`, which adds "Reply STOP to opt out".
+5. **Mark** `SENT` (with the provider id), `SKIPPED` or `FAILED` (with the error).
+
+**Retries and the auth exception**
+- The `retry-messages` job re-sends `FAILED` rows with `attempts < 5`, and stale
+  `SENDING` rows.
+- Auth emails (sign-in code, verify, reset, change email) go through `sendNow`. It
+  writes a message row but sends synchronously and has no dedupe.
+
+**Safety outside production** (`resolveDelivery`, one rule for everything)
+- `VERCEL_ENV !== "production"`, or `NODE_ENV` locally, counts as "not production".
+- **Guest and owner email.** It goes to `delivered@resend.dev` unless
+  `ALLOW_REAL_EMAIL=1`. `message.redirected_to` records the swap.
+- **Team email.** It goes to `ADMIN_ALERT_EMAIL` only when that is set. It never falls
+  back to the company inbox.
+- **Texts.** They go out only in production or with `ALLOW_REAL_SMS=1`. Otherwise they
+  are logged and marked `SKIPPED`.
+- This replaces three separate gates in today's code, including `mailIsLive` in the
+  payout service.
+
+**Team alerts.** `alertTeam(a)` sends one email to the trip's or inquiry's staff owner
+plus `ADMIN_ALERT_EMAIL`. With a `dedupeKey`, it sends once.
+
+**Inbound texts.** `/api/webhook/twilio` checks the `X-Twilio-Signature` HMAC with
+`TWILIO_AUTH_TOKEN`.
+- STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT → `sms_opted_out_at`
+- START, UNSTOP → cleared
+- HELP is answered by Twilio
+- A send failing with Twilio error 21610 also sets the opt-out
+
+**Templates** (`features/messaging/templates/`, pure):
+
+| Audience | Keys |
+|---|---|
+| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite` |
+| Auth | `auth.sign_in_code`, `auth.verify_email`, `auth.reset_password`, `auth.change_email` |
+| Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement` |
+| Team | `team.alert` (one layout: subject, heading, label/value lines, a note and a link) |
+
+What the templates must say:
+- **Receipts (rule 8.6):** paid today, paid in total, what's left, and the due date.
+- **Trip details (rule 14):** where, when, what to bring, and that gratuity isn't
+  included (rule 4.3).
+- **Prices (rule 4.1):** the full price, service fee included, called a "Service fee"
+  (4.2).
+
+**Dedupe keys**
+
+| Message | Key |
+|---|---|
+| Inquiry received | `inquiry_received:<inquiryId>` |
+| Request received | `request_received:<tripId>` |
+| Quote | `trip_link:<tripId>:<eventId>` (every staff send is deliberate) |
+| Receipt | `receipt:<paymentId>` |
+| Clearing / failed | `payment_clearing:<paymentId>`, `payment_failed:<paymentId>` |
+| Confirmed | `trip_confirmed:<tripId>:<confirmedAt ISO>` |
+| Balance changed | `balance_changed:<tripId>:<eventId>` |
+| Reminder / due | `balance_reminder:<tripId>:<dueDate>`, `balance_due:<tripId>:<dueDate>` |
+| Trip details | `trip_details:<tripBoatId>:<startsAt ISO>` (a reschedule sends again) |
+| Thank you | `thank_you:<tripId>` |
+| Cancelled | `trip_cancelled:<tripId>` |
+| Refund | `refund_issued:<refundId>` |
+| Account invite | `account_invite:<customerId>` |
+| Owner paid | `owner_paid:<ownerAccountId>:<sha1 of payout ids>` |
+| Insurance | `insurance:<boatId>:<expiry date>:<owner\|team>` |
+| Monthly statement | `owner_statement:<ownerAccountId>:<yyyy-mm>` |
+| Team alerts | `team:<kind>:<subject id>[:<date>]`, e.g. `team:not_confirmed:<tripId>:<startsAt>`, `team:overdue:<tripId>:<dueDate>`, `team:reply_due:<inquiryId>`, `team:import_clash:<uid>:<start>:<tripBoatId>` |
+
+A message to several recipients adds `:to:<address>` to the key.
+
+---
+
+## 8. Scheduled jobs
+
+- **The route.** `app/api/cron/[job]/route.ts` → `runScheduledJob(name, authorization)`
+  (door). It checks `CRON_SECRET`, calls `runJob(name, now)` and writes a `job_run` row.
+- **Isolation.** Each job inside a group runs in its own try/catch, so one failing never
+  stops the others.
+- **Idempotency.** Every job is safe to repeat: state checks plus message dedupe keys.
+- **Lookback windows.** Every message job has one, so its first run never mails out
+  history.
+
+| `job` (vercel.json) | Schedule | Steps, in order |
+|---|---|---|
+| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`retry-messages`</li></ol> |
+| `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li></ol> |
+| `calendar-sync` | `0 * * * *` | iCal import, then `flagImportClashes` |
+| `marketing-sync` | `30 * * * *` | Push customer consent changes to Resend (`resend_synced_at IS NULL`). Nothing is added automatically. |
+| `owner-payouts` | `0 15 * * *` | `runDailyPayoutsFlow` (route `maxDuration = 300`) |
+
+Every-15-minute crons need Vercel Pro. The project already runs hourly crons, which
+Hobby doesn't allow, so it's on Pro. The three old cron routes are kept until W3-7
+switches `vercel.json` over in the same commit.
+
+---
+
+## 9. Permissions (rule 13)
+
+```ts
+// shared/lib/auth/permissions.ts
+export const statement = {
+  ...defaultStatements,
+  inquiry: ["view", "view-all", "create", "edit", "claim", "assign"],
+  customer: ["view", "edit"],
+  trip: ["view", "view-all", "create", "edit", "price", "send", "claim", "assign", "confirm", "mark-lost",
+         "cancel-paid", "discount-over-limit", "pay-later", "set-schedule", "owner-pay", "view-economics"],
+  payment: ["record-manual", "refund", "correct"],
+  payout: ["view", "manage"],
+  owner: ["view", "edit"],
+  commission: ["view-own", "view-all", "manage"],
+  boat: ["view", "edit", "delete", "block"],
+  blog: ["edit"], marketing: ["send"], settings: ["edit"],
+  booking: [/* today's list, kept for old code; deleted in wave 4 */],
+} as const;
+roles.broker = ac.newRole({
+  inquiry: ["view", "create", "edit", "claim"], customer: ["view", "edit"],
+  trip: ["view", "create", "edit", "price", "send", "claim", "confirm", "mark-lost"],
+  payment: ["record-manual"], boat: ["view"], commission: ["view-own"],
+});
+roles.admin = ac.newRole({ ...adminAc.statements, /* every statement above */ });
+```
+
+**Which rows**
+- Admins see everything.
+- A broker sees what they own (`staff_user_id` = them) plus the unassigned ones, which
+  they can view and claim.
+- Editing needs ownership, or admin.
+- This is enforced in `assertTripAccess` and `assertInquiryAccess`, and in the list
+  filters.
+
+**Rules that depend on the data** are checked inside the use case with
+`requireActorCan`:
+
+| Rule | Needs |
+|---|---|
+| Cancelling a trip that received money. Closing with nothing received is `markTripLost`, which brokers may do. | `trip:cancel-paid` |
+| A discount above `broker_max_discount_bps` of the fee base before the discount | `trip:discount-over-limit` |
+| Pay later | `trip:pay-later` |
+| Owner pay on a trip | `trip:owner-pay`. Brokers price from rates, which set owner pay from the rate's net. |
+| Refunds and corrections | `payment:refund`, `payment:correct` |
+
+Brokers never see economics or owner pay. Views drop those fields without
+`trip:view-economics`.
+
+**Other actors**
+- `STRIPE`, `CRON` and `SYSTEM` pass `actorCan` always.
+- **Owners** go through the existing membership checks (`getMyOwnerContext`). Managers
+  see no money (11.5).
+- **What owners see** (Luke #12): date, time, boat, guest count and occasion. No guest
+  contact details, no guest price.
+- **Guests.** `assertMyTrip(tripId)` passes when `customer.user_id` = the user. It also
+  passes when the customer has no user, `customer.email` = the user's email, and the
+  user's email is verified. Then it links them on the spot (`linkCustomerToUser`).
+
+**Admin two-factor (rule 13.2)**
+- Better Auth's `twoFactor` plugin (TOTP plus backup codes). It adds the `two_factor`
+  table and `user.two_factor_enabled`.
+- `session.two_factor_verified_at` is a session field. A Better Auth `hooks.after` on
+  `/two-factor/verify-totp` and `/two-factor/verify-backup-code` stamps it on the
+  current session.
+- The step-up: `requireAdmin()` and `assertCan` for admin-only statements check it when
+  `REQUIRE_ADMIN_2FA=1` (on in production).
+  - Not enrolled → redirect to `/admin/two-factor` to enroll.
+  - Enrolled, but this session isn't stamped → `/admin/two-factor` asks for a code.
+  - This covers Google and texted-code sign-ins, which the plugin itself skips.
+- Recovery: `database/scripts/reset-admin-2fa.ts <email>` (prod-guarded like the runner).
+
+---
+
+## 10. Errors, and how the UI calls the data layer
+
+- **`UserFacingError(message, status)`** and its subclasses are safe to show:
+
+  | Class | Status | Use |
+  |---|---|---|
+  | `AccessDenied` | 401, 403, 404 | |
+  | `InvalidFields` | 400 | |
+  | `SlotTakenError` | 409 | Carries `SlotConflict[]`, a type local to `errors.ts` |
+  | `StageError` | 409 | "KOS-1042 is Lost: reopen it first" |
+  | `RuleError` | 400 | Carries `RuleViolation[]` with a `hard` flag. Warnings can be resubmitted with `acknowledgeWarnings`. |
+  | `ConflictError` | 409 | |
+
+  Anything else is a bug: it's logged, and the person sees a generic message.
+- **Queries translate Postgres errors.** 23P01 on `busy_time_no_overlap` →
+  `SlotTakenError`. 23505 on a known constraint → `ConflictError`. `shared/lib/errors.ts`
+  imports nothing from features.
+- **Server pages** `await` door reads, with `.catch(notFoundOn404)`. A 401 redirects to
+  `/sign-in?callbackUrl=…`, the parameter the proxy already uses.
+- **Client components** call `"use server"` actions:
+
+  ```ts
+  export async function cancelTripAction(raw: unknown): Promise<ActionResponse> {
+    try { await tripDoor.cancelTrip(raw); revalidateTrip(...); return { success: true }; }
+    catch (e) { return actionError(e, "Couldn't cancel the trip."); }
+  }
+  ```
+
+- **Doors:**
+
+  ```ts
+  export async function cancelTrip(raw: unknown) {
+    const input = parseOrThrow(cancelTripSchema, raw);
+    const { user } = await assertTripAccess(input.tripId, "edit");
+    return runUseCase(tripUseCases.cancelTrip, input, staffActor(user));
+  }
+  ```
+
+  Doors never call other doors.
+- **Routes** use `apiErrorFrom`. **Webhooks** check the signature, then call a flow.
+  Throwing returns 500, so the sender retries.
+
+---
+
+## 11. Module contract
+
+Every signature below is the contract. W2-0 writes each file that doesn't exist yet,
+with these exports and `throw notImplemented("<file>#<name>")` bodies, so the build is
+green from day one.
+- **Changing a signature** in waves 2 and 3 goes through the lead.
+- **Types.** `NewX` and `XRow` mean the Drizzle `$inferInsert` and `$inferSelect` of
+  table X, exported from the feature's `*.types.ts`.
+- **Timestamps.** Every timestamp is a `Date`.
+- **Local dates** are `LocalDate` strings, "YYYY-MM-DD", in the region's time zone.
+
+### 11.1 Shared types (pure, client-safe)
+
+```ts
+// shared/domain/values.ts — exact content in SCHEMA §2: the value lists as `as const` arrays, and a type per list
+// (TripStage, BookedVia, Channel, WebsiteForm, LostReason, CancelReason, InquiryStatus, InquiryCloseReason, LineKind,
+//  TripCostKind, BusyKind, TripBusyKind, BlockKind, PaymentMethod, ManualPaymentMethod, PaymentState, PaymentStatus,
+//  CheckoutOption, RefundKind, RefundStatus, RefundReason, DisputeStatus, PayoutMethod, PayoutStatus, RateUnit,
+//  ActorKind, MessageChannel, MessageStatus, CommissionRole, CommissionStatus, RegionId), plus
+export const BOOKED_STAGES: readonly TripStage[];        // RESERVED, CONFIRMED, COMPLETED (rule 6.8)
+export const OPEN_STAGES: readonly TripStage[];          // REQUESTED, QUOTED, RESERVED, CONFIRMED
+export const DATE_HOLDING_STAGES: readonly TripStage[];  // QUOTED, RESERVED, CONFIRMED
+
+// shared/domain/policy.ts
+export interface Policy {
+  serviceFeeBps: number; depositBps: number; balanceDueDays: number; quoteHoldHours: number;
+  balanceReminderDays: number; notConfirmedAlertHours: number; brokerMaxDiscountBps: number;
+  priceRoundingCents: number; mailingAddress: string | null; updatedAt: Date | null;
+}
+export const DEFAULT_POLICY: Policy;   // 399, 5000, 7, 48, 3, 48, 1000, 500, null, null
+export const RULES: {                   // code constants, not settings
+  readonly checkoutHoldMinutes: 30; readonly checkoutGraceMinutes: 5; readonly checkoutReuseMinMinutes: 5;
+  readonly tripDetailsHoursBefore: 48; readonly reminderLocalHour: 9; readonly thankYouLocalHour: 10;
+  readonly inquiryReplyHours: 24; readonly inquiryAlertHours: 20; readonly alertLookbackHours: 48;
+  readonly insuranceReminderDays: 30; readonly ownerPayoutDelayHours: 24; readonly defaultMarkupPercent: 15;
+  readonly marketplaceServiceFeeBps: 0; readonly messageRetryLimit: 5; readonly processingStaleDays: 7;
+};
+
+// shared/domain/local-time.ts
+export type LocalDate = string;
+export function localDate(at: Date, timezone: string): LocalDate;
+export function addDays(d: LocalDate, days: number): LocalDate;
+export function diffDays(a: LocalDate, b: LocalDate): number;                 // a − b
+export function startOfLocalDay(d: LocalDate, timezone: string): Date;
+export function atLocalMinutes(d: LocalDate, minutes: number, timezone: string): Date;
+export function minutesAfterLocalMidnight(at: Date, timezone: string): number;
+
+// shared/domain/contact.ts
+export const RELAY_ADDRESS_PATTERN: RegExp;   // same regex as the SQL in SCHEMA §8.3
+export function normalizeEmail(raw: string | null | undefined): string | null;   // trim + lower; null when empty
+export function isRelayAddress(email: string): boolean;
+export function normalizePhone(raw: string | null | undefined): string | null;   // E.164; 10 digits → +1…; null under 7 digits
+export function phoneDigits(raw: string | null | undefined): string | null;
+export function greetingName(fullName: string): string;                          // first word
+
+// shared/domain/trip-ref.ts
+export function formatTripRef(n: number): string;          // "KOS-1042"
+export function parseTripRef(text: string): number | null;
+
+// shared/domain/event-types.ts
+export const EVENT_TYPES: {
+  TRIP_CREATED: "trip.created"; STAGE_CHANGED: "trip.stage_changed"; DETAILS_CHANGED: "trip.details_changed";
+  RESCHEDULED: "trip.rescheduled"; BOAT_ADDED: "trip.boat_added"; BOAT_SWAPPED: "trip.boat_swapped";
+  BOAT_DROPPED: "trip.boat_dropped"; PRICED: "trip.priced"; QUOTE_SENT: "trip.quote_sent";
+  HOLD_EXTENDED: "trip.hold_extended"; HOLD_EXPIRED: "trip.hold_expired"; PAY_LATER_SET: "trip.pay_later_set";
+  SCHEDULE_CHANGED: "trip.schedule_changed"; OWNER_CONFIRMED: "trip.owner_confirmed";
+  CAPTAIN_ASSIGNED: "trip.captain_assigned"; CREW_CHANGED: "trip.crew_changed"; OWNER_PAY_SET: "trip.owner_pay_set";
+  COSTS_CHANGED: "trip.costs_changed"; CLAIMED: "trip.claimed"; ASSIGNED: "trip.assigned";
+  BROUGHT_BY_SET: "trip.brought_by_set"; IMPORT_CLASH: "trip.import_clash"; SLOT_TAKEN: "trip.slot_taken";
+  MIGRATED: "trip.migrated"; NOTE_ADDED: "note.added"; CONTACT_LOGGED: "contact.logged";
+  CHECKOUT_STARTED: "payment.checkout_started"; PAYMENT_RECEIVED: "payment.received";
+  PAYMENT_CLEARING: "payment.clearing"; PAYMENT_FAILED: "payment.failed"; PAYMENT_RECORDED: "payment.recorded";
+  PAYMENT_CORRECTED: "payment.corrected"; PAYMENT_ON_CLOSED_TRIP: "payment.on_closed_trip";
+  REFUND_ISSUED: "refund.issued"; REFUND_SYNCED: "refund.synced"; REFUND_FAILED: "refund.failed";
+  REFUND_CREDIT_SET: "refund.credit_set"; DISPUTE_OPENED: "dispute.opened"; DISPUTE_UPDATED: "dispute.updated";
+  DISPUTE_CLOSED: "dispute.closed"; PAYOUT_SPLIT: "owner_payout.split"; PAYOUT_MADE_UP: "owner_payout.made_up";
+  PAYOUT_RELEASED: "owner_payout.released"; PAYOUT_REVERSED: "owner_payout.reversed";
+  PAYOUT_RECORDED: "owner_payout.recorded"; PAYOUT_VOIDED: "owner_payout.voided"; PAYOUT_FAILED: "owner_payout.failed";
+  INQUIRY_RECEIVED: "inquiry.received"; INQUIRY_CLAIMED: "inquiry.claimed"; INQUIRY_ASSIGNED: "inquiry.assigned";
+  INQUIRY_REPLIED: "inquiry.replied"; INQUIRY_CLOSED: "inquiry.closed"; INQUIRY_REOPENED: "inquiry.reopened";
+  INQUIRY_CONVERTED: "inquiry.converted"; CUSTOMER_LINKED: "customer.linked"; CUSTOMER_UPDATED: "customer.updated";
+  CONSENT_CHANGED: "customer.consent_changed"; BOAT_RATES_CHANGED: "boat.rates_changed";
+  BOAT_OWNER_RATES_CHANGED: "boat.owner_rates_changed"; BOAT_SETTINGS_CHANGED: "boat.settings_changed";
+  BOAT_BLOCKED: "boat.blocked"; BOAT_UNBLOCKED: "boat.unblocked"; BOAT_OWNER_MOVED: "boat.owner_moved";
+  ROLES_CHANGED: "user.roles_changed"; SETTINGS_CHANGED: "settings.changed";
+};
+export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES] | `booking.${string}` | "legacy.status_changed";
+```
+
+### 11.2 Infrastructure
+
+```ts
+// database/client.ts
+import "server-only";
+export const pool: Pool;                                     // the one pg Pool (moved from db.ts, same config)
+export const db: NodePgDatabase<typeof schema>;
+export type Db = typeof db;
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Queryable = Db | Tx;
+// database/db.ts (old code only, deleted in wave 4) imports `pool` from ./client and keeps withTransaction/withSavepoint/proxy.
+
+// shared/lib/use-case.ts — section 2 (Ctx, UseCase, runUseCase, trySavepoint, inTransaction)
+
+// shared/lib/auth/actor.ts (pure)
+export type StaffActor = { kind: "STAFF"; userId: string; roles: readonly Role[] };
+export type GuestActor = { kind: "GUEST"; userId: string };
+export type OwnerActor = { kind: "OWNER"; userId: string; ownerAccountId: string; role: "OWNER" | "MANAGER" };
+export type StripeActor = { kind: "STRIPE"; eventId: string | null };
+export type CronActor = { kind: "CRON"; job: string };
+export type SystemActor = { kind: "SYSTEM"; reason: string };
+export type Actor = StaffActor | GuestActor | OwnerActor | StripeActor | CronActor | SystemActor;
+export const STRIPE_ACTOR: StripeActor;
+export function cronActor(job: string): CronActor;
+export function systemActor(reason: string): SystemActor;
+export function staffActor(user: SessionUser): StaffActor;          // AccessDenied unless admin or broker
+export function guestActor(user: SessionUser): GuestActor;
+export function ownerActor(user: SessionUser, ownerAccountId: string, role: "OWNER" | "MANAGER"): OwnerActor;
+export function actorCan(actor: Actor, request: PermissionRequest): boolean;   // STAFF: rolesCan; STRIPE/CRON/SYSTEM: true; else false
+export function requireActorCan(actor: Actor, request: PermissionRequest, message?: string): void;  // AccessDenied 403
+export function actorFields(actor: Actor): { actorKind: ActorKind; actorUserId: string | null };
+
+// shared/lib/errors.ts (additions; imports nothing from features)
+export interface SlotConflict { boatId: string; startsAt: Date; busyUntil: Date; kind: string; tripRef: string | null }
+export class SlotTakenError extends UserFacingError { constructor(readonly conflicts: SlotConflict[], message?: string) }  // 409
+export class StageError extends UserFacingError { constructor(from: string, to: string, message?: string) }               // 409
+export interface RuleViolation { code: string; message: string; hard: boolean }
+export class RuleError extends UserFacingError { constructor(readonly violations: RuleViolation[]) }                     // 400
+export class ConflictError extends UserFacingError {}                                                                    // 409
+export function pgConstraintName(error: unknown): string | undefined;
+export function isExclusionViolation(error: unknown, constraint?: string): boolean;   // 23P01
+export function isUniqueViolation(error: unknown, constraint?: string): boolean;      // 23505
+export function assertNoHardViolations(v: readonly RuleViolation[], acknowledgeWarnings: boolean): void;  // RuleError
+export function notImplemented(name: string): never;
+export function parseOrThrow<T>(schema: ZodType<T>, raw: unknown): T;                // InvalidFields
+```
+
+### 11.3 Money (`shared/money`, pure; `index.ts` re-exports)
+
+```ts
+// types.ts
+export type Cents = number; export type Bps = number;
+export interface LineFact { kind: LineKind; amountCents: Cents; tripBoatId: string | null; kosCostCents: Cents | null; refundId: string | null }
+export interface PaymentFact { id: string; amountCents: Cents; state: PaymentState; method: PaymentMethod | null; receivedAt: Date | null; stripeFeeCents: Cents | null }
+export interface RefundFact { id: string; paymentId: string; kind: RefundKind; amountCents: Cents; status: RefundStatus; refundedAt: Date | null; createdAt: Date }
+export interface DisputeFact { id: string; paymentId: string; amountCents: Cents; status: DisputeStatus; closedAt: Date | null }
+export interface BoatMoneyFact { tripBoatId: string; ownerAccountId: string; ownerIsHouse: boolean; ownerPayCents: Cents | null;
+  ownerPaySetAt: Date | null; captainCostCents: Cents | null; startsAt: Date; endsAt: Date; removedAt: Date | null }
+export interface CostFact { kind: TripCostKind; amountCents: Cents; tripBoatId: string | null }
+export interface CommissionFact { amountCents: Cents; status: CommissionStatus }
+export interface ScheduleFacts { depositBps: Bps; balanceDueDays: number; balanceDueOn: LocalDate | null;
+  firstStartLocalDate: LocalDate | null; payLater: boolean }
+export interface TripMoneyFacts { tripId: string; stage: TripStage; serviceFeeBps: Bps; closedAt: Date | null;
+  lines: LineFact[]; payments: PaymentFact[]; refunds: RefundFact[]; disputes: DisputeFact[]; boats: BoatMoneyFact[];
+  costs: CostFact[]; commissions: CommissionFact[]; schedule: ScheduleFacts }
+export interface PayoutFact { id: string; ownerAccountId: string; amountCents: Cents; reversedCents: Cents;
+  method: PayoutMethod; status: PayoutStatus; paymentId: string | null }
+export interface RateFact { id: string; unit: RateUnit; quantity: number; guestPriceCents: Cents; ownerNetCents: Cents | null; isActive: boolean }
+
+// cents.ts
+export function assertCents(n: number, what?: string): Cents;
+export function mulBps(cents: Cents, bps: Bps): Cents;                          // round half up, exact (BigInt inside)
+export function mulRatio(cents: Cents, num: Cents, den: Cents): Cents;          // round half up; den > 0
+export function ceilToStep(cents: Cents, step: Cents): Cents;
+export function sumCents(values: readonly Cents[]): Cents;
+export function splitProportionally(total: Cents, weights: readonly Cents[]): Cents[];   // largest remainder; sums to total
+export function formatCents(cents: Cents, opts?: { currency?: "USD"; showZeroCents?: boolean }): string;
+
+// lines.ts
+export const FEE_BASE_KINDS: readonly LineKind[];                              // CHARTER, CLEANING, ADD_ON, OTHER, DISCOUNT
+export function feeBaseCents(lines: readonly Pick<LineFact, "kind" | "amountCents">[]): Cents;
+export function serviceFeeCents(feeBase: Cents, bps: Bps): Cents;
+export function tripTotalCents(lines: readonly Pick<LineFact, "amountCents">[]): Cents;
+export function totalBeforeCreditsCents(lines: readonly Pick<LineFact, "kind" | "amountCents">[]): Cents;
+export function lineSignOk(kind: LineKind, amountCents: Cents): boolean;
+export function discountBpsOfBase(lines: readonly Pick<LineFact, "kind" | "amountCents">[]): Bps;   // |Σ DISCOUNT| ÷ base before discount
+
+// rates.ts
+export function guestPriceFromNet(netCents: Cents, markupPercent: number, roundToCents: Cents): Cents;
+export function tripLength(startsAt: Date, endsAt: Date): { hours: number; wholeDays: number | null; wholeWeeks: number | null };
+export function charterFromRates(rates: readonly RateFact[], startsAt: Date, endsAt: Date):
+  { rateId: string; quantity: number; unitCents: Cents; ownerNetPerUnitCents: Cents | null } | null;
+export function suggestedOwnerPayCents(i: { isHouse: boolean; charter: ReturnType<typeof charterFromRates> }): Cents | null;
+export function allInFromCents(i: { rates: readonly RateFact[]; cleaningFeeCents: Cents | null; serviceFeeBps: Bps }): Cents | null;
+
+// paid.ts
+export function receivedCents(f: Pick<TripMoneyFacts, "payments" | "refunds">): Cents;   // SUCCEEDED payments − SUCCEEDED CORRECTIONs
+export function clearingCents(p: readonly PaymentFact[]): Cents;
+export function refundedCents(r: readonly RefundFact[]): Cents;                             // SUCCEEDED, kind REFUND only
+export function lostDisputeCents(d: readonly DisputeFact[]): Cents;
+export function paidCents(f: Pick<TripMoneyFacts, "payments" | "refunds" | "disputes">): Cents;
+export function refundableCents(paymentId: string, f: Pick<TripMoneyFacts, "payments" | "refunds">): Cents; // amount − live (PENDING+SUCCEEDED)
+export function hasOpenDispute(d: readonly DisputeFact[]): boolean;
+export function paymentStatus(i: { totalCents: Cents; paidCents: Cents; receivedCents: Cents; refundedCents: Cents; depositCents: Cents }): PaymentStatus;
+
+// schedule.ts
+export function depositCents(totalCents: Cents, depositBps: Bps): Cents;
+export function balanceDueDate(s: ScheduleFacts): LocalDate | null;
+export function requiredToReserveCents(i: { totalCents: Cents; depositBps: Bps; dueDate: LocalDate | null; today: LocalDate }): Cents;
+export function checkoutOptions(i: { stage: TripStage; totalCents: Cents; paidCents: Cents; depositBps: Bps;
+  dueDate: LocalDate | null; today: LocalDate }): { option: CheckoutOption; amountCents: Cents }[];
+export function isOverdue(i: { dueDate: LocalDate | null; today: LocalDate; balanceCents: Cents; payLater: boolean; stage: TripStage }): boolean;
+export function reminderDates(dueDate: LocalDate, daysBefore: number): { reminder: LocalDate; due: LocalDate };
+
+// refunds.ts
+export function suggestRefundCreditCents(i: { refundCents: Cents; paidBeforeCents: Cents; totalBeforeCents: Cents }): Cents;
+export function cancellationOwnerShareCents(i: { ownerPayCents: Cents; totalBeforeCreditsCents: Cents; keptCents: Cents }): Cents;
+
+// owner.ts
+export interface PayoutPosition { owedCents: Cents; paidCents: Cents; heldCents: Cents; pendingCents: Cents; unpaidCents: Cents; uncoveredCents: Cents }
+export function payoutPosition(i: { ownerPayCents: Cents | null; currentOwnerAccountId: string; rows: readonly PayoutFact[] }): PayoutPosition;
+  // paid = Σ (amount − reversed) of PAID rows, any owner (void rows are negative); held/pending = current owner only
+export function ownerSharesForPayment(i: { paymentCents: Cents; tripTotalCents: Cents; tripPaidCents: Cents;
+  boats: readonly { tripBoatId: string; ownerPayCents: Cents; coveredCents: Cents }[] }): { tripBoatId: string; cents: Cents }[];
+export type PayoutHold = "DISPUTE_OPEN" | "CANCELLED_AWAITING_DECISION" | "DROPPED_AWAITING_DECISION" | "REFUNDED_BEFORE_TRIP" | "NOT_BOOKED";
+export interface PayoutHoldFacts { stage: TripStage; tripClosedAt: Date | null; boatRemovedAt: Date | null; ownerPaySetAt: Date | null;
+  boatEndsAt: Date; tripPaidCents: Cents; lastRefundAt: Date | null; hasOpenDispute: boolean }
+export function payoutHold(f: PayoutHoldFacts): PayoutHold | null;
+export function payoutReleasable(i: { boatEndsAt: Date; now: Date; delayHours: number }): boolean;
+
+// revenue.ts
+export interface TripEconomics { grossCents: Cents; taxCents: Cents; ownerPayCents: Cents; captainCostCents: Cents; addOnCostCents: Cents;
+  tripCostCents: Cents; kosRevenueCents: Cents; commissionCents: Cents; stripeFeesCents: Cents; kosKeepsCents: Cents }
+export function tripEconomics(f: TripMoneyFacts): TripEconomics;
+export function commissionAmountCents(kosRevenueCents: Cents, rateBps: Bps): Cents;
+
+// receipt.ts
+export interface Receipt { paidTodayCents: Cents; paidTotalCents: Cents; leftCents: Cents; dueDate: LocalDate | null; status: PaymentStatus;
+  lines: { label: string; amountCents: Cents }[] }
+export function receipt(i: { facts: TripMoneyFacts; paymentId: string; today: LocalDate; lineLabels: Map<number, string> }): Receipt;
+
+// trip-money.ts
+export interface TripMoney { totalCents: Cents; feeCents: Cents; receivedCents: Cents; refundedCents: Cents; paidCents: Cents;
+  clearingCents: Cents; balanceCents: Cents; refundDueCents: Cents; depositCents: Cents; dueDate: LocalDate | null;
+  requiredToReserveCents: Cents; status: PaymentStatus; overdue: boolean; disputed: boolean;
+  options: { option: CheckoutOption; amountCents: Cents }[] }
+export function tripMoney(f: TripMoneyFacts, today: LocalDate): TripMoney;
+```
+
+Tests (Vitest) live next to each file. `owner.ts`, `schedule.ts` and `paid.ts` need 100%
+branch coverage.
+
+### 11.4 Domain rules (pure)
+
+```ts
+// features/trips/domain/stages.ts
+export const STAGE_MOVES: Readonly<Record<TripStage, readonly TripStage[]>>;
+//  REQUESTED → QUOTED | RESERVED | LOST
+//  QUOTED    → QUOTED (re-send) | RESERVED | LOST (nothing received) | CANCELLED (money received)
+//  RESERVED  → CONFIRMED | COMPLETED | CANCELLED (money received) | LOST (nothing received: a pay-later trip)
+//  CONFIRMED → RESERVED (6.4) | COMPLETED | CANCELLED (money received) | LOST (nothing received)
+//  LOST      → REQUESTED (reopen)       COMPLETED, CANCELLED: final
+export function canMove(from: TripStage, to: TripStage, ctx: { receivedCents: Cents }): boolean;
+export function assertMove(from: TripStage, to: TripStage, ctx: { receivedCents: Cents }): void;   // StageError
+export function closeStageFor(receivedCents: Cents): "LOST" | "CANCELLED";
+export function isBooked(stage: TripStage): boolean;
+export function isOpen(stage: TripStage): boolean;
+export function holdsDates(stage: TripStage): boolean;
+
+// features/trips/domain/boat-rules.ts
+export interface BoatRuleFacts { boatId: string; name: string; active: boolean; regionId: RegionId | null; timezone: string;
+  capacity: number; minRentalHours: number | null; advanceNoticeHours: number | null; operatingStartMinute: number | null;
+  operatingEndMinute: number | null; insuranceExpiry: Date | null; instantBook: boolean; turnaroundMinutes: number;
+  ownerAccountId: string; ownerIsHouse: boolean; markupPercent: number; cleaningFeeCents: number | null; rates: RateFact[] }
+export function checkBoatWindow(i: { boat: BoatRuleFacts; tripRegionId: RegionId | null; startsAt: Date; endsAt: Date;
+  guestCount: number; now: Date; mode: "guest" | "staff"; instantBook: boolean }): RuleViolation[];   // codes in 5.4
+
+// features/trips/domain/confirmation.ts
+export interface ConfirmationGap { tripBoatId: string; missing: ("OWNER_OK" | "CAPTAIN")[] }
+export function confirmationGaps(boats: readonly { tripBoatId: string; removedAt: Date | null; ownerConfirmedAt: Date | null; captainUserId: string | null }[]): ConfirmationGap[];
+export function readyToConfirm(gaps: readonly ConfirmationGap[]): boolean;
+
+// features/trips/domain/pricing.ts
+export interface DraftLine { kind: Exclude<LineKind, "REFUND_CREDIT">; label: string; quantity: number; unitCents: Cents;
+  tripBoatId: string | null; addOnId: string | null; kosCostCents: Cents | null; vendor: string | null; rateId: string | null; sortOrder: number }
+export interface PriceInput {
+  boats: { tripBoatId: string; boatName: string; charter: { unitCents: Cents; quantity: number; rateId: string | null }; cleaningCents: Cents | null }[];
+  addOns: { tripBoatId: string | null; addOnId: string | null; label: string; quantity: number; unitCents: Cents; kosCostCents: Cents | null; vendor: string | null }[];
+  discountCents: Cents;                                   // ≥ 0; becomes one DISCOUNT line of −discountCents
+  other: { tripBoatId: string | null; label: string; cents: Cents }[];
+  tax: { label: string; cents: Cents }[];                 // empty until the accountant says otherwise
+  serviceFeeBps: Bps;
+}
+export function draftLines(i: PriceInput): DraftLine[];   // every priced line + exactly one SERVICE_FEE (none at 0)
+export function discountOverLimit(lines: readonly Pick<DraftLine, "kind" | "unitCents" | "quantity">[], maxBps: Bps): boolean;
+
+// features/trips/domain/next-step.ts
+export type NextStepCode = "PRICE" | "SEND_QUOTE" | "WAIT_FOR_PAYMENT" | "EXTEND_HOLD" | "RESOLVE_SLOT" | "CONFIRM_BOATS"
+  | "COLLECT_BALANCE" | "DECIDE_OWNER_PAY" | "REFUND_DUE" | "NONE";
+export interface NextStep { code: NextStepCode; label: string; tone: "action" | "waiting" | "done" | "problem"; dueAt: Date | null }
+export function nextStep(i: { stage: TripStage; money: TripMoney; gaps: ConfirmationGap[]; holdExpiresAt: Date | null;
+  paidButNotReserved: boolean; payoutHold: PayoutHold | null; ownerPayMissing: boolean; now: Date }): NextStep;
+
+// features/trips/domain/attention.ts
+export type AttentionFlag = "PAID_NOT_RESERVED" | "REFUND_DUE" | "BALANCE_OVERDUE" | "NOT_CONFIRMED_SOON" | "HOLD_EXPIRING"
+  | "OWNER_PAY_MISSING" | "OWNER_PAY_DECISION" | "REFUND_NEEDS_REVIEW" | "DISPUTE_OPEN" | "IMPORT_CLASH" | "PAYMENT_ON_CLOSED_TRIP";
+export function attentionFlags(i: { stage: TripStage; money: TripMoney; gaps: ConfirmationGap[]; firstStartAt: Date | null;
+  holdExpiresAt: Date | null; ownerPayMissing: boolean; payoutHolds: (PayoutHold | null)[]; refundsNeedingReview: number;
+  importClash: boolean; now: Date; policy: Policy }): AttentionFlag[];
+
+// features/availability/domain/busy-window.ts
+export function busyWindow(startsAt: Date, endsAt: Date, turnaroundMinutes: number): { startsAt: Date; endsAt: Date; busyUntil: Date };
+
+// features/inquiries/domain/inquiry-status.ts
+export function assertInquiryMove(from: InquiryStatus, to: InquiryStatus): void;   // NEW→REPLIED|CONVERTED|CLOSED; REPLIED→CONVERTED|CLOSED; CLOSED→NEW
+export function replyDueAt(createdAt: Date): Date;                                  // + RULES.inquiryReplyHours
+```
+
+### 11.5 Customers (`features/customers`)
+
+```ts
+// customer.types.ts
+export type CustomerRow = typeof customers.$inferSelect; export type NewCustomer = typeof customers.$inferInsert;
+export interface ContactInput { name: string; email?: string | null; phone?: string | null; relayEmail?: string | null;
+  socialHandle?: string | null; company?: string | null; source: string }
+export type CustomerRef = { customerId: string } | ContactInput;
+export interface CustomerOption { id: string; name: string; email: string | null; phone: string | null }
+
+// queries/customers.reads.ts
+export function getCustomer(q: Queryable, id: string): Promise<CustomerRow | null>;
+export function findCustomerByEmail(q: Queryable, email: string): Promise<CustomerRow | null>;
+export function findCustomersByPhone(q: Queryable, digits: string): Promise<CustomerRow[]>;
+export function findCustomerByUser(q: Queryable, userId: string): Promise<CustomerRow | null>;
+export function searchCustomers(q: Queryable, text: string, limit?: number): Promise<CustomerOption[]>;   // email, phone digits, name
+export function listCustomers(q: Queryable, f: { text?: string; page: number; pageSize: number }): Promise<{ rows: CustomerRow[]; total: number }>;
+// queries/customers.writes.ts
+export function insertCustomer(tx: Tx, row: NewCustomer): Promise<CustomerRow>;
+export function lockCustomer(tx: Tx, id: string): Promise<CustomerRow>;
+export function updateCustomer(tx: Tx, id: string, patch: Partial<NewCustomer>): Promise<void>;   // resets resend_synced_at when consent changes
+export function setSmsOptOutByPhone(tx: Tx, digits: string, at: Date | null): Promise<string[]>;   // customer ids
+
+// use-cases
+export interface FindOrCreateCustomerInput extends ContactInput { userId?: string | null; smsConsent?: { given: boolean; source: string };
+  marketingConsent?: { given: boolean; source: string } }
+export const findOrCreateCustomer: UseCase<FindOrCreateCustomerInput, { customerId: string; created: boolean }>;
+  // non-relay email → that customer; else phone digits with exactly one match; else new. Fills blanks, never overwrites.
+export const updateCustomerDetails: UseCase<{ customerId: string; patch: Partial<Pick<CustomerRow, "name" | "email" | "phone" | "company" | "notes" | "socialHandle">> }, void>;
+export const linkCustomerToUser: UseCase<{ userId: string }, { customerId: string | null; linked: boolean }>;
+  // verified email → the unlinked customer with it; never relinks; creates one if none. Idempotent.
+export const customerForGuest: UseCase<{ userId: string }, CustomerRow>;
+  // by user_id; else link by verified email; else create with the user's email when no customer has it;
+  // RuleError "Verify your email to book" when an unlinked customer has that email and it isn't verified.
+export const recordConsent: UseCase<{ customerId: string; kind: "MARKETING_EMAIL" | "SMS"; given: boolean; source: string }, void>;
+export const setStripeCustomerId: UseCase<{ customerId: string; stripeCustomerId: string }, void>;   // only when empty
+export const recordSmsKeyword: UseCase<{ phone: string; keyword: "STOP" | "START" }, { customers: number }>;
+export const recordMarketingUnsubscribe: UseCase<{ email: string; at: Date }, void>;
+```
+
+### 11.6 Inquiries (`features/inquiries`)
+
+```ts
+// inquiry.types.ts
+export interface InquiryRow { id: string; status: InquiryStatus; channel: Channel; websiteForm: WebsiteForm | null; customerId: string;
+  customerName: string; customerEmail: string | null; customerPhone: string | null; message: string | null; boatId: string | null;
+  boatName: string | null; regionId: RegionId | null; preferredDate: LocalDate | null; guestCount: number | null; occasion: string | null;
+  budgetCents: number | null; staffUserId: string | null; staffName: string | null; firstRepliedAt: Date | null; replyDueAt: Date;
+  overdue: boolean; convertedTripId: string | null; closeReason: InquiryCloseReason | null; createdAt: Date }
+export interface InquiryFilters { status?: InquiryStatus[]; staff?: "me" | "unassigned" | string; channel?: Channel; text?: string; page: number; pageSize: number }
+export interface StaffScope { userId: string; viewAll: boolean }
+export interface InquiryPageVM extends InquiryRow { timeline: TimelineItem[]; canEdit: boolean; canAssign: boolean }
+
+// queries/inquiries.reads.ts
+export function getInquiry(q: Queryable, id: string): Promise<InquiryRow | null>;
+export function listInquiries(q: Queryable, f: InquiryFilters, scope: StaffScope, now: Date): Promise<{ rows: InquiryRow[]; total: number }>;
+export function listInquiriesAwaitingReply(q: Queryable, createdFrom: Date, createdTo: Date): Promise<InquiryRow[]>;
+// queries/inquiries.writes.ts
+export function insertInquiry(tx: Tx, row: typeof inquiries.$inferInsert): Promise<{ id: string }>;
+export function lockInquiry(tx: Tx, id: string): Promise<InquiryRow>;
+export function updateInquiry(tx: Tx, id: string, patch: Partial<typeof inquiries.$inferInsert>): Promise<void>;
+export function claimInquiryRow(tx: Tx, id: string, userId: string): Promise<boolean>;   // UPDATE … WHERE staff_user_id IS NULL
+export function linkInboundEmail(tx: Tx, inboundEmailId: string, inquiryId: string): Promise<void>;
+
+// marketplace-email.ts (moved from features/bookings/services/inbound-lead.service.ts; may call the LLM)
+export interface ParsedMarketplaceLead { channel: "BOATSETTER" | "GETMYBOAT"; name: string | null; email: string | null; phone: string | null;
+  relayEmail: string | null; preferredDate: LocalDate | null; guestCount: number | null; boatName: string | null; message: string | null; threadUrl: string | null }
+export function parseMarketplaceEmail(e: { from: string; subject: string | null; html: string | null; text: string | null }):
+  Promise<{ lead: ParsedMarketplaceLead | null; method: "PARSED" | "FALLBACK_LLM" | "FAILED" | "IGNORED" }>;
+
+// use-cases
+export interface SubmitInquiryInput { contact: FindOrCreateCustomerInput; channel: Channel; websiteForm?: WebsiteForm | null; message?: string | null;
+  boatId?: string | null; regionId?: RegionId | null; preferredDate?: LocalDate | null; dateFlexible?: boolean;
+  preferredTimeOfDay?: PreferredTimeOfDay | null; durationHours?: number | null; durationDays?: number | null; guestCount?: number | null;
+  occasion?: string | null; destination?: string | null; budgetCents?: number | null; staffUserId?: string | null;
+  alreadyReplied?: boolean; inboundEmailId?: string | null }
+export const submitInquiry: UseCase<SubmitInquiryInput, { inquiryId: string; customerId: string }>;
+  // any actor; public forms (SYSTEM) and staff logging (STAFF: staff_user_id = them unless given). After: ack + team alert.
+export function ingestMarketplaceEmailFlow(inboundEmailId: string): Promise<{ inquiryId: string | null; method: string }>;
+export const claimInquiry: UseCase<{ inquiryId: string }, void>;
+export const assignInquiry: UseCase<{ inquiryId: string; staffUserId: string | null }, void>;      // inquiry:assign
+export const recordInquiryReply: UseCase<{ inquiryId: string; method: ContactMethod; summary: string }, void>;  // sets first_replied_at once
+export const addInquiryNote: UseCase<{ inquiryId: string; content: string }, void>;
+export const closeInquiry: UseCase<{ inquiryId: string; reason: InquiryCloseReason; note?: string | null }, void>;
+export const reopenInquiry: UseCase<{ inquiryId: string }, void>;
+export const convertInquiry: UseCase<{ inquiryId: string; trip: Omit<CreateTripInput, "customer" | "inquiryId"> }, { tripId: string; number: number }>;
+  // one transaction: createTrip(customer = the inquiry's, inquiryId) + CONVERTED + event
+export function alertRepliesDueFlow(now: Date): Promise<JobResult>;          // inquiries + REQUEST trips (job reply-alerts)
+
+// inquiry-access.ts
+export function assertInquiryAccess(inquiryId: string, action: "view" | "edit" | "claim" | "assign"): Promise<{ user: SessionUser; inquiry: InquiryRow }>;
+```
+
+### 11.7 Trips (`features/trips`)
+
+```ts
+// trip.types.ts
+export type TripRow = typeof trips.$inferSelect; export type TripBoatRow = typeof tripBoats.$inferSelect;
+export type TripLineRow = typeof tripLines.$inferSelect; export type TripCostRow = typeof tripCosts.$inferSelect;
+export interface TripBoatInput { boatId: string; startsAt: Date; endsAt: Date; guestCount: number; pickupLocation?: string | null }
+export interface AddOnSelection { tripBoatId: string | null; boatIndex?: number; addOnId: string | null; label?: string; quantity: number; unitCents?: number }
+export interface PriceTripInput { tripId: string;
+  boats: { tripBoatId: string; charterUnitCents?: number; charterQuantity?: number; useRate?: boolean; cleaningCents?: number | null; ownerPayCents?: number | null }[];
+  addOns: AddOnSelection[]; discountCents?: number; other?: { tripBoatId?: string | null; label: string; cents: number }[];
+  notifyGuest?: boolean; acknowledgeWarnings?: boolean }
+export interface CreateTripInput { customer: CustomerRef; boats: TripBoatInput[]; channel: Channel; inquiryId?: string | null;
+  staffUserId?: string | null; broughtByBrokerId?: string | null; occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null;
+  price?: Omit<PriceTripInput, "tripId" | "boats"> & { boats?: { boatIndex: number; charterUnitCents?: number; useRate?: boolean; cleaningCents?: number | null; ownerPayCents?: number | null }[] };
+  send?: { email: boolean; sms: boolean; holdHours?: number } | null; acknowledgeWarnings?: boolean }
+export interface GuestTripInput { boat: TripBoatInput; addOns: AddOnSelection[]; occasion?: string | null; guestNotes?: string | null; smsConsent?: boolean }
+export type ReserveOutcome = "reserved" | "unchanged" | "slot_taken" | "not_enough" | "not_open";
+export interface TripListFilters { stages?: TripStage[]; staff?: "me" | "unassigned" | string; regionId?: RegionId; from?: Date; to?: Date;
+  text?: string; boatId?: string; customerId?: string; attention?: AttentionFlag; sort?: "start" | "created" | "updated"; page: number; pageSize: number }
+
+// queries/trips.reads.ts
+export function getTrip(q: Queryable, id: string): Promise<TripRow | null>;
+export function findTripIdByNumber(q: Queryable, n: number): Promise<string | null>;
+export function findTripIdByLegacyToken(q: Queryable, token: string): Promise<string | null>;
+export function resolveLegacyId(q: Queryable, id: string): Promise<{ kind: "trip" | "inquiry"; id: string } | null>;  // trip, trip_boat or inquiry id
+export function getTripAccess(q: Queryable, id: string): Promise<{ id: string; stage: TripStage; staffUserId: string | null;
+  hiddenUntilPaid: boolean; customerId: string; customerUserId: string | null; customerEmail: string | null } | null>;
+export function listTripIds(q: Queryable, f: TripListFilters, scope: StaffScope): Promise<{ ids: string[]; total: number }>;  // hidden_until_paid = false, always
+export function tripsNeedingWork(q: Queryable, kind: "complete" | "lose" | "not_confirmed" | "trip_details" | "thank_you" | "balance" | "requests_awaiting_reply",
+  now: Date, policy: Policy): Promise<{ tripId: string; tripBoatId?: string; dueKey: string }[]>;
+// queries/trip-boats.reads.ts
+export function getTripBoats(q: Queryable, tripId: string, o?: { includeRemoved?: boolean }): Promise<(TripBoatRow & { boatName: string; ownerIsHouse: boolean; turnaroundMinutes: number; crew: { userId: string; role: string | null }[] })[]>;
+export function getTripBoat(q: Queryable, id: string): Promise<TripBoatRow | null>;
+export function findCaptainClashes(q: Queryable, captainUserId: string, startsAt: Date, endsAt: Date, exceptTripBoatId?: string): Promise<{ tripBoatId: string; tripId: string; number: number }[]>;
+export function getBoatRuleFacts(q: Queryable, boatIds: string[]): Promise<Map<string, BoatRuleFacts>>;
+export function getCaptainFacts(q: Queryable, userId: string): Promise<{ status: string; licenseExpiry: Date | null; maxPassengers: number | null; defaultTripCostCents: number | null } | null>;
+// queries/trip-lines.reads.ts
+export function getLines(q: Queryable, tripId: string): Promise<TripLineRow[]>;
+export function getCosts(q: Queryable, tripId: string): Promise<TripCostRow[]>;
+// queries/trip-money.reads.ts — the one loader of money facts (payments, payouts and reports import it)
+export function loadTripMoneyFacts(q: Queryable, tripIds: string[]): Promise<Map<string, TripMoneyFacts>>;
+export function loadPayoutHoldFacts(q: Queryable, tripBoatIds: string[]): Promise<Map<string, PayoutHoldFacts>>;
+// queries/trip-views.reads.ts
+export function getBoardRows(q: Queryable, ids: string[], now: Date, policy: Policy): Promise<BoardRow[]>;
+export function getTripPageData(q: Queryable, id: string): Promise<TripPageData | null>;          // everything getTripPage needs
+export function listCalendar(q: Queryable, range: { from: Date; to: Date }, f: { boatIds?: string[]; regionId?: RegionId; ownerAccountIds?: string[] }): Promise<CalendarItem[]>;
+export function listGuestTrips(q: Queryable, customerId: string): Promise<MyTripSummary[]>;
+export function getGuestTripData(q: Queryable, tripId: string, customerId: string): Promise<MyTripData | null>;
+export function listOwnerTripBoats(q: Queryable, ownerAccountIds: string[], f: { role: "OWNER" | "MANAGER"; from?: Date; to?: Date; boatId?: string }): Promise<OwnerTripRow[]>;
+export function getTripEmailData(q: Queryable, tripId: string): Promise<TripEmailData>;
+
+// queries/trips.writes.ts
+export function insertTrip(tx: Tx, row: typeof trips.$inferInsert): Promise<{ id: string; number: number }>;
+export function lockTrip(tx: Tx, id: string): Promise<TripRow>;                                    // FOR UPDATE; AccessDenied 404
+export function updateTrip(tx: Tx, id: string, patch: Partial<typeof trips.$inferInsert>): Promise<void>;
+export function deleteHiddenTrip(tx: Tx, id: string): Promise<boolean>;      // only hidden_until_paid with no SUCCEEDED/PROCESSING payment; deletes its PENDING/CANCELLED payments first
+export function insertLegacyQuoteLink(tx: Tx, token: string, tripId: string): Promise<void>;
+// queries/trip-boats.writes.ts
+export function insertTripBoat(tx: Tx, row: typeof tripBoats.$inferInsert): Promise<{ id: string }>;
+export function lockTripBoats(tx: Tx, tripId: string): Promise<TripBoatRow[]>;                     // FOR UPDATE, id order
+export function lockTripBoat(tx: Tx, id: string): Promise<TripBoatRow>;
+export function updateTripBoat(tx: Tx, id: string, patch: Partial<typeof tripBoats.$inferInsert>): Promise<void>;   // 23P01 → SlotTakenError
+export function replaceCrew(tx: Tx, tripBoatId: string, crew: { userId: string; role: string | null }[]): Promise<void>;
+// queries/trip-lines.writes.ts
+export function replacePricedLines(tx: Tx, tripId: string, lines: DraftLine[], userId: string | null): Promise<{ before: TripLineRow[]; after: TripLineRow[] }>;  // keeps REFUND_CREDIT
+export function deleteLinesForTripBoat(tx: Tx, tripBoatId: string): Promise<TripLineRow[]>;
+export function replaceCosts(tx: Tx, tripId: string, costs: { kind: TripCostKind; tripBoatId: string | null; label: string | null; vendor: string | null; amountCents: number }[], userId: string | null): Promise<{ before: TripCostRow[]; after: TripCostRow[] }>;
+
+// use-cases (index.ts barrel). Every one: lock → domain checks → writes → logEvent → ctx.after(effects)
+export const createTrip: UseCase<CreateTripInput, { tripId: string; number: number; warnings: RuleViolation[] }>;     // STAFF, REQUESTED (or sends)
+export const requestToBook: UseCase<GuestTripInput, { tripId: string; number: number }>;                            // GUEST, REQUESTED, booked_via REQUEST
+export const createInstantBookTrip: UseCase<GuestTripInput & { option: CheckoutOption }, { tripId: string; paymentId: string; amountCents: number }>;  // internal (payments flow)
+export const priceTrip: UseCase<PriceTripInput, { totalCents: number; balanceCents: number; refundDueCents: number; warnings: RuleViolation[] }>;
+  // lines via draftLines; owner pay from rates unless set by hand; discount rule; after: expire open checkouts;
+  // booked trip with a higher balance and notifyGuest → guest.balance_changed (9.6)
+export const updateTripDetails: UseCase<{ tripId: string; boats?: { tripBoatId: string; startsAt?: Date; endsAt?: Date; guestCount?: number; pickupLocation?: string | null }[];
+  occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null; channel?: Channel; acknowledgeWarnings?: boolean }, { backToReserved: boolean }>;
+export const addTripBoat: UseCase<{ tripId: string; boat: TripBoatInput; acknowledgeWarnings?: boolean }, { tripBoatId: string }>;
+export const swapTripBoat: UseCase<{ tripBoatId: string; boatId: string; reprice: boolean; acknowledgeWarnings?: boolean }, void>;  // owner snapshot changes; after: reclaim
+export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>;                                    // 7.5: lines go, owner pay waits
+export const setOwnerPay: UseCase<{ tripBoatId: string; ownerPayCents: number | null; note?: string | null }, void>;   // stamps owner_pay_set_at; after: settleTripBoatPayoutFlow
+export const setTripCosts: UseCase<{ tripId: string; costs: Parameters<typeof replaceCosts>[2]; captainCosts?: { tripBoatId: string; cents: number | null }[] }, void>;
+export const setPaymentSchedule: UseCase<{ tripId: string; depositBps?: number; balanceDueOn?: LocalDate | null }, void>;   // trip:set-schedule
+export const sendQuote: UseCase<{ tripId: string; email: boolean; sms: boolean; holdHours?: number; acknowledgeWarnings?: boolean }, { holdExpiresAt: Date }>;
+  // REQUESTED→QUOTED or re-send; priced; owner pay set on non-house boats; QUOTE_HOLD; after: guest.trip_link
+export const extendQuoteHold: UseCase<{ tripId: string; hours: number }, { expiresAt: Date }>;
+export const reserveIfPaid: UseCase<{ tripId: string; via: "payment" | "manual_payment" | "pay_later" }, ReserveOutcome>;   // internal (4.2)
+export const reserveWithoutPayment: UseCase<{ tripId: string; reason: string }, ReserveOutcome>;                    // trip:pay-later (6.2)
+export const confirmTripBoat: UseCase<{ tripBoatId: string; note: string }, { tripConfirmed: boolean }>;            // after confirm: guest.trip_confirmed
+export const assignCaptain: UseCase<{ tripBoatId: string; captainUserId: string | null; costCents?: number | null; acknowledgeWarnings?: boolean }, { tripConfirmed: boolean }>;
+export const setCrew: UseCase<{ tripBoatId: string; crew: { userId: string; role: string | null }[] }, void>;
+export const markTripLost: UseCase<{ tripId: string; reason: LostReason; note?: string | null }, void>;              // nothing received; releases dates; expires checkouts
+export const cancelTrip: UseCase<{ tripId: string; reason: CancelReason; note?: string | null; notifyGuest: boolean }, void>;   // money received; trip:cancel-paid
+export const reopenTrip: UseCase<{ tripId: string }, void>;                                                          // LOST → REQUESTED
+export const completeTrip: UseCase<{ tripId: string; noShow?: boolean }, { completed: boolean }>;                   // never before the last end (6.5)
+export const markNoShow: UseCase<{ tripId: string }, void>;
+export const claimTrip: UseCase<{ tripId: string }, void>;
+export const assignTrip: UseCase<{ tripId: string; staffUserId: string | null }, void>;                              // trip:assign
+export const setBroughtBy: UseCase<{ tripId: string; brokerId: string | null }, void>;
+export const addTripNote: UseCase<{ tripId: string; content: string }, void>;
+export const logTripContact: UseCase<{ tripId: string; method: ContactMethod; summary: string }, void>;
+export const deleteAbandonedInstantBook: UseCase<{ tripId: string }, { deleted: boolean }>;                         // internal
+export const completeEndedTrips: UseCase<Record<string, never>, { completed: number }>;                              // job complete-trips
+export const loseExpiredTrips: UseCase<Record<string, never>, { lost: number; flagged: number }>;                    // job lose-expired
+
+// trip-access.ts
+export interface TripViewer { userId: string; basePath: "/admin/trips" | "/brokers/trips"; canAssign: boolean; canSeeEconomics: boolean;
+  canRecordPayments: boolean; canRefund: boolean; canCancelPaid: boolean; canPayLater: boolean; canSetOwnerPay: boolean; maxDiscountBps: number | null }
+export function assertTripAccess(tripId: string, action: (typeof statement.trip)[number]): Promise<{ user: SessionUser; viewer: TripViewer }>;
+export function assertMyTrip(tripId: string): Promise<{ user: SessionUser; tripId: string; customerId: string }>;
+```
+
+### 11.8 Availability (`features/availability`)
+
+```ts
+// queries/busy-time.reads.ts
+export interface BusyRow { id: string; boatId: string; kind: BusyKind; tripBoatId: string | null; startsAt: Date; endsAt: Date;
+  busyUntil: Date; expiresAt: Date | null; note: string | null }
+export function listBusy(q: Queryable, boatIds: string[], range: { from: Date; to: Date }): Promise<BusyRow[]>;
+export function findBusyConflicts(q: Queryable, windows: { boatId: string; startsAt: Date; busyUntil: Date }[], exceptTripBoatIds: string[], now: Date): Promise<SlotConflict[]>;
+export function getTripHold(q: Queryable, tripId: string): Promise<{ kind: BusyKind; expiresAt: Date | null } | null>;
+export function listBusyWindows(q: Queryable, boatId: string, range: { from: Date; to: Date }, now: Date): Promise<{ startsAt: Date; busyUntil: Date }[]>;  // public, no names
+export function monthAvailability(q: Queryable, boatId: string, month: string, now: Date): Promise<{ date: LocalDate; status: "available" | "partial" | "busy" }[]>;
+export function getFeedBusy(q: Queryable, f: { boatId?: string; ownerAccountId?: string; from: Date; to: Date }): Promise<{ id: string; startsAt: Date; endsAt: Date }[]>;
+// queries/imported-events.reads.ts
+export interface ImportClash { boatId: string; uid: string | null; summary: string | null; startsAt: Date; endsAt: Date }
+export function findImportClashes(q: Queryable, windows: { boatId: string; startsAt: Date; busyUntil: Date }[]): Promise<ImportClash[]>;
+export function newImportClashesForBoat(q: Queryable, boatId: string, now: Date): Promise<(ImportClash & { tripBoatId: string; tripId: string })[]>;
+export function listExternalCalendars(q: Queryable, boatId: string): Promise<{ id: string; name: string; icalUrl: string; enabled: boolean; lastSyncedAt: Date | null; lastError: string | null }[]>;
+// queries/busy-time.writes.ts
+export function deleteExpiredHolds(tx: Tx, now: Date, boatIds?: string[]): Promise<{ tripBoatId: string | null; boatId: string }[]>;
+export function upsertTripBusy(tx: Tx, r: { tripBoatId: string; boatId: string; kind: TripBusyKind; startsAt: Date; endsAt: Date; busyUntil: Date; expiresAt: Date | null }): Promise<void>;  // SlotTakenError
+export function setTripBusyKind(tx: Tx, tripBoatIds: string[], kind: TripBusyKind, expiresAt: Date | null): Promise<void>;
+export function deleteTripBusy(tx: Tx, tripBoatIds: string[]): Promise<void>;
+export function deletePastBusy(tx: Tx, now: Date): Promise<number>;
+export function insertBlock(tx: Tx, b: { boatId: string; kind: BlockKind; startsAt: Date; endsAt: Date; busyUntil: Date; note: string | null; userId: string | null }): Promise<string>;  // SlotTakenError
+export function deleteBlock(tx: Tx, id: string): Promise<BusyRow | null>;
+// queries/imported-events.writes.ts
+export function replaceCalendarEvents(tx: Tx, calendarId: string, boatId: string, events: { uid: string | null; summary: string | null; startsAt: Date; endsAt: Date }[]): Promise<number>;
+export function insertExternalCalendar(tx: Tx, r: { boatId: string; name: string; icalUrl: string }): Promise<{ id: string }>;
+export function updateExternalCalendar(tx: Tx, id: string, patch: { enabled?: boolean; lastSyncedAt?: Date; lastError?: string | null }): Promise<void>;
+export function deleteExternalCalendar(tx: Tx, id: string): Promise<{ boatId: string } | null>;
+
+// ical.ts (copied from services/external-calendar-sync.service.ts; fetch + parse, no DB)
+export function fetchCalendarEvents(icalUrl: string, window: { from: Date; to: Date }): Promise<{ uid: string | null; summary: string | null; startsAt: Date; endsAt: Date }[]>;
+
+// use-cases
+export const holdTripDates: UseCase<{ tripId: string; kind: TripBusyKind; expiresAt: Date | null; imports: "refuse" | "warn" | "flag" | "skip"; acknowledgeWarnings?: boolean }, { importClashes: ImportClash[] }>;
+export const releaseTripDates: UseCase<{ tripId: string; tripBoatIds?: string[] }, void>;
+export const moveTripBoatBusy: UseCase<{ tripBoatId: string }, void>;          // reads the trip boat + boat turnaround; keeps the kind
+export const revertCheckoutHold: UseCase<{ tripId: string }, void>;
+export const addBlock: UseCase<{ boatId: string; kind: BlockKind; startsAt: Date; endsAt: Date; note?: string | null }, { blockId: string }>;   // STAFF boat:block, or the OWNER of that boat
+export const removeBlock: UseCase<{ blockId: string }, void>;
+export const sweepExpiredHolds: UseCase<Record<string, never>, { expired: number; past: number }>;
+export const addExternalCalendar: UseCase<{ boatId: string; name: string; icalUrl: string }, { id: string }>;
+export const setExternalCalendarEnabled: UseCase<{ calendarId: string; enabled: boolean }, void>;
+export const removeExternalCalendar: UseCase<{ calendarId: string }, void>;
+export function syncExternalCalendarFlow(calendarId: string): Promise<{ boatId: string; eventCount: number; clashes: number }>;
+export function syncAllExternalCalendarsFlow(now: Date): Promise<JobResult>;
+export function buildBusyFeed(f: { boatId?: string; ownerAccountId?: string }, range: { from: Date; to: Date }): Promise<string>;  // ICS, "Busy" only
+```
+
+### 11.9 Payments (`features/payments`)
+
+```ts
+// payment.types.ts
+export type PaymentRow = typeof payments.$inferSelect; export type RefundRow = typeof refunds.$inferSelect; export type DisputeRow = typeof disputes.$inferSelect;
+export type FulfillSource = "webhook" | "return" | "legacy_return" | "sweeper";
+export type FulfillOutcome = { kind: "unknown_session" } | { kind: "open"; tripId: string } | { kind: "expired"; tripId: string | null }
+  | { kind: "already"; tripId: string; paymentId: string } | { kind: "recorded"; tripId: string; paymentId: string; reserve: ReserveOutcome | "clearing" };
+export interface StripeFacts { outcome: "paid" | "processing" | "failed"; amountCents: number; paymentIntentId: string | null; chargeId: string | null;
+  stripeFeeCents: number | null; method: "CARD" | "BANK_DEBIT" | "BNPL"; stripeMethodType: string | null; receivedAt: Date | null }
+
+// queries/payments.reads.ts
+export function getPayment(q: Queryable, id: string): Promise<PaymentRow | null>;
+export function getPaymentBySession(q: Queryable, sessionId: string): Promise<PaymentRow | null>;
+export function getPaymentByIntent(q: Queryable, intentId: string): Promise<PaymentRow | null>;
+export function listPaymentsForTrip(q: Queryable, tripId: string): Promise<PaymentRow[]>;
+export function listStaleCheckouts(q: Queryable, now: Date): Promise<{ paymentId: string; tripId: string; sessionId: string | null; hidden: boolean }[]>;
+export function listRefundsForTrip(q: Queryable, tripId: string): Promise<(RefundRow & { creditCents: number })[]>;
+export function listDisputesForTrip(q: Queryable, tripId: string): Promise<DisputeRow[]>;
+export function listReconcileWork(q: Queryable, now: Date): Promise<{ missingFees: string[]; staleProcessing: string[]; pendingRefunds: string[]; legacyDisputes: string[]; openDisputes: string[] }>;
+// queries/payments.writes.ts
+export function lockPayment(tx: Tx, id: string): Promise<PaymentRow>;
+export function insertPendingStripePayment(tx: Tx, r: { tripId: string; amountCents: number; option: CheckoutOption; stripeCustomerId: string }): Promise<{ id: string }>;
+export function attachSession(tx: Tx, paymentId: string, s: { sessionId: string; url: string; expiresAt: Date }): Promise<void>;
+export function settleStripePayment(tx: Tx, paymentId: string, f: StripeFacts): Promise<{ changed: boolean }>;   // PENDING|PROCESSING|CANCELLED → PROCESSING|SUCCEEDED
+export function closePayment(tx: Tx, paymentId: string, state: "FAILED" | "CANCELLED"): Promise<{ changed: boolean }>;
+export function cancelOpenCheckouts(tx: Tx, tripId: string): Promise<string[]>;                          // PENDING → CANCELLED; returns session ids
+export function insertManualPayment(tx: Tx, r: { tripId: string; amountCents: number; method: ManualPaymentMethod; receivedAt: Date;
+  reference: string | null; note: string | null; recordedByUserId: string; idempotencyKey: string }): Promise<{ id: string; created: boolean }>;
+export function setStripeEnrichment(tx: Tx, paymentId: string, e: { stripeFeeCents?: number; stripeChargeId?: string; stripeMethodType?: string; method?: PaymentMethod }): Promise<void>;
+export function insertRefund(tx: Tx, r: typeof refunds.$inferInsert): Promise<{ id: string; created: boolean }>;   // ON CONFLICT (idempotency_key)
+export function upsertStripeRefund(tx: Tx, r: { stripeRefundId: string; refundRowId: string | null; paymentId: string; amountCents: number;
+  status: RefundStatus; refundedAt: Date | null }): Promise<{ id: string; created: boolean; statusChanged: boolean; live: boolean }>;  // forward-only
+export function updateRefund(tx: Tx, id: string, patch: Partial<typeof refunds.$inferInsert>): Promise<void>;
+export function setRefundCredit(tx: Tx, r: { tripId: string; refundId: string; creditCents: number }): Promise<void>;   // REFUND_CREDIT line; 0 deletes
+export function upsertDispute(tx: Tx, d: typeof disputes.$inferInsert): Promise<{ id: string; changed: boolean; before: DisputeRow | null }>;
+// queries/stripe-events.writes.ts (moved from stripe-event.service.ts)
+export function claimStripeEvent(tx: Tx, e: Stripe.Event): Promise<"claimed" | "already_processed" | "in_progress">;
+export function markStripeEventProcessed(tx: Tx, id: string): Promise<void>;
+export function markStripeEventFailed(tx: Tx, id: string, error: unknown): Promise<void>;
+export function markStripeEventIgnored(tx: Tx, e: Stripe.Event, reason: string): Promise<void>;
+
+// stripe/*.ts (integration helpers; flows only)
+export function stripeFacts(session: Stripe.Checkout.Session): StripeFacts;                              // stripe/facts.ts (pure)
+export function mapRefundStatus(s: string | null): RefundStatus; export function mapDisputeStatus(s: string): DisputeStatus;
+export function retrieveSessionForFulfill(sessionId: string): Promise<Stripe.Checkout.Session>;          // stripe/checkout.ts
+export function createCheckoutSession(p: PreparedCheckout): Promise<{ id: string; url: string; expiresAt: Date }>;
+export function expireSessions(sessionIds: string[]): Promise<void>;                                     // never throws; skips complete
+export function ensureStripeCustomer(c: { customerId: string; email: string | null; name: string; stripeCustomerId: string | null }): Promise<string>;  // stripe/customer.ts
+export function createStripeRefund(r: { refundId: string; tripId: string; paymentIntentId: string; amountCents: number }): Promise<{ id: string; status: RefundStatus } | { failure: string }>;
+export function listStripeRefunds(paymentIntentId: string): Promise<Stripe.Refund[]>;
+export function verifyWebhookSignature(body: string, signature: string): Stripe.Event | null;           // stripe/webhook.ts
+
+// use-cases
+export interface PreparedCheckout { paymentId: string; tripId: string; tripRef: string; option: CheckoutOption; amountCents: number;
+  label: string; description: string; stripeCustomerId: string; expiresAt: Date; reuseUrl: string | null; expireSessionIds: string[] }
+export const prepareCheckout: UseCase<{ tripId: string; option: CheckoutOption }, PreparedCheckout>;
+export const attachCheckoutSession: UseCase<{ paymentId: string; sessionId: string; url: string; expiresAt: Date }, void>;
+export function ensureStripeCustomerFlow(i: { tripId: string } | { customerId: string }): Promise<string>;   // Stripe call, then setStripeCustomerId
+export function expireCheckoutSessionsFlow(sessionIds: string[]): Promise<void>;                        // never throws; for ctx.after
+export function startCheckoutFlow(i: { tripId: string; option: CheckoutOption }, actor: GuestActor): Promise<{ url: string }>;
+export function startInstantBookFlow(i: GuestTripInput & { option: CheckoutOption }, actor: GuestActor): Promise<{ url: string; tripId: string }>;
+export const recordCheckoutPayment: UseCase<{ paymentId: string; facts: StripeFacts }, FulfillOutcome>;
+export function fulfillCheckoutFlow(sessionOrId: Stripe.Checkout.Session | string, source: FulfillSource): Promise<FulfillOutcome>;
+export const checkoutPaymentFailed: UseCase<{ sessionId: string }, void>;
+export const expireCheckout: UseCase<{ sessionId: string } | { paymentId: string }, { tripDeleted: boolean }>;
+export function expireStaleCheckoutsFlow(now: Date): Promise<JobResult>;                                 // job expire-checkouts
+export const recordManualPayment: UseCase<{ tripId: string; amountCents: number; method: ManualPaymentMethod; receivedAt: Date;
+  reference?: string | null; note?: string | null; idempotencyKey: string }, { paymentId: string; reserve: ReserveOutcome }>;
+export const correctPayment: UseCase<{ paymentId: string; reason: string; idempotencyKey: string }, { refundId: string }>;   // payment:correct; manual methods only
+export const prepareRefund: UseCase<{ paymentId: string; amountCents: number; reason: RefundReason; note?: string | null; creditCents: number;
+  notifyGuest: boolean; idempotencyKey: string }, { refundId: string; stripe: { paymentIntentId: string } | null }>;
+export const recordRefundResult: UseCase<{ refundId: string; result: { id: string; status: RefundStatus } | { failure: string } }, void>;
+export function refundPaymentFlow(i: Parameters<typeof prepareRefund>[1], actor: StaffActor): Promise<{ refundId: string }>;
+export const applyRefundList: UseCase<{ paymentIntentId: string; refunds: Stripe.Refund[] }, { fullyRefundedAndStillOn: boolean }>;
+export function syncRefundsFlow(paymentIntentId: string): Promise<void>;
+export const classifyRefund: UseCase<{ refundId: string; creditCents: number; reason: RefundReason }, void>;
+export const syncDispute: UseCase<{ dispute: Stripe.Dispute }, void>;
+export function reconcileStripeFlow(now: Date): Promise<JobResult>;
+export function handleStripeEventFlow(event: Stripe.Event): Promise<void>;
+export function receiveStripeWebhookFlow(body: string, signature: string): Promise<{ status: 200 | 400 | 500 }>;  // verify + livemode + handleStripeEventFlow
+export function sendReceiptFlow(i: { paymentId: string }): Promise<void>;                                // never throws
+export function maybeInviteGuestFlow(i: { tripId: string }): Promise<void>;                              // guest.account_invite when no account
+export interface CheckoutVerification { state: "paid" | "clearing" | "open" | "cancelled" | "unknown"; tripId: string | null; receipt: Receipt | null }
+export function verifyCheckoutFlow(sessionId: string): Promise<CheckoutVerification>;
+```
+
+### 11.10 Owner payouts (`features/owner-payouts`)
+
+```ts
+// payout.types.ts
+export interface PayoutLine { tripBoatId: string; tripId: string; tripRef: string; ownerAccountId: string; boatName: string; startsAt: Date; endsAt: Date;
+  timezone: string; stage: TripStage; position: PayoutPosition; hold: PayoutHold | null; payable: boolean; autoPaid: boolean; isHouse: boolean;
+  suggestedAfterCancelCents: number | null }
+export interface PayoutRecord { id: string; tripBoatId: string; amountCents: number; reversedCents: number; method: PayoutMethod; status: PayoutStatus;
+  reference: string | null; paidAt: Date | null; voidsPayoutId: string | null; voidedBy: string | null; createdAt: Date }
+export interface OwnerPayouts { lines: PayoutLine[]; history: PayoutRecord[]; owedNowCents: number; heldCents: number }
+export interface PayoutRun { released: number; releasedCents: number; madeUpCents: number; reversedCents: number; waiting: number; failed: number }
+
+// queries/payouts.reads.ts
+export function payoutLines(q: Queryable, f: { ownerAccountIds?: string[]; tripBoatIds?: string[] }, now: Date): Promise<PayoutLine[]>;
+export function listPayoutHistory(q: Queryable, ownerAccountId: string, limit: number): Promise<PayoutRecord[]>;
+export function payoutFactsForTripBoat(q: Queryable, tripBoatId: string): Promise<PayoutFact[]>;
+export function owedNowByOwner(q: Queryable, now: Date): Promise<Map<string, number>>;
+export function directDepositOutlook(q: Queryable, days: number, now: Date): Promise<{ dueNowCents: number; comingCents: number }>;
+// queries/payouts.writes.ts
+export function insertPendingTransferIfUncovered(tx: Tx, r: { ownerAccountId: string; tripBoatId: string; paymentId: string | null; amountCents: number }): Promise<{ id: string } | null>;  // caller holds the trip_boat lock
+export function markTransferHeld(tx: Tx, id: string, transferId: string): Promise<void>;
+export function markTransferFailed(tx: Tx, id: string, reason: string): Promise<void>;
+export function addReversal(tx: Tx, id: string, cents: number): Promise<void>;                          // reversed_cents += cents; REVERSED when full
+export function markReleased(tx: Tx, ids: string[], stripePayoutId: string, at: Date): Promise<{ tripBoatId: string; cents: number }[]>;
+export function putBackHeld(tx: Tx, stripePayoutId: string): Promise<string[]>;
+export function insertRecordedPayout(tx: Tx, r: { ownerAccountId: string; tripBoatId: string; amountCents: number; method: "ZELLE" | "OUTSIDE_APP"; reference: string | null; paidAt: Date; userId: string }): Promise<{ id: string }>;
+export function insertVoidRow(tx: Tx, r: { voidedPayoutId: string; userId: string; reason: string; at: Date }): Promise<{ id: string; tripBoatId: string }>;  // negative PAID row
+export function setOwnerPayoutColumns(tx: Tx, ownerAccountId: string, patch: { payoutMethod?: "STRIPE" | "ZELLE" | null; zelleContact?: string | null;
+  stripeAccountId?: string | null; stripePayoutsEnabled?: boolean; stripeBankLast4?: string | null; directDepositSince?: Date | null }): Promise<void>;
+
+// stripe-connect.ts (integration, moved and re-keyed: metadata trip_boat_id)
+export function stripeOnboardingLink(accountId: string, email: string, returnPath: string): Promise<string>;
+export function stripeDashboardLink(accountId: string): Promise<string>;
+export function retrieveAccount(stripeAccountId: string): Promise<Stripe.Account>;
+export function createTransfer(p: { payoutId: string; amountCents: number; destination: string; sourceChargeId?: string; tripBoatId: string; description: string }): Promise<{ transferId: string | null; failure: string | null; code?: string }>;
+export function reverseTransfer(p: { payoutId: string; transferId: string; reversedSoFar: number; cents: number; why: string }): Promise<boolean>;
+export function releaseToBank(p: { stripeAccount: string; amountCents: number; releaseKey: string; description: string }): Promise<{ payoutId: string } | { failure: string }>;
+export function kosAvailableCents(): Promise<number>;
+
+// use-cases
+export function splitGuestPaymentFlow(paymentId: string): Promise<void>;                                  // never throws; alerts on failure
+export function settleTripBoatPayoutFlow(tripBoatId: string, why: string): Promise<void>;               // never throws
+export function reclaimFromPreviousOwnersFlow(tripBoatIds: string[]): Promise<void>;                    // never throws
+export function runDailyPayoutsFlow(now?: Date): Promise<PayoutRun>;
+export const recordOwnerPayout: UseCase<{ tripBoatId: string; amountCents: number; method: "ZELLE" | "OUTSIDE_APP"; paidOn: Date; reference?: string | null; notifyOwner: boolean }, { payoutId: string }>;
+export const voidOwnerPayout: UseCase<{ payoutId: string; reason: string }, { voidRowId: string }>;     // ZELLE/OUTSIDE_APP PAID only; payout:manage
+export const handleBankPayoutFailed: UseCase<{ stripeAccountId: string; payout: Stripe.Payout }, void>;
+export const disconnectStripeAccount: UseCase<{ stripeAccountId: string }, void>;
+export const saveZelle: UseCase<{ ownerAccountId: string; zelleContact: string | null }, void>;
+export const choosePayoutMethod: UseCase<{ ownerAccountId: string; method: "STRIPE" | "ZELLE" }, void>;
+export function syncStripeAccountFlow(ownerAccountId: string): Promise<OwnerPayoutSetup>;               // OwnerPayoutSetup = today's type, moved
+export function syncByStripeAccountFlow(stripeAccountId: string): Promise<void>;
+export function startDirectDepositFlow(ownerAccountId: string, email: string): Promise<string>;         // onboarding URL
+export function listOwnerPayouts(q: Queryable, ownerAccountId: string, now: Date): Promise<OwnerPayouts>; // reads helper
+
+// features/owner-accounts/use-cases/move-boats.ts (11.8)
+export const changeBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;   // upcoming open trip boats; after: reclaim
+export const correctBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;  // every trip boat; after: reclaim
+```
+
+### 11.11 History (`features/history`)
+
+```ts
+// log.ts
+export interface EventInput { tripId?: string; tripBoatId?: string; inquiryId?: string; customerId?: string; ownerAccountId?: string;
+  boatId?: string; subjectUserId?: string; type: EventType; summary: string; content?: string | null; contactMethod?: ContactMethod | null;
+  channel?: string | null; before?: unknown; after?: unknown; data?: Record<string, unknown> }
+export function logEvent(ctx: Ctx, e: EventInput): Promise<string>;
+// queries/events.writes.ts
+export function insertEvent(tx: Tx, e: EventInput & { actorKind: ActorKind; actorUserId: string | null; createdAt: Date }): Promise<string>;
+// queries/events.reads.ts
+export interface TimelineItem { id: string; at: Date; kind: "event" | "message"; type: string; summary: string; content: string | null;
+  actorName: string | null; data: unknown; messageStatus?: MessageStatus }
+export function listTimeline(q: Queryable, s: { tripId: string } | { inquiryId: string } | { customerId: string } | { ownerAccountId: string }, limit?: number): Promise<TimelineItem[]>;
+export function listRecentActivity(q: Queryable, limit: number): Promise<TimelineItem[]>;
+```
+
+### 11.12 Messaging (`features/messaging`)
+
+```ts
+// templates/index.ts (pure)
+export type TemplateName = "guest.inquiry_received" | "guest.request_received" | "guest.trip_link" | "guest.payment_receipt" | "guest.payment_clearing"
+  | "guest.payment_failed" | "guest.trip_confirmed" | "guest.balance_changed" | "guest.balance_reminder" | "guest.balance_due" | "guest.trip_details"
+  | "guest.thank_you" | "guest.trip_cancelled" | "guest.refund_issued" | "guest.account_invite" | "auth.sign_in_code" | "auth.verify_email"
+  | "auth.reset_password" | "auth.change_email" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement" | "team.alert";
+export interface TemplateData {          // one payload per name; W2-0 writes them all. Examples:
+  "guest.payment_receipt": { trip: TripEmailData; receipt: Receipt };
+  "guest.trip_link": { trip: TripEmailData; holdExpiresAt: Date | null; tripUrl: string };
+  "team.alert": TeamAlert;
+  /* … */
+}
+export interface RenderedEmail { subject: string; previewText: string; html: string; text: string }
+export function renderEmail<T extends TemplateName>(name: T, data: TemplateData[T]): RenderedEmail;
+export function renderSms<T extends TemplateName>(name: T, data: TemplateData[T]): string;
+// send.ts
+export interface OutgoingMessage<T extends TemplateName = TemplateName> { dedupeKey: string; channel: MessageChannel; template: T; data: TemplateData[T];
+  to: { address: string; name?: string | null }; audience: "guest" | "owner" | "team" | "auth";
+  links: { customerId?: string; tripId?: string; inquiryId?: string; ownerAccountId?: string }; requireConsent?: "sms" | "marketing" }
+export type SendResult = "sent" | "duplicate" | "skipped" | "redirected" | "failed";
+export function sendMessage(m: OutgoingMessage): Promise<SendResult>;      // never throws
+export function sendNow(m: Omit<OutgoingMessage, "dedupeKey"> & { dedupeKey?: string }): Promise<boolean>;   // auth emails
+export function retryFailedMessagesFlow(now: Date): Promise<JobResult>;
+// alerts.ts
+export interface TeamAlert { kind: string; subject: string; heading: string; lines: { label: string; value: string | null }[]; note?: string;
+  link?: string; tripId?: string; inquiryId?: string; dedupeKey?: string }
+export function alertTeam(a: TeamAlert): Promise<void>;                     // never throws
+// deliver.ts (pure)
+export function resolveDelivery(address: string, channel: MessageChannel, audience: OutgoingMessage["audience"], env: { production: boolean;
+  allowRealEmail: boolean; allowRealSms: boolean; adminAlertEmail: string | null }): { deliverTo: string | null; redirected: boolean; skippedReason: string | null };
+// recipients.ts
+export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }): Promise<string[]>;
+// queries/messages.writes.ts
+export function claimMessage(tx: Tx, m: { dedupeKey: string; channel: MessageChannel; template: string; toAddress: string; subject: string | null;
+  data: unknown; links: OutgoingMessage["links"] }): Promise<{ id: string } | null>;
+export function finishMessage(tx: Tx, id: string, r: { status: MessageStatus; providerMessageId?: string | null; error?: string | null;
+  skippedReason?: string | null; redirectedTo?: string | null; at: Date }): Promise<void>;
+// shared/lib/services/email-transport.ts
+export function deliverEmail(e: { to: string; subject: string; html: string; text: string; replyTo?: string; idempotencyKey: string }): Promise<{ id: string | null }>;
+// shared/lib/services/resend.client.ts
+export function getResend(): Resend;
+```
+
+### 11.13 Settings, reports, boats, commissions
+
+```ts
+// features/app-settings/queries/policy.reads.ts
+export function getPolicy(q: Queryable): Promise<Policy>;                    // the door wraps it in React cache()
+// features/app-settings/queries/policy.writes.ts
+export function updatePolicyRow(tx: Tx, patch: Partial<Omit<Policy, "updatedAt">>, userId: string): Promise<{ before: Policy; after: Policy }>;
+// features/app-settings/use-cases/update-policy.ts
+export const updatePolicy: UseCase<Partial<Omit<Policy, "updatedAt">>, Policy>;   // settings:edit; event settings.changed
+
+// features/reports/queries/dashboard.reads.ts (sail month, region-local; Booked = BOOKED_STAGES)
+export function deskNumbers(q: Queryable, now: Date, regionId?: RegionId): Promise<DeskNumbers>;
+export function revenueByMonth(q: Queryable, months: number, now: Date, regionId?: RegionId): Promise<{ month: string; regionId: RegionId | null; bookedCents: number; revenueCents: number; trips: number }[]>;
+export function outstandingBalances(q: Queryable, now: Date): Promise<{ tripId: string; tripRef: string; customerName: string; balanceCents: number; dueDate: LocalDate | null; overdue: boolean }[]>;
+export function needsAttention(q: Queryable, scope: StaffScope, now: Date, policy: Policy): Promise<AttentionItem[]>;
+export function upcomingDepartures(q: Queryable, now: Date, days: number): Promise<CalendarItem[]>;
+export function fleetLeaders(q: Queryable, now: Date, limit: number): Promise<{ boatId: string; boatName: string; trips: number; revenueCents: number }[]>;
+export interface AttentionItem { flag: AttentionFlag | "INQUIRY_REPLY_DUE" | "INSURANCE_EXPIRING" | "PAYOUT_PROBLEM"; label: string; href: string; at: Date; tripId?: string; inquiryId?: string; boatId?: string }
+
+// features/boats/queries/boat-rates.reads.ts
+export function getRates(q: Queryable, boatId: string, o?: { includeInactive?: boolean }): Promise<(RateFact & { label: string | null; guestPriceSetByStaff: boolean; sortOrder: number })[]>;
+// features/boats/queries/boat-rates.writes.ts
+export function replaceRates(tx: Tx, boatId: string, rates: (typeof boatRates.$inferInsert)[], userId: string | null): Promise<{ before: unknown[]; after: unknown[] }>;
+export function updateBoatBookingColumns(tx: Tx, boatId: string, patch: BoatBookingPatch): Promise<{ before: BoatBookingPatch; after: BoatBookingPatch }>;
+export interface BoatBookingPatch { regionId?: RegionId | null; markupPercent?: number; cleaningFeeCents?: number | null; operatingStartMinute?: number | null;
+  operatingEndMinute?: number | null; advanceNoticeHours?: number | null; turnaroundMinutes?: number; minRentalHours?: number | null;
+  insuranceExpiry?: Date | null; instantBook?: boolean; active?: boolean; capacity?: number; feedTokenVersion?: number }
+// features/boats/use-cases
+export const setBoatRates: UseCase<{ boatId: string; rates: { id?: string; unit: RateUnit; quantity: number; ownerNetCents: number | null;
+  guestPriceCents: number | null /* null = from net */; label?: string | null; isActive: boolean }[] }, void>;      // STAFF boat:edit
+export const ownerSetNetRates: UseCase<{ boatId: string; rates: { unit: RateUnit; quantity: number; ownerNetCents: number }[] }, { staffNotified: boolean }>;
+  // OWNER of the boat; guest price follows the net unless set by staff (3.4); team alert asks to check the margin
+export const updateBoatBookingSettings: UseCase<{ boatId: string; patch: BoatBookingPatch }, void>;   // turning on needs a region (CHECK)
+
+// features/commissions/queries/brokers.reads.ts + brokers.writes.ts
+export function listBrokers(q: Queryable): Promise<{ id: string; name: string; userId: string | null; isTeam: boolean; defaultCommissionBps: number | null }[]>;
+export function insertBroker(tx: Tx, r: typeof brokers.$inferInsert): Promise<{ id: string }>;
+// features/commissions/use-cases
+export const ensureBrokerForUser: UseCase<{ userId: string }, { brokerId: string }>;    // when the broker role is granted
+export const createBroker: UseCase<{ name: string; email?: string | null; phone?: string | null; isTeam: boolean; defaultCommissionBps?: number | null }, { brokerId: string }>;  // commission:manage for a rate
+```
+
+### 11.14 Jobs (`features/jobs`)
+
+```ts
+export type JobName = "tick" | "daily" | "calendar-sync" | "marketing-sync" | "owner-payouts";
+export interface JobResult { ok: boolean; counts: Record<string, number>; notes?: string[] }
+export interface JobStep { name: string; run: (now: Date) => Promise<JobResult> }
+export const JOBS: Record<JobName, JobStep[]>;                                    // registry.ts, the order in section 8
+export function runJob(name: JobName, now: Date): Promise<{ ok: boolean; steps: Record<string, JobResult | { error: string }> }>;  // run-job.ts; writes job_run
+// jobs/*.ts — the cross-domain steps (the others call domain flows/use cases):
+export function notConfirmedAlerts(now: Date): Promise<JobResult>;
+export function tripDetailsEmails(now: Date): Promise<JobResult>;
+export function balanceReminders(now: Date): Promise<JobResult>;
+export function thankYouEmails(now: Date): Promise<JobResult>;
+export function insuranceReminders(now: Date): Promise<JobResult>;
+export function monthlyStatements(now: Date): Promise<JobResult>;
+// features/marketing/resend-sync.flow.ts (W3-10)
+export function syncCustomersToResendFlow(limit?: number): Promise<JobResult>;
+```
+
+### 11.15 Doors (W2-0 stubs them, the wave 3 owner fills them)
+
+Each door has a matching `*.actions.ts`.
+
+| Door | Exports |
+|---|---|
+| `features/trips/trips-board.data.ts` (W3-1) | `getTripsBoard(raw)`, `getBoardCounts()`, `claimTripFromBoard(id)`, `assignTripFromBoard(id, userId)`, `getAssignableStaff()` |
+| `features/inquiries/inquiries.data.ts` (W3-1) | `listInquiries(raw)`, `getInquiryPage(id)`, `logInquiry(raw)`, `claimInquiry(id)`, `assignInquiry(id, userId)`, `recordInquiryReply(raw)`, `addInquiryNote(raw)`, `closeInquiry(raw)`, `reopenInquiry(id)`, `convertInquiry(raw)` |
+| `features/customers/customers.data.ts` (W3-1) | `listCustomers(raw)`, `getCustomerPage(id)`, `updateCustomer(raw)`, `searchCustomersForComposer(text)` |
+| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `confirmTripBoat(raw)`, `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `setBroughtBy(raw)`, `addTripNote(raw)`, `logTripContact(raw)` |
+| `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
+| `features/trips/my-trips.data.ts` (W3-3) | `listMyTrips()`, `getMyTrip(id)`, `resolveLegacyQuoteLink(token)`, `returnFromCheckout(tripId, sessionId)` |
+| `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option)`, `startInstantBook(raw)`, `requestToBook(raw)`, `quoteBoatPrice(raw)`, `verifyLegacyCheckout(sessionId)` |
+| `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |
+| `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
+| `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)` |
+| `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getRevenueTrend(raw)`, `getNeedsAttention()`, `getUpcomingTrips()`, `getRecentActivity()`, `getFleetLeaders()`, `getNotifications()`, `getOutstandingBalances()` |
+| `features/trips/calendar.data.ts` (W3-5) | `getStaffCalendar(raw)` → `{ trips: CalendarItem[]; busy: BusyRow[]; imports: ImportClash[] }` |
+| `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
+| `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRates(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)` |
+| `features/app-settings/app-settings.data.ts` (W3-6, rewritten) | `getPolicyForAdmin()`, `updatePolicy(raw)` |
+| `features/payments/stripe-webhook.data.ts` (W3-7) | `handleStripeWebhook(body, signature)` → `receiveStripeWebhookFlow` |
+| `features/inquiries/inbound-email.data.ts` (W3-7) | `receiveInboundEmail(payload, headers)` (replaces `features/bookings/inbound-email.data.ts`) |
+| `features/customers/sms-webhook.data.ts` (W3-7) | `receiveTwilioInbound(form, signature, url)` → TwiML. It checks the signature with `node:crypto` in the door file. |
+| `features/jobs/jobs.data.ts` (W3-7) | `runScheduledJob(name, authorization)` |
+| `features/auth/two-factor.data.ts` (W3-9) | `getMyTwoFactorState()`, `startEnrollment()`, `confirmEnrollment(raw)`, `verifyStepUp(raw)` |
+
+### 11.16 View models (`*.types.ts`, client-safe; W2-0 writes them)
+
+```ts
+// features/trips/board.types.ts
+export interface BoardRow { tripId: string; tripRef: string; stage: TripStage; customerName: string; boats: { name: string; startsAt: Date; endsAt: Date }[];
+  regionId: RegionId | null; timezone: string; staffUserId: string | null; staffName: string | null; totalCents: number; paidCents: number;
+  balanceCents: number; paymentStatus: PaymentStatus; holdExpiresAt: Date | null; dueDate: LocalDate | null; attention: AttentionFlag[]; updatedAt: Date }
+export interface CalendarItem { kind: "TRIP" | "HOLD" | "BLOCK" | "IMPORTED"; id: string; tripId: string | null; tripRef: string | null; boatId: string;
+  boatName: string; startsAt: Date; endsAt: Date; stage: TripStage | null; busyKind: BusyKind | null; label: string }
+// features/trips/trip-page.types.ts
+export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage; bookedVia: BookedVia; channel: Channel; nextStep: NextStep;
+  attention: AttentionFlag[]; customer: { id: string; name: string; email: string | null; phone: string | null; hasAccount: boolean; smsConsent: boolean };
+  inquiryId: string | null; staff: { userId: string; name: string } | null; broughtBy: { brokerId: string; name: string } | null;
+  regionId: RegionId | null; timezone: string; occasion: string | null; guestNotes: string | null; staffNotes: string | null;
+  payLaterReason: string | null; close: { at: Date; by: string | null; reason: LostReason | CancelReason; note: string | null } | null;
+  hold: { kind: BusyKind; expiresAt: Date | null } | null;
+  boats: { tripBoatId: string; boatId: string; boatName: string; image: string | null; ownerName: string; ownerIsHouse: boolean; startsAt: Date; endsAt: Date;
+    guestCount: number; pickupLocation: string | null; captain: { userId: string; name: string } | null; crew: { userId: string; name: string; role: string | null }[];
+    ownerConfirmedAt: Date | null; ownerConfirmedBy: string | null; ownerConfirmationNote: string | null; removedAt: Date | null; removedReason: string | null;
+    ownerPayCents: number | null /* null without trip:view-economics */; captainCostCents: number | null; payoutHold: PayoutHold | null;
+    suggestedOwnerPayCents: number | null; importClash: boolean }[];
+  lines: { id: string; kind: LineKind; label: string; quantity: number; unitCents: number; amountCents: number; tripBoatId: string | null; refundId: string | null }[];
+  costs: { id: string; kind: TripCostKind; label: string | null; vendor: string | null; amountCents: number; tripBoatId: string | null }[] | null;
+  money: TripMoney; economics: TripEconomics | null;
+  payments: { id: string; amountCents: number; method: PaymentMethod | null; state: PaymentState; reference: string | null; receivedAt: Date | null;
+    recordedBy: string | null; stripeFeeCents: number | null; refundableCents: number;
+    refunds: { id: string; kind: RefundKind; amountCents: number; status: RefundStatus; reason: RefundReason; note: string | null; creditCents: number; needsReview: boolean; decidedBy: string | null; createdAt: Date }[];
+    disputes: { id: string; amountCents: number; status: DisputeStatus; reason: string | null; evidenceDueAt: Date | null }[] }[];
+  timeline: TimelineItem[]; viewer: TripViewer }
+// features/trips/my-trips.types.ts
+export interface MyTripSummary { tripId: string; tripRef: string; stage: TripStage; boatName: string; image: string | null; startsAt: Date | null; timezone: string;
+  totalCents: number; balanceCents: number; paymentStatus: PaymentStatus; dueDate: LocalDate | null }
+export interface MyTripVM extends MyTripSummary { boats: { name: string; image: string | null; startsAt: Date; endsAt: Date; guestCount: number;
+  dockInfo: string | null; pickupLocation: string | null }[]; lines: { label: string; amountCents: number }[]; money: TripMoney;
+  payments: { amountCents: number; method: PaymentMethod | null; state: PaymentState; receivedAt: Date | null }[]; holdExpiresAt: Date | null;
+  occasion: string | null; gratuityNote: string; canPay: boolean }
+// features/owner-dashboard/owner.types.ts (additions)
+export interface OwnerTripRow { tripBoatId: string; tripRef: string; stage: TripStage; boatId: string; boatName: string; startsAt: Date; endsAt: Date;
+  timezone: string; guestCount: number; occasion: string | null; ownerPayCents: number | null /* null for MANAGER */; payout: PayoutPosition | null }
+// features/trips/trip-email.types.ts
+export interface TripEmailData { tripId: string; tripRef: string; customerName: string; customerEmail: string | null; customerPhone: string | null; tripUrl: string;
+  boats: { name: string; localWhen: string; dockInfo: string | null; pickupLocation: string | null; guestCount: number }[];
+  lines: { label: string; amountCents: number }[]; money: TripMoney; occasion: string | null; timezone: string }
+```
+
+---
+
+## 12. Build plan
+
+**The gate after every item and every wave:**
+`npm run typecheck && npm run lint && npm test && npm run build`. Waves that touch data
+also run `npm run db:schema-check`.
+
+**Working rules**
+- **Files.** No two items in a wave own the same file. "Owns" means the item may create,
+  edit or delete it. A path ending `/**` means everything under it, except files another
+  item names.
+- **Commits.** One item = one or a few commits. Stage explicit paths, never
+  `git add -A`, because the user edits files at the same time.
+- **Deleting.** Before deleting anything, run `tsc`. A grep that finds nothing isn't
+  proof.
+- **Old files.** They stay untouched until wave 4, except the codemod files listed in
+  W1-A. To reuse old code, copy it into the new location.
+- **Kept files.** A wave 3 item that owns a kept file built on the old model rewrites it
+  on the new modules, or deletes it once nothing imports it. Examples:
+  `features/admin/dashboard.service.ts` (W3-5) and `features/profile/profile.service.ts`
+  (W3-3). Files named in W4-1's delete list are left for W4-1.
+- **The old screens** on dev are best-effort from W1 to W4. They still write to the old
+  tables, which the new model no longer reads. Only the new screens are tried, at the
+  end, by the user.
+- **Testing.** Agents run the gate and the tests named here. They don't click through
+  every screen. W3 ends with one smoke pass (below), and the user tries the rest.
+
+### Wave 0: readiness (one agent, before anything else)
+
+| Owns | Work | Done when |
+|---|---|---|
+| <ul><li>`database/scripts/migrate.ts`</li><li>`package.json`, `package-lock.json`</li><li>`vitest.config.ts`</li><li>`test/server-only.ts`</li><li>`shared/domain/values.ts`</li></ul> | <ol><li>Rewrite the runner (12.1).</li><li>Add Vitest (`vitest`, `@vitest/coverage-v8`) with the `@` alias and a `server-only` stub alias.</li><li>Scripts: `test`, `test:watch`, `test:db`, `db:migrate:dev`, `db:migrate:prod` (no `both`), `db:schema-check`, `db:rehearse`.</li><li>Write `shared/domain/values.ts` exactly as SCHEMA §2.</li><li>Create the Neon branch `redesign-base` from `redesign` at 0083: `neon branches create --project-id plain-base-30929906 --name redesign-base --parent redesign`. It is never migrated.</li></ol> | Gate green. `db:migrate:dev` against `redesign` prints "nothing to apply". |
+
+### 12.1 The migration runner (W0)
+- **Connection.** `pg` `Client` on `DATABASE_URL_UNPOOLED`, else `DATABASE_URL` with
+  `-pooler` removed from the host.
+- **What to apply.** It reads `readMigrationFiles({ migrationsFolder })` from
+  `drizzle-orm/migrator`, which gives the same split statements and hashes drizzle uses.
+  Pending files are those whose `folderMillis` > max(`created_at`) in
+  `drizzle.__drizzle_migrations`. That is drizzle's own rule.
+- **Transactions.** Each pending file runs in its own transaction:
+  1. `BEGIN`
+  2. `SET LOCAL lock_timeout = '10s'`
+  3. every statement
+  4. `INSERT INTO drizzle.__drizzle_migrations (hash, created_at)`
+  5. `COMMIT`
+
+  Consecutive pending files whose first line is `-- kos:tx-group <name>` run in **one**
+  transaction.
+- **Targets.**
+  - `dev`: refuses if `DATABASE_URL`'s host equals `PROD_DATABASE_URL`'s host.
+  - `prod`: requires `--confirm-prod=<prod host>` and the git branch `clean-branch`.
+  - `--url-env <NAME>`: runs against another env var (rehearsals). It refuses the prod
+    host unless `--confirm-prod`.
+  - `both` is removed.
+- **Output.** It prints the host only, never the URL.
+
+### Wave 1: foundation
+
+| Item | Owns (exact) | Work | Done when |
+|---|---|---|---|
+| **W1-A Schema** | <ul><li>`database/schema/columns.ts`</li><li>new `database/schema/tables/{regions,customers,brokers,inquiries,trips,tripBoats,tripBoatCrew,tripLines,tripCosts,payments,refunds,disputes,ownerPayouts,commissions,busyTimes,boatRates,events,messages,jobRuns,legacyQuoteLinks,twoFactors}.table.ts`</li><li>`git mv` `payments.table.ts` → `legacyPayments.table.ts` and `ownerPayouts.table.ts` → `legacyOwnerPayouts.table.ts` (SQL names `legacy_payment`, `legacy_owner_payout`; identifiers `legacyPayments`, `legacyOwnerPayouts`; every index, constraint and FK name prefixed `legacy_`, with explicit `foreignKey({ name })`)</li><li>edits to `tables/{boats,appSettings,addOns,boatAddOns,captainProfiles,reviews,inboundEmails,users,auth,index}.table.ts`</li><li>`database/schema/relations/**` (`payments.relations.ts` → `legacyPayments.relations.ts`; relations for every new table; `ownerAccounts.relations.ts` → the new `ownerPayouts`)</li><li>`database/types.ts` (legacy types now from the legacy tables)</li><li>**codemod only:** `features/payments/{payment,stripe-settlement}.service.ts`, `features/bookings/services/{booking,confirm-paid-booking}.service.ts`, `features/admin/dashboard.service.ts`, `features/profile/profile.service.ts`, `features/owner-accounts/owner-payouts.service.ts`. Imports become `legacyPayments as payments` and `legacyOwnerPayouts as ownerPayouts`. Raw `FROM payment p` becomes `FROM legacy_payment p` at `payment.service.ts:70`, `booking.service.ts` (9 places) and `owner-payouts.service.ts:294`.</li><li>`database/migrations/0084_legacy-rename.sql`, `0085_trip-core.sql`, `0086_trip-core-custom.sql` and their `meta/*` entries</li><li>`database/scripts/schema-sync.ts`</li></ul> | SCHEMA §1–§7, in this order:<ol><li>TS rename only → `drizzle-kit generate --custom --name legacy-rename` → write the DO block → `schema-sync rebaseline 0084`.</li><li>Add the new tables and columns (no removals; nothing that existing rows would fail) → `drizzle-kit generate --name trip-core` → prepend the tx-group header.</li><li>`generate --custom --name trip-core-custom` → write the SQL → `schema-sync rebaseline 0086`.</li><li>Leave the late constraints (SCHEMA §7.2) out of the TS. W1-B adds them.</li></ol> | <ul><li>0084–0086 apply on a fresh branch from `redesign-base` (never on `redesign` itself)</li><li>`schema-sync check` reports no diff</li><li>the gate is green</li><li>`rg "FROM payment p" features` is empty</li></ul> |
+| **W1-B Data** (starts once W1-A is merged) | <ul><li>`database/migrations/0087_rebuild-data.sql` and its meta</li><li>`database/scripts/{rebuild-fixtures.sql, rebuild-fixtures-overlap.sql, rebuild-report.sql, rehearse-rebuild.ts, after-rebuild.ts, cutover-stripe.ts}`</li><li>handed over from W1-A: the two late-constraint lines in `database/schema/tables/boats.table.ts`</li></ul> | <ul><li>SCHEMA §8–§11. Iterate with `npm run db:rehearse` on throwaway branches from `redesign-base`, with fixtures and without.</li><li>Then add the late constraints to the TS and run `schema-sync rebaseline 0087`.</li><li>When it's clean, apply the whole group to `redesign` (`db:migrate:dev`), run `rebuild-report.sql` and `after-rebuild.ts`, and paste the report into the commit message.</li></ul> | <ul><li>Rehearsal green with and without fixtures. The overlap variant must RAISE.</li><li>Applied to `redesign`.</li><li>`schema-sync check` clean.</li></ul> |
+| **W1-C Money and rules** | <ul><li>`shared/money/**`</li><li>`shared/domain/{policy,local-time,contact,trip-ref,event-types}.ts` and their `*.test.ts`</li><li>`features/trips/domain/**`</li><li>`features/availability/domain/**`</li><li>`features/inquiries/domain/**`</li></ul> | 11.1, 11.3 and 11.4, with tests. Must cover:<ul><li>fee rounding and the fee base after a discount</li><li>the deposit inside and outside the window</li><li>the due date across a DST change</li><li>paid with a pending refund, an open dispute and a lost dispute</li><li>every payment status</li><li>owner shares across 2 boats, capped by the charge</li><li>every `payoutHold` branch</li><li>the cancellation suggestion</li><li>revenue on a cancelled trip</li><li>`guestPriceFromNet` boundaries</li><li>every stage move</li><li>every `checkBoatWindow` code</li></ul> | `npm test` green, with 100% branch coverage on `owner.ts`, `schedule.ts` and `paid.ts` |
+| **W1-D Infrastructure** | <ul><li>`database/client.ts`</li><li>`database/db.ts` (import `pool` from `./client`; nothing else changes)</li><li>`shared/lib/use-case.ts`</li><li>`shared/lib/auth/actor.ts`</li><li>`shared/lib/errors.ts`</li><li>`shared/lib/auth/permissions.ts` (additive)</li><li>`eslint.config.mjs`</li></ul> | Sections 1.5, 2, 9 and 11.2 | Gate green. Lint passes on the empty new folders. |
+
+### Wave 2: domain modules, no UI
+
+**W2-0 Skeleton** (one agent, alone, first). It owns:
+- every file in sections 11.5–11.16 that doesn't exist yet, with exact exports and
+  `notImplemented` bodies, and every `*.types.ts` and `*.validation.ts` named there
+- `features/trips/components/shared/{StageBadge,PaymentStatusBadge,TripRef,Money,BoatTimes}.tsx`
+  and `features/trips/trip-presentation.ts` (labels for stages, reasons, line kinds and
+  flags), written in full
+- `shared/lib/services/resend.client.ts`, written in full
+
+The gate is green before fan-out. Then, in parallel:
+
+| Item | Owns | Notes |
+|---|---|---|
+| **W2-1 Customers, inquiries, auth** | <ul><li>`features/customers/{queries,use-cases}/**`</li><li>`features/inquiries/{queries,use-cases}/**`</li><li>`features/inquiries/{marketplace-email,inquiry-access}.ts`</li><li>`shared/lib/auth/{auth.ts,auth-client.ts,session-user.ts}`</li></ul> | <ul><li>Better Auth `emailOTP`: `sendVerificationOTP` → `sendNow("auth.sign_in_code")`, sign-up allowed, rate limit 3 per 10 minutes and 5 tries.</li><li>The `twoFactor` plugin and its `two_factor` table in the adapter map.</li><li>`session.additionalFields.twoFactorVerifiedAt`, and the `hooks.after` stamp.</li><li>Every `claimGuestBookingsForUser` call in `auth.ts` becomes `runUseCase(linkCustomerToUser, …, systemActor("auth"))`.</li><li>Account emails go through `sendNow`.</li></ul> |
+| **W2-2 Trips** | `features/trips/{queries,use-cases}/**`, `features/trips/{trip-access,trip.validation}.ts` | 11.7, including the captain checks (5.5) |
+| **W2-3 Availability** | `features/availability/{queries,use-cases}/**`, `features/availability/ical.ts` | 11.8. iCal parsing is copied from `services/external-calendar-sync.service.ts`. |
+| **W2-4 Payments** | `features/payments/{queries,stripe,use-cases}/**`, `features/payments/payment.types.ts` | 11.9 and section 4 |
+| **W2-5 Owner payouts** | `features/owner-payouts/{queries,use-cases}/**`, `features/owner-payouts/{stripe-connect,payout.types}.ts`, `features/owner-accounts/use-cases/**` | Copy and re-key the engine (4.8). `syncSentToOwner` is gone. |
+| **W2-6 History, messaging, settings** | <ul><li>`features/history/**`</li><li>`features/messaging/**` (templates as plain-text renderers, with the layout and HTML left to W3-8)</li><li>`shared/lib/services/email-transport.ts`</li><li>`features/app-settings/{queries,use-cases}/**`</li></ul> | Sections 6 and 7 |
+| **W2-7 Reports, boats, commissions** | `features/reports/queries/**`, `features/boats/{queries,use-cases}/**`, `features/commissions/{queries,use-cases}/**` | 11.13 |
+| **W2-8 Jobs** | `features/jobs/{registry,run-job}.ts`, `features/jobs/jobs/**` | Section 8. The marketing step calls the W3-10 stub. |
+| **W2-9 DB tests** (after W2-1–W2-8) | `test/db/{setup,fulfill-twice,double-reserve,instant-book-expiry,refund-credit-fails,manual-below-deposit,owner-pay-hold}.test.ts` | <ul><li>Runs with `npm run test:db` on a throwaway branch from `redesign`.</li><li>`setup.ts` refuses to run unless the host differs from both `DATABASE_URL` and prod.</li><li>Covers: fulfill twice (recorded once, one receipt); two reserves on one slot (one gets `slot_taken`); Instant Book expiry (trip deleted); a refund failing (its credit line goes); a manual payment below the deposit (not reserved); a cancellation, then an owner pay decision (the hold lifts).</li></ul> |
+
+Wave 2 ends when every `notImplemented` outside the doors and the W3-10 marketing stub
+is gone, and the gate and `test:db` are green.
+
+### Wave 3: screens, routes, templates (parallel)
+
+| Item | Owns (exact) | What |
+|---|---|---|
+| **W3-1 Boards, inbox, customers, nav** | <ul><li>`app/(protected)/admin/trips/{page,loading}.tsx`</li><li>`app/(protected)/admin/inquiries/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/customers/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/bookings/page.tsx` (→ redirect), delete `app/(protected)/admin/bookings/loading.tsx`</li><li>`app/(protected)/brokers/{page.tsx,layout.tsx,inquiries/page.tsx,inquiries/[id]/page.tsx}`</li><li>`features/trips/{trips-board.data,board.actions,board.types,board.searchParams}.ts`, `features/trips/components/board/**`</li><li>`features/inquiries/{inquiries.data,inquiries.actions}.ts`, `features/inquiries/components/**`</li><li>`features/customers/{customers.data,customers.actions}.ts`, `features/customers/components/**`</li><li>`shared/lib/constants/navigation-data.ts`, `shared/admin/components/top-nav/**`</li></ul> | The trips board by stage, with claim and assign. The broker portal. The inquiry inbox, with claim, reply, close and convert, and a "log an inquiry" form. Customers. Nav gains Trips and Inquiries. Adapted copies of `AdminBookingsBoard`, `AdminBookingFilter`, `AdminBookingTablePagination` and `BookingsHeaderCta`. |
+| **W3-2 Trip page and composer** | <ul><li>`app/(protected)/admin/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/brokers/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/admin/bookings/{[id],create}/page.tsx` (→ redirect via `resolveLegacyAdminLink`)</li><li>`app/(protected)/brokers/deals/[id]/page.tsx` (→ redirect)</li><li>`features/trips/{trip.data,trip.actions,trip-page.types}.ts`, `features/trips/components/{trip-page,composer}/**`</li><li>`features/payments/{staff-payments.data,staff-payments.actions}.ts`, `features/payments/components/staff/**`</li><li>`features/profiles/**`</li></ul> | The trip page: header and status line with the next step, boats with per-boat confirmation, captain, crew, owner pay with the cancellation suggestion, lines editor, money rail, payments, refunds, disputes, hold and timeline. The composer: create or convert, several boats, rates, add-ons, the discount cap and warnings. Adapted copies of `view-booking/*` and `booking-forms/*` (booking-page design of 2026-09). |
+| **W3-3 Guest flows** | <ul><li>`app/(protected)/bookings/[boatId]/**`</li><li>`app/(root)/bookings/{payment-success,proposal/[token],draft/[token]}/page.tsx`</li><li>`app/(protected)/profile/**`</li><li>`app/(auth)/**`</li><li>`app/api/stripe/portal/route.ts`</li><li>`features/auth/**` (except `two-factor.data.ts`, `two-factor.actions.ts` and `components/two-factor/**`)</li><li>`features/listing/components/booking-form/**`</li><li>`features/trips/{my-trips.data,my-trips.actions,my-trips.types}.ts`, `features/trips/components/guest/**`, `features/trips/components/book/**` (moved from `features/bookings/components/*` booking-page and auth files)</li><li>`features/payments/{checkout.data,checkout.actions}.ts`, `features/payments/components/guest/**`</li><li>`features/inquiries/public-inquiry.{data,actions}.ts`</li><li>`features/profile/**`</li><li>`features/_marketing/landing/components/RequestToBook.tsx`, `app/home-preview/_components/PlanSentence.tsx`, `app/(root)/experiences/term-charters/RequestTermCharter.tsx`, `app/(root)/(misc)/contact/page.tsx`</li></ul> | <ul><li>The boat page price with the fee (4.1).</li><li>Instant Book and request to book.</li><li>Sign-in by emailed code (and the existing phone code).</li><li>`/profile/trips` and `/profile/trips/[id]`: Pay (deposit, full or balance), "gratuity not included", the `?paid=` return.</li><li>`/profile/bookings/**` redirects.</li><li>The legacy quote and draft links → trip (sign-in first).</li><li>The old success page → trip.</li><li>Public inquiry forms.</li><li>Notification preferences → customer marketing consent.</li></ul> |
+| **W3-4 Owners** | <ul><li>`app/(protected)/owner/**`</li><li>`app/(protected)/admin/owners/**`</li><li>`app/(listing)/**`</li><li>`features/owner-dashboard/**`</li><li>`features/owner-accounts/**` (except `use-cases/**`)</li><li>`features/owner-payouts/{owner-payouts.data,owner-payouts.actions}.ts`, `features/owner-payouts/components/**`</li><li>`features/owner-listing/**`</li></ul> | The owner portal: no guest contact or guest price (Luke #12), managers see no money. Earnings and payouts, with void instead of delete. Block dates and net rates. Admin owner pages with change owner and correct owner. Owner listing: "List your boat" writes `boat_rate`, and turning a listing on means "set the margin and turn it on" in the boat form. |
+| **W3-5 Dashboard, calendar, assistant, users** | <ul><li>`app/(protected)/admin/{page.tsx,assistant/page.tsx}`</li><li>`app/(protected)/admin/users/**`</li><li>`app/api/admin/{notifications,calendar-events,search,assistant,users}/**`</li><li>`features/admin/**`</li><li>`features/reports/reports.data.ts`</li><li>`features/trips/calendar.data.ts`, `features/trips/components/calendar/**`</li><li>`features/users/**`</li></ul> | <ul><li>The desk dashboard: Booked = `BOOKED_STAGES`, region filter, Needs attention.</li><li>The admin calendar: trips, holds, blocks, imports, completed trips included.</li><li>Assistant tools: `search_trips`, `get_trip`, `search_inquiries`, `revenue_summary`, `upcoming_departures`, `action_queue`, `fleet_leaders`.</li><li>Admin search. The user page's trips.</li><li>`ensureBrokerForUser` when the broker role is granted.</li><li>`claimGuestBookingsForUser` calls → `linkCustomerToUser`.</li></ul> |
+| **W3-6 Boats, rates, blocks, settings, search** | <ul><li>`app/(protected)/admin/boats/**` (delete `review/**`)</li><li>`app/(protected)/admin/settings/page.tsx`, `app/(protected)/admin/add-ons/page.tsx`</li><li>`app/api/admin/boats/**`, `app/api/boats/[id]/**`, `app/api/calendar/feed.ics/route.ts`</li><li>`app/(root)/boats/**`, `app/(root)/(misc)/server-sitemap-boats.xml/route.ts`</li><li>`features/boats/**` (except `queries/**`, `use-cases/**`)</li><li>`features/app-settings/**` (except `queries/**`, `use-cases/**`)</li><li>`features/availability/{availability.data.ts,actions/**,components/**}`</li><li>`features/search/**`, `features/listing/**` (except `components/booking-form/**`)</li><li>`features/add-ons/**`, `features/boat-catalog/**`</li></ul> | <ul><li>The boat form: region, markup, cleaning fee in cents, operating hours, advance notice, turnaround, insurance.</li><li>The rates editor (owner net and guest price).</li><li>Blocks UI.</li><li>Search and listing prices from `boat_rate` and `shared/money` (all-in "from").</li><li>Feed tokens with `feed_token_version`.</li><li>Add-on cost and vendor.</li><li>The settings screen with the policy numbers.</li><li>The review queue removed (3.4).</li></ul> |
+| **W3-7 Routes and webhooks** | <ul><li>`app/api/webhook/stripe/route.ts`</li><li>`app/api/stripe/verify/route.ts` (delete)</li><li>`app/api/cron/[job]/route.ts` (new); delete `app/api/cron/{calendar-sync,marketing-sync,owner-payouts}/route.ts`</li><li>`vercel.json`</li><li>`app/api/inbound-email/route.ts`</li><li>`app/api/webhook/twilio/route.ts` (new)</li><li>`features/payments/stripe-webhook.data.ts`, `features/inquiries/inbound-email.data.ts`, `features/customers/sms-webhook.data.ts`, `features/jobs/jobs.data.ts`</li><li>`proxy.ts` (public paths: `/bookings/proposal`, `/bookings/draft`, `/bookings/payment-success`; drop the old checkout exemptions that no longer exist)</li></ul> | Stripe → `receiveStripeWebhookFlow`. Cron → `runJob`. Marketplace email → `ingestMarketplaceEmailFlow`. Twilio → `recordSmsKeyword`. |
+| **W3-8 Email and text templates** | `features/messaging/templates/**` (except `index.ts` types) | Branded HTML for every template in section 7. The layout is copied from `email.service.ts`, with "Service fee" wording. |
+| **W3-9 Admin two-factor** | `app/(protected)/admin/two-factor/page.tsx`, `features/auth/two-factor.data.ts`, `features/auth/two-factor.actions.ts`, `features/auth/components/two-factor/**`, `shared/lib/utils/auth-utils.ts`, `database/scripts/reset-admin-2fa.ts` | Enroll (QR, backup codes) and verify. The step-up in `requireAdmin` and `assertCan` (section 9). |
+| **W3-10 Marketing on customers** | `features/marketing/**`, `app/(protected)/admin/marketing/**`, `app/api/webhook/resend/route.ts` | Contacts read and write `customer`. `resend-sync.flow.ts`. The Resend unsubscribe webhook → `recordMarketingUnsubscribe`. Nothing is added automatically. Imports set `source = 'import:<name>'`, with consent "when and how". |
+
+**Smoke pass** (the lead, once, at the end of W3), in Stripe test mode on `redesign`:
+1. A quote from creation to paid and confirmed.
+2. One Instant Book.
+3. One Zelle payment.
+
+Nothing else: the user tries the rest.
+
+### Wave 4: delete the old
+
+| Item | Owns | Work | Done when |
+|---|---|---|---|
+| **W4-1 Code** (alone) | <ul><li>**Delete:** `features/bookings/**`, `features/booking-groups/**`, `features/payments/{payment.service,stripe-settlement.service,refund-allocation,stripe-event.service,payments.data}.ts`, `features/owner-accounts/{owner-payouts.service,owner-payouts.data}.ts`, `features/availability/services/**`, `features/users/claim-guest-bookings.service.ts`, `shared/lib/utils/{ops-revenue,payment-display,pricing-utils}.ts`, `shared/lib/services/email.service.ts`, `database/transaction.ts`, `database/db.ts`, `@neondatabase/serverless` in `package.json`</li><li>**Edit:** every remaining `@/database/db` importer → `@/database/client` (the kept CRUD services), `shared/lib/utils/date-helpers.ts` (`timezone` type → `string`), `shared/lib/auth/permissions.ts` (`booking` removed), `shared/lib/services/stripe.service.ts` (`getOrCreateStripeCustomer` removed), `eslint.config.mjs` (final, as in 1.5), `database/types.ts` (legacy types removed)</li></ul> | The deletes and edits listed | Gate green. `rg "withTransaction\|withSavepoint\|@/database/db\"\|features/bookings\|booking_group\|legacyPayments" app features shared` is empty. |
+| **W4-2 Drop** (after W4-1) | `database/schema/**` (delete the legacy tables, columns and enums), `database/migrations/0088_drop-legacy.sql` and its meta | SCHEMA §12. `--custom`, then `schema-sync rebaseline 0088`. | It applies on a fresh branch from `redesign-base` with 0084–0088 in order, and on `redesign`. `schema-sync check` clean. `drizzle-kit generate` reports no changes. |
+| **W4-3 Docs** (parallel with W4-2) | `docs/APP-STATE.md`, `docs/BACKLOG.md`, `docs/GAP-ANALYSIS.md` (status note), `docs/ARCHITECTURE.md` (status line only) | Describe the new state | — |
+
+---
+
+## 13. Risks and open questions
+
+Each row ends with the default the build uses.
+
+| # | Risk or question | Default |
+|---|---|---|
+| 1 | `PROD_DATABASE_URL` and live Stripe keys sit in this worktree's `.env.local`. A stray `db:migrate:prod` would rebuild prod. | The runner's guard lands in W0, before any rebuild migration exists (12.1). |
+| 2 | Prod data has never been read. The dev branch has only 5 bookings. | Fixtures cover the hard shapes (SCHEMA §11). Before cutover the whole group is rehearsed on a branch made from prod. It checks itself and rolls back on any mismatch. |
+| 3 | Prod may not have 0077–0083 yet, and 0083 uses 0082's enum value. | The per-file runner commits 0082 before 0083 runs. |
+| 4 | Future trips that overlap once turnaround is counted | Turnaround-only gaps are fitted: the earlier row's `busy_until` is capped and logged. True overlaps RAISE with ids, and are fixed by hand. |
+| 5 | Old Instant Book sessions have no payment row until fulfilled | At cutover, maintenance mode stops new checkouts, `cutover-stripe.ts` expires every open session and deactivates Payment Links, and only then are webhooks paused (SCHEMA §13). |
+| 6 | Boats outside the four regions, or with no location (Luke #18). On dev: 12 New York-time boats at about 44°N, Nassau, Santo Domingo, Singapore, and 10 with no time zone. | Region from a location box, then the location label, else null. Null-region boats are deactivated and logged with `was_active`. Staff set regions in the boat form, and the prod report goes to Luke before cutover. |
+| 7 | 544 of 548 rates have no owner net. 223 of 224 boats sit under the house account. | Nets aren't invented. House boats need none. A non-house boat needs owner pay (or a net) before `sendQuote` and Instant Book. Luke's owner list is applied after cutover with `correctBoatOwner`. |
+| 8 | Existing marketing consent has no "when and how" | Subscribed contacts keep consent with source `legacy:<list>`. Lawyer item: one UPDATE clears it if needed. |
+| 9 | Historical refunds: did each lower the price? | The overpayment rule, with partial credits (SCHEMA §8.9). Dashboard refunds after cutover arrive with `needs_review`. |
+| 10 | Disputes rebuilt from events may be incomplete | Missing ones get `legacy:<payment id>` and `OPEN`, and `after-rebuild.ts` re-syncs them from Stripe. |
+| 11 | Past trips with no payment rows | A "Paid before the app tracked payments" payment for completed trips that ended before 0083's cutoff, `2026-10-22T04:00Z`. Later trips keep a real balance. |
+| 12 | Migrated trips' terms | `balance_due_days = 1` (today's 24 hours) and `deposit_bps` from the old deposit (10000 when there was none), so no reminder fires early. Old quotes get a quote hold only if published in the last 48 hours. |
+| 13 | Old commissions: owed or paid? | `PAID` (outside the app) for completed trips, `CANCELLED` for closed ones, `OWED` otherwise. One UPDATE flips them. |
+| 14 | A party payment where one boat's date is taken | All or nothing: the trip reserves every boat or none. Money is recorded and staff are alerted. |
+| 15 | Owner pay waits after a cancellation (9.3), so held money stays with the owner's Stripe longer | Needs attention shows the decision with the suggested amount. |
+| 16 | A hidden Instant Book trip leaking into lists or reports | Every list goes through `listTripIds` or reports reads that filter it. A DB test checks this. |
+| 17 | Money is summed in TypeScript (`loadTripMoneyFacts`), so filtering the board by payment status loads candidates | Fine at KOS volume. A SQL view can come later, tested against the same rules. |
+| 18 | Stripe Checkout's minimum expiry is 30 minutes | An abandoned Instant Book holds the slot for 35 minutes. |
+| 19 | Captain double-booking is checked by the app | Under an advisory lock, plus the report. A database constraint would need the stage on `trip_boat`. Later. |
+| 20 | drizzle-kit prompts in a non-interactive shell | The generate rules in SCHEMA §6. Fallback: re-baseline the snapshot. |
+| 21 | ESLint options don't merge across blocks | Every layer block carries its full ban list (1.5). |
+| 22 | Greece in euros (Luke #9) | USD everywhere, with CHECKs. `region.currency` is ready for later. |
+| 23 | Big yachts with their own crew (Luke #10) | A KOS captain is required before Confirmed. A boat flag can come later. |
+| 24 | Broker commission payments (DATA-MODEL choice 4) | Schema now: `commission` with `status`, `paid_at` and `reference`. When built, broker payments join the payout ledger (`owner_payout` gains a `broker_id` payee), per DATA-MODEL's recommendation. |
+| 25 | Sign-in by code creates an account for any email | Allowed, because booking needs an account. Rate limits as in W2-1. A customer links only through a verified email. |
+| 26 | Phone-only customers can't sign in by email code | Staff record their payments, or add their email. |
+| 27 | Admin two-factor locks someone out | It's enforced only with `REQUIRE_ADMIN_2FA=1` (production). Backup codes and `reset-admin-2fa.ts` are the way back. |
+| 28 | Stripe's test-mode webhook endpoint points at prod (`www.kosyachts.com`) | The user repoints it to the redesign deployment before the smoke pass. |
+| 29 | Marketplace trips: fee and payment (Luke #11) | `service_fee_bps = 0`. The platform payout is a `MARKETPLACE` payment. No account needed. |
+| 30 | Affirm and Klarna (Luke #13) | Off, through the payment method configuration. Bank debit stays on for Instant Book: rule 8.3 lists it, and a clearing trip holds the date and shows as clearing. |
+| 31 | The owner-listing review queue (rule 3.4) | Deleted now (W3-6). A new listing stays off until staff set the margin and turn it on in the boat form. |
+| 32 | Not built in this rebuild | Commission calculation and payment, the QuickBooks export (15.5), charging a saved card (8.1), trip credits (9.4), the captain view (12.4), owner confirmation in the portal (11.4). |
+| 33 | Re-pricing a migrated trip | Its fee is recomputed at its own `service_fee_bps`, so the old $0.99 and per-payment fee splits disappear on the first edit. The change is logged with `before` and `after`. |
