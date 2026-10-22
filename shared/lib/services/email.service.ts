@@ -487,7 +487,7 @@ export async function sendProposalEmail(params: {
                 <span class="company-name" style="display:inline-block;margin-top:8px;">KOS Yachts</span>
               </p>`,
       }),
-    });
+    }, { link: proposalLink });
 
     if (error) {
       console.error('Failed to send proposal email:', error);
@@ -911,10 +911,11 @@ async function sendBookingEmail(
 // ============================================================================
 
 /** Comma-separated ADMIN_ALERT_EMAIL; falls back to the public contact inbox. */
-const ADMIN_ALERT_RECIPIENTS = (process.env.ADMIN_ALERT_EMAIL || EMAIL_CONTACT)
+const configuredAlertRecipients = (process.env.ADMIN_ALERT_EMAIL ?? '')
   .split(',')
   .map((s) => s.trim())
   .filter(Boolean);
+const ADMIN_ALERT_RECIPIENTS = configuredAlertRecipients.length ? configuredAlertRecipients : [EMAIL_CONTACT];
 
 export interface AdminAlertEmailParams {
   subject: string;
