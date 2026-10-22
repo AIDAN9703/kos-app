@@ -11,22 +11,16 @@ export const OWNER_KIND_LABELS: Record<OwnerAccountKind, string> = {
   BUSINESS: "Business",
 };
 
-export const PAYOUT_METHOD_LABELS: Record<OwnerPayoutMethod, string> = {
+/** Also labels payout history, where OUTSIDE_APP marks trips paid before the app tracked payouts. */
+export const PAYOUT_METHOD_LABELS: Record<OwnerPayoutMethod | "OUTSIDE_APP", string> = {
   STRIPE: "Direct deposit",
   ZELLE: "Zelle",
+  OUTSIDE_APP: "Paid outside the app",
 };
 
 /** A Zelle email as is, a Zelle phone as +1 (305) 555-0142. */
 export const zelleLabel = (contact: string) =>
   contact.includes("@") ? contact : formatPhoneNumberForDisplay(contact);
-
-/**
- * Owner payouts are tracked in the app for charters that end from here on
- * (midnight in Miami, the night of 2026-10-21). Every charter before was
- * sailed and paid outside the app, and migration 0081 records those owners
- * as paid, so they're never shown as owed or sent again.
- */
-export const PAYOUTS_TRACKED_FROM = new Date("2026-10-22T04:00:00Z");
 
 /**
  * Direct deposit owners are paid automatically this long after a trip ends

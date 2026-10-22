@@ -28,8 +28,8 @@ export const ownerAccounts = pgTable(
     /** Who KOS talks to about these boats; prefills the first invite. */
     contactEmail: text("contact_email"),
     contactPhone: text("contact_phone"),
-    /** How they'd like to be paid. */
-    payoutMethod: ownerPayoutMethodEnum("payout_method"),
+    /** How they'd like to be paid (never OUTSIDE_APP, which only marks past payouts). */
+    payoutMethod: ownerPayoutMethodEnum("payout_method").$type<"STRIPE" | "ZELLE">(),
     /** The email or phone their Zelle uses. */
     zelleContact: text("zelle_contact"),
     /** Their Stripe Connect Express account (acct_…). */

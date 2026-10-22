@@ -24,7 +24,7 @@ import { getStripe } from "@/shared/lib/services/stripe.service";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
-import { AUTO_PAYOUT_DELAY_HOURS, PAYOUTS_TRACKED_FROM, zelleLabel } from "./owner-accounts.constants";
+import { AUTO_PAYOUT_DELAY_HOURS, zelleLabel } from "./owner-accounts.constants";
 import { payoutSetupFrom } from "./owner-accounts.service";
 import type {
   OwnerPayoutSetup,
@@ -39,7 +39,10 @@ import type {
  * Stripe Connect Express account they set up on Stripe's site) are paid by
  * a daily run, a day after the trip; Zelle owners by the team, who record
  * it. Every payout is an owner_payout row; booking_ops.sent_to_owner_cents
- * follows the PAID ones, and the owner gets an email for each. Not
+ * follows the PAID ones, and the owner gets an email for each. Trips paid
+ * before the app tracked payouts are PAID rows "paid outside the app"
+ * (OUTSIDE_APP, migration 0083): counted as paid, never sent or pulled
+ * back, and removable like a Zelle row if recorded by mistake. Not
  * access-checked here: callers go through owner-payouts.data.ts.
  */
 
@@ -247,7 +250,7 @@ const sentByBooking = db
 async function payoutLines(
   accountIds: string[],
   bookingId?: string
-): Promise<(PayoutLine & { ownerAccountId: string })[]> {
+): Promise<(PayoutLine & { ownerAccountId: string; refundedBeforeTrip: boolean })[]> {
   if (accountIds.length === 0) return [];
   const rows = await db
     .select({
@@ -268,6 +271,29 @@ async function payoutLines(
       stripePayoutsEnabled: ownerAccounts.stripePayoutsEnabled,
       isHouse: ownerAccounts.isHouse,
       directDepositSince: ownerAccounts.directDepositSince,
+      // The guest (the whole party, for a multi-boat trip) got everything back,
+      // the last refund came before the trip ended, nobody has cancelled it,
+      // and the team hasn't set this owner's pay since: the pay waits for the
+      // team (rule 9.3). A refund after the trip is goodwill; the owner is paid (9.7).
+      refundedBeforeTrip: sql<boolean>`(
+        SELECT m.net <= 0 AND m.last_refund IS NOT NULL
+          AND m.last_refund < coalesce(${bookings.endDateTime}, ${bookings.startDateTime})
+          AND NOT EXISTS (
+            SELECT 1 FROM booking_expense_line l
+            WHERE l.booking_id = ${bookings.id} AND l.category = 'OWNER_PAYOUT' AND l.updated_at > m.last_refund
+          )
+        FROM (
+          SELECT coalesce(sum(CASE WHEN p.payment_type = 'REFUND' THEN -p.amount_cents ELSE p.amount_cents END), 0) AS net,
+            max(coalesce(p.processed_at, p.created_at)) FILTER (WHERE p.payment_type = 'REFUND') AS last_refund
+          FROM payment p
+          WHERE p.payable_type = 'BOOKING' AND p.status = 'SUCCEEDED'
+            AND p.payable_id IN (
+              SELECT pb.id FROM booking pb
+              WHERE pb.id = ${bookings.id}
+                OR (${bookings.bookingGroupId} IS NOT NULL AND pb.booking_group_id = ${bookings.bookingGroupId})
+            )
+        ) m
+      )`,
     })
     .from(bookings)
     .innerJoin(boats, eq(boats.id, bookings.boatId))
@@ -280,8 +306,6 @@ async function payoutLines(
         inArray(bookings.ownerAccountId, accountIds),
         inArray(bookings.bookingStatus, ["BOOKED", "COMPLETED"]),
         sql`${bookings.startDateTime} is not null`,
-        // Charters before tracking started were paid outside the app.
-        sql`coalesce(${bookings.endDateTime}, ${bookings.startDateTime}) >= ${PAYOUTS_TRACKED_FROM.toISOString()}::timestamptz`,
         bookingId ? eq(bookings.id, bookingId) : undefined
       )
     )
@@ -303,6 +327,7 @@ async function payoutLines(
       paidCents: Number(r.paidCents ?? 0),
       heldCents: Number(r.heldCents ?? 0),
       pendingCents: Number(r.pendingCents ?? 0),
+      refundedBeforeTrip: Boolean(r.refundedBeforeTrip),
       payable: end < now,
       autoPaid:
         r.payoutMethod === "STRIPE" &&
@@ -343,7 +368,8 @@ export async function listPayouts(accountId: string): Promise<OwnerPayouts> {
       .innerJoin(bookings, eq(bookings.id, ownerPayouts.bookingId))
       .leftJoin(boats, eq(boats.id, bookings.boatId))
       .where(eq(ownerPayouts.ownerAccountId, accountId))
-      .orderBy(desc(ownerPayouts.createdAt))
+      // Rows recorded together (migration 0083's history) go by when they were paid.
+      .orderBy(desc(ownerPayouts.createdAt), desc(ownerPayouts.paidAt), desc(ownerPayouts.id))
       .limit(100),
   ]);
   return {
@@ -433,7 +459,10 @@ export async function recordZellePayout(
   }
 }
 
-/** Takes back a Zelle payout recorded by mistake. Stripe payouts stay: they really went out. */
+/**
+ * Takes back a Zelle or paid-outside-the-app payout recorded by mistake.
+ * Stripe payouts stay: they really went out.
+ */
 export async function removeZellePayout(accountId: string, payoutId: string): Promise<void> {
   const [removed] = await db
     .delete(ownerPayouts)
@@ -441,11 +470,16 @@ export async function removeZellePayout(accountId: string, payoutId: string): Pr
       and(
         eq(ownerPayouts.id, payoutId),
         eq(ownerPayouts.ownerAccountId, accountId),
-        eq(ownerPayouts.method, "ZELLE")
+        inArray(ownerPayouts.method, ["ZELLE", "OUTSIDE_APP"])
       )
     )
     .returning({ bookingId: ownerPayouts.bookingId });
-  if (!removed) throw new UserFacingError("Only a recorded Zelle payout can be removed.", 404);
+  if (!removed) {
+    throw new UserFacingError(
+      "Only a recorded Zelle or paid-outside-the-app payout can be removed.",
+      404
+    );
+  }
   await syncSentToOwner(removed.bookingId);
 }
 
@@ -919,6 +953,15 @@ export async function runDailyPayouts(now = new Date()): Promise<PayoutRun> {
   const releasing = new Map<string, { bookingIds: string[] }>();
   for (const line of lines) {
     const owner = byId.get(line.ownerAccountId)!;
+    if (line.refundedBeforeTrip) {
+      run.waiting += 1;
+      problems.push({
+        owner: owner.name,
+        line,
+        why: "The guest was refunded in full before the trip, but it's still booked, so nothing was sent or released. If the trip is off, cancel it in the app (that pulls back what's held). If the owner should still be paid, save their pay on the trip again and the next run pays it.",
+      });
+      continue;
+    }
     const gap = uncovered(line);
     if (gap > 0 && line.autoPaid) {
       available ??= await kosAvailableCents();

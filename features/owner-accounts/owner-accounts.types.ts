@@ -141,7 +141,8 @@ export interface PayoutRecord {
   /** Pulled back from the owner's Stripe account. */
   reversedCents: number;
   currency: string;
-  method: OwnerPayoutMethod;
+  /** OUTSIDE_APP: paid before the app tracked payouts (migration 0083). */
+  method: OwnerPayoutMethod | "OUTSIDE_APP";
   status: OwnerPayoutStatus;
   reference: string | null;
   failureReason: string | null;

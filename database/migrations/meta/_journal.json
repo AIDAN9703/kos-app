@@ -547,6 +547,20 @@
       "when": 1792609683070,
       "tag": "0081_past-trips-complete",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1792634033150,
+      "tag": "0082_owner-payout-outside-app",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1792634047171,
+      "tag": "0083_owner-payout-history",
+      "breakpoints": true
     }
   ]
 }

@@ -236,7 +236,7 @@ export function OwnerPayoutsPanel({
                       </span>
                     </td>
                     <td className="py-2 text-right">
-                      {p.method === "ZELLE" ? (
+                      {p.method !== "STRIPE" ? (
                         <button
                           type="button"
                           disabled={pending}
