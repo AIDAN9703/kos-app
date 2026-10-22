@@ -1,0 +1,121 @@
+import { db } from "@/database/client";
+import { getPolicy } from "@/features/app-settings/queries/policy.reads";
+import { alertTeam } from "@/features/messaging/alerts";
+import { sendMessage } from "@/features/messaging/send";
+import { getTripEmailData } from "@/features/trips/queries/trip-views.reads";
+import { getTrip, tripsNeedingWork } from "@/features/trips/queries/trips.reads";
+import { formatCents } from "@/shared/money";
+import { getBaseUrl } from "@/shared/lib/utils/base-url";
+import type { JobResult } from "../job.types";
+import { forEachItem, JobTally, uniqueWork } from "./tally";
+import { balanceNotice } from "./windows";
+
+/**
+ * Rule 8.1, from 9:00 region-local: guest.balance_reminder from
+ * balance_reminder_days before the due date, guest.balance_due on the day,
+ * and a staff alert after it when it's still unpaid. Each once per trip and
+ * due date, so moving the due date starts the reminders again. The windows
+ * and the keys are tripsNeedingWork's; this re-checks the trip and its money,
+ * and leaves alone a balance that money still clearing covers.
+ */
+export async function balanceReminders(now: Date): Promise<JobResult> {
+  const tally = new JobTally("balance-reminders", [
+    "candidates",
+    "reminders",
+    "due",
+    "overdueAlerts",
+    "notDue",
+    "noEmail",
+  ]);
+  const policy = await getPolicy(db);
+  const work = uniqueWork(await tripsNeedingWork(db, "balance", now, policy));
+  tally.add("candidates", work.length);
+
+  await forEachItem(
+    work,
+    tally,
+    (w) => `trip ${w.tripId}`,
+    async ({ tripId, dueKey }) => {
+      const trip = await getTrip(db, tripId);
+      if (!trip) {
+        tally.add("notDue");
+        return;
+      }
+      const email = await getTripEmailData(db, tripId);
+      const notice = balanceNotice({
+        tripId,
+        dueKey,
+        stage: trip.stage,
+        payLater: trip.payLaterSetAt !== null,
+        dueDate: email.money.dueDate,
+        balanceCents: email.money.balanceCents,
+        clearingCents: email.money.clearingCents,
+      });
+      if (!notice) {
+        tally.add("notDue");
+        return;
+      }
+
+      if (notice.kind === "overdue") {
+        await alertTeam({
+          kind: "overdue",
+          subject: `${email.tripRef}: balance overdue`,
+          heading: "Balance overdue",
+          lines: [
+            { label: "Trip", value: email.tripRef },
+            { label: "Guest", value: email.customerName },
+            { label: "Balance", value: formatCents(email.money.balanceCents) },
+            {
+              label: "Clearing",
+              value: email.money.clearingCents > 0 ? formatCents(email.money.clearingCents) : null,
+            },
+            { label: "Was due", value: notice.dueDate },
+            ...email.boats.map((b) => ({ label: b.name, value: b.localWhen })),
+          ],
+          note: "Decide whether to remind the guest, move the due date or cancel.",
+          link: `${getBaseUrl()}/admin/trips/${tripId}`,
+          tripId,
+          dedupeKey: dueKey,
+        });
+        tally.add("overdueAlerts");
+        return;
+      }
+
+      if (!email.customerEmail) {
+        tally.add("noEmail");
+        return;
+      }
+      const to = { address: email.customerEmail, name: email.customerName };
+      const links = { customerId: trip.customerId, tripId };
+      const data = { trip: email, dueDate: notice.dueDate };
+      if (notice.kind === "reminder") {
+        tally.add("reminders");
+        tally.sent(
+          await sendMessage({
+            dedupeKey: dueKey,
+            channel: "EMAIL",
+            template: "guest.balance_reminder",
+            data,
+            to,
+            audience: "guest",
+            links,
+          })
+        );
+      } else {
+        tally.add("due");
+        tally.sent(
+          await sendMessage({
+            dedupeKey: dueKey,
+            channel: "EMAIL",
+            template: "guest.balance_due",
+            data,
+            to,
+            audience: "guest",
+            links,
+          })
+        );
+      }
+    }
+  );
+  return tally.result();
+}
