@@ -6,8 +6,8 @@ import { Montserrat } from "next/font/google";
 import GoogleMapsScript from "@/shared/lib/providers/GoogleMapsScript";
 import { ImageKitProvider } from "@imagekit/next";
 import CookiesConsent from "@/shared/components/CookiesConsent";
+import ConsentedAnalytics from "@/shared/components/ConsentedAnalytics";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
-import Script from "next/script";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -126,8 +126,6 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
   return (
     <html lang="en">
       <head>
-        <link rel="preconnect" href="https://www.googletagmanager.com" />
-        <link rel="preconnect" href="https://www.google-analytics.com" />
       </head>
       <body className={`${montserrat.className} ${montserrat.variable} antialiased`}>
         <GoogleMapsScript />
@@ -138,33 +136,8 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
           <Toaster />
           <CookiesConsent />
         </ImageKitProvider>
-        {/* Google Tag Manager */}
-        <Script
-          id="google-tag-manager"
-          strategy="afterInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'script','dataLayer','GTM-PQTQNKBB');`,
-          }}
-        />
-        {/* Google tag (gtag.js) */}
-        <Script
-          src="https://www.googletagmanager.com/gtag/js?id=G-NQ8VSCWB85"
-          strategy="afterInteractive"
-        />
-        <Script
-          id="google-analytics"
-          strategy="afterInteractive"
-          dangerouslySetInnerHTML={{
-            __html: `window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('js', new Date());
-gtag('config', 'G-NQ8VSCWB85');`,
-          }}
-        />
+        {/* Google Tag Manager and GA4, only after the visitor accepts cookies */}
+        <ConsentedAnalytics />
       </body>
     </html>
   );

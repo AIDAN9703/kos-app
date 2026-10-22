@@ -50,6 +50,19 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Pages whose URL carries a secret (a token, a checkout session id):
+      // the next page, or another site, never sees it as the referrer. The
+      // later entry wins for the same header.
+      ...[
+        "/bookings/proposal/:path*",
+        "/bookings/draft/:path*",
+        "/bookings/payment-success",
+        "/owner-invite/:path*",
+        "/reset-password",
+      ].map((source) => ({
+        source,
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      })),
     ];
   },
 };

@@ -3,6 +3,7 @@ import Image from "next/image";
 import { Instagram, Mail, Phone, MapPin } from "lucide-react";
 import { FaYoutube, FaTiktok } from "react-icons/fa";
 import { navigationData } from "@/shared/lib/constants/navigation-data";
+import { CookieSettingsButton } from "@/shared/components/CookieSettingsButton";
 
 /* "Top locations" is derived from the same navigationData the header uses,
    so a new destination added there shows up in the footer for free. */
@@ -140,6 +141,7 @@ export default function Footer() {
                     {link.label}
                   </Link>
                 ))}
+                <CookieSettingsButton className="text-sm text-gray-500 transition-colors hover:text-primary" />
               </div>
             </div>
             <div className="flex items-center gap-2.5">
