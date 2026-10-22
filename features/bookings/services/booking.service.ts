@@ -1542,6 +1542,11 @@ class BookingService {
     return published.length > 0;
   }
 
+  /** Undo a first publish when nothing reached the customer. */
+  async unpublish(bookingId: string): Promise<void> {
+    await db.update(bookings).set({ publishedAt: null, updatedAt: new Date() }).where(eq(bookings.id, bookingId));
+  }
+
   /** The tier and add-ons a re-priced deal is quoted with. */
   async setQuoteSelection(
     bookingId: string,

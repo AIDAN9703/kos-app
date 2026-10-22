@@ -417,7 +417,11 @@ export async function sendProposalUpdate(
       isGroup: row.bookingGroupId != null,
       isUpdate: !isFirstSend,
     });
-    if (!ok) throw new UserFacingError("Email failed to send — try again");
+    if (!ok) {
+      // Nothing reached them, so it isn't sent yet: the next send is the first.
+      if (isFirstSend) await bookingService.unpublish(bookingId);
+      throw new UserFacingError("Email failed to send — try again");
+    }
     sent.push("email");
   }
   if (channels.sms && row.customerPhone) {
@@ -430,6 +434,7 @@ export async function sendProposalUpdate(
     if (text !== "sent") {
       // Email may already be out — log it, then report the partial send honestly.
       if (sent.length > 0) await logSend();
+      else if (isFirstSend) await bookingService.unpublish(bookingId);
       if (text === "opted-out") {
         throw new UserFacingError(`${sent.length > 0 ? "Email sent, but not texted. " : ""}${GUEST_OPTED_OUT}`);
       }
