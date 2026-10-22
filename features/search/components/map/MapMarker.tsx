@@ -11,7 +11,6 @@ import Link from "next/link";
 import { formatCurrency } from "@/shared/lib/utils/general-utils";
 import { Button } from "@/shared/components/ui/button";
 import Image from "next/image";
-import { Star } from "lucide-react";
 
 interface BoatMapMarkerProps {
   location: BoatLocation;
@@ -130,16 +129,6 @@ export default function BoatMapMarker({
 
               {/* Right side - Content */}
               <div className="px-2 flex-1 min-w-0">
-                {/* Rating */}
-                <div className="flex items-center mb-1">
-                  <div className="flex items-center text-teal-500">
-                    <Star className="fill-teal-500 h-3 w-3" />
-                    <span className="text-[10px] font-semibold ml-0.5 whitespace-nowrap">
-                      4.9 (183)
-                    </span>
-                  </div>
-                </div>
-
                 {/* Title */}
                 <h3 className="font-semibold text-[12px] leading-tight text-gray-900 line-clamp-2 mb-1">
                   {location.name}
