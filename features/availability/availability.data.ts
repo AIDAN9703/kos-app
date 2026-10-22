@@ -72,7 +72,7 @@ interface CalendarFeedEvent {
   extendedProps: Record<string, unknown>;
 }
 
-const BOOKED_COLOR = "#22c55e"; // green — only BOOKED trips are shown
+const BOOKED_COLOR = "#22c55e"; // green — booked and completed trips
 const EXTERNAL_COLOR = "#6b7280"; // gray — imported, read-only
 
 /** Booked trips and imported blocks in a window, optionally for one boat. */
@@ -210,19 +210,20 @@ const FEED_LOOKBACK_DAYS = 60;
 const FEED_LOOKAHEAD_DAYS = 365;
 
 /**
- * Booked trips as calendar events for a signed feed URL, scoped to a boat or
- * a captain. The HMAC binds that exact scope.
+ * Booked trips as busy blocks for a signed feed URL, scoped to a boat or a
+ * captain. The HMAC binds that exact scope. The feed is shared with other
+ * platforms and the links never expire, so it carries times only: no guest
+ * details, no links back into KOS (rule 10.5).
  */
 export async function getCalendarFeed(params: {
   scope: string | null;
   boatId?: string;
   captainId?: string;
   token: string;
-  origin: string;
 }): Promise<{ name: string; events: IcsEvent[] }> {
   const scope = (params.scope ?? "bookings") as FeedScope;
   if (scope !== "bookings") throw new UserFacingError("Unsupported feed scope");
-  const { boatId, captainId, origin } = params;
+  const { boatId, captainId } = params;
   if (!boatId && !captainId) {
     throw new UserFacingError("Feed must be scoped to a boat or a captain");
   }
@@ -246,16 +247,8 @@ export async function getCalendarFeed(params: {
       uid: `booking-${r.id}@kosyachts`,
       start: r.startDateTime,
       end: r.endDateTime ?? null,
-      summary: r.boatName ? `${r.customerName} · ${r.boatName}` : r.customerName,
-      description: [
-        `Guests: ${r.numberOfPassengers ?? "—"}`,
-        `Customer email: ${r.customerEmail}`,
-        `Customer phone: ${r.customerPhone ?? "—"}`,
-        `Booking: ${origin}/admin/bookings/${r.id}`,
-      ].join("\n"),
-      location: r.pickupLocation ?? undefined,
-      url: `${origin}/admin/bookings/${r.id}`,
-      // Only BOOKED trips are queried, and a booked trip is a firm entry.
+      summary: "Booked",
+      // Only booked and completed trips are queried, and both are firm entries.
       status: "CONFIRMED",
     }));
 

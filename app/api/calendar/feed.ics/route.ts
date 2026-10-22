@@ -11,7 +11,8 @@
  * - Only bookings the URL is scoped to are returned — boatId or captainId.
  *   One of those must be present.
  *
- * Returned events are BOOKED trips only, to keep external calendars clean.
+ * Returned events are booked and completed trips, as busy times only: no guest
+ * names, contact details or links.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -29,7 +30,6 @@ export async function GET(request: NextRequest) {
       boatId: params.get("boatId") || undefined,
       captainId: params.get("captainId") || undefined,
       token: params.get("token") || "",
-      origin: url.origin,
     });
     return new NextResponse(buildIcs(feed.events, feed.name), {
       status: 200,

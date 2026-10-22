@@ -12,6 +12,13 @@ import { bookingPricing, bookings, boatExternalCalendarEvents, boats } from "@/d
  * signed token) first.
  */
 
+/**
+ * Trips shown on the calendar and in feeds: booked and sailed. Past trips move
+ * to COMPLETED and must not vanish. What blocks availability is separate
+ * (CALENDAR_BLOCKING_STATUSES in availability.service.ts).
+ */
+const CALENDAR_DISPLAY_STATUSES = ["BOOKED", "COMPLETED"] as const;
+
 /** Booked trips and imported (iCal) blocks overlapping a window, optionally for one boat. */
 export async function getCalendarEvents(start: Date, end: Date, boatId?: string) {
   // Overlap, not starts-within: a multi-day charter that began before the
@@ -37,7 +44,7 @@ export async function getCalendarEvents(start: Date, end: Date, boatId?: string)
         and(
           lt(bookings.startDateTime, end),
           gt(bookings.endDateTime, start),
-          inArray(bookings.bookingStatus, ["BOOKED"]),
+          inArray(bookings.bookingStatus, [...CALENDAR_DISPLAY_STATUSES]),
           boatId ? eq(bookings.boatId, boatId) : undefined
         )
       ),
@@ -61,7 +68,7 @@ export async function getCalendarEvents(start: Date, end: Date, boatId?: string)
   return { booked, external };
 }
 
-/** Booked trips for an iCal feed, by boat or captain. */
+/** Booked trips' times for an iCal feed, by boat or captain. Busy times only (rule 10.5). */
 export async function getFeedBookings(filter: {
   start: Date;
   end: Date;
@@ -71,22 +78,15 @@ export async function getFeedBookings(filter: {
   return db
     .select({
       id: bookings.id,
-      customerName: bookings.customerName,
-      customerEmail: bookings.customerEmail,
-      customerPhone: bookings.customerPhone,
       startDateTime: bookings.startDateTime,
       endDateTime: bookings.endDateTime,
-      numberOfPassengers: bookings.numberOfPassengers,
-      pickupLocation: bookings.pickupLocation,
-      boatName: boats.name,
     })
     .from(bookings)
-    .leftJoin(boats, eq(bookings.boatId, boats.id))
     .where(
       and(
         gte(bookings.startDateTime, filter.start),
         lte(bookings.startDateTime, filter.end),
-        inArray(bookings.bookingStatus, ["BOOKED"]),
+        inArray(bookings.bookingStatus, [...CALENDAR_DISPLAY_STATUSES]),
         filter.boatId ? eq(bookings.boatId, filter.boatId) : undefined,
         filter.captainId ? eq(bookings.captainUserId, filter.captainId) : undefined
       )
