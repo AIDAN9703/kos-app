@@ -178,47 +178,46 @@ class AvailabilityService {
     const turnaroundNote =
       bufferMs > 0 ? ` (incl. ${boatRow!.turnaroundMinutes}m turnaround)` : "";
 
-    const [blockingBookings, blockingPeriods, externalEvents] = await Promise.all([
-      db
-        .select({
-          id: bookings.id,
-          startDateTime: bookings.startDateTime,
-          endDateTime: bookings.endDateTime,
-          customerName: bookings.customerName,
-        })
-        .from(bookings)
-        .where(
-          and(
-            eq(bookings.boatId, boatId),
-            inArray(bookings.bookingStatus, [...CALENDAR_BLOCKING_STATUSES]),
-            excludeBookingId ? ne(bookings.id, excludeBookingId) : undefined,
-            // Half-open overlap against the turnaround-widened window:
-            // existing.start < window.end AND existing.end > window.start
-            lt(bookings.startDateTime, windowEnd),
-            gt(bookings.endDateTime, windowStart)
-          )
-        ),
-      db
-        .select()
-        .from(boatBlocking)
-        .where(
-          and(
-            eq(boatBlocking.boatId, boatId),
-            lt(boatBlocking.startTime, windowEnd),
-            gt(boatBlocking.endTime, windowStart)
-          )
-        ),
-      db
-        .select()
-        .from(boatExternalCalendarEvents)
-        .where(
-          and(
-            eq(boatExternalCalendarEvents.boatId, boatId),
-            lt(boatExternalCalendarEvents.startTime, windowEnd),
-            gt(boatExternalCalendarEvents.endTime, windowStart)
-          )
-        ),
-    ]);
+    // One query at a time: inside a payment's transaction they share one connection.
+    const blockingBookings = await db
+      .select({
+        id: bookings.id,
+        startDateTime: bookings.startDateTime,
+        endDateTime: bookings.endDateTime,
+        customerName: bookings.customerName,
+      })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.boatId, boatId),
+          inArray(bookings.bookingStatus, [...CALENDAR_BLOCKING_STATUSES]),
+          excludeBookingId ? ne(bookings.id, excludeBookingId) : undefined,
+          // Half-open overlap against the turnaround-widened window:
+          // existing.start < window.end AND existing.end > window.start
+          lt(bookings.startDateTime, windowEnd),
+          gt(bookings.endDateTime, windowStart)
+        )
+      );
+    const blockingPeriods = await db
+      .select()
+      .from(boatBlocking)
+      .where(
+        and(
+          eq(boatBlocking.boatId, boatId),
+          lt(boatBlocking.startTime, windowEnd),
+          gt(boatBlocking.endTime, windowStart)
+        )
+      );
+    const externalEvents = await db
+      .select()
+      .from(boatExternalCalendarEvents)
+      .where(
+        and(
+          eq(boatExternalCalendarEvents.boatId, boatId),
+          lt(boatExternalCalendarEvents.startTime, windowEnd),
+          gt(boatExternalCalendarEvents.endTime, windowStart)
+        )
+      );
 
     return [
       ...blockingBookings
@@ -238,7 +237,7 @@ class AvailabilityService {
         type: "blocking" as const,
         id: b.id,
         ...pad(b.startTime, b.endTime),
-        reason: b.reason || `${b.blockingType}`,
+        reason: `${b.reason || b.blockingType}${turnaroundNote}`,
       })),
       ...externalEvents.map((e) => ({
         type: "external" as const,

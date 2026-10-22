@@ -106,9 +106,11 @@ export async function fetchBoatsAndTiersBulk(
   boatsById: Map<string, BoatForBulkBooking>;
   tiersById: Map<string, TierForBulkBooking>;
 }> {
-  const [boatsRows, tiersRows] = await Promise.all([
+  // One query at a time: createBookings runs inside a transaction, where
+  // they share one connection.
+  const boatsRows =
     boatIds.length > 0
-      ? db
+      ? await db
           .select({
             id: boats.id,
             name: boats.name,
@@ -121,9 +123,10 @@ export async function fetchBoatsAndTiersBulk(
           })
           .from(boats)
           .where(inArray(boats.id, boatIds))
-      : Promise.resolve([]),
+      : [];
+  const tiersRows =
     tierIds.length > 0
-      ? db
+      ? await db
           .select({
             id: boatPricingTiers.id,
             boatId: boatPricingTiers.boatId,
@@ -132,8 +135,7 @@ export async function fetchBoatsAndTiersBulk(
           })
           .from(boatPricingTiers)
           .where(inArray(boatPricingTiers.id, tierIds))
-      : Promise.resolve([]),
-  ]);
+      : [];
 
   const boatsById = new Map(
     boatsRows.map((b) => [
