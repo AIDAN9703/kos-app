@@ -87,7 +87,7 @@ export function UserActionsMenu({
           {canPromoteToCaptain(captainStatus) ? (
             <DropdownMenuItem onSelect={() => setPromoting("captain")}>
               <Anchor className="size-4" />
-              Make a captain
+              {captainStatus === "PENDING" ? "Activate captain" : "Make a captain"}
             </DropdownMenuItem>
           ) : null}
           {canPromoteToCrew(crewStatus) ? (

@@ -93,8 +93,9 @@ export function PromoteToCaptainModal({
         <DialogHeader>
           <DialogTitle>Promote to captain</DialogTitle>
           <DialogDescription>
-            Add a captain profile for <span className="font-medium">{displayName}</span>. Status
-            starts as <span className="font-medium">PENDING</span> until ops sets them active.
+            Add a captain profile for <span className="font-medium">{displayName}</span>. Saving
+            makes them <span className="font-medium">ACTIVE</span>, so they can be assigned on
+            bookings. If they already have a captain profile, fields left blank keep what&apos;s on file.
           </DialogDescription>
         </DialogHeader>
 

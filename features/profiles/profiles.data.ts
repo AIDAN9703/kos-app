@@ -15,9 +15,9 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
  */
 
 export async function promoteToCaptain(userId: string, raw: unknown): Promise<void> {
-  await assertCan({ user: ["set-role"] });
+  const admin = await assertCan({ user: ["set-role"] });
   if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
-  await captainProfileService.promoteFromAdmin(userId, promoteCaptainFormSchema.parse(raw));
+  await captainProfileService.promoteFromAdmin(userId, promoteCaptainFormSchema.parse(raw), admin.id);
 }
 
 export async function promoteToCrew(userId: string, raw: unknown): Promise<void> {

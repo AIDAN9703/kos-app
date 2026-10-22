@@ -11,7 +11,8 @@ import type { CaptainStatus } from "@/database/types";
 import type { PromoteCaptainFormInput } from "@/features/profiles/promote-captain.validation";
 import { addUserRole, notDeactivatedSql } from "@/features/users/user-access.service";
 
-const DISABLED_STATUS: CaptainStatus = "INACTIVE";
+/** Profiles in these states cannot be overwritten by admin promote (already captain or restricted). */
+const NON_PROMOTABLE_CAPTAIN_STATUSES = new Set<CaptainStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
 
 class CaptainProfileService {
   /** Captains available for booking assignment (active profile + active user). */
@@ -50,14 +51,16 @@ class CaptainProfileService {
   }
 
   /**
-   * Create or reactivate a captain profile from admin promotion (with compliance fields).
-   * Fails if a non-INACTIVE profile already exists.
+   * Create or (re)activate a captain profile from admin promotion (with compliance fields).
+   * Sets status ACTIVE, verified by the admin, so the user appears in booking captain
+   * assignment. Re-promoting a PENDING or INACTIVE captain activates them; a field left
+   * blank keeps what's on file. Fails if profile is already ACTIVE, ON_LEAVE, or SUSPENDED.
    */
-  async promoteFromAdmin(userId: string, data: PromoteCaptainFormInput): Promise<void> {
+  async promoteFromAdmin(userId: string, data: PromoteCaptainFormInput, adminId: string): Promise<void> {
     const existing = await db.query.captainProfiles.findFirst({
       where: eq(captainProfiles.userId, userId),
     });
-    if (existing && existing.status !== DISABLED_STATUS) {
+    if (existing && NON_PROMOTABLE_CAPTAIN_STATUSES.has(existing.status)) {
       throw new Error("This user already has a captain profile.");
     }
 
@@ -70,37 +73,35 @@ class CaptainProfileService {
       }
     }
 
+    const now = new Date();
     const payload = {
-      uscgLicensed: data.uscgLicensed,
-      licenseType: data.licenseType?.trim() || null,
-      licenseNumber: data.licenseNumber?.trim() || null,
-      licenseExpiry,
-      emergencyContactName: data.emergencyContactName?.trim() || null,
-      emergencyContactPhone: data.emergencyContactPhone?.trim() || null,
-      yearsExperience: data.yearsExperience ?? null,
-      city: data.city?.trim() || null,
-      state: data.state?.trim() || null,
-      zip: data.zip?.trim() || null,
-      adminNotes: data.adminNotes?.trim() || null,
-      updatedAt: new Date(),
+      uscgLicensed: data.uscgLicensed || (existing?.uscgLicensed ?? false),
+      licenseType: data.licenseType?.trim() || existing?.licenseType || null,
+      licenseNumber: data.licenseNumber?.trim() || existing?.licenseNumber || null,
+      licenseExpiry: licenseExpiry ?? existing?.licenseExpiry ?? null,
+      emergencyContactName: data.emergencyContactName?.trim() || existing?.emergencyContactName || null,
+      emergencyContactPhone: data.emergencyContactPhone?.trim() || existing?.emergencyContactPhone || null,
+      yearsExperience: data.yearsExperience ?? existing?.yearsExperience ?? null,
+      city: data.city?.trim() || existing?.city || null,
+      state: data.state?.trim() || existing?.state || null,
+      zip: data.zip?.trim() || existing?.zip || null,
+      adminNotes: data.adminNotes?.trim() || existing?.adminNotes || null,
+      // An admin promoting someone is the verification.
+      status: "ACTIVE" as const,
+      verifiedAt: now,
+      verifiedByUserId: adminId,
+      updatedAt: now,
     };
 
     // The role is what opens the captain pages; the profile holds the details.
     await addUserRole(userId, "captain");
 
     if (!existing) {
-      await db.insert(captainProfiles).values({
-        userId,
-        status: "PENDING",
-        ...payload,
-      });
+      await db.insert(captainProfiles).values({ userId, ...payload });
     } else {
       await db
         .update(captainProfiles)
-        .set({
-          status: "PENDING",
-          ...payload,
-        })
+        .set(payload)
         .where(eq(captainProfiles.userId, userId));
     }
   }
