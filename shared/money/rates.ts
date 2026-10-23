@@ -56,6 +56,15 @@ export function tripLength(
   };
 }
 
+/**
+ * The rates pricing may use: active, with a guest price. Old rates of 0 were
+ * kept as 0 by the rebuild (SCHEMA 10), and a 0 rate is no rate: the trip is
+ * priced by hand, never as a free charter.
+ */
+function pricedRates(rates: readonly RateFact[]): RateFact[] {
+  return rates.filter((r) => r.isActive && r.guestPriceCents > 0);
+}
+
 type Charter = {
   rateId: string;
   quantity: number;
@@ -79,8 +88,8 @@ function bestRate(rates: readonly RateFact[], unit: RateUnit, count: number): Ch
 }
 
 /**
- * The charter line from the boat's active rates, or null for staff to price
- * by hand:
+ * The charter line from the boat's active, priced rates (pricedRates), or
+ * null for staff to price by hand:
  * 1. an HOUR rate of exactly the trip's length, once;
  * 2. else whole weeks, with a WEEK rate;
  * 3. else whole days, with a DAY rate.
@@ -92,7 +101,7 @@ export function charterFromRates(
   startsAt: Date,
   endsAt: Date
 ): Charter | null {
-  const active = rates.filter((r) => r.isActive);
+  const active = pricedRates(rates);
   const { hours, wholeDays, wholeWeeks } = tripLength(startsAt, endsAt);
   const hourly = active.find((r) => r.unit === "HOUR" && r.quantity === hours);
   if (hourly) {
@@ -118,13 +127,16 @@ export function suggestedOwnerPayCents(i: {
   return assertCents(i.charter.ownerNetPerUnitCents * i.charter.quantity, "owner pay");
 }
 
-/** The all-in "from" price (rule 4.1): the cheapest active rate + the cleaning fee + the service fee on both. */
+/**
+ * The all-in "from" price (rule 4.1): the cheapest active, priced rate
+ * (pricedRates) + the cleaning fee + the service fee on both.
+ */
 export function allInFromCents(i: {
   rates: readonly RateFact[];
   cleaningFeeCents: Cents | null;
   serviceFeeBps: Bps;
 }): Cents | null {
-  const prices = i.rates.filter((r) => r.isActive).map((r) => assertCents(r.guestPriceCents));
+  const prices = pricedRates(i.rates).map((r) => assertCents(r.guestPriceCents));
   if (prices.length === 0) return null;
   const base = assertCents(Math.min(...prices) + assertCents(i.cleaningFeeCents ?? 0), "base");
   return assertCents(base + serviceFeeCents(base, i.serviceFeeBps), "result");

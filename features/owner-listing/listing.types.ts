@@ -1,12 +1,23 @@
+import type { RegionId } from "@/shared/domain/values";
 import type { ListingStepId } from "./listing.constants";
 
 export type ListingStatus = "DRAFT" | "IN_REVIEW" | "CHANGES_REQUESTED" | "APPROVED";
 
-/** One trip length: the guest price, and the owner's rate (null on tiers from before rates). */
-export type ListingTrip = { hours: number; price: number; ownerRate: number | null };
+/**
+ * One hourly trip length (a boat_rate), in dollars: the guest price it's
+ * listed at (before the Service fee), and the owner's net (null before it's
+ * set). Both null for a Manager, who sees no money (rule 11.5).
+ */
+export type ListingTrip = { hours: number; price: number | null; ownerRate: number | null };
 
-/** One self-listed boat as the owner's listing flow sees it. */
-export interface ListingDraft {
+/** How a guest price follows the owner's net (rule 3.2): net + markup, rounded up. */
+export interface ListingPricing {
+  markupPercent: number;
+  roundingCents: number;
+}
+
+/** One self-listed boat as the listing's queries read it. */
+export interface ListingRecord {
   id: string;
   status: ListingStatus;
   active: boolean;
@@ -23,7 +34,10 @@ export interface ListingDraft {
   locationLabel: string | null;
   dockInfo: string | null;
   parkingInfo: string | null;
-  timezone: string | null;
+  /** Where KOS runs the boat; null for somewhere else (the team follows up). */
+  regionId: RegionId | null;
+  /** The region's zone (New York until there is one). */
+  timezone: string;
 
   /** Cover first, then the gallery. */
   images: string[];
@@ -35,12 +49,12 @@ export interface ListingDraft {
   sleeps: number | null;
   bathrooms: number | null;
 
-  /** Active trip lengths: what the owner earns and what guests pay, in dollars. */
+  /** Active trip lengths: what the owner earns and what guests are listed at, in dollars. */
   trips: ListingTrip[];
   captainArrangement: string | null;
   fuelIncluded: boolean;
-  /** KOS's markup on the owner's rates, percent; null means the default. */
-  markupPercent: number | null;
+  /** KOS's markup on the owner's rates, percent (staff set it before turning the listing on). */
+  markupPercent: number;
 
   rules: string | null;
   cancellationPolicy: string | null;
@@ -51,10 +65,16 @@ export interface ListingDraft {
   insuranceExpiry: Date | null;
 }
 
-/** A listing in KOS's review queue. */
-export interface ListingForReview extends ListingDraft {
-  /** The owner account it belongs to, and who to reach there. */
-  owner: { id: string; name: string; email: string; phone: string | null };
+/**
+ * One self-listed boat as the owner's listing flow sees it. The Owner role
+ * sees and sets the money; a Manager gets the trip lengths without amounts
+ * and no pricing (rule 11.5), and can't send or delete the listing.
+ */
+export interface ListingDraft extends Omit<ListingRecord, "markupPercent"> {
+  /** The Owner role: sees the money, sets the trips, sends and deletes the listing. */
+  canSeeMoney: boolean;
+  /** Null for a Manager. */
+  pricing: ListingPricing | null;
 }
 
 export type StepProgress = Record<Exclude<ListingStepId, "review">, boolean>;

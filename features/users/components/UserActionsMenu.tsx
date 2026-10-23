@@ -123,8 +123,8 @@ export function UserActionsMenu({
             <DialogTitle>{confirming === "delete" ? `Delete ${name}?` : `Deactivate ${name}?`}</DialogTitle>
             <DialogDescription>
               {confirming === "delete"
-                ? "Their account is removed for good. They have no bookings or history, so nothing else is affected."
-                : "They're signed out everywhere and can't sign in. Their bookings and history stay, and you can reactivate them any time."}
+                ? "Their account is removed for good. They have no trips or history, so nothing else is affected."
+                : "They're signed out everywhere and can't sign in. Their trips and history stay, and you can reactivate them any time."}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

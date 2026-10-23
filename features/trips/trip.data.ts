@@ -1,122 +1,987 @@
 import "server-only";
 
-import { notImplemented, type RuleViolation } from "@/shared/lib/errors";
-import type { TripPageVM } from "./trip-page.types";
+import { z } from "zod";
+import { db } from "@/database/client";
+import { addOnService } from "@/features/add-ons/add-on.service";
+import { getPolicy } from "@/features/app-settings/queries/policy.reads";
+import { busyWindow } from "@/features/availability/domain/busy-window";
+import { findBusyConflicts } from "@/features/availability/queries/busy-time.reads";
+import { listBrokers } from "@/features/commissions/queries/brokers.reads";
+import { getCustomer } from "@/features/customers/queries/customers.reads";
+import type { TimelineItem } from "@/features/history/queries/events.reads";
+import { assertInquiryAccess } from "@/features/inquiries/inquiry-access";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { atLocalMinutes, localDate, type LocalDate } from "@/shared/domain/local-time";
+import { RULES, type Policy } from "@/shared/domain/policy";
+import { formatTripRef } from "@/shared/domain/trip-ref";
+import {
+  CHANNELS,
+  MARKETPLACE_CHANNELS,
+  type CancelReason,
+  type Channel,
+  type LostReason,
+  type RateUnit,
+} from "@/shared/domain/values";
+import { staffActor } from "@/shared/lib/auth/actor";
+import type { SessionUser } from "@/shared/lib/auth/session-user";
+import config from "@/shared/lib/config";
+import {
+  AccessDenied,
+  parseOrThrow,
+  RuleError,
+  type RuleViolation,
+} from "@/shared/lib/errors";
+import { runUseCase } from "@/shared/lib/use-case";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import {
+  cancellationOwnerShareCents,
+  charterFromRates,
+  depositCents,
+  payoutHold,
+  refundableCents,
+  suggestedOwnerPayCents,
+  sumCents,
+  totalBeforeCreditsCents,
+  tripEconomics,
+  tripMoney,
+  type PayoutHold,
+  type RateFact,
+} from "@/shared/money";
+import { attentionFlags } from "./domain/attention";
+import { checkBoatWindow } from "./domain/boat-rules";
+import { confirmationGaps } from "./domain/confirmation";
+import { nextStep } from "./domain/next-step";
+import { discountOverLimit, draftLines, type PriceInput } from "./domain/pricing";
+import { getBoatRuleFacts, getTripBoat } from "./queries/trip-boats.reads";
+import { getAddOnPrices } from "./queries/trip-lines.reads";
+import { DEFAULT_TIMEZONE } from "./queries/trip-sql";
+import { getTripPageData, type TripPageData } from "./queries/trip-views.reads";
+import { findTripIdByInquiry, resolveLegacyId } from "./queries/trips.reads";
+import { assertTripAccess, type TripViewer } from "./trip-access";
+import type { ComposerVM, PricePreview, RateCharter, TripPageVM } from "./trip-page.types";
 import type { ReserveOutcome } from "./trip.types";
+import * as tripUseCases from "./use-cases";
+import {
+  addTripBoatSchema,
+  addTripNoteSchema,
+  assignCaptainSchema,
+  cancelTripSchema,
+  confirmTripBoatSchema,
+  createTripSchema,
+  dropTripBoatSchema,
+  extendQuoteHoldSchema,
+  logTripContactSchema,
+  markTripLostSchema,
+  priceTripSchema,
+  reserveWithoutPaymentSchema,
+  sendQuoteSchema,
+  setBroughtBySchema,
+  setCrewSchema,
+  setOwnerPaySchema,
+  setPaymentScheduleSchema,
+  setTripCostsSchema,
+  swapTripBoatSchema,
+  tripIdSchema,
+  updateTripDetailsSchema,
+} from "./trip.validation";
 
-export async function getTripPage(_id: string): Promise<TripPageVM> {
-  throw notImplemented("features/trips/trip.data.ts#getTripPage");
+/**
+ * The staff trip page and the composer (W3-2). Each door checks who is asking
+ * (assertTripAccess: admins on any trip, brokers on their own), validates
+ * with the trip schemas, then runs one use case, or reads and builds a view
+ * model. Money a broker may not see (trip:view-economics) never leaves here.
+ */
+
+type TripAction = Parameters<typeof assertTripAccess>[1];
+
+/** Access through a trip boat: the trip it belongs to (an unknown boat is "not found"). */
+async function assertTripBoatAccess(
+  tripBoatId: string,
+  action: TripAction
+): Promise<{ user: SessionUser; viewer: TripViewer; tripId: string }> {
+  const row = await getTripBoat(db, tripBoatId);
+  if (!row) throw new AccessDenied("That trip doesn't exist.", 404);
+  const { user, viewer } = await assertTripAccess(row.tripId, action);
+  return { user, viewer, tripId: row.tripId };
+}
+
+// ---------------------------------------------------------------------------
+// Reads
+// ---------------------------------------------------------------------------
+
+/** The holds only a staff decision on owner pay lifts (ARCHITECTURE section 3). */
+const DECISION_HOLDS: readonly PayoutHold[] = [
+  "CANCELLED_AWAITING_DECISION",
+  "DROPPED_AWAITING_DECISION",
+  "REFUNDED_BEFORE_TRIP",
+];
+
+const UNIT_WORDS: Record<RateUnit, [string, string]> = {
+  HOUR: ["hour", "hours"],
+  DAY: ["day", "days"],
+  WEEK: ["week", "weeks"],
+};
+
+/** "4 hours", "1 day × 3". */
+function rateLabel(rate: Pick<RateFact, "unit" | "quantity"> | undefined, times: number): string {
+  if (!rate) return times > 1 ? `Rate × ${times}` : "Rate";
+  const [one, many] = UNIT_WORDS[rate.unit];
+  const unit = `${rate.quantity} ${rate.quantity === 1 ? one : many}`;
+  return times > 1 ? `${unit} × ${times}` : unit;
+}
+
+/** The charter the boat's rates give for this length, labelled, or null. */
+function rateCharterFor(rates: readonly RateFact[], startsAt: Date, endsAt: Date) {
+  const charter = charterFromRates(rates, startsAt, endsAt);
+  if (!charter) return { charter: null, rateCharter: null };
+  const rateCharter: RateCharter = {
+    rateId: charter.rateId,
+    unitCents: charter.unitCents,
+    quantity: charter.quantity,
+    label: rateLabel(
+      rates.find((r) => r.id === charter.rateId),
+      charter.quantity
+    ),
+  };
+  return { charter, rateCharter };
+}
+
+function stripeDashboardUrl(paymentIntentId: string | null): string | null {
+  if (!paymentIntentId) return null;
+  const base = config.stripeLive
+    ? "https://dashboard.stripe.com"
+    : "https://dashboard.stripe.com/test";
+  return `${base}/payments/${paymentIntentId}`;
+}
+
+/** The trip page's view model, from what getTripPageData read and the pure rules. */
+function buildTripPage(
+  data: TripPageData,
+  viewer: TripViewer,
+  policy: Policy,
+  pickers: TripPageVM["pickers"],
+  now: Date
+): TripPageVM {
+  const { trip, moneyFacts: facts } = data;
+  const econ = viewer.canSeeEconomics;
+  const money = tripMoney(facts, localDate(now, data.timezone));
+  const active = data.boats.filter((b) => b.removedAt === null);
+  const gaps = confirmationGaps(
+    active.map((b) => ({
+      tripBoatId: b.id,
+      removedAt: b.removedAt,
+      ownerConfirmedAt: b.ownerConfirmedAt,
+      captainUserId: b.captainUserId,
+    }))
+  );
+  const holds = new Map<string, PayoutHold | null>(
+    data.boats.map((b) => {
+      const f = data.payoutHoldFacts.get(b.id);
+      return [b.id, f ? payoutHold(f) : null];
+    })
+  );
+  const holdList = [...holds.values()];
+  const ownerPayMissing = active.some((b) => !b.ownerIsHouse && b.ownerPayCents === null);
+  const firstStartAt = active.reduce<Date | null>(
+    (min, b) => (min === null || b.startsAt.getTime() < min.getTime() ? b.startsAt : min),
+    null
+  );
+  const holdExpiresAt = data.hold?.expiresAt ?? null;
+  const attention = attentionFlags({
+    stage: trip.stage,
+    money,
+    gaps,
+    firstStartAt,
+    holdExpiresAt,
+    ownerPayMissing,
+    payoutHolds: holdList,
+    refundsNeedingReview: data.refunds.filter((r) => r.needsReview).length,
+    importClash: active.some((b) => b.importClash),
+    now,
+    policy,
+    closedAt: trip.closedAt,
+    payments: facts.payments
+      .filter((p) => p.state === "SUCCEEDED")
+      .map((p) => ({ receivedAt: p.receivedAt, refundableCents: refundableCents(p.id, facts) })),
+  });
+  const next = nextStep({
+    stage: trip.stage,
+    money,
+    gaps,
+    holdExpiresAt,
+    paidButNotReserved: attention.includes("PAID_NOT_RESERVED"),
+    payoutHold:
+      holdList.find((h) => h !== null && DECISION_HOLDS.includes(h)) ??
+      holdList.find((h) => h !== null) ??
+      null,
+    ownerPayMissing,
+    now,
+  });
+  const totalBefore = totalBeforeCreditsCents(facts.lines);
+  const kept = Math.max(0, money.paidCents);
+
+  const closeReason: LostReason | CancelReason | null =
+    trip.stage === "LOST"
+      ? trip.lostReason
+      : trip.stage === "CANCELLED"
+        ? trip.cancelReason
+        : null;
+
+  return {
+    tripId: trip.id,
+    tripRef: formatTripRef(trip.number),
+    stage: trip.stage,
+    bookedVia: trip.bookedVia,
+    channel: trip.channel,
+    nextStep: next,
+    attention,
+    customer: {
+      id: data.customer.id,
+      name: data.customer.name,
+      email: data.customer.email,
+      phone: data.customer.phone,
+      hasAccount: data.customer.userId !== null,
+      smsConsent: data.customer.smsConsentAt !== null && data.customer.smsOptedOutAt === null,
+    },
+    inquiryId: trip.inquiryId,
+    staff: data.staff,
+    broughtBy: data.broughtBy,
+    regionId: trip.regionId as TripPageVM["regionId"],
+    timezone: data.timezone,
+    occasion: trip.occasion,
+    guestNotes: trip.guestNotes,
+    staffNotes: trip.staffNotes,
+    payLaterReason: trip.payLaterReason,
+    close:
+      closeReason !== null && trip.closedAt !== null
+        ? { at: trip.closedAt, by: data.closedByName, reason: closeReason, note: trip.closeNote }
+        : null,
+    hold: data.hold,
+    createdAt: trip.createdAt,
+    noShow: trip.noShow,
+    terms: {
+      serviceFeeBps: trip.serviceFeeBps,
+      depositBps: trip.depositBps,
+      balanceDueDays: trip.balanceDueDays,
+      balanceDueOn: trip.balanceDueOn,
+      quoteHoldHours: policy.quoteHoldHours,
+    },
+    boats: data.boats.map((b) => {
+      const hold = holds.get(b.id) ?? null;
+      const { charter, rateCharter } = rateCharterFor(b.rates, b.startsAt, b.endsAt);
+      const rateOwnerPay = econ
+        ? suggestedOwnerPayCents({ isHouse: b.ownerIsHouse, charter })
+        : null;
+      return {
+        tripBoatId: b.id,
+        boatId: b.boatId,
+        boatName: b.boatName,
+        image: b.image,
+        ownerName: b.ownerName,
+        ownerIsHouse: b.ownerIsHouse,
+        startsAt: b.startsAt,
+        endsAt: b.endsAt,
+        guestCount: b.guestCount,
+        pickupLocation: b.pickupLocation,
+        captain: b.captainUserId ? { userId: b.captainUserId, name: b.captainName ?? "" } : null,
+        crew: b.crew,
+        ownerConfirmedAt: b.ownerConfirmedAt,
+        ownerConfirmedBy: b.ownerConfirmedByName,
+        ownerConfirmationNote: b.ownerConfirmationNote,
+        removedAt: b.removedAt,
+        removedReason: b.removedReason,
+        ownerPayCents: econ ? b.ownerPayCents : null,
+        captainCostCents: econ ? b.captainCostCents : null,
+        payoutHold: econ ? hold : null,
+        suggestedOwnerPayCents:
+          econ && hold === "CANCELLED_AWAITING_DECISION" && b.ownerPayCents !== null
+            ? cancellationOwnerShareCents({
+                ownerPayCents: b.ownerPayCents,
+                totalBeforeCreditsCents: totalBefore,
+                keptCents: kept,
+              })
+            : null,
+        importClash: b.importClash,
+        rateCharter,
+        rateOwnerPayCents: rateOwnerPay,
+        ownerPayDiffersFromRate:
+          econ &&
+          !b.ownerIsHouse &&
+          b.ownerPayCents !== null &&
+          rateOwnerPay !== null &&
+          b.ownerPayCents !== rateOwnerPay,
+      };
+    }),
+    lines: data.lines.map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      label: l.label,
+      quantity: l.quantity,
+      unitCents: l.unitCents,
+      amountCents: l.amountCents,
+      tripBoatId: l.tripBoatId,
+      refundId: l.refundId,
+      addOnId: l.addOnId,
+    })),
+    costs: econ
+      ? data.costs.map((c) => ({
+          id: c.id,
+          kind: c.kind,
+          label: c.label,
+          vendor: c.vendor,
+          amountCents: c.amountCents,
+          tripBoatId: c.tripBoatId,
+        }))
+      : null,
+    money,
+    economics: econ ? tripEconomics(facts) : null,
+    // Money that moved or tried to: open and abandoned checkouts aren't payments.
+    payments: data.payments
+      .filter((p) => p.state === "SUCCEEDED" || p.state === "PROCESSING" || p.state === "FAILED")
+      .map((p) => ({
+        id: p.id,
+        amountCents: p.amountCents,
+        method: p.method,
+        state: p.state,
+        reference: p.reference,
+        receivedAt: p.receivedAt,
+        recordedBy: p.recordedByName,
+        stripeFeeCents: econ ? p.stripeFeeCents : null,
+        refundableCents: p.state === "SUCCEEDED" ? refundableCents(p.id, facts) : 0,
+        checkoutOption: p.checkoutOption,
+        note: p.note,
+        stripeUrl: econ ? stripeDashboardUrl(p.stripePaymentIntentId) : null,
+        refunds: data.refunds
+          .filter((r) => r.paymentId === p.id)
+          .map((r) => ({
+            id: r.id,
+            kind: r.kind,
+            amountCents: r.amountCents,
+            status: r.status,
+            reason: r.reason,
+            note: r.note,
+            creditCents: r.creditCents,
+            needsReview: r.needsReview,
+            decidedBy: r.decidedByName,
+            createdAt: r.createdAt,
+          })),
+        disputes: data.disputes
+          .filter((d) => d.paymentId === p.id)
+          .map((d) => ({
+            id: d.id,
+            amountCents: d.amountCents,
+            status: d.status,
+            reason: d.reason,
+            evidenceDueAt: d.evidenceDueAt,
+          })),
+      })),
+    timeline: econ ? data.timeline : timelineWithoutEconomics(data.timeline),
+    viewer,
+    pickers,
+  };
 }
 
 /**
- * An old /admin/bookings/[id] link (a trip, an old booking or an inquiry id) → where it lives now,
- * or null.
+ * The timeline for a viewer who may not see economics (rule 13): owner
+ * payout events go (their summaries carry owner pay), no raw event data
+ * reaches the page (fees, amounts, before/after), a message keeps only its
+ * channel, and an owner-pay note stays with the staff who can see owner pay.
  */
-export async function resolveLegacyAdminLink(_id: string): Promise<string | null> {
-  throw notImplemented("features/trips/trip.data.ts#resolveLegacyAdminLink");
+function timelineWithoutEconomics(items: readonly TimelineItem[]): TimelineItem[] {
+  return items
+    .filter((i) => !i.type.startsWith("owner_payout."))
+    .map((i) => ({
+      ...i,
+      content: i.type === EVENT_TYPES.OWNER_PAY_SET ? null : i.content,
+      data:
+        i.kind === "message"
+          ? { channel: (i.data as { channel?: string } | null)?.channel ?? null }
+          : null,
+    }));
 }
 
-/** What the trip composer needs. Its view model is the W3-2 owner's to define. */
-export async function getComposerData(_raw: unknown): Promise<unknown> {
-  throw notImplemented("features/trips/trip.data.ts#getComposerData");
+/** The add-on catalog and the brokers, for the pickers of the trip page and the composer. */
+async function loadPickers(): Promise<TripPageVM["pickers"]> {
+  const catalog = await addOnService.getActiveAddOns();
+  const brokers = await listBrokers(db);
+  return {
+    addOns: catalog.map((a) => ({ id: a.id, name: a.name, defaultPriceCents: a.defaultPriceCents })),
+    brokers: brokers.map((b) => ({ id: b.id, name: b.name, isTeam: b.isTeam })),
+  };
 }
 
-/** The composer's live price, without saving. Its shape is the W3-2 owner's to define. */
-export async function previewPrice(_raw: unknown): Promise<unknown> {
-  throw notImplemented("features/trips/trip.data.ts#previewPrice");
+export async function getTripPage(id: string): Promise<TripPageVM> {
+  const { viewer } = await assertTripAccess(id, "view");
+  const data = await getTripPageData(db, id);
+  if (!data) throw new AccessDenied("That trip doesn't exist.", 404);
+  const policy = await getPolicy(db);
+  return buildTripPage(data, viewer, policy, await loadPickers(), new Date());
 }
+
+/**
+ * An old /admin/bookings/[id] or /brokers/deals/[id] link (a trip, an old
+ * booking or an inquiry id) → where it lives now for this viewer, or null.
+ * The page it leads to checks access to that trip or inquiry.
+ */
+export async function resolveLegacyAdminLink(id: string): Promise<string | null> {
+  const user = await assertCan({ trip: ["view"] });
+  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  const found = await resolveLegacyId(db, id);
+  if (!found) return null;
+  const base = user.isAdmin ? "/admin" : "/brokers";
+  if (found.kind === "trip") return `${base}/trips/${found.id}`;
+  // An old inquiry that has since become a trip opens the trip.
+  const tripId = await findTripIdByInquiry(db, found.id);
+  return tripId ? `${base}/trips/${tripId}` : `${base}/inquiries/${found.id}`;
+}
+
+const uuid = z.string().uuid("That id isn't valid.");
+const composerQuerySchema = z.object({
+  inquiryId: uuid.optional(),
+  customerId: uuid.optional(),
+  boatId: uuid.optional(),
+  date: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    // A real calendar day: 2026-02-30 matches the pattern but isn't one.
+    .refine((d) => {
+      const t = new Date(`${d}T00:00:00Z`);
+      return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
+    }, "Pick a date.")
+    .optional(),
+});
+
+/** A new trip starts at 10:00 on the day asked for, for four hours: staff change it. */
+const DEFAULT_START_MINUTES = 10 * 60;
+const DEFAULT_LENGTH_MS = 4 * 3_600_000;
+
+/** The staff member creating trips, and what they may do (no trip yet, so no row checks). */
+async function composerViewer(): Promise<{ user: SessionUser; viewer: ComposerVM["viewer"]; policy: Policy }> {
+  const user = await assertCan({ trip: ["create"] });
+  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  const policy = await getPolicy(db);
+  return {
+    user,
+    policy,
+    viewer: {
+      userId: user.id,
+      basePath: user.isAdmin ? "/admin/trips" : "/brokers/trips",
+      canAssign: can(user, { trip: ["assign"] }),
+      canSeeEconomics: can(user, { trip: ["view-economics"] }),
+      canSetOwnerPay: can(user, { trip: ["owner-pay"] }),
+      maxDiscountBps: can(user, { trip: ["discount-over-limit"] })
+        ? null
+        : policy.brokerMaxDiscountBps,
+    },
+  };
+}
+
+/**
+ * What the composer needs: raw is { inquiryId?, customerId?, boatId?, date? }
+ * from the page's search params. Converting an inquiry needs edit access to
+ * it, and starts from what the guest asked for.
+ */
+export async function getComposerData(raw: unknown): Promise<ComposerVM> {
+  const input = parseOrThrow(composerQuerySchema, raw);
+  const { viewer, policy } = await composerViewer();
+
+  let inquiry: ComposerVM["inquiry"] = null;
+  let customer: ComposerVM["customer"] = null;
+  let inquiryBoatId: string | null = null;
+  let guestCount: number | null = null;
+  let occasion: string | null = null;
+  let channel: Channel = "PHONE";
+  let date: LocalDate | null = input.date ?? null;
+
+  if (input.inquiryId) {
+    const { inquiry: row } = await assertInquiryAccess(input.inquiryId, "edit");
+    inquiry = {
+      id: row.id,
+      customerId: row.customerId,
+      customerName: row.customerName,
+      customerEmail: row.customerEmail,
+      customerPhone: row.customerPhone,
+      channel: row.channel,
+      message: row.message,
+      boatName: row.boatName,
+      preferredDate: row.preferredDate,
+      guestCount: row.guestCount,
+      budgetCents: row.budgetCents,
+      convertedTripId: row.convertedTripId,
+    };
+    customer = {
+      id: row.customerId,
+      name: row.customerName,
+      email: row.customerEmail,
+      phone: row.customerPhone,
+    };
+    inquiryBoatId = row.boatId;
+    guestCount = row.guestCount;
+    occasion = row.occasion;
+    channel = row.channel;
+    date = date ?? row.preferredDate;
+  } else if (input.customerId) {
+    const row = await getCustomer(db, input.customerId);
+    if (row) customer = { id: row.id, name: row.name, email: row.email, phone: row.phone };
+  }
+
+  const boatId = input.boatId ?? inquiryBoatId;
+  const facts = boatId ? (await getBoatRuleFacts(db, [boatId])).get(boatId) : undefined;
+  const timezone = facts?.timezone ?? DEFAULT_TIMEZONE;
+  const startsAt = date ? atLocalMinutes(date, DEFAULT_START_MINUTES, timezone) : null;
+
+  const pickers = await loadPickers();
+  return {
+    inquiry,
+    customer,
+    prefill: {
+      boat: facts
+        ? { id: facts.boatId, name: facts.name, timezone: facts.timezone, capacity: facts.capacity }
+        : null,
+      startsAt,
+      endsAt: startsAt ? new Date(startsAt.getTime() + DEFAULT_LENGTH_MS) : null,
+      guestCount,
+      occasion,
+      channel,
+    },
+    addOns: pickers.addOns,
+    brokers: pickers.brokers,
+    viewer,
+    policy: {
+      serviceFeeBps: policy.serviceFeeBps,
+      depositBps: policy.depositBps,
+      quoteHoldHours: policy.quoteHoldHours,
+    },
+  };
+}
+
+const cents = z.number().int("Whole cents only.").min(0, "0 or more.").max(100_000_000_000);
+const previewSchema = z.object({
+  channel: z.enum(CHANNELS).default("PHONE"),
+  boats: z
+    .array(
+      z.object({
+        boatId: uuid,
+        startsAt: z.coerce.date(),
+        endsAt: z.coerce.date(),
+        guestCount: z.number().int().min(1).max(1000),
+        charterUnitCents: cents.optional(),
+        useRate: z.boolean().optional(),
+        cleaningCents: cents.nullable().optional(),
+        ownerPayCents: cents.nullable().optional(),
+      })
+    )
+    .min(1, "Pick a boat.")
+    .max(10),
+  addOns: z
+    .array(
+      z.object({
+        boatIndex: z.number().int().min(0).optional(),
+        addOnId: uuid.nullable().default(null),
+        label: z.string().trim().max(200).optional(),
+        quantity: z.number().int().min(1).max(1000),
+        unitCents: cents.optional(),
+      })
+    )
+    .max(50)
+    .default([]),
+  discountCents: cents.optional(),
+  other: z
+    .array(z.object({ label: z.string().trim().max(200), cents }))
+    .max(20)
+    .optional(),
+});
+
+/**
+ * The composer's live price, saving nothing: the lines createTrip would
+ * write (draftLines), the fee and the deposit, with the rule checks (5.4,
+ * staff mode), boats already busy then, the discount limit (rule 13) and
+ * owner pay above the charter as warnings. Hard ones mean the trip can't be
+ * saved as it is.
+ */
+export async function previewPrice(raw: unknown): Promise<PricePreview> {
+  const input = parseOrThrow(previewSchema, raw);
+  const { user, viewer, policy } = await composerViewer();
+  const now = new Date();
+  const facts = await getBoatRuleFacts(
+    db,
+    input.boats.map((b) => b.boatId)
+  );
+  const warnings: RuleViolation[] = [];
+  const boats = input.boats.map((b) => facts.get(b.boatId));
+  const known = boats.filter((f): f is NonNullable<typeof f> => f !== undefined);
+  if (known.length < boats.length) {
+    warnings.push({ code: "NO_BOAT", message: "That boat doesn't exist.", hard: true });
+  }
+  const tripRegionId = known.find((f) => f.regionId !== null)?.regionId ?? null;
+  const serviceFeeBps = (MARKETPLACE_CHANNELS as readonly Channel[]).includes(input.channel)
+    ? RULES.marketplaceServiceFeeBps
+    : policy.serviceFeeBps;
+
+  // Each boat: its rules, its charter (by hand, else the rate), cleaning, and owner pay from the net.
+  const priced: PriceInput["boats"] = [];
+  const previewBoats: PricePreview["boats"] = [];
+  const windows: { index: number; boatId: string; startsAt: Date; busyUntil: Date }[] = [];
+  input.boats.forEach((b, index) => {
+    const f = boats[index];
+    if (!f) return;
+    warnings.push(
+      ...checkBoatWindow({
+        boat: f,
+        tripRegionId,
+        startsAt: b.startsAt,
+        endsAt: b.endsAt,
+        guestCount: b.guestCount,
+        now,
+        mode: "staff",
+        instantBook: false,
+      })
+    );
+    const validRange = b.endsAt.getTime() > b.startsAt.getTime();
+    if (validRange) {
+      const w = busyWindow(b.startsAt, b.endsAt, f.turnaroundMinutes);
+      windows.push({ index, boatId: f.boatId, startsAt: w.startsAt, busyUntil: w.busyUntil });
+    }
+    const { charter: fromRates, rateCharter } = validRange
+      ? rateCharterFor(f.rates, b.startsAt, b.endsAt)
+      : { charter: null, rateCharter: null };
+    const charter =
+      b.charterUnitCents !== undefined
+        ? { unitCents: b.charterUnitCents, quantity: 1, rateId: null, fromRate: false }
+        : b.useRate !== false && fromRates
+          ? {
+              unitCents: fromRates.unitCents,
+              quantity: fromRates.quantity,
+              rateId: fromRates.rateId,
+              fromRate: true,
+            }
+          : null;
+    const cleaningCents = b.cleaningCents !== undefined ? b.cleaningCents : f.cleaningFeeCents;
+    const rateOwnerPay = viewer.canSeeEconomics
+      ? suggestedOwnerPayCents({ isHouse: f.ownerIsHouse, charter: fromRates })
+      : null;
+    if (!charter) {
+      warnings.push({
+        code: "NO_PRICE",
+        message: `${f.name} has no rate for a trip this long: enter its price.`,
+        hard: true,
+      });
+    } else {
+      priced.push({
+        tripBoatId: `b${index}`,
+        boatName: f.name,
+        charter: { unitCents: charter.unitCents, quantity: charter.quantity, rateId: charter.rateId },
+        cleaningCents,
+      });
+      const ownerPay = b.ownerPayCents !== undefined ? b.ownerPayCents : rateOwnerPay;
+      if (b.ownerPayCents !== undefined && b.ownerPayCents !== null && !viewer.canSetOwnerPay) {
+        warnings.push({
+          code: "OWNER_PAY",
+          message: "Only an admin can set owner pay by hand.",
+          hard: true,
+        });
+      }
+      if (b.ownerPayCents !== undefined && b.ownerPayCents !== null && f.ownerIsHouse) {
+        warnings.push({
+          code: "HOUSE_OWNER_PAY",
+          message: `${f.name} is KOS's own boat: it has no owner pay.`,
+          hard: true,
+        });
+      }
+      if (
+        viewer.canSeeEconomics &&
+        ownerPay !== null &&
+        ownerPay > charter.unitCents * charter.quantity
+      ) {
+        warnings.push({
+          code: "OWNER_PAY_OVER_CHARTER",
+          message: `${f.name}'s owner pay is more than its charter: KOS would lose money on it.`,
+          hard: false,
+        });
+      }
+    }
+    previewBoats.push({
+      index,
+      boatName: f.name,
+      timezone: f.timezone,
+      capacity: f.capacity,
+      ownerIsHouse: f.ownerIsHouse,
+      rate: rateCharter,
+      charter: charter
+        ? { unitCents: charter.unitCents, quantity: charter.quantity, fromRate: charter.fromRate }
+        : null,
+      cleaningCents,
+      rateOwnerPayCents: rateOwnerPay,
+    });
+  });
+
+  // Already busy then: sending the quote would be refused, so say so now.
+  const conflicts = await findBusyConflicts(db, windows, [], now);
+  for (const c of conflicts) {
+    const w = windows.find(
+      (x) =>
+        x.boatId === c.boatId &&
+        x.startsAt.getTime() < c.busyUntil.getTime() &&
+        x.busyUntil.getTime() > c.startsAt.getTime()
+    );
+    const name = w ? (boats[w.index]?.name ?? "The boat") : "The boat";
+    warnings.push({
+      code: "BUSY",
+      message: `${name} is already busy then${c.tripRef ? ` (${c.tripRef})` : ""}.`,
+      hard: false,
+    });
+  }
+
+  // Add-ons, priced for their boat as the save will price them.
+  const prices = await getAddOnPrices(
+    db,
+    input.addOns.map((a) => a.addOnId).filter((x): x is string => x !== null),
+    input.boats.map((b) => b.boatId)
+  );
+  const addOns: PriceInput["addOns"] = [];
+  for (const a of input.addOns) {
+    const boatId = a.boatIndex !== undefined ? (input.boats[a.boatIndex]?.boatId ?? null) : null;
+    const tripBoatId = a.boatIndex !== undefined && boatId ? `b${a.boatIndex}` : null;
+    if (a.addOnId === null) {
+      if (!a.label || a.unitCents === undefined) {
+        warnings.push({
+          code: "ADD_ON",
+          message: "A one-off add-on needs a name and a price.",
+          hard: true,
+        });
+        continue;
+      }
+      addOns.push({
+        tripBoatId,
+        addOnId: null,
+        label: a.label,
+        quantity: a.quantity,
+        unitCents: a.unitCents,
+        kosCostCents: null,
+        vendor: null,
+      });
+      continue;
+    }
+    const price = prices.get(`${boatId ?? ""}:${a.addOnId}`) ?? prices.get(`:${a.addOnId}`);
+    if (!price) {
+      warnings.push({ code: "ADD_ON", message: "That add-on isn't in the catalog.", hard: true });
+      continue;
+    }
+    const unitCents =
+      a.unitCents !== undefined ? a.unitCents : price.complimentary ? 0 : price.priceCents;
+    if (unitCents === null) {
+      warnings.push({
+        code: "ADD_ON",
+        message: `${price.name} has no price yet: enter one.`,
+        hard: true,
+      });
+      continue;
+    }
+    addOns.push({
+      tripBoatId,
+      addOnId: price.addOnId,
+      label: a.label || price.name,
+      quantity: a.quantity,
+      unitCents,
+      kosCostCents: price.costCents === null ? null : price.costCents * a.quantity,
+      vendor: price.vendor,
+    });
+  }
+
+  let lines: ReturnType<typeof draftLines> = [];
+  try {
+    lines = draftLines({
+      boats: priced,
+      addOns,
+      discountCents: input.discountCents ?? 0,
+      other: (input.other ?? []).map((o) => ({
+        tripBoatId: null,
+        label: o.label || "Other",
+        cents: o.cents,
+      })),
+      tax: [],
+      serviceFeeBps,
+    });
+  } catch (error) {
+    if (error instanceof RuleError) warnings.push(...error.violations);
+    else if (error instanceof RangeError) {
+      warnings.push({ code: "BAD_LINE", message: "A line's amount isn't valid.", hard: true });
+    } else throw error;
+  }
+  const over = discountOverLimit(lines, policy.brokerMaxDiscountBps);
+  const canOver = can(user, { trip: ["discount-over-limit"] });
+  if (over && !canOver) {
+    warnings.push({
+      code: "DISCOUNT_OVER_LIMIT",
+      message: `A discount over ${policy.brokerMaxDiscountBps / 100}% needs an admin.`,
+      hard: true,
+    });
+  }
+
+  const amount = (l: { unitCents: number; quantity: number }) => l.unitCents * l.quantity;
+  const totalCents = sumCents(lines.map(amount));
+  return {
+    boats: previewBoats,
+    lines: lines.map((l) => ({
+      kind: l.kind,
+      label: l.label,
+      quantity: l.quantity,
+      unitCents: l.unitCents,
+      amountCents: amount(l),
+      boatIndex: l.tripBoatId ? Number(l.tripBoatId.slice(1)) : null,
+    })),
+    serviceFeeBps,
+    feeCents: sumCents(lines.filter((l) => l.kind === "SERVICE_FEE").map(amount)),
+    totalCents,
+    depositBps: policy.depositBps,
+    depositCents: depositCents(totalCents, policy.depositBps),
+    discountOverLimit: over,
+    maxDiscountBps: policy.brokerMaxDiscountBps,
+    canDiscountOverLimit: canOver,
+    warnings,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Writes: access, validate, one use case
+// ---------------------------------------------------------------------------
 
 export async function createTrip(
-  _raw: unknown
+  raw: unknown
 ): Promise<{ tripId: string; number: number; warnings: RuleViolation[] }> {
-  throw notImplemented("features/trips/trip.data.ts#createTrip");
+  const input = parseOrThrow(createTripSchema, raw);
+  const user = await assertCan({ trip: ["create"] });
+  return runUseCase(tripUseCases.createTrip, input, staffActor(user));
 }
 
-export async function priceTrip(_raw: unknown): Promise<{
+export async function priceTrip(raw: unknown): Promise<{
   totalCents: number;
   balanceCents: number;
   refundDueCents: number;
   warnings: RuleViolation[];
 }> {
-  throw notImplemented("features/trips/trip.data.ts#priceTrip");
+  const input = parseOrThrow(priceTripSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "price");
+  return runUseCase(tripUseCases.priceTrip, input, staffActor(user));
 }
 
-export async function updateTripDetails(_raw: unknown): Promise<{ backToReserved: boolean }> {
-  throw notImplemented("features/trips/trip.data.ts#updateTripDetails");
+export async function updateTripDetails(raw: unknown): Promise<{ backToReserved: boolean }> {
+  const input = parseOrThrow(updateTripDetailsSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "edit");
+  return runUseCase(tripUseCases.updateTripDetails, input, staffActor(user));
 }
 
-export async function addTripBoat(_raw: unknown): Promise<{ tripBoatId: string }> {
-  throw notImplemented("features/trips/trip.data.ts#addTripBoat");
+export async function addTripBoat(raw: unknown): Promise<{ tripBoatId: string }> {
+  const input = parseOrThrow(addTripBoatSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "edit");
+  return runUseCase(tripUseCases.addTripBoat, input, staffActor(user));
 }
 
-export async function swapTripBoat(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#swapTripBoat");
+export async function swapTripBoat(raw: unknown): Promise<void> {
+  const input = parseOrThrow(swapTripBoatSchema, raw);
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "edit");
+  await runUseCase(tripUseCases.swapTripBoat, input, staffActor(user));
 }
 
-export async function dropTripBoat(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#dropTripBoat");
+export async function dropTripBoat(raw: unknown): Promise<void> {
+  const input = parseOrThrow(dropTripBoatSchema, raw);
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "edit");
+  await runUseCase(tripUseCases.dropTripBoat, input, staffActor(user));
 }
 
-export async function setOwnerPay(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#setOwnerPay");
+export async function setOwnerPay(raw: unknown): Promise<void> {
+  const input = parseOrThrow(setOwnerPaySchema, raw);
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "owner-pay");
+  await runUseCase(tripUseCases.setOwnerPay, input, staffActor(user));
 }
 
-export async function setTripCosts(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#setTripCosts");
+export async function setTripCosts(raw: unknown): Promise<void> {
+  const input = parseOrThrow(setTripCostsSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "edit");
+  await runUseCase(tripUseCases.setTripCosts, input, staffActor(user));
 }
 
-export async function setPaymentSchedule(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#setPaymentSchedule");
+export async function setPaymentSchedule(raw: unknown): Promise<void> {
+  const input = parseOrThrow(setPaymentScheduleSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "set-schedule");
+  await runUseCase(tripUseCases.setPaymentSchedule, input, staffActor(user));
 }
 
-export async function sendQuote(_raw: unknown): Promise<{ holdExpiresAt: Date }> {
-  throw notImplemented("features/trips/trip.data.ts#sendQuote");
+export async function sendQuote(raw: unknown): Promise<{ holdExpiresAt: Date }> {
+  const input = parseOrThrow(sendQuoteSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "send");
+  return runUseCase(tripUseCases.sendQuote, input, staffActor(user));
 }
 
-export async function extendQuoteHold(_raw: unknown): Promise<{ expiresAt: Date }> {
-  throw notImplemented("features/trips/trip.data.ts#extendQuoteHold");
+export async function extendQuoteHold(raw: unknown): Promise<{ expiresAt: Date }> {
+  const input = parseOrThrow(extendQuoteHoldSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "send");
+  return runUseCase(tripUseCases.extendQuoteHold, input, staffActor(user));
 }
 
-export async function reserveWithoutPayment(_raw: unknown): Promise<ReserveOutcome> {
-  throw notImplemented("features/trips/trip.data.ts#reserveWithoutPayment");
+export async function reserveWithoutPayment(raw: unknown): Promise<ReserveOutcome> {
+  const input = parseOrThrow(reserveWithoutPaymentSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "pay-later");
+  return runUseCase(tripUseCases.reserveWithoutPayment, input, staffActor(user));
 }
 
-export async function confirmTripBoat(_raw: unknown): Promise<{ tripConfirmed: boolean }> {
-  throw notImplemented("features/trips/trip.data.ts#confirmTripBoat");
+export async function confirmTripBoat(raw: unknown): Promise<{ tripConfirmed: boolean }> {
+  const input = parseOrThrow(confirmTripBoatSchema, raw);
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "confirm");
+  return runUseCase(tripUseCases.confirmTripBoat, input, staffActor(user));
 }
 
-export async function assignCaptain(_raw: unknown): Promise<{ tripConfirmed: boolean }> {
-  throw notImplemented("features/trips/trip.data.ts#assignCaptain");
+export async function assignCaptain(raw: unknown): Promise<{ tripConfirmed: boolean }> {
+  const input = parseOrThrow(assignCaptainSchema, raw);
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "confirm");
+  return runUseCase(tripUseCases.assignCaptain, input, staffActor(user));
 }
 
-export async function setCrew(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#setCrew");
+export async function setCrew(raw: unknown): Promise<void> {
+  const input = parseOrThrow(setCrewSchema, raw);
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "confirm");
+  await runUseCase(tripUseCases.setCrew, input, staffActor(user));
 }
 
-export async function markTripLost(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#markTripLost");
+export async function markTripLost(raw: unknown): Promise<void> {
+  const input = parseOrThrow(markTripLostSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "mark-lost");
+  await runUseCase(tripUseCases.markTripLost, input, staffActor(user));
 }
 
-export async function cancelTrip(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#cancelTrip");
+/** Money was received, so it needs trip:cancel-paid; the use case checks that. */
+export async function cancelTrip(raw: unknown): Promise<void> {
+  const input = parseOrThrow(cancelTripSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "edit");
+  await runUseCase(tripUseCases.cancelTrip, input, staffActor(user));
 }
 
-export async function reopenTrip(_id: string): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#reopenTrip");
+export async function reopenTrip(id: string): Promise<void> {
+  const { tripId } = parseOrThrow(tripIdSchema, { tripId: id });
+  const { user } = await assertTripAccess(tripId, "edit");
+  await runUseCase(tripUseCases.reopenTrip, { tripId }, staffActor(user));
 }
 
-export async function markNoShow(_id: string): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#markNoShow");
+export async function markNoShow(id: string): Promise<void> {
+  const { tripId } = parseOrThrow(tripIdSchema, { tripId: id });
+  const { user } = await assertTripAccess(tripId, "edit");
+  await runUseCase(tripUseCases.markNoShow, { tripId }, staffActor(user));
 }
 
-export async function setBroughtBy(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#setBroughtBy");
+export async function setBroughtBy(raw: unknown): Promise<void> {
+  const input = parseOrThrow(setBroughtBySchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "edit");
+  await runUseCase(tripUseCases.setBroughtBy, input, staffActor(user));
 }
 
-export async function addTripNote(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#addTripNote");
+export async function addTripNote(raw: unknown): Promise<void> {
+  const input = parseOrThrow(addTripNoteSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "edit");
+  await runUseCase(tripUseCases.addTripNote, input, staffActor(user));
 }
 
-export async function logTripContact(_raw: unknown): Promise<void> {
-  throw notImplemented("features/trips/trip.data.ts#logTripContact");
+export async function logTripContact(raw: unknown): Promise<void> {
+  const input = parseOrThrow(logTripContactSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "edit");
+  await runUseCase(tripUseCases.logTripContact, input, staffActor(user));
 }

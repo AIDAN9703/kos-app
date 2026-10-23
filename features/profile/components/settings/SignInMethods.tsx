@@ -33,7 +33,11 @@ export function GoogleConnection({
     });
     if (error) {
       setBusy(false);
-      toast({ title: "Couldn't connect Google", description: error.message, variant: "destructive" });
+      toast({
+        title: "Couldn't connect Google",
+        description: error.message,
+        variant: "destructive",
+      });
     }
     // Success leaves the page for Google and comes back here.
   };
@@ -44,7 +48,11 @@ export function GoogleConnection({
     const { error } = await authClient.unlinkAccount({ accountId: googleAccountId });
     setBusy(false);
     if (error) {
-      toast({ title: "Couldn't disconnect Google", description: error.message, variant: "destructive" });
+      toast({
+        title: "Couldn't disconnect Google",
+        description: error.message,
+        variant: "destructive",
+      });
       return;
     }
     toast({ title: "Google disconnected" });
@@ -96,7 +104,11 @@ export function SignedInDevices({ count }: { count: number }) {
     const { error } = await authClient.revokeOtherSessions();
     setBusy(false);
     if (error) {
-      toast({ title: "Couldn't sign out other devices", description: error.message, variant: "destructive" });
+      toast({
+        title: "Couldn't sign out other devices",
+        description: error.message,
+        variant: "destructive",
+      });
       return;
     }
     toast({ title: "Signed out of other devices" });
@@ -141,7 +153,8 @@ export function VerifyEmailButton({ email }: { email: string }) {
       setState("idle");
       toast({
         title: "Couldn't send the link",
-        description: error.status === 429 ? "Please wait a few minutes and try again." : error.message,
+        description:
+          error.status === 429 ? "Please wait a few minutes and try again." : error.message,
         variant: "destructive",
       });
       return;
@@ -150,7 +163,9 @@ export function VerifyEmailButton({ email }: { email: string }) {
   };
 
   if (state === "sent") {
-    return <span className="text-[11px] font-semibold text-slate-500">Link sent, check your inbox</span>;
+    return (
+      <span className="text-[11px] font-semibold text-slate-500">Link sent, check your inbox</span>
+    );
   }
   return (
     <button

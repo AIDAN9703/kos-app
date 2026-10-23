@@ -1,0 +1,349 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
+import * as customerDoor from "@/features/customers/customers.data";
+import type { CustomerOption } from "@/features/customers/customer.types";
+import * as inquiryDoor from "@/features/inquiries/inquiries.data";
+import { RuleError, SlotTakenError, type RuleViolation } from "@/shared/lib/errors";
+import { actionError } from "@/shared/lib/utils/action-helpers";
+import * as boardDoor from "./trips-board.data";
+import * as tripDoor from "./trip.data";
+import type { PricePreview, TripActionResult } from "./trip-page.types";
+import type { ReserveOutcome } from "./trip.types";
+
+/**
+ * The trip page's and the composer's actions: thin wrappers over
+ * trip.data.ts (and the board's claim and assign, the inquiry's convert and
+ * the customer search), which check access and validate. A change that only
+ * broke warnings returns them, so the page can ask and send it again with
+ * acknowledgeWarnings.
+ */
+
+function failure(error: unknown, fallback: string): TripActionResult<never> {
+  // A redirect or notFound from below is navigation, not a failure.
+  unstable_rethrow(error);
+  if (error instanceof RuleError) {
+    const soft = error.violations.length > 0 && error.violations.every((v) => !v.hard);
+    return soft
+      ? { success: false, error: error.message, warnings: error.violations }
+      : { success: false, error: error.message };
+  }
+  if (error instanceof SlotTakenError) {
+    const refs = [...new Set(error.conflicts.map((c) => c.tripRef).filter(Boolean))];
+    return {
+      success: false,
+      error: refs.length > 0 ? `${error.message} (${refs.join(", ")})` : error.message,
+    };
+  }
+  const r = actionError(error, fallback);
+  return { success: false, error: r.error ?? fallback, fieldErrors: r.fieldErrors };
+}
+
+function revalidateTrip(tripId: string) {
+  revalidatePath(`/admin/trips/${tripId}`);
+  revalidatePath(`/brokers/trips/${tripId}`);
+  revalidatePath("/admin/trips");
+  revalidatePath("/brokers");
+}
+
+/** The trip id the input names (every trip-level door's input has one). */
+function tripIdOf(raw: unknown): string | null {
+  const id = (raw as { tripId?: unknown } | null)?.tripId;
+  return typeof id === "string" ? id : null;
+}
+
+async function run<T>(
+  work: () => Promise<T>,
+  o: { fallback: string; message?: string | ((data: T) => string); tripId?: string | null }
+): Promise<TripActionResult<T>> {
+  try {
+    const data = await work();
+    if (o.tripId) revalidateTrip(o.tripId);
+    const message = typeof o.message === "function" ? o.message(data) : o.message;
+    return { success: true, data, message };
+  } catch (error) {
+    return failure(error, o.fallback);
+  }
+}
+
+// ── The composer ──
+
+export async function previewPriceAction(raw: unknown): Promise<TripActionResult<PricePreview>> {
+  return run(() => tripDoor.previewPrice(raw), { fallback: "Couldn't price the trip." });
+}
+
+export async function searchCustomersAction(
+  text: string
+): Promise<TripActionResult<CustomerOption[]>> {
+  return run(() => customerDoor.searchCustomersForComposer(text), {
+    fallback: "Couldn't search customers.",
+  });
+}
+
+export async function createTripAction(
+  raw: unknown
+): Promise<TripActionResult<{ tripId: string; number: number; warnings: RuleViolation[] }>> {
+  const result = await run(() => tripDoor.createTrip(raw), {
+    fallback: "Couldn't create the trip.",
+    message: "Trip created.",
+  });
+  if (result.success) revalidateTrip(result.data.tripId);
+  return result;
+}
+
+/** The composer's save when it starts from an inquiry: raw is { inquiryId, trip }. */
+export async function convertInquiryAction(
+  raw: unknown
+): Promise<TripActionResult<{ tripId: string; number: number }>> {
+  const result = await run(() => inquiryDoor.convertInquiry(raw), {
+    fallback: "Couldn't create the trip.",
+    message: "Trip created from the inquiry.",
+  });
+  if (result.success) {
+    revalidateTrip(result.data.tripId);
+    const inquiryId = (raw as { inquiryId?: unknown } | null)?.inquiryId;
+    if (typeof inquiryId === "string") {
+      revalidatePath(`/admin/inquiries/${inquiryId}`);
+      revalidatePath(`/brokers/inquiries/${inquiryId}`);
+    }
+    revalidatePath("/admin/inquiries");
+    revalidatePath("/brokers/inquiries");
+  }
+  return result;
+}
+
+// ── The trip page ──
+
+export async function priceTripAction(raw: unknown): Promise<
+  TripActionResult<{
+    totalCents: number;
+    balanceCents: number;
+    refundDueCents: number;
+    warnings: RuleViolation[];
+  }>
+> {
+  return run(() => tripDoor.priceTrip(raw), {
+    fallback: "Couldn't save the price.",
+    message: "Price saved.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function updateTripDetailsAction(
+  raw: unknown
+): Promise<TripActionResult<{ backToReserved: boolean }>> {
+  return run(() => tripDoor.updateTripDetails(raw), {
+    fallback: "Couldn't save the trip.",
+    message: (r) =>
+      r.backToReserved
+        ? "Trip saved. It's back to Reserved: get the owner's OK again."
+        : "Trip saved.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function addTripBoatAction(
+  raw: unknown
+): Promise<TripActionResult<{ tripBoatId: string }>> {
+  return run(() => tripDoor.addTripBoat(raw), {
+    fallback: "Couldn't add the boat.",
+    message: "Boat added. Check its price in the breakdown.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+/** Trip-boat actions refresh the trip the page is on (tripId, from the page). */
+export async function swapTripBoatAction(
+  tripId: string,
+  raw: unknown
+): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.swapTripBoat(raw), {
+    fallback: "Couldn't change the boat.",
+    message: "Boat changed. The owner needs to OK the trip again.",
+    tripId,
+  });
+}
+
+export async function dropTripBoatAction(
+  tripId: string,
+  raw: unknown
+): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.dropTripBoat(raw), {
+    fallback: "Couldn't drop the boat.",
+    message: "Boat dropped.",
+    tripId,
+  });
+}
+
+export async function setOwnerPayAction(
+  tripId: string,
+  raw: unknown
+): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.setOwnerPay(raw), {
+    fallback: "Couldn't save the owner pay.",
+    message: "Owner pay saved.",
+    tripId,
+  });
+}
+
+export async function setTripCostsAction(raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.setTripCosts(raw), {
+    fallback: "Couldn't save the costs.",
+    message: "Costs saved.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function setPaymentScheduleAction(raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.setPaymentSchedule(raw), {
+    fallback: "Couldn't save the payment schedule.",
+    message: "Payment schedule saved.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function sendQuoteAction(
+  raw: unknown
+): Promise<TripActionResult<{ holdExpiresAt: Date }>> {
+  return run(() => tripDoor.sendQuote(raw), {
+    fallback: "Couldn't send the quote.",
+    message: "Quote sent. The dates are held for the guest.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function extendQuoteHoldAction(
+  raw: unknown
+): Promise<TripActionResult<{ expiresAt: Date }>> {
+  return run(() => tripDoor.extendQuoteHold(raw), {
+    fallback: "Couldn't extend the hold.",
+    message: "Hold extended.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+const RESERVE_MESSAGES: Record<ReserveOutcome, string> = {
+  reserved: "Reserved: the guest pays later.",
+  unchanged: "Pay later saved.",
+  slot_taken: "Pay later saved, but the dates were taken: move the trip.",
+  not_enough: "Pay later saved.",
+  not_open: "Pay later saved.",
+};
+
+export async function reserveWithoutPaymentAction(
+  raw: unknown
+): Promise<TripActionResult<ReserveOutcome>> {
+  return run(() => tripDoor.reserveWithoutPayment(raw), {
+    fallback: "Couldn't reserve the trip.",
+    message: (r) => RESERVE_MESSAGES[r],
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function confirmTripBoatAction(
+  tripId: string,
+  raw: unknown
+): Promise<TripActionResult<{ tripConfirmed: boolean }>> {
+  return run(() => tripDoor.confirmTripBoat(raw), {
+    fallback: "Couldn't record the owner's OK.",
+    message: (r) =>
+      r.tripConfirmed ? "Owner's OK recorded. The trip is confirmed." : "Owner's OK recorded.",
+    tripId,
+  });
+}
+
+export async function assignCaptainAction(
+  tripId: string,
+  raw: unknown
+): Promise<TripActionResult<{ tripConfirmed: boolean }>> {
+  return run(() => tripDoor.assignCaptain(raw), {
+    fallback: "Couldn't assign the captain.",
+    message: (r) => (r.tripConfirmed ? "Captain saved. The trip is confirmed." : "Captain saved."),
+    tripId,
+  });
+}
+
+export async function setCrewAction(tripId: string, raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.setCrew(raw), {
+    fallback: "Couldn't save the crew.",
+    message: "Crew saved.",
+    tripId,
+  });
+}
+
+export async function markTripLostAction(raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.markTripLost(raw), {
+    fallback: "Couldn't close the trip.",
+    message: "Marked lost.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function cancelTripAction(raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.cancelTrip(raw), {
+    fallback: "Couldn't cancel the trip.",
+    message: "Trip cancelled. Decide the refund and the owner's pay next.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function reopenTripAction(tripId: string): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.reopenTrip(tripId), {
+    fallback: "Couldn't reopen the trip.",
+    message: "Trip reopened.",
+    tripId,
+  });
+}
+
+export async function markNoShowAction(tripId: string): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.markNoShow(tripId), {
+    fallback: "Couldn't mark the no-show.",
+    message: "Marked as a no-show.",
+    tripId,
+  });
+}
+
+export async function setBroughtByAction(raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.setBroughtBy(raw), {
+    fallback: "Couldn't save who brought the trip.",
+    message: "Saved.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function addTripNoteAction(raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.addTripNote(raw), {
+    fallback: "Couldn't add the note.",
+    message: "Note added.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function logTripContactAction(raw: unknown): Promise<TripActionResult<void>> {
+  return run(() => tripDoor.logTripContact(raw), {
+    fallback: "Couldn't log the contact.",
+    message: "Contact logged.",
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function claimTripAction(tripId: string): Promise<TripActionResult<void>> {
+  return run(() => boardDoor.claimTripFromBoard(tripId), {
+    fallback: "Couldn't claim the trip.",
+    message: "The trip is yours.",
+    tripId,
+  });
+}
+
+/** Null unassigns. */
+export async function assignTripAction(
+  tripId: string,
+  staffUserId: string | null
+): Promise<TripActionResult<void>> {
+  return run(() => boardDoor.assignTripFromBoard(tripId, staffUserId), {
+    fallback: "Couldn't assign the trip.",
+    message: staffUserId ? "Trip assigned." : "Trip unassigned.",
+    tripId,
+  });
+}

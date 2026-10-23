@@ -4,28 +4,33 @@ import { cn } from "@/shared/lib/utils/general-utils";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import { GlassHeader, GlassPage, GlassPanel, GlassStat } from "@/shared/admin/components/glass";
+import { CHIP_TONE_CLASSES } from "@/features/owner-dashboard/components/CharterList";
 import { EarningsChart } from "@/features/owner-dashboard/components/EarningsChart";
-import { buildMonthly, buildOwnerAnalytics } from "@/features/owner-dashboard/owner-analytics";
-import { payoutSummary } from "@/features/owner-dashboard/owner-presentation";
+import { PayoutsList } from "@/features/owner-dashboard/components/PayoutsList";
+import {
+  buildMonthly,
+  buildOwnerAnalytics,
+  buildStatement,
+} from "@/features/owner-dashboard/owner-analytics";
+import {
+  PAY_STATE_HELP,
+  PAY_STATE_TONES,
+  payoutSummary,
+  tripLength,
+} from "@/features/owner-dashboard/owner-presentation";
 import { getMyBoats, getMyCharters, getMyOwnerView } from "@/features/owner-dashboard/owner.data";
+import { PayoutSetupCard } from "@/features/owner-payouts/components/PayoutSetupCard";
 import {
   getMyPayoutSetup,
+  getMyPayouts,
   syncMyDirectDeposit,
-} from "@/features/owner-accounts/owner-payouts.data";
-import { PayoutSetupCard } from "@/features/owner-accounts/components/PayoutSetupCard";
-import type { OwnerCharter } from "@/features/owner-dashboard/owner.types";
-
-function tripLength(c: OwnerCharter): string {
-  if (!c.endsAt) return "—";
-  const h = Math.round((c.endsAt.getTime() - c.startsAt.getTime()) / 36e5);
-  return h >= 24 ? `${Math.round(h / 24)} days` : `${h} hr`;
-}
+} from "@/features/owner-payouts/owner-payouts.data";
 
 /**
  * Earnings, Airbnb-style: the headline money, the months behind and the
- * months already booked ahead, each boat's share, and a statement of every
- * charter with what it pays and whether it's been paid. Owners only:
- * managers never see the money.
+ * months already booked ahead, each boat's share, how KOS pays them, a
+ * statement of every charter with what it pays and where that stands, and
+ * every payout. Owners only: managers never see the money.
  */
 export default async function OwnerEarningsPage({
   searchParams,
@@ -35,35 +40,22 @@ export default async function OwnerEarningsPage({
   await requireOwner();
   const [view, { stripe }] = await Promise.all([getMyOwnerView(), searchParams]);
   if (!view.canSeeMoney) redirect("/owner");
-  const [boats, charters, payout] = await Promise.all([
+  const [boats, charters, setup, payouts] = await Promise.all([
     getMyBoats(),
     getMyCharters(),
     // Back from Stripe's setup pages: read where it stands (what we have if Stripe is down).
     stripe === "return"
       ? syncMyDirectDeposit().catch(() => getMyPayoutSetup())
       : getMyPayoutSetup(),
+    getMyPayouts(),
   ]);
   const now = new Date();
   const { kpis, byBoat } = buildOwnerAnalytics(charters, boats, now);
   const timeline = buildMonthly(charters, now, 11, 3);
   const year = now.getFullYear();
 
-  // The statement: every charter that pays, newest first, grouped by month.
-  const statement = charters
-    .filter((c) => c.status !== "CANCELLED")
-    .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
-  const months = new Map<string, { label: string; total: number; rows: OwnerCharter[] }>();
-  for (const c of statement) {
-    const key = formatBoatLocal(c.startsAt, c.timezone, "yyyy-MM");
-    const month = months.get(key) ?? {
-      label: formatBoatLocal(c.startsAt, c.timezone, "MMMM yyyy"),
-      total: 0,
-      rows: [],
-    };
-    month.total += c.payoutCents ?? 0;
-    month.rows.push(c);
-    months.set(key, month);
-  }
+  // The statement: every charter that pays (or paid), newest first, grouped by month.
+  const months = buildStatement(charters);
   const maxShare = Math.max(...byBoat.map((b) => b.sharePercent), 1);
 
   return (
@@ -86,8 +78,8 @@ export default async function OwnerEarningsPage({
             size="lg"
             label="Owed to you"
             value={
-              <span className={kpis.pendingPayoutCents > 0 ? "text-primary-strong" : undefined}>
-                {formatCentsAsWholeDollars(kpis.pendingPayoutCents)}
+              <span className={payouts.owedNowCents > 0 ? "text-primary-strong" : undefined}>
+                {formatCentsAsWholeDollars(payouts.owedNowCents)}
               </span>
             }
           />
@@ -126,10 +118,17 @@ export default async function OwnerEarningsPage({
           </GlassPanel>
         </div>
 
-        <PayoutSetupCard setup={payout} linkExpired={stripe === "refresh"} />
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+          <PayoutSetupCard
+            setup={setup}
+            linkExpired={stripe === "refresh"}
+            className="xl:col-span-7"
+          />
+          <PayoutsList payouts={payouts} className="xl:col-span-5" />
+        </div>
 
         <GlassPanel title="Statement" className="p-0">
-          {months.size === 0 ? (
+          {months.length === 0 ? (
             <p className="px-5 pb-8 text-center text-sm text-muted-foreground">
               Every charter shows here with what it pays you and whether it&apos;s been paid.
             </p>
@@ -145,8 +144,8 @@ export default async function OwnerEarningsPage({
                     <th className="px-5 py-2.5 text-right font-medium">Status</th>
                   </tr>
                 </thead>
-                {[...months.entries()].map(([key, month]) => (
-                  <tbody key={key} className="divide-y divide-glass-border">
+                {months.map((month) => (
+                  <tbody key={month.key} className="divide-y divide-glass-border">
                     <tr className="bg-glass-inset">
                       <th
                         colSpan={3}
@@ -156,38 +155,38 @@ export default async function OwnerEarningsPage({
                         {month.label}
                       </th>
                       <td className="py-2 text-right text-xs font-semibold text-foreground tabular-nums">
-                        {formatCentsAsWholeDollars(month.total)}
+                        {formatCentsAsWholeDollars(month.totalCents)}
                       </td>
                       <td />
                     </tr>
                     {month.rows.map((c) => {
                       const payout = payoutSummary(c);
-                      const ahead = c.status === "BOOKED" && c.startsAt > now;
-                      const note = ahead ? "Booked" : payout.note;
+                      const state = c.payState ?? "NONE";
                       return (
                         <tr key={c.id}>
                           <td className="px-5 py-3 text-foreground tabular-nums">
                             {formatBoatLocal(c.startsAt, c.timezone, "EEE, MMM d")}
                           </td>
-                          <td className="py-3 text-foreground">{c.boatName}</td>
+                          <td className="py-3 text-foreground">
+                            {c.boatName}
+                            <span className="block text-xs text-muted-foreground tabular-nums">
+                              {c.tripRef}
+                              {c.status === "CANCELLED" ? " · Cancelled" : ""}
+                            </span>
+                          </td>
                           <td className="py-3 text-muted-foreground">{tripLength(c)}</td>
                           <td className="py-3 text-right font-semibold text-foreground tabular-nums">
                             {payout.amount ?? "—"}
                           </td>
                           <td className="px-5 py-3 text-right">
                             <span
+                              title={PAY_STATE_HELP[state]}
                               className={cn(
-                                "rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset",
-                                note === "Paid"
-                                  ? "bg-success-soft text-success ring-success/25"
-                                  : note === "Booked"
-                                    ? "bg-info-soft text-info ring-info/25"
-                                    : note === "Pending"
-                                      ? "bg-glass-inset text-muted-foreground ring-glass-border"
-                                      : "bg-warning-soft text-warning ring-warning/25"
+                                "rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset",
+                                CHIP_TONE_CLASSES[PAY_STATE_TONES[state]]
                               )}
                             >
-                              {note}
+                              {payout.note}
                             </span>
                           </td>
                         </tr>

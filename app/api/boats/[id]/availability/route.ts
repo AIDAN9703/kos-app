@@ -3,17 +3,24 @@ import { getBusyWindows } from "@/features/availability/availability.data";
 import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
 
 /**
- * GET /api/boats/[id]/availability?startDate=...&endDate=...
- * When the boat is taken in a window — busy times only, nothing about who
- * or why (the booking form's time slots).
+ * GET /api/boats/[id]/availability?startDate=…&endDate=…
+ * When the boat is taken in a window (two months at most): busy times only,
+ * padded by the turnaround, with nothing about who or why. The booking
+ * form's start times read it.
  */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const search = request.nextUrl.searchParams;
-    const busy = await getBusyWindows(id, search.get("startDate"), search.get("endDate"));
-    return NextResponse.json({ conflicts: busy });
+    const windows = await getBusyWindows({
+      boatId: id,
+      startDate: search.get("startDate") ?? undefined,
+      endDate: search.get("endDate") ?? undefined,
+    });
+    return NextResponse.json({
+      windows: windows.map((w) => ({ startsAt: w.startsAt.toISOString(), busyUntil: w.busyUntil.toISOString() })),
+    });
   } catch (error) {
-    return apiErrorFrom(error, "Failed to check availability");
+    return apiErrorFrom(error, "Couldn't check availability.");
   }
 }

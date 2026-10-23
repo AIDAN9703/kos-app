@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
 import { MoreHorizontal, UserX, Users } from "lucide-react";
 import type { MarketingContactRow } from "@/features/marketing/marketing.types";
+import { listLabel } from "@/features/marketing/domain/lists";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
+import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { Button } from "@/shared/components/ui/button";
 import {
   DropdownMenu,
@@ -13,19 +15,50 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
-import { formatDate } from "@/shared/lib/utils/general-utils";
+import { cn, formatDate } from "@/shared/lib/utils/general-utils";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { unsubscribeContact } from "@/features/marketing/marketing.actions";
 
 const columnHelper = createColumnHelper<MarketingContactRow>();
 
+const CHIP =
+  "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ring-glass-border";
+
 function Status({ contact }: { contact: MarketingContactRow }) {
-  if (!contact.subscribed) return <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">Unsubscribed</span>;
-  if (!contact.synced) return <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning">Waiting to sync</span>;
-  return <span className="rounded-full bg-success-soft px-2 py-0.5 text-xs font-medium text-success">Subscribed</span>;
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {contact.status === "SUBSCRIBED" ? (
+        <span className={cn(CHIP, "bg-glass-inset text-foreground/85")}>Subscribed</span>
+      ) : (
+        <span className={cn(CHIP, "text-muted-foreground")}>Unsubscribed</span>
+      )}
+      {!contact.synced && (
+        <span className="text-[11px] text-muted-foreground">Waiting to sync</span>
+      )}
+    </div>
+  );
 }
 
-/** The marketing list. Unsubscribing someone here (they asked) also turns marketing off on their account. */
+/**
+ * When and how they agreed (rule 14.2), in a line: "Oct 22, 2026 · Signed the
+ * waiver". For someone who unsubscribed since, when they did.
+ */
+function consentLine(c: MarketingContactRow): string {
+  if (c.status === "UNSUBSCRIBED") {
+    return c.unsubscribedAt ? `Unsubscribed ${formatDate(c.unsubscribedAt)}` : "—";
+  }
+  if (!c.consentAt) return "—";
+  const how = c.consentHow
+    ?.replace(/^import:[^:]*:\s*/, "")
+    .replace(/^legacy:/, "From the old list: ");
+  return [formatDate(c.consentAt), how].filter(Boolean).join(" · ");
+}
+
+/**
+ * The marketing list: customers who agreed, or unsubscribed. A row opens the
+ * customer. Unsubscribing someone here (they asked) is recorded as the team's,
+ * and reaches Resend with the next sync.
+ */
 export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -35,33 +68,62 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
     () => [
       columnHelper.accessor("email", {
         header: "Email",
-        cell: (info) => <span className="block max-w-[20rem] truncate text-sm text-foreground">{info.getValue()}</span>,
+        cell: (info) => (
+          <CopyableText
+            value={info.getValue()}
+            label="email"
+            className="-ml-0.5 max-w-[20rem] text-sm text-foreground"
+          />
+        ),
       }),
       columnHelper.accessor("name", {
         header: "Name",
-        cell: (info) => <span className="block max-w-[14rem] truncate text-sm text-muted-foreground">{info.getValue() || "—"}</span>,
+        cell: (info) => (
+          <span className="block max-w-[14rem] truncate text-sm text-muted-foreground">
+            {info.getValue() || "—"}
+          </span>
+        ),
       }),
       columnHelper.accessor("source", {
         header: "List",
-        cell: (info) => <span className="whitespace-nowrap text-sm text-muted-foreground">{info.getValue()}</span>,
+        cell: (info) => (
+          <span className="whitespace-nowrap text-sm text-muted-foreground">
+            {listLabel(info.getValue())}
+          </span>
+        ),
       }),
-      columnHelper.accessor("subscribed", {
+      columnHelper.accessor("status", {
         header: "Status",
         cell: ({ row }) => <Status contact={row.original} />,
       }),
-      columnHelper.accessor("createdAt", {
-        header: "Added",
-        cell: (info) => <span className="whitespace-nowrap text-sm text-muted-foreground">{formatDate(info.getValue())}</span>,
+      columnHelper.display({
+        id: "consent",
+        header: "Consent",
+        cell: ({ row }) => (
+          <span
+            className="block max-w-[22rem] truncate text-sm text-muted-foreground"
+            title={row.original.consentHow ?? undefined}
+          >
+            {consentLine(row.original)}
+          </span>
+        ),
       }),
       columnHelper.display({
         id: "actions",
         header: () => <span className="sr-only">Actions</span>,
         cell: ({ row }) =>
-          row.original.subscribed ? (
-            <div className="flex justify-end">
+          row.original.status === "SUBSCRIBED" ? (
+            // The row opens the customer; clicks in here (and in the menu's portal) stay here.
+            <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${row.original.email}`} disabled={busyId === row.original.id}>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={`Actions for ${row.original.email}`}
+                    disabled={busyId === row.original.customerId}
+                  >
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
@@ -69,13 +131,17 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
                   <DropdownMenuItem
                     className="text-destructive"
                     onSelect={async () => {
-                      setBusyId(row.original.id);
-                      const result = await unsubscribeContact(row.original.id);
+                      setBusyId(row.original.customerId);
+                      const result = await unsubscribeContact(row.original.customerId);
                       setBusyId(null);
                       toast(
                         result.success
                           ? { title: `${row.original.email} unsubscribed` }
-                          : { title: "That didn't work", description: result.error, variant: "destructive" }
+                          : {
+                              title: "That didn't work",
+                              description: result.error,
+                              variant: "destructive",
+                            }
                       );
                       router.refresh();
                     }}
@@ -96,9 +162,10 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
     <AdminDataTable
       data={contacts}
       columns={columns}
+      onRowClick={(c) => router.push(`/admin/customers/${c.customerId}`)}
       emptyIcon={Users}
       emptyTitle="No contacts match"
-      emptyDescription="Import a CSV, or sync to bring in accounts and booked customers."
+      emptyDescription="People join the list when they agree to marketing email, or when you import a list they agreed to."
     />
   );
 }

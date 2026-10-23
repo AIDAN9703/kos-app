@@ -130,8 +130,13 @@ function head(subject: string, extraStyle = ""): string {
 // The brand layout
 // ---------------------------------------------------------------------------
 
-/** One label/value row of a box. The strong row reads as the box's total. */
-function brandRow(row: DraftRow, index: number): string {
+/**
+ * One label/value row of a box. The strong row reads as the box's total. In an
+ * amounts box the amount never wraps and the label takes the rest of the row;
+ * otherwise the label gets 40% and a long value ("Sat, Nov 7 · 10:00 AM –
+ * 2:00 PM EST") wraps on the right.
+ */
+function brandRow(row: DraftRow, index: number, amounts: boolean): string {
   const first = index === 0;
   const total = Boolean(row.strong) && !first;
   const divider = first
@@ -144,20 +149,22 @@ function brandRow(row: DraftRow, index: number): string {
   const valueStyle = row.strong
     ? `font-size:16px;font-weight:700;color:${NAVY};`
     : `font-size:14px;font-weight:600;color:${NAVY};`;
+  const labelWidth = amounts ? "100%" : "40%";
+  const nowrap = amounts ? "white-space:nowrap;" : "";
   return (
     `<tr>` +
-    `<td width="40%" valign="top" style="padding:${pad};padding-right:12px;${divider}font-size:14px;line-height:1.5;${labelStyle}">${html(row.label)}</td>` +
-    `<td valign="top" align="right" style="padding:${pad};${divider}line-height:1.5;text-align:right;${valueStyle}">${html(row.value)}</td>` +
+    `<td width="${labelWidth}" valign="top" style="padding:${pad};padding-right:12px;${divider}font-size:14px;line-height:1.5;${labelStyle}">${html(row.label)}</td>` +
+    `<td valign="top" align="right" style="padding:${pad};${divider}line-height:1.5;text-align:right;${nowrap}${valueStyle}">${html(row.value)}</td>` +
     `</tr>`
   );
 }
 
 /** "Your trip", "Your payment": the white card of label/value rows. */
-function brandRows(title: string | null, rows: DraftRow[]): string {
+function brandRows(title: string | null, rows: DraftRow[], amounts: boolean): string {
   const label = title
     ? `<p style="margin:0 0 10px;font-size:11px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;color:${MUTED};">${html(title)}</p>`
     : "";
-  const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${rows.map(brandRow).join("")}</table>`;
+  const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">${rows.map((row, i) => brandRow(row, i, amounts)).join("")}</table>`;
   return box(
     `margin:0 0 24px;background-color:#ffffff;border:1px solid ${CARD_BORDER};border-radius:10px;`,
     `<td style="padding:18px 22px;">${label}${table}</td>`
@@ -224,7 +231,7 @@ function brandBlock(block: DraftBlock): string {
     case "paragraph":
       return `<p style="margin:0 0 18px;font-size:15px;line-height:1.75;color:${MUTED};">${inlineHtml(block.text)}</p>`;
     case "rows":
-      return brandRows(block.title, block.rows);
+      return brandRows(block.title, block.rows, block.amounts === true);
     case "list":
       return brandList(block.title, block.items);
     case "action":

@@ -1,6 +1,6 @@
 /**
- * Dashboard API client: the top bar's notifications, via an API route
- * (react-query). superjson keeps the items' dates as Dates.
+ * Dashboard API client: the top bar's bell, via an API route (react-query).
+ * superjson keeps the lines' dates as Dates.
  */
 
 import superjson from "superjson";

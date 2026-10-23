@@ -2,7 +2,7 @@ import AdminAddUpdateBoatForm from "@/features/boats/components/forms/admin-crea
 import { listActiveAddOns } from "@/features/add-ons/add-on.data";
 import { getBoatCatalog } from "@/features/boat-catalog/boat-catalog.data";
 import { listOwnerAccountOptions } from "@/features/owner-accounts/owner-accounts.data";
-import { BackButton } from "@/shared/admin/components/BackButton";
+import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 
 export default async function AdminCreateBoatPage() {
   const [availableAddOns, catalog, owners] = await Promise.all([
@@ -11,12 +11,13 @@ export default async function AdminCreateBoatPage() {
     listOwnerAccountOptions(),
   ]);
   return (
-    <div className="mx-auto w-full max-w-[1680px] space-y-6">
-      <header className="flex items-center gap-4">
-        <BackButton href="/admin/boats" />
-        <h1 className="text-2xl font-semibold tracking-tight">New boat</h1>
-      </header>
+    <GlassPage>
+      <GlassHeader
+        back="/admin/boats"
+        title="New boat"
+        meta={<span>It starts hidden. Next you set its region and rates, then turn it on.</span>}
+      />
       <AdminAddUpdateBoatForm availableAddOns={availableAddOns} catalog={catalog} owners={owners} />
-    </div>
+    </GlassPage>
   );
 }

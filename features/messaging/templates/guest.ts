@@ -1,7 +1,14 @@
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { CancelReason, PaymentMethod } from "@/shared/domain/values";
 import { tripTotalCents } from "@/shared/money";
-import { KOS_CONTACT_PHONE, strong, type DraftBlock, type EmailDraft, type Inline } from "./draft";
+import {
+  KOS_CONTACT_PHONE,
+  strong,
+  type DraftBlock,
+  type DraftRow,
+  type EmailDraft,
+  type Inline,
+} from "./draft";
 import {
   balanceRows,
   balanceSentence,
@@ -63,11 +70,13 @@ const priceBox = (trip: TripEmailData): DraftBlock => ({
   kind: "rows",
   title: "Price",
   rows: priceRows(trip.lines, trip.money.totalCents),
+  amounts: true,
 });
 const balanceBox = (trip: TripEmailData): DraftBlock => ({
   kind: "rows",
   title: "Your payments",
   rows: balanceRows(trip),
+  amounts: true,
 });
 const openTrip = (trip: TripEmailData, label = "View your trip"): DraftBlock => ({
   kind: "action",
@@ -79,6 +88,30 @@ const nextSteps = (items: string[]): DraftBlock => ({
   title: "What happens next",
   items,
 });
+
+/**
+ * What's still to pay to reserve the date (rule 8.1): the rest of the deposit,
+ * or of the price from the due date on, which is the DEPOSIT option, else the
+ * FULL one. Null once the date is reserved (the trip then offers only the
+ * balance), while nothing can be paid (a bank payment clearing), or when
+ * enough is paid and the date still isn't reserved (it was taken; staff are told).
+ */
+function toReserveCents(trip: TripEmailData): number | null {
+  const m = trip.money;
+  const quoted = m.options.some((o) => o.option === "DEPOSIT" || o.option === "FULL");
+  const short = m.requiredToReserveCents - m.paidCents;
+  return quoted && short > 0 ? short : null;
+}
+
+/**
+ * The button on guest.balance_changed. Only a trip paid in full before the
+ * change owes just the difference; otherwise the balance includes what was
+ * already left to pay.
+ */
+function changedPriceButton(trip: TripEmailData, totalBeforeCents: number): string {
+  if (trip.money.balanceCents <= 0) return "View your trip";
+  return trip.money.paidCents >= totalBeforeCents ? "Pay the difference" : "Pay the balance";
+}
 
 /** What the guest can pay now, from the trip's checkout options. */
 function payToBookSentence(trip: TripEmailData): string {
@@ -116,8 +149,32 @@ const REFUND_HOW: Record<PaymentMethod, string> = {
 
 const STRIPE_REFUND_NOTE = "It usually shows on your statement within 5 to 10 business days.";
 
-const GRATUITY =
-  "Gratuity isn't included in your price. It's up to you, usually 10 to 20%, and goes to the crew directly after the trip.";
+/**
+ * The refund email's figures. Not the trip's Total / Paid / Left to pay: a
+ * cancelled trip owes nothing, and a refund credit lowers the price, so those
+ * wouldn't add up. A Stripe refund can still be pending when this is sent, and
+ * the trip's money counts only refunds that went through: the totals show only
+ * when they include this one.
+ */
+function refundRows(trip: TripEmailData, amountCents: number): DraftRow[] {
+  const m = trip.money;
+  const counted = m.refundedCents >= amountCents;
+  const rows: DraftRow[] = [{ label: "Refunded today", value: money(amountCents), strong: true }];
+  if (counted && m.refundedCents > amountCents) {
+    rows.push({ label: "Refunded in total", value: money(m.refundedCents) });
+  }
+  if (counted) rows.push({ label: "Paid after refunds", value: money(m.paidCents) });
+  if (m.balanceCents > 0) {
+    rows.push({ label: "Left to pay", value: money(m.balanceCents) });
+    if (m.dueDate) rows.push({ label: "Due by", value: longDate(m.dueDate) });
+  }
+  return rows;
+}
+
+/** Rule 4.3: the trip-details email says gratuity isn't part of the price. */
+const GRATUITY_TITLE = "Gratuity isn't included in your price";
+const GRATUITY_TEXT =
+  "It's up to you, usually 10 to 20%, and you give it to the crew directly after the trip.";
 
 export const guestTemplates = {
   "guest.inquiry_received": (d: TemplateData["guest.inquiry_received"]): Built => {
@@ -209,6 +266,10 @@ export const guestTemplates = {
         : []),
     ];
     const total = tripTotalCents(receipt.lines);
+    // A payment below what reserving needs (a manual one under the deposit) leaves the
+    // trip Quoted: the date isn't reserved and the hold can still run out (rule 8.1).
+    const toReserve = toReserveCents(trip);
+    const reserveLine = toReserve ? `Pay ${money(toReserve)} more to reserve your date.` : null;
     // The first payment reserves the date; staff then confirm it with the boat (rule 6.3).
     const firstPayment = receipt.paidTotalCents === receipt.paidTodayCents;
     return {
@@ -224,25 +285,37 @@ export const guestTemplates = {
             strong(boatLabel(trip)),
             ". Thank you!",
           ]),
-          paragraph(leftToPaySentence(left, receipt.dueDate) ?? "Your trip is paid in full."),
-          { kind: "rows", title: "Your payment", rows },
-          { kind: "rows", title: "Price", rows: priceRows(receipt.lines, total) },
+          paragraph(
+            toReserve
+              ? [
+                  "Your date isn't reserved yet. Pay ",
+                  strong(money(toReserve)),
+                  " more to reserve it.",
+                ]
+              : (leftToPaySentence(left, receipt.dueDate) ?? "Your trip is paid in full.")
+          ),
+          { kind: "rows", title: "Your payment", rows, amounts: true },
+          { kind: "rows", title: "Price", rows: priceRows(receipt.lines, total), amounts: true },
           tripBox(trip),
-          openTrip(trip),
-          firstPayment &&
-            nextSteps([
-              "We check your date with the boat and email your confirmation, usually the same day.",
-              QUESTIONS,
-              NEED_US_SOONER,
-            ]),
+          openTrip(trip, toReserve ? "Pay from your trip" : "View your trip"),
+          reserveLine
+            ? nextSteps([reserveLine, QUESTIONS, NEED_US_SOONER])
+            : firstPayment &&
+              nextSteps([
+                "We check your date with the boat and email your confirmation, usually the same day.",
+                QUESTIONS,
+                NEED_US_SOONER,
+              ]),
         ],
         "Thank you,"
       ),
       sms:
         `KOS Yachts: we received ${money(receipt.paidTodayCents)} for ${trip.tripRef}. Paid in total: ${money(receipt.paidTotalCents)}.` +
-        (left > 0
-          ? ` Left to pay: ${money(left)}${receipt.dueDate ? `, due ${shortDate(receipt.dueDate)}` : ""}.`
-          : " You're paid in full."),
+        (reserveLine
+          ? ` ${reserveLine} ${trip.tripUrl}`
+          : left > 0
+            ? ` Left to pay: ${money(left)}${receipt.dueDate ? `, due ${shortDate(receipt.dueDate)}` : ""}.`
+            : " You're paid in full."),
     };
   },
 
@@ -336,7 +409,7 @@ export const guestTemplates = {
         paragraph(balanceSentence(trip)),
         priceBox(trip),
         balanceBox(trip),
-        openTrip(trip, trip.money.balanceCents > 0 ? "Pay the difference" : "View your trip"),
+        openTrip(trip, changedPriceButton(trip, totalBeforeCents)),
       ]
     ),
     sms: `KOS Yachts: your trip ${trip.tripRef} was updated. New total ${money(trip.money.totalCents)}, ${money(trip.money.balanceCents)} left to pay: ${trip.tripUrl}`,
@@ -392,15 +465,18 @@ export const guestTemplates = {
   }),
 
   "guest.trip_details": ({ trip, tripBoatId }: TemplateData["guest.trip_details"]): Built => {
-    const boat = trip.boats.find((b) => b.tripBoatId === tripBoatId) ?? trip.boats[0];
-    const name = boat?.name ?? "your yacht";
-    const where = boat?.pickupLocation ?? boat?.dockInfo ?? null;
+    // Never another boat's details under this boat's dedupe key: a boat removed since the
+    // job read it fails to render, and send.ts marks the message FAILED.
+    const boat = trip.boats.find((b) => b.tripBoatId === tripBoatId);
+    if (!boat) throw new RangeError(`Trip boat ${tripBoatId} isn't on trip ${trip.tripRef}`);
+    const name = boat.name;
+    const where = boat.pickupLocation ?? boat.dockInfo ?? null;
     const rows = [
       { label: "Trip", value: trip.tripRef },
       { label: "Yacht", value: name },
-      ...(boat ? [{ label: "When", value: boat.localWhen }] : []),
+      { label: "When", value: boat.localWhen },
       { label: "Where", value: where ?? "We'll confirm the meeting point with you." },
-      ...(boat ? [{ label: "Guests", value: String(boat.guestCount) }] : []),
+      { label: "Guests", value: String(boat.guestCount) },
     ];
     return {
       email: guestEmail(
@@ -426,14 +502,14 @@ export const guestTemplates = {
             ],
           },
           paragraph("Please arrive a few minutes early so you can board on time."),
-          { kind: "callout", title: "Gratuity", text: GRATUITY },
+          { kind: "callout", title: GRATUITY_TITLE, text: GRATUITY_TEXT },
           paragraph(balanceSentence(trip)),
           openTrip(trip),
         ],
         "See you on the water,"
       ),
       sms:
-        `KOS Yachts: your trip on ${name}${boat ? `, ${boat.localWhen}` : ""}. Meet at: ${where ?? "we'll confirm the meeting point"}. ` +
+        `KOS Yachts: your trip on ${name}, ${boat.localWhen}. Meet at: ${where ?? "we'll confirm the meeting point"}. ` +
         "Bring ID, sunscreen and a towel. Gratuity isn't included in your price.",
     };
   },
@@ -501,7 +577,12 @@ export const guestTemplates = {
             `${how} for your trip ${trip.tripRef}.`,
           ]),
           paragraph(viaStripe ? STRIPE_REFUND_NOTE : null),
-          balanceBox(trip),
+          {
+            kind: "rows",
+            title: "Your refund",
+            rows: refundRows(trip, amountCents),
+            amounts: true,
+          },
           openTrip(trip),
         ]
       ),

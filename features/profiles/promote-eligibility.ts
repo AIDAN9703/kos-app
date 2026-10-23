@@ -1,4 +1,7 @@
-import type { CaptainStatus, CrewStatus } from "@/database/types";
+import type { captainStatusEnum, crewStatusEnum } from "@/database/schema";
+
+type CaptainStatus = (typeof captainStatusEnum.enumValues)[number];
+type CrewStatus = (typeof crewStatusEnum.enumValues)[number];
 
 export function canPromoteToCaptain(
   status: CaptainStatus | null | undefined

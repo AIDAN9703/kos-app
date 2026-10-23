@@ -1,14 +1,21 @@
-import 'server-only';
+import "server-only";
 
-//drizzle
-import { db, withTransaction } from '@/database/db';
-import { boats, boatPricingTiers, addOns, boatAddOns, boatMakes, boatModels, ownerAccounts } from '@/database/schema';
-import { and, asc, count, eq, desc, inArray, isNotNull, or, ilike, SQL, sql } from 'drizzle-orm';
-import { getTableColumns } from 'drizzle-orm';
+import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 
-//types
-import { type BoatFilterInput, type CreateBoatInput, type UpdateBoatInput, type PricingTierInput, type BoatAddOnAssignmentInput } from '@/features/boats/boat.validation';
-import { type ResolvedBoatAddOn } from '@/features/add-ons/add-on.types';
+import { db, withTransaction } from "@/database/db";
+import {
+  addOns,
+  boatAddOns,
+  boatMakes,
+  boatModels,
+  boatRates,
+  boats,
+  ownerAccounts,
+  regions,
+} from "@/database/schema";
+import { type ResolvedBoatAddOn } from "@/features/add-ons/add-on.types";
+import { getPolicy } from "@/features/app-settings/queries/policy.reads";
+import { makeOrModelLike, resolveMakeAndModel } from "@/features/boat-catalog/boat-catalog.service";
 import {
   PUBLIC_BOAT_FIELDS,
   type BoatCard,
@@ -19,35 +26,45 @@ import {
   type PaginatedBoatsResponse,
   type PublicBoat,
   type PublicBoatAddOn,
-} from '@/features/boats/boat.types';
-import { type Boat, type NewBoat } from '@/database/types';
-//utils
-import { toDateOrNull } from '@/shared/lib/utils/date-helpers';
-import { resolveAdminListPagination } from '@/shared/admin/list-pagination';
-import { pgErrorCode, UserFacingError } from '@/shared/lib/errors';
-import { startingHourlyRate } from '@/shared/lib/utils/pricing-utils';
-import { makeOrModelLike, resolveMakeAndModel } from '@/features/boat-catalog/boat-catalog.service';
+  type PublicBoatRate,
+} from "@/features/boats/boat.types";
+import {
+  type BoatAddOnAssignmentInput,
+  type BoatFilterInput,
+  type CreateBoatInput,
+  type UpdateBoatInput,
+} from "@/features/boats/boat.validation";
+import { getRates } from "@/features/boats/queries/boat-rates.reads";
+import type { RateUnit, RegionId } from "@/shared/domain/values";
+import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
+import { pgErrorCode, UserFacingError } from "@/shared/lib/errors";
+import { allInFromCents, type RateFact } from "@/shared/money";
 
+/**
+ * Boat queries (the kept CRUD style: this service is the boats query layer).
+ * Not access-checked: pages, routes and actions go through boat.data.ts,
+ * which checks the viewer and picks one of these. Public reads only ever see
+ * active boats, public columns and active rates without owner nets.
+ *
+ * Prices come from boat_rate (integer cents). The "from" price is all-in:
+ * the cheapest active rate + the cleaning fee + the service fee on both
+ * (rule 4.1, allInFromCents).
+ *
+ * Booking columns (region, live, Instant Book, passenger limit after
+ * creation, markup, cleaning fee, hours, notice, turnaround, insurance) and
+ * rates are written by the boats use cases, never here.
+ */
 
-// Custom type for our manipulation payload for boats
-type BoatManipulationPayload = Omit<NewBoat, 'location'> & {
-  location?: SQL | null; // Allow SQL type specifically for the location field
-};
+/** A boat with no region has no clock of its own yet (it can't be live). */
+const FALLBACK_TIMEZONE = "America/New_York";
+const timezoneOf = (tz: string | null) => tz ?? FALLBACK_TIMEZONE;
+
+const UNIT_HOURS: Record<RateUnit, number> = { HOUR: 1, DAY: 24, WEEK: 168 };
 
 type PublicBoatColumns = { [K in (typeof PUBLIC_BOAT_FIELDS)[number]]: (typeof boats)[K] };
 const publicBoatColumns = Object.fromEntries(
   PUBLIC_BOAT_FIELDS.map((field) => [field, boats[field]])
 ) as PublicBoatColumns;
-
-const tierColumns = {
-  id: boatPricingTiers.id,
-  boatId: boatPricingTiers.boatId,
-  hours: boatPricingTiers.hours,
-  price: boatPricingTiers.price,
-  name: boatPricingTiers.name,
-  description: boatPricingTiers.description,
-  isDefault: boatPricingTiers.isDefault,
-};
 
 const adminSelectColumns = {
   id: boats.id,
@@ -55,10 +72,9 @@ const adminSelectColumns = {
   mainImage: boats.mainImage,
   capacity: boats.capacity,
   locationLabel: boats.locationLabel,
-  cleaningFee: boats.cleaningFee,
-  depositAmount: boats.depositAmount,
+  cleaningFeeCents: boats.cleaningFeeCents,
   crewRequired: boats.crewRequired,
-  timezone: boats.timezone,
+  timezone: regions.timezone,
 };
 
 const cardColumns = {
@@ -70,55 +86,118 @@ const cardColumns = {
   locationLabel: boats.locationLabel,
   capacity: boats.capacity,
   instantBook: boats.instantBook,
+  cleaningFeeCents: boats.cleaningFeeCents,
 };
 
+type CardRow = Omit<BoatCard, "fromCents" | "startingHourlyRate"> & { cleaningFeeCents: number | null };
 
-/** A tier's owner rate (dollars, from the form) as stored cents; empty stays empty. */
-function rateToCents(rate: number | null | undefined): number | null {
-  return rate == null ? null : Math.round(rate * 100);
-}
+type ActiveRate = RateFact & { boatId: string; label: string | null; description: string | null; sortOrder: number };
 
 /**
- * Boat queries. Server-only and not access-checked: pages, routes and actions
- * go through boat.data.ts, which checks the viewer and picks one of these.
- * Public reads only ever see active boats, public columns and active tiers.
+ * The cheapest active, priced rate's guest price for the boat, in cents (SQL,
+ * for filters and sorting). A rate of 0 is no rate (SCHEMA 10), as in allInFromCents.
  */
+const cheapestRateSql = sql<number | null>`(select min(${boatRates.guestPriceCents}) from ${boatRates} where ${boatRates.boatId} = ${boats.id} and ${boatRates.isActive} and ${boatRates.guestPriceCents} > 0)`;
+
+/**
+ * The all-in "from" price in SQL, as allInFromCents works it out: base =
+ * cheapest rate + cleaning fee, plus the service fee on it rounded half up
+ * (floor((base × (10000 + bps) + 5000) / 10000) on integers).
+ */
+export function fromPriceSql(serviceFeeBps: number): SQL<number | null> {
+  return sql<number | null>`((${cheapestRateSql} + coalesce(${boats.cleaningFeeCents}, 0)) * ${10000 + serviceFeeBps} + 5000) / 10000`;
+}
+
 class BoatService {
   // ========================================
   // PUBLIC
   // ========================================
 
-  /** An active boat's public columns, or null. */
-  async getActiveBoat(id: string): Promise<Omit<PublicBoat, 'pricingTiers' | 'boatAddOns'> | null> {
+  /** An active boat's public columns and clock, or null. */
+  async getActiveBoat(
+    id: string
+  ): Promise<(Omit<PublicBoat, "rates" | "fromCents" | "boatAddOns" | "pricingTiers" | "cleaningFee" | "depositAmount" | "currency">) | null> {
     const [boat] = await db
-      .select({ ...publicBoatColumns, make: boatMakes.name, model: boatModels.name })
+      .select({
+        ...publicBoatColumns,
+        regionId: boats.regionId,
+        timezone: regions.timezone,
+        make: boatMakes.name,
+        model: boatModels.name,
+      })
       .from(boats)
+      .leftJoin(regions, eq(regions.id, boats.regionId))
       .leftJoin(boatMakes, eq(boatMakes.id, boats.makeId))
       .leftJoin(boatModels, eq(boatModels.id, boats.modelId))
       .where(and(eq(boats.id, id), eq(boats.active, true)))
       .limit(1);
-    return boat ?? null;
+    return boat
+      ? { ...boat, regionId: boat.regionId as RegionId | null, timezone: timezoneOf(boat.timezone) }
+      : null;
   }
 
-  /** Active tiers, cheapest first by length; every boat's when no ids are given. */
-  async getActiveTiers(boatIds?: string[]): Promise<BoatTier[]> {
+  /** The boats' active rates in the staff's order; every boat's when no ids are given. Nets included: callers drop them. */
+  async getActiveRates(boatIds?: string[]): Promise<ActiveRate[]> {
     if (boatIds?.length === 0) return [];
     return db
-      .select(tierColumns)
-      .from(boatPricingTiers)
-      .where(
-        and(
-          eq(boatPricingTiers.isActive, true),
-          boatIds ? inArray(boatPricingTiers.boatId, boatIds) : undefined
-        )
-      )
-      .orderBy(asc(boatPricingTiers.hours));
+      .select({
+        boatId: boatRates.boatId,
+        id: boatRates.id,
+        unit: boatRates.unit,
+        quantity: boatRates.quantity,
+        guestPriceCents: boatRates.guestPriceCents,
+        ownerNetCents: boatRates.ownerNetCents,
+        isActive: boatRates.isActive,
+        label: boatRates.label,
+        description: boatRates.description,
+        sortOrder: boatRates.sortOrder,
+      })
+      .from(boatRates)
+      .where(and(eq(boatRates.isActive, true), boatIds ? inArray(boatRates.boatId, boatIds) : undefined))
+      .orderBy(asc(boatRates.boatId), asc(boatRates.sortOrder), asc(boatRates.unit), asc(boatRates.quantity));
+  }
+
+  /** The service fee the "from" prices include (the policy's, rule 4.1). */
+  async serviceFeeBps(): Promise<number> {
+    return (await getPolicy(db)).serviceFeeBps;
+  }
+
+  /** Rates as guests see them. */
+  publicRates(rates: readonly ActiveRate[]): PublicBoatRate[] {
+    return rates.map((r) => ({
+      id: r.id,
+      unit: r.unit,
+      quantity: r.quantity,
+      guestPriceCents: r.guestPriceCents,
+      label: r.label,
+    }));
   }
 
   /**
-   * An active boat and one of its active tiers — what a customer's booking or
-   * inquiry is priced from. Null unless both are bookable, so a tier from
-   * another boat, or a retired one, can't set the price.
+   * @deprecated The old booking flow's tiers, worked out from boat_rate (same
+   * ids): hours from the length, dollars from cents. Wave 4 deletes the callers.
+   */
+  tiersFrom(rates: readonly ActiveRate[]): BoatTier[] {
+    return rates.map((r) => ({
+      id: r.id,
+      boatId: r.boatId,
+      hours: r.quantity * UNIT_HOURS[r.unit],
+      price: r.guestPriceCents / 100,
+      name: r.label,
+      description: r.description,
+      isDefault: r.sortOrder === 0,
+    }));
+  }
+
+  /** @deprecated Active tiers (old booking code), cheapest length first; every boat's when no ids are given. */
+  async getActiveTiers(boatIds?: string[]): Promise<BoatTier[]> {
+    const tiers = this.tiersFrom(await this.getActiveRates(boatIds));
+    return tiers.sort((a, b) => a.hours - b.hours);
+  }
+
+  /**
+   * @deprecated The old booking flow: an active boat and one of its active
+   * rates (as a dollar tier). Null unless both are bookable.
    */
   async getBookableTier(boatId: string, tierId: string) {
     const [row] = await db
@@ -128,31 +207,45 @@ class BoatService {
           name: boats.name,
           ownerAccountId: boats.ownerAccountId,
           mainImage: boats.mainImage,
-          cleaningFee: boats.cleaningFee,
-          depositAmount: boats.depositAmount,
+          cleaningFeeCents: boats.cleaningFeeCents,
           instantBook: boats.instantBook,
           crewRequired: boats.crewRequired,
-          currency: boats.currency,
         },
-        tier: {
-          id: boatPricingTiers.id,
-          name: boatPricingTiers.name,
-          hours: boatPricingTiers.hours,
-          price: boatPricingTiers.price,
+        rate: {
+          id: boatRates.id,
+          label: boatRates.label,
+          unit: boatRates.unit,
+          quantity: boatRates.quantity,
+          guestPriceCents: boatRates.guestPriceCents,
         },
       })
-      .from(boatPricingTiers)
-      .innerJoin(boats, eq(boatPricingTiers.boatId, boats.id))
+      .from(boatRates)
+      .innerJoin(boats, eq(boatRates.boatId, boats.id))
       .where(
         and(
-          eq(boatPricingTiers.id, tierId),
-          eq(boatPricingTiers.boatId, boatId),
-          eq(boatPricingTiers.isActive, true),
+          eq(boatRates.id, tierId),
+          eq(boatRates.boatId, boatId),
+          eq(boatRates.isActive, true),
           eq(boats.active, true)
         )
       )
       .limit(1);
-    return row ?? null;
+    if (!row) return null;
+    const { cleaningFeeCents, ...boat } = row.boat;
+    return {
+      boat: {
+        ...boat,
+        cleaningFee: cleaningFeeCents == null ? null : cleaningFeeCents / 100,
+        depositAmount: null as number | null,
+        currency: "USD",
+      },
+      tier: {
+        id: row.rate.id,
+        name: row.rate.label,
+        hours: row.rate.quantity * UNIT_HOURS[row.rate.unit],
+        price: row.rate.guestPriceCents / 100,
+      },
+    };
   }
 
   /** Any boat's name (for messages); null when there's no such boat. */
@@ -161,7 +254,17 @@ class BoatService {
     return row?.name ?? null;
   }
 
-  /** Add-ons a boat currently offers, at their effective price. */
+  /** The version in the boat's feed links (bumped to retire them); null when there's no such boat. */
+  async getFeedTokenVersion(id: string): Promise<number | null> {
+    const [row] = await db
+      .select({ version: boats.feedTokenVersion })
+      .from(boats)
+      .where(eq(boats.id, id))
+      .limit(1);
+    return row?.version ?? null;
+  }
+
+  /** Add-ons a boat currently offers, at their effective price (never the cost). */
   async getOfferedAddOns(boatId: string): Promise<PublicBoatAddOn[]> {
     const offered = await this.getBoatAddOns(boatId);
     return offered
@@ -185,7 +288,7 @@ class BoatService {
       .from(boats)
       .where(and(eq(boats.active, true), eq(boats.featured, true)))
       .orderBy(asc(boats.featuredOrder));
-    return this.withStartingRates(rows);
+    return this.withPrices(rows);
   }
 
   /** Boats offered for multi-day term charters. */
@@ -196,7 +299,7 @@ class BoatService {
       .where(and(eq(boats.active, true), eq(boats.termCharter, true)))
       .orderBy(desc(boats.lengthFt))
       .limit(limit);
-    return this.withStartingRates(rows);
+    return this.withPrices(rows);
   }
 
   /** One page of search results and the total match count. */
@@ -216,10 +319,10 @@ class BoatService {
       db.select(cardColumns).from(boats).where(conditions).orderBy(...orderBy).limit(limit).offset(offset),
       db.select({ value: count() }).from(boats).where(conditions),
     ]);
-    return { cards: await this.withStartingRates(rows), totalCount: value };
+    return { cards: await this.withPrices(rows), totalCount: value };
   }
 
-  /** Map pins for these cards (boats without a location are skipped). */
+  /** Map pins for these cards (boats without a location are skipped), priced from their "from" price. */
   async getMapPins(cards: BoatCard[]): Promise<BoatLocation[]> {
     if (cards.length === 0) return [];
     const rows = await db
@@ -234,20 +337,20 @@ class BoatService {
       .from(boats)
       .where(and(inArray(boats.id, cards.map((card) => card.id)), isNotNull(boats.location)));
 
-    const rateById = new Map(cards.map((card) => [card.id, card.startingHourlyRate]));
+    const fromById = new Map(cards.map((card) => [card.id, card.fromCents]));
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
       latitude: row.latitude,
       longitude: row.longitude,
       category: row.category,
-      price: rateById.get(row.id) ?? 0,
+      price: (fromById.get(row.id) ?? 0) / 100,
       imageUrl: row.imageUrl ?? undefined,
     }));
   }
 
   /** How many active boats each category has, most first. */
-  async getActiveCategoryCounts(): Promise<{ category: Boat['category']; count: number }[]> {
+  async getActiveCategoryCounts(): Promise<{ category: (typeof boats.$inferSelect)["category"]; count: number }[]> {
     return db
       .select({ category: boats.category, count: count() })
       .from(boats)
@@ -270,17 +373,18 @@ class BoatService {
   // ========================================
 
   /**
-   * Boats for the staff pickers (booking composer, trip editor), largest
-   * first. Optional search by name, make, model, location (min 2 chars).
+   * Boats for the staff pickers (trip composer, trip page), largest first.
+   * Optional search by name, make, model, location (min 2 chars). A listing
+   * its owner is still writing can't be booked.
    */
   async getBoatsForAdminSelect(search?: string): Promise<BoatForAdminSelect[]> {
     const term = search?.trim();
-    return db
+    const rows = await db
       .select(adminSelectColumns)
       .from(boats)
+      .leftJoin(regions, eq(regions.id, boats.regionId))
       .where(
         and(
-          // Owner listings still in review can't be booked yet.
           eq(boats.listingStatus, "APPROVED"),
           term && term.length >= 2
             ? or(
@@ -293,148 +397,97 @@ class BoatService {
       )
       .orderBy(desc(boats.lengthFt))
       .limit(50);
+    return rows.map(toPickerRow);
   }
 
   /** One boat in the picker shape (shows the current selection). */
   async getBoatForAdminSelect(id: string): Promise<BoatForAdminSelect | null> {
-    const [boat] = await db.select(adminSelectColumns).from(boats).where(eq(boats.id, id)).limit(1);
-    return boat ?? null;
+    const [boat] = await db
+      .select(adminSelectColumns)
+      .from(boats)
+      .leftJoin(regions, eq(regions.id, boats.regionId))
+      .where(eq(boats.id, id))
+      .limit(1);
+    return boat ? toPickerRow(boat) : null;
   }
 
   // ========================================
   // FLEET MANAGEMENT
   // ========================================
 
-  /**
-   * Get paginated and filtered boats with comprehensive filter support
-   */
+  /** One page of the fleet, filtered, largest first. Price filters are dollars on the cheapest rate. */
   async getAllBoats(filters?: BoatFilterInput): Promise<PaginatedBoatsResponse> {
     const { page, limit, offset } = resolveAdminListPagination(filters);
+    const where: (SQL | undefined)[] = [];
 
-    // Build where conditions array
-    const whereConditions = [];
-
-    // Text search - case-insensitive search across multiple fields
     if (filters?.search) {
-      whereConditions.push(or(
-        ilike(boats.name, `%${filters.search}%`),
-        makeOrModelLike(`%${filters.search}%`),
-        ilike(boats.locationLabel || '', `%${filters.search}%`),
-        ilike(boats.description || '', `%${filters.search}%`)
-      ));
+      const term = `%${filters.search}%`;
+      where.push(
+        or(ilike(boats.name, term), makeOrModelLike(term), ilike(boats.locationLabel, term), ilike(boats.description, term))
+      );
     }
+    if (filters?.category) where.push(eq(boats.category, filters.category));
+    if (filters?.featured !== undefined) where.push(eq(boats.featured, filters.featured));
+    if (filters?.active !== undefined) where.push(eq(boats.active, filters.active));
+    if (filters?.ownerAccountId) where.push(eq(boats.ownerAccountId, filters.ownerAccountId));
+    if (filters?.minLength) where.push(sql`${boats.lengthFt} >= ${filters.minLength}`);
+    if (filters?.maxLength) where.push(sql`${boats.lengthFt} <= ${filters.maxLength}`);
+    if (filters?.minCapacity) where.push(sql`${boats.capacity} >= ${filters.minCapacity}`);
+    if (filters?.maxCapacity) where.push(sql`${boats.capacity} <= ${filters.maxCapacity}`);
+    if (filters?.minYear) where.push(sql`${boats.yearBuilt} >= ${filters.minYear}`);
+    if (filters?.maxYear) where.push(sql`${boats.yearBuilt} <= ${filters.maxYear}`);
+    if (filters?.minSleeps) where.push(sql`${boats.sleeps} >= ${filters.minSleeps}`);
+    if (filters?.minBathrooms) where.push(sql`${boats.bathrooms} >= ${filters.minBathrooms}`);
+    if (filters?.locationLabel) where.push(ilike(boats.locationLabel, `%${filters.locationLabel}%`));
+    if (filters?.crewRequired !== undefined) where.push(eq(boats.crewRequired, filters.crewRequired));
+    if (filters?.instantBook !== undefined) where.push(eq(boats.instantBook, filters.instantBook));
+    if (filters?.dayCharter !== undefined) where.push(eq(boats.dayCharter, filters.dayCharter));
+    if (filters?.termCharter !== undefined) where.push(eq(boats.termCharter, filters.termCharter));
+    if (filters?.minPrice) where.push(sql`${cheapestRateSql} >= ${Math.round(filters.minPrice * 100)}`);
+    if (filters?.maxPrice) where.push(sql`${cheapestRateSql} <= ${Math.round(filters.maxPrice * 100)}`);
 
-    // Basic filters
-    if (filters?.category) whereConditions.push(eq(boats.category, filters.category));
-    if (filters?.featured !== undefined) whereConditions.push(eq(boats.featured, filters.featured));
-    if (filters?.active !== undefined) whereConditions.push(eq(boats.active, filters.active));
-    if (filters?.ownerAccountId) whereConditions.push(eq(boats.ownerAccountId, filters.ownerAccountId));
-
-    // Size/capacity range filters
-    if (filters?.minLength) whereConditions.push(sql`${boats.lengthFt} >= ${filters.minLength}`);
-    if (filters?.maxLength) whereConditions.push(sql`${boats.lengthFt} <= ${filters.maxLength}`);
-    if (filters?.minCapacity) whereConditions.push(sql`${boats.capacity} >= ${filters.minCapacity}`);
-    if (filters?.maxCapacity) whereConditions.push(sql`${boats.capacity} <= ${filters.maxCapacity}`);
-
-    // Year built range
-    if (filters?.minYear) whereConditions.push(sql`${boats.yearBuilt} >= ${filters.minYear}`);
-    if (filters?.maxYear) whereConditions.push(sql`${boats.yearBuilt} <= ${filters.maxYear}`);
-
-    // Accommodations
-    if (filters?.minSleeps) whereConditions.push(sql`${boats.sleeps} >= ${filters.minSleeps}`);
-    if (filters?.minBathrooms) whereConditions.push(sql`${boats.bathrooms} >= ${filters.minBathrooms}`);
-
-    // Location
-    if (filters?.locationLabel) {
-      whereConditions.push(ilike(boats.locationLabel || '', `%${filters.locationLabel}%`));
-    }
-
-    // Charter options
-    if (filters?.crewRequired !== undefined) whereConditions.push(eq(boats.crewRequired, filters.crewRequired));
-    if (filters?.instantBook !== undefined) whereConditions.push(eq(boats.instantBook, filters.instantBook));
-    if (filters?.dayCharter !== undefined) whereConditions.push(eq(boats.dayCharter, filters.dayCharter));
-    if (filters?.termCharter !== undefined) whereConditions.push(eq(boats.termCharter, filters.termCharter));
-
-    // Price range filtering - uses subquery on pricing tiers
-    if (filters?.minPrice || filters?.maxPrice) {
-      const priceConditions = [];
-      if (filters.minPrice) {
-        priceConditions.push(sql`
-          EXISTS (
-            SELECT 1 FROM ${boatPricingTiers}
-            WHERE ${boatPricingTiers.boatId} = ${boats.id}
-            AND ${boatPricingTiers.price} >= ${filters.minPrice}
-            AND ${boatPricingTiers.isActive} = true
-          )
-        `);
-      }
-      if (filters.maxPrice) {
-        priceConditions.push(sql`
-          EXISTS (
-            SELECT 1 FROM ${boatPricingTiers}
-            WHERE ${boatPricingTiers.boatId} = ${boats.id}
-            AND ${boatPricingTiers.price} <= ${filters.maxPrice}
-            AND ${boatPricingTiers.isActive} = true
-          )
-        `);
-      }
-      whereConditions.push(...priceConditions);
-    }
-
-    const whereClause = whereConditions.length > 0 ? and(...whereConditions) : undefined;
-
-    // Select fields for listing (optimized)
-    const selectFields = {
-      id: boats.id,
-      name: boats.name,
-      category: boats.category,
-      capacity: boats.capacity,
-      lengthFt: boats.lengthFt,
-      active: boats.active,
-      featured: boats.featured,
-      mainImage: boats.mainImage,
-      createdAt: boats.createdAt,
-      ownerName: ownerAccounts.name,
-      ownerAccountId: boats.ownerAccountId,
-    };
-
-    // Include lowest pricing tier in main query for performance
-    const boatsQuery = db.select({
-      ...selectFields,
-      basePrice: sql<number>`(
-        SELECT MIN(price)
-        FROM ${boatPricingTiers}
-        WHERE ${boatPricingTiers.boatId} = ${boats.id}
-        AND ${boatPricingTiers.isActive} = true
-      )`,
-    })
-      .from(boats)
-      .leftJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
-      .where(whereClause)
-      .limit(limit)
-      .offset(offset)
-      .orderBy(desc(boats.lengthFt));
-
-    // Execute both queries concurrently
-    const [boatsData, countResult] = await Promise.all([
-      boatsQuery,
-      db.select({ value: count() })
+    const whereClause = and(...where);
+    const [rows, [{ value: totalCount }]] = await Promise.all([
+      db
+        .select({
+          id: boats.id,
+          name: boats.name,
+          category: boats.category,
+          capacity: boats.capacity,
+          lengthFt: boats.lengthFt,
+          active: boats.active,
+          featured: boats.featured,
+          mainImage: boats.mainImage,
+          createdAt: boats.createdAt,
+          ownerAccountId: boats.ownerAccountId,
+          regionId: boats.regionId,
+          ownerName: ownerAccounts.name,
+          listingStatus: boats.listingStatus,
+          fromCents: sql<number | null>`${cheapestRateSql}`.mapWith((v: unknown) => (v == null ? null : Number(v))),
+        })
         .from(boats)
+        .leftJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
         .where(whereClause)
+        .orderBy(desc(boats.lengthFt), asc(boats.id))
+        .limit(limit)
+        .offset(offset),
+      db.select({ value: count() }).from(boats).where(whereClause),
     ]);
 
-    const totalCount = countResult[0].value;
-
     return {
-      boats: boatsData as PaginatedBoatsResponse["boats"],
+      boats: rows.map(({ listingStatus, ...r }) => ({
+        ...r,
+        regionId: r.regionId as RegionId | null,
+        awaitingSetup: !r.active && listingStatus !== "APPROVED",
+      })),
       totalCount,
       page,
       limit,
-      totalPages: Math.ceil(totalCount / limit)
+      totalPages: Math.ceil(totalCount / limit),
     };
   }
 
-  /** Everything about a boat, active or not: owner, all tiers, add-ons, map point. */
+  /** Everything about a boat, active or not: owner, every rate with its net, add-ons, map point, clock. */
   async getBoatDetail(id: string): Promise<BoatDetail | null> {
     const [boat] = await db
       .select({
@@ -442,132 +495,90 @@ class BoatService {
         make: boatMakes.name,
         model: boatModels.name,
         ownerAccountName: ownerAccounts.name,
+        ownerIsHouse: ownerAccounts.isHouse,
+        regionTimezone: regions.timezone,
         latitude: sql<number | null>`ST_Y(${boats.location}::geometry)`.mapWith(Number),
         longitude: sql<number | null>`ST_X(${boats.location}::geometry)`.mapWith(Number),
       })
       .from(boats)
       .leftJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
+      .leftJoin(regions, eq(regions.id, boats.regionId))
       .leftJoin(boatMakes, eq(boatMakes.id, boats.makeId))
       .leftJoin(boatModels, eq(boatModels.id, boats.modelId))
       .where(eq(boats.id, id))
       .limit(1);
-
     if (!boat) return null;
 
-    const [pricingTiers, offeredAddOns] = await Promise.all([
-      db.select().from(boatPricingTiers).where(eq(boatPricingTiers.boatId, id)).orderBy(asc(boatPricingTiers.hours)),
-      this.getBoatAddOns(id),
-    ]);
-
-    const { latitude, longitude, ...row } = boat;
+    const rates = await getRates(db, id, { includeInactive: true });
+    const offeredAddOns = await this.getBoatAddOns(id);
+    const { latitude, longitude, regionTimezone, ...row } = boat;
     return {
       ...row,
-      pricingTiers,
+      regionId: row.regionId as RegionId | null,
+      timezone: timezoneOf(regionTimezone),
+      ownerIsHouse: boat.ownerIsHouse ?? false,
+      rates,
       boatAddOns: offeredAddOns,
       locationCoordinates: latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null,
     };
   }
 
   /**
-   * Create a new boat with its pricing tiers and add-ons (one transaction).
+   * A new boat with its add-ons (one transaction). It starts hidden, at the
+   * default markup and turnaround: staff set its region, rates and margin in
+   * the boat form, then turn it on.
    */
-  async createBoat(boatData: CreateBoatInput): Promise<{ id: string }> {
-    // Extract pricing tiers, add-on offerings, and location data
-    const { pricingTiers, boatAddOns: addOnAssignments, locationCoordinates, make, model, ...boatValues } = boatData;
+  async createBoat(input: CreateBoatInput): Promise<{ id: string }> {
+    const { boatAddOns: addOnAssignments, locationCoordinates, make, model, ...values } = input;
     // Admins pick or type names; new makes and models they add count as checked.
     const { makeId, modelId } = await resolveMakeAndModel({ make, model }, { canAdd: true });
-
-    // Prepare insert data - convert ISO string dates to Date objects for database
-    const insertData: Partial<BoatManipulationPayload> = {
-      ...boatValues,
-      makeId,
-      modelId,
-      // Convert date strings from validation to Date objects for database
-      insuranceExpiry: toDateOrNull(boatValues.insuranceExpiry),
-    };
-
-    // Add PostGIS point if coordinates provided
-    if (locationCoordinates?.lat && locationCoordinates?.lng) {
-      insertData.location = sql`ST_SetSRID(ST_MakePoint(${locationCoordinates.lng}, ${locationCoordinates.lat}), 4326)`;
-    }
-
     return withTransaction(async () => {
-      const [boatRow] = await db.insert(boats).values(insertData as NewBoat).returning({ id: boats.id });
-
-      if (pricingTiers && pricingTiers.length > 0) {
-        const tiersWithBoatId = pricingTiers.map(({ ownerRate, ...tier }) => ({
-          ...tier,
-          ownerPayoutCents: rateToCents(ownerRate),
-          boatId: boatRow.id,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        }));
-        await db.insert(boatPricingTiers).values(tiersWithBoatId);
-      }
-
+      const [row] = await db
+        .insert(boats)
+        .values({
+          ...values,
+          makeId,
+          modelId,
+          active: false,
+          location: locationSql(locationCoordinates),
+        })
+        .returning({ id: boats.id });
       if (addOnAssignments && addOnAssignments.length > 0) {
-        await this.updateBoatAddOns(boatRow.id, addOnAssignments);
+        await this.updateBoatAddOns(row.id, addOnAssignments);
       }
-
-      return boatRow;
+      return row;
     });
   }
 
-  /**
-   * Update an existing boat
-   */
-  async updateBoat(id: string, data: UpdateBoatInput): Promise<void> {
-
-    // Extract pricing tiers, add-on offerings, and location data
-    const { pricingTiers, boatAddOns: addOnAssignments, locationCoordinates, make, model, ...boatValues } = data;
+  /** The boat's listing details and add-ons (one transaction). */
+  async updateBoat(id: string, input: UpdateBoatInput): Promise<void> {
+    const { boatAddOns: addOnAssignments, locationCoordinates, make, model, ...values } = input;
     // The form always sends both; resolve them only when it does.
-    const catalog =
-      make !== undefined ? await resolveMakeAndModel({ make, model }, { canAdd: true }) : undefined;
-
-    // Prepare update data - convert ISO string dates to Date objects for database
-    const updateData: Partial<BoatManipulationPayload> = {
-      ...boatValues,
-      ...(catalog ? { makeId: catalog.makeId, modelId: catalog.modelId } : {}),
-      updatedAt: new Date(),
-      // Convert date strings from validation to Date objects for database
-      insuranceExpiry: boatValues.insuranceExpiry !== undefined ? toDateOrNull(boatValues.insuranceExpiry) : undefined,
-    };
-
-    // Handle map coordinates
-    if (locationCoordinates?.lat && locationCoordinates?.lng) {
-      updateData.location = sql`ST_SetSRID(ST_MakePoint(${locationCoordinates.lng}, ${locationCoordinates.lat}), 4326)`;
-    } else if (locationCoordinates === null) {
-      updateData.location = null;
-    }
-
-    // The boat, its tiers and its add-ons save together (one transaction).
+    const catalog = make !== undefined ? await resolveMakeAndModel({ make, model }, { canAdd: true }) : undefined;
     await withTransaction(async () => {
       await db
         .update(boats)
-        .set(updateData)
+        .set({
+          ...values,
+          ...(catalog ? { makeId: catalog.makeId, modelId: catalog.modelId } : {}),
+          ...(locationCoordinates !== undefined ? { location: locationSql(locationCoordinates) } : {}),
+          updatedAt: new Date(),
+        })
         .where(eq(boats.id, id));
-
-      if (pricingTiers !== undefined) {
-        await this.updateBoatPricingTiers(id, pricingTiers);
-      }
-
-      if (addOnAssignments !== undefined) {
-        await this.updateBoatAddOns(id, addOnAssignments);
-      }
+      if (addOnAssignments !== undefined) await this.updateBoatAddOns(id, addOnAssignments);
     });
   }
 
   /**
-   * Delete a boat.
-   * The database cascade-deletes its pricing tiers, add-ons, calendars and
-   * reviews; a boat with bookings is still blocked.
+   * Deletes a boat. The database deletes its rates, add-ons, calendars and
+   * blocks with it; a boat that has been on a trip is refused.
    */
   async deleteBoat(id: string): Promise<void> {
     try {
       await db.delete(boats).where(eq(boats.id, id));
     } catch (error) {
-      if (pgErrorCode(error) === '23503') {
-        throw new UserFacingError("This boat has bookings, so it can't be deleted. Mark it inactive instead.", 409);
+      if (pgErrorCode(error) === "23503") {
+        throw new UserFacingError("This boat has trips, so it can't be deleted. Turn it off instead.", 409);
       }
       throw error;
     }
@@ -577,20 +588,29 @@ class BoatService {
   // INTERNAL
   // ========================================
 
-  /** Adds each card's "from $X+/hour" rate, from its active tiers. */
-  private async withStartingRates(rows: Omit<BoatCard, 'startingHourlyRate'>[]): Promise<BoatCard[]> {
-    const tiersByBoat = new Map<string, BoatTier[]>();
-    for (const tier of await this.getActiveTiers(rows.map((row) => row.id))) {
-      tiersByBoat.set(tier.boatId, [...(tiersByBoat.get(tier.boatId) ?? []), tier]);
-    }
-    return rows.map((row) => ({ ...row, startingHourlyRate: startingHourlyRate(tiersByBoat.get(row.id) ?? []) }));
+  /** Each card's all-in "from" price and its lowest hourly price. */
+  private async withPrices(rows: CardRow[]): Promise<BoatCard[]> {
+    if (rows.length === 0) return [];
+    const [rates, serviceFeeBps] = [await this.getActiveRates(rows.map((r) => r.id)), await this.serviceFeeBps()];
+    const byBoat = new Map<string, ActiveRate[]>();
+    for (const rate of rates) byBoat.set(rate.boatId, [...(byBoat.get(rate.boatId) ?? []), rate]);
+    return rows.map(({ cleaningFeeCents, ...card }) => {
+      const boatRatesList = byBoat.get(card.id) ?? [];
+      const hourly = boatRatesList.filter((r) => r.unit === "HOUR").map((r) => r.guestPriceCents / r.quantity);
+      return {
+        ...card,
+        fromCents: allInFromCents({ rates: boatRatesList, cleaningFeeCents, serviceFeeBps }),
+        startingHourlyRate: hourly.length > 0 ? Math.round(Math.min(...hourly)) / 100 : 0,
+      };
+    });
   }
 
   /**
    * Offered add-ons for a boat, joined with the catalog. Effective price =
    * per-boat override ?? catalog default ?? 0 (0 also when complimentary).
+   * Cost = per-boat cost ?? catalog default cost.
    */
-  private async getBoatAddOns(boatId: string): Promise<ResolvedBoatAddOn[]> {
+  async getBoatAddOns(boatId: string): Promise<ResolvedBoatAddOn[]> {
     const rows = await db
       .select({
         id: boatAddOns.id,
@@ -600,6 +620,9 @@ class BoatService {
         category: addOns.category,
         overridePriceCents: boatAddOns.priceCents,
         defaultPriceCents: addOns.defaultPriceCents,
+        overrideCostCents: boatAddOns.costCents,
+        defaultCostCents: addOns.defaultCostCents,
+        vendor: addOns.vendor,
         isComplimentary: boatAddOns.isComplimentary,
         isActive: boatAddOns.isActive,
         sortOrder: boatAddOns.sortOrder,
@@ -612,115 +635,67 @@ class BoatService {
 
     return rows.map((r) => ({
       ...r,
-      priceCents: r.isComplimentary ? 0 : r.overridePriceCents ?? r.defaultPriceCents ?? 0,
+      priceCents: r.isComplimentary ? 0 : (r.overridePriceCents ?? r.defaultPriceCents ?? 0),
+      costCents: r.overrideCostCents ?? r.defaultCostCents ?? null,
     }));
   }
 
   /**
-   * Update pricing tiers for a boat.
+   * Upserts a boat's offered add-ons: updates rows with ids, inserts new
+   * ones, deletes those no longer present.
    */
-  private async updateBoatPricingTiers(boatId: string, tiers: PricingTierInput[]): Promise<void> {
-    const existingTiers = await db
-      .select({ id: boatPricingTiers.id })
-      .from(boatPricingTiers)
-      .where(eq(boatPricingTiers.boatId, boatId));
-    const incomingTiers = tiers || [];
-    const incomingIds = new Set(incomingTiers.map((t) => t.id).filter(Boolean));
+  private async updateBoatAddOns(boatId: string, assignments: BoatAddOnAssignmentInput[]): Promise<void> {
+    const existing = await db.select({ id: boatAddOns.id }).from(boatAddOns).where(eq(boatAddOns.boatId, boatId));
+    const incomingIds = new Set(assignments.map((a) => a.id).filter(Boolean));
 
-    for (const tier of incomingTiers) {
-      if (tier.id) {
-        await db
-          .update(boatPricingTiers)
-          .set({
-            hours: tier.hours,
-            price: tier.price,
-            ownerPayoutCents: rateToCents(tier.ownerRate),
-            name: tier.name,
-            description: tier.description,
-            isActive: tier.isActive,
-            isDefault: tier.isDefault,
-            updatedAt: new Date(),
-          })
-          .where(and(eq(boatPricingTiers.id, tier.id), eq(boatPricingTiers.boatId, boatId)));
-      } else {
-        const now = new Date();
-        await db.insert(boatPricingTiers).values({
-          hours: tier.hours,
-          price: tier.price,
-          ownerPayoutCents: rateToCents(tier.ownerRate),
-          name: tier.name,
-          description: tier.description,
-          isActive: tier.isActive,
-          isDefault: tier.isDefault,
-          boatId,
-          createdAt: now,
-          updatedAt: now,
-        });
-      }
-    }
-
-    const idsToDelete = existingTiers.filter((t) => !incomingIds.has(t.id)).map((t) => t.id);
-    for (const id of idsToDelete) {
-      try {
-        await db.delete(boatPricingTiers).where(eq(boatPricingTiers.id, id));
-      } catch (error) {
-        if (pgErrorCode(error) === '23503') {
-          throw new UserFacingError('Cannot delete this tier - it is used in an active booking.', 409);
-        }
-        throw error;
-      }
-    }
-  }
-
-  /**
-   * Upsert a boat's offered add-ons (mirror of updateBoatPricingTiers): update
-   * rows with ids, insert new ones, delete those no longer present.
-   */
-  private async updateBoatAddOns(
-    boatId: string,
-    assignments: BoatAddOnAssignmentInput[]
-  ): Promise<void> {
-    const existing = await db
-      .select({ id: boatAddOns.id })
-      .from(boatAddOns)
-      .where(eq(boatAddOns.boatId, boatId));
-    const incoming = assignments || [];
-    const incomingIds = new Set(incoming.map((a) => a.id).filter(Boolean));
-
-    for (const [index, a] of incoming.entries()) {
+    for (const [index, a] of assignments.entries()) {
+      const values = {
+        priceCents: a.priceCents ?? null,
+        costCents: a.costCents ?? null,
+        isComplimentary: a.isComplimentary,
+        isActive: a.isActive,
+        sortOrder: index,
+        updatedAt: new Date(),
+      };
       if (a.id) {
         await db
           .update(boatAddOns)
-          .set({
-            priceCents: a.priceCents ?? null,
-            isComplimentary: a.isComplimentary,
-            isActive: a.isActive,
-            sortOrder: index,
-            updatedAt: new Date(),
-          })
+          .set(values)
           .where(and(eq(boatAddOns.id, a.id), eq(boatAddOns.boatId, boatId)));
       } else {
-        const now = new Date();
-        await db.insert(boatAddOns).values({
-          boatId,
-          addOnId: a.addOnId,
-          priceCents: a.priceCents ?? null,
-          isComplimentary: a.isComplimentary,
-          isActive: a.isActive,
-          sortOrder: index,
-          createdAt: now,
-          updatedAt: now,
-        });
+        await db.insert(boatAddOns).values({ ...values, boatId, addOnId: a.addOnId, createdAt: new Date() });
       }
     }
 
     const idsToDelete = existing.filter((e) => !incomingIds.has(e.id)).map((e) => e.id);
-    for (const id of idsToDelete) {
-      await db.delete(boatAddOns).where(eq(boatAddOns.id, id));
+    if (idsToDelete.length > 0) {
+      await db.delete(boatAddOns).where(and(eq(boatAddOns.boatId, boatId), inArray(boatAddOns.id, idsToDelete)));
     }
   }
-
 }
 
-// Export singleton instance
+function toPickerRow(row: {
+  id: string;
+  name: string;
+  mainImage: string | null;
+  capacity: number;
+  locationLabel: string | null;
+  cleaningFeeCents: number | null;
+  crewRequired: boolean;
+  timezone: string | null;
+}): BoatForAdminSelect {
+  const { cleaningFeeCents, ...rest } = row;
+  return {
+    ...rest,
+    cleaningFee: cleaningFeeCents == null ? null : cleaningFeeCents / 100,
+    depositAmount: null,
+    timezone: timezoneOf(row.timezone),
+  };
+}
+
+/** A PostGIS point from the form's map pin; null clears it. */
+function locationSql(c: { lat: number; lng: number } | null | undefined): SQL | null {
+  return c ? sql`ST_SetSRID(ST_MakePoint(${c.lng}, ${c.lat}), 4326)` : null;
+}
+
 export const boatService = new BoatService();

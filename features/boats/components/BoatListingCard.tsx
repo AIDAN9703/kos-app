@@ -8,7 +8,7 @@ import { Image as IKImage } from "@imagekit/next";
 
 import type { BoatCard } from "@/features/boats/boat.types";
 import { getImageKitProps } from "@/shared/lib/utils/imagekit";
-import { formatStartingHourly } from "@/shared/lib/utils/pricing-utils";
+import { formatCents } from "@/shared/money";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 type BoatListingCardSize = "sm" | "md" | "lg";
@@ -272,7 +272,7 @@ export default function BoatListingCard({
                 styles.price,
               )}
             >
-              {formatStartingHourly(boat.startingHourlyRate)}
+              {boat.fromCents !== null ? `From ${formatCents(boat.fromCents, { showZeroCents: false })}` : "Ask for a price"}
             </p>
           )}
         </div>

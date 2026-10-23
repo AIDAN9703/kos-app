@@ -1,0 +1,128 @@
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import type { Tx } from "@/database/client";
+import { marketingCampaigns } from "@/database/schema";
+import type { CampaignFields } from "../marketing.types";
+
+/**
+ * Campaign writes. Only marketing writes `marketing_campaign`. Each change
+ * names the status it expects, so a campaign that was sent meanwhile is never
+ * edited, deleted or sent twice: the caller gets false.
+ */
+
+export async function insertCampaign(
+  tx: Tx,
+  row: { name: string; createdBy: string | null; now: Date }
+): Promise<string> {
+  const [created] = await tx
+    .insert(marketingCampaigns)
+    .values({ name: row.name, createdBy: row.createdBy, createdAt: row.now, updatedAt: row.now })
+    .returning({ id: marketingCampaigns.id });
+  return created.id;
+}
+
+/** A draft's content. False when it isn't a draft (any more). */
+export async function updateDraft(
+  tx: Tx,
+  id: string,
+  fields: CampaignFields,
+  now: Date
+): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({ ...fields, updatedAt: now })
+    .where(and(eq(marketingCampaigns.id, id), eq(marketingCampaigns.status, "DRAFT")))
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}
+
+export async function deleteDraft(tx: Tx, id: string): Promise<boolean> {
+  const rows = await tx
+    .delete(marketingCampaigns)
+    .where(and(eq(marketingCampaigns.id, id), eq(marketingCampaigns.status, "DRAFT")))
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}
+
+/**
+ * Claims a draft for sending, before Resend is called: SENT now, or
+ * SCHEDULED. Only one request wins, so two clicks never make two broadcasts.
+ */
+export async function claimSend(
+  tx: Tx,
+  id: string,
+  s: { recipientCount: number; scheduledAt: Date | null; now: Date }
+): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({
+      status: s.scheduledAt ? "SCHEDULED" : "SENT",
+      recipientCount: s.recipientCount,
+      scheduledAt: s.scheduledAt,
+      sentAt: s.scheduledAt ? null : s.now,
+      resendBroadcastId: null,
+      updatedAt: s.now,
+    })
+    .where(and(eq(marketingCampaigns.id, id), eq(marketingCampaigns.status, "DRAFT")))
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}
+
+/** The broadcast Resend made for a claimed send. */
+export async function setBroadcastId(
+  tx: Tx,
+  id: string,
+  resendBroadcastId: string,
+  now: Date
+): Promise<void> {
+  await tx
+    .update(marketingCampaigns)
+    .set({ resendBroadcastId, updatedAt: now })
+    .where(
+      and(eq(marketingCampaigns.id, id), inArray(marketingCampaigns.status, ["SENT", "SCHEDULED"]))
+    );
+}
+
+const DRAFT_AGAIN = {
+  status: "DRAFT" as const,
+  resendBroadcastId: null,
+  scheduledAt: null,
+  sentAt: null,
+  recipientCount: null,
+};
+
+/** A claimed send that Resend refused goes back to a draft. False when it has a broadcast. */
+export async function releaseClaim(tx: Tx, id: string, now: Date): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({ ...DRAFT_AGAIN, updatedAt: now })
+    .where(
+      and(
+        eq(marketingCampaigns.id, id),
+        inArray(marketingCampaigns.status, ["SENT", "SCHEDULED"]),
+        isNull(marketingCampaigns.resendBroadcastId)
+      )
+    )
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}
+
+/** A schedule cancelled in Resend goes back to an editable draft. False when it wasn't that schedule. */
+export async function unschedule(
+  tx: Tx,
+  id: string,
+  broadcastId: string,
+  now: Date
+): Promise<boolean> {
+  const rows = await tx
+    .update(marketingCampaigns)
+    .set({ ...DRAFT_AGAIN, updatedAt: now })
+    .where(
+      and(
+        eq(marketingCampaigns.id, id),
+        eq(marketingCampaigns.status, "SCHEDULED"),
+        eq(marketingCampaigns.resendBroadcastId, broadcastId)
+      )
+    )
+    .returning({ id: marketingCampaigns.id });
+  return rows.length > 0;
+}

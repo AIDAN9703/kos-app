@@ -33,8 +33,11 @@ export interface DraftRow {
 
 export type DraftBlock =
   | { kind: "paragraph"; text: Inline }
-  /** A titled box of label/value rows: "Your trip", "Your payment". */
-  | { kind: "rows"; title: string | null; rows: DraftRow[] }
+  /**
+   * A titled box of label/value rows: "Your trip", "Your payment". With `amounts`, every
+   * value is an amount: it stays on one line and the label takes the rest of the width.
+   */
+  | { kind: "rows"; title: string | null; rows: DraftRow[]; amounts?: boolean }
   /** A titled list: "What happens next", "What to bring". */
   | { kind: "list"; title: string | null; items: string[] }
   /** The one button. */

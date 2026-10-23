@@ -29,12 +29,14 @@ async function run(userId: string, work: () => Promise<void>, message: string, f
 
 export async function createUser(input: CreateUserInput): Promise<ActionResponse<{ id: string }>> {
   try {
-    const created = await users.createUser(input);
+    const { id, accessIncomplete } = await users.createUser(input);
     revalidatePath("/admin/users");
     return {
       success: true,
-      data: created,
-      message: "User created. We emailed them a link to choose a password.",
+      data: { id },
+      message: accessIncomplete
+        ? "User created and emailed a link to choose a password, but their access didn't finish saving. Open their page and save their access again."
+        : "User created. We emailed them a link to choose a password.",
     };
   } catch (error) {
     return actionError(error, "Couldn't create the user.");

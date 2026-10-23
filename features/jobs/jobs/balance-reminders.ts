@@ -2,6 +2,7 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { alertTeam } from "@/features/messaging/alerts";
 import { sendMessage } from "@/features/messaging/send";
+import { longDate } from "@/features/messaging/templates/format";
 import { getTripEmailData } from "@/features/trips/queries/trip-views.reads";
 import { getTrip, tripsNeedingWork } from "@/features/trips/queries/trips.reads";
 import { formatCents } from "@/shared/money";
@@ -69,7 +70,7 @@ export async function balanceReminders(now: Date): Promise<JobResult> {
               label: "Clearing",
               value: email.money.clearingCents > 0 ? formatCents(email.money.clearingCents) : null,
             },
-            { label: "Was due", value: notice.dueDate },
+            { label: "Was due", value: longDate(notice.dueDate) },
             ...email.boats.map((b) => ({ label: b.name, value: b.localWhen })),
           ],
           note: "Decide whether to remind the guest, move the due date or cancel.",

@@ -4,13 +4,15 @@ import "server-only";
  * Captain profile: assignment lists, admin entity table, and promote-from-admin.
  */
 
-import { db } from "@/database/db";
-import { captainProfiles, users } from "@/database/schema";
+import { db } from "@/database/client";
+import { captainProfiles, users, type captainStatusEnum } from "@/database/schema";
 import { and, asc, eq } from "drizzle-orm";
-import type { CaptainStatus } from "@/database/types";
 import type { PromoteCaptainFormInput } from "@/features/profiles/promote-captain.validation";
 import { addUserRole, notDeactivatedSql } from "@/features/users/user-access.service";
+import type { Role } from "@/shared/lib/auth/permissions";
 import { UserFacingError } from "@/shared/lib/errors";
+
+type CaptainStatus = (typeof captainStatusEnum.enumValues)[number];
 
 /** Profiles in these states cannot be overwritten by admin promote (already captain or restricted). */
 const NON_PROMOTABLE_CAPTAIN_STATUSES = new Set<CaptainStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
@@ -57,7 +59,12 @@ class CaptainProfileService {
    * assignment. Re-promoting a PENDING or INACTIVE captain activates them; a field left
    * blank keeps what's on file. Fails if profile is already ACTIVE, ON_LEAVE, or SUSPENDED.
    */
-  async promoteFromAdmin(userId: string, data: PromoteCaptainFormInput, adminId: string): Promise<void> {
+  /** Returns the roles before and after (null: no such user), for the door to log. */
+  async promoteFromAdmin(
+    userId: string,
+    data: PromoteCaptainFormInput,
+    adminId: string
+  ): Promise<{ before: Role[]; after: Role[] } | null> {
     const existing = await db.query.captainProfiles.findFirst({
       where: eq(captainProfiles.userId, userId),
     });
@@ -95,7 +102,7 @@ class CaptainProfileService {
     };
 
     // The role is what opens the captain pages; the profile holds the details.
-    await addUserRole(userId, "captain");
+    const roles = await addUserRole(userId, "captain");
 
     if (!existing) {
       await db.insert(captainProfiles).values({ userId, ...payload });
@@ -105,6 +112,7 @@ class CaptainProfileService {
         .set(payload)
         .where(eq(captainProfiles.userId, userId));
     }
+    return roles;
   }
 }
 

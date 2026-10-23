@@ -47,7 +47,7 @@ export function AddOnFormModal({ open, onOpenChange, addOn }: AddOnFormModalProp
           <DialogTitle>{addOn ? "Edit add-on" : "New add-on"}</DialogTitle>
           <DialogDescription>
             Catalog add-ons are reusable across boats. Each boat chooses which to offer and can
-            override the price.
+            set its own price and cost.
           </DialogDescription>
         </DialogHeader>
         {/* Dialog content unmounts when closed, so the form starts from the
@@ -75,6 +75,10 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
   const [priceDollars, setPriceDollars] = useState(
     addOn?.defaultPriceCents != null ? String(centsToDollars(addOn.defaultPriceCents)) : ""
   );
+  const [costDollars, setCostDollars] = useState(
+    addOn?.defaultCostCents != null ? String(centsToDollars(addOn.defaultCostCents)) : ""
+  );
+  const [vendor, setVendor] = useState(addOn?.vendor ?? "");
   const [isActive, setIsActive] = useState(addOn?.isActive ?? true);
   const [submitting, setSubmitting] = useState(false);
   // Delete asks once more in place before it goes.
@@ -105,11 +109,18 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
       return;
     }
     const trimmedPrice = priceDollars.trim();
+    const trimmedCost = costDollars.trim();
+    if ([trimmedPrice, trimmedCost].some((v) => v !== "" && !(Number(v) >= 0))) {
+      toast({ title: "Prices are dollar amounts, 0 or more", variant: "destructive" });
+      return;
+    }
     const payload = {
       name: name.trim(),
       category,
       description: description.trim() || null,
       defaultPriceCents: trimmedPrice === "" ? null : dollarsToCents(Number(trimmedPrice)),
+      defaultCostCents: trimmedCost === "" ? null : dollarsToCents(Number(trimmedCost)),
+      vendor: vendor.trim() || null,
       isActive,
       sortOrder: addOn?.sortOrder ?? 0,
       imageUrl: null,
@@ -169,6 +180,33 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
           />
         </div>
       </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-2">
+          <Label htmlFor="addon-cost">Cost to KOS ($)</Label>
+          <Input
+            id="addon-cost"
+            type="number"
+            min="0"
+            step="0.01"
+            value={costDollars}
+            onChange={(e) => setCostDollars(e.target.value)}
+            placeholder="Optional"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="addon-vendor">Vendor</Label>
+          <Input
+            id="addon-vendor"
+            value={vendor}
+            onChange={(e) => setVendor(e.target.value)}
+            placeholder="Who KOS buys it from"
+          />
+        </div>
+      </div>
+      <p className="-mt-2 text-xs text-muted-foreground">
+        The cost and vendor are for the team only. They go on the trip, so its revenue is right.
+      </p>
 
       <div className="space-y-2">
         <Label htmlFor="addon-desc">Description</Label>

@@ -1,271 +1,251 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import FullCalendar from "@fullcalendar/react";
-import type { DatesSetArg, EventClickArg } from "@fullcalendar/core";
+import type { DatesSetArg, EventClickArg, EventInput, EventSourceFuncArg } from "@fullcalendar/core";
 import dayGridPlugin from "@fullcalendar/daygrid";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import listPlugin from "@fullcalendar/list";
-import {
-  CalendarSync,
-  ChevronLeft,
-  ChevronRight,
-  Link2,
-} from "lucide-react";
+import { formatInTimeZone } from "date-fns-tz";
+import { CalendarOff, CalendarSync, ChevronLeft, ChevronRight, Link2, Loader2 } from "lucide-react";
 
+import { removeBoatBlockAction } from "@/features/availability/actions/blocks.actions";
+import { BlockDatesDialog } from "@/features/availability/components/BlockDatesDialog";
+import { formatBlockRange } from "@/features/availability/components/BoatBlocksList";
+import { blockKindLabel } from "@/features/boats/boat-presentation";
+import type { BoatBlockRow, BoatFeedLink, ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
 import { BoatCalendarSyncModal } from "@/features/boats/components/admin/BoatCalendarSyncModal";
-import type { ExternalCalendarListItem } from "@/features/availability/availability.types";
-import { BookingCalendarEvent } from "@/features/bookings/booking.types";
-import { Badge } from "@/shared/components/ui/badge";
+import { SegmentedPills } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/components/ui/dialog";
-import { cn, formatCurrency } from "@/shared/lib/utils/general-utils";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import { startOfLocalDay } from "@/shared/domain/local-time";
+import { useToast } from "@/shared/lib/hooks/use-toast";
+import { cn } from "@/shared/lib/utils/general-utils";
 
 type CalendarView = "dayGridMonth" | "timeGridWeek" | "listWeek";
 
-interface BoatCalendarViewProps {
-  boatId: string;
-  timezone?: string;
-  externalCalendars: ExternalCalendarListItem[];
-  icalFeedUrl: string | null;
-  icalFeedError: string | null;
-}
+/** What a clicked event is, from the admin calendar feed's extendedProps. */
+type Picked =
+  | { type: "booking"; title: string; start: Date; end: Date; tripId: string | null; status: string | null }
+  | { type: "block"; title: string; start: Date; end: Date; blockId: string; kind: string | null }
+  | { type: "external"; title: string; start: Date; end: Date };
 
-const navBtnClass =
-  "h-9 shrink-0 rounded-lg border-0 bg-muted/70 px-3 text-sm font-medium text-foreground shadow-none hover:bg-muted";
+const navBtnClass = "h-9 shrink-0 rounded-full border-0 px-3 text-sm font-medium";
 
-function ViewBtn({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-8 items-center rounded-md px-3 text-sm font-medium transition-colors",
-        active
-          ? "bg-background text-foreground shadow-sm"
-          : "text-muted-foreground hover:text-foreground"
-      )}
-    >
-      {children}
-    </button>
-  );
-}
+const WALL_CLOCK = "yyyy-MM-dd'T'HH:mm:ss";
 
+/**
+ * One boat's calendar for staff: trips (completed ones too), holds, blocks
+ * and imported events, on the boat's clock, from the admin calendar feed.
+ * Block dates and calendar sync open from the toolbar; a block opens to be
+ * removed, a trip to its page.
+ *
+ * FullCalendar can't convert to a named time zone without a plugin, so the
+ * grid runs in UTC and each event's times are rewritten as the boat's wall
+ * clock; the real instants ride along in extendedProps for the dialog.
+ */
 export function BoatCalendarView({
   boatId,
+  boatName,
   timezone,
+  blocks,
   externalCalendars,
-  icalFeedUrl,
-  icalFeedError,
-}: BoatCalendarViewProps) {
+  feed,
+}: {
+  boatId: string;
+  boatName: string;
+  timezone: string;
+  /** The page's blocks: when they change (one removed in the list), the grid loads again. */
+  blocks: BoatBlockRow[];
+  externalCalendars: ExternalCalendarRow[];
+  feed: BoatFeedLink;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
   const [syncOpen, setSyncOpen] = useState(false);
-  const [selectedEvent, setSelectedEvent] = useState<BookingCalendarEvent | null>(null);
-  const [eventModalOpen, setEventModalOpen] = useState(false);
-  const [currentView, setCurrentView] = useState<CalendarView>("dayGridMonth");
-  const [toolbarTitle, setToolbarTitle] = useState("");
+  const [blockOpen, setBlockOpen] = useState(false);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [view, setView] = useState<CalendarView>("dayGridMonth");
+  const [title, setTitle] = useState("");
+  const [removing, startRemove] = useTransition();
   const calendarRef = useRef<FullCalendar>(null);
+  const firstLoad = useRef(true);
 
-  const activeCalendars = externalCalendars.filter((c) => c.syncEnabled);
-  const isConnected = activeCalendars.length > 0;
-  const totalBlocks = activeCalendars.reduce((sum, c) => sum + (c.lastEventCount ?? 0), 0);
-  const hasSyncError = activeCalendars.some((c) => c.lastSyncStatus === "ERROR");
+  // The page's data came back changed (a block added or removed, a calendar
+  // connected, synced or removed): load the events again.
+  useEffect(() => {
+    if (firstLoad.current) {
+      firstLoad.current = false;
+      return;
+    }
+    calendarRef.current?.getApi().refetchEvents();
+  }, [blocks, externalCalendars]);
 
-  const statusLabel = useMemo(() => {
-    if (!isConnected) return null;
-    if (hasSyncError) return "Sync issue";
-    return `${totalBlocks} block${totalBlocks === 1 ? "" : "s"} synced`;
-  }, [hasSyncError, isConnected, totalBlocks]);
+  const loadEvents = useCallback(
+    async (range: EventSourceFuncArg): Promise<EventInput[]> => {
+      // The grid runs in UTC, so its range's UTC dates are the boat's dates.
+      const params = new URLSearchParams({
+        boatId,
+        start: startOfLocalDay(range.start.toISOString().slice(0, 10), timezone).toISOString(),
+        end: startOfLocalDay(range.end.toISOString().slice(0, 10), timezone).toISOString(),
+      });
+      const response = await fetch(`/api/admin/calendar-events?${params}`);
+      if (!response.ok) throw new Error("Couldn't load the calendar.");
+      const events = (await response.json()) as (EventInput & { start: string; end: string })[];
+      return events.map((e) => ({
+        ...e,
+        start: formatInTimeZone(new Date(e.start), timezone, WALL_CLOCK),
+        end: formatInTimeZone(new Date(e.end), timezone, WALL_CLOCK),
+        extendedProps: { ...e.extendedProps, startsAt: e.start, endsAt: e.end },
+      }));
+    },
+    [boatId, timezone]
+  );
 
-  const handleViewChange = useCallback((view: CalendarView) => {
-    setCurrentView(view);
-    calendarRef.current?.getApi().changeView(view);
+  const boatNow = useCallback(() => formatInTimeZone(new Date(), timezone, WALL_CLOCK), [timezone]);
+
+  const syncing = externalCalendars.filter((c) => c.enabled);
+  const syncProblem = syncing.some((c) => c.lastError);
+
+  const changeView = useCallback((next: CalendarView) => {
+    setView(next);
+    calendarRef.current?.getApi().changeView(next);
   }, []);
 
-  const handleDatesSet = useCallback((arg: DatesSetArg) => {
-    setToolbarTitle(arg.view.title);
-    const viewType = arg.view.type;
-    if (
-      viewType === "dayGridMonth" ||
-      viewType === "timeGridWeek" ||
-      viewType === "listWeek"
-    ) {
-      setCurrentView(viewType);
+  const onDatesSet = useCallback((arg: DatesSetArg) => {
+    setTitle(arg.view.title);
+    const type = arg.view.type;
+    if (type === "dayGridMonth" || type === "timeGridWeek" || type === "listWeek") setView(type);
+  }, []);
+
+  const onEventClick = useCallback((info: EventClickArg) => {
+    const props = info.event.extendedProps as Record<string, unknown>;
+    // The real instants: the event's own times are the boat's wall clock read as UTC.
+    if (typeof props.startsAt !== "string") return;
+    const start = new Date(props.startsAt);
+    const end = typeof props.endsAt === "string" ? new Date(props.endsAt) : start;
+    const title = info.event.title;
+    if (props.type === "block" && typeof props.blockId === "string") {
+      setPicked({ type: "block", title, start, end, blockId: props.blockId, kind: (props.busyKind as string) ?? null });
+    } else if (props.type === "booking") {
+      setPicked({
+        type: "booking",
+        title,
+        start,
+        end,
+        tripId: typeof props.tripId === "string" ? props.tripId : null,
+        status: typeof props.bookingStatus === "string" ? props.bookingStatus : null,
+      });
+    } else {
+      setPicked({ type: "external", title, start, end });
     }
   }, []);
 
-  const handleEventClick = useCallback((info: EventClickArg) => {
-    if (!info.event.start) return;
-    setSelectedEvent({
-      id: info.event.id,
-      title: info.event.title,
-      start: info.event.start.toISOString(),
-      end: info.event.end?.toISOString() ?? info.event.start.toISOString(),
-      backgroundColor: info.event.backgroundColor,
-      borderColor: info.event.borderColor,
-      textColor: info.event.textColor,
-      extendedProps: info.event.extendedProps as BookingCalendarEvent["extendedProps"],
-    });
-    setEventModalOpen(true);
-  }, []);
-
-  const eventClassNames = useCallback(
-    (arg: { event: { extendedProps: Record<string, unknown> } }) => {
-      if (arg.event.extendedProps.type === "external") {
-        return ["admin-fc-event-external"];
+  function removePicked() {
+    if (picked?.type !== "block") return;
+    const blockId = picked.blockId;
+    startRemove(async () => {
+      const result = await removeBoatBlockAction(blockId);
+      if (result.success) {
+        toast({ title: "Block removed" });
+        setPicked(null);
+        router.refresh();
+      } else {
+        toast({ title: "Couldn't remove the block", description: result.error, variant: "destructive" });
       }
-      return [];
-    },
-    []
-  );
-
-  const formatDate = (dateString: string) =>
-    new Date(dateString).toLocaleDateString("en-US", {
-      weekday: "long",
-      year: "numeric",
-      month: "long",
-      day: "numeric",
     });
+  }
 
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-semibold tracking-tight text-foreground">{toolbarTitle}</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-foreground">{title}</h2>
 
         <div className="flex flex-wrap items-center gap-2">
-          {isConnected && statusLabel && (
+          {syncing.length > 0 ? (
             <span
               className={cn(
-                "inline-flex items-center gap-1 text-sm",
-                hasSyncError
-                  ? "text-destructive"
-                  : "font-medium text-success"
+                "inline-flex items-center gap-1 text-xs",
+                syncProblem ? "text-destructive" : "text-muted-foreground"
               )}
             >
-              <Link2 className="h-3.5 w-3.5" />
-              {statusLabel}
+              <Link2 className="size-3.5" />
+              {syncProblem ? "Sync problem" : `${syncing.length} calendar${syncing.length === 1 ? "" : "s"} synced`}
             </span>
-          )}
+          ) : null}
 
-          <div className="inline-flex h-9 items-center rounded-lg bg-muted/70 p-1">
-            <ViewBtn
-              active={currentView === "dayGridMonth"}
-              onClick={() => handleViewChange("dayGridMonth")}
-            >
-              Month
-            </ViewBtn>
-            <ViewBtn
-              active={currentView === "timeGridWeek"}
-              onClick={() => handleViewChange("timeGridWeek")}
-            >
-              Week
-            </ViewBtn>
-            <ViewBtn
-              active={currentView === "listWeek"}
-              onClick={() => handleViewChange("listWeek")}
-            >
-              List
-            </ViewBtn>
-          </div>
+          <SegmentedPills
+            label="View"
+            size="sm"
+            options={[
+              { value: "dayGridMonth" as CalendarView, label: "Month" },
+              { value: "timeGridWeek" as CalendarView, label: "Week" },
+              { value: "listWeek" as CalendarView, label: "List" },
+            ]}
+            value={view}
+            onChange={changeView}
+          />
 
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
-              variant="ghost"
-              className={navBtnClass}
+              variant="glass"
+              className={cn(navBtnClass, "w-9 px-0")}
               onClick={() => calendarRef.current?.getApi().prev()}
               aria-label="Previous"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="size-4" />
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              className={navBtnClass}
-              onClick={() => calendarRef.current?.getApi().today()}
-            >
+            <Button type="button" variant="glass" className={navBtnClass} onClick={() => calendarRef.current?.getApi().today()}>
               Today
             </Button>
             <Button
               type="button"
-              variant="ghost"
-              className={navBtnClass}
+              variant="glass"
+              className={cn(navBtnClass, "w-9 px-0")}
               onClick={() => calendarRef.current?.getApi().next()}
               aria-label="Next"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronRight className="size-4" />
             </Button>
           </div>
 
-          <Button
-            type="button"
-            variant="ghost"
-            className={cn(navBtnClass, "gap-1.5")}
-            onClick={() => setSyncOpen(true)}
-          >
-            <CalendarSync className="h-4 w-4" />
-            {isConnected ? "Manage sync" : "Connect calendar"}
+          <Button type="button" variant="glass" className={cn(navBtnClass, "gap-1.5")} onClick={() => setSyncOpen(true)}>
+            <CalendarSync className="size-4" />
+            Calendar sync
+          </Button>
+          <Button type="button" className="h-9 gap-1.5 rounded-full px-4 font-semibold" onClick={() => setBlockOpen(true)}>
+            <CalendarOff className="size-4" />
+            Block dates
           </Button>
         </div>
       </div>
 
-      <div
-        className={cn(
-          "admin-fc admin-fc-bare -mx-1 w-[calc(100%+0.5rem)] sm:-mx-2 sm:w-[calc(100%+1rem)]",
-          "[&_.fc]:text-sm [&_.fc-event]:cursor-pointer"
-        )}
-      >
+      <div className={cn("admin-fc admin-fc-bare", "[&_.fc]:text-sm [&_.fc-event]:cursor-pointer")}>
         <FullCalendar
           ref={calendarRef}
           plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin, listPlugin]}
-          timeZone={timezone || "local"}
+          timeZone="UTC"
+          now={boatNow}
           headerToolbar={false}
           initialView="dayGridMonth"
           editable={false}
           selectable={false}
           dayMaxEvents
           weekends
-          events={`/api/admin/calendar-events?boatId=${boatId}`}
-          eventClick={handleEventClick}
-          datesSet={handleDatesSet}
-          eventClassNames={eventClassNames}
+          events={loadEvents}
+          eventClick={onEventClick}
+          datesSet={onDatesSet}
           eventDisplay="block"
           nowIndicator
           height="auto"
           views={{
-            dayGridMonth: {
-              fixedWeekCount: false,
-              dayHeaderFormat: { weekday: "short" },
-            },
-            timeGridWeek: {
-              dayHeaderFormat: {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-                omitCommas: true,
-              },
-            },
-            listWeek: {
-              dayHeaderFormat: {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-                omitCommas: true,
-              },
-            },
+            dayGridMonth: { fixedWeekCount: false, dayHeaderFormat: { weekday: "short" } },
+            timeGridWeek: { dayHeaderFormat: { weekday: "short", month: "short", day: "numeric", omitCommas: true } },
+            listWeek: { dayHeaderFormat: { weekday: "short", month: "short", day: "numeric", omitCommas: true } },
           }}
           slotLabelFormat={{ hour: "numeric", minute: "2-digit", meridiem: "short" }}
           eventTimeFormat={{ hour: "numeric", minute: "2-digit", meridiem: "short" }}
@@ -277,123 +257,68 @@ export function BoatCalendarView({
         onOpenChange={setSyncOpen}
         boatId={boatId}
         calendars={externalCalendars}
-        feedUrl={icalFeedUrl}
-        feedError={icalFeedError}
+        feed={feed}
       />
 
-      <Dialog
-        open={eventModalOpen}
-        onOpenChange={(open) => {
-          setEventModalOpen(open);
-          if (!open) setSelectedEvent(null);
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {selectedEvent?.extendedProps.type === "external"
-                ? "Imported calendar block"
-                : "Booking details"}
-            </DialogTitle>
-          </DialogHeader>
+      <BlockDatesDialog
+        boatId={boatId}
+        boatName={boatName}
+        timezone={timezone}
+        open={blockOpen}
+        onOpenChange={setBlockOpen}
+      />
 
-          {selectedEvent && (
-            <div className="space-y-4">
-              {selectedEvent.extendedProps.type === "external" && (
-                <div>
-                  <p className="text-sm text-foreground">{selectedEvent.title}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Synced from an external calendar — this time is blocked for booking.
-                  </p>
+      <Dialog open={picked !== null} onOpenChange={(open) => !open && !removing && setPicked(null)}>
+        <DialogContent className="rounded-2xl sm:max-w-md">
+          {picked ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {picked.type === "block"
+                    ? `${blockKindLabel(picked.kind ?? "BLOCK")} block`
+                    : picked.type === "external"
+                      ? "Booked elsewhere"
+                      : picked.title}
+                </DialogTitle>
+                <DialogDescription>{formatBlockRange(picked.start, picked.end, timezone)}</DialogDescription>
+              </DialogHeader>
+
+              {picked.type === "external" ? (
+                <p className="text-sm text-muted-foreground">
+                  {picked.title}. Imported from a synced calendar: the boat can&apos;t be booked then. Change it in the
+                  calendar it came from.
+                </p>
+              ) : null}
+
+              {picked.type === "booking" ? (
+                <div className="flex items-center justify-between gap-3">
+                  {picked.status ? (
+                    <span className="rounded-full bg-glass-strong px-2.5 py-0.5 text-xs font-medium text-foreground/80">
+                      {picked.status}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  {picked.tripId ? (
+                    <Button asChild className="h-9 rounded-full px-4 font-semibold">
+                      <Link href={`/admin/trips/${picked.tripId}`}>Open trip</Link>
+                    </Button>
+                  ) : null}
                 </div>
-              )}
+              ) : null}
 
-              {selectedEvent.extendedProps.type === "booking" && (
-                <>
-                  <div className="flex justify-center">
-                    <Badge
-                      style={{
-                        backgroundColor: selectedEvent.backgroundColor,
-                        color: selectedEvent.textColor,
-                      }}
-                      className="px-3 py-1"
-                    >
-                      {selectedEvent.extendedProps.bookingStatus}
-                    </Badge>
-                  </div>
-                  <div>
-                    <h3 className="font-medium text-foreground">Customer</h3>
-                    <p className="text-sm text-muted-foreground">
-                      {selectedEvent.extendedProps.customerName}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {selectedEvent.extendedProps.customerEmail}
-                    </p>
-                    {selectedEvent.extendedProps.customerPhone && (
-                      <p className="text-sm text-muted-foreground">
-                        {selectedEvent.extendedProps.customerPhone}
-                      </p>
-                    )}
-                  </div>
-                </>
-              )}
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <h3 className="font-medium text-foreground">Date & time</h3>
-                  <p className="text-sm text-muted-foreground">
-                    {formatDate(selectedEvent.start)}
-                  </p>
-                  <p className="text-sm text-muted-foreground">
-                    {new Date(selectedEvent.start).toLocaleTimeString([], {
-                      hour: "numeric",
-                      minute: "2-digit",
-                      ...(timezone ? { timeZone: timezone } : {}),
-                    })}
-                    {selectedEvent.end
-                      ? ` – ${new Date(selectedEvent.end).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", ...(timezone ? { timeZone: timezone } : {}) })}`
-                      : ""}
-                  </p>
-                </div>
-                {selectedEvent.extendedProps.type === "booking" && (
-                  <div>
-                    <h3 className="font-medium text-foreground">Guests & amount</h3>
-                    <p className="text-sm text-muted-foreground">
-                      {selectedEvent.extendedProps.numberOfPassengers} guests
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {formatCurrency(selectedEvent.extendedProps.totalAmount)}
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {selectedEvent.extendedProps.type === "booking" && (
-                <div className="flex gap-2 pt-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() =>
-                      window.open(`mailto:${selectedEvent.extendedProps.customerEmail}`)
-                    }
-                  >
-                    Email customer
+              {picked.type === "block" ? (
+                <div className="flex justify-end gap-2">
+                  <Button variant="ghost" className="rounded-full" onClick={() => setPicked(null)} disabled={removing}>
+                    Keep it
                   </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() =>
-                      window.open(`/admin/bookings/${selectedEvent.extendedProps.bookingId}`)
-                    }
-                  >
-                    View details
+                  <Button variant="destructive" className="rounded-full px-5" onClick={removePicked} disabled={removing}>
+                    {removing ? <Loader2 className="size-4 animate-spin" /> : "Remove block"}
                   </Button>
                 </div>
-              )}
-            </div>
-          )}
+              ) : null}
+            </>
+          ) : null}
         </DialogContent>
       </Dialog>
     </>

@@ -4,7 +4,8 @@ import { apiSuccess, apiErrorFrom } from "@/shared/lib/utils/api-helpers";
 
 /**
  * GET /api/admin/boats/[id]/pricing-tiers
- * A boat's active pricing tiers, to price a trip.
+ * @deprecated The old trip editor's tiers (dollars), worked out from the
+ * boat's rates. Wave 4 deletes the old editor and this route with it.
  */
 export async function GET(
   request: NextRequest,
@@ -14,6 +15,6 @@ export async function GET(
     const { id } = await params;
     return apiSuccess(await getBoatTiers(id));
   } catch (error) {
-    return apiErrorFrom(error, "Failed to fetch pricing tiers");
+    return apiErrorFrom(error, "Couldn't load the boat's rates.");
   }
 }

@@ -1,13 +1,7 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./GlassCard";
 import { ArrayField } from "@/features/boats/components/forms/FormHelpers";
 
 export function FeaturesSection() {

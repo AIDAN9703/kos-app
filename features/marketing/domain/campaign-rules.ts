@@ -1,0 +1,53 @@
+/**
+ * What a campaign needs before it goes out, as one plain sentence each. Pure:
+ * the send flow checks them, and the editor shows the same ones before the
+ * team clicks Send.
+ */
+
+export interface CampaignContentFacts {
+  subject: string;
+  heading: string;
+  body: string;
+  buttonLabel: string | null;
+  buttonUrl: string | null;
+}
+
+/** The first thing missing, or null when the campaign is ready. */
+export function campaignProblem(
+  c: CampaignContentFacts,
+  mailingAddress: string | null
+): string | null {
+  if (!mailingAddress?.trim()) {
+    return "Add the company's mailing address first. Every marketing email has to show one.";
+  }
+  if (!c.subject.trim()) return "Add a subject line.";
+  if (!c.body.trim() && !c.heading.trim()) return "Write the email first.";
+  if (c.buttonLabel?.trim() && !c.buttonUrl?.trim()) return "The button needs a link.";
+  if (c.buttonUrl?.trim() && !c.buttonLabel?.trim()) return "The button needs a label.";
+  return null;
+}
+
+export const MIN_SCHEDULE_MINUTES = 5;
+export const MAX_SCHEDULE_DAYS = 30;
+
+/** A schedule time Resend will take: at least 5 minutes out, within 30 days. */
+export function scheduleProblem(scheduledAt: Date, now: Date): string | null {
+  const ms = scheduledAt.getTime() - now.getTime();
+  if (Number.isNaN(ms) || ms < MIN_SCHEDULE_MINUTES * 60_000) {
+    return `Schedule it at least ${MIN_SCHEDULE_MINUTES} minutes from now.`;
+  }
+  if (ms > MAX_SCHEDULE_DAYS * 86_400_000)
+    return `Schedule it within the next ${MAX_SCHEDULE_DAYS} days.`;
+  return null;
+}
+
+/**
+ * The sync guard: an unsubscribe still on its way to Resend. A campaign waits
+ * for those, so nobody who unsubscribed gets it. (New subscribers still on
+ * their way only miss this one.)
+ */
+export function pendingProblem(pendingUnsubscribes: number): string | null {
+  if (pendingUnsubscribes <= 0) return null;
+  const n = pendingUnsubscribes.toLocaleString("en-US");
+  return `${n} ${pendingUnsubscribes === 1 ? "unsubscribe hasn't" : "unsubscribes haven't"} reached Resend yet. Sync contacts first, so nobody who unsubscribed gets this.`;
+}

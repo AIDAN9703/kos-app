@@ -1,47 +1,42 @@
 /**
- * Public iCal feed for KOS bookings.
+ * The calendar feed KOS shares with other platforms and calendar apps.
  *
- * URL: /api/calendar/feed.ics?token=<hmac>&scope=bookings&boatId=...|captainId=...
+ * URL: /api/calendar/feed.ics?token=<signed token>
  *
- * Auth model:
- * - No user session — this endpoint is meant to be subscribed to from external
- *   calendars (Google Calendar “Add by URL”, Apple Calendar, Outlook).
- * - Access is gated by an HMAC token derived from the filter combination plus
- *   `CALENDAR_FEED_SECRET` (see `shared/lib/calendar/feed-tokens.ts`).
- * - Only bookings the URL is scoped to are returned — boatId or captainId.
- *   One of those must be present.
- *
- * Returned events are booked and completed trips, as busy times only: no guest
- * names, contact details or links.
+ * - No session: the link is subscribed to from Google Calendar ("From URL"),
+ *   Apple Calendar, Outlook or a marketplace.
+ * - The token is signed (CALENDAR_FEED_SECRET) and names a boat and its
+ *   feed version, so staff retire every link by making a new one.
+ * - Busy times only, each "Busy", ending when the turnaround ends: no names,
+ *   no notes, no links back into KOS (rule 10.5).
+ * - Links from before feed versions (?scope=bookings&boatId=…&token=<hex>)
+ *   keep working until the boat's link is replaced.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 
 import { getCalendarFeed } from "@/features/availability/availability.data";
-import { buildIcs } from "@/shared/lib/calendar/ics";
 import { UserFacingError } from "@/shared/lib/errors";
 
 export async function GET(request: NextRequest) {
-  const url = new URL(request.url);
-  const params = url.searchParams;
+  const params = request.nextUrl.searchParams;
   try {
-    const feed = await getCalendarFeed({
+    const feed = await getCalendarFeed(params.get("token") ?? "", {
       scope: params.get("scope"),
-      boatId: params.get("boatId") || undefined,
-      captainId: params.get("captainId") || undefined,
-      token: params.get("token") || "",
+      boatId: params.get("boatId"),
+      captainId: params.get("captainId"),
     });
-    return new NextResponse(buildIcs(feed.events, feed.name), {
+    return new NextResponse(feed.ics, {
       status: 200,
       headers: {
         "content-type": "text/calendar; charset=utf-8",
-        "cache-control": "private, max-age=300", // 5 min — Google polls roughly hourly anyway
-        "content-disposition": 'inline; filename="kos-bookings.ics"',
+        "cache-control": "private, max-age=300", // calendar apps poll about hourly anyway
+        "content-disposition": `inline; filename="${feed.filename}"`,
       },
     });
   } catch (error) {
     if (error instanceof UserFacingError) return new NextResponse(error.message, { status: error.status });
     console.error("[calendar/feed.ics]", error);
-    return new NextResponse("Calendar feed not available", { status: 500 });
+    return new NextResponse("The calendar feed isn't available right now.", { status: 500 });
   }
 }

@@ -3,15 +3,15 @@ import { listOwnerAccounts } from "@/features/owner-accounts/owner-accounts.data
 import {
   getDirectDepositOutlook,
   getOwedNowByOwner,
-} from "@/features/owner-accounts/owner-payouts.data";
+} from "@/features/owner-payouts/owner-payouts.data";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { NewOwnerButton } from "@/features/owner-accounts/components/admin/NewOwnerButton";
 import { OwnersList } from "@/features/owner-accounts/components/admin/OwnersList";
 
 /**
  * Owners: who each boat belongs to and who KOS pays. KOS Yachts holds the
- * boats whose owner isn't set up yet; set one up, move their boats over,
- * then invite them.
+ * boats whose owner isn't set up yet; set one up, move their boats over
+ * ("filed under the wrong owner" moves their trips too), then invite them.
  */
 export default async function AdminOwnersPage() {
   const [owners, owed, outlook] = await Promise.all([

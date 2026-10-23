@@ -1,6 +1,9 @@
 import {
   Calendar,
+  Contact,
+  Inbox,
   PenLine,
+  Sailboat,
   User,
   LayoutDashboard,
   Users,
@@ -10,7 +13,6 @@ import {
   PackagePlus,
   Settings,
   Sparkles,
-  Handshake,
   type LucideIcon,
 } from "lucide-react";
 
@@ -194,7 +196,7 @@ export const navigationData: NavigationData = {
 
   user: [
     {
-      href: "/profile/bookings",
+      href: "/profile/trips",
       label: "My trips",
       type: "link",
       icon: Calendar,
@@ -218,21 +220,26 @@ interface AdminNavItem {
   icon: LucideIcon;
   /** The spotlight treatment in the top bar (the Assistant). */
   featured?: boolean;
+  /** Other paths that light this pill: the broker's trip pages sit under /brokers/trips. */
+  alsoActiveFor?: string[];
 }
 
 /** The + menu in the admin top bar. */
 export const ADMIN_QUICK_ACTIONS: AdminNavItem[] = [
-  { label: "Create Boat", href: "/admin/boats/create", icon: Ship },
+  { label: "New trip", href: "/admin/trips/new", icon: Sailboat },
   // nuqs parseAsBoolean only accepts true/false — "=1" silently no-ops.
-  { label: "Create Booking", href: "/admin/bookings?newBooking=true", icon: Calendar },
-  { label: "Create User", href: "/admin/users?newUser=true", icon: User },
-  { label: "Create Blog Post", href: "/admin/blog/create", icon: PenLine },
+  { label: "Log an inquiry", href: "/admin/inquiries?log=true", icon: Inbox },
+  { label: "New boat", href: "/admin/boats/create", icon: Ship },
+  { label: "New user", href: "/admin/users?newUser=true", icon: User },
+  { label: "New blog post", href: "/admin/blog/create", icon: PenLine },
 ];
 
 /** Admin pages: the top bar's pills (Settings is its gear) and the command bar. */
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { label: "Bookings", href: "/admin/bookings", icon: Calendar },
+  { label: "Trips", href: "/admin/trips", icon: Calendar },
+  { label: "Inquiries", href: "/admin/inquiries", icon: Inbox },
+  { label: "Customers", href: "/admin/customers", icon: Contact },
   { label: "Boats", href: "/admin/boats", icon: Ship },
   { label: "Users", href: "/admin/users", icon: Users },
   { label: "Add-ons", href: "/admin/add-ons", icon: PackagePlus },
@@ -242,7 +249,8 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { label: "Settings", href: "/admin/settings", icon: Settings },
 ];
 
-/** The broker portal (/brokers): their deals, and nothing of the company's. */
+/** The broker portal (/brokers): their trips and inquiries, and nothing of the company's. */
 export const BROKER_NAV_ITEMS: AdminNavItem[] = [
-  { label: "My deals", href: "/brokers", icon: Handshake },
+  { label: "My trips", href: "/brokers", icon: Calendar, alsoActiveFor: ["/brokers/trips"] },
+  { label: "Inquiries", href: "/brokers/inquiries", icon: Inbox },
 ];

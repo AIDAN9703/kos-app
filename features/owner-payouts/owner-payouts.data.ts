@@ -1,36 +1,166 @@
 import "server-only";
 
-import { notImplemented } from "@/shared/lib/errors";
-import type { OwnerPayouts, OwnerPayoutSetup } from "./payout.types";
+import { z } from "zod";
+import { db } from "@/database/client";
+import { assertMyOwnerRole } from "@/features/owner-accounts/owner-access";
+import type {
+  AdminOwnerPayouts,
+  TripBoatRef,
+} from "@/features/owner-accounts/owner-accounts.types";
+import {
+  ownerPayoutSchema,
+  payoutMethodSchema,
+  voidPayoutSchema,
+  zelleContactSchema,
+} from "@/features/owner-accounts/owner-accounts.validation";
+import type { MyPayoutsVM, OwnerPayoutRow } from "@/features/owner-dashboard/owner.types";
+import { staffActor } from "@/shared/lib/auth/actor";
+import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
+import { runUseCase } from "@/shared/lib/use-case";
+import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { sumCents } from "@/shared/money";
+import type { OwnerPayoutSetup, PayoutRecord } from "./payout.types";
+import {
+  directDepositOutlook,
+  getPayoutAccount,
+  getPayoutSetup,
+  owedNowByOwner,
+  payoutLines,
+  tripBoatLabels,
+} from "./queries/payouts.reads";
+import * as payoutUseCases from "./use-cases";
+
+/**
+ * Owner payouts (W3-4). In the owner portal, the Owner role sets up how
+ * they're paid (direct deposit through Stripe, or Zelle) and sees what went
+ * out; managers see no money (rule 11.5). Direct deposit goes out on its own
+ * (the daily run). Staff record Zelle and paid-outside-the-app payouts per
+ * trip boat, and take one back by voiding it: a new correcting row, never a
+ * delete.
+ */
+
+/** How far ahead the direct deposit outlook looks: trips ending in the next two weeks. */
+const OUTLOOK_DAYS = 14;
+
+const accountIdSchema = z.string().uuid("Owner not found");
+
+/** What each trip boat in these lines and rows is, for showing them. */
+async function tripBoatRefs(tripBoatIds: string[]): Promise<Record<string, TripBoatRef>> {
+  const labels = await tripBoatLabels(db, [...new Set(tripBoatIds)]);
+  const refs: Record<string, TripBoatRef> = {};
+  for (const [id, l] of labels) {
+    refs[id] = {
+      tripId: l.tripId,
+      tripRef: l.tripRef,
+      boatName: l.boatName,
+      startsAt: l.startsAt,
+      timezone: l.timezone,
+    };
+  }
+  return refs;
+}
+
+// ── Owner portal: how they're paid ──────────────────────────────────────────
 
 export async function getMyPayoutSetup(): Promise<OwnerPayoutSetup> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#getMyPayoutSetup");
+  const { current } = await assertMyOwnerRole();
+  return getPayoutSetup(db, current.accountId);
 }
 
 /** Starts (or continues) direct deposit setup; returns the Stripe page to send them to. */
 export async function startMyDirectDeposit(): Promise<string> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#startMyDirectDeposit");
+  const { current, user } = await assertMyOwnerRole();
+  return payoutUseCases.startDirectDepositFlow(current.accountId, user.email);
 }
 
 /** Back from Stripe: reads where their setup stands. */
 export async function syncMyDirectDeposit(): Promise<OwnerPayoutSetup> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#syncMyDirectDeposit");
+  const { current } = await assertMyOwnerRole();
+  return payoutUseCases.syncStripeAccountFlow(current.accountId);
 }
 
 export async function openMyStripeDashboard(): Promise<string> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#openMyStripeDashboard");
+  const { current } = await assertMyOwnerRole();
+  return payoutUseCases.openStripeDashboardFlow(current.accountId);
 }
 
-export async function saveMyZelle(_input: unknown): Promise<void> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#saveMyZelle");
+export async function saveMyZelle(input: unknown): Promise<void> {
+  const { current, actor } = await assertMyOwnerRole();
+  const { zelleContact } = parseOrThrow(z.object({ zelleContact: zelleContactSchema }), input);
+  await runUseCase(
+    payoutUseCases.saveZelle,
+    { ownerAccountId: current.accountId, zelleContact: zelleContact ?? null },
+    actor
+  );
 }
 
-export async function chooseMyPayoutMethod(_method: unknown): Promise<void> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#chooseMyPayoutMethod");
+export async function chooseMyPayoutMethod(method: unknown): Promise<void> {
+  const { current, actor } = await assertMyOwnerRole();
+  await runUseCase(
+    payoutUseCases.choosePayoutMethod,
+    { ownerAccountId: current.accountId, method: parseOrThrow(payoutMethodSchema, method) },
+    actor
+  );
 }
 
-export async function getOwnerPayouts(_accountId: string): Promise<OwnerPayouts> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#getOwnerPayouts");
+/** The rows an owner sees: money that reached them or is on its way. Failed tries aren't theirs to see. */
+const OWNER_VISIBLE: ReadonlySet<PayoutRecord["status"]> = new Set([
+  "PAID",
+  "HELD",
+  "PENDING",
+  "REVERSED",
+]);
+
+/**
+ * The Owner role's payouts: what's owed now (trips over, nothing holding
+ * them), what's waiting in their Stripe balance, and every payout with the
+ * trip it was for.
+ */
+export async function getMyPayouts(): Promise<MyPayoutsVM> {
+  const { current } = await assertMyOwnerRole();
+  const payouts = await payoutUseCases.listOwnerPayouts(db, current.accountId, new Date());
+  const shown = payouts.history.filter((p) => OWNER_VISIBLE.has(p.status));
+  const refs = await tripBoatRefs(shown.map((p) => p.tripBoatId));
+  const history: OwnerPayoutRow[] = [];
+  for (const p of shown) {
+    const ref = refs[p.tripBoatId];
+    if (!ref) continue;
+    history.push({
+      id: p.id,
+      // All of a returned row went back to KOS: show what went back, not $0.
+      amountCents: p.status === "REVERSED" ? p.amountCents : p.amountCents - p.reversedCents,
+      method: p.method,
+      status: p.status,
+      isCorrection: p.voidsPayoutId !== null,
+      at: p.paidAt ?? p.createdAt,
+      tripRef: ref.tripRef,
+      boatName: ref.boatName,
+      tripStartsAt: ref.startsAt,
+      timezone: ref.timezone,
+    });
+  }
+  return { owedNowCents: payouts.owedNowCents, heldCents: payouts.heldCents, history };
+}
+
+// ── Admin: paying owners ────────────────────────────────────────────────────
+
+/** One owner's payout lines still in play and their payout history, for the admin owner page. */
+export async function getOwnerPayouts(accountId: string): Promise<AdminOwnerPayouts> {
+  await assertCan({ payout: ["view"] });
+  const id = parseOrThrow(accountIdSchema, accountId);
+  const now = new Date();
+  const payouts = await payoutUseCases.listOwnerPayouts(db, id, now);
+  const tripBoats = await tripBoatRefs([
+    ...payouts.lines.map((l) => l.tripBoatId),
+    ...payouts.history.map((p) => p.tripBoatId),
+  ]);
+  const upcoming = payouts.lines.filter((l) => l.endsAt.getTime() > now.getTime() && !l.hold);
+  return {
+    ...payouts,
+    tripBoats,
+    upcomingUnpaidCents: sumCents(upcoming.map((l) => Math.max(0, l.position.unpaidCents))),
+    upcomingHeldCents: sumCents(upcoming.map((l) => l.position.heldCents)),
+  };
 }
 
 /** What direct deposit owners will be paid from KOS's Stripe balance soon (keep it there). */
@@ -38,25 +168,57 @@ export async function getDirectDepositOutlook(): Promise<{
   dueNowCents: number;
   comingCents: number;
 }> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#getDirectDepositOutlook");
+  await assertCan({ payout: ["view"] });
+  return directDepositOutlook(db, OUTLOOK_DAYS, new Date());
 }
 
-/** Owed now per owner, for the owners list. */
+/** Owed now per owner (trip over, nothing holding it, not yet paid), for the owners list. */
 export async function getOwedNowByOwner(): Promise<Map<string, number>> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#getOwedNowByOwner");
+  await assertCan({ payout: ["view"] });
+  return owedNowByOwner(db, new Date());
 }
 
-/** Staff record a Zelle (or outside-the-app) payout for one trip boat. */
-export async function recordOwnerZellePayout(_accountId: string, _input: unknown): Promise<void> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#recordOwnerZellePayout");
+/**
+ * Staff record owner pay sent outside Stripe for one of this owner's trip
+ * boats: a Zelle they made, or one made before the app tracked payouts.
+ */
+export async function recordOwnerZellePayout(accountId: string, input: unknown): Promise<void> {
+  const me = await assertCan({ payout: ["manage"] });
+  const id = parseOrThrow(accountIdSchema, accountId);
+  const { tripBoatId, amountDollars, method, paidOn, reference, notifyOwner } = parseOrThrow(
+    ownerPayoutSchema,
+    input
+  );
+  // The page names the owner: the trip boat has to be theirs now.
+  const [line] = await payoutLines(db, { tripBoatIds: [tripBoatId] }, new Date());
+  if (!line || line.ownerAccountId !== id) {
+    throw new AccessDenied("That trip isn't this owner's.", 404);
+  }
+  await runUseCase(
+    payoutUseCases.recordOwnerPayout,
+    {
+      tripBoatId,
+      amountCents: Math.round(amountDollars * 100),
+      method,
+      paidOn,
+      reference: reference ?? null,
+      notifyOwner,
+    },
+    staffActor(me)
+  );
 }
 
-/** Voids a recorded payout with a new negative row (replaces removing it). */
-export async function voidOwnerPayout(_raw: unknown): Promise<void> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#voidOwnerPayout");
+/** Voids a recorded payout with a new correcting row (replaces removing it). */
+export async function voidOwnerPayout(raw: unknown): Promise<void> {
+  const me = await assertCan({ payout: ["manage"] });
+  const input = parseOrThrow(voidPayoutSchema, raw);
+  await runUseCase(payoutUseCases.voidOwnerPayout, input, staffActor(me));
 }
 
 /** Re-reads an owner's Stripe setup (e.g. after they finish it). */
-export async function refreshOwnerDirectDeposit(_accountId: string): Promise<OwnerPayoutSetup> {
-  throw notImplemented("features/owner-payouts/owner-payouts.data.ts#refreshOwnerDirectDeposit");
+export async function refreshOwnerDirectDeposit(accountId: string): Promise<OwnerPayoutSetup> {
+  await assertCan({ owner: ["edit"] });
+  const id = parseOrThrow(accountIdSchema, accountId);
+  if (!(await getPayoutAccount(db, id))) throw new AccessDenied("Owner not found", 404);
+  return payoutUseCases.syncStripeAccountFlow(id);
 }

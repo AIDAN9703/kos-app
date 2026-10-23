@@ -195,6 +195,19 @@ describe("charterFromRates", () => {
     const off = [rate({ id: "h4", unit: "HOUR", quantity: 4, isActive: false })];
     expect(charterFromRates(off, start, after(start, 4))).toBeNull();
   });
+
+  it("treats a rate of 0 as no rate (SCHEMA 10): priced by hand, or by another rate", () => {
+    const zero = [rate({ id: "h4", unit: "HOUR", quantity: 4, guestPriceCents: 0 })];
+    expect(charterFromRates(zero, start, after(start, 4))).toBeNull();
+    const days = [
+      rate({ id: "d2", unit: "DAY", quantity: 2, guestPriceCents: 0 }),
+      rate({ id: "d1", unit: "DAY", quantity: 1 }),
+    ];
+    expect(charterFromRates(days, start, after(start, 48))).toMatchObject({
+      rateId: "d1",
+      quantity: 2,
+    });
+  });
 });
 
 describe("suggestedOwnerPayCents", () => {
@@ -228,6 +241,16 @@ describe("allInFromCents", () => {
     expect(allInFromCents({ rates, cleaningFeeCents: 15_000, serviceFeeBps: 399 })).toBe(98_791);
     expect(allInFromCents({ rates, cleaningFeeCents: null, serviceFeeBps: 399 })).toBe(83_192);
     expect(allInFromCents({ rates, cleaningFeeCents: null, serviceFeeBps: 0 })).toBe(80_000);
+  });
+
+  it("leaves out rates of 0", () => {
+    const withZero = [...rates, rate({ id: "h3", unit: "HOUR", quantity: 3, guestPriceCents: 0 })];
+    expect(allInFromCents({ rates: withZero, cleaningFeeCents: null, serviceFeeBps: 0 })).toBe(
+      80_000
+    );
+    expect(
+      allInFromCents({ rates: [withZero[3]], cleaningFeeCents: 15_000, serviceFeeBps: 399 })
+    ).toBeNull();
   });
 
   it("is null without an active rate", () => {

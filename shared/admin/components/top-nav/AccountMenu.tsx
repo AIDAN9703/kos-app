@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Globe, LogOut } from "lucide-react";
+import { Globe, LogOut, ShieldCheck } from "lucide-react";
 import { Avatar, AvatarImage } from "@/shared/components/ui/avatar";
 import {
   DropdownMenu,
@@ -20,8 +20,17 @@ export interface TopNavUser {
   image: string | null;
 }
 
-/** The avatar: who's signed in, the public website, and sign out. */
-export function AccountMenu({ user }: { user: TopNavUser }) {
+/**
+ * The avatar: who's signed in, the public website, two-factor sign-in (the
+ * admin area: where an admin sets it up before it's required), and sign out.
+ */
+export function AccountMenu({
+  user,
+  showTwoFactor = false,
+}: {
+  user: TopNavUser;
+  showTwoFactor?: boolean;
+}) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -48,6 +57,14 @@ export function AccountMenu({ user }: { user: TopNavUser }) {
             View the website
           </Link>
         </DropdownMenuItem>
+        {showTwoFactor ? (
+          <DropdownMenuItem asChild className="cursor-pointer gap-2">
+            <Link href="/admin/two-factor">
+              <ShieldCheck className="size-4" />
+              Two-factor sign-in
+            </Link>
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem
           className="cursor-pointer gap-2 text-destructive focus:text-destructive"
           onSelect={() => void signOutAndGoHome()}

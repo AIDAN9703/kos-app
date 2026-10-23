@@ -31,7 +31,7 @@ import { runUseCase } from "@/shared/lib/use-case";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { systemActor } from "./actor";
-import { ac, roles, DEFAULT_ROLE } from "./permissions";
+import { ac, roles, DEFAULT_ROLE, parseRoles } from "./permissions";
 import { phoneBookingPlugin } from "./phone-booking-plugin";
 import { displayName, toSessionUser } from "./session-user";
 
@@ -232,13 +232,49 @@ function isWrongCode(error: APIError): boolean {
 }
 
 /**
- * Runs before every auth endpoint. For an account with two-factor on, signed
- * in (a sign-in challenge has no session yet, and the plugin guards that
- * itself; an account still enrolling has nothing to protect):
- * - a step-up code is refused while the account's codes are locked;
- * - managing the second factor needs a recent step-up on this session.
+ * Admin-plugin endpoints a session whose admin step-up is pending may still
+ * call: ending an impersonation, and asking what a role allows.
+ */
+const ADMIN_PLUGIN_OPEN_PATHS = new Set(["/admin/stop-impersonating", "/admin/has-permission"]);
+
+/**
+ * The admin plugin's own endpoints (/admin/create-user, set-role,
+ * impersonate-user, set-user-password, update-user, ...) check only the
+ * session's role. With REQUIRE_ADMIN_2FA=1 an admin must have passed the
+ * step-up on this session first, as the admin door requires (section 9), or
+ * a bare session could mint admins or turn two-factor off from the browser.
+ * The server's own calls (features/users) come behind assertCan, so stamped.
+ */
+async function refuseAdminPluginWithoutStepUp(
+  ctx: Parameters<typeof getSessionFromCtx>[0]
+): Promise<void> {
+  if (process.env.REQUIRE_ADMIN_2FA !== "1") return;
+  const current = await getSessionFromCtx<
+    StepUpSession["user"] & { role?: string | null },
+    StepUpSession["session"]
+  >(ctx);
+  if (!current || !parseRoles(current.user.role).includes("admin")) return;
+  if (current.user.twoFactorEnabled && current.session.twoFactorVerifiedAt) return;
+  throw new APIError("FORBIDDEN", {
+    code: "TWO_FACTOR_STEP_UP_REQUIRED",
+    message: "Enter a code from your authenticator app first.",
+  });
+}
+
+/**
+ * Runs before every auth endpoint.
+ * - The admin plugin's endpoints need a passed step-up (refuseAdminPluginWithoutStepUp).
+ * - For an account with two-factor on, signed in (a sign-in challenge has no
+ *   session yet, and the plugin guards that itself; an account still
+ *   enrolling has nothing to protect): a step-up code is refused while the
+ *   account's codes are locked, and managing the second factor needs a recent
+ *   step-up on this session.
  */
 const beforeAuthHook = createAuthMiddleware(async (ctx) => {
+  if (ctx.path?.startsWith("/admin/") && !ADMIN_PLUGIN_OPEN_PATHS.has(ctx.path)) {
+    await refuseAdminPluginWithoutStepUp(ctx);
+    return;
+  }
   const verifying = TWO_FACTOR_VERIFY_PATHS.has(ctx.path ?? "");
   const managing = TWO_FACTOR_MANAGE_PATHS.has(ctx.path ?? "");
   if (!verifying && !managing) return;
@@ -405,15 +441,22 @@ const options = {
     },
     revokeSessionsOnPasswordReset: true,
     // An account an admin created has no password yet: this link is its
-    // invitation to choose one. Both cases use the reset template.
+    // invitation to choose one. Both cases use the reset template; with no
+    // password on the account it reads "Set up your KOS Yachts account".
     sendResetPassword: async ({ user, url }) => {
-      logLinkInDevelopment("password reset", user.email, url);
+      const [credential] = await db
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(and(eq(accounts.userId, user.id), eq(accounts.providerId, "credential")))
+        .limit(1);
+      logLinkInDevelopment(credential ? "password reset" : "account setup", user.email, url);
       sendAuthEmail(
         "auth.reset_password",
         { address: user.email, name: user.name },
         {
           name: firstNameOf(user),
           url,
+          accountSetup: !credential,
         }
       );
     },

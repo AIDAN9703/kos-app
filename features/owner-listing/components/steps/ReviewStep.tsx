@@ -15,7 +15,6 @@ import {
   CAPTAIN_ARRANGEMENTS,
   defaultListingName,
   listingStepHref,
-  ownerShareOf,
   type ListingStepId,
 } from "../../listing.constants";
 import type { ListingDraft } from "../../listing.types";
@@ -74,8 +73,9 @@ export function ReviewStep({ draft }: { draft: ListingDraft }) {
   const [error, setError] = useState<string>();
   const missing = missingForReview(draft);
   const missingFor = (step: ListingStepId) => missing.find((m) => m.step === step)?.message;
-  const canSubmit =
-    (draft.status === "DRAFT" || draft.status === "CHANGES_REQUESTED") && missing.length === 0;
+  const isOpen = draft.status === "DRAFT" || draft.status === "CHANGES_REQUESTED";
+  // Only the boat's Owner sends or deletes it; a Manager helps fill it in.
+  const canSubmit = draft.canSeeMoney && isOpen && missing.length === 0;
   const captain = CAPTAIN_ARRANGEMENTS.find((c) => c.value === draft.captainArrangement)?.label;
 
   function submit() {
@@ -144,12 +144,17 @@ export function ReviewStep({ draft }: { draft: ListingDraft }) {
         <Row draft={draft} step="trips" title="Trips and prices" missing={missingFor("trips")}>
           {draft.trips.length > 0
             ? draft.trips
-                .map(
-                  (t) =>
-                    `${t.hours}h: you earn ${usd(t.ownerRate ?? ownerShareOf(t.price, draft.markupPercent))}, guests pay ${usd(t.price)}`
+                .map((t) =>
+                  // A Manager sees the lengths only (rule 11.5).
+                  draft.canSeeMoney
+                    ? `${t.hours}h: you earn ${t.ownerRate !== null ? usd(t.ownerRate) : "not set"}${t.price !== null ? `, listed at ${usd(t.price)}` : ""}`
+                    : `${t.hours} hours`
                 )
                 .join(" · ")
             : "No trips priced yet"}
+          {draft.canSeeMoney && draft.trips.length > 0 ? (
+            <span className="block text-slate-500">Guests also pay the Service fee.</span>
+          ) : null}
           {captain ? (
             <span className="block">
               {captain}
@@ -187,11 +192,12 @@ export function ReviewStep({ draft }: { draft: ListingDraft }) {
                   day: "numeric",
                 })
               : ""}
-            . The KOS team reviews every listing and will contact you about next steps.
+            . The KOS team checks it, sets the price guests see and turns it on, and will contact
+            you if anything&apos;s missing.
           </p>
         ) : draft.status === "APPROVED" ? (
           <p className="text-[15px] leading-7 text-slate-600">
-            Your listing is approved.{" "}
+            Your listing is on.{" "}
             <Link
               href={`/owner/boats/${draft.id}`}
               className="font-semibold text-primary hover:underline"
@@ -199,6 +205,10 @@ export function ReviewStep({ draft }: { draft: ListingDraft }) {
               Manage it in your owner portal
             </Link>
             .
+          </p>
+        ) : !draft.canSeeMoney ? (
+          <p className="text-[15px] leading-7 text-slate-600">
+            The boat&apos;s owner sends it to the KOS team once everything is in.
           </p>
         ) : (
           <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -217,13 +227,13 @@ export function ReviewStep({ draft }: { draft: ListingDraft }) {
               className="h-11 rounded-full px-7"
             >
               {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-              {draft.status === "CHANGES_REQUESTED" ? "Submit again" : "Submit for review"}
+              {draft.status === "CHANGES_REQUESTED" ? "Send again" : "Send to KOS"}
             </Button>
           </div>
         )}
         {missing.length > 0 && draft.status !== "IN_REVIEW" && draft.status !== "APPROVED" ? (
           <p className="mt-3 text-right text-sm text-slate-500">
-            {missing.length} thing{missing.length === 1 ? "" : "s"} left before you can submit.
+            {missing.length} thing{missing.length === 1 ? "" : "s"} left before it can be sent.
           </p>
         ) : null}
       </div>

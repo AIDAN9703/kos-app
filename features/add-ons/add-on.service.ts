@@ -23,6 +23,10 @@ function normalizeImageUrl(url?: string | null): string | null {
   return trimmed ? trimmed : null;
 }
 
+function normalizeText(text?: string | null): string | null {
+  return text?.trim() || null;
+}
+
 export const addOnService = {
   async getAllAddOns(filters?: AddOnFilterInput): Promise<PaginatedAddOnsResponse> {
     const { page, limit, offset } = resolveAdminListPagination(filters);
@@ -48,6 +52,8 @@ export const addOnService = {
           description: addOns.description,
           category: addOns.category,
           defaultPriceCents: addOns.defaultPriceCents,
+          defaultCostCents: addOns.defaultCostCents,
+          vendor: addOns.vendor,
           isActive: addOns.isActive,
           sortOrder: addOns.sortOrder,
           imageUrl: addOns.imageUrl,
@@ -61,7 +67,7 @@ export const addOnService = {
     ]);
 
     return {
-      addOns: rows as AddOnListItem[],
+      addOns: rows,
       totalCount,
       page,
       limit,
@@ -78,6 +84,8 @@ export const addOnService = {
         description: addOns.description,
         category: addOns.category,
         defaultPriceCents: addOns.defaultPriceCents,
+        defaultCostCents: addOns.defaultCostCents,
+        vendor: addOns.vendor,
         isActive: addOns.isActive,
         sortOrder: addOns.sortOrder,
         imageUrl: addOns.imageUrl,
@@ -85,7 +93,7 @@ export const addOnService = {
       .from(addOns)
       .where(eq(addOns.isActive, true))
       .orderBy(asc(addOns.sortOrder), asc(addOns.name));
-    return rows as AddOnListItem[];
+    return rows;
   },
 
   async createAddOn(input: CreateAddOnInput): Promise<AddOn> {
@@ -96,6 +104,8 @@ export const addOnService = {
         description: input.description ?? null,
         category: input.category,
         defaultPriceCents: input.defaultPriceCents ?? null,
+        defaultCostCents: input.defaultCostCents ?? null,
+        vendor: normalizeText(input.vendor),
         isActive: input.isActive,
         sortOrder: input.sortOrder,
         imageUrl: normalizeImageUrl(input.imageUrl),
@@ -114,6 +124,10 @@ export const addOnService = {
         ...(input.defaultPriceCents !== undefined
           ? { defaultPriceCents: input.defaultPriceCents ?? null }
           : {}),
+        ...(input.defaultCostCents !== undefined
+          ? { defaultCostCents: input.defaultCostCents ?? null }
+          : {}),
+        ...(input.vendor !== undefined ? { vendor: normalizeText(input.vendor) } : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
         ...(input.sortOrder !== undefined ? { sortOrder: input.sortOrder } : {}),
         ...(input.imageUrl !== undefined ? { imageUrl: normalizeImageUrl(input.imageUrl) } : {}),

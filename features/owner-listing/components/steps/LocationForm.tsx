@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { LISTING_TIMEZONES, listingStepHref } from "../../listing.constants";
+import { LISTING_REGIONS, listingStepHref } from "../../listing.constants";
 import type { ListingDraft } from "../../listing.types";
 import { Field, fieldError } from "../fields";
 import { StepFooter } from "../StepFooter";
@@ -16,10 +16,11 @@ export function LocationForm({ draft, advance }: { draft: ListingDraft; advance:
     locationLabel: draft.locationLabel ?? "",
     dockInfo: draft.dockInfo ?? "",
     parkingInfo: draft.parkingInfo ?? "",
-    timezone: LISTING_TIMEZONES.some((t) => t.value === draft.timezone)
-      ? draft.timezone!
-      : "America/New_York",
+    // Most boats leave from Miami; "Somewhere else" stays a choice.
+    regionId: draft.regionId ?? (draft.locationLabel ? "" : "miami"),
   });
+  // Once KOS has turned the listing on, the region is the team's to change.
+  const regionLocked = draft.status === "APPROVED";
   const set =
     (key: keyof typeof values) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
@@ -30,7 +31,7 @@ export function LocationForm({ draft, advance }: { draft: ListingDraft; advance:
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    save(values);
+    save({ ...values, regionId: values.regionId || null });
   }
 
   return (
@@ -78,21 +79,28 @@ export function LocationForm({ draft, advance }: { draft: ListingDraft; advance:
         />
       </Field>
       <Field
-        label="Local time zone"
-        htmlFor="timezone"
-        hint="Trip times are shown in the boat's local time."
+        label="Region"
+        htmlFor="regionId"
+        hint={
+          regionLocked
+            ? "To move the boat to another region, contact the KOS team."
+            : "Where KOS runs the boat. Trip times are shown on its local clock."
+        }
+        error={fieldError(fieldErrors, "regionId")}
       >
         <select
-          id="timezone"
-          value={values.timezone}
-          onChange={set("timezone")}
-          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+          id="regionId"
+          value={values.regionId}
+          onChange={set("regionId")}
+          disabled={regionLocked}
+          className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
         >
-          {LISTING_TIMEZONES.map((tz) => (
-            <option key={tz.value} value={tz.value}>
-              {tz.label}
+          {LISTING_REGIONS.map((r) => (
+            <option key={r.value} value={r.value}>
+              {r.label} ({r.hint})
             </option>
           ))}
+          <option value="">Somewhere else (the team will be in touch)</option>
         </select>
       </Field>
       <StepFooter

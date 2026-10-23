@@ -9,6 +9,7 @@ import { OwnerHero } from "@/features/owner-dashboard/components/OwnerHero";
 import { buildOwnerAnalytics } from "@/features/owner-dashboard/owner-analytics";
 import { attentionItems, buildOutlook } from "@/features/owner-dashboard/owner-insights";
 import { getMyBoats, getMyCharters, getMyOwnerView } from "@/features/owner-dashboard/owner.data";
+import { getMyPayouts } from "@/features/owner-payouts/owner-payouts.data";
 
 /**
  * The owner's home, time first (the Airbnb Today / Vrbo pattern): the hero
@@ -33,6 +34,9 @@ export default async function OwnerOverviewPage() {
     );
   }
 
+  // The hero's "Owed to you" is the Earnings tab's figure (Owners only: managers see no money).
+  const owedNowCents = view.canSeeMoney ? (await getMyPayouts()).owedNowCents : 0;
+
   const now = new Date();
   const { kpis, monthly, byBoat, upcoming } = buildOwnerAnalytics(charters, boats, now);
   const attention = attentionItems(boats, now);
@@ -53,6 +57,7 @@ export default async function OwnerOverviewPage() {
           monthly={monthly}
           next={upcoming[0] ?? null}
           showMoney={view.canSeeMoney}
+          owedNowCents={owedNowCents}
         />
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">

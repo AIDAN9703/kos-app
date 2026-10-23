@@ -23,19 +23,72 @@ import { OwnerAccountPicker } from "../OwnerAccountPicker";
 
 const FALLBACK = "/images/boats/aerial6.jpg";
 
+type MoveMode = "sale" | "correction";
+
+/** Sold, or filed under the wrong owner (rule 11.8): which trips go with the boat. */
+function MoveModeChoice({
+  value,
+  onChange,
+}: {
+  value: MoveMode;
+  onChange: (mode: MoveMode) => void;
+}) {
+  const options: { mode: MoveMode; title: string; detail: string }[] = [
+    {
+      mode: "correction",
+      title: "It was filed under the wrong owner",
+      detail: "Every trip moves, past ones too. Right for boats KOS Yachts was only holding.",
+    },
+    {
+      mode: "sale",
+      title: "The boat changed hands",
+      detail: "Upcoming trips move to the new owner. Past trips stay with the old one.",
+    },
+  ];
+  return (
+    <div role="radiogroup" className="grid gap-2">
+      {options.map((o) => (
+        <button
+          key={o.mode}
+          type="button"
+          role="radio"
+          aria-checked={value === o.mode}
+          onClick={() => onChange(o.mode)}
+          className={cn(
+            "rounded-2xl px-4 py-3 text-left ring-1 transition-colors ring-inset",
+            value === o.mode
+              ? "bg-foreground/10 ring-foreground/30"
+              : "bg-glass-inset ring-glass-border hover:bg-foreground/5"
+          )}
+        >
+          <span className="block text-sm font-medium text-foreground">{o.title}</span>
+          <span className="block text-xs text-muted-foreground">{o.detail}</span>
+        </button>
+      ))}
+      <p className="text-xs text-muted-foreground">
+        Money the old owner still holds for trips that move is pulled back, so the new owner is paid
+        instead.
+      </p>
+    </div>
+  );
+}
+
 function statusLabel(b: OwnerAccountBoat): string {
   if (b.managedBy === "OWNER" && b.listingStatus !== "APPROVED") {
-    return { DRAFT: "Draft", IN_REVIEW: "In review", CHANGES_REQUESTED: "Changes requested" }[
-      b.listingStatus
-    ];
+    return {
+      DRAFT: "Draft",
+      IN_REVIEW: "Waiting to go live",
+      CHANGES_REQUESTED: "Changes requested",
+    }[b.listingStatus];
   }
   return b.active ? "Live" : "Hidden";
 }
 
 /**
  * The owner's boats, with "Move boats here" (from any other owner) and
- * "Move to…" per boat. Past charters move along by default when a boat
- * leaves KOS Yachts, which was only holding it.
+ * "Move to…" per boat. Each move says whether the boat was filed under the
+ * wrong owner (every trip moves; the default for boats coming here) or
+ * changed hands (only upcoming trips move; the default for a boat leaving).
  */
 export function OwnerBoatsPanel({
   accountId,
@@ -59,7 +112,7 @@ export function OwnerBoatsPanel({
   const [pickOpen, setPickOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [historyIn, setHistoryIn] = useState(true);
+  const [modeIn, setModeIn] = useState<MoveMode>("correction");
   const candidates = useMemo(() => {
     const q = query.trim().toLowerCase();
     return movable
@@ -72,11 +125,11 @@ export function OwnerBoatsPanel({
   // "Move to…" one boat
   const [moving, setMoving] = useState<OwnerAccountBoat | null>(null);
   const [target, setTarget] = useState("");
-  const [historyOut, setHistoryOut] = useState(false);
+  const [modeOut, setModeOut] = useState<MoveMode>("sale");
 
-  function move(toAccountId: string, boatIds: string[], moveHistory: boolean, done: () => void) {
+  function move(toAccountId: string, boatIds: string[], mode: MoveMode, done: () => void) {
     startTransition(async () => {
-      const result = await moveBoatsToOwnerAction(toAccountId, { boatIds, moveHistory });
+      const result = await moveBoatsToOwnerAction(toAccountId, { boatIds, mode });
       if (!result.success) {
         toast({ title: "That didn't work", description: result.error, variant: "destructive" });
         return;
@@ -98,7 +151,7 @@ export function OwnerBoatsPanel({
             onClick={() => {
               setPicked(new Set());
               setQuery("");
-              setHistoryIn(true);
+              setModeIn("correction");
               setPickOpen(true);
             }}
           >
@@ -140,7 +193,7 @@ export function OwnerBoatsPanel({
                 onClick={() => {
                   setMoving(b);
                   setTarget("");
-                  setHistoryOut(false);
+                  setModeOut("sale");
                 }}
               >
                 <ArrowRightLeft className="size-3.5" />
@@ -200,20 +253,7 @@ export function OwnerBoatsPanel({
               </li>
             ) : null}
           </ul>
-          <label className="flex items-start gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              checked={historyIn}
-              onChange={(e) => setHistoryIn(e.target.checked)}
-              className="mt-0.5 size-4 accent-[var(--primary)]"
-            />
-            <span>
-              Bring their past charters too
-              <span className="block text-xs text-muted-foreground">
-                Right when the boats were only being held by KOS Yachts.
-              </span>
-            </span>
-          </label>
+          <MoveModeChoice value={modeIn} onChange={setModeIn} />
           <DialogFooter>
             <Button
               variant="glass"
@@ -226,7 +266,7 @@ export function OwnerBoatsPanel({
             <Button
               className="rounded-full"
               disabled={pending || picked.size === 0}
-              onClick={() => move(accountId, [...picked], historyIn, () => setPickOpen(false))}
+              onClick={() => move(accountId, [...picked], modeIn, () => setPickOpen(false))}
             >
               {pending ? <Loader2 className="size-4 animate-spin" /> : null}
               {picked.size === 0
@@ -251,20 +291,7 @@ export function OwnerBoatsPanel({
             onChange={setTarget}
             className="h-10"
           />
-          <label className="flex items-start gap-2.5 text-sm">
-            <input
-              type="checkbox"
-              checked={historyOut}
-              onChange={(e) => setHistoryOut(e.target.checked)}
-              className="mt-0.5 size-4 accent-[var(--primary)]"
-            />
-            <span>
-              Move its past charters too
-              <span className="block text-xs text-muted-foreground">
-                Leave this off when the boat changed hands: past charters stay with this owner.
-              </span>
-            </span>
-          </label>
+          <MoveModeChoice value={modeOut} onChange={setModeOut} />
           <DialogFooter>
             <Button
               variant="glass"
@@ -277,7 +304,7 @@ export function OwnerBoatsPanel({
             <Button
               className="rounded-full"
               disabled={pending || !target || !moving}
-              onClick={() => moving && move(target, [moving.id], historyOut, () => setMoving(null))}
+              onClick={() => moving && move(target, [moving.id], modeOut, () => setMoving(null))}
             >
               {pending ? <Loader2 className="size-4 animate-spin" /> : null}
               Move boat

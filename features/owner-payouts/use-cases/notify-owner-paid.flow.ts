@@ -3,6 +3,7 @@ import { db } from "@/database/client";
 import { sendMessage } from "@/features/messaging/send";
 import { localDate } from "@/shared/domain/local-time";
 import { sumCents } from "@/shared/money";
+import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { getPayoutAccount, ownerPayRecipients, tripBoatLabels } from "../queries/payouts.reads";
 
 /**
@@ -52,6 +53,7 @@ export async function notifyOwnerPaidFlow(i: {
           method: i.method,
           totalCents: sumCents(payouts.map((p) => p.amountCents)),
           payouts,
+          earningsUrl: `${getBaseUrl()}/owner/earnings`,
         },
         to: { address: to.email, name: to.name },
         audience: "owner",

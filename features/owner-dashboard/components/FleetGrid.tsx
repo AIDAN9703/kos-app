@@ -3,8 +3,12 @@ import Link from "next/link";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
-import { TRIP_FALLBACK_IMAGE } from "@/features/profile/trip-presentation";
-import { categoryLabel, listingChip, ownerBoatHref } from "../owner-presentation";
+import {
+  BOAT_FALLBACK_IMAGE,
+  categoryLabel,
+  listingChip,
+  ownerBoatHref,
+} from "../owner-presentation";
 import type { AttentionItem } from "../owner-insights";
 import type { BoatPerformance, OwnerBoat } from "../owner.types";
 
@@ -13,6 +17,7 @@ const CHIP_TONES = {
   warning: "bg-warning-soft/90 text-warning ring-warning/30",
   info: "bg-info-soft/90 text-info ring-info/30",
   muted: "bg-background/70 text-foreground/80 ring-glass-border",
+  destructive: "bg-destructive-soft/90 text-destructive ring-destructive/30",
 } as const;
 
 /** The status chip over a boat photo, in the glass palette. */
@@ -60,7 +65,7 @@ export function FleetGrid({
             >
               <div className="relative aspect-[16/10]">
                 <Image
-                  src={boat.mainImage || TRIP_FALLBACK_IMAGE}
+                  src={boat.mainImage || BOAT_FALLBACK_IMAGE}
                   alt={boat.name}
                   fill
                   className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
@@ -147,7 +152,7 @@ export function FleetRows({
             >
               <span className="relative size-12 shrink-0 overflow-hidden rounded-xl">
                 <Image
-                  src={boat.mainImage || TRIP_FALLBACK_IMAGE}
+                  src={boat.mainImage || BOAT_FALLBACK_IMAGE}
                   alt=""
                   fill
                   sizes="48px"

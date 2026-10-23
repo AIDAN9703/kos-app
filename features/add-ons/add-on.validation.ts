@@ -7,6 +7,10 @@ const addOnBaseSchema = z.object({
   description: z.string().optional().nullable(),
   category: z.enum(addOnCategoryEnum.enumValues).default("OTHER"),
   defaultPriceCents: z.number().int().min(0).optional().nullable(),
+  /** What it usually costs KOS (cents); copied onto the trip line. */
+  defaultCostCents: z.number().int().min(0).optional().nullable(),
+  /** Who KOS buys it from. */
+  vendor: z.string().trim().max(120, "Keep the vendor under 120 characters").optional().nullable(),
   isActive: z.boolean().default(true),
   sortOrder: z.number().int().default(0),
   imageUrl: z.string().url("Must be a valid URL").optional().nullable().or(z.literal("")),

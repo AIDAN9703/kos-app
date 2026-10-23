@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { GlassPanel } from "@/shared/admin/components/glass";
-import { TRIP_FALLBACK_IMAGE } from "@/features/profile/trip-presentation";
+import { BOAT_FALLBACK_IMAGE } from "../owner-presentation";
 import type { BoatOutlook, OutlookDay } from "../owner-insights";
 
 /**
@@ -71,7 +71,7 @@ export function FourWeekOutlook({
                   <span className="flex items-center gap-2.5">
                     <span className="relative size-8 shrink-0 overflow-hidden rounded-lg">
                       <Image
-                        src={boat.image || TRIP_FALLBACK_IMAGE}
+                        src={boat.image || BOAT_FALLBACK_IMAGE}
                         alt=""
                         fill
                         sizes="32px"

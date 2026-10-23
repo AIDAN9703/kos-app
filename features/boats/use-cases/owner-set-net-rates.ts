@@ -4,7 +4,7 @@ import { alertTeam } from "@/features/messaging/alerts";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { RateUnit } from "@/shared/domain/values";
 import { actorFields } from "@/shared/lib/auth/actor";
-import { AccessDenied } from "@/shared/lib/errors";
+import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents, guestPriceFromNet } from "@/shared/money";
 import { getRates } from "../queries/boat-rates.reads";
@@ -41,6 +41,8 @@ interface NetChange {
  * sets their net rates from the portal.
  * - Each listed length gets the new net. A length the boat has no rate for
  *   yet becomes a new active rate. Rates not listed are left as they are.
+ * - A length KOS turned off is refused (InvalidFields on its row): a net
+ *   saved there would never apply, so the owner asks the team instead.
  * - The guest price follows the net (net + markup, rounded up), unless staff
  *   set it by hand: then it stays (rule 3.4).
  * - New rates apply to new trips only: priced trips keep their lines.
@@ -74,6 +76,16 @@ export const ownerSetNetRates: UseCase<
   }));
   let nextSort = Math.max(0, ...current.map((r) => r.sortOrder + 1));
   const changes: NetChange[] = [];
+
+  const turnedOff: Record<string, string[]> = {};
+  input.rates.forEach((r, index) => {
+    if (current.some((x) => !x.isActive && x.unit === r.unit && x.quantity === r.quantity)) {
+      turnedOff[`rates.${index}.quantity`] = [
+        "This trip length is turned off. Ask the KOS team to turn it back on.",
+      ];
+    }
+  });
+  if (Object.keys(turnedOff).length > 0) throw new InvalidFields(turnedOff);
 
   input.rates.forEach((r, index) => {
     const field = `rates.${index}`;

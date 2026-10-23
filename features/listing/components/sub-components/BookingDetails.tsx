@@ -1,29 +1,33 @@
 import type { PublicBoat } from "@/features/boats/boat.types";
 import { MessageCircle } from "lucide-react";
 import Link from "next/link";
-import { formatCurrency } from "@/shared/lib/utils/general-utils";
+import { formatCents } from "@/shared/money";
 import { Fact } from "./detail-ui";
 
 interface BookingDetailsProps {
   boat: PublicBoat;
 }
 
+/** "48 hours", or "2 days" for whole days. */
+function noticeLabel(hours: number): string {
+  if (hours >= 24 && hours % 24 === 0) {
+    const days = hours / 24;
+    return `${days} day${days === 1 ? "" : "s"}`;
+  }
+  return `${hours} hour${hours === 1 ? "" : "s"}`;
+}
+
 const DEFAULT_CANCELLATION = `Cancellations are handled case by case — we'll always work with you to find a solution (weather, safety concerns, and other unforeseen circumstances included).`;
 
 export function BookingDetails({ boat }: BookingDetailsProps) {
-  const currency = boat.currency ?? "USD";
-
   const facts: { label: string; value: string }[] = [];
-  if (boat.minRentalHours) facts.push({ label: "Minimum rental", value: `${boat.minRentalHours} hours` });
-  if (boat.advanceBookingDays) facts.push({ label: "Advance notice", value: `${boat.advanceBookingDays} days` });
-  facts.push({
-    label: "Security deposit",
-    value: boat.depositAmount ? formatCurrency(boat.depositAmount, currency) : "Required",
-  });
-  facts.push({ label: "Payment methods", value: "Credit & debit card" });
-  if (boat.cleaningFee) facts.push({ label: "Cleaning fee", value: formatCurrency(boat.cleaningFee, currency) });
+  if (boat.minRentalHours) facts.push({ label: "Minimum trip", value: `${boat.minRentalHours} hours` });
+  if (boat.advanceNoticeHours) facts.push({ label: "Book ahead", value: noticeLabel(boat.advanceNoticeHours) });
+  facts.push({ label: "Payment", value: "Card or bank account" });
+  if (boat.cleaningFeeCents) facts.push({ label: "Cleaning fee", value: formatCents(boat.cleaningFeeCents, { showZeroCents: false }) });
   if (boat.minimumCharterDays) facts.push({ label: "Min. charter length", value: `${boat.minimumCharterDays} days` });
-  facts.push({ label: "Confirmation", value: boat.instantBook ? "Instant" : "Owner approval required" });
+  facts.push({ label: "Confirmation", value: boat.instantBook ? "Instant" : "We confirm, then you pay" });
+  facts.push({ label: "Gratuity", value: "Not included" });
 
   return (
     <div className="space-y-5">

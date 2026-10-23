@@ -1,15 +1,22 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
-import { TRIP_TONE_CLASSES, tripDate, type TripTone } from "../../trip-presentation";
+import { formatCents } from "@/shared/money/cents";
+import {
+  TRIP_TONE_CLASSES,
+  dueDateLabel,
+  myTripHref,
+  tripDate,
+  type TripTone,
+} from "../../trip-presentation";
+import type { MyTripCard } from "@/features/trips/my-trips.types";
 import type { AttentionItem } from "../../profile.types";
 import { Section } from "../Section";
 import { surfaceInteractive } from "../surface";
 
 /**
- * Trips waiting on the customer, as a row of small cards — a proposal to
- * answer or a payment due. Hidden when there's nothing to do.
+ * Trips waiting on the customer, as a row of small cards: a trip ready to
+ * book, or a balance to pay. Hidden when there's nothing to do.
  */
 export function TodoCards({ items }: { items: AttentionItem[] }) {
   if (items.length === 0) return null;
@@ -47,6 +54,14 @@ export function TodoCards({ items }: { items: AttentionItem[] }) {
   );
 }
 
+/** What reserving the date takes: the deposit, or the full price inside the balance window. */
+function payToBookWords(payNow: MyTripCard["payNow"]): string {
+  if (!payNow) return "Pay to reserve your date.";
+  return payNow.option === "DEPOSIT"
+    ? `Pay the ${formatCents(payNow.amountCents)} deposit to reserve your date.`
+    : `Pay ${formatCents(payNow.amountCents)} to reserve your date.`;
+}
+
 function describe(item: AttentionItem): {
   key: string;
   chip: string;
@@ -57,28 +72,27 @@ function describe(item: AttentionItem): {
   href: string;
 } {
   switch (item.kind) {
-    case "proposal":
+    case "pay_to_book":
       return {
-        key: `proposal-${item.trip.id}`,
-        chip: "Proposal ready",
+        key: `book-${item.trip.tripId}`,
+        chip: "Ready to book",
         tone: "accent",
         title: item.trip.boatName,
-        detail: `${tripDate(item.trip)} · Review the details and pay to book when you're ready.`,
-        cta: "Review proposal",
-        href: `/bookings/proposal/${item.trip.publicToken}`,
+        detail: `${tripDate(item.trip)} · ${payToBookWords(item.trip.payNow)}`,
+        cta: "Pay to book",
+        href: myTripHref(item.trip.tripId),
       };
     case "balance":
       return {
-        key: `balance-${item.trip.id}`,
-        chip: item.trip.paidCents > 0 ? "Balance due" : "Payment due",
+        key: `balance-${item.trip.tripId}`,
+        chip: "Balance due",
         tone: "warning",
-        title: `${formatCentsAsCurrency(item.trip.balanceCents)} · ${item.trip.boatName}`,
-        detail:
-          item.trip.paidCents > 0
-            ? `${tripDate(item.trip)} · Deposit received. The balance is due before departure.`
-            : `${tripDate(item.trip)} · Pay to lock in your date.`,
-        cta: "View trip",
-        href: `/profile/bookings/${item.trip.id}`,
+        title: `${formatCents(item.trip.balanceCents)} · ${item.trip.boatName}`,
+        detail: item.trip.dueDate
+          ? `${tripDate(item.trip)} · Due by ${dueDateLabel(item.trip.dueDate)}.`
+          : `${tripDate(item.trip)} · Due before the trip.`,
+        cta: "Pay the balance",
+        href: myTripHref(item.trip.tripId),
       };
   }
 }

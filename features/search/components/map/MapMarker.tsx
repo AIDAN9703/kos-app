@@ -102,7 +102,7 @@ export default function BoatMapMarker({
                       {boat.name}
                     </Link>
                     <p className="text-[10px] text-gray-500 mt-0.5">
-                      {formatCurrency(boat.price)}/hour
+                      From {formatCurrency(boat.price).replace(/\.00$/, "")}
                     </p>
                   </div>
                 ))}
@@ -136,7 +136,7 @@ export default function BoatMapMarker({
 
                 {/* Price */}
                 <p className="text-[11px] font-bold text-gray-900">
-                  {displayPrice}/hour
+                  From {displayPrice}
                 </p>
 
                 {/* Button */}

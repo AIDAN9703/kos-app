@@ -6,12 +6,12 @@ import { getSession } from "@/shared/lib/utils/auth-utils";
 
 const Layout = async ({ children }: { children: ReactNode }) => {
   const session = await getSession();
-  
+
   // Redirect if already authenticated
   if (session?.user) {
     redirect("/profile");
   }
-  
+
   return (
     <main className="min-h-screen relative">
       {/* Background image - fixed position, covers entire viewport */}
@@ -32,10 +32,10 @@ const Layout = async ({ children }: { children: ReactNode }) => {
       {/* Logo - responsive positioning */}
       <div className="fixed top-4 left-4 sm:top-6 sm:left-6">
         <Link href="/" className="flex items-center gap-2 group">
-          <Image 
-            src="/icons/logo.png" 
-            alt="KOS Yachts" 
-            width={32} 
+          <Image
+            src="/icons/logo.png"
+            alt="KOS Yachts"
+            width={32}
             height={32}
             className="group-hover:opacity-80 transition-opacity sm:w-9 sm:h-9"
           />
@@ -47,9 +47,7 @@ const Layout = async ({ children }: { children: ReactNode }) => {
 
       {/* Centered form - responsive padding */}
       <div className="relative z-10 min-h-screen flex items-center justify-center px-4 sm:px-6 py-20 sm:py-16">
-        <div className="w-full max-w-[380px] sm:max-w-[400px]">
-          {children}
-        </div>
+        <div className="w-full max-w-[380px] sm:max-w-[400px]">{children}</div>
       </div>
     </main>
   );

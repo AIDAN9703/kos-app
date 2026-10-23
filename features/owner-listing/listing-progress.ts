@@ -1,11 +1,14 @@
 import { LISTING_STEPS, MIN_PHOTOS, type ListingStepId } from "./listing.constants";
-import type { ListingDraft, StepProgress } from "./listing.types";
+import type { ListingRecord, StepProgress } from "./listing.types";
+
+/** What the progress rules read: the same on the saved record and on the flow's view. */
+type ListingFacts = Omit<ListingRecord, "markupPercent">;
 
 /** Minimum description a guest can decide on. */
 const MIN_DESCRIPTION = 120;
 
 /** Which steps have what review needs. Pure, so pages and the submit check agree. */
-export function stepProgress(d: ListingDraft): StepProgress {
+export function stepProgress(d: ListingFacts): StepProgress {
   return {
     // Make and model can be "Other" (stored empty); KOS fills them in on review.
     basics: Boolean(d.yearBuilt && d.lengthFt && d.capacity),
@@ -19,7 +22,7 @@ export function stepProgress(d: ListingDraft): StepProgress {
 }
 
 /** What still stops the listing from going to review, in the owner's words. */
-export function missingForReview(d: ListingDraft): { step: ListingStepId; message: string }[] {
+export function missingForReview(d: ListingFacts): { step: ListingStepId; message: string }[] {
   const done = stepProgress(d);
   const missing: { step: ListingStepId; message: string }[] = [];
   if (!done.basics) missing.push({ step: "basics", message: "Finish the boat basics" });
@@ -46,14 +49,14 @@ export function missingForReview(d: ListingDraft): { step: ListingStepId; messag
 }
 
 /** Where "Continue listing" should land: the first step still missing something. */
-export function resumeStep(d: ListingDraft): ListingStepId {
+export function resumeStep(d: ListingFacts): ListingStepId {
   const done = stepProgress(d);
   const first = LISTING_STEPS.find((s) => s.id !== "review" && !done[s.id]);
   return first?.id ?? "review";
 }
 
 /** 0–100 for the progress bar. */
-export function percentComplete(d: ListingDraft): number {
+export function percentComplete(d: ListingFacts): number {
   const values = Object.values(stepProgress(d));
   return Math.round((values.filter(Boolean).length / values.length) * 100);
 }

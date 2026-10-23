@@ -2,13 +2,7 @@
 
 import { useFormContext } from "react-hook-form";
 import { List, Eye, Star } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./GlassCard";
 import { boatCategoryEnum } from "@/database/schema";
 import { FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/shared/components/ui/form";
 import { Textarea } from "@/shared/components/ui/textarea";
@@ -26,7 +20,7 @@ export function BasicInfoSection() {
           <List className="h-4 w-4" />
           Listing Details
         </CardTitle>
-        <CardDescription>Basic boat information and visibility settings</CardDescription>
+        <CardDescription>What the boat is called and how guests see it.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -91,12 +85,11 @@ export function BasicInfoSection() {
         <div className="space-y-4">
           <h3 className="text-sm font-medium text-foreground flex items-center gap-2">
             <Eye className="h-4 w-4" />
-            Visibility Settings
+            Featured
           </h3>
-          <CheckboxGroup 
+          <CheckboxGroup
             fields={[
-              { name: 'active', label: 'Active', description: 'Boat is visible and available to guests' },
-              { name: 'featured', label: 'Featured', description: 'Show in featured listings and homepage' }
+              { name: 'featured', label: 'Featured', description: 'Show it in the featured fleet on the home page. Going live is in the booking settings.' }
             ]}
             className="grid grid-cols-1 md:grid-cols-2 gap-6"
           />

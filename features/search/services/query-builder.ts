@@ -15,8 +15,11 @@ const isBoatCategory = (value: string): value is BoatCategory =>
 export class SearchQueryBuilder {
   private conditions: SQL[] = [];
   private orderBy: SQL[] = [];
+  /** The all-in "from" price in cents (rule 4.1), for the price filter and sorting. */
+  private readonly fromPrice: SQL<number | null>;
 
-  constructor() {
+  constructor(fromPrice: SQL<number | null>) {
+    this.fromPrice = fromPrice;
     // Always start with active boats only
     this.conditions = [eq(boats.active, true)];
     this.orderBy = [desc(boats.featured)];
@@ -54,33 +57,15 @@ export class SearchQueryBuilder {
   }
 
   /**
-   * Add price range filters using pricing tier subqueries
+   * Price range filters (dollars) on the all-in "from" price: the cheapest
+   * active rate, the cleaning fee and the service fee. Boats without a rate
+   * have no price and drop out of a price filter.
    */
   addPriceFilter(searchParams: SearchParamsType): this {
-    if (searchParams.minPrice || searchParams.maxPrice) {
-      const minPrice = parseNumberParam(searchParams.minPrice);
-      const maxPrice = parseNumberParam(searchParams.maxPrice);
-
-      if (minPrice !== null || maxPrice !== null) {
-        if (minPrice !== null) {
-          this.conditions.push(sql`EXISTS (
-            SELECT 1 FROM boat_pricing_tier 
-            WHERE boat_pricing_tier.boat_id = ${boats.id} 
-            AND boat_pricing_tier.is_active = TRUE 
-            AND boat_pricing_tier.price >= ${minPrice}
-          )`);
-        }
-
-        if (maxPrice !== null) {
-          this.conditions.push(sql`EXISTS (
-            SELECT 1 FROM boat_pricing_tier 
-            WHERE boat_pricing_tier.boat_id = ${boats.id} 
-            AND boat_pricing_tier.is_active = TRUE 
-            AND boat_pricing_tier.price <= ${maxPrice}
-          )`);
-        }
-      }
-    }
+    const minPrice = parseNumberParam(searchParams.minPrice);
+    const maxPrice = parseNumberParam(searchParams.maxPrice);
+    if (minPrice !== null) this.conditions.push(sql`${this.fromPrice} >= ${Math.round(minPrice * 100)}`);
+    if (maxPrice !== null) this.conditions.push(sql`${this.fromPrice} <= ${Math.round(maxPrice * 100)}`);
     return this;
   }
 
@@ -152,18 +137,10 @@ export class SearchQueryBuilder {
     if (sort) {
       switch (sort) {
         case 'price_asc':
-          this.orderBy = [sql`(
-            SELECT MIN(price) 
-            FROM boat_pricing_tier 
-            WHERE boat_id = ${boats.id} AND is_active = TRUE
-          ) ASC NULLS LAST`];
+          this.orderBy = [sql`${this.fromPrice} ASC NULLS LAST`];
           break;
         case 'price_desc':
-          this.orderBy = [sql`(
-            SELECT MIN(price) 
-            FROM boat_pricing_tier 
-            WHERE boat_id = ${boats.id} AND is_active = TRUE
-          ) DESC NULLS LAST`];
+          this.orderBy = [sql`${this.fromPrice} DESC NULLS LAST`];
           break;
         case 'length_asc': 
           this.orderBy = [asc(boats.lengthFt)]; 
@@ -199,8 +176,8 @@ export class SearchQueryBuilder {
   /**
    * Build a complete query builder with all common filters applied
    */
-  static forSearch(searchParams: SearchParamsType): SearchQueryBuilder {
-    return new SearchQueryBuilder()
+  static forSearch(searchParams: SearchParamsType, o: { fromPrice: SQL<number | null> }): SearchQueryBuilder {
+    return new SearchQueryBuilder(o.fromPrice)
       .addExclusionFilter(searchParams)
       .addCategoryFilter(searchParams)
       .addPriceFilter(searchParams)

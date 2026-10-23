@@ -71,7 +71,10 @@ export function OwnersList({
                     {owner.name}
                     {owner.isHouse ? (
                       <span
-                        className={cn(chip, "bg-primary/15 text-primary-strong ring-primary/30")}
+                        className={cn(
+                          chip,
+                          "bg-glass-inset text-muted-foreground ring-glass-border"
+                        )}
                       >
                         House
                       </span>
@@ -86,7 +89,8 @@ export function OwnersList({
                   {owner.memberCount}
                 </td>
                 <td className="py-3 text-right tabular-nums">
-                  {owedNow[owner.id] ? (
+                  {/* KOS Yachts isn't paid out, so it never owes itself anything. */}
+                  {owedNow[owner.id] && !owner.isHouse ? (
                     <span className="font-medium text-foreground">
                       {formatCentsAsCurrency(owedNow[owner.id], { showCents: false })}
                     </span>

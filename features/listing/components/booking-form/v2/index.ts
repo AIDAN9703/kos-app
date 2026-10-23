@@ -1,3 +1,3 @@
 export { BookingForm } from "./BookingForm";
 export { MobileBookingDrawer } from "./MobileBookingDrawer";
-export type { BookingVariant } from "./BookingForm";
+export type { BookingVariant } from "./BookingFormClient";

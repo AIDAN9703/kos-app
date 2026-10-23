@@ -9,14 +9,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/shared/components/ui/tooltip";
-import { cn, formatCurrency } from "@/shared/lib/utils/general-utils";
-import type { BoatTier, PublicBoatAddOn } from "@/features/boats/boat.types";
-import {
-  calculateBookingPriceCents,
-  formatServiceFee,
-  type ServiceFee,
-} from "@/shared/lib/utils/pricing-utils";
-import { centsToDollars, dollarsToCents, formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
+import type { BookableRate } from "@/features/trips/my-trips.types";
+import { cn } from "@/shared/lib/utils/general-utils";
+import { formatCents } from "@/shared/money/cents";
 import type { BookingPickerLayout } from "../shared/booking-picker-layout";
 
 /* -------------------------------------------------------------------------- */
@@ -172,25 +167,25 @@ export function InfoTooltip({ label, children }: { label: string; children: Reac
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Price header                                                               */
+/*  Price header — the selected length, all in (rule 4.1)                      */
 /* -------------------------------------------------------------------------- */
 
-export function PriceHeader({ tier, currency }: { tier: BoatTier | null; currency: string }) {
+export function PriceHeader({ rate }: { rate: BookableRate | null }) {
   return (
-    <div className="mb-5 flex items-end justify-between">
+    <div className="mb-5 flex items-end justify-between gap-3">
       <div className="flex items-baseline gap-1.5">
         <span className="text-[2rem] font-bold leading-none tracking-tight text-foreground">
-          {tier ? formatCurrency(tier.price, currency) : "—"}
+          {rate ? formatCents(rate.allInCents, { showZeroCents: false }) : "—"}
         </span>
-        {tier && (
-          <span className="text-sm font-medium text-muted-foreground">/ {tier.hours} hr</span>
-        )}
+        {rate ? (
+          <span className="text-sm font-medium text-muted-foreground">/ {rate.label}</span>
+        ) : null}
       </div>
       <span className="flex items-center gap-1 text-xs text-muted-foreground">
-        excl. fees
-        <InfoTooltip label="About fees">
-          The price shown is the base charter rate. A cleaning fee and a card processing fee are
-          added at checkout — you&apos;ll see the full breakdown before paying.
+        Service fee included
+        <InfoTooltip label="About the price">
+          The price you see is the full price: the charter, the cleaning fee and the service fee.
+          Gratuity for the crew isn&apos;t included.
         </InfoTooltip>
       </span>
     </div>
@@ -198,49 +193,47 @@ export function PriceHeader({ tier, currency }: { tier: BoatTier | null; currenc
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Duration tiers — pill selector                                             */
+/*  Lengths — pill selector, priced all in                                     */
 /* -------------------------------------------------------------------------- */
 
 export function DurationPills({
-  tiers,
+  rates,
   value,
   onChange,
-  currency,
 }: {
-  tiers: BoatTier[];
+  rates: BookableRate[];
   value: string;
-  onChange: (id: string) => void;
-  currency: string;
+  onChange: (rateId: string) => void;
 }) {
   return (
     <fieldset>
       <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        Duration
+        Length
       </legend>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {tiers.map((tier) => {
-          const selected = tier.id === value;
+        {rates.map((rate) => {
+          const selected = rate.rateId === value;
           return (
             <button
-              key={tier.id}
+              key={rate.rateId}
               type="button"
-              onClick={() => onChange(tier.id)}
+              onClick={() => onChange(rate.rateId)}
               aria-pressed={selected}
               className={cn(
-                "flex flex-col items-center justify-center rounded-xl border px-2 py-3 text-center transition-all",
+                "flex flex-col items-center justify-center rounded-xl px-2 py-3 text-center transition-all",
                 selected
-                  ? "border-primary bg-primary text-white shadow-sm"
-                  : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/[0.03]"
+                  ? "bg-primary text-white shadow-sm"
+                  : "bg-slate-100 text-foreground hover:bg-slate-200/70"
               )}
             >
-              <span className="text-base font-bold leading-tight">{tier.hours} hr</span>
+              <span className="text-base font-bold leading-tight">{rate.label}</span>
               <span
                 className={cn(
                   "mt-0.5 text-xs font-medium",
                   selected ? "text-white/80" : "text-muted-foreground"
                 )}
               >
-                {formatCurrency(tier.price, currency)}
+                {formatCents(rate.allInCents, { showZeroCents: false })}
               </span>
             </button>
           );
@@ -271,7 +264,7 @@ function StepperButton({
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      className="grid size-9 place-items-center rounded-full border border-border text-foreground transition-colors hover:border-primary/40 hover:bg-primary/[0.04] disabled:pointer-events-none disabled:opacity-30"
+      className="grid size-9 place-items-center rounded-full bg-slate-100 text-foreground transition-colors hover:bg-slate-200/70 disabled:pointer-events-none disabled:opacity-30"
     >
       {children}
     </button>
@@ -326,153 +319,97 @@ export function GuestStepper({
 }
 
 /* -------------------------------------------------------------------------- */
-/*  Captain toggle (segmented)                                                 */
-/* -------------------------------------------------------------------------- */
-
-export function CaptainToggle({
-  value,
-  onChange,
-}: {
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  const options = [
-    { v: false, label: "Self-drive" },
-    { v: true, label: "With captain" },
-  ];
-  return (
-    <fieldset>
-      <legend className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        Crew
-      </legend>
-      <div className="grid grid-cols-2 gap-2">
-        {options.map((opt) => {
-          const selected = value === opt.v;
-          return (
-            <button
-              key={opt.label}
-              type="button"
-              onClick={() => onChange(opt.v)}
-              aria-pressed={selected}
-              className={cn(
-                "h-11 rounded-xl border text-sm font-semibold transition-all",
-                selected
-                  ? "border-primary bg-primary text-white shadow-sm"
-                  : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/[0.03]"
-              )}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
-    </fieldset>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /*  Price breakdown                                                            */
 /* -------------------------------------------------------------------------- */
 
-/** One label/amount row in the price breakdown. Hoisted to module scope —
- *  defining it inside PriceBreakdown remade the component every render. */
+/** One label/amount row in the price breakdown. */
 function Line({ label, amount }: { label: string; amount: string }) {
   return (
-    <div className="flex justify-between text-sm">
+    <div className="flex justify-between gap-3 text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className="font-medium text-foreground">{amount}</span>
+      <span className="font-medium tabular-nums text-foreground">{amount}</span>
     </div>
   );
 }
 
+/** The selected length's price: charter, cleaning, the one service fee, and the total. */
 export function PriceBreakdown({
-  tier,
-  cleaningFee,
-  currency,
-  serviceFee,
+  rate,
+  cleaningFeeCents,
 }: {
-  tier: BoatTier;
-  cleaningFee: number;
-  currency: string;
-  /** The card fee from app settings (rate + fixed), passed down from the server page. */
-  serviceFee: ServiceFee;
+  rate: BookableRate;
+  cleaningFeeCents: number;
 }) {
-  const b = calculateBookingPriceCents(
-    dollarsToCents(tier.price),
-    dollarsToCents(cleaningFee || 0),
-    0,
-    0,
-    serviceFee
-  );
-  const fmt = (cents: number) => formatCentsAsCurrency(cents, { currency });
-
+  const feeCents = rate.serviceFeeCents;
+  const fmt = (cents: number) => formatCents(cents);
   return (
-    <div className="space-y-2 rounded-2xl bg-muted/40 p-4">
-      <Line label={`${tier.hours} hr charter`} amount={fmt(b.basePriceCents)} />
+    <div className="space-y-2 rounded-2xl bg-slate-50 p-4">
+      <Line label={`Charter · ${rate.label}`} amount={fmt(rate.charterCents)} />
       <div className="flex justify-between text-sm">
-        <span className="text-muted-foreground">Crew</span>
-        <span className="font-medium text-emerald-600">Selection Included</span>
+        <span className="text-muted-foreground">Captain</span>
+        <span className="font-medium text-success">Included</span>
       </div>
-      {b.cleaningFeeCents > 0 && <Line label="Cleaning fee" amount={fmt(b.cleaningFeeCents)} />}
-      <Line
-        label={`Card processing (${formatServiceFee(serviceFee)})`}
-        amount={fmt(b.serviceFeeCents)}
-      />
+      {cleaningFeeCents > 0 ? <Line label="Cleaning fee" amount={fmt(cleaningFeeCents)} /> : null}
+      {feeCents > 0 ? <Line label="Service fee" amount={fmt(feeCents)} /> : null}
       <div className="mt-2 flex items-center justify-between border-t border-border pt-3">
         <span className="font-semibold text-foreground">Total</span>
-        <span className="text-xl font-bold text-primary">{fmt(b.totalPriceCents)}</span>
+        <span className="text-xl font-bold tabular-nums text-primary">{fmt(rate.allInCents)}</span>
       </div>
     </div>
   );
 }
 
-/** Customer-facing add-on picker for the v2 booking form. */
+/** An add-on the boat offers, as the booking page lists it. */
+export interface BookingAddOn {
+  id: string;
+  addOnId: string;
+  name: string;
+  priceCents: number;
+  isComplimentary: boolean;
+}
+
+/** The guest's add-on picker on the booking page. Amounts are in USD (`currency` is ignored). */
 export function AddOnsPicker({
   addOns,
   quantities,
   onChange,
-  currency,
 }: {
-  addOns: PublicBoatAddOn[];
+  addOns: BookingAddOn[];
   quantities: Record<string, number>;
   onChange: (addOnId: string, quantity: number) => void;
-  currency: string;
+  currency?: string;
 }) {
-  const fmt = (cents: number) => formatCurrency(centsToDollars(cents), currency, { showCents: true });
   const paid = addOns.filter((a) => !a.isComplimentary);
   const complimentary = addOns.filter((a) => a.isComplimentary);
 
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium text-foreground">Add-ons</p>
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+      <div className="divide-y divide-border overflow-hidden rounded-xl bg-slate-50">
         {paid.map((a) => {
           const qty = quantities[a.addOnId] ?? 0;
           return (
             <div key={a.id} className="flex items-center justify-between gap-3 p-3">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-foreground">{a.name}</p>
-                <p className="text-xs text-muted-foreground">{fmt(a.priceCents)} each</p>
+                <p className="text-xs text-muted-foreground">{formatCents(a.priceCents)} each</p>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  aria-label={`Remove one ${a.name}`}
+                <StepperButton
+                  label={`Remove one ${a.name}`}
                   disabled={qty === 0}
                   onClick={() => onChange(a.addOnId, Math.max(0, qty - 1))}
-                  className="grid size-7 place-items-center rounded-full border border-border text-foreground disabled:opacity-40"
                 >
-                  −
-                </button>
+                  <Minus className="size-3.5" />
+                </StepperButton>
                 <span className="w-5 text-center text-sm font-medium tabular-nums">{qty}</span>
-                <button
-                  type="button"
-                  aria-label={`Add one ${a.name}`}
+                <StepperButton
+                  label={`Add one ${a.name}`}
+                  disabled={qty >= 100}
                   onClick={() => onChange(a.addOnId, qty + 1)}
-                  className="grid size-7 place-items-center rounded-full border border-border text-foreground"
                 >
-                  +
-                </button>
+                  <Plus className="size-3.5" />
+                </StepperButton>
               </div>
             </div>
           );
@@ -480,7 +417,7 @@ export function AddOnsPicker({
         {complimentary.map((a) => (
           <div key={a.id} className="flex items-center justify-between gap-3 p-3">
             <p className="truncate text-sm font-medium text-foreground">{a.name}</p>
-            <span className="text-sm font-medium text-emerald-600">Included</span>
+            <span className="text-sm font-medium text-success">Included</span>
           </div>
         ))}
       </div>

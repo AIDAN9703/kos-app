@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, lt, not, notInArray, or, sql, type SQL } fro
 import type { Queryable } from "@/database/client";
 import { customers, inquiries, messages, trips, users } from "@/database/schema";
 import type { MessageChannel } from "@/shared/domain/values";
+import { parseRoles } from "@/shared/lib/auth/permissions";
 import type { ConsentFacts } from "../deliver";
 import type { OutgoingMessage } from "../send";
 
@@ -144,4 +145,24 @@ export async function staffOwnerEmails(
     .from(users)
     .where(and(or(...owners), sql`${users.banned} IS NOT TRUE`));
   return rows.map((r) => r.email);
+}
+
+/**
+ * Of these addresses (lowercased), the ones whose user is a broker and not an
+ * admin. Their alert links go to the broker portal: /admin sends them to /403.
+ */
+export async function brokerOnlyAddresses(q: Queryable, addresses: string[]): Promise<Set<string>> {
+  if (addresses.length === 0) return new Set();
+  const rows = await q
+    .select({ email: users.email, role: users.role })
+    .from(users)
+    .where(inArray(sql`lower(${users.email})`, addresses));
+  return new Set(
+    rows
+      .filter((r) => {
+        const roles = parseRoles(r.role);
+        return roles.includes("broker") && !roles.includes("admin");
+      })
+      .map((r) => r.email.trim().toLowerCase())
+  );
 }

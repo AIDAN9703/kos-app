@@ -1,31 +1,32 @@
 "use client";
 
+import type { BoatBookingOptions, BookableRate } from "@/features/trips/my-trips.types";
+import type { LocalDate } from "@/shared/domain/local-time";
 import { cn, formatTime12Hour } from "@/shared/lib/utils/general-utils";
+import { minutesToClock } from "@/features/trips/components/book/booking-time";
 import { useBoatTimeSlots } from "./useBoatTimeSlots";
 
-/** Available start times (boat-local), in 30-minute slots. */
+/** The start times free on a day for the picked length, in half hours, on the boat's clock. */
 export function BookingTimeList({
   date,
-  boat,
-  durationHours,
-  selectedTime,
+  options,
+  rate,
+  selectedMinute,
   onSelect,
 }: {
-  date: Date;
-  boat: { id: string; timezone?: string | null };
-  durationHours: number;
-  selectedTime: string;
-  onSelect: (time: string) => void;
+  date: LocalDate;
+  options: BoatBookingOptions;
+  rate: BookableRate | null;
+  selectedMinute: number | null;
+  onSelect: (minute: number) => void;
 }) {
-  const { slots, loading, error } = useBoatTimeSlots({ date, boat, durationHours });
-  const available = slots.filter((s) => s.isAvailable);
+  const { slots, loading, error } = useBoatTimeSlots({ date, options, rate });
 
   return (
     <div className="w-full space-y-3">
       {error && (
-        <p className="px-1 text-center text-xs text-amber-600">
-          Couldn&apos;t load live availability — please try again in a moment or pick another
-          date.
+        <p className="px-1 text-center text-xs text-warning">
+          We couldn&apos;t load live availability. We&apos;ll check your time on the next step.
         </p>
       )}
 
@@ -35,35 +36,35 @@ export function BookingTimeList({
             <div key={i} className="h-11 animate-pulse rounded-xl bg-muted/60" />
           ))}
         </div>
-      ) : available.length === 0 ? (
+      ) : slots.length === 0 ? (
         <p className="px-1 py-2 text-center text-sm text-muted-foreground">
-          No open slots for this date — try another day.
+          No open times on this day. Try another one.
         </p>
       ) : (
         <>
           <div className="flex items-center gap-2 px-1">
             <span className="h-px flex-1 bg-border" />
             <span className="text-[0.7rem] font-medium uppercase tracking-wide text-muted-foreground">
-              vessel local time
+              Local time
             </span>
             <span className="h-px flex-1 bg-border" />
           </div>
           <div className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto overscroll-y-contain pr-1 [-webkit-overflow-scrolling:touch]">
-            {available.map((slot) => {
-              const isSelected = slot.time === selectedTime;
+            {slots.map((slot) => {
+              const isSelected = slot.minute === selectedMinute;
               return (
                 <button
-                  key={slot.time}
+                  key={slot.minute}
                   type="button"
-                  onClick={() => onSelect(slot.time)}
+                  onClick={() => onSelect(slot.minute)}
                   className={cn(
-                    "h-11 w-full rounded-xl border text-center text-sm font-semibold transition-colors",
+                    "h-11 w-full rounded-xl text-center text-sm font-semibold transition-colors",
                     isSelected
-                      ? "border-primary bg-primary text-white"
-                      : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-primary/[0.03]"
+                      ? "bg-primary text-white"
+                      : "bg-slate-100 text-foreground hover:bg-slate-200/70"
                   )}
                 >
-                  {formatTime12Hour(slot.time)}
+                  {formatTime12Hour(minutesToClock(slot.minute))}
                 </button>
               );
             })}

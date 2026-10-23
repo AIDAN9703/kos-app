@@ -3,7 +3,7 @@ import "server-only";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { headers } from "next/headers";
 
-import { db } from "@/database/db";
+import { db } from "@/database/client";
 import { accounts, users } from "@/database/schema";
 import { auth } from "@/shared/lib/auth/auth";
 import { formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
@@ -33,11 +33,21 @@ export async function setUserRoles(userId: string, list: Role[]): Promise<void> 
   });
 }
 
-export async function addUserRole(userId: string, role: Role): Promise<void> {
+/**
+ * Gives someone one more role. Returns their roles before and after, for the
+ * caller to log (recordRoleChange), or null when there's no such user.
+ */
+export async function addUserRole(
+  userId: string,
+  role: Role
+): Promise<{ before: Role[]; after: Role[] } | null> {
   const [current] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
-  if (!current) return;
+  if (!current) return null;
   const list = parseRoles(current.role);
-  if (!list.includes(role)) await setUserRoles(userId, [...list, role]);
+  if (list.includes(role)) return { before: list, after: list };
+  const after = [...list, role];
+  await setUserRoles(userId, after);
+  return { before: list, after };
 }
 
 /**

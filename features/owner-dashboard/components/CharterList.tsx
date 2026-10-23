@@ -1,7 +1,13 @@
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import { guestsLabel, tripTimeRange } from "@/features/profile/trip-presentation";
-import { charterStatus, payoutSummary } from "../owner-presentation";
+import {
+  charterStatus,
+  guestsLabel,
+  PAY_STATE_HELP,
+  payoutSummary,
+  tripTimeRange,
+  type ChipTone,
+} from "../owner-presentation";
 import type { OwnerCharter } from "../owner.types";
 
 interface CharterListProps {
@@ -14,13 +20,18 @@ interface CharterListProps {
 }
 
 /** Status chips in the admin's ring style: colored text on a soft fill. */
-const TONE: Record<string, string> = {
+export const CHIP_TONE_CLASSES: Record<ChipTone, string> = {
   success: "bg-success-soft text-success ring-success/25",
+  info: "bg-info-soft text-info ring-info/25",
+  warning: "bg-warning-soft text-warning ring-warning/25",
   muted: "bg-glass-inset text-muted-foreground ring-glass-border",
   destructive: "bg-destructive-soft text-destructive ring-destructive/25",
 };
 
-/** Charters on the owner's boats, as rows inside a glass panel. No guest details, by design. */
+/**
+ * Charters on the owner's boats, as rows inside a glass panel: date, time,
+ * boat, guests and occasion. No guest details, by design (Luke #12).
+ */
 export function CharterList({ charters, hideBoat = false, empty, showMoney }: CharterListProps) {
   if (charters.length === 0) {
     return <p className="px-5 py-10 text-center text-sm text-muted-foreground">{empty}</p>;
@@ -52,23 +63,28 @@ export function CharterList({ charters, hideBoat = false, empty, showMoney }: Ch
                   hideBoat ? null : formatBoatLocal(c.startsAt, c.timezone, "EEE"),
                   tripTimeRange(c),
                   guestsLabel(c.guests),
+                  c.occasion,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
+              <p className="text-xs text-muted-foreground/80 tabular-nums">{c.tripRef}</p>
             </div>
 
             <span
               className={cn(
                 "hidden shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset sm:inline-flex",
-                TONE[status.tone] ?? TONE.muted
+                CHIP_TONE_CLASSES[status.tone]
               )}
             >
               {status.label}
             </span>
 
             {showMoney ? (
-              <div className="w-24 shrink-0 text-right">
+              <div
+                className="w-24 shrink-0 text-right"
+                title={c.payState ? PAY_STATE_HELP[c.payState] : undefined}
+              >
                 {payout.amount ? (
                   <p className="font-semibold text-foreground tabular-nums">{payout.amount}</p>
                 ) : null}

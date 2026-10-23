@@ -1,31 +1,21 @@
+import type { RegionId } from "@/shared/domain/values";
+
 /**
- * "List your boat" — the self-serve listing flow.
+ * "List your boat": the self-serve listing flow.
  *
  * Pricing (Luke, 2026-10) is a net rate: the owner sets what they earn for
- * each trip length; KOS adds its markup on top for the guest price, set per
- * boat in listing review (boat.markup_percent, default 15%), rounded up to
- * $5. A booking keeps the owner's rate as its owner payout.
+ * each trip length (a boat_rate's owner net); the guest price follows it at
+ * the boat's markup (boat.markup_percent, default 15%), rounded up at the
+ * policy's rounding (rule 3.2, shared/money guestPriceFromNet). Staff set the
+ * margin and turn the listing on in the boat form (rule 3.4: no review
+ * queue). A trip keeps the net as its owner pay.
  */
 
-/** KOS's markup when review hasn't set one for the boat. */
+/** KOS's usual markup (a new boat's default): what the earnings estimate assumes. */
 export const DEFAULT_MARKUP_PERCENT = 15;
 
 /** The markups an admin can set (the database checks the same range). */
 export const MARKUP_LIMITS = { min: 0, max: 50 } as const;
-
-/** The guest price for an owner's rate: the rate plus KOS's markup, rounded up to $5. */
-export function guestPriceFor(ownerRate: number, markupPercent?: number | null): number {
-  const markup = markupPercent ?? DEFAULT_MARKUP_PERCENT;
-  return Math.ceil((ownerRate * (1 + markup / 100)) / 5) * 5;
-}
-
-/**
- * Roughly what the owner earns on a guest price (estimates, and tiers from
- * before owner rates). Rounded down, so guestPriceFor gives the price back.
- */
-export function ownerShareOf(guestPrice: number, markupPercent?: number | null): number {
-  return Math.floor(guestPrice / (1 + (markupPercent ?? DEFAULT_MARKUP_PERCENT) / 100));
-}
 
 /** Trip lengths an owner can price, in hours (Boatsetter uses the same set). */
 export const TRIP_LENGTHS = [2, 3, 4, 6, 8] as const;
@@ -143,18 +133,18 @@ export const AMENITIES = [
   "Tender / jet ski",
 ] as const;
 
-/** Timezones owners can pick (the boat's local time for trip start times). */
-export const LISTING_TIMEZONES = [
-  { value: "America/New_York", label: "Eastern (Miami, Fort Lauderdale, New York)" },
-  { value: "America/Chicago", label: "Central (Chicago, Texas)" },
-  { value: "America/Los_Angeles", label: "Pacific (California)" },
-  { value: "America/Nassau", label: "Bahamas" },
-] as const;
+/** Where KOS runs boats: the region sets the boat's clock and market. */
+export const LISTING_REGIONS: readonly { value: RegionId; label: string; hint: string }[] = [
+  { value: "miami", label: "Miami and South Florida", hint: "Eastern time" },
+  { value: "connecticut", label: "Connecticut", hint: "Eastern time" },
+  { value: "chicago", label: "Chicago", hint: "Central time" },
+  { value: "greece", label: "Greece", hint: "Athens time" },
+];
 
 /** The owner's words for each listing state. */
 export const LISTING_STATUS_LABELS = {
   DRAFT: "Draft",
-  IN_REVIEW: "In review",
+  IN_REVIEW: "With KOS",
   CHANGES_REQUESTED: "Changes requested",
   APPROVED: "Approved",
 } as const;

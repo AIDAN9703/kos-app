@@ -12,6 +12,7 @@ import { UserRecords } from "@/features/users/components/UserRecords";
 import { UserStats } from "@/features/users/components/UserStats";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 
+/** One person: their account, how they sign in, their roles, and their trips. */
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const [user, session] = await Promise.all([getUserProfile(id), getSession()]);

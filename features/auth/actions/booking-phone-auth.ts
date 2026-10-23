@@ -27,7 +27,11 @@ export async function verifyBookingPhoneCode(
     const result = await phoneSignIn.verifySignInCode(phoneNumber, code);
     return result.signedIn
       ? { success: true, data: { existingUser: true }, message: "Signed in successfully" }
-      : { success: true, data: { existingUser: false, signUpProof: result.signUpProof }, message: "Phone verified" };
+      : {
+          success: true,
+          data: { existingUser: false, signUpProof: result.signUpProof },
+          message: "Phone verified",
+        };
   } catch (error) {
     return actionError(error, "Failed to verify phone number");
   }

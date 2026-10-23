@@ -82,6 +82,7 @@ function busyRow(over: Partial<BusyRow>): BusyRow {
     busyUntil: new Date("2026-07-10T18:30:00Z"),
     expiresAt: new Date("2026-07-01T13:00:00Z"),
     note: null,
+    createdByOwnerSide: false,
     ...over,
   };
 }

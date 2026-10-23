@@ -2,6 +2,7 @@
 export { submitInquiry, type SubmitInquiryInput } from "./submit-inquiry";
 export { storeInboundEmail, type StoreInboundEmailInput } from "./store-inbound-email";
 export { ingestMarketplaceEmailFlow } from "./ingest-marketplace-email.flow";
+export { fetchReceivedEmailFlow } from "./fetch-received-email.flow";
 export { claimInquiry } from "./claim-inquiry";
 export { assignInquiry } from "./assign-inquiry";
 export { recordInquiryReply } from "./record-inquiry-reply";

@@ -50,13 +50,18 @@ export function tripRows(trip: TripEmailData): DraftRow[] {
 const CARD_FEE_LABEL =
   /^\s*((credit[\s-]*)?card[\s-]+)?((processing|convenience)[\s-]+)?fees?\s*$/i;
 
+/** The note the data migration put on its residual lines (SCHEMA 8.8): staff wording. */
+const MIGRATED_NOTE = /\s*\(before the rebuild\)/i;
+
 /**
- * A fee line's label, as the guest reads it. The fee is the same however the
+ * A line's label, as the guest reads it. The fee is the same however the
  * guest pays, so it's a "Service fee", never a card or processing fee (rule
- * 4.2): an old label that says otherwise is shown as "Service fee".
+ * 4.2): an old label that says otherwise is shown as "Service fee". A migrated
+ * "Price adjustment (before the rebuild)" reads "Price adjustment".
  */
 export function lineLabel(label: string): string {
-  return CARD_FEE_LABEL.test(label) ? "Service fee" : label;
+  const plain = label.replace(MIGRATED_NOTE, "");
+  return CARD_FEE_LABEL.test(plain) ? "Service fee" : plain;
 }
 
 /**
@@ -106,4 +111,21 @@ export function leftToPaySentence(leftCents: number, dueDate: LocalDate | null):
 /** The trip's balance as leftToPaySentence words it. */
 export function balanceSentence(trip: TripEmailData): Inline | null {
   return leftToPaySentence(trip.money.balanceCents, trip.money.dueDate);
+}
+
+/**
+ * A text message in the GSM 7-bit alphabet where the copy allows: a single
+ * curly quote, dash or middle dot makes the carrier send the whole message in
+ * 70-character parts instead of 160. " · " reads as ", ", dashes as "-", and
+ * the narrow spaces Intl puts before AM/PM as plain ones.
+ */
+export function gsmSafe(text: string): string {
+  return text
+    .replace(/\s+·\s+/g, ", ")
+    .replace(/·/g, "-")
+    .replace(/[–—−]/g, "-")
+    .replace(/[‘’‛′]/g, "'")
+    .replace(/[“”″]/g, '"')
+    .replace(/…/g, "...")
+    .replace(/[   ]/g, " ");
 }

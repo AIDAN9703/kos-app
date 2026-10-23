@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
-import { requireAuth } from "@/shared/lib/utils/auth-utils";
+import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { SignOutButton } from "@/features/auth/components/SignOutButton";
-import { requestEmailChange, updateAccountDetails } from "@/features/profile/actions/account.actions";
+import {
+  requestEmailChange,
+  updateAccountDetails,
+} from "@/features/profile/actions/account.actions";
 import { BillingPortalButton } from "@/features/profile/components/BillingPortalButton";
 import { PageHeader } from "@/features/profile/components/PageHeader";
 import { EditableField } from "@/shared/components/EditableField";
@@ -14,20 +17,21 @@ import {
   SignedInDevices,
   VerifyEmailButton,
 } from "@/features/profile/components/settings/SignInMethods";
-import { getMyAccount, getMySignIn } from "@/features/profile/profile.data";
+import {
+  getMyAccount,
+  getMyContactPreferences,
+  getMySignIn,
+} from "@/features/profile/profile.data";
 
 export default async function AccountSettingsPage({
   searchParams,
 }: {
   searchParams: Promise<{ verified?: string }>;
 }) {
-  await requireAuth();
+  await requireSessionFor("/profile/settings");
   // The account, how this person can sign in, and where they're signed in.
-  const [account, { hasPassword, googleAccountId, deviceCount }, { verified }] = await Promise.all([
-    getMyAccount(),
-    getMySignIn(),
-    searchParams,
-  ]);
+  const [account, { hasPassword, googleAccountId, deviceCount }, contact, { verified }] =
+    await Promise.all([getMyAccount(), getMySignIn(), getMyContactPreferences(), searchParams]);
   if (!account) redirect("/sign-in");
 
   return (
@@ -65,7 +69,7 @@ export default async function AccountSettingsPage({
             label="Email"
             fields={[{ key: "email", label: "Email address", type: "email", required: true }]}
             values={{ email: account.email }}
-            description="Confirmations, proposals and receipts go here. A new address is confirmed by email before it's used."
+            description="Your trips, links to pay and receipts go here. A new address is confirmed by email before it's used."
             aside={
               account.emailVerified ? (
                 <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
@@ -140,11 +144,7 @@ export default async function AccountSettingsPage({
           title="Notifications"
           description="Choose how much you hear from us, and where."
         >
-          <NotificationPreferencesForm
-            emailNotifications={account.emailNotifications ?? "ALL"}
-            smsNotifications={account.smsNotifications ?? "IMPORTANT_ONLY"}
-            marketingEmailsEnabled={account.marketingEmailsEnabled}
-          />
+          <NotificationPreferencesForm initial={contact} />
         </SettingsSection>
 
         <SettingsSection
@@ -160,7 +160,7 @@ export default async function AccountSettingsPage({
         <SettingsSection
           id="payments"
           title="Payments"
-          description="Receipts, invoices and saved cards are handled securely by Stripe."
+          description="Card payments and saved cards, handled securely by Stripe. Every receipt is also emailed to you."
         >
           <div className="border-b border-gray-200 py-4">
             <BillingPortalButton />
@@ -171,7 +171,7 @@ export default async function AccountSettingsPage({
           <div>
             <h2 className="text-lg font-bold text-primary">Sign out</h2>
             <p className="mt-1 text-sm leading-6 text-slate-500">
-              You&apos;ll need your password (or Google) to sign back in.
+              Sign back in any time with a code by email.
             </p>
           </div>
           <SignOutButton />

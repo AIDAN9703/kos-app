@@ -3,13 +3,7 @@
 import { useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { MapPin } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./GlassCard";
 import { FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/shared/components/ui/form";
 import { Input } from "@/shared/components/ui/input";
 import { CustomPlacesAutocomplete } from "@/shared/components/ui/custom-places-autocomplete";

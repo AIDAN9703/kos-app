@@ -1,7 +1,15 @@
 import type { ReactNode } from "react";
 
 /** The white card the sign-in pages sit in, for the smaller account pages. */
-export function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+export function AuthCard({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
       <div className="mb-6 text-center sm:mb-7">

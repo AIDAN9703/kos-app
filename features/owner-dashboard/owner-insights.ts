@@ -48,7 +48,8 @@ export function attentionItems(boats: OwnerBoat[], now: Date = new Date()): Atte
         id: `${boat.id}:review`,
         tone: "info",
         title: `${boat.name} is with the KOS team`,
-        detail: "We're reviewing the listing and will be in touch.",
+        detail:
+          "The team sets its prices and turns it on. We'll be in touch if anything's missing.",
         href: `/list-your-boat/${boat.id}/review`,
         cta: "View",
       });

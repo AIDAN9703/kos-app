@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button } from "@/shared/components/ui/button";
-import { requireAuth } from "@/shared/lib/utils/auth-utils";
+import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { PageHeader } from "@/features/profile/components/PageHeader";
 import { LoyaltyCard } from "@/features/profile/components/overview/LoyaltyCard";
 import { MemberStats } from "@/features/profile/components/overview/MemberStats";
@@ -9,12 +9,13 @@ import { ProfileCompletion } from "@/features/profile/components/overview/Profil
 import { TodoCards } from "@/features/profile/components/overview/TodoCards";
 import { UpcomingSection } from "@/features/profile/components/overview/UpcomingSection";
 import { summarizeLoyalty } from "@/features/profile/loyalty";
-import { getMyAccount, getMyTrips } from "@/features/profile/profile.data";
+import { getMyAccount } from "@/features/profile/profile.data";
 import { buildOverview, profileCompletion } from "@/features/profile/trip-presentation";
+import { listMyTrips } from "@/features/trips/my-trips.data";
 
 export default async function ProfileOverviewPage() {
-  await requireAuth();
-  const [account, trips] = await Promise.all([getMyAccount(), getMyTrips()]);
+  await requireSessionFor("/profile");
+  const [account, trips] = await Promise.all([getMyAccount(), listMyTrips()]);
   if (!account) redirect("/sign-in");
 
   const overview = buildOverview(trips);
@@ -22,7 +23,8 @@ export default async function ProfileOverviewPage() {
   const completion = profileCompletion(account);
   const profileIncomplete = completion.some((item) => !item.done);
   const hasPastTrips =
-    overview.stats.tripsCompleted > 0 || trips.some((t) => t.status === "CANCELLED");
+    overview.stats.tripsCompleted > 0 ||
+    trips.some((t) => t.stage === "CANCELLED" || t.stage === "LOST");
 
   return (
     <div className="space-y-10">

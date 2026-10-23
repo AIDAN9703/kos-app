@@ -8,7 +8,11 @@ import { LocationForm } from "@/features/owner-listing/components/steps/Location
 import { PhotosForm } from "@/features/owner-listing/components/steps/PhotosForm";
 import { ReviewStep } from "@/features/owner-listing/components/steps/ReviewStep";
 import { RulesForm } from "@/features/owner-listing/components/steps/RulesForm";
-import { TripsForm, type PriceHints } from "@/features/owner-listing/components/steps/TripsForm";
+import {
+  TripLengthsOnly,
+  TripsForm,
+  type PriceHints,
+} from "@/features/owner-listing/components/steps/TripsForm";
 import { estimateEarnings, estimateGroupFor } from "@/features/owner-listing/estimate";
 import { getComparableBoats } from "@/features/owner-listing/estimate.data";
 import { getBoatCatalog } from "@/features/boat-catalog/boat-catalog.data";
@@ -16,6 +20,7 @@ import { isListingStep } from "@/features/owner-listing/listing.constants";
 import { getMyListing } from "@/features/owner-listing/listing.data";
 import type { ListingDraft } from "@/features/owner-listing/listing.types";
 
+/** What owners of comparable KOS boats earn per trip (one trip a month's estimate). */
 async function priceHints(draft: ListingDraft): Promise<PriceHints> {
   const boats = await getComparableBoats();
   const hints: PriceHints = {};
@@ -26,7 +31,7 @@ async function priceHints(draft: ListingDraft): Promise<PriceHints> {
       hours,
       tripsPerMonth: 1,
     });
-    if (e) hints[hours] = { low: e.low, high: e.high };
+    if (e) hints[hours] = { low: e.monthlyLow, high: e.monthlyHigh };
   }
   return hints;
 }
@@ -60,7 +65,17 @@ export default async function ListingStepPage({
       form = <DetailsForm draft={draft} advance={advance} />;
       break;
     case "trips":
-      form = <TripsForm draft={draft} advance={advance} hints={await priceHints(draft)} />;
+      // The boat's Owner sets the trips and what they earn; a Manager sees the lengths only.
+      form = draft.pricing ? (
+        <TripsForm
+          draft={draft}
+          pricing={draft.pricing}
+          advance={advance}
+          hints={await priceHints(draft)}
+        />
+      ) : (
+        <TripLengthsOnly draft={draft} advance={advance} />
+      );
       break;
     case "rules":
       form = <RulesForm draft={draft} advance={advance} />;

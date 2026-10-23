@@ -68,14 +68,54 @@ export const inviteSchema = z.object({
 });
 export type InviteInput = z.input<typeof inviteSchema>;
 
+/**
+ * Boats moving to another owner (rule 11.8). A sale moves the boats' upcoming
+ * trips; past ones stay with the old owner. A correction (the boats were
+ * filed under the wrong owner, as with boats KOS Yachts was only holding)
+ * moves every trip.
+ */
 export const moveBoatsSchema = z.object({
   boatIds: z.array(z.string().uuid()).min(1, "Pick at least one boat"),
-  /** Bring each boat's past charters along (default when leaving KOS Yachts). */
-  moveHistory: z.boolean(),
+  mode: z.enum(["sale", "correction"], {
+    errorMap: () => ({ message: "Say whether the boat was sold or filed under the wrong owner" }),
+  }),
 });
 export type MoveBoatsInput = z.input<typeof moveBoatsSchema>;
 
-/** A Zelle payment the team made, recorded against one charter. */
+/** A calendar day (YYYY-MM-DD), kept as midday UTC so it reads as that day across US time zones. */
+const paidOnSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date")
+  .transform((v) => new Date(`${v}T12:00:00Z`))
+  .refine((d) => !Number.isNaN(d.getTime()), "Pick the date")
+  .refine((d) => d.getTime() < Date.now() + 864e5, "That day hasn't happened yet");
+
+/**
+ * Owner pay the team sent outside Stripe, for one trip boat: a Zelle they
+ * made, or a payment made before the app tracked payouts.
+ */
+export const ownerPayoutSchema = z.object({
+  tripBoatId: z.string().uuid("Pick the trip"),
+  amountDollars: z.coerce
+    .number({ invalid_type_error: "Enter the amount" })
+    .positive("Enter the amount")
+    .max(1_000_000, "Check the amount"),
+  method: z.enum(["ZELLE", "OUTSIDE_APP"]).default("ZELLE"),
+  paidOn: paidOnSchema,
+  reference: optionalText(120),
+  /** Off when catching up on payments made before KOS tracked them. */
+  notifyOwner: z.boolean().default(true),
+});
+export type OwnerPayoutInput = z.input<typeof ownerPayoutSchema>;
+
+/** A recorded payout taken back with a correcting row (it's never deleted). */
+export const voidPayoutSchema = z.object({
+  payoutId: z.string().uuid("That payout isn't there"),
+  reason: z.string().trim().min(3, "Say why it's being voided").max(500),
+});
+export type VoidPayoutInput = z.input<typeof voidPayoutSchema>;
+
+/** Legacy: the old payout code's Zelle form, against a booking. Wave 4 deletes it with owner-payouts.data.ts. */
 export const zellePayoutSchema = z.object({
   bookingId: z.string().uuid(),
   amountDollars: z.coerce

@@ -4,20 +4,12 @@ import { APIError } from "better-auth/api";
 import { and, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { headers } from "next/headers";
 
-import { db } from "@/database/db";
-import {
-  boats,
-  bookingPricing,
-  bookings,
-  captainProfiles,
-  crewProfiles,
-  users,
-} from "@/database/schema";
+import { db } from "@/database/client";
+import { captainProfiles, crewProfiles, users } from "@/database/schema";
 import {
   isOwnerMemberSql,
   membershipsWithBoats,
 } from "@/features/owner-accounts/owner-accounts.service";
-import { claimGuestBookingsForUser } from "@/features/users/claim-guest-bookings.service";
 import {
   getSignInMethods,
   hasRoleSql,
@@ -27,9 +19,8 @@ import {
 } from "@/features/users/user-access.service";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
 import type {
-  AdminUserProfile,
+  AdminUserAccount,
   PaginatedUsersResponse,
-  UserBookingRow,
   UserOption,
 } from "@/features/users/user.types";
 import type {
@@ -39,7 +30,7 @@ import type {
   UserListView,
 } from "@/features/users/user.validation";
 import { auth } from "@/shared/lib/auth/auth";
-import { DEFAULT_ROLE, formatRoles, parseRoles } from "@/shared/lib/auth/permissions";
+import { DEFAULT_ROLE, formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { displayName } from "@/shared/lib/auth/session-user";
 import { pgErrorCode, UserFacingError } from "@/shared/lib/errors";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
@@ -78,27 +69,6 @@ function viewSql(view: UserListView): SQL {
   return hasRoleSql(view);
 }
 
-/** Bookings for a person's page: as their customer, or assigned to them. */
-async function bookingRows(where: SQL, limit = 8): Promise<UserBookingRow[]> {
-  const rows = await db
-    .select({
-      id: bookings.id,
-      status: bookings.bookingStatus,
-      customerName: bookings.customerName,
-      boatName: boats.name,
-      startDateTime: bookings.startDateTime,
-      totalAmountCents: bookingPricing.totalAmountCents,
-      currency: bookingPricing.currency,
-    })
-    .from(bookings)
-    .leftJoin(boats, eq(bookings.boatId, boats.id))
-    .leftJoin(bookingPricing, eq(bookings.id, bookingPricing.bookingId))
-    .where(where)
-    .orderBy(desc(bookings.createdAt))
-    .limit(limit);
-  return rows.map((r) => ({ ...r, totalAmountCents: r.totalAmountCents != null ? Number(r.totalAmountCents) : null }));
-}
-
 class UserService {
   /** The people list: search, one view (a role, customers, or deactivated), newest first. */
   async getAllUsers(filters?: UserFilterInput): Promise<PaginatedUsersResponse> {
@@ -134,8 +104,12 @@ class UserService {
     return { users: rows, totalCount: total, page, limit, totalPages: Math.ceil(total / limit) };
   }
 
-  /** Everything the admin person page shows, or null. */
-  async getAdminProfile(id: string): Promise<AdminUserProfile | null> {
+  /**
+   * The person page's account part, or null: who they are, how they sign in,
+   * their roles and the owner accounts they're in. Their trips come from the
+   * trip reads (user.data.ts adds them).
+   */
+  async getAdminAccount(id: string): Promise<AdminUserAccount | null> {
     const [row] = await db
       .select({
         id: users.id,
@@ -161,16 +135,9 @@ class UserService {
       .limit(1);
     if (!row) return null;
 
-    const roles = parseRoles(row.role);
-    const isStaff = roles.includes("admin") || roles.includes("broker");
-    const [signInMethods, trips, assignedDeals, owners, canDelete] = await Promise.all([
-      getSignInMethods(id),
-      bookingRows(eq(bookings.userId, id)),
-      isStaff ? bookingRows(eq(bookings.assignedAdminId, id)) : Promise.resolve([]),
-      membershipsWithBoats(id),
-      this.hasNoRecords(id),
-    ]);
-
+    const signInMethods = await getSignInMethods(id);
+    const owners = await membershipsWithBoats(id);
+    const canDelete = await this.hasNoRecords(id);
     return {
       id: row.id,
       firstName: row.firstName,
@@ -181,32 +148,37 @@ class UserService {
       phoneNumber: row.phoneNumber,
       phoneVerified: Boolean(row.phoneVerified),
       profileImage: row.profileImage,
-      roles,
+      roles: parseRoles(row.role),
       deactivated: Boolean(row.banned),
       createdAt: row.createdAt,
       stripeCustomerId: row.stripeCustomerId,
       signInMethods,
       captainStatus: row.captainStatus,
       crewStatus: row.crewStatus,
-      trips,
-      assignedDeals,
       owners,
       canDelete,
     };
   }
 
   /**
-   * True when nothing points at this person — no bookings (as customer,
-   * assignee or captain), crew history, deal notes, captained boats or
-   * reviews — so deleting them loses no history. (Owner memberships go with
-   * them; the owner and its boats stay.)
+   * True when nothing points at this person, so deleting them loses no
+   * history: no trips or inquiries as a customer, none worked by them, no
+   * boat they captained or crewed, no payment they recorded, no event they
+   * did, no review they wrote. (Owner memberships go with them; the owner
+   * and its boats stay.)
    */
   async hasNoRecords(id: string): Promise<boolean> {
     const [row] = await db
       .select({
         used: sql<boolean>`(
-          EXISTS (SELECT 1 FROM booking WHERE user_id = ${id} OR assigned_admin_id = ${id} OR captain_user_id = ${id})
-          OR EXISTS (SELECT 1 FROM booking_crew WHERE user_id = ${id})
+          EXISTS (SELECT 1 FROM customer c JOIN trip t ON t.customer_id = c.id WHERE c.user_id = ${id})
+          OR EXISTS (SELECT 1 FROM customer c JOIN inquiry i ON i.customer_id = c.id WHERE c.user_id = ${id})
+          OR EXISTS (SELECT 1 FROM trip WHERE staff_user_id = ${id})
+          OR EXISTS (SELECT 1 FROM inquiry WHERE staff_user_id = ${id})
+          OR EXISTS (SELECT 1 FROM trip_boat WHERE captain_user_id = ${id})
+          OR EXISTS (SELECT 1 FROM trip_boat_crew WHERE user_id = ${id})
+          OR EXISTS (SELECT 1 FROM payment WHERE recorded_by_user_id = ${id})
+          OR EXISTS (SELECT 1 FROM event WHERE actor_user_id = ${id})
           OR EXISTS (SELECT 1 FROM review WHERE reviewer_id = ${id})
         )`,
       })
@@ -218,7 +190,8 @@ class UserService {
 
   /**
    * Create an account with no password and email them a link to choose one
-   * (finishing it also verifies their email). Returns its id.
+   * (finishing it also verifies their email). Returns its id. user.data.ts
+   * links their customer and broker rows afterwards.
    */
   async createUser(input: CreateUserData): Promise<{ id: string }> {
     const email = input.email.trim().toLowerCase();
@@ -241,10 +214,6 @@ class UserService {
       throw error;
     }
 
-    // The admin vouches for who this is: adopt guest bookings made with this email.
-    claimGuestBookingsForUser(createdId, { adminAsserted: true }).catch((err) =>
-      console.error("Guest-booking claim failed:", err)
-    );
     await this.sendPasswordEmail(email);
     return { id: createdId };
   }
@@ -296,11 +265,13 @@ class UserService {
     }
   }
 
-  /** Replace the admin / broker roles (captain and crew are kept). */
-  async setAssignableRoles(id: string, picked: AssignableRole[]): Promise<void> {
+  /** Replace the admin / broker roles (captain and crew are kept). Returns the roles before and after. */
+  async setAssignableRoles(id: string, picked: AssignableRole[]): Promise<{ before: Role[]; after: Role[] }> {
     const [current] = await db.select({ role: users.role }).from(users).where(eq(users.id, id)).limit(1);
     if (!current) throw new UserFacingError("User not found", 404);
-    await setUserRoles(id, mergeAssignableRoles(current.role, picked));
+    const after = mergeAssignableRoles(current.role, picked);
+    await setUserRoles(id, after);
+    return { before: parseRoles(current.role), after };
   }
 
   /** Deactivate (signs them out everywhere and blocks sign-in) or reactivate. */
@@ -321,12 +292,12 @@ class UserService {
   /** Delete an account outright — only when nothing points at it (see hasNoRecords). */
   async deleteUser(id: string): Promise<void> {
     if (!(await this.hasNoRecords(id))) {
-      throw new UserFacingError("This person has bookings or history, so they can't be deleted. Deactivate them instead.", 409);
+      throw new UserFacingError("This person has trips or history, so they can't be deleted. Deactivate them instead.", 409);
     }
     await auth.api.removeUser({ body: { userId: id }, headers: await headers() });
   }
 
-  /** Staff a deal can be assigned to: active admins and brokers. */
+  /** Staff a trip or an inquiry can be assigned to: active admins and brokers. */
   async getAdmins() {
     return db
       .select({
@@ -343,7 +314,7 @@ class UserService {
       .limit(50);
   }
 
-  /** People for the account picker (the booking composer), newest first. */
+  /** People for the account pickers, newest first. */
   async searchUserOptions(search?: string, limit = 20): Promise<UserOption[]> {
     const term = search?.trim();
     return db
@@ -369,7 +340,7 @@ class UserService {
       .limit(2);
   }
 
-  /** May a deal be assigned to this person? (an active admin or broker, as in getAdmins) */
+  /** May a trip be assigned to this person? (an active admin or broker, as in getAdmins) */
   async isAssignableStaff(userId: string): Promise<boolean> {
     const [row] = await db
       .select({ id: users.id })

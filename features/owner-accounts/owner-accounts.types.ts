@@ -1,3 +1,5 @@
+import type { OwnerPayouts as OwnerPayoutsOfAccount } from "@/features/owner-payouts/payout.types";
+
 /** Who a boat belongs to and who KOS pays. Shown on screen as an "Owner". */
 
 export type OwnerAccountKind = "INDIVIDUAL" | "BUSINESS";
@@ -10,6 +12,8 @@ export interface OwnerMembership {
   accountId: string;
   accountName: string;
   role: OwnerAccountRole;
+  /** KOS Yachts' own account: it has no owner portal. */
+  isHouse: boolean;
 }
 
 /** For pickers: the house account first, then A to Z. */
@@ -109,7 +113,31 @@ export interface OwnerInvitePreview {
   state: "OPEN" | "ACCEPTED" | "EXPIRED";
 }
 
-/** A charter's owner payout: what's owed (its Owner payout lines) and what's been paid. */
+/** What a payout line or history row was for: the trip, the boat and the day. */
+export interface TripBoatRef {
+  tripId: string;
+  tripRef: string;
+  boatName: string;
+  startsAt: Date;
+  timezone: string;
+}
+
+/**
+ * An owner's payouts for its admin page: the lines still in play, the
+ * history, and what each trip boat in them is.
+ */
+export interface AdminOwnerPayouts extends OwnerPayoutsOfAccount {
+  tripBoats: Record<string, TripBoatRef>;
+  /** Trips not over yet that nothing holds: owner pay not yet in their bank, and what's held for it. */
+  upcomingUnpaidCents: number;
+  upcomingHeldCents: number;
+}
+
+// ── Legacy ──────────────────────────────────────────────────────────────────
+// The old payout code's shapes (owner-payouts.service.ts and
+// owner-payouts.data.ts here), keyed by booking. Wave 4 deletes them with it.
+
+/** Legacy: a charter's owner payout. */
 export interface PayoutLine {
   bookingId: string;
   boatName: string;
@@ -132,6 +160,7 @@ export interface PayoutLine {
   autoPaid: boolean;
 }
 
+/** Legacy: one payout row. */
 export interface PayoutRecord {
   id: string;
   bookingId: string;
@@ -150,7 +179,7 @@ export interface PayoutRecord {
   createdAt: Date;
 }
 
-/** An owner's payouts for its admin page. */
+/** Legacy: an owner's payouts. */
 export interface OwnerPayouts {
   /** Trips over, not fully paid. */
   due: PayoutLine[];

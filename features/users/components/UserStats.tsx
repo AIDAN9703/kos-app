@@ -2,32 +2,25 @@ import type { AdminUserProfile } from "@/features/users/user.types";
 import { formatCentsCompact } from "@/shared/lib/utils/money-utils";
 import { formatDate } from "@/shared/lib/utils/general-utils";
 
-/** Their booked and completed trips, plus the next one ahead and the last one behind. */
-function tripSummary(user: AdminUserProfile, now = Date.now()) {
-  const real = user.trips.filter((t) => t.status === "BOOKED" || t.status === "COMPLETED");
-  const dated = real.filter((t) => t.startDateTime).map((t) => ({ ...t, at: new Date(t.startDateTime!).getTime() }));
-  return {
-    real,
-    next: dated.filter((t) => t.at > now).sort((a, b) => a.at - b.at)[0],
-    last: dated.filter((t) => t.at <= now).sort((a, b) => b.at - a.at)[0],
-  };
-}
-
-/** Four numbers across the top: trips, booked value, next and last trip (or their work, for staff and owners). */
+/**
+ * Four numbers across the top: booked trips, their value, the next and the
+ * last trip (or their work, for staff and owners). The door counts and adds
+ * up every booked trip, not only the ones listed below.
+ */
 export function UserStats({ user }: { user: AdminUserProfile }) {
-  const { real, next, last } = tripSummary(user);
+  const { booked } = user;
   const isStaff = user.roles.includes("admin") || user.roles.includes("broker");
   const isOwner = user.owners.length > 0;
 
   const cells = [
-    { label: "Trips", value: real.length.toLocaleString() },
-    { label: "Booked value", value: formatCentsCompact(real.reduce((n, t) => n + (t.totalAmountCents ?? 0), 0)) },
-    { label: "Next trip", value: next ? formatDate(new Date(next.at)) : "None" },
+    { label: "Trips", value: booked.trips.toLocaleString() },
+    { label: "Booked value", value: formatCentsCompact(booked.valueCents) },
+    { label: "Next trip", value: booked.nextAt ? formatDate(booked.nextAt) : "None" },
     isStaff
-      ? { label: "Deals assigned", value: user.assignedDeals.length.toLocaleString() }
+      ? { label: "Open trips assigned", value: user.assignedTotal.toLocaleString() }
       : isOwner
         ? { label: "Boats", value: user.owners.reduce((n, o) => n + o.boatCount, 0).toLocaleString() }
-        : { label: "Last trip", value: last ? formatDate(new Date(last.at)) : "None" },
+        : { label: "Last trip", value: booked.lastAt ? formatDate(booked.lastAt) : "None" },
   ];
 
   return (

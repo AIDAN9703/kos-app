@@ -18,7 +18,9 @@ function revalidateProfile() {
   revalidatePath("/profile", "layout");
 }
 
-export async function updateAccountDetails(input: Partial<ProfileFormValues>): Promise<ActionResult> {
+export async function updateAccountDetails(
+  input: Partial<ProfileFormValues>
+): Promise<ActionResult> {
   try {
     await profile.updateMyAccount(input);
     revalidateProfile();
@@ -36,11 +38,12 @@ export async function requestEmailChange(input: Partial<ProfileFormValues>): Pro
   }
 }
 
-export async function updateNotificationPreferences(
-  input: profile.NotificationPreferencesInput
+/** Texts about trips and marketing email: consent on the person's customer record. */
+export async function updateContactPreferences(
+  input: profile.ContactPreferencesInput
 ): Promise<ActionResult> {
   try {
-    await profile.updateMyNotificationPreferences(input);
+    await profile.updateMyContactPreferences(input);
     revalidatePath("/profile/settings");
     return { success: true, data: null };
   } catch (error) {

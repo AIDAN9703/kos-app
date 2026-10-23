@@ -42,17 +42,29 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
           );
         },
       }),
+      columnHelper.accessor("defaultCostCents", {
+        header: "Cost to KOS",
+        cell: ({ row }) => {
+          const cents = row.original.defaultCostCents;
+          return (
+            <div className="min-w-0">
+              <div className="text-sm tabular-nums text-foreground">{cents != null ? formatCentsAsCurrency(cents) : "—"}</div>
+              {row.original.vendor ? (
+                <div className="truncate text-xs text-muted-foreground">{row.original.vendor}</div>
+              ) : null}
+            </div>
+          );
+        },
+      }),
       columnHelper.accessor("isActive", {
         header: "Status",
         cell: (info) => (
           <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${
-              info.getValue()
-                ? "bg-emerald-400/15 text-emerald-300 ring-emerald-400/30"
-                : "bg-slate-400/15 text-slate-300 ring-slate-400/30"
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ring-glass-border ${
+              info.getValue() ? "bg-glass-strong text-foreground" : "bg-glass-inset text-muted-foreground"
             }`}
           >
-            {info.getValue() ? "Active" : "Inactive"}
+            {info.getValue() ? "Active" : "Off"}
           </span>
         ),
       }),

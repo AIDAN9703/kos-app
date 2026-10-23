@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { brokers } from "@/database/schema";
 import { ConflictError, isUniqueViolation } from "@/shared/lib/errors";
@@ -28,6 +28,14 @@ export async function reactivateBroker(tx: Tx, id: string): Promise<void> {
     .update(brokers)
     .set({ isActive: true, updatedAt: sql`now()` })
     .where(eq(brokers.id, id));
+}
+
+/** The user's broker row leaves the pickers (the broker role was taken away). Its commissions stay. */
+export async function deactivateBrokerForUser(tx: Tx, userId: string): Promise<void> {
+  await tx
+    .update(brokers)
+    .set({ isActive: false, updatedAt: sql`now()` })
+    .where(and(eq(brokers.userId, userId), eq(brokers.isActive, true)));
 }
 
 /**

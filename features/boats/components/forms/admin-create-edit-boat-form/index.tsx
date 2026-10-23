@@ -4,9 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
-import { Alert, AlertDescription } from "@/shared/components/ui/alert";
-import { AlertCircle } from "lucide-react";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import {
   createBoatSchema,
@@ -20,7 +19,6 @@ import { useBoatImages } from "./hooks/useBoatImages";
 import { BasicInfoSection } from "./sections/BasicInfoSection";
 import { SpecsSection } from "./sections/SpecsSection";
 import { FeaturesSection } from "./sections/FeaturesSection";
-import { PricingSection } from "./sections/PricingSection";
 import { BoatAddOnsSection } from "./sections/BoatAddOnsSection";
 import { LocationSection } from "./sections/LocationSection";
 import { CharterOptionsSection } from "./sections/CharterOptionsSection";
@@ -30,7 +28,8 @@ import type { CatalogMake } from "@/features/boat-catalog/boat-catalog.types";
 import type { OwnerAccountOption } from "@/features/owner-accounts/owner-accounts.types";
 
 interface AdminBoatFormProps {
-  boat?: CreateBoatInput;
+  /** The boat's listing details, and its owner (shown, changed on the owner's page). */
+  boat?: UpdateBoatInput & { ownerAccountId?: string };
   boatId?: string;
   /** Active catalog add-ons, for the per-boat "Add-ons offered" section. */
   availableAddOns?: AddOnListItem[];
@@ -40,6 +39,12 @@ interface AdminBoatFormProps {
   owners: OwnerAccountOption[];
 }
 
+/**
+ * The boat's listing details: what it is, its photos, where it docks, what a
+ * charter includes and the add-ons it offers. A new boat is created hidden;
+ * its region, rates, margin and going live are set next, in the booking
+ * settings and rates on the edit page.
+ */
 export default function AdminAddUpdateBoatForm({
   boat,
   boatId,
@@ -51,104 +56,64 @@ export default function AdminAddUpdateBoatForm({
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
-  // Determine if we're creating or updating
   const isCreating = !boatId;
-  const formSchema = isCreating ? createBoatSchema : updateBoatSchema;
 
   const methods = useForm<CreateBoatInput | UpdateBoatInput>({
-    resolver: zodResolver(formSchema),
+    resolver: zodResolver(isCreating ? createBoatSchema : updateBoatSchema),
     defaultValues: boat || {
-      // Required fields with defaults
       name: "",
       category: "PONTOON",
       lengthFt: 1,
       capacity: 1,
       features: ["Standard features"],
-      currency: "USD",
-      pricingTiers: [],
       boatAddOns: [],
-
-      // Boolean fields
-      active: false,
       featured: false,
       featuredOrder: undefined,
       crewRequired: true,
       crewIncluded: true,
       dayCharter: true,
       termCharter: false,
-      instantBook: false,
       fuelIncluded: false,
       ownerAccountId: owners.find((o) => o.isHouse)?.id ?? "",
       ownerNotes: null,
     },
   });
 
-  const { formState } = methods;
-  const { isSubmitting } = formState;
+  const { isSubmitting } = methods.formState;
 
-  const {
-    images,
-    updateFormImages,
-    handleUpload,
-    handleReorder,
-    handleDelete,
-  } = useBoatImages(methods, {
+  const { images, updateFormImages, handleUpload, handleReorder, handleDelete } = useBoatImages(methods, {
     mainImage: boat?.mainImage,
     galleryImages: boat?.galleryImages,
   });
 
-  // Handle form submission
   async function onSubmit(data: CreateBoatInput | UpdateBoatInput) {
-    try {
-      setError(null);
-      // Ensure form has latest image data
-      updateFormImages(images);
-
-      if (isCreating) {
-        const result = await createBoat(data as CreateBoatInput);
-        if (!result.success) {
-          const msg = result.error ?? "Failed to create boat";
-          setError(msg);
-          toast({ title: "Error", description: msg, variant: "destructive" });
-          return;
-        }
-        toast({ title: "Success", description: "Boat created successfully." });
-        router.replace("/admin/boats");
-      } else {
-        const result = await updateBoat(boatId!, data);
-        if (!result.success) {
-          const msg = result.error ?? "Failed to update boat";
-          setError(msg);
-          toast({ title: "Error", description: msg, variant: "destructive" });
-          return;
-        }
-        toast({ title: "Success", description: "Boat updated successfully." });
-        router.replace(`/admin/boats/${boatId}`);
+    setError(null);
+    updateFormImages(images);
+    if (!boatId) {
+      const result = await createBoat(data);
+      if (!result.success || !result.data) {
+        setError(result.error ?? "Couldn't create the boat.");
+        return;
       }
-
-      router.refresh();
-    } catch (error: unknown) {
-      const msg = error instanceof Error ? error.message : "Failed to save boat. Please try again.";
-      setError(msg);
-      toast({ title: "Error", description: msg, variant: "destructive" });
+      toast({ title: "Boat created", description: "Now set its region and rates, then turn it on." });
+      router.replace(`/admin/boats/${result.data.id}/edit`);
+      return;
     }
+    const result = await updateBoat(boatId, data);
+    if (!result.success) {
+      setError(result.error ?? "Couldn't save the boat.");
+      return;
+    }
+    toast({ title: "Listing details saved" });
+    router.refresh();
   }
-
-  const submit = methods.handleSubmit(onSubmit);
 
   return (
     <FormProvider {...methods}>
-      <form onSubmit={submit} className="space-y-6">
-        {error && (
-          <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-
+      <form onSubmit={methods.handleSubmit(onSubmit)} className="space-y-4">
         <BasicInfoSection />
-        <OwnerSection owners={owners} />
-        <SpecsSection catalog={catalog} />
+        <OwnerSection owners={owners} editable={isCreating} />
+        <SpecsSection catalog={catalog} isCreating={isCreating} />
         <FeaturesSection />
         <MediaSection
           images={images}
@@ -158,31 +123,31 @@ export default function AdminAddUpdateBoatForm({
           boatId={boatId}
           boatName={methods.getValues("name") || "boat"}
         />
-        <PricingSection />
         <BoatAddOnsSection availableAddOns={availableAddOns} />
         <LocationSection />
         <CharterOptionsSection />
 
-        {/* Submit buttons */}
-        <div className="flex justify-between">
-          <Button
-            variant="destructive"
-            type="button"
-            onClick={() =>
-              boatId
-                ? router.replace(`/admin/boats/${boatId}`)
-                : router.replace("/admin/boats")
-            }
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting
-              ? "Saving..."
-              : boatId
-                ? "Update Boat"
-                : "Create Boat"}
-          </Button>
+        {error ? (
+          <p className="flex items-center gap-2 rounded-xl bg-destructive/10 px-3 py-2.5 text-sm text-destructive">
+            <AlertCircle className="size-4 shrink-0" />
+            {error}
+          </p>
+        ) : null}
+
+        <div className="sticky bottom-4 z-10 flex justify-end gap-2">
+          <div className="glass-chip flex gap-2 p-1.5 backdrop-blur-xl">
+            <Button
+              type="button"
+              variant="ghost"
+              className="rounded-full"
+              onClick={() => router.push(boatId ? `/admin/boats/${boatId}` : "/admin/boats")}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={isSubmitting} className="rounded-full px-5 font-semibold">
+              {isSubmitting ? <Loader2 className="size-4 animate-spin" /> : boatId ? "Save listing details" : "Create boat"}
+            </Button>
+          </div>
         </div>
       </form>
     </FormProvider>

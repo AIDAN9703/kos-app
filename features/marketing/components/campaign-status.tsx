@@ -6,19 +6,19 @@ export function effectiveStatus(c: Pick<CampaignListItem, "status" | "scheduledA
   return c.status === "SCHEDULED" && c.scheduledAt && c.scheduledAt.getTime() <= Date.now() ? "SENT" : c.status;
 }
 
-/** Each status in its own color, like the role and kind chips. */
+/** The neutral glass chip ContactsTable uses: theme tokens only, never a palette colour. */
+const CHIP = "inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ring-glass-border";
+const ACTIVE = "bg-glass-inset text-foreground/85";
+const QUIET = "text-muted-foreground";
+
 const STYLES: Record<CampaignListItem["status"], { label: string; className: string }> = {
-  DRAFT: { label: "Draft", className: "bg-slate-400/15 text-slate-300 ring-slate-400/30" },
-  SCHEDULED: { label: "Scheduled", className: "bg-sky-400/15 text-sky-300 ring-sky-400/30" },
-  SENT: { label: "Sent", className: "bg-emerald-400/15 text-emerald-300 ring-emerald-400/30" },
-  CANCELLED: { label: "Cancelled", className: "bg-slate-400/10 text-slate-400 ring-slate-400/20" },
+  DRAFT: { label: "Draft", className: QUIET },
+  SCHEDULED: { label: "Scheduled", className: ACTIVE },
+  SENT: { label: "Sent", className: ACTIVE },
+  CANCELLED: { label: "Cancelled", className: QUIET },
 };
 
 export function CampaignStatusBadge({ campaign }: { campaign: Pick<CampaignListItem, "status" | "scheduledAt"> }) {
   const s = STYLES[effectiveStatus(campaign)];
-  return (
-    <span className={cn("inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", s.className)}>
-      {s.label}
-    </span>
-  );
+  return <span className={cn(CHIP, s.className)}>{s.label}</span>;
 }

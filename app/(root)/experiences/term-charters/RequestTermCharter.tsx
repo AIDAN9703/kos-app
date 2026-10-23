@@ -5,16 +5,38 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarDays, Users, DollarSign, Globe, Anchor } from "lucide-react";
-import { createTermCharterLead } from "@/features/bookings/actions/booking-request.actions";
+import { submitTermCharterInquiryAction } from "@/features/inquiries/public-inquiry.actions";
 import { toast } from "@/shared/lib/hooks/use-toast";
-import { termCharterInquirySchema, type TermCharterFormData } from "@/shared/lib/validation/inquiry";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/shared/components/ui/card";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/shared/components/ui/form";
+import {
+  termCharterInquirySchema,
+  type TermCharterFormData,
+} from "@/shared/lib/validation/inquiry";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/shared/components/ui/card";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/shared/components/ui/form";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Checkbox } from "@/shared/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/components/ui/select";
 
 const DURATION_OPTIONS = [
   { value: "3-6 days", label: "3-6 days" },
@@ -42,7 +64,8 @@ const DESTINATION_OPTIONS = [
   { value: "Flexible", label: "Flexible" },
 ] as const;
 
-const inputClass = "h-11 rounded-xl border-border bg-muted/10 focus-visible:ring-2 focus-visible:ring-ring";
+const inputClass =
+  "h-11 rounded-xl border-border bg-muted/10 focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function RequestTermCharter() {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -67,16 +90,27 @@ export default function RequestTermCharter() {
     async (values: TermCharterFormData) => {
       try {
         setIsSubmitting(true);
-        const result = await createTermCharterLead(values);
+        const result = await submitTermCharterInquiryAction(values);
 
         if (result.success) {
-          toast({ title: "Request Submitted", description: "Our specialists will contact you soon!" });
+          toast({
+            title: "Request sent",
+            description: result.message ?? "We'll reply within 24 hours.",
+          });
           form.reset();
         } else {
-          toast({ title: "Error", description: result.error ?? "Please try again.", variant: "destructive" });
+          toast({
+            title: "Couldn't send",
+            description: result.error ?? "Please try again.",
+            variant: "destructive",
+          });
         }
       } catch {
-        toast({ title: "Error", description: "Something went wrong. Please try again.", variant: "destructive" });
+        toast({
+          title: "Error",
+          description: "Something went wrong. Please try again.",
+          variant: "destructive",
+        });
       } finally {
         setIsSubmitting(false);
       }
@@ -88,7 +122,7 @@ export default function RequestTermCharter() {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
       <Card className="rounded-2xl border shadow-sm">
         <CardHeader>
-          <CardTitle className="text-primary text-xl sm:text-2xl">Request a Term Charter</CardTitle>
+          <CardTitle className="text-primary text-xl sm:text-2xl">Request a term charter</CardTitle>
           <CardDescription>
             Share your preferences and our specialists will create a custom itinerary for you
           </CardDescription>
@@ -117,7 +151,12 @@ export default function RequestTermCharter() {
                     <FormItem>
                       <FormLabel>Email</FormLabel>
                       <FormControl>
-                        <Input className={inputClass} type="email" placeholder="you@example.com" {...field} />
+                        <Input
+                          className={inputClass}
+                          type="email"
+                          placeholder="you@example.com"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -188,7 +227,13 @@ export default function RequestTermCharter() {
                       <div className="relative">
                         <Users className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                         <FormControl>
-                          <Input type="number" min={1} className={`${inputClass} pl-10`} placeholder="4" {...field} />
+                          <Input
+                            type="number"
+                            min={1}
+                            className={`${inputClass} pl-10`}
+                            placeholder="4"
+                            {...field}
+                          />
                         </FormControl>
                       </div>
                       <FormMessage />
@@ -314,7 +359,12 @@ export default function RequestTermCharter() {
                 )}
               />
 
-              <Button type="submit" size="lg" className="w-full h-12 rounded-xl" disabled={isSubmitting}>
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full h-12 rounded-xl"
+                disabled={isSubmitting}
+              >
                 {isSubmitting ? "Submitting..." : "Submit Term Charter Request"}
               </Button>
             </form>

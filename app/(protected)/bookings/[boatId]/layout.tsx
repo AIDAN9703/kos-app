@@ -1,30 +1,25 @@
-import { ReactNode } from "react";
+import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
+
 import { getPublicBoat } from "@/features/boats/boat.data";
-import BoatProvider from "@/features/bookings/components/BoatProvider";
-import BookingNavbar from "@/features/bookings/components/BookingNavbar";
+import { BookingNavbar } from "@/features/trips/components/book/BookingNavbar";
 
-export const dynamic = 'force-dynamic';
+export const dynamic = "force-dynamic";
 
-
-interface BookingLayoutProps {
+/** The booking pages of one listed boat, under the slim booking header. */
+export default async function BookingLayout({
+  children,
+  params,
+}: {
   children: ReactNode;
-  auth: ReactNode;
   params: Promise<{ boatId: string }>;
-}
-
-export default async function BookingLayout({ children, auth, params }: BookingLayoutProps) {
+}) {
   const { boatId } = await params;
-  const boat = await getPublicBoat(boatId);
-  if (!boat) {
-    notFound();
-  }
-
+  if (!(await getPublicBoat(boatId))) notFound();
   return (
-    <BoatProvider boat={boat}>
+    <>
       <BookingNavbar />
       {children}
-      {auth}
-    </BoatProvider>
+    </>
   );
 }

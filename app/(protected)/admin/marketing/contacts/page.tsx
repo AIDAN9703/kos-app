@@ -11,11 +11,24 @@ import { SyncContactsButton } from "@/features/marketing/components/SyncContacts
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 
-export default async function MarketingContactsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+/** The marketing list: customers who agreed to marketing email, or unsubscribed (rule 14.2). */
+export default async function MarketingContactsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
   const { search, list, filter, page, limit } = await contactSearchParamsCache.parse(searchParams);
+  const pageSize = Math.min(200, Math.max(1, limit));
   const [summary, result] = await Promise.all([
     getContactSummary(),
-    listMarketingContacts({ search: search || undefined, source: list ?? undefined, filter: filter ?? undefined, page, limit }),
+    // A longer ?search= or ?list= is cut rather than failing the page.
+    listMarketingContacts({
+      search: search.trim().slice(0, 200) || undefined,
+      list: list?.slice(0, 120) || null,
+      filter,
+      page: Math.max(1, page),
+      limit: pageSize,
+    }),
   ]);
   return (
     <GlassPage fill compact>
@@ -35,15 +48,15 @@ export default async function MarketingContactsPage({ searchParams }: { searchPa
               <MarketingTabs />
               <MarketingNumbers summary={summary} />
             </div>
-            <ContactsToolbar lists={summary.sources.map((s) => s.source)} />
+            <ContactsToolbar lists={summary.lists.map((l) => l.source)} />
           </>
         }
         pagination={
           <ContactsPagination
             totalCount={result.totalCount}
-            totalPages={Math.max(1, Math.ceil(result.totalCount / limit))}
-            page={page}
-            limit={limit}
+            totalPages={Math.max(1, Math.ceil(result.totalCount / pageSize))}
+            page={Math.max(1, page)}
+            limit={pageSize}
           />
         }
       >

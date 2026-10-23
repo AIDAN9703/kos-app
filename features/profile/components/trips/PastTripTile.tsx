@@ -1,20 +1,20 @@
 import Image from "next/image";
 import Link from "next/link";
-import { TRIP_FALLBACK_IMAGE, tripDate } from "../../trip-presentation";
-import type { TripSummary } from "../../profile.types";
+import type { MyTripCard } from "@/features/trips/my-trips.types";
+import { TRIP_FALLBACK_IMAGE, myTripHref, tripDate } from "../../trip-presentation";
 import { surfaceInteractive } from "../surface";
 import { TripStatusBadge } from "./TripStatusBadge";
 
 /** Compact past-trip card: square photo, name, date, status when it matters. */
-export function PastTripTile({ trip }: { trip: TripSummary }) {
+export function PastTripTile({ trip }: { trip: MyTripCard }) {
   return (
     <Link
-      href={`/profile/bookings/${trip.id}`}
+      href={myTripHref(trip.tripId)}
       className={`group flex items-center gap-4 p-3 ${surfaceInteractive}`}
     >
       <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-muted sm:h-24 sm:w-24">
         <Image
-          src={trip.boatImage || TRIP_FALLBACK_IMAGE}
+          src={trip.image || TRIP_FALLBACK_IMAGE}
           alt=""
           fill
           className="object-cover transition-transform duration-700 group-hover:scale-[1.04]"

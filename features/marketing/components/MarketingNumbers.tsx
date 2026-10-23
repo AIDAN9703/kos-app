@@ -5,7 +5,7 @@ import { cn } from "@/shared/lib/utils/general-utils";
 export function MarketingNumbers({ summary }: { summary: ContactSummary }) {
   const cells = [
     { label: "Subscribed", value: summary.subscribed },
-    { label: "Lists", value: summary.sources.length },
+    { label: "Lists", value: summary.lists.length },
     { label: "Unsubscribed", value: summary.unsubscribed },
     { label: "Waiting to sync", value: summary.pending, warn: summary.pending > 0 },
   ];

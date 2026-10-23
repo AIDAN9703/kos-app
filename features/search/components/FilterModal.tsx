@@ -464,7 +464,7 @@ export default function FilterModal({ isOpen, onClose }: FilterModalProps) {
     <div className="px-5 sm:px-6">
       {/* Price */}
       <Section
-        title="Price per day"
+        title="Starting price"
         hint={`${formatMoney(price[0])} – ${formatMoney(price[1])}`}
         active={isPriceActive ? 1 : 0}
       >

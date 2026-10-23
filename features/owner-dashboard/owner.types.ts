@@ -1,27 +1,25 @@
-import type { BookingStatus } from "@/database/types";
 import type {
   OwnerAccountRole,
   OwnerMembership,
 } from "@/features/owner-accounts/owner-accounts.types";
-import type { TripStage } from "@/shared/domain/values";
+import type {
+  BlockKind,
+  PayoutMethod,
+  PayoutStatus,
+  RateUnit,
+  RegionId,
+  TripStage,
+} from "@/shared/domain/values";
 import type { PayoutPosition } from "@/shared/money";
 
 /**
- * The owner portal (/owner) — what a boat owner sees about their
- * own fleet. Read-only. Owners never see customer details or what the
- * customer paid; money here is only the owner's payout as recorded by the
- * KOS team. Stripe Connect payouts are not built yet.
+ * The owner portal (/owner): what a boat owner sees about their own fleet.
+ * Per trip: date, time, boat, guest count and occasion. Never the guest's
+ * contact details or what the guest pays (Luke #12). Money here is only the
+ * owner's own pay, and only the Owner role sees it: managers see no money
+ * (rule 11.5).
  */
 
-/** Charter statuses an owner sees. Inquiries and proposals are KOS's sales pipeline. */
-export const OWNER_VISIBLE_STATUSES = [
-  "BOOKED",
-  "COMPLETED",
-  "CANCELLED",
-] as const satisfies readonly BookingStatus[];
-type OwnerCharterStatus = (typeof OWNER_VISIBLE_STATUSES)[number];
-
-/** Who the portal is for — shown in the sidebar. */
 /** Which owner the portal shows, and what this person may see of it. */
 export interface OwnerView {
   accountId: string;
@@ -46,11 +44,11 @@ export interface OwnerBoat {
   insuranceExpiry: Date | null;
   /** Cover plus gallery. */
   photoCount: number;
-  /** Cheapest active trip, as guests see it. */
-  fromPriceDollars: number | null;
   mainImage: string | null;
   locationLabel: string | null;
-  timezone: string | null;
+  regionId: RegionId | null;
+  /** The region's zone (New York until the boat has a region). */
+  timezone: string;
   capacity: number;
   lengthFt: number;
   make: string | null;
@@ -58,50 +56,126 @@ export interface OwnerBoat {
   yearBuilt: number | null;
 }
 
-export interface OwnerPricingTier {
+/** One of the boat's rates: a length, and (for the Owner role) the owner's net for it. */
+export interface OwnerRate {
   id: string;
-  label: string;
-  hours: number;
-  /** What the guest pays for this tier, in dollars (as listed publicly). */
-  guestPriceDollars: number;
-  /** The owner's contracted payout for this tier, when the team has set one. */
-  ownerPayoutCents: number | null;
+  unit: RateUnit;
+  quantity: number;
+  label: string | null;
+  /** What the owner earns for this length. Null for a manager, or when it isn't set yet. */
+  ownerNetCents: number | null;
+  /** False: turned off. Shown as off; only the KOS team turns it back on. */
+  isActive: boolean;
+}
+
+/** A block on the boat's calendar: owner use, maintenance, weather, or a plain block. */
+export interface OwnerBlock {
+  id: string;
+  kind: BlockKind;
+  startsAt: Date;
+  endsAt: Date;
+  note: string | null;
+  /** Owners remove only the blocks their own people made; one KOS set stays until KOS lifts it. */
+  canRemove: boolean;
 }
 
 export interface OwnerBoatDetail extends OwnerBoat {
   description: string | null;
-  tiers: OwnerPricingTier[];
+  rates: OwnerRate[];
+  /** Blocks that haven't ended yet, soonest first. */
+  blocks: OwnerBlock[];
 }
 
-/** One charter on one of the owner's boats. No customer fields, by design. */
+/** The owner's charters as the portal groups them. */
+export type OwnerCharterStatus = "BOOKED" | "COMPLETED" | "CANCELLED";
+
+/**
+ * Where the owner's pay for one charter stands, in the owner's words:
+ * - BOOKED: the trip is ahead
+ * - TO_BE_PAID: the trip is over and KOS still owes it
+ * - HELD: in the owner's Stripe balance, or on its way there, released to their bank
+ * - PAID: in their bank
+ * - PAID_TO_PREVIOUS: KOS paid it to the boat's previous owner (it was moved to them since)
+ * - DECIDING: the trip was cancelled (or the boat dropped from it) and the team is confirming the owner's share
+ * - ON_HOLD: a payment problem on the trip is being sorted out first
+ * - NONE: nothing is owed for it
+ */
+export type OwnerPayState =
+  | "BOOKED"
+  | "TO_BE_PAID"
+  | "HELD"
+  | "PAID"
+  | "PAID_TO_PREVIOUS"
+  | "DECIDING"
+  | "ON_HOLD"
+  | "NONE";
+
+/** One of the owner's boats on a trip. No guest fields beyond the count and occasion, by design. */
 export interface OwnerCharter {
+  /** The trip boat. */
   id: string;
+  tripRef: string;
   boatId: string;
   boatName: string;
-  timezone: string | null;
+  timezone: string;
+  stage: TripStage;
   status: OwnerCharterStatus;
+  /** KOS confirmed it with the owner and the crew. */
+  confirmed: boolean;
   startsAt: Date;
-  endsAt: Date | null;
-  guests: number | null;
-  needsCaptain: boolean;
-  pickupLocation: string | null;
-  /** Owner payout recorded by the team for this charter; null until confirmed. */
+  endsAt: Date;
+  guests: number;
+  occasion: string | null;
+  /**
+   * The owner's pay for this boat on this trip. Null for a manager, and
+   * while the team decides it after a cancellation.
+   */
   payoutCents: number | null;
-  /** How much of that payout has been sent to the owner. */
+  /** In this owner's bank so far (not what a previous owner of the boat got). 0 for a manager. */
   paidOutCents: number;
+  /** In the owner's Stripe balance or on its way there. 0 for a manager. */
+  heldCents: number;
+  /** Null for a manager. */
+  payState: OwnerPayState | null;
+}
+
+/** One payout row as the owner sees it, with the trip it was for. */
+export interface OwnerPayoutRow {
+  id: string;
+  /**
+   * What reached them (less anything pulled back); negative for a correction.
+   * For a REVERSED row (all of it returned to KOS), the amount that went back.
+   */
+  amountCents: number;
+  method: PayoutMethod;
+  status: PayoutStatus;
+  /** A correction of an earlier row that was recorded by mistake. */
+  isCorrection: boolean;
+  at: Date;
+  tripRef: string;
+  boatName: string;
+  tripStartsAt: Date;
+  timezone: string;
+}
+
+/** The Earnings tab's payouts: what's owed now, what's waiting in Stripe, and every payout. */
+export interface MyPayoutsVM {
+  owedNowCents: number;
+  heldCents: number;
+  history: OwnerPayoutRow[];
 }
 
 export interface OwnerKpis {
-  /** Owner payouts on this year's booked + completed charters. */
+  /** Owner pay on this year's booked and completed charters. */
   earningsThisYearCents: number;
   /** Same window last year (Jan 1 → today's date), for the year-over-year delta. */
   earningsSamePeriodLastYearCents: number;
   paidOutCents: number;
   /** Paid out on this year's charters (pairs with earningsThisYearCents). */
   paidThisYearCents: number;
-  /** Recorded payouts not yet sent. */
+  /** Owed for charters that are over and not in the owner's bank yet. */
   pendingPayoutCents: number;
-  /** Payouts on confirmed charters still ahead: money already on the books. */
+  /** Owner pay on charters still ahead: money already on the books. */
   bookedAheadCents: number;
   upcomingCharters: number;
   completedThisYear: number;
@@ -114,13 +188,13 @@ export interface OwnerKpis {
 export interface MonthlyPoint {
   /** "yyyy-MM" in the boat's zone. */
   key: string;
-  /** "Oct" — the axis label. */
+  /** "Oct": the axis label. */
   label: string;
-  /** "October 2026" — the tooltip label. */
+  /** "October 2026": the tooltip label. */
   longLabel: string;
   earningsCents: number;
   charters: number;
-  /** A month still ahead: its numbers are confirmed charters, not finished ones. */
+  /** A month still ahead: its numbers are booked charters, not finished ones. */
   future?: boolean;
 }
 
@@ -133,6 +207,16 @@ export interface BoatPerformance {
   /** This boat's share of the fleet's earnings (0–100), or of charters when nothing is recorded. */
   sharePercent: number;
   nextCharter: OwnerCharter | null;
+}
+
+/** One month of the Earnings statement: its charters, newest first, and their owner pay. */
+export interface StatementMonth {
+  /** "yyyy-MM" in the boat's zone. */
+  key: string;
+  /** "October 2026". */
+  label: string;
+  totalCents: number;
+  rows: OwnerCharter[];
 }
 
 export interface OwnerAnalytics {

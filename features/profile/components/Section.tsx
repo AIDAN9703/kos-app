@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 interface SectionProps {
-  /** Heading id, also the anchor target (e.g. /profile/bookings#past). */
+  /** Heading id, also the anchor target (e.g. /profile/trips#past). */
   id: string;
   title: string;
   description?: string;

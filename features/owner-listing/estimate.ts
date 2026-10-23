@@ -1,4 +1,4 @@
-import { ownerShareOf } from "./listing.constants";
+import { DEFAULT_MARKUP_PERCENT } from "./listing.constants";
 
 /**
  * The "what could my boat earn" estimate on /list-your-boat, worked out in
@@ -31,6 +31,10 @@ function percentile(sorted: number[], p: number): number {
 }
 
 const roundTo50 = (n: number) => Math.round(n / 50) * 50;
+
+/** Roughly what an owner earns on a guest price at KOS's usual markup: an estimate only. */
+const roughOwnerShare = (guestPrice: number) =>
+  Math.floor(guestPrice / (1 + DEFAULT_MARKUP_PERCENT / 100));
 
 export interface Estimate {
   /** How many live KOS boats this is based on. */
@@ -78,7 +82,7 @@ export function estimateEarnings(
     low,
     high,
     // Comparable boats' guest prices, less KOS's usual markup.
-    monthlyLow: roundTo50(ownerShareOf(low) * input.tripsPerMonth),
-    monthlyHigh: roundTo50(ownerShareOf(high) * input.tripsPerMonth),
+    monthlyLow: roundTo50(roughOwnerShare(low) * input.tripsPerMonth),
+    monthlyHigh: roundTo50(roughOwnerShare(high) * input.tripsPerMonth),
   };
 }

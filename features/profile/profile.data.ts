@@ -1,28 +1,39 @@
 import "server-only";
 
 import { APIError } from "better-auth/api";
-import { headers } from "next/headers";
 import { z } from "zod";
 
-import { notificationPreferenceEnum } from "@/database/schema/enums";
+import { db } from "@/database/client";
 import { profileUpdateSchema, type ProfileFormValues } from "@/features/_validation/validations";
-import { getOrCreateCheckoutUrl } from "@/features/bookings/services/checkout.service";
+import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
+import { linkCustomerToUser, recordConsent } from "@/features/customers/use-cases";
 import * as profileService from "@/features/profile/profile.service";
-import { setUserMarketing } from "@/features/marketing/marketing.service";
-import type { AccountUser, CaptainSummary, TripDetail, TripSummary } from "@/features/profile/profile.types";
+import type {
+  AccountUser,
+  CaptainSummary,
+  ContactPreferences,
+} from "@/features/profile/profile.types";
+import { guestActor } from "@/shared/lib/auth/actor";
 import { auth } from "@/shared/lib/auth/auth";
-import { getOrCreateStripeCustomer, getStripe } from "@/shared/lib/services/stripe.service";
-import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { displayName } from "@/shared/lib/auth/session-user";
-import { AccessDenied, InvalidFields, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
-import { assertSignedIn, hasRole } from "@/shared/lib/utils/auth-utils";
-import { formatPhoneNumberE164, isUuid } from "@/shared/lib/utils/general-utils";
+import { getStripe } from "@/shared/lib/services/stripe.service";
+import { runUseCase } from "@/shared/lib/use-case";
+import {
+  AccessDenied,
+  InvalidFields,
+  invalidFieldsFrom,
+  UserFacingError,
+} from "@/shared/lib/errors";
+import { assertSignedIn, authRequestHeaders, hasRole } from "@/shared/lib/utils/auth-utils";
+import { getBaseUrl } from "@/shared/lib/utils/base-url";
+import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { emailSchema, passwordSchema } from "@/shared/lib/validation/common";
 
 /**
- * Profile data layer: the signed-in person's own account, trips and (for
- * captains) assignments. Every function reads the person from the session —
- * never an id from the browser — so nobody can reach another account's rows.
+ * Profile data layer: the signed-in person's own account, how they hear from
+ * KOS, and (for captains) assignments. Every function reads the person from
+ * the session, never an id from the browser, so nobody can reach another
+ * account's rows. Trips are features/trips/my-trips.data.ts.
  */
 
 // ============================================================================
@@ -34,15 +45,24 @@ export async function getMyAccount(): Promise<AccountUser | null> {
   return profileService.getAccount(me.id);
 }
 
-export async function getMyTrips(): Promise<TripSummary[]> {
+/**
+ * How the person hears from KOS, from their customer record: texts about
+ * their trips (rule 14.1) and marketing email (14.2).
+ */
+export async function getMyContactPreferences(): Promise<ContactPreferences> {
   const me = await assertSignedIn();
-  return profileService.getTrips(me.id);
-}
-
-/** One of the person's own trips; someone else's booking id is a miss, not a leak. */
-export async function getMyTrip(bookingId: string): Promise<TripDetail | null> {
-  const me = await assertSignedIn();
-  return isUuid(bookingId) ? profileService.getTrip(me.id, bookingId) : null;
+  const customer = await findCustomerByUser(db, me.id);
+  if (!customer) return { texts: false, textsStopped: false, marketing: false, hasCustomer: false };
+  const marketing =
+    customer.marketingConsentAt !== null &&
+    (customer.marketingUnsubscribedAt === null ||
+      customer.marketingUnsubscribedAt < customer.marketingConsentAt);
+  return {
+    texts: customer.smsConsentAt !== null && customer.smsOptedOutAt === null,
+    textsStopped: customer.smsOptedOutAt !== null,
+    marketing,
+    hasCustomer: true,
+  };
 }
 
 /** A captain's upcoming assignments and record. */
@@ -60,8 +80,10 @@ export async function getMySignIn(): Promise<{
 }> {
   const me = await assertSignedIn();
   // Counted directly: Better Auth's listSessions refuses sessions older than a day.
+  // authRequestHeaders: after a password change replaced the session cookie,
+  // the re-render's headers() still carries the old one.
   const [methods, deviceCount] = await Promise.all([
-    auth.api.listUserAccounts({ headers: await headers() }),
+    auth.api.listUserAccounts({ headers: await authRequestHeaders() }),
     profileService.countActiveSessions(me.id),
   ]);
   return {
@@ -115,14 +137,18 @@ export async function updateMyAccount(input: Partial<ProfileFormValues>): Promis
   const patch: Record<string, unknown> = {};
   for (const key of Object.keys(changes) as (keyof ProfileFormValues)[]) {
     const value = parsed.data[key];
-    patch[key] = value === "" ? null : key === "phoneNumber" && value ? formatPhoneNumberE164(value) : value;
+    patch[key] =
+      value === "" ? null : key === "phoneNumber" && value ? formatPhoneNumberE164(value) : value;
   }
   if (Object.keys(patch).length === 0) return;
 
   // A new phone is unproven until it's verified again. Keeping the old flag
   // would let someone switch to another person's number and claim their
   // guest bookings.
-  if ("phoneNumber" in patch && !samePhone(patch.phoneNumber as string | null, current.phoneNumber)) {
+  if (
+    "phoneNumber" in patch &&
+    !samePhone(patch.phoneNumber as string | null, current.phoneNumber)
+  ) {
     patch.phoneVerified = false;
   }
   // The display name follows first + last name.
@@ -155,10 +181,11 @@ export async function requestMyEmailChange(input: Partial<ProfileFormValues>): P
   try {
     await auth.api.changeEmail({
       body: { newEmail, callbackURL: "/profile/settings?verified=1" },
-      headers: await headers(),
+      headers: await authRequestHeaders(),
     });
   } catch (error) {
-    if (error instanceof APIError && error.body?.message) throw new UserFacingError(error.body.message);
+    if (error instanceof APIError && error.body?.message)
+      throw new UserFacingError(error.body.message);
     throw error;
   }
   return me.emailVerified
@@ -166,27 +193,39 @@ export async function requestMyEmailChange(input: Partial<ProfileFormValues>): P
     : `We sent a link to ${newEmail}. Your email changes once you open it.`;
 }
 
-const notificationPreferencesSchema = z
-  .object({
-    emailNotifications: z.enum(notificationPreferenceEnum.enumValues),
-    smsNotifications: z.enum(notificationPreferenceEnum.enumValues),
-    marketingEmailsEnabled: z.boolean(),
-  })
-  .partial();
+const contactPreferencesSchema = z
+  .object({ texts: z.boolean(), marketing: z.boolean() })
+  .partial()
+  .refine((v) => v.texts !== undefined || v.marketing !== undefined, "Nothing to change.");
 
-export type NotificationPreferencesInput = z.infer<typeof notificationPreferencesSchema>;
+export type ContactPreferencesInput = z.infer<typeof contactPreferencesSchema>;
 
-export async function updateMyNotificationPreferences(input: NotificationPreferencesInput): Promise<void> {
+/**
+ * Turn texts or marketing email on or off. Consent lives on the person's
+ * customer record, with when and how it was given (rules 14.1, 14.2); a
+ * verified account without one gets it now. Marketing reaches Resend on the
+ * next sync. A STOP reply can only be undone by texting START.
+ */
+export async function updateMyContactPreferences(input: ContactPreferencesInput): Promise<void> {
   const me = await assertSignedIn();
-  const parsed = notificationPreferencesSchema.safeParse(input);
-  if (!parsed.success) throw new UserFacingError("Invalid notification setting.");
-  await profileService.updateAccount(me.id, parsed.data);
-  // Their marketing contact follows; the change reaches Resend on the next sync.
-  // Never fail the person's own setting over it: the hourly sync catches up.
-  if (parsed.data.marketingEmailsEnabled !== undefined) {
-    await setUserMarketing(me.id, parsed.data.marketingEmailsEnabled).catch((error) =>
-      console.error("[marketing] couldn't update the contact for a settings change", error)
-    );
+  const parsed = contactPreferencesSchema.safeParse(input);
+  if (!parsed.success) throw new UserFacingError("That setting isn't valid.");
+  const actor = guestActor(me);
+  let customerId = (await findCustomerByUser(db, me.id))?.id ?? null;
+  if (!customerId && me.emailVerified) {
+    customerId = (await runUseCase(linkCustomerToUser, { userId: me.id }, actor)).customerId;
+  }
+  if (!customerId) {
+    throw new UserFacingError("Verify your email first, so we know where to reach you.");
+  }
+  const changes = [
+    parsed.data.texts === undefined ? null : { kind: "SMS" as const, given: parsed.data.texts },
+    parsed.data.marketing === undefined
+      ? null
+      : { kind: "MARKETING_EMAIL" as const, given: parsed.data.marketing },
+  ].filter((c): c is NonNullable<typeof c> => c !== null);
+  for (const change of changes) {
+    await runUseCase(recordConsent, { customerId, ...change, source: "profile settings" }, actor);
   }
 }
 
@@ -207,7 +246,7 @@ export async function changeMyPassword(input: ChangePasswordInput): Promise<void
   const parsed = changePasswordSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
 
-  const requestHeaders = await headers();
+  const requestHeaders = await authRequestHeaders();
   const methods = await auth.api.listUserAccounts({ headers: requestHeaders });
   const hasPassword = methods.some((method) => method.providerId === "credential");
   const { currentPassword, newPassword } = parsed.data;
@@ -231,39 +270,33 @@ export async function changeMyPassword(input: ChangePasswordInput): Promise<void
         "That current password isn't right."
       );
     }
-    if (error instanceof APIError && error.body?.message) throw new UserFacingError(error.body.message);
+    if (error instanceof APIError && error.body?.message)
+      throw new UserFacingError(error.body.message);
     throw error;
   }
 }
 
 // ============================================================================
-// PAYING FOR A TRIP
+// RECEIPTS
 // ============================================================================
 
 /**
- * Open Stripe Checkout for one of the person's own booked trips. Before
- * anything is paid they may pick the deposit; after that, "full" charges the
- * remaining balance. Every amount includes its card fee. Returns the URL.
+ * A Stripe billing portal session for the person's card payments and saved
+ * cards. Only for someone who has paid by card: the Stripe customer is the
+ * one their checkouts used (customer.stripe_customer_id). Returns its URL.
  */
-export async function startMyTripPayment(bookingId: string, chargeType: "deposit" | "full"): Promise<string> {
-  const trip = await getMyTrip(bookingId);
-  if (!trip) throw new UserFacingError("We couldn't find that trip.", 404);
-  if (trip.status !== "BOOKED" || trip.offCard || trip.balanceCents <= 0) {
-    throw new UserFacingError("This trip isn't awaiting a card payment.");
-  }
-  if (chargeType === "deposit" && (trip.paidCents > 0 || !trip.depositChargeCents)) {
-    throw new UserFacingError("This trip doesn't have a deposit option.");
-  }
-  return getOrCreateCheckoutUrl(bookingId, { chargeType });
-}
-
-/** A Stripe billing portal session for the person's invoices and receipts. Returns its URL. */
 export async function openMyBillingPortal(): Promise<string> {
-  const me = await assertSignedIn("Authentication required");
-  const customerId = await getOrCreateStripeCustomer(me.email, me.name, me.id);
+  const me = await assertSignedIn("Sign in to see your payments.");
+  const customer = await findCustomerByUser(db, me.id);
+  if (!customer?.stripeCustomerId) {
+    throw new UserFacingError(
+      "You haven't paid by card yet. Every receipt is also emailed to you.",
+      404
+    );
+  }
   const portal = await getStripe().billingPortal.sessions.create({
-    customer: customerId,
-    return_url: `${getBaseUrl()}/profile/bookings`,
+    customer: customer.stripeCustomerId,
+    return_url: `${getBaseUrl()}/profile/trips`,
   });
   return portal.url;
 }

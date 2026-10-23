@@ -18,7 +18,6 @@ import {
   boatExternalCalendars,
   boats,
   busyTimes,
-  ownerAccountMembers,
   regions,
   tripBoats,
   trips,
@@ -52,7 +51,24 @@ export interface BusyRow {
   busyUntil: Date;
   expiresAt: Date | null;
   note: string | null;
+  /**
+   * A block made by someone in the boat's owner account (an owner or a
+   * manager, a member now). The owner side may remove only these
+   * (removeBlock). False for trip rows and for blocks the KOS team made.
+   */
+  createdByOwnerSide: boolean;
 }
+
+/**
+ * Whether the row is a block its boat's owner account made. A subquery on the
+ * row's own columns, so it works in a select and in a DELETE's RETURNING.
+ * Written with table-qualified names: drizzle leaves a single-table select's
+ * columns unqualified, which the subquery's own tables would capture.
+ */
+const CREATED_BY_OWNER_SIDE = sql<boolean>`("busy_time"."kind" in (${sql.join(
+  BLOCK_KINDS.map((k) => sql`${k}`),
+  sql`, `
+)}) and exists (select 1 from "owner_account_member" "m" inner join "boat" "b" on "b"."owner_account_id" = "m"."owner_account_id" where "b"."id" = "busy_time"."boat_id" and "m"."user_id" = "busy_time"."created_by_user_id"))`;
 
 /** The columns of a BusyRow, for selects and RETURNING. */
 export const BUSY_ROW_FIELDS = {
@@ -65,6 +81,7 @@ export const BUSY_ROW_FIELDS = {
   busyUntil: busyTimes.busyUntil,
   expiresAt: busyTimes.expiresAt,
   note: busyTimes.note,
+  createdByOwnerSide: CREATED_BY_OWNER_SIDE,
 };
 
 /**
@@ -485,7 +502,7 @@ export async function getBoatCalendarFacts(
 
 /**
  * A staff or owner block, with the account that owns its boat.
- * `createdByOwnerSide`: whoever made it is a member of that account now.
+ * `createdByOwnerSide` (BusyRow): whoever made it is a member of that account now.
  */
 export async function getBlock(
   q: Queryable,
@@ -496,11 +513,9 @@ export async function getBlock(
       boatName: string;
       timezone: string;
       createdByUserId: string | null;
-      createdByOwnerSide: boolean;
     })
   | null
 > {
-  const m = ownerAccountMembers;
   const [row] = await q
     .select({
       ...BUSY_ROW_FIELDS,
@@ -508,7 +523,6 @@ export async function getBlock(
       boatName: boats.name,
       timezone: regions.timezone,
       createdByUserId: busyTimes.createdByUserId,
-      createdByOwnerSide: sql<boolean>`exists (select 1 from ${m} where ${m.ownerAccountId} = ${boats.ownerAccountId} and ${m.userId} = ${busyTimes.createdByUserId})`,
     })
     .from(busyTimes)
     .innerJoin(boats, eq(boats.id, busyTimes.boatId))

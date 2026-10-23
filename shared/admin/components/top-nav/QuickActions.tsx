@@ -11,7 +11,7 @@ import {
 import { ADMIN_QUICK_ACTIONS } from "@/shared/lib/constants/navigation-data";
 import { circleClass } from "./controls";
 
-/** The + circle: start a boat, booking, user or post from anywhere. */
+/** The + circle: start a trip, log an inquiry, or add a boat, user or post from anywhere. */
 export function QuickActions() {
   return (
     <DropdownMenu modal={false}>

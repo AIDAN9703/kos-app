@@ -2,14 +2,15 @@ import "server-only";
 
 import { cache } from "react";
 
-import { boatService } from "@/features/boats/boat.service";
+import { boatService, fromPriceSql } from "@/features/boats/boat.service";
 import { SearchQueryBuilder } from "@/features/search/services/query-builder";
-import type { Boat } from "@/database/types";
+import type { boats } from "@/database/schema";
 import type { SearchParamsType, SearchResults } from "@/shared/lib/types/types";
 
 /**
  * Search data layer: public boat search. Only active boats, as listing cards
- * and map pins; never a full boat row.
+ * and map pins; never a full boat row. Prices are the all-in "from" price
+ * (rule 4.1): the cheapest rate, the cleaning fee and the service fee.
  */
 
 export const searchBoats = cache(
@@ -22,7 +23,10 @@ export const searchBoats = cache(
     limit?: number;
     page?: number;
   }): Promise<SearchResults> => {
-    const query = SearchQueryBuilder.forSearch(searchParams);
+    // Filters and sorting use the all-in "from" price guests see (rule 4.1).
+    const query = SearchQueryBuilder.forSearch(searchParams, {
+      fromPrice: fromPriceSql(await boatService.serviceFeeBps()),
+    });
     const { cards, totalCount } = await boatService.searchActiveCards({
       where: query.buildConditions(),
       orderBy: query.getOrderBy(),
@@ -38,7 +42,7 @@ export const searchBoats = cache(
   }
 );
 
-const CATEGORY_LABELS: Record<Boat["category"], string> = {
+const CATEGORY_LABELS: Record<(typeof boats.$inferSelect)["category"], string> = {
   YACHT: "Yachts",
   SAILBOAT: "Sailboats",
   PONTOON: "Pontoon Boats",

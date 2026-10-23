@@ -1,16 +1,20 @@
-import type { BookingStatus, CaptainProfile, User } from "@/database/types";
+import type { captainProfiles, users } from "@/database/schema";
+import type { MyTripCard } from "@/features/trips/my-trips.types";
 import type { ActionResponse } from "@/shared/lib/types/types";
 
 /**
  * Customer-facing profile section (/profile). Everything here is what the
- * signed-in person sees about THEIR OWN account and trips — never another
- * customer's data. Admin views of the same rows live in features/bookings
- * and features/users.
+ * signed-in person sees about THEIR OWN account and trips, never another
+ * customer's. Staff views of the same rows live in features/trips and
+ * features/customers.
  */
+
+type UserRow = typeof users.$inferSelect;
+type CaptainProfileRow = typeof captainProfiles.$inferSelect;
 
 /** The person's own account, as the profile screens show and edit it. */
 export type AccountUser = Pick<
-  User,
+  UserRow,
   | "id"
   | "firstName"
   | "lastName"
@@ -26,66 +30,31 @@ export type AccountUser = Pick<
   | "state"
   | "postalCode"
   | "country"
-  | "emailNotifications"
-  | "smsNotifications"
-  | "marketingEmailsEnabled"
   | "createdAt"
 >;
 
-/** One booking as the customer sees it: boat, when, and where the money stands. */
-export interface TripSummary {
-  id: string;
-  status: BookingStatus;
-  /** The team confirmed it by email; until then a paid trip reads "Payment received". */
-  confirmed: boolean;
-  boatId: string | null;
-  boatName: string;
-  boatCategory: string | null;
-  boatImage: string | null;
-  /** IANA zone of the boat — trip times always render in this zone. */
-  timezone: string | null;
-  startsAt: Date | null;
-  endsAt: Date | null;
-  guests: number | null;
-  pickupLocation: string | null;
-  needsCaptain: boolean;
-  /** What the customer owes in total (card fee excluded when it was waived). */
-  totalCents: number;
-  paidCents: number;
-  balanceCents: number;
-  /** What the deposit costs by card (deposit + its card fee); null = no deposit option. */
-  depositChargeCents: number | null;
-  /** Being settled off-card — no card payment is offered. */
-  offCard: boolean;
-  /** Set once a proposal was sent; links to the public proposal page. */
-  publicToken: string | null;
-  createdAt: Date;
-}
-
-export interface TripDetail extends TripSummary {
-  /**
-   * Boats in its charter party (1 for a single boat). A party is paid as one,
-   * so the money fields above cover every boat, as checkout charges them.
-   */
-  partyBoats: number;
-  dropoffLocation: string | null;
-  specialRequests: string | null;
-  occasionType: string | null;
-  cancelledAt: Date | null;
-  cancellationReason: string | null;
-  currency: string;
+/** How the person hears from KOS, from their customer record (rules 14.1, 14.2). */
+export interface ContactPreferences {
+  /** Texts about their trips: given, and not stopped by a STOP reply. */
+  texts: boolean;
+  /** They replied STOP; only START (or a new opt-in here) turns texts back on. */
+  textsStopped: boolean;
+  /** Marketing email: consent newer than any unsubscribe. */
+  marketing: boolean;
+  /** They have a customer record (a trip, an inquiry, or a verified email). */
+  hasCustomer: boolean;
 }
 
 /** A trip the customer needs to act on, shown as a to-do card on the overview. */
 export type AttentionItem =
-  | { kind: "proposal"; trip: TripSummary }
-  | { kind: "balance"; trip: TripSummary };
+  | { kind: "pay_to_book"; trip: MyTripCard }
+  | { kind: "balance"; trip: MyTripCard };
 
 export interface ProfileOverview {
   /** The soonest booked trip with a date, if any. */
-  nextTrip: TripSummary | null;
+  nextTrip: MyTripCard | null;
   /** Every other upcoming trip, soonest first. */
-  moreUpcoming: TripSummary[];
+  moreUpcoming: MyTripCard[];
   attention: AttentionItem[];
   stats: TripStats;
 }
@@ -106,7 +75,7 @@ export interface ProfileCompletionItem {
   href: string;
 }
 
-/** A booked trip this captain is assigned to. */
+/** A booked trip this captain is on (as the captain or in the crew). */
 export interface CaptainAssignment {
   id: string;
   boatName: string;
@@ -120,7 +89,7 @@ export interface CaptainAssignment {
 
 export interface CaptainSummary {
   profile: Pick<
-    CaptainProfile,
+    CaptainProfileRow,
     | "status"
     | "uscgLicensed"
     | "licenseType"
@@ -132,6 +101,5 @@ export interface CaptainSummary {
   completedCount: number;
 }
 
-/** Shape every profile server action resolves to. */
 /** What the profile's inline editors get back: a message, or errors per field. */
 export type ActionResult = ActionResponse<null>;

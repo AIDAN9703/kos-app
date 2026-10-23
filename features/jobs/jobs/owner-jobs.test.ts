@@ -281,7 +281,8 @@ describe("monthlyStatements", () => {
       channel: "EMAIL",
       template: "owner.monthly_statement",
       data: {
-        ownerName: "Jane Smith",
+        ownerName: "Jane",
+        earningsUrl: "https://kos.test/owner/earnings",
         month: "2026-10",
         trips: [
           { tripRef: "KOS-1042", boatName: "Azimut", tripDate: "2026-10-10", amountCents: 100_000 },

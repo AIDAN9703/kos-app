@@ -5,14 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { format, startOfDay, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DayPicker } from "react-day-picker";
+import { parseDayStatuses } from "@/features/trips/components/book/booking-time";
 import { cn } from "@/shared/lib/utils/general-utils";
 
-type DayStatus = "available" | "booked" | "blocked" | "partial";
-
-interface ApiCalendarDay {
-  date: string;
-  status: DayStatus;
-}
+type DayStatus = "partial" | "busy";
 
 /** Stable empty map so a loading month doesn't churn downstream memos. */
 const EMPTY_STATUS_MAP = new Map<string, DayStatus>();
@@ -47,10 +43,7 @@ export function BookingCalendar({
     queryFn: async () => {
       const res = await fetch(`/api/boats/${boatId}/calendar?month=${monthKey}`);
       if (!res.ok) throw new Error("calendar fetch failed");
-      const data: { days?: ApiCalendarDay[] } = await res.json();
-      const map = new Map<string, DayStatus>();
-      for (const d of data.days ?? []) map.set(d.date.split("T")[0], d.status);
-      return map;
+      return parseDayStatuses(await res.json());
     },
   });
   const statusByDay = calendarQuery.data ?? EMPTY_STATUS_MAP;
@@ -63,7 +56,7 @@ export function BookingCalendar({
     for (const [key, status] of statusByDay) {
       const [y, m, d] = key.split("-").map(Number);
       const date = new Date(y, m - 1, d);
-      if (status === "booked" || status === "blocked") disabled.push(date);
+      if (status === "busy") disabled.push(date);
       else if (status === "partial") partial.push(date);
     }
     return { disabledDays: disabled, partialDays: partial };
@@ -139,7 +132,7 @@ export function BookingCalendar({
       </div>
       {error && (
         <p className="pt-1 text-center text-[0.7rem] text-amber-600">
-          Couldn&apos;t load live availability — we&apos;ll confirm your date after you book.
+          We couldn&apos;t load live availability. We&apos;ll check your date before you pay.
         </p>
       )}
     </div>

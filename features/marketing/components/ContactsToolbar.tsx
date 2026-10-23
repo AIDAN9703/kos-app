@@ -2,6 +2,7 @@
 
 import { useQueryStates } from "nuqs";
 import { FilterSearch, FilterSelect, SegmentedPills } from "@/shared/admin/filters";
+import { listLabel } from "@/features/marketing/domain/lists";
 import { contactSearchParams, type CONTACT_FILTERS } from "@/features/marketing/searchParams";
 
 const FILTERS: { value: (typeof CONTACT_FILTERS)[number] | null; label: string }[] = [
@@ -11,9 +12,12 @@ const FILTERS: { value: (typeof CONTACT_FILTERS)[number] | null; label: string }
   { value: "pending", label: "Waiting to sync" },
 ];
 
-/** Search, which list, and which contacts. */
+/** Search, which list (customer.source), and which contacts. */
 export function ContactsToolbar({ lists }: { lists: string[] }) {
-  const [filters, setFilters] = useQueryStates(contactSearchParams, { clearOnDefault: true, shallow: false });
+  const [filters, setFilters] = useQueryStates(contactSearchParams, {
+    clearOnDefault: true,
+    shallow: false,
+  });
   return (
     <div className="flex flex-wrap items-center gap-3 pb-4">
       <FilterSearch
@@ -28,10 +32,15 @@ export function ContactsToolbar({ lists }: { lists: string[] }) {
         placeholder="List"
         allLabel="Every list"
         width="w-[180px]"
-        renderLabel={(v) => v}
+        renderLabel={listLabel}
       />
       <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-        <SegmentedPills label="Show" options={FILTERS} value={filters.filter} onChange={(filter) => setFilters({ filter, page: 1 })} />
+        <SegmentedPills
+          label="Show"
+          options={FILTERS}
+          value={filters.filter}
+          onChange={(filter) => setFilters({ filter, page: 1 })}
+        />
       </div>
     </div>
   );

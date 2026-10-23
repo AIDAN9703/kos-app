@@ -3,9 +3,7 @@
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Input } from "@/shared/components/ui/input";
 import { Switch } from "@/shared/components/ui/switch";
-import { Badge } from "@/shared/components/ui/badge";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { getCurrencySymbol } from "@/shared/lib/constants/currencies";
 import { centsToDollars, dollarsToCents } from "@/shared/lib/utils/money-utils";
 import { addOnCategoryLabel } from "@/features/add-ons/add-on.constants";
 import type { AddOnListItem } from "@/features/add-ons/add-on.types";
@@ -15,12 +13,11 @@ interface BoatAddOnsProps {
   value: BoatAddOnAssignmentInput[];
   onChange: (next: BoatAddOnAssignmentInput[]) => void;
   availableAddOns: AddOnListItem[];
-  currency?: string;
 }
 
-export function BoatAddOns({ value = [], onChange, availableAddOns, currency = "USD" }: BoatAddOnsProps) {
-  const symbol = getCurrencySymbol(currency);
+const symbol = "$";
 
+export function BoatAddOns({ value = [], onChange, availableAddOns }: BoatAddOnsProps) {
   if (availableAddOns.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
@@ -36,7 +33,7 @@ export function BoatAddOns({ value = [], onChange, availableAddOns, currency = "
     if (offered) {
       onChange([
         ...value,
-        { addOnId: addOn.id, priceCents: null, isComplimentary: false, isActive: true },
+        { addOnId: addOn.id, priceCents: null, costCents: null, isComplimentary: false, isActive: true },
       ]);
     } else {
       onChange(value.filter((v) => v.addOnId !== addOn.id));
@@ -58,13 +55,19 @@ export function BoatAddOns({ value = [], onChange, availableAddOns, currency = "
           addOn.defaultPriceCents != null
             ? `Default ${symbol}${centsToDollars(addOn.defaultPriceCents)}`
             : "Set price";
+        const costDollars =
+          assignment?.costCents != null ? String(centsToDollars(assignment.costCents)) : "";
+        const defaultCostLabel =
+          addOn.defaultCostCents != null
+            ? `Default ${symbol}${centsToDollars(addOn.defaultCostCents)}`
+            : "Cost to KOS";
 
         return (
           <div
             key={addOn.id}
             className={cn(
               "rounded-xl border p-3 transition-colors",
-              offered ? "border-primary/40 bg-primary/[0.03]" : "border-border"
+              offered ? "border-glass-border bg-glass-strong" : "border-glass-border bg-glass-inset"
             )}
           >
             <div className="flex items-start gap-3">
@@ -77,9 +80,9 @@ export function BoatAddOns({ value = [], onChange, availableAddOns, currency = "
               <div className="min-w-0 flex-1">
                 <label htmlFor={`offer-${addOn.id}`} className="flex cursor-pointer items-center gap-2">
                   <span className="text-sm font-medium text-foreground">{addOn.name}</span>
-                  <Badge variant="secondary" className="text-[10px]">
+                  <span className="rounded-full bg-glass-inset px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                     {addOnCategoryLabel(addOn.category)}
-                  </Badge>
+                  </span>
                 </label>
                 {addOn.description && (
                   <p className="truncate text-xs text-muted-foreground">{addOn.description}</p>
@@ -105,6 +108,23 @@ export function BoatAddOns({ value = [], onChange, availableAddOns, currency = "
                         className="h-8 w-32"
                       />
                     </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground">Cost {symbol}</span>
+                      <Input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        value={costDollars}
+                        placeholder={defaultCostLabel}
+                        onChange={(e) =>
+                          patch(addOn.id, {
+                            costCents:
+                              e.target.value === "" ? null : dollarsToCents(Number(e.target.value)),
+                          })
+                        }
+                        className="h-8 w-32"
+                      />
+                    </div>
                     <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
                       <Switch
                         checked={complimentary}
@@ -112,7 +132,7 @@ export function BoatAddOns({ value = [], onChange, availableAddOns, currency = "
                           patch(addOn.id, { isComplimentary: v, ...(v ? { priceCents: null } : {}) })
                         }
                       />
-                      Complimentary (included free)
+                      Included at no charge
                     </label>
                   </div>
                 )}

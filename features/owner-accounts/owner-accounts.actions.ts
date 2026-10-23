@@ -1,10 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import * as ownersData from "./owner-accounts.data";
-import * as payoutsData from "./owner-payouts.data";
+
+/**
+ * Owners and their people: thin wrappers over owner-accounts.data.ts, which
+ * checks who's asking. How owners are paid has its actions in
+ * features/owner-payouts/owner-payouts.actions.ts.
+ */
 
 /** Owner changes show on the owner pages, the boats list and the owner portal. */
 function refresh() {
@@ -27,6 +33,7 @@ async function run<T>(
       message: typeof message === "function" ? message(data) : message,
     };
   } catch (error) {
+    unstable_rethrow(error);
     return actionError(error, fallback);
   }
 }
@@ -64,7 +71,10 @@ export async function moveBoatsToOwnerAction(accountId: string, input: unknown) 
   return run(
     () => ownersData.moveBoatsToOwner(accountId, input),
     "Couldn't move the boats.",
-    "Moved."
+    ({ movedTrips }) =>
+      movedTrips === 0
+        ? "Moved. No trips moved with it."
+        : `Moved, with ${movedTrips} ${movedTrips === 1 ? "trip" : "trips"}.`
   );
 }
 
@@ -144,56 +154,6 @@ export async function setMyMemberRoleAction(memberId: string, role: string) {
 
 export async function removeMyMemberAction(memberId: string) {
   return run(() => ownersData.removeMyMember(memberId), "Couldn't remove them.", "Removed.");
-}
-
-// ── How owners are paid (owner portal) ─────────────────────────────────────
-
-/** Returns the Stripe page to send them to. */
-export async function startMyDirectDepositAction() {
-  return run(() => payoutsData.startMyDirectDeposit(), "Couldn't open direct deposit setup.");
-}
-
-export async function openMyStripeDashboardAction() {
-  return run(() => payoutsData.openMyStripeDashboard(), "Couldn't open your Stripe dashboard.");
-}
-
-export async function saveMyZelleAction(input: unknown) {
-  return run(() => payoutsData.saveMyZelle(input), "Couldn't save your Zelle.", "Saved.");
-}
-
-export async function chooseMyPayoutMethodAction(method: string) {
-  return run(
-    () => payoutsData.chooseMyPayoutMethod(method),
-    "Couldn't change how you're paid.",
-    "Saved."
-  );
-}
-
-// ── Paying owners (admin) ───────────────────────────────────────────────────
-
-export async function recordOwnerZellePayoutAction(accountId: string, input: unknown) {
-  return run(
-    () => payoutsData.recordOwnerZellePayout(accountId, input),
-    "Couldn't record the payout.",
-    "Zelle payout recorded."
-  );
-}
-
-export async function removeOwnerZellePayoutAction(accountId: string, payoutId: string) {
-  return run(
-    () => payoutsData.removeOwnerZellePayout(accountId, payoutId),
-    "Couldn't remove the payout.",
-    "Removed."
-  );
-}
-
-export async function refreshOwnerDirectDepositAction(accountId: string) {
-  return run(
-    () => payoutsData.refreshOwnerDirectDeposit(accountId),
-    "Couldn't check with Stripe.",
-    (setup) =>
-      setup.stripeReady ? "Direct deposit is ready." : "Stripe still needs details from them."
-  );
 }
 
 // ── Invites ─────────────────────────────────────────────────────────────────

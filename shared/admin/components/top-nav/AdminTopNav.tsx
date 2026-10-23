@@ -17,9 +17,12 @@ const PORTALS = {
 
 export type TopNavPortal = keyof typeof PORTALS;
 
-function isCurrent(pathname: string, href: string, home: string) {
-  if (href === home) return pathname === home;
-  return pathname === href || pathname.startsWith(`${href}/`);
+const within = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+function isCurrent(pathname: string, page: { href: string; alsoActiveFor?: string[] }, home: string) {
+  if (page.alsoActiveFor?.some((path) => within(pathname, path))) return true;
+  if (page.href === home) return pathname === home;
+  return within(pathname, page.href);
 }
 
 /**
@@ -81,7 +84,7 @@ export function AdminTopNav({
               href={page.href}
               label={page.label}
               icon={page.icon}
-              active={isCurrent(pathname, page.href, home)}
+              active={isCurrent(pathname, page, home)}
               featured={page.featured}
             />
           ))}
@@ -89,7 +92,7 @@ export function AdminTopNav({
 
         <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-self-end">
           {actions}
-          <AccountMenu user={user} />
+          <AccountMenu user={user} showTwoFactor={portal === "admin"} />
         </div>
       </div>
     </header>

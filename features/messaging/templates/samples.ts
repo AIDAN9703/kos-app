@@ -1,0 +1,466 @@
+import type { TripEmailData } from "@/features/trips/trip-email.types";
+import type { TripMoney } from "@/shared/money";
+import type { TemplateData, TemplateName } from "./index";
+
+/**
+ * Sample payloads for every template: the render tests read them, and an email
+ * preview can too. Each is plain JSON, as the message row stores it. Pure.
+ */
+
+export function sampleMoney(over: Partial<TripMoney> = {}): TripMoney {
+  return {
+    totalCents: 208_000,
+    feeCents: 8_000,
+    receivedCents: 104_000,
+    refundedCents: 0,
+    paidCents: 104_000,
+    clearingCents: 0,
+    balanceCents: 104_000,
+    refundDueCents: 0,
+    depositCents: 104_000,
+    dueDate: "2026-10-30",
+    requiredToReserveCents: 104_000,
+    status: "DEPOSIT_PAID",
+    overdue: false,
+    disputed: false,
+    options: [{ option: "BALANCE", amountCents: 104_000 }],
+    ...over,
+  };
+}
+
+const AZIMUT: TripEmailData["boats"][number] = {
+  tripBoatId: "tb-1",
+  name: "Azimut 60",
+  localWhen: "Sat, Nov 7 · 10:00 AM – 2:00 PM EST",
+  dockInfo: "Miami Beach Marina, slip 12",
+  pickupLocation: null,
+  guestCount: 8,
+};
+
+export function sampleTrip(over: Partial<TripEmailData> = {}): TripEmailData {
+  return {
+    tripId: "trip-1",
+    tripRef: "KOS-1042",
+    customerName: "Maria Lopez",
+    customerEmail: "maria@example.com",
+    customerPhone: "+13055550100",
+    tripUrl: "https://kos.test/profile/trips/trip-1",
+    boats: [AZIMUT],
+    lines: [
+      { label: "Charter, 4 hours", amountCents: 200_000 },
+      { label: "Service fee", amountCents: 8_000 },
+    ],
+    money: sampleMoney(),
+    occasion: null,
+    timezone: "America/New_York",
+    ...over,
+  };
+}
+
+/** A two-boat party: a per-boat message picks its boat by trip boat id. */
+export const PARTY_TRIP = sampleTrip({
+  boats: [
+    AZIMUT,
+    {
+      tripBoatId: "tb-2",
+      name: "Pershing 70",
+      localWhen: "Sat, Nov 7 · 11:00 AM – 3:00 PM EST",
+      dockInfo: "Pier 5",
+      pickupLocation: "Bayside Marketplace, gate B",
+      guestCount: 12,
+    },
+  ],
+  lines: [
+    { label: "Azimut 60, 4 hours", amountCents: 200_000 },
+    { label: "Pershing 70, 4 hours", amountCents: 320_000 },
+    { label: "Catering for 20", amountCents: 90_000 },
+    { label: "Discount", amountCents: -20_000 },
+    { label: "Service fee", amountCents: 23_600 },
+  ],
+  money: sampleMoney({ totalCents: 613_600, feeCents: 23_600 }),
+  occasion: "Birthday",
+});
+
+/** A quote that isn't paid yet: the guest can pay the deposit or the full price. */
+const UNPAID = sampleMoney({
+  paidCents: 0,
+  receivedCents: 0,
+  balanceCents: 208_000,
+  status: "UNPAID",
+  options: [
+    { option: "DEPOSIT", amountCents: 104_000 },
+    { option: "FULL", amountCents: 208_000 },
+  ],
+});
+
+const PAID_IN_FULL = sampleMoney({
+  receivedCents: 208_000,
+  paidCents: 208_000,
+  balanceCents: 0,
+  status: "PAID",
+  options: [],
+});
+
+/** One payload per template. */
+export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
+  "guest.inquiry_received": {
+    name: "Maria Lopez",
+    boatName: "Azimut 60",
+    preferredDate: "2026-11-07",
+    replyWithinHours: 24,
+  },
+  "guest.request_received": { trip: sampleTrip({ money: UNPAID }) },
+  "guest.trip_link": {
+    trip: sampleTrip({ money: UNPAID }),
+    holdExpiresAt: "2026-10-24T22:00:00.000Z",
+    tripUrl: "https://kos.test/profile/trips/trip-1",
+  },
+  "guest.payment_receipt": {
+    trip: sampleTrip(),
+    receipt: {
+      paidTodayCents: 104_000,
+      paidTotalCents: 104_000,
+      leftCents: 104_000,
+      dueDate: "2026-10-30",
+      status: "DEPOSIT_PAID",
+      lines: [
+        { label: "Charter, 4 hours", amountCents: 200_000 },
+        { label: "Service fee", amountCents: 8_000 },
+      ],
+    },
+  },
+  "guest.payment_clearing": { trip: sampleTrip(), amountCents: 104_000 },
+  "guest.payment_failed": { trip: sampleTrip(), amountCents: 104_000 },
+  "guest.trip_confirmed": { trip: sampleTrip() },
+  "guest.balance_changed": { trip: sampleTrip(), totalBeforeCents: 190_000 },
+  "guest.balance_reminder": { trip: sampleTrip(), dueDate: "2026-10-30" },
+  "guest.balance_due": { trip: sampleTrip(), dueDate: "2026-10-30" },
+  "guest.trip_details": { trip: sampleTrip(), tripBoatId: "tb-1" },
+  "guest.thank_you": { trip: sampleTrip(), reviewUrl: "https://g.page/kos/review" },
+  "guest.trip_cancelled": { trip: sampleTrip(), reason: "WEATHER" },
+  "guest.refund_issued": {
+    trip: sampleTrip({
+      money: sampleMoney({
+        refundedCents: 50_000,
+        paidCents: 54_000,
+        balanceCents: 154_000,
+        status: "PARTLY_REFUNDED",
+        options: [{ option: "BALANCE", amountCents: 154_000 }],
+      }),
+    }),
+    amountCents: 50_000,
+    method: "CARD",
+  },
+  "guest.account_invite": {
+    name: "Maria Lopez",
+    email: "maria@example.com",
+    signInUrl: "https://kos.test/sign-in",
+    tripRef: "KOS-1042",
+  },
+  "auth.sign_in_code": { code: "482913", expiresInMinutes: 10 },
+  "auth.verify_email": { name: "Maria", url: "https://kos.test/verify?token=abc" },
+  "auth.reset_password": { name: "Maria", url: "https://kos.test/reset?token=abc" },
+  "auth.change_email": {
+    name: "Maria",
+    newEmail: "new@example.com",
+    url: "https://kos.test/change",
+  },
+  "owner.paid": {
+    ownerName: "Sam Rivera",
+    method: "STRIPE",
+    totalCents: 160_000,
+    payouts: [
+      { tripRef: "KOS-1042", boatName: "Azimut 60", tripDate: "2026-11-07", amountCents: 160_000 },
+    ],
+    earningsUrl: "https://kos.test/owner/earnings",
+  },
+  "owner.invite": {
+    accountName: "Rivera Yachts",
+    invitedBy: "Sam Rivera",
+    role: "MANAGER",
+    acceptUrl: "https://kos.test/owner-invite/tok",
+    expiresAt: "2026-10-29T15:00:00.000Z",
+  },
+  "owner.insurance_expiring": {
+    boatName: "Azimut 60",
+    expiry: "2026-11-15",
+    audience: "owner",
+    boatUrl: "https://kos.test/owner/boats/boat-1",
+  },
+  "owner.monthly_statement": {
+    ownerName: "Sam Rivera",
+    month: "2026-10",
+    trips: [
+      { tripRef: "KOS-1042", boatName: "Azimut 60", tripDate: "2026-10-07", amountCents: 160_000 },
+      { tripRef: "KOS-1051", boatName: "Azimut 60", tripDate: "2026-10-18", amountCents: 120_000 },
+    ],
+    ownerPayCents: 280_000,
+    paidCents: 160_000,
+    owedCents: 120_000,
+    payouts: [
+      { tripRef: "KOS-1042", boatName: "Azimut 60", tripDate: "2026-10-07", amountCents: 160_000 },
+    ],
+    earningsUrl: "https://kos.test/owner/earnings",
+  },
+  "team.alert": {
+    kind: "payment",
+    subject: "Payment received: KOS-1042",
+    heading: "Maria paid $1,040.00",
+    lines: [
+      { label: "Trip", value: "KOS-1042" },
+      { label: "Guest", value: "Maria Lopez" },
+      { label: "Empty", value: null },
+    ],
+    note: "Confirm the boat with the owner.",
+    link: "https://kos.test/admin/trips/trip-1",
+  },
+};
+
+export interface TemplateSample<K extends TemplateName = TemplateName> {
+  /** What this payload shows, for a test name or a preview list. */
+  label: string;
+  name: K;
+  data: TemplateData[K];
+}
+
+const sample = <K extends TemplateName>(
+  name: K,
+  label: string,
+  data: TemplateData[K]
+): TemplateSample => ({ name, label, data }) as TemplateSample;
+
+/** The other shapes each template has to handle: parties, nothing left, nulls, every audience. */
+export const VARIANTS: TemplateSample[] = [
+  sample("guest.inquiry_received", "no boat or date", {
+    name: "",
+    boatName: null,
+    preferredDate: null,
+    replyWithinHours: 24,
+  }),
+  sample("guest.request_received", "a party", { trip: PARTY_TRIP }),
+  sample("guest.trip_link", "a party, no hold, full payment only", {
+    trip: {
+      ...PARTY_TRIP,
+      money: sampleMoney({
+        ...UNPAID,
+        totalCents: 613_600,
+        feeCents: 23_600,
+        balanceCents: 613_600,
+        options: [{ option: "FULL", amountCents: 613_600 }],
+      }),
+    },
+    holdExpiresAt: null,
+    tripUrl: "https://kos.test/profile/trips/trip-1",
+  }),
+  sample("guest.trip_link", "an old card fee label", {
+    trip: sampleTrip({
+      money: UNPAID,
+      lines: [
+        { label: "Charter, 4 hours", amountCents: 200_000 },
+        { label: "Credit card processing fee", amountCents: 8_000 },
+      ],
+    }),
+    holdExpiresAt: null,
+    tripUrl: "https://kos.test/profile/trips/trip-1",
+  }),
+  sample("guest.payment_receipt", "paid in full", {
+    trip: sampleTrip({ money: PAID_IN_FULL }),
+    receipt: {
+      paidTodayCents: 104_000,
+      paidTotalCents: 208_000,
+      leftCents: 0,
+      dueDate: null,
+      status: "PAID",
+      lines: [
+        { label: "Charter, 4 hours", amountCents: 200_000 },
+        { label: "Service fee", amountCents: 8_000 },
+      ],
+    },
+  }),
+  sample("guest.payment_receipt", "below the deposit", {
+    // A $500 Zelle against the $1,040 deposit: the trip is still Quoted, the date not reserved.
+    trip: sampleTrip({
+      money: sampleMoney({
+        receivedCents: 50_000,
+        paidCents: 50_000,
+        balanceCents: 158_000,
+        status: "PARTLY_PAID",
+        options: [
+          { option: "DEPOSIT", amountCents: 54_000 },
+          { option: "FULL", amountCents: 158_000 },
+        ],
+      }),
+    }),
+    receipt: {
+      paidTodayCents: 50_000,
+      paidTotalCents: 50_000,
+      leftCents: 158_000,
+      dueDate: "2026-10-30",
+      status: "PARTLY_PAID",
+      lines: [
+        { label: "Charter, 4 hours", amountCents: 200_000 },
+        { label: "Service fee", amountCents: 8_000 },
+      ],
+    },
+  }),
+  sample("guest.payment_receipt", "a migrated price adjustment", {
+    trip: sampleTrip({ money: PAID_IN_FULL }),
+    receipt: {
+      paidTodayCents: 208_000,
+      paidTotalCents: 208_000,
+      leftCents: 0,
+      dueDate: null,
+      status: "PAID",
+      lines: [
+        { label: "Charter, 4 hours", amountCents: 200_000 },
+        { label: "Price adjustment (before the rebuild): Azimut 60", amountCents: 8_000 },
+      ],
+    },
+  }),
+  sample("guest.trip_confirmed", "paid in full", { trip: sampleTrip({ money: PAID_IN_FULL }) }),
+  sample("guest.balance_changed", "paid in full before the change", {
+    trip: sampleTrip({
+      money: sampleMoney({
+        receivedCents: 190_000,
+        paidCents: 190_000,
+        balanceCents: 18_000,
+        options: [{ option: "BALANCE", amountCents: 18_000 }],
+      }),
+    }),
+    totalBeforeCents: 190_000,
+  }),
+  sample("guest.trip_details", "the second boat of a party", {
+    trip: PARTY_TRIP,
+    tripBoatId: "tb-2",
+  }),
+  sample("guest.trip_details", "no meeting point yet", {
+    trip: sampleTrip({ boats: [{ ...AZIMUT, dockInfo: null, pickupLocation: null }] }),
+    tripBoatId: "tb-1",
+  }),
+  sample("guest.thank_you", "no review link", { trip: sampleTrip(), reviewUrl: null }),
+  sample("guest.trip_cancelled", "by KOS Yachts", { trip: PARTY_TRIP, reason: "KOS" }),
+  sample("guest.refund_issued", "by Zelle", {
+    trip: sampleTrip(),
+    amountCents: 25_000,
+    method: "ZELLE",
+  }),
+  sample("guest.refund_issued", "no method", {
+    trip: sampleTrip(),
+    amountCents: 25_000,
+    method: null,
+  }),
+  sample("guest.refund_issued", "a cancelled trip, a second refund", {
+    // Paid $1,040, refunded $250 earlier and $500 today: a cancelled trip owes nothing.
+    trip: sampleTrip({
+      money: sampleMoney({
+        totalCents: 158_000,
+        refundedCents: 75_000,
+        paidCents: 29_000,
+        balanceCents: 0,
+        status: "PARTLY_REFUNDED",
+        options: [],
+      }),
+    }),
+    amountCents: 50_000,
+    method: "CARD",
+  }),
+  sample("guest.refund_issued", "a bank refund still pending", {
+    trip: sampleTrip({ money: sampleMoney({ refundedCents: 0 }) }),
+    amountCents: 50_000,
+    method: "BANK_DEBIT",
+  }),
+  sample("guest.account_invite", "no trip yet", {
+    name: "Maria",
+    email: "maria@example.com",
+    signInUrl: "https://kos.test/sign-in",
+    tripRef: null,
+  }),
+  sample("auth.reset_password", "an account an admin created", {
+    name: null,
+    url: "https://kos.test/reset?token=abc",
+    accountSetup: true,
+  }),
+  sample("owner.paid", "by Zelle, two charters, no Earnings link", {
+    ownerName: "Sam Rivera",
+    method: "ZELLE",
+    totalCents: 280_000,
+    payouts: [
+      { tripRef: "KOS-1042", boatName: "Azimut 60", tripDate: "2026-11-07", amountCents: 160_000 },
+      { tripRef: "KOS-1051", boatName: "Azimut 60", tripDate: "2026-11-14", amountCents: 120_000 },
+    ],
+  }),
+  sample("owner.paid", "outside the app", {
+    ownerName: "Sam Rivera",
+    method: "OUTSIDE_APP",
+    totalCents: 160_000,
+    payouts: [
+      { tripRef: "KOS-1042", boatName: "Azimut 60", tripDate: "2026-11-07", amountCents: 160_000 },
+    ],
+    earningsUrl: null,
+  }),
+  sample("owner.invite", "an owner, invited by KOS Yachts", {
+    accountName: "Rivera Yachts",
+    invitedBy: null,
+    role: "OWNER",
+    acceptUrl: "https://kos.test/owner-invite/tok",
+    expiresAt: "2026-10-29T15:00:00.000Z",
+  }),
+  sample("owner.insurance_expiring", "the team copy", {
+    boatName: "Azimut 60",
+    expiry: "2026-11-15",
+    audience: "team",
+    boatUrl: "https://kos.test/admin/boats/boat-1",
+  }),
+  sample("owner.insurance_expiring", "no boat link", {
+    boatName: "Azimut 60",
+    expiry: "2026-11-15",
+    audience: "owner",
+    boatUrl: null,
+  }),
+  sample("owner.monthly_statement", "no charters, a voided payout", {
+    ownerName: "Sam Rivera",
+    month: "2026-09",
+    trips: [],
+    ownerPayCents: 0,
+    paidCents: -50_000,
+    owedCents: 0,
+    payouts: [
+      { tripRef: "KOS-1001", boatName: "Azimut 60", tripDate: "2026-08-30", amountCents: -50_000 },
+    ],
+  }),
+  sample("team.alert", "the not-confirmed job", {
+    kind: "not_confirmed",
+    subject: "KOS-1042 isn't confirmed yet",
+    heading: "Trip not confirmed",
+    lines: [
+      { label: "Trip", value: "KOS-1042" },
+      { label: "Guest", value: "Maria Lopez" },
+      { label: "Azimut 60", value: "Sat, Nov 7 · 10:00 AM – 2:00 PM EST" },
+      { label: "Azimut 60", value: "Needs the owner's OK and a captain" },
+    ],
+    note: "Every boat needs the owner's OK and a captain before the trip is confirmed.",
+    link: "https://kos.test/admin/trips/trip-1",
+    tripId: "trip-1",
+    dedupeKey: "team:not_confirmed:trip-1:2026-11-07T15:00:00.000Z",
+  }),
+  sample("team.alert", "the reply-due job, no note", {
+    kind: "reply_due",
+    subject: "Reply due: Maria Lopez",
+    heading: "An inquiry is waiting for a reply (promised within 24 hours)",
+    lines: [
+      { label: "Customer", value: "Maria Lopez" },
+      { label: "Came in", value: "21 hours ago" },
+      { label: "Owner", value: "Unassigned" },
+    ],
+    link: "https://kos.test/admin/inquiries/inq-1",
+    inquiryId: "inq-1",
+  }),
+];
+
+/** Every payload: one per template, then the variants. */
+export const ALL_SAMPLES: TemplateSample[] = [
+  ...(Object.keys(SAMPLES) as TemplateName[]).map((name) =>
+    sample(name, "sample", SAMPLES[name] as TemplateData[typeof name])
+  ),
+  ...VARIANTS,
+];

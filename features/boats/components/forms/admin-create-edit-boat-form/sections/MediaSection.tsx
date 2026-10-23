@@ -2,13 +2,7 @@
 
 import { useState, Suspense, lazy } from "react";
 import { Image as ImageIcon } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./GlassCard";
 import { ImageUpload } from "@/shared/components/ui/image-upload";
 import { Button } from "@/shared/components/ui/button";
 import StaticImageGrid from "./StaticImageGrid";
@@ -51,11 +45,11 @@ export function MediaSection({
           {images.length > 1 && (
             <Button
               type="button"
-              variant={enableDragDrop ? "default" : "outline"}
+              variant={enableDragDrop ? "default" : "glass"}
               size="sm"
               onClick={() => setEnableDragDrop(!enableDragDrop)}
             >
-              {enableDragDrop ? "✅ Drag & Drop" : "🔄 Enable Reordering"}
+              {enableDragDrop ? "Done reordering" : "Reorder images"}
             </Button>
           )}
         </div>
@@ -93,9 +87,9 @@ export function MediaSection({
           entityName={boatName || "boat"}
           onUploadComplete={onUpload}
           buttonText={
-            images.length === 0 ? "Upload First Image" : "Add More Images"
+            images.length === 0 ? "Upload the first image" : "Add more images"
           }
-          variant="outline"
+          variant="glass"
           multiple
         />
 

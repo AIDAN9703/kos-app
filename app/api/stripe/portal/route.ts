@@ -6,8 +6,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * POST /api/stripe/portal
- * A Stripe Customer Portal session for the signed-in person (invoices,
- * receipts, payment history). Returns its URL.
+ * A Stripe customer portal session for the signed-in guest's card payments
+ * and saved cards (their customer's Stripe customer). Returns its URL; 404
+ * when they've never paid by card.
  */
 export async function POST() {
   try {

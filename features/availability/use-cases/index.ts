@@ -13,3 +13,4 @@ export { flagImportClashes } from "./flag-import-clashes";
 export { syncExternalCalendarFlow } from "./sync-external-calendar.flow";
 export * from "./sync-all-external-calendars.flow";
 export * from "./build-busy-feed.flow";
+export * from "./repad-blocks";

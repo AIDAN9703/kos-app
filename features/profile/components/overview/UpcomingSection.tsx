@@ -1,5 +1,5 @@
 import { CalendarDays } from "lucide-react";
-import type { TripSummary } from "../../profile.types";
+import type { MyTripCard } from "@/features/trips/my-trips.types";
 import { ArrowLink } from "../ArrowLink";
 import { Section } from "../Section";
 import { surface } from "../surface";
@@ -7,14 +7,14 @@ import { UpcomingTripCard } from "../trips/UpcomingTripCard";
 import { NextTripCard } from "./NextTripCard";
 
 interface UpcomingSectionProps {
-  nextTrip: TripSummary | null;
-  moreUpcoming: TripSummary[];
+  nextTrip: MyTripCard | null;
+  moreUpcoming: MyTripCard[];
   hasPastTrips: boolean;
 }
 
 /**
  * What's ahead: the next booked trip as a hero, then anything else upcoming
- * (proposals, inquiries, later trips). "View all" opens My trips; the empty
+ * (requests, trips ready to book, later trips). "View all" opens My trips; the empty
  * state also offers a direct link to past trips.
  */
 export function UpcomingSection({ nextTrip, moreUpcoming, hasPastTrips }: UpcomingSectionProps) {
@@ -24,7 +24,7 @@ export function UpcomingSection({ nextTrip, moreUpcoming, hasPastTrips }: Upcomi
     <Section
       id="upcoming-trips"
       title="Upcoming trips"
-      action={<ArrowLink href="/profile/bookings">View all</ArrowLink>}
+      action={<ArrowLink href="/profile/trips">View all</ArrowLink>}
     >
       {isEmpty ? (
         <div
@@ -41,15 +41,13 @@ export function UpcomingSection({ nextTrip, moreUpcoming, hasPastTrips }: Upcomi
               </p>
             </div>
           </div>
-          {hasPastTrips ? (
-            <ArrowLink href="/profile/bookings#past">View past trips</ArrowLink>
-          ) : null}
+          {hasPastTrips ? <ArrowLink href="/profile/trips#past">View past trips</ArrowLink> : null}
         </div>
       ) : (
         <>
           {nextTrip ? <NextTripCard trip={nextTrip} /> : null}
           {moreUpcoming.map((trip) => (
-            <UpcomingTripCard key={trip.id} trip={trip} />
+            <UpcomingTripCard key={trip.tripId} trip={trip} />
           ))}
         </>
       )}

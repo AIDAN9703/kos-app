@@ -1,9 +1,11 @@
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import type { LocalDate } from "@/shared/domain/local-time";
 import type {
   BookedVia,
   BusyKind,
   CancelReason,
   Channel,
+  CheckoutOption,
   DisputeStatus,
   LineKind,
   LostReason,
@@ -16,10 +18,20 @@ import type {
   TripCostKind,
   TripStage,
 } from "@/shared/domain/values";
+import type { RuleViolation } from "@/shared/lib/errors";
 import type { PayoutHold, TripEconomics, TripMoney } from "@/shared/money";
 import type { AttentionFlag } from "./domain/attention";
 import type { NextStep } from "./domain/next-step";
 import type { TripViewer } from "./trip-access";
+
+/** A charter priced from the boat's rates for the trip's length (shared/money charterFromRates). */
+export interface RateCharter {
+  rateId: string;
+  unitCents: number;
+  quantity: number;
+  /** "4 hours", "2 days". */
+  label: string;
+}
 
 /** The staff trip page. Money the viewer may not see (trip:view-economics) is null. */
 export interface TripPageVM {
@@ -54,6 +66,21 @@ export interface TripPageVM {
     note: string | null;
   } | null;
   hold: { kind: BusyKind; expiresAt: Date | null } | null;
+  /** When the trip was created (the header's "Created … ago"). */
+  createdAt: Date;
+  noShow: boolean;
+  /**
+   * The trip's own terms (snapshots taken when it was created), for the price
+   * editor and the payment schedule, plus how long a quote holds the dates.
+   */
+  terms: {
+    serviceFeeBps: number;
+    depositBps: number;
+    balanceDueDays: number;
+    /** A staff override of the due date; null follows balanceDueDays. */
+    balanceDueOn: LocalDate | null;
+    quoteHoldHours: number;
+  };
   boats: {
     tripBoatId: string;
     boatId: string;
@@ -76,8 +103,15 @@ export interface TripPageVM {
     ownerPayCents: number | null;
     captainCostCents: number | null;
     payoutHold: PayoutHold | null;
+    /** The owner's share of what KOS kept, while the pay waits on a cancellation (rule 9.3). */
     suggestedOwnerPayCents: number | null;
     importClash: boolean;
+    /** The charter the boat's rates give for this length; null when no rate fits. */
+    rateCharter: RateCharter | null;
+    /** Owner pay from the rate's net (owner net × quantity). Null without economics or a net. */
+    rateOwnerPayCents: number | null;
+    /** Owner pay is set and isn't what the rate's net gives (lead decision, W3-2). */
+    ownerPayDiffersFromRate: boolean;
   }[];
   lines: {
     id: string;
@@ -88,6 +122,8 @@ export interface TripPageVM {
     amountCents: number;
     tripBoatId: string | null;
     refundId: string | null;
+    /** The catalog add-on of an ADD_ON line, so repricing keeps its cost and vendor. */
+    addOnId: string | null;
   }[];
   costs:
     | {
@@ -111,6 +147,11 @@ export interface TripPageVM {
     recordedBy: string | null;
     stripeFeeCents: number | null;
     refundableCents: number;
+    /** What a Stripe checkout paid for (deposit, full, balance); null for money recorded by hand. */
+    checkoutOption: CheckoutOption | null;
+    note: string | null;
+    /** The payment in the Stripe Dashboard (test or live by the key). Null without economics. */
+    stripeUrl: string | null;
     refunds: {
       id: string;
       kind: RefundKind;
@@ -133,4 +174,111 @@ export interface TripPageVM {
   }[];
   timeline: TimelineItem[];
   viewer: TripViewer;
+  /** What the page's pickers offer: the add-on catalog (price editor) and the brokers (brought by). */
+  pickers: {
+    addOns: { id: string; name: string; defaultPriceCents: number | null }[];
+    brokers: { id: string; name: string; isTeam: boolean }[];
+  };
 }
+
+/** A person who can be put on a trip boat (captains and crew pickers). */
+export interface CrewOption {
+  userId: string;
+  name: string;
+  email: string;
+}
+
+/** What the trip composer needs (create, or convert an inquiry). */
+export interface ComposerVM {
+  /** The inquiry being converted, or null for a new trip. */
+  inquiry: {
+    id: string;
+    customerId: string;
+    customerName: string;
+    customerEmail: string | null;
+    customerPhone: string | null;
+    channel: Channel;
+    message: string | null;
+    boatName: string | null;
+    preferredDate: LocalDate | null;
+    guestCount: number | null;
+    budgetCents: number | null;
+    /** The trip it already became: the page goes there instead. */
+    convertedTripId: string | null;
+  } | null;
+  /** The customer the trip is for, when it's known up front (an inquiry, or ?customerId=). */
+  customer: { id: string; name: string; email: string | null; phone: string | null } | null;
+  prefill: {
+    boat: { id: string; name: string; timezone: string; capacity: number } | null;
+    startsAt: Date | null;
+    endsAt: Date | null;
+    guestCount: number | null;
+    occasion: string | null;
+    channel: Channel;
+  };
+  /** The add-on catalog: a picked one is priced for its boat when the trip is saved. */
+  addOns: { id: string; name: string; defaultPriceCents: number | null }[];
+  brokers: { id: string; name: string; isTeam: boolean }[];
+  viewer: {
+    userId: string;
+    basePath: "/admin/trips" | "/brokers/trips";
+    canAssign: boolean;
+    canSeeEconomics: boolean;
+    canSetOwnerPay: boolean;
+    /** Null when the viewer may discount over the limit. */
+    maxDiscountBps: number | null;
+  };
+  policy: { serviceFeeBps: number; depositBps: number; quoteHoldHours: number };
+}
+
+/** The composer's live price (previewPrice): nothing is saved. */
+export interface PricePreview {
+  boats: {
+    index: number;
+    boatName: string;
+    timezone: string;
+    capacity: number;
+    ownerIsHouse: boolean;
+    /** What the boat's rates give for this length, or null (price it by hand). */
+    rate: RateCharter | null;
+    /** The charter the lines use: by hand, else the rate. Null when there's neither. */
+    charter: { unitCents: number; quantity: number; fromRate: boolean } | null;
+    cleaningCents: number | null;
+    /** Owner pay from the rate's net. Null without economics, for a house boat, or with no net. */
+    rateOwnerPayCents: number | null;
+  }[];
+  lines: {
+    kind: LineKind;
+    label: string;
+    quantity: number;
+    unitCents: number;
+    amountCents: number;
+    boatIndex: number | null;
+  }[];
+  serviceFeeBps: number;
+  feeCents: number;
+  totalCents: number;
+  depositBps: number;
+  depositCents: number;
+  /** The discount goes over the brokers' limit (rule 13); `canDiscountOverLimit` says who may. */
+  discountOverLimit: boolean;
+  maxDiscountBps: number;
+  canDiscountOverLimit: boolean;
+  /** Rule checks (5.4) and pricing problems. Hard ones stop the save; warnings are acknowledged. */
+  warnings: RuleViolation[];
+}
+
+/**
+ * What a trip or staff-payment action returns. A change that only broke
+ * warnings comes back with them, so the page can ask "continue anyway?" and
+ * send it again with acknowledgeWarnings.
+ */
+export type TripActionResult<T = undefined> =
+  | { success: true; data: T; message?: string }
+  | {
+      success: false;
+      error: string;
+      /** Set when every broken rule is a warning: resubmit with acknowledgeWarnings. */
+      warnings?: RuleViolation[];
+      fieldErrors?: Record<string, string[]>;
+    };

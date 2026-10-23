@@ -5,7 +5,7 @@ import { z } from "zod";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { ingestMarketplaceEmailFlow, storeInboundEmail } from "./use-cases";
+import { fetchReceivedEmailFlow, ingestMarketplaceEmailFlow, storeInboundEmail } from "./use-cases";
 
 /**
  * app/api/inbound-email: marketplace notification emails (Boatsetter,
@@ -108,7 +108,8 @@ function messageIdHeader(headers: z.infer<typeof receivedEmailSchema>["headers"]
 
 /**
  * Receives one delivery:
- * 1. Checks the signature, then reads the email from the event.
+ * 1. Checks the signature, then reads the email from the event, fetching its
+ *    body from Resend when the event has none (fetchReceivedEmailFlow).
  * 2. storeInboundEmail stores it raw, deduped on its Message-ID, before
  *    anything parses it.
  * 3. Whenever the store says it still needs ingesting (a new email, or a
@@ -146,15 +147,22 @@ export async function receiveInboundEmail(
 
   const data = email.data;
   const fromAddress = firstAddress(data.from);
+  if (!fromAddress) return { ok: true, skipped: "unrecognized payload" };
+  const body =
+    !data.html && !data.text && data.email_id
+      ? await fetchReceivedEmailFlow(data.email_id)
+      : { html: data.html ?? null, text: data.text ?? null, headers: null, messageId: null };
   // The RFC Message-ID dedupes redeliveries and the same email forwarded twice;
   // Resend's own ids stand in when it has none.
   const resendId = data.email_id ?? headers.get("svix-id");
   const messageId =
     data.message_id ||
     data.messageId ||
+    body.messageId ||
     messageIdHeader(data.headers) ||
+    messageIdHeader(body.headers) ||
     (resendId ? `resend:${resendId}` : null);
-  if (!fromAddress || !messageId) return { ok: true, skipped: "unrecognized payload" };
+  if (!messageId) return { ok: true, skipped: "unrecognized payload" };
 
   const stored = await runUseCase(
     storeInboundEmail,
@@ -163,8 +171,8 @@ export async function receiveInboundEmail(
       fromAddress,
       toAddress: firstAddress(data.to),
       subject: data.subject ?? null,
-      rawHtml: data.html ?? null,
-      rawText: data.text ?? null,
+      rawHtml: body.html,
+      rawText: body.text,
     },
     ACTOR
   );

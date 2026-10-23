@@ -15,9 +15,11 @@ const text = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 
 /** What the preview card starts from: the saved listing, or the first step's answers. */
 function previewFrom(draft: ListingDraft | null, start?: Partial<PreviewData>): PreviewData {
-  const trip = draft?.trips.length
-    ? draft.trips.reduce((a, b) => (b.price < a.price ? b : a))
-    : null;
+  // Listed prices; a Manager's view has none (rule 11.5).
+  const priced = (draft?.trips ?? []).flatMap((t) =>
+    t.price === null ? [] : [{ hours: t.hours, price: t.price }]
+  );
+  const trip = priced.length ? priced.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   return {
     category: draft?.category ?? start?.category ?? "YACHT",
     make: text(draft?.make ?? start?.make),
@@ -50,15 +52,15 @@ function StatusBanner({ draft }: { draft: ListingDraft }) {
       <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">
         <p className="font-semibold">The KOS team asked for a few changes</p>
         {draft.reviewNote ? <p className="mt-1 whitespace-pre-line">{draft.reviewNote}</p> : null}
-        <p className="mt-1">Make them, then submit again from the last step.</p>
+        <p className="mt-1">Make them, then send it again from the last step.</p>
       </div>
     );
   }
   if (draft.status === "IN_REVIEW") {
     return (
       <div className="rounded-xl bg-slate-100 px-4 py-3 text-sm leading-6 text-slate-700">
-        <span className="font-semibold text-primary">In review.</span> The KOS team is checking your
-        listing. Changes you save now are included.
+        <span className="font-semibold text-primary">With the KOS team.</span> They&apos;re setting
+        it up to go live. Changes you save now are included.
       </div>
     );
   }
@@ -66,7 +68,7 @@ function StatusBanner({ draft }: { draft: ListingDraft }) {
     return (
       <div className="rounded-xl bg-success-soft px-4 py-3 text-sm leading-6 text-success">
         <span className="font-semibold">
-          {draft.active ? "Live on kosyachts.com." : "Approved, hidden."}
+          {draft.active ? "Live on kosyachts.com." : "On, but hidden."}
         </span>{" "}
         Changes you save show on your listing right away.
       </div>

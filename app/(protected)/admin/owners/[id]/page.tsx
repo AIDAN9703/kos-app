@@ -13,23 +13,26 @@ import {
   listMovableBoats,
   listOwnerAccountOptions,
 } from "@/features/owner-accounts/owner-accounts.data";
-import { getOwnerPayouts } from "@/features/owner-accounts/owner-payouts.data";
 import { OWNER_KIND_LABELS } from "@/features/owner-accounts/owner-accounts.constants";
 import { OwnerBoatsPanel } from "@/features/owner-accounts/components/admin/OwnerBoatsPanel";
 import { OwnerDetailsPanel } from "@/features/owner-accounts/components/admin/OwnerDetailsPanel";
-import { OwnerPayoutsPanel } from "@/features/owner-accounts/components/admin/OwnerPayoutsPanel";
 import { TeamPanel } from "@/features/owner-accounts/components/TeamPanel";
+import { OwnerPayoutsPanel } from "@/features/owner-payouts/components/OwnerPayoutsPanel";
+import { getOwnerPayouts } from "@/features/owner-payouts/owner-payouts.data";
 
-/** One owner: what KOS owes and has paid them, their boats, details and people. */
+/**
+ * One owner: what KOS owes and has paid them (per trip, with void instead of
+ * delete), their boats (change owner or correct owner), details and people.
+ */
 export default async function AdminOwnerPage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, session] = await Promise.all([params, requireAuth()]);
-  const [account, movable, owners, payouts] = await Promise.all([
-    getOwnerAccount(id),
+  const account = await getOwnerAccount(id);
+  if (!account) notFound();
+  const [movable, owners, payouts] = await Promise.all([
     listMovableBoats(),
     listOwnerAccountOptions(),
-    getOwnerPayouts(id),
+    getOwnerPayouts(account.id),
   ]);
-  if (!account) notFound();
 
   return (
     <GlassPage>

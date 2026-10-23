@@ -2,17 +2,19 @@ import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, count, desc, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
-import { db, withTransaction } from "@/database/db";
+import { db } from "@/database/client";
 import {
   boats,
-  bookings,
   ownerAccountInvites,
   ownerAccountMembers,
   ownerAccounts,
+  ownerPayouts,
+  tripBoats,
   users,
 } from "@/database/schema";
 import { UserFacingError } from "@/shared/lib/errors";
 import { INVITE_DAYS } from "./owner-accounts.constants";
+import { membershipsForUser as membershipsRead } from "./queries/members.reads";
 import type {
   OwnerAccountDetail,
   OwnerAccountInvite,
@@ -29,10 +31,20 @@ import type {
 import type { ownerAccountSchema } from "./owner-accounts.validation";
 import type { z } from "zod";
 
-type OwnerAccountValues = z.output<typeof ownerAccountSchema>;
-type OwnerAccountPatch = Partial<Omit<typeof ownerAccounts.$inferInsert, "id" | "createdAt">>;
+/** An owner's own details. How they're paid goes through the payout use cases (saveZelle). */
+type OwnerAccountValues = Omit<z.output<typeof ownerAccountSchema>, "zelleContact">;
+type OwnerAccountPatch = Partial<
+  Pick<
+    typeof ownerAccounts.$inferInsert,
+    "name" | "kind" | "contactEmail" | "contactPhone" | "adminNotes"
+  >
+>;
 
-/** The payout side of an owner, as the portal and admin pages show it. */
+/**
+ * The payout side of an owner, as the old payout code shows it (the new
+ * code has features/owner-payouts/queries/payouts.reads#payoutSetupFrom).
+ * Kept for owner-payouts.service.ts until wave 4 deletes it.
+ */
 export function payoutSetupFrom(row: {
   payoutMethod: "STRIPE" | "ZELLE" | null;
   zelleContact: string | null;
@@ -50,9 +62,12 @@ export function payoutSetupFrom(row: {
 }
 
 /**
- * Owner accounts: who a boat belongs to and who KOS pays, and the people in
- * each. Not access-checked here: callers go through owner-accounts.data.ts
- * (or the owner portal and listing data files).
+ * Owner accounts: who a boat belongs to, and the people in each. Not
+ * access-checked here: callers go through owner-accounts.data.ts (or the
+ * owner portal and listing data files). The kept CRUD style: this service is
+ * the account's query layer. Payout columns are written by
+ * features/owner-payouts, and moving boats between owners by the
+ * changeBoatOwner and correctBoatOwner use cases.
  */
 
 const personName = (u: { firstName: string | null; lastName: string | null; email: string }) =>
@@ -64,24 +79,16 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 
 /** The owners a person belongs to; owner roles first, then A to Z. */
 export async function membershipsForUser(userId: string): Promise<OwnerMembership[]> {
-  const rows = await db
-    .select({
-      accountId: ownerAccounts.id,
-      accountName: ownerAccounts.name,
-      role: ownerAccountMembers.role,
-    })
-    .from(ownerAccountMembers)
-    .innerJoin(ownerAccounts, eq(ownerAccounts.id, ownerAccountMembers.ownerAccountId))
-    .where(eq(ownerAccountMembers.userId, userId))
-    .orderBy(asc(ownerAccountMembers.role), asc(sql`lower(${ownerAccounts.name})`));
-  return rows;
+  return membershipsRead(db, userId);
 }
 
+/** In an owner the portal opens (the house account, KOS Yachts, has no portal). */
 export async function hasMembership(userId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: ownerAccountMembers.id })
     .from(ownerAccountMembers)
-    .where(eq(ownerAccountMembers.userId, userId))
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, ownerAccountMembers.ownerAccountId))
+    .where(and(eq(ownerAccountMembers.userId, userId), eq(ownerAccounts.isHouse, false)))
     .limit(1);
   return Boolean(row);
 }
@@ -112,22 +119,32 @@ export async function ensureAccountFor(user: {
   email: string;
   phone: string | null;
 }): Promise<string> {
+  // Never the house account: a boat someone lists is theirs, not KOS's.
   const [existing] = await db
     .select({ id: ownerAccountMembers.ownerAccountId })
     .from(ownerAccountMembers)
-    .where(and(eq(ownerAccountMembers.userId, user.id), eq(ownerAccountMembers.role, "OWNER")))
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, ownerAccountMembers.ownerAccountId))
+    .where(
+      and(
+        eq(ownerAccountMembers.userId, user.id),
+        eq(ownerAccountMembers.role, "OWNER"),
+        eq(ownerAccounts.isHouse, false)
+      )
+    )
     .orderBy(asc(ownerAccountMembers.createdAt))
     .limit(1);
   if (existing) return existing.id;
 
-  const [account] = await db
-    .insert(ownerAccounts)
-    .values({ name: user.name, contactEmail: user.email, contactPhone: user.phone })
-    .returning({ id: ownerAccounts.id });
-  await db
-    .insert(ownerAccountMembers)
-    .values({ ownerAccountId: account.id, userId: user.id, role: "OWNER" });
-  return account.id;
+  return db.transaction(async (tx) => {
+    const [account] = await tx
+      .insert(ownerAccounts)
+      .values({ name: user.name, contactEmail: user.email, contactPhone: user.phone })
+      .returning({ id: ownerAccounts.id });
+    await tx
+      .insert(ownerAccountMembers)
+      .values({ ownerAccountId: account.id, userId: user.id, role: "OWNER" });
+    return account.id;
+  });
 }
 
 // ── Accounts (admin) ────────────────────────────────────────────────────────
@@ -274,8 +291,6 @@ export async function createAccount(input: OwnerAccountValues): Promise<string> 
       kind: input.kind,
       contactEmail: input.contactEmail ?? null,
       contactPhone: input.contactPhone ?? null,
-      zelleContact: input.zelleContact ?? null,
-      payoutMethod: input.zelleContact ? "ZELLE" : null,
       adminNotes: input.adminNotes ?? null,
     })
     .returning({ id: ownerAccounts.id });
@@ -291,7 +306,10 @@ export async function updateAccount(id: string, patch: OwnerAccountPatch): Promi
   if (updated.length === 0) throw new UserFacingError("Owner not found", 404);
 }
 
-/** Only an owner with no boats can go; KOS Yachts never does. */
+/**
+ * Only an owner with no boats and no trips or payouts on record can go
+ * (those keep who was paid for what); KOS Yachts never does.
+ */
 export async function deleteAccount(id: string): Promise<void> {
   const [account] = await db
     .select({ isHouse: ownerAccounts.isHouse })
@@ -301,48 +319,23 @@ export async function deleteAccount(id: string): Promise<void> {
   if (account.isHouse) throw new UserFacingError("KOS Yachts can't be deleted.");
   const [{ n }] = await db.select({ n: count() }).from(boats).where(eq(boats.ownerAccountId, id));
   if (n > 0) throw new UserFacingError("Move this owner's boats to another owner first.", 409);
+  const [trips] = await db
+    .select({ id: tripBoats.id })
+    .from(tripBoats)
+    .where(eq(tripBoats.ownerAccountId, id))
+    .limit(1);
+  const [payouts] = await db
+    .select({ id: ownerPayouts.id })
+    .from(ownerPayouts)
+    .where(eq(ownerPayouts.ownerAccountId, id))
+    .limit(1);
+  if (trips || payouts) {
+    throw new UserFacingError(
+      "This owner has trips or payouts on record, so it stays. Their history needs it.",
+      409
+    );
+  }
   await db.delete(ownerAccounts).where(eq(ownerAccounts.id, id));
-}
-
-/**
- * Moves boats to another owner. With `moveHistory`, each boat's charters
- * that belonged to its old owner come along (the default when a boat leaves
- * KOS Yachts, which was only holding it). One transaction, so it lands whole.
- * Returns the charters that moved: the old owner's held shares on them are
- * the caller's to pull back.
- */
-export async function moveBoats(
-  boatIds: string[],
-  toAccountId: string,
-  moveHistory: boolean
-): Promise<string[]> {
-  const [target] = await db
-    .select({ id: ownerAccounts.id })
-    .from(ownerAccounts)
-    .where(eq(ownerAccounts.id, toAccountId));
-  if (!target) throw new UserFacingError("Owner not found", 404);
-
-  const now = new Date();
-  return withTransaction(async () => {
-    // Charters first: they're matched on the boat's owner before it changes.
-    const moved = moveHistory
-      ? await db
-          .update(bookings)
-          .set({ ownerAccountId: toAccountId, updatedAt: now })
-          .where(
-            and(
-              inArray(bookings.boatId, boatIds),
-              sql`"booking"."owner_account_id" = (SELECT b.owner_account_id FROM "boat" b WHERE b.id = "booking"."boat_id")`
-            )
-          )
-          .returning({ id: bookings.id })
-      : [];
-    await db
-      .update(boats)
-      .set({ ownerAccountId: toAccountId, updatedAt: now })
-      .where(inArray(boats.id, boatIds));
-    return moved.map((r) => r.id);
-  });
 }
 
 /** Every boat with its current owner, for moving boats between owners. */
@@ -434,14 +427,15 @@ export async function removeMember(
 
 /**
  * Opens an invite and returns the token for the email link (stored only as
- * a hash). Inviting the same email again replaces the open invite.
+ * a hash), with when it runs out. Inviting the same email again replaces the
+ * open invite.
  */
 export async function createInvite(params: {
   accountId: string;
   email: string;
   role: OwnerAccountRole;
   invitedByUserId: string;
-}): Promise<string> {
+}): Promise<{ token: string; expiresAt: Date }> {
   const email = params.email.trim().toLowerCase();
   const [already] = await db
     .select({ id: ownerAccountMembers.id })
@@ -458,8 +452,8 @@ export async function createInvite(params: {
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
-  await withTransaction(async () => {
-    await db
+  await db.transaction(async (tx) => {
+    await tx
       .delete(ownerAccountInvites)
       .where(
         and(
@@ -468,7 +462,7 @@ export async function createInvite(params: {
           isNull(ownerAccountInvites.acceptedAt)
         )
       );
-    await db.insert(ownerAccountInvites).values({
+    await tx.insert(ownerAccountInvites).values({
       ownerAccountId: params.accountId,
       email,
       role: params.role,
@@ -477,7 +471,7 @@ export async function createInvite(params: {
       expiresAt,
     });
   });
-  return token;
+  return { token, expiresAt };
 }
 
 /** An open invite, for sending it again. */
@@ -581,16 +575,16 @@ export async function acceptInvite(
       403
     );
   }
-  await withTransaction(async () => {
-    await db
+  await db.transaction(async (tx) => {
+    await tx
       .insert(ownerAccountMembers)
       .values({ ownerAccountId: invite.accountId, userId: user.id, role: invite.role })
       .onConflictDoNothing();
-    await db
+    await tx
       .update(ownerAccountInvites)
       .set({ acceptedAt: new Date() })
       .where(eq(ownerAccountInvites.id, invite.id));
-    await db.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
+    await tx.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
   });
   return invite.accountId;
 }

@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { busyTimes, tripBoats, trips } from "@/database/schema";
 import {
@@ -234,4 +234,51 @@ export async function deleteBlock(tx: Tx, id: string): Promise<BusyRow | null> {
     .where(and(eq(busyTimes.id, id), inArray(busyTimes.kind, [...BLOCK_KINDS])))
     .returning(BUSY_ROW_FIELDS);
   return row ?? null;
+}
+
+/**
+ * The boat's blocks that still guard time, or would with `turnaroundMinutes`
+ * of padding (their busy_until, or their end plus that turnaround, is still
+ * ahead). Locked in id order, for a re-pad after the turnaround changed.
+ */
+export async function lockBlocksToRepad(
+  tx: Tx,
+  boatId: string,
+  now: Date,
+  turnaroundMinutes: number
+): Promise<{ id: string; kind: BlockKind; startsAt: Date; endsAt: Date; busyUntil: Date }[]> {
+  const rows = await tx
+    .select({
+      id: busyTimes.id,
+      kind: busyTimes.kind,
+      startsAt: busyTimes.startsAt,
+      endsAt: busyTimes.endsAt,
+      busyUntil: busyTimes.busyUntil,
+    })
+    .from(busyTimes)
+    .where(
+      and(
+        eq(busyTimes.boatId, boatId),
+        inArray(busyTimes.kind, [...BLOCK_KINDS]),
+        or(
+          gt(busyTimes.busyUntil, now),
+          gt(busyTimes.endsAt, new Date(now.getTime() - turnaroundMinutes * 60_000))
+        )
+      )
+    )
+    .orderBy(asc(busyTimes.id))
+    .for("update");
+  return rows.map((r) => ({ ...r, kind: r.kind as BlockKind }));
+}
+
+/** Moves a block's busy_until (its padded end). 23P01 becomes SlotTakenError. */
+export async function setBlockBusyUntil(tx: Tx, id: string, busyUntil: Date): Promise<void> {
+  try {
+    await tx
+      .update(busyTimes)
+      .set({ busyUntil, updatedAt: sql`now()` })
+      .where(and(eq(busyTimes.id, id), inArray(busyTimes.kind, [...BLOCK_KINDS])));
+  } catch (error) {
+    throw slotTaken(error);
+  }
 }

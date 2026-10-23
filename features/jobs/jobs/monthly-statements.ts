@@ -1,5 +1,6 @@
 import { db } from "@/database/client";
 import { sendMessage } from "@/features/messaging/send";
+import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import {
   owedNowCents,
   ownerPayRecipients,
@@ -104,7 +105,8 @@ export async function monthlyStatements(now: Date): Promise<JobResult> {
         tally.add("noRecipient");
         return;
       }
-      const data = buildStatement({ ownerName: o.name, month, trips: o.trips, payouts: o.payouts });
+      const statement = buildStatement({ ownerName: o.name, month, trips: o.trips, payouts: o.payouts });
+      const earningsUrl = `${getBaseUrl()}/owner/earnings`;
       const key = dedupeKeys.ownerStatement(ownerAccountId, month);
       for (const r of to) {
         tally.sent(
@@ -112,7 +114,8 @@ export async function monthlyStatements(now: Date): Promise<JobResult> {
             dedupeKey: recipientKey(key, r.email),
             channel: "EMAIL",
             template: "owner.monthly_statement",
-            data,
+            // Each Owner is greeted by their own first name, not the account's.
+            data: { ...statement, ownerName: r.name ?? o.name, earningsUrl },
             to: { address: r.email, name: r.name },
             audience: "owner",
             links: { ownerAccountId },

@@ -4,7 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createGeneralLead } from "@/features/bookings/actions/booking-request.actions";
+import {
+  submitContactFormAction,
+  submitGeneralInquiryAction,
+} from "@/features/inquiries/public-inquiry.actions";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import { requestToBookSchema, type RequestToBookFormData } from "@/shared/lib/validation/inquiry";
 
@@ -51,7 +54,7 @@ const TIME_OF_DAY_OPTIONS = [
 ] as const;
 
 interface RequestToBookProps {
-  /** Which page hosts this form — recorded on the lead for source attribution. */
+  /** Which page hosts this form: recorded on the inquiry (its website form). */
   source?: "HOME_PAGE" | "CONTACT_PAGE";
 }
 
@@ -83,7 +86,9 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
     try {
       setIsSubmitting(true);
 
-      const result = await createGeneralLead({
+      const submit =
+        source === "CONTACT_PAGE" ? submitContactFormAction : submitGeneralInquiryAction;
+      const result = await submit({
         name: values.name,
         email: values.email,
         phone: values.phone,
@@ -94,18 +99,17 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
         message: values.message || undefined,
         termsAgreed: values.termsAgreed,
         smsConsent: values.smsConsent,
-        source,
       });
 
       if (result.success) {
         toast({
-          title: "Request Submitted",
-          description: result.message ?? "We'll contact you soon!",
+          title: "Request sent",
+          description: result.message ?? "We'll reply within 24 hours.",
         });
         form.reset();
       } else {
         toast({
-          title: "Error",
+          title: "Couldn't send",
           description: result.error ?? "Please try again.",
           variant: "destructive",
         });
@@ -126,7 +130,10 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
        mirrors the page shell (max-w-[1200px] px-4 sm:px-8) so content edges
        line up section to section. [color-scheme:dark] keeps native widgets
        (date picker glyph) legible on navy. */
-    <section id="request-to-book" className="w-full scroll-mt-4 bg-primary py-16 [color-scheme:dark]">
+    <section
+      id="request-to-book"
+      className="w-full scroll-mt-4 bg-primary py-16 [color-scheme:dark]"
+    >
       <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-8">
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:items-center lg:gap-0">
           {/* ── The pitch ── */}
@@ -136,8 +143,8 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
               Ready for your next adventure?
             </h2>
             <p className="mt-5 max-w-md text-sm font-light leading-relaxed text-white/70 sm:text-base">
-              Tell us the date, group size, and budget — we&apos;ll reply within 24 hours with the
-              right boat, captain, and route. No payment until you approve the plan.
+              Tell us the date, group size and budget. We&apos;ll reply within 24 hours with the
+              right boat, captain and route. No payment until you approve the plan.
             </p>
             <p className="mt-8 text-sm text-white/60">
               Rather browse and book instantly?{" "}
@@ -196,7 +203,11 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
                       <FormItem>
                         <FormLabel className={labelClass}>Phone</FormLabel>
                         <FormControl>
-                          <Input className={inputClass} placeholder="+1 (555) 000-0000" {...field} />
+                          <Input
+                            className={inputClass}
+                            placeholder="+1 (555) 000-0000"
+                            {...field}
+                          />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

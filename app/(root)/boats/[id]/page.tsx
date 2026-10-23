@@ -1,10 +1,10 @@
 import { getPublicBoat, getPublicBoatIds } from "@/features/boats/boat.data";
-import { getServiceFee } from "@/features/app-settings/app-settings.data";
 import { notFound } from "next/navigation";
 import BoatDetails from "@/features/listing/components/BoatDetails";
 import { BookingForm, MobileBookingDrawer } from "@/features/listing/components/booking-form/v2";
 import { ImageGallery } from "@/features/listing/components/sub-components/ImageGallery";
 import { Metadata } from "next";
+import { formatCents } from "@/shared/money";
 
 // ================================
 // ISR CONFIGURATION
@@ -46,16 +46,9 @@ export async function generateMetadata({
       };
     }
 
-    // Calculate price range for meta description
+    // The all-in "from" price (rule 4.1): the cheapest rate with cleaning and the service fee.
     const priceRange =
-      boat.pricingTiers && boat.pricingTiers.length > 0
-        ? (() => {
-            const prices = boat.pricingTiers.map((tier) => tier.price);
-            const minPrice = Math.min(...prices);
-            const maxPrice = Math.max(...prices);
-            return minPrice === maxPrice ? `$${minPrice}/hour` : `$${minPrice}-$${maxPrice}/hour`;
-          })()
-        : "Contact for pricing";
+      boat.fromCents !== null ? `From ${formatCents(boat.fromCents, { showZeroCents: false })}` : "Ask for a price";
 
     const description = `Charter the ${boat.name}, a ${boat.lengthFt}ft ${boat.category}${boat.locationLabel ? ` in ${boat.locationLabel}` : ""}. ${priceRange}. ${boat.description?.substring(0, 100) || ""} Book your luxury yacht experience today.`;
 
@@ -121,10 +114,6 @@ export default async function BoatPage({ params }: BoatPageProps) {
   const boat = await getPublicBoat(id);
   if (!boat) notFound();
 
-  // Display rate for the price breakdown (refreshes with ISR). The amount
-  // actually charged is always recalculated server-side at checkout.
-  const serviceFee = await getServiceFee();
-
   return (
     <>
       {/* JSON-LD Structured Data for SEO */}
@@ -142,11 +131,12 @@ export default async function BoatPage({ params }: BoatPageProps) {
               name: "KOS Yachts",
             },
             category: boat.category,
-            offers: boat.pricingTiers?.length
+            // The all-in "from" price the page shows (rule 4.1), not the bare rate.
+            offers:
+              boat.fromCents !== null
               ? {
                   "@type": "AggregateOffer",
-                  lowPrice: Math.min(...boat.pricingTiers.map((tier) => tier.price)),
-                  highPrice: Math.max(...boat.pricingTiers.map((tier) => tier.price)),
+                  lowPrice: boat.fromCents / 100,
                   priceCurrency: "USD",
                   availability: "https://schema.org/InStock",
                   url: `https://www.kosyachts.com/boats/${boat.id}`,
@@ -193,7 +183,7 @@ export default async function BoatPage({ params }: BoatPageProps) {
             {/* Desktop booking form - hidden on mobile, shown on md+ screens */}
             <aside className="hidden md:block lg:-mt-16 xl:-mt-24 relative z-20">
               <div className="sticky top-24">
-                <BookingForm boat={boat} serviceFee={serviceFee} />
+                <BookingForm boat={boat} />
               </div>
             </aside>
           </div>
@@ -201,7 +191,7 @@ export default async function BoatPage({ params }: BoatPageProps) {
 
         {/* Mobile booking bar - shown on mobile, hidden on md+ screens */}
         <div className="md:hidden">
-          <MobileBookingDrawer boat={boat} serviceFee={serviceFee} />
+          <MobileBookingDrawer boat={boat} />
         </div>
       </main>
     </>

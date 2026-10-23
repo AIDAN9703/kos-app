@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ teamRecipients: vi.fn(), sendMessage: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  teamRecipients: vi.fn(),
+  sendMessage: vi.fn(),
+  brokerOnlyAddresses: vi.fn(),
+}));
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
 vi.mock("@/shared/lib/utils/base-url", () => ({ getBaseUrl: () => "https://kos.test" }));
 vi.mock("./recipients", () => ({ teamRecipients: mocks.teamRecipients }));
+vi.mock("./queries/messages.reads", () => ({ brokerOnlyAddresses: mocks.brokerOnlyAddresses }));
 vi.mock("./send", () => ({ sendMessage: mocks.sendMessage }));
 
 const { alertTeam } = await import("./alerts");
@@ -20,6 +25,7 @@ const alert = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.brokerOnlyAddresses.mockResolvedValue(new Set());
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -58,6 +64,26 @@ describe("alertTeam", () => {
     expect(mocks.sendMessage.mock.calls[2][0].data.link).toBe(
       "https://kos.test/admin/inquiries/inq-1"
     );
+  });
+
+  it("links a broker who isn't an admin to the broker portal's trip or inquiry", async () => {
+    mocks.teamRecipients.mockResolvedValue(["broker@kos.test", "ops@kos.test"]);
+    mocks.brokerOnlyAddresses.mockResolvedValue(new Set(["broker@kos.test"]));
+    await alertTeam(alert);
+    expect(mocks.brokerOnlyAddresses).toHaveBeenCalledWith({ name: "db" }, [
+      "broker@kos.test",
+      "ops@kos.test",
+    ]);
+    expect(mocks.sendMessage.mock.calls.map(([m]) => m.data.link)).toEqual([
+      "https://kos.test/brokers/trips/trip-1",
+      "https://kos.test/admin/trips/trip-1",
+    ]);
+    await alertTeam({ ...alert, tripId: undefined, inquiryId: "inq-1" });
+    expect(mocks.sendMessage.mock.calls[2][0].data.link).toBe(
+      "https://kos.test/brokers/inquiries/inq-1"
+    );
+    await alertTeam({ ...alert, link: "https://kos.test/admin/boats/b-1" });
+    expect(mocks.sendMessage.mock.calls[4][0].data.link).toBe("https://kos.test/admin/boats/b-1");
   });
 
   it("sends every time without a dedupe key", async () => {

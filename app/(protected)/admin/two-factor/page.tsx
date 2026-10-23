@@ -1,0 +1,58 @@
+import type { Metadata } from "next";
+
+import { getMyTwoFactorState } from "@/features/auth/two-factor.data";
+import { TwoFactorScreen } from "@/features/auth/components/two-factor/TwoFactorScreen";
+import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { adminStepUpEnforced, getSession, TWO_FACTOR_PATH } from "@/shared/lib/utils/auth-utils";
+
+export const metadata: Metadata = { title: "Two-factor sign-in" };
+export const dynamic = "force-dynamic";
+
+/**
+ * Where an admin sets up two-factor or enters this session's code (rule
+ * 13.2). requireAdmin sends them here with `callbackUrl` while the step-up
+ * is pending, and lets this page itself render.
+ */
+
+/** The admin or broker page to go back to: same site only, and never this page. */
+function nextPath(raw: string | string[] | undefined): string | null {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\"))
+    return null;
+  const pathname = value.split(/[?#]/, 1)[0].replace(/\/$/, "");
+  if (pathname === TWO_FACTOR_PATH || !/^\/(admin|brokers)(\/|$)/.test(pathname)) return null;
+  return value;
+}
+
+export default async function AdminTwoFactorPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [params, state, session] = await Promise.all([
+    searchParams,
+    getMyTwoFactorState(),
+    getSession(),
+  ]);
+
+  return (
+    <GlassPage>
+      <div className="mx-auto w-full max-w-xl">
+        <GlassHeader
+          title="Two-factor sign-in"
+          meta={
+            <span className="glass-chip px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+              {state.enrolled ? "On" : "Off"}
+            </span>
+          }
+        />
+        <TwoFactorScreen
+          state={state}
+          required={adminStepUpEnforced()}
+          email={session?.user.email ?? ""}
+          next={nextPath(params.callbackUrl)}
+        />
+      </div>
+    </GlassPage>
+  );
+}

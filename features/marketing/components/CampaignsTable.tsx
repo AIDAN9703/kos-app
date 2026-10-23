@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
 import { Megaphone } from "lucide-react";
 import type { CampaignListItem } from "@/features/marketing/marketing.types";
-import { AUDIENCE_ALL } from "@/features/marketing/marketing.types";
+import { listLabel } from "@/features/marketing/domain/lists";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { formatDate } from "@/shared/lib/utils/general-utils";
 import { CampaignStatusBadge, effectiveStatus } from "./campaign-status";
@@ -28,7 +28,7 @@ export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] })
       columnHelper.accessor("audience", {
         header: "Audience",
         cell: (info) => (
-          <span className="whitespace-nowrap text-sm text-muted-foreground">{info.getValue() === AUDIENCE_ALL ? "Everyone" : info.getValue()}</span>
+          <span className="whitespace-nowrap text-sm text-muted-foreground">{listLabel(info.getValue())}</span>
         ),
       }),
       columnHelper.accessor("status", {

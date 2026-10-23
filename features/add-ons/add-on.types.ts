@@ -10,6 +10,10 @@ export interface AddOnListItem {
   description: string | null;
   category: AddOnCategory;
   defaultPriceCents: number | null;
+  /** What it usually costs KOS, in cents; copied onto the trip line (staff only). */
+  defaultCostCents: number | null;
+  /** Who KOS buys it from (staff only). */
+  vendor: string | null;
   isActive: boolean;
   sortOrder: number;
   imageUrl: string | null;
@@ -34,6 +38,14 @@ export interface ResolvedBoatAddOn {
   defaultPriceCents: number | null;
   /** effective charge per unit (0 when complimentary) */
   priceCents: number;
+  /** per-boat cost to KOS; null = inherit the catalog's default cost */
+  overrideCostCents: number | null;
+  /** catalog default cost to KOS */
+  defaultCostCents: number | null;
+  /** effective cost to KOS per unit (per-boat ?? catalog), staff only */
+  costCents: number | null;
+  /** who KOS buys it from (catalog), staff only */
+  vendor: string | null;
   isComplimentary: boolean;
   isActive: boolean;
   sortOrder: number;

@@ -29,7 +29,8 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { renderCampaignEmail } from "@/features/marketing/lib/campaign-email";
-import type { Campaign } from "@/features/marketing/marketing.types";
+import { campaignProblem } from "@/features/marketing/domain/campaign-rules";
+import type { Campaign, CampaignAudience, CampaignFields } from "@/features/marketing/marketing.types";
 import {
   cancelScheduledCampaign,
   deleteCampaignDraft,
@@ -40,16 +41,7 @@ import {
 import { CampaignStatusBadge, effectiveStatus } from "./campaign-status";
 import { BackButton } from "@/shared/admin/components/BackButton";
 
-interface Audience {
-  value: string;
-  label: string;
-  size: number;
-}
-
-type Fields = Pick<
-  Campaign,
-  "name" | "subject" | "previewText" | "heading" | "body" | "imageUrl" | "buttonLabel" | "buttonUrl" | "audience"
->;
+type Fields = CampaignFields;
 
 function fieldsOf(c: Campaign): Fields {
   return {
@@ -74,14 +66,16 @@ export function CampaignEditor({
   campaign,
   audiences,
   pending,
+  pendingUnsubscribes,
   mailingAddress,
   from,
   myEmail,
   myFirstName,
 }: {
   campaign: Campaign;
-  audiences: Audience[];
+  audiences: CampaignAudience[];
   pending: number;
+  pendingUnsubscribes: number;
   mailingAddress: string | null;
   from: string;
   myEmail: string;
@@ -152,10 +146,9 @@ export function CampaignEditor({
   const audience = audiences.find((a) => a.value === fields.audience) ?? audiences[0];
   const recipients = editable ? (audience?.size ?? 0) : (campaign.recipientCount ?? 0);
   const blockers = [
-    !mailingAddress && "Add the company's mailing address on the Campaigns page.",
-    pending > 0 && `${pending.toLocaleString()} contact changes are waiting to sync. Sync on the Contacts page first.`,
-    !fields.subject.trim() && "Add a subject line.",
-    !fields.body.trim() && !fields.heading.trim() && "Write the email.",
+    mailingAddress ? campaignProblem(fields, mailingAddress) : "Add the company's mailing address on the Campaigns page.",
+    pendingUnsubscribes > 0 &&
+      `${pendingUnsubscribes.toLocaleString()} ${pendingUnsubscribes === 1 ? "unsubscribe is" : "unsubscribes are"} waiting to sync. Sync on the Contacts page first.`,
     recipients === 0 && "Nobody on that list is subscribed.",
   ].filter(Boolean) as string[];
 
@@ -453,13 +446,19 @@ export function CampaignEditor({
                 <li key={b}>{b}</li>
               ))}
               <li className="pt-1">
-                <Link href={pending > 0 ? "/admin/marketing/contacts" : "/admin/marketing"} className="font-medium underline">
+                <Link href={pendingUnsubscribes > 0 ? "/admin/marketing/contacts" : "/admin/marketing"} className="font-medium underline">
                   Go there
                 </Link>
               </li>
             </ul>
           ) : (
             <div className="space-y-3">
+              {pending > pendingUnsubscribes && (
+                <p className="text-sm text-muted-foreground">
+                  {(pending - pendingUnsubscribes).toLocaleString()} new or changed contacts haven&apos;t reached Resend yet. New
+                  ones won&apos;t get this unless you sync on the Contacts page first.
+                </p>
+              )}
               <SegmentedPills
                 label="When"
                 value={when}

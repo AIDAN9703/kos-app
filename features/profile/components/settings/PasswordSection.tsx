@@ -105,7 +105,9 @@ export function PasswordSection({ hasPassword }: { hasPassword: boolean }) {
 
   return (
     <form onSubmit={submit} className="border-b border-gray-200 py-4">
-      <p className="text-sm font-medium text-primary">{hasPassword ? "Change password" : "Set a password"}</p>
+      <p className="text-sm font-medium text-primary">
+        {hasPassword ? "Change password" : "Set a password"}
+      </p>
       <div className="mt-3 max-w-sm space-y-3">
         {hasPassword ? field("currentPassword", "Current password", "current-password") : null}
         {field("newPassword", "New password", "new-password")}

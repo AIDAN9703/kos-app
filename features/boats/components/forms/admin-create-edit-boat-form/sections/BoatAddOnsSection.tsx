@@ -2,21 +2,13 @@
 
 import { useFormContext } from "react-hook-form";
 import { PackagePlus } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./GlassCard";
 import { FormField, FormItem, FormMessage } from "@/shared/components/ui/form";
-import { normalizeCurrency } from "@/shared/lib/constants/currencies";
 import { BoatAddOns } from "@/features/boats/components/forms/BoatAddOns";
 import type { AddOnListItem } from "@/features/add-ons/add-on.types";
 
 export function BoatAddOnsSection({ availableAddOns }: { availableAddOns: AddOnListItem[] }) {
   const form = useFormContext();
-  const currency = normalizeCurrency(form.watch("currency"));
 
   return (
     <Card>
@@ -26,8 +18,8 @@ export function BoatAddOnsSection({ availableAddOns }: { availableAddOns: AddOnL
           Add-ons offered
         </CardTitle>
         <CardDescription>
-          Choose which catalog add-ons this boat offers. Override the price per boat, or mark one
-          complimentary (free/included).
+          Choose which catalog add-ons this boat offers. Set its price and cost on this boat, or mark one
+          included at no charge.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -40,7 +32,6 @@ export function BoatAddOnsSection({ availableAddOns }: { availableAddOns: AddOnL
                 value={field.value || []}
                 onChange={field.onChange}
                 availableAddOns={availableAddOns}
-                currency={currency}
               />
               <FormMessage />
             </FormItem>

@@ -1,70 +1,52 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  bookingRequestSchema,
-  BookingRequest,
-} from "@/features/_validation/validations";
-import type { BoatTier, PublicBoat } from "@/features/boats/boat.types";
-import { createDateTimeISO } from "@/shared/lib/utils/date-helpers";
+import { useMemo, useState } from "react";
+
+import { rateEndsAt } from "@/features/trips/components/book/booking-time";
+import type { BoatBookingOptions, BookableRate } from "@/features/trips/my-trips.types";
+import { atLocalMinutes, type LocalDate } from "@/shared/domain/local-time";
 
 /**
- * Booking form state, kept deliberately small.
- *
- * `date` and `time` are plain UI state. The form's `startDateTime` is *derived*
- * from them (combined in the boat's timezone) — there's no pending/commit dance.
- * When either is missing, `startDateTime` is cleared so the form stays invalid.
+ * The boat page's booking form state, kept small: the length (a rate), the
+ * day on the boat's calendar, the start minute on its clock and the guests.
+ * The trip's start and end are derived from them in the boat's zone, so a
+ * viewer in another zone books the boat's local time.
  */
-export function useBookingForm({ boat }: { boat: PublicBoat }) {
-  // Bookable tiers, shortest first (the data layer only sends active ones).
-  const activeTiers = boat.pricingTiers;
+export function useBookingForm({ options }: { options: BoatBookingOptions }) {
+  const [rateId, setRateId] = useState<string>(options.rates[0]?.rateId ?? "");
+  const [date, setDate] = useState<LocalDate | null>(null);
+  const [minute, setMinute] = useState<number | null>(null);
+  const [guests, setGuests] = useState(1);
 
-  const form = useForm<BookingRequest>({
-    resolver: zodResolver(bookingRequestSchema),
-    defaultValues: {
-      startDateTime: "",
-      pricingTierId: activeTiers[0]?.id ?? "",
-      numberOfPassengers: 1,
-      needsCaptain: boat.crewRequired,
-    },
-    mode: "onChange",
-  });
-
-  const [date, setDate] = useState<Date | null>(null);
-  const [time, setTime] = useState<string>("");
-
-  // Derive startDateTime from date + time.
-  useEffect(() => {
-    const next = date && time ? createDateTimeISO(date, time, boat) : "";
-    if (form.getValues("startDateTime") !== next) {
-      form.setValue("startDateTime", next, {
-        shouldValidate: true,
-        shouldDirty: true,
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [date, time]);
-
-  const pricingTierId = form.watch("pricingTierId");
-  const selectedTier = useMemo<BoatTier | null>(
-    () => boat.pricingTiers.find((t) => t.id === pricingTierId) ?? null,
-    [boat.pricingTiers, pricingTierId]
+  const rate = useMemo<BookableRate | null>(
+    () => options.rates.find((r) => r.rateId === rateId) ?? null,
+    [options.rates, rateId]
   );
 
-  const isComplete = !!(date && time && selectedTier);
-  const isValid = form.formState.isValid && isComplete;
+  const trip = useMemo(() => {
+    if (!rate || !date || minute === null) return null;
+    const startsAt = atLocalMinutes(date, minute, options.timezone);
+    return { startsAt, endsAt: rateEndsAt(startsAt, rate, options.timezone) };
+  }, [rate, date, minute, options.timezone]);
 
   return {
-    form,
-    activeTiers,
+    rate,
+    rateId,
+    setRateId: (id: string) => {
+      setRateId(id);
+      // A start that fit one length may not fit another.
+      setMinute(null);
+    },
     date,
-    setDate,
-    time,
-    setTime,
-    selectedTier,
-    isComplete,
-    isValid,
+    setDate: (d: LocalDate) => {
+      setDate(d);
+      setMinute(null);
+    },
+    minute,
+    setMinute,
+    guests,
+    setGuests,
+    trip,
+    isComplete: trip !== null && guests >= 1,
   };
 }

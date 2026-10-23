@@ -1,24 +1,22 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Clock, MapPin, Users } from "lucide-react";
+import { Clock, PartyPopper, Users } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import { guestsLabel, tripTimeRange } from "@/features/profile/trip-presentation";
-import { TRIP_FALLBACK_IMAGE } from "@/features/profile/trip-presentation";
 import { countdown } from "../owner-insights";
-import { payoutSummary } from "../owner-presentation";
+import {
+  BOAT_FALLBACK_IMAGE,
+  guestsLabel,
+  payoutSummary,
+  tripLength,
+  tripTimeRange,
+} from "../owner-presentation";
 import type { OwnerCharter } from "../owner.types";
 import { CharterList } from "./CharterList";
 
-function hours(c: OwnerCharter): string | null {
-  if (!c.endsAt) return null;
-  const h = Math.round((c.endsAt.getTime() - c.startsAt.getTime()) / 36e5);
-  return h >= 24 ? `${Math.round(h / 24)} days` : `${h} hours`;
-}
-
 /**
- * The next charter as a feature card (photo, countdown, when, where, what it
- * earns), then the few after it as rows.
+ * The next charter as a feature card (photo, countdown, when, how many, the
+ * occasion, what it earns), then the few after it as rows.
  */
 export function ComingUp({
   charters,
@@ -54,7 +52,7 @@ export function ComingUp({
           <article className="grid grid-cols-1 overflow-hidden rounded-2xl bg-glass-inset ring-1 ring-glass-border ring-inset sm:grid-cols-[200px_minmax(0,1fr)]">
             <div className="relative aspect-[16/9] sm:aspect-auto">
               <Image
-                src={photos.get(next.boatId) || TRIP_FALLBACK_IMAGE}
+                src={photos.get(next.boatId) || BOAT_FALLBACK_IMAGE}
                 alt=""
                 fill
                 sizes="200px"
@@ -74,24 +72,24 @@ export function ComingUp({
               <ul className="space-y-1.5 text-sm text-muted-foreground">
                 <li className="flex items-center gap-2">
                   <Clock aria-hidden className="size-4 shrink-0" />
-                  {[tripTimeRange(next), hours(next)].filter(Boolean).join(" · ")}
+                  {[tripTimeRange(next), tripLength(next)].join(" · ")}
                 </li>
-                {next.pickupLocation ? (
-                  <li className="flex items-center gap-2">
-                    <MapPin aria-hidden className="size-4 shrink-0" />
-                    <span className="truncate">{next.pickupLocation}</span>
-                  </li>
-                ) : null}
                 <li className="flex items-center gap-2">
                   <Users aria-hidden className="size-4 shrink-0" />
                   {guestsLabel(next.guests)}
                 </li>
+                {next.occasion ? (
+                  <li className="flex items-center gap-2">
+                    <PartyPopper aria-hidden className="size-4 shrink-0" />
+                    <span className="truncate">{next.occasion}</span>
+                  </li>
+                ) : null}
               </ul>
               {showMoney ? (
                 <div className="mt-auto flex items-end justify-between border-t border-glass-border pt-3">
                   <span className="text-xs text-muted-foreground">Your earnings</span>
                   <span className="text-lg font-semibold text-foreground tabular-nums">
-                    {payoutSummary(next).amount ?? "Pending"}
+                    {payoutSummary(next).amount ?? "To be set"}
                   </span>
                 </div>
               ) : null}
@@ -105,7 +103,7 @@ export function ComingUp({
         </>
       ) : (
         <p className="py-10 text-center text-sm text-muted-foreground">
-          Nothing booked yet. New charters show up here the moment they&apos;re confirmed.
+          Nothing booked yet. New charters show up here the moment they&apos;re booked.
         </p>
       )}
     </GlassPanel>

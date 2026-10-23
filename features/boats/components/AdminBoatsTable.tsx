@@ -7,11 +7,12 @@ import { createColumnHelper } from "@tanstack/react-table";
 import { Anchor } from "lucide-react";
 import type { BoatListItem } from "@/features/boats/boat.types";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
-import { formatCurrency } from "@/shared/lib/utils/general-utils";
+import { regionName } from "@/features/boats/boat-presentation";
+import { formatCents } from "@/shared/money";
 
 const columnHelper = createColumnHelper<BoatListItem>();
 
-const chip = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset";
+const chip = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ring-glass-border";
 
 /** The fleet. A row opens that boat's page, where it's edited or deleted. */
 export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
@@ -57,11 +58,19 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
         header: "Owner",
         cell: (info) => <span className="text-sm text-muted-foreground">{info.getValue() || "—"}</span>,
       }),
-      columnHelper.accessor("basePrice", {
-        header: "Base price",
+      columnHelper.accessor("regionId", {
+        header: "Region",
+        cell: (info) => <span className="text-sm text-muted-foreground">{regionName(info.getValue()) ?? "Not set"}</span>,
+      }),
+      columnHelper.accessor("fromCents", {
+        header: "Cheapest rate",
         cell: (info) => {
-          const price = info.getValue();
-          return <span className="text-sm font-medium tabular-nums">{price ? formatCurrency(price) : "—"}</span>;
+          const cents = info.getValue();
+          return (
+            <span className="text-sm font-medium tabular-nums">
+              {cents != null ? formatCents(cents, { showZeroCents: false }) : "—"}
+            </span>
+          );
         },
       }),
       columnHelper.accessor("active", {
@@ -70,16 +79,12 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
           <div className="flex flex-wrap gap-1">
             <span
               className={`${chip} ${
-                row.original.active
-                  ? "bg-emerald-400/15 text-emerald-300 ring-emerald-400/30"
-                  : "bg-slate-400/15 text-slate-300 ring-slate-400/30"
+                row.original.active ? "bg-glass-strong text-foreground" : "bg-glass-inset text-muted-foreground"
               }`}
             >
-              {row.original.active ? "Listed" : "Hidden"}
+              {row.original.active ? "Live" : row.original.awaitingSetup ? "Owner listing" : "Hidden"}
             </span>
-            {row.original.featured ? (
-              <span className={`${chip} bg-primary/15 text-primary-strong ring-primary/30`}>Featured</span>
-            ) : null}
+            {row.original.featured ? <span className={`${chip} bg-glass-inset text-foreground/80`}>Featured</span> : null}
           </div>
         ),
       }),

@@ -2,13 +2,7 @@
 
 import { Ruler } from "lucide-react";
 import { useFormContext, useWatch } from "react-hook-form";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./GlassCard";
 import {
   FormControl,
   FormField,
@@ -20,7 +14,7 @@ import { NumberInput } from "@/features/boats/components/forms/FormHelpers";
 import { MakePicker, ModelPicker } from "@/features/boat-catalog/components/CatalogPicker";
 import type { CatalogMake } from "@/features/boat-catalog/boat-catalog.types";
 
-export function SpecsSection({ catalog }: { catalog: CatalogMake[] }) {
+export function SpecsSection({ catalog, isCreating = false }: { catalog: CatalogMake[]; isCreating?: boolean }) {
   const form = useFormContext();
   const make = useWatch({ control: form.control, name: "make" }) ?? "";
 
@@ -84,7 +78,8 @@ export function SpecsSection({ catalog }: { catalog: CatalogMake[] }) {
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <NumberInput name="lengthFt" label="Length (ft)" placeholder="e.g., 24" required />
-            <NumberInput name="capacity" label="Capacity" placeholder="e.g., 12" required />
+            {/* After it's created, the passenger limit is a booking setting (checked and logged). */}
+            {isCreating ? <NumberInput name="capacity" label="Passenger limit" placeholder="e.g., 12" required /> : null}
             <NumberInput name="bathrooms" label="Bathrooms" placeholder="e.g., 1" />
           </div>
         </div>

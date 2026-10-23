@@ -5,32 +5,33 @@ import { Loader2, Receipt } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
-/** Opens the Stripe customer portal: receipts, invoices, saved cards. */
+/** Opens the Stripe customer portal: card payments and saved cards. */
 export function BillingPortalButton() {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
   const open = async () => {
     setLoading(true);
+    let message = "Please try again in a moment.";
     try {
       const res = await fetch("/api/stripe/portal", { method: "POST" });
-      const data = (await res.json()) as { url?: string };
-      if (!res.ok || !data.url) throw new Error("No portal URL");
-      window.location.href = data.url;
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (res.ok && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      if (data.error) message = data.error;
     } catch {
-      setLoading(false);
-      toast({
-        title: "Couldn't open billing",
-        description: "Please try again in a moment.",
-        variant: "destructive",
-      });
+      // The default message stands.
     }
+    setLoading(false);
+    toast({ title: "Couldn't open payments", description: message, variant: "destructive" });
   };
 
   return (
     <Button type="button" variant="soft" size="sm" onClick={open} disabled={loading}>
       {loading ? <Loader2 className="animate-spin" /> : <Receipt />}
-      Receipts &amp; invoices
+      Card payments
     </Button>
   );
 }

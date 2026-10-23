@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { createGeneralLead } from "@/features/bookings/actions/booking-request.actions";
+import { submitGeneralInquiryAction } from "@/features/inquiries/public-inquiry.actions";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import { requestToBookSchema, type RequestToBookFormData } from "@/shared/lib/validation/inquiry";
 import { cn } from "@/shared/lib/utils/general-utils";
@@ -23,7 +23,7 @@ function firstError(errors: FieldErrors<RequestToBookFormData>) {
 
 /**
  * The inquiry form as a sentence to fill in, on a dark band. Sends the same
- * lead as today's landing-page form.
+ * question as the landing page's form (a home page inquiry).
  */
 export function PlanSentence() {
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -51,7 +51,7 @@ export function PlanSentence() {
   async function onSubmit(values: RequestToBookFormData) {
     setIsSubmitting(true);
     try {
-      const result = await createGeneralLead({
+      const result = await submitGeneralInquiryAction({
         name: values.name,
         email: values.email,
         phone: values.phone,
@@ -61,7 +61,6 @@ export function PlanSentence() {
         message: values.message ? `Occasion: ${values.message}` : undefined,
         termsAgreed: values.termsAgreed,
         smsConsent: values.smsConsent,
-        source: "HOME_PAGE",
       });
       if (result.success) {
         toast({

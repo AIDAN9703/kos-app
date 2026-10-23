@@ -23,21 +23,57 @@ function callbackUrlFromRequest(req: NextRequest): string {
 }
 
 /**
- * Guest-accessible routes under /bookings (checkout before sign-in; modal auth on details page).
- * All other /bookings/* paths still require a session.
+ * The /bookings pages a guest reaches without a session. Each one resolves
+ * what it was given, then sends the guest to sign in on the way to their trip
+ * (/profile/trips/<id>), so the page itself must load first:
+ * - /bookings/proposal/<token> and /bookings/draft/<token>: the old quote
+ *   links (legacy_quote_link → the trip).
+ * - /bookings/payment-success?session_id=…: the old Stripe return address,
+ *   for checkouts started before the trip page took over (?paid= there).
+ * - /bookings/<boatId>/details and /bookings/<boatId>/inquiry: the boat's
+ *   booking and question pages, which sign the guest in on the page itself.
+ *   Drop these two once those pages are gone.
+ * Every other /bookings path needs a session.
  */
+const PUBLIC_BOOKING_PATHS = ["/bookings/proposal/", "/bookings/draft/"];
+const PUBLIC_BOOKING_PAGES = ["/bookings/payment-success"];
+const PUBLIC_BOAT_BOOKING_PAGE = /^\/bookings\/[^/]+\/(details|inquiry)\/?$/;
+
 function isPublicGuestBookingPath(pathname: string): boolean {
-  // /bookings/:boatId/details — charter checkout (query string has dates / tier)
-  if (/^\/bookings\/[^/]+\/details$/.test(pathname)) return true;
-  // /bookings/:boatId/inquiry — non-instant boats redirect guests HERE from
-  // /details; without this the whole public boat-lead funnel dead-ends at sign-in.
-  if (/^\/bookings\/[^/]+\/inquiry$/.test(pathname)) return true;
-  // Public proposal links (and the pre-2026-09 /draft/ address, which redirects)
-  if (pathname.startsWith("/bookings/proposal/")) return true;
-  if (pathname.startsWith("/bookings/draft/")) return true;
-  // Stripe return URL
-  if (pathname.startsWith("/bookings/payment-success")) return true;
-  return false;
+  return (
+    PUBLIC_BOOKING_PATHS.some((prefix) => pathname.startsWith(prefix)) ||
+    PUBLIC_BOOKING_PAGES.some((page) => pathname === page || pathname === `${page}/`) ||
+    PUBLIC_BOAT_BOOKING_PAGE.test(pathname)
+  );
+}
+
+/** Where an admin sets up two-factor, or enters a code (auth-utils TWO_FACTOR_PATH). */
+const TWO_FACTOR_PATH = "/admin/two-factor";
+
+/**
+ * With REQUIRE_ADMIN_2FA=1, an admin page for an admin whose session hasn't
+ * passed two-factor goes to /admin/two-factor first, then back. requireAdmin
+ * does the same, but the admin layout doesn't run again on a client-side
+ * navigation; this runs on every request. The data layer still refuses
+ * what needs the admin role (auth-utils assertCan).
+ */
+function stepUpRedirect(
+  req: NextRequest,
+  session: {
+    user: { isAdmin: boolean; twoFactorEnabled?: boolean | null };
+    session: { twoFactorVerifiedAt?: Date | string | null };
+  }
+): NextResponse | null {
+  if (process.env.REQUIRE_ADMIN_2FA !== "1" || !session.user.isAdmin) return null;
+  if (session.user.twoFactorEnabled && session.session.twoFactorVerifiedAt) return null;
+  const { pathname } = req.nextUrl;
+  if (pathname.replace(/\/$/, "") === TWO_FACTOR_PATH) return null;
+  const search = new URLSearchParams(req.nextUrl.search);
+  search.delete("_rsc"); // the router's cache-busting parameter
+  const query = search.toString();
+  const target = new URL(TWO_FACTOR_PATH, req.url);
+  target.searchParams.set("callbackUrl", `${pathname}${query ? `?${query}` : ""}`);
+  return NextResponse.redirect(target);
 }
 
 export default async function proxy(req: NextRequest) {
@@ -56,12 +92,15 @@ export default async function proxy(req: NextRequest) {
         ? NextResponse.json({ error: "Authentication required" }, { status: 401 })
         : redirectToSignIn(req);
     }
-    const allowed = isAdminApi ? session.user.isAdmin || session.user.isBroker : session.user.isAdmin;
+    const allowed = isAdminApi
+      ? session.user.isAdmin || session.user.isBroker
+      : session.user.isAdmin;
     if (!allowed) {
       return isAdminApi
         ? NextResponse.json({ error: "Admin access required" }, { status: 403 })
         : NextResponse.redirect(new URL("/403", req.url));
     }
+    if (isAdminPage) return stepUpRedirect(req, session) ?? NextResponse.next();
     return NextResponse.next();
   }
 
@@ -77,8 +116,8 @@ export default async function proxy(req: NextRequest) {
     if (!hasSessionCookie) return redirectToSignIn(req);
   }
 
-  // Bookings — require auth except guest checkout / public booking URLs
-  if (pathname.startsWith("/bookings")) {
+  // Bookings: a session, except the public links above.
+  if (pathname === "/bookings" || pathname.startsWith("/bookings/")) {
     if (!hasSessionCookie && !isPublicGuestBookingPath(pathname)) return redirectToSignIn(req);
   }
 

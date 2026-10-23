@@ -2,6 +2,7 @@ import { count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { customers, users } from "@/database/schema";
 import { normalizeEmail, phoneDigits } from "@/shared/domain/contact";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { CustomerOption, CustomerRow } from "../customer.types";
 
 /**
@@ -10,6 +11,8 @@ import type { CustomerOption, CustomerRow } from "../customer.types";
  */
 
 export async function getCustomer(q: Queryable, id: string): Promise<CustomerRow | null> {
+  // A malformed id (from a link) is "not found", not a Postgres error.
+  if (!isUuid(id)) return null;
   const [row] = await q.select().from(customers).where(eq(customers.id, id)).limit(1);
   return row ?? null;
 }

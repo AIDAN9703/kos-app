@@ -1,21 +1,22 @@
 import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/shared/components/ui/button";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
+import type { MyTripCard } from "@/features/trips/my-trips.types";
+import { formatCents } from "@/shared/money/cents";
 import {
   TRIP_FALLBACK_IMAGE,
   guestsLabel,
+  myTripHref,
   relativeDeparture,
   tripDate,
   tripDurationHours,
   tripTimeRange,
 } from "../../trip-presentation";
-import type { TripSummary } from "../../profile.types";
 import { surface } from "../surface";
 import { TripStatusBadge } from "../trips/TripStatusBadge";
 
 /** The soonest booked trip — a big photo with the essentials, first thing on the overview. */
-export function NextTripCard({ trip }: { trip: TripSummary }) {
+export function NextTripCard({ trip }: { trip: MyTripCard }) {
   const countdown = relativeDeparture(trip);
   const hours = tripDurationHours(trip);
   const facts = [
@@ -27,8 +28,8 @@ export function NextTripCard({ trip }: { trip: TripSummary }) {
     },
     {
       label: "Guests",
-      value: guestsLabel(trip.guests),
-      note: trip.needsCaptain ? "Captain included" : null,
+      value: guestsLabel(trip.guestCount),
+      note: "Captain included",
     },
     { label: "Pickup", value: trip.pickupLocation ?? "To be confirmed" },
   ];
@@ -39,12 +40,12 @@ export function NextTripCard({ trip }: { trip: TripSummary }) {
       className={`overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] ${surface}`}
     >
       <Link
-        href={`/profile/bookings/${trip.id}`}
+        href={myTripHref(trip.tripId)}
         aria-label={`${trip.boatName} — open trip`}
         className="relative block aspect-[16/10] lg:aspect-auto lg:min-h-[320px]"
       >
         <Image
-          src={trip.boatImage || TRIP_FALLBACK_IMAGE}
+          src={trip.image || TRIP_FALLBACK_IMAGE}
           alt={trip.boatName}
           fill
           priority
@@ -80,7 +81,7 @@ export function NextTripCard({ trip }: { trip: TripSummary }) {
 
         <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-gray-200 pt-5 lg:pt-6">
           <Button asChild>
-            <Link href={`/profile/bookings/${trip.id}`}>View trip</Link>
+            <Link href={myTripHref(trip.tripId)}>View trip</Link>
           </Button>
           {trip.boatId ? (
             <Button asChild variant="ghost" className="text-primary">
@@ -91,7 +92,7 @@ export function NextTripCard({ trip }: { trip: TripSummary }) {
             <p className="ml-auto text-sm text-slate-500">
               Balance{" "}
               <span className="font-semibold tabular-nums text-primary">
-                {formatCentsAsCurrency(trip.balanceCents)}
+                {formatCents(trip.balanceCents)}
               </span>
             </p>
           ) : null}

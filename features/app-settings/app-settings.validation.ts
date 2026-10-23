@@ -1,16 +1,29 @@
 import { z } from "zod";
 
-export const updateAppSettingsSchema = z.object({
-  serviceFeeBps: z
-    .number()
-    .int("Service fee must be a whole number of basis points")
-    .min(0, "Service fee cannot be negative")
-    .max(2_000, "Service fee cannot exceed 20%"),
-  serviceFeeFixedCents: z
-    .number()
-    .int("The fixed fee must be whole cents")
-    .min(0, "The fixed fee cannot be negative")
-    .max(2_000, "The fixed fee cannot exceed $20"),
-});
+const whole = (what: string, min: number, max: number) =>
+  z
+    .number({ invalid_type_error: `${what} must be a number.` })
+    .int(`${what} must be a whole number.`)
+    .min(min, `${what} can't be under ${min}.`)
+    .max(max, `${what} can't be over ${max}.`);
 
-export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsSchema>;
+/**
+ * The settings screen's policy numbers. Every field is optional: one row is
+ * saved at a time. The ranges are app_setting's CHECKs (updatePolicy checks
+ * them again, with the same words).
+ */
+export const updatePolicySchema = z
+  .object({
+    serviceFeeBps: whole("The service fee", 0, 2000),
+    depositBps: whole("The deposit", 0, 10000),
+    balanceDueDays: whole("Balance due", 0, 60),
+    quoteHoldHours: whole("The quote hold", 1, 336),
+    balanceReminderDays: whole("The balance reminder", 0, 30),
+    notConfirmedAlertHours: whole("The not-confirmed alert", 1, 336),
+    brokerMaxDiscountBps: whole("The broker discount limit", 0, 10000),
+    priceRoundingCents: whole("The guest price rounding", 1, 10000),
+    mailingAddress: z.string().max(500, "Keep the address under 500 characters.").nullable(),
+  })
+  .partial();
+
+export type UpdatePolicyInput = z.infer<typeof updatePolicySchema>;

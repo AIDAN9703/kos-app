@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/database/client";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
+import { brokerOnlyAddresses } from "./queries/messages.reads";
 import { teamRecipients } from "./recipients";
 import { sendMessage } from "./send";
 
@@ -34,6 +35,19 @@ function alertLink(a: TeamAlert): string {
 }
 
 /**
+ * The link for a broker who isn't an admin: a trip's or inquiry's admin page
+ * becomes the same page in the broker portal (their own /admin is /403).
+ * Any other link is kept.
+ */
+function brokerLink(link: string): string {
+  const base = getBaseUrl();
+  const match = link.startsWith(base)
+    ? /^\/admin\/(trips|inquiries)(\/.*)?$/.exec(link.slice(base.length))
+    : null;
+  return match ? `${base}/brokers/${match[1]}${match[2] ?? ""}` : link;
+}
+
+/**
  * One email to the trip's or inquiry's staff owner plus ADMIN_ALERT_EMAIL
  * (rule 14.5). Each recipient gets their own message row, keyed
  * `<dedupeKey>:to:<address>`, so with a dedupeKey every recipient is alerted
@@ -49,9 +63,11 @@ export async function alertTeam(a: TeamAlert): Promise<void> {
       );
       return;
     }
-    const data: TeamAlert = { ...a, link: alertLink(a) };
+    const link = alertLink(a);
+    const brokers = await brokerOnlyAddresses(db, recipients);
     const key = a.dedupeKey ?? `team:${a.kind}:${randomUUID()}`;
     for (const address of recipients) {
+      const data: TeamAlert = { ...a, link: brokers.has(address) ? brokerLink(link) : link };
       await sendMessage({
         dedupeKey: `${key}:to:${address}`,
         channel: "EMAIL",

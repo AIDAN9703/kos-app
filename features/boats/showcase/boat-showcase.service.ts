@@ -1,147 +1,127 @@
 import "server-only";
 
-import { and, asc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { addDays, eachMonthOfInterval, endOfMonth, format, startOfMonth, subMonths } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { db } from "@/database/db";
-import { boatBlocking, boatExternalCalendarEvents, bookingOps, bookingPricing, bookings } from "@/database/schema";
-import { getBoatTimezone } from "@/shared/lib/utils/date-helpers";
-import type { BoatShowcaseData, ShowcaseItem } from "@/features/boats/showcase/boat-showcase.types";
+
+import { db } from "@/database/client";
+import { getPolicy } from "@/features/app-settings/queries/policy.reads";
+import type { BoatShowcaseData, ShowcaseItem, ShowcaseKind } from "@/features/boats/showcase/boat-showcase.types";
+import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
+import { listCalendar } from "@/features/trips/queries/trip-views.reads";
+import type { CalendarItem } from "@/features/trips/board.types";
+import { allInFromCents, type RateFact } from "@/shared/money";
 
 /**
  * One boat's operating picture: what's next on its calendar, how full it has
- * been, and what it has earned. Queries only; the data layer checks access.
+ * been, and what it has booked. Reads only (trips, holds, blocks and imported
+ * events from the trip calendar; money from the trip lines); the data layer
+ * checks access.
+ *
+ * "Booked" is what the boat's own lines came to (charter, cleaning, add-ons,
+ * other) on trips that are Reserved, Confirmed or Completed: before the
+ * trip's discount, the service fee and tax.
  */
 
 const DAY = 86_400_000;
-/** GMV is fee-exclusive everywhere: ops override, else quote total minus the card fee. */
-const GMV = sql<number>`COALESCE(${bookingOps.gmvCents}, ${bookingPricing.totalAmountCents} - COALESCE(${bookingPricing.serviceFeeCents}, 0), 0)`;
-const REAL = inArray(bookings.bookingStatus, ["BOOKED", "COMPLETED"]);
+const BOAT_LINE_KINDS = new Set(["CHARTER", "CLEANING", "ADD_ON", "OTHER"]);
 
-export async function getBoatShowcase(boatId: string, timezone: string | null): Promise<BoatShowcaseData> {
-  const tz = getBoatTimezone({ timezone });
+const KIND: Record<CalendarItem["kind"], ShowcaseKind> = {
+  TRIP: "booked",
+  HOLD: "proposed",
+  BLOCK: "block",
+  IMPORTED: "external",
+};
+
+export async function getBoatShowcase(
+  boat: { id: string; timezone: string; cleaningFeeCents: number | null; rates: readonly RateFact[] }
+): Promise<BoatShowcaseData> {
+  const tz = boat.timezone;
   const now = new Date();
-  const yearStart = new Date(`${formatInTimeZone(now, tz, "yyyy")}-01-01T00:00:00Z`);
   const monthsFrom = startOfMonth(subMonths(now, 11));
   // The dot grid: 13 weeks back to 5 weeks ahead, whole weeks (Mon–Sun).
   const today = new Date(`${formatInTimeZone(now, tz, "yyyy-MM-dd")}T12:00:00Z`);
   const weekday = (today.getUTCDay() + 6) % 7;
   const gridStart = addDays(today, -weekday - 7 * 13);
   const gridEnd = addDays(gridStart, 7 * 18);
+  const from = new Date(Math.min(monthsFrom.getTime(), gridStart.getTime()));
+  const to = new Date(Math.max(gridEnd.getTime(), now.getTime() + 45 * DAY));
 
-  const [upcomingTrips, blocks, events, gridTrips, monthly] = await Promise.all([
-    db
-      .select({ id: bookings.id, name: bookings.customerName, status: bookings.bookingStatus, start: bookings.startDateTime, end: bookings.endDateTime })
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.boatId, boatId),
-          inArray(bookings.bookingStatus, ["BOOKED", "PROPOSED"]),
-          isNull(bookings.archivedAt),
-          gt(bookings.endDateTime, now),
-          lt(bookings.startDateTime, new Date(now.getTime() + 45 * DAY))
-        )
-      )
-      .orderBy(asc(bookings.startDateTime))
-      .limit(12),
-    db
-      .select({ id: boatBlocking.id, reason: boatBlocking.reason, type: boatBlocking.blockingType, start: boatBlocking.startTime, end: boatBlocking.endTime })
-      .from(boatBlocking)
-      .where(and(eq(boatBlocking.boatId, boatId), gt(boatBlocking.endTime, now), lt(boatBlocking.startTime, new Date(now.getTime() + 45 * DAY))))
-      .limit(12),
-    db
-      .select({ id: boatExternalCalendarEvents.id, summary: boatExternalCalendarEvents.summary, start: boatExternalCalendarEvents.startTime, end: boatExternalCalendarEvents.endTime })
-      .from(boatExternalCalendarEvents)
-      .where(
-        and(
-          eq(boatExternalCalendarEvents.boatId, boatId),
-          gt(boatExternalCalendarEvents.endTime, now),
-          lt(boatExternalCalendarEvents.startTime, new Date(now.getTime() + 45 * DAY))
-        )
-      )
-      .limit(12),
-    db
-      .select({ status: bookings.bookingStatus, start: bookings.startDateTime, end: bookings.endDateTime })
-      .from(bookings)
-      .where(
-        and(
-          eq(bookings.boatId, boatId),
-          inArray(bookings.bookingStatus, ["BOOKED", "COMPLETED", "PROPOSED"]),
-          isNull(bookings.archivedAt),
-          lt(bookings.startDateTime, gridEnd),
-          gt(bookings.endDateTime, gridStart)
-        )
-      ),
-    db
-      .select({
-        key: sql<string>`to_char(date_trunc('month', ${bookings.startDateTime}), 'YYYY-MM')`,
-        gmvCents: sql<number>`COALESCE(SUM(${GMV}), 0)`,
-        trips: sql<number>`COUNT(*)::int`,
-        hours: sql<number>`COALESCE(SUM(EXTRACT(EPOCH FROM (${bookings.endDateTime} - ${bookings.startDateTime})) / 3600), 0)`,
-      })
-      .from(bookings)
-      .leftJoin(bookingPricing, eq(bookings.id, bookingPricing.bookingId))
-      .leftJoin(bookingOps, eq(bookings.id, bookingOps.bookingId))
-      .where(and(eq(bookings.boatId, boatId), REAL, isNull(bookings.archivedAt), gte(bookings.startDateTime, monthsFrom), lt(bookings.startDateTime, endOfMonth(now))))
-      .groupBy(sql`1`),
-  ]);
+  const items = await listCalendar(db, { from, to }, { boatIds: [boat.id] });
+  const trips = items.filter((i) => i.kind === "TRIP");
+  const money = await loadTripMoneyFacts(
+    db,
+    trips.flatMap((t) => (t.tripId ? [t.tripId] : []))
+  );
+  const bookedCents = (t: CalendarItem) =>
+    (t.tripId ? (money.get(t.tripId)?.lines ?? []) : [])
+      .filter((l) => l.tripBoatId === t.id && BOAT_LINE_KINDS.has(l.kind))
+      .reduce((sum, l) => sum + l.amountCents, 0);
 
-  // Next on the calendar: trips, proposals, imported events and blocks, soonest first.
-  const upcoming: ShowcaseItem[] = [
-    ...upcomingTrips.flatMap((t) =>
-      t.start && t.end
-        ? [{ id: t.id, kind: t.status === "BOOKED" ? ("booked" as const) : ("proposed" as const), label: t.name, start: t.start, end: t.end, href: `/admin/bookings/${t.id}` }]
-        : []
-    ),
-    ...blocks.map((b) => ({ id: b.id, kind: "block" as const, label: b.reason || String(b.type), start: b.start, end: b.end, href: null })),
-    ...events.map((e) => ({ id: e.id, kind: "external" as const, label: e.summary || "Imported event", start: e.start, end: e.end, href: null })),
-  ]
-    .sort((a, b) => a.start.getTime() - b.start.getTime())
+  // Next on the calendar: trips, holds, imported events and blocks, soonest first.
+  const horizon = now.getTime() + 45 * DAY;
+  const upcoming: ShowcaseItem[] = items
+    .filter((i) => i.endsAt.getTime() > now.getTime() && i.startsAt.getTime() < horizon)
+    .map((i) => ({
+      id: i.id,
+      kind: KIND[i.kind],
+      label: i.label,
+      start: i.startsAt,
+      end: i.endsAt,
+      href: i.tripId ? `/admin/trips/${i.tripId}` : null,
+    }))
     .slice(0, 7);
 
-  // Booked hours per boat-local day for the dot grid (a trip counts on the day it
-  // starts); proposals mark a day without filling it.
+  // Booked hours per boat-local day for the dot grid (a trip counts on the day
+  // it starts); holds mark a day without filling it.
   const hoursByDay = new Map<string, number>();
-  const proposedDays = new Set<string>();
-  for (const t of gridTrips) {
-    if (!t.start || !t.end) continue;
-    const dayKey = formatInTimeZone(t.start, tz, "yyyy-MM-dd");
-    if (t.status === "PROPOSED") proposedDays.add(dayKey);
-    else hoursByDay.set(dayKey, Math.min(24, (hoursByDay.get(dayKey) ?? 0) + (t.end.getTime() - t.start.getTime()) / 3_600_000));
+  const heldDays = new Set<string>();
+  for (const i of items) {
+    if (i.kind !== "TRIP" && i.kind !== "HOLD") continue;
+    const key = formatInTimeZone(i.startsAt, tz, "yyyy-MM-dd");
+    if (i.kind === "HOLD") heldDays.add(key);
+    else hoursByDay.set(key, Math.min(24, (hoursByDay.get(key) ?? 0) + (i.endsAt.getTime() - i.startsAt.getTime()) / 3_600_000));
   }
   const todayKey = formatInTimeZone(now, tz, "yyyy-MM-dd");
-  const days = Array.from({ length: 7 * 18 }, (_, i) => {
-    const key = format(addDays(gridStart, i), "yyyy-MM-dd");
-    return { key, hours: Math.round((hoursByDay.get(key) ?? 0) * 10) / 10, proposed: proposedDays.has(key), future: key > todayKey };
+  const days = Array.from({ length: 7 * 18 }, (_, n) => {
+    const key = format(addDays(gridStart, n), "yyyy-MM-dd");
+    return { key, hours: Math.round((hoursByDay.get(key) ?? 0) * 10) / 10, proposed: heldDays.has(key), future: key > todayKey };
   });
 
-  const byMonth = new Map(monthly.map((m) => [m.key, m]));
+  const monthOf = (d: Date) => formatInTimeZone(d, tz, "yyyy-MM");
   const months = eachMonthOfInterval({ start: monthsFrom, end: now }).map((m) => {
-    const row = byMonth.get(format(m, "yyyy-MM"));
+    const key = format(m, "yyyy-MM");
+    const inMonth = trips.filter((t) => monthOf(t.startsAt) === key);
     return {
-      key: format(m, "yyyy-MM"),
+      key,
       label: format(m, "MMM"),
-      gmvCents: Number(row?.gmvCents ?? 0),
-      trips: Number(row?.trips ?? 0),
-      hours: Math.round(Number(row?.hours ?? 0)),
+      bookedCents: inMonth.reduce((sum, t) => sum + bookedCents(t), 0),
+      trips: inMonth.length,
+      hours: Math.round(inMonth.reduce((sum, t) => sum + (t.endsAt.getTime() - t.startsAt.getTime()) / 3_600_000, 0)),
     };
   });
 
-  const thisYear = months.filter((m) => m.key >= format(yearStart, "yyyy-MM"));
+  const yearKey = formatInTimeZone(now, tz, "yyyy");
+  const thisYear = months.filter((m) => m.key.startsWith(yearKey));
   const tripsYtd = thisYear.reduce((n, m) => n + m.trips, 0);
-  const gmvYtd = thisYear.reduce((n, m) => n + m.gmvCents, 0);
+  const bookedYtd = thisYear.reduce((n, m) => n + m.bookedCents, 0);
   const thisMonth = months[months.length - 1];
   const daysInMonth = Number(formatInTimeZone(endOfMonth(now), tz, "d"));
   const hours90 = days.filter((d) => !d.future).slice(-90).reduce((n, d) => n + d.hours, 0);
 
+  const policy = await getPolicy(db);
   return {
     upcoming,
     days,
     months,
+    fromCents: allInFromCents({
+      rates: boat.rates,
+      cleaningFeeCents: boat.cleaningFeeCents,
+      serviceFeeBps: policy.serviceFeeBps,
+    }),
     kpis: {
       tripsYtd,
-      gmvYtdCents: gmvYtd,
-      avgTripCents: tripsYtd > 0 ? Math.round(gmvYtd / tripsYtd) : 0,
+      bookedYtdCents: bookedYtd,
+      avgTripCents: tripsYtd > 0 ? Math.round(bookedYtd / tripsYtd) : 0,
       hours90: Math.round(hours90),
       // Booked share of a 12-hour charter day (8 AM–8 PM), this month.
       utilizationPct: Math.min(100, Math.round(((thisMonth?.hours ?? 0) / (daysInMonth * 12)) * 100)),

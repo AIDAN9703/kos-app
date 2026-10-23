@@ -1,0 +1,242 @@
+"use client";
+
+import { useState } from "react";
+import { Loader2, Plus, X } from "lucide-react";
+import { Button } from "@/shared/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
+import { adminInitials } from "@/shared/lib/utils/people-display";
+import { assignCaptainAction, setCrewAction } from "../../trip.actions";
+import type { CrewOption, TripPageVM } from "../../trip-page.types";
+import { useTripRunner } from "./TripRunner";
+
+type Boat = TripPageVM["boats"][number];
+
+/** A person on the boat: initials, name, and an X to take them off. */
+function PersonChip({
+  name,
+  onRemove,
+  busy,
+}: {
+  name: string;
+  onRemove?: () => void;
+  busy: boolean;
+}) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-glass-inset py-1 pl-1 pr-1">
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-[10px] font-semibold text-foreground">
+        {adminInitials(name) || "?"}
+      </span>
+      <span className="min-w-0 truncate text-xs font-medium" title={name}>
+        {name}
+      </span>
+      {onRemove ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-6 shrink-0 rounded-full text-muted-foreground hover:text-destructive"
+          disabled={busy}
+          aria-label={`Take ${name} off`}
+          onClick={onRemove}
+        >
+          <X className="size-3" aria-hidden />
+        </Button>
+      ) : (
+        <span className="w-1" />
+      )}
+    </span>
+  );
+}
+
+function AddPill({ label, busy, onClick }: { label: string; busy: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-full bg-glass-inset px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+    >
+      {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
+      {label}
+    </button>
+  );
+}
+
+/** A list of people to pick from, in a dialog. */
+function PickPerson({
+  open,
+  onOpenChange,
+  title,
+  description,
+  options,
+  empty,
+  busy,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  options: CrewOption[];
+  empty: string;
+  busy: boolean;
+  onPick: (userId: string) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-1">
+          {options.map((o) => (
+            <button
+              key={o.userId}
+              type="button"
+              disabled={busy}
+              onClick={() => onPick(o.userId)}
+              className="flex w-full min-w-0 flex-col rounded-xl bg-glass-inset px-3 py-2 text-left transition-colors hover:bg-foreground/10"
+            >
+              <span className="truncate text-sm font-medium">{o.name}</span>
+              <span className="truncate text-xs text-muted-foreground">{o.email}</span>
+            </button>
+          ))}
+          {options.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : null}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The boat's captain (rule 12.2): pick from the active captains, or take
+ * them off. A captain on another trip at the same time, or without a license
+ * through the trip, is refused; one over their passenger limit is a warning.
+ */
+export function CaptainControl({
+  tripId,
+  boat,
+  captains,
+  editable,
+}: {
+  tripId: string;
+  boat: Boat;
+  captains: CrewOption[];
+  editable: boolean;
+}) {
+  const run = useTripRunner();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function assign(captainUserId: string | null) {
+    setBusy(true);
+    const r = await run((ack) =>
+      assignCaptainAction(tripId, {
+        tripBoatId: boat.tripBoatId,
+        captainUserId,
+        acknowledgeWarnings: ack,
+      })
+    );
+    setBusy(false);
+    if (r.ok) setOpen(false);
+  }
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {boat.captain ? (
+        <PersonChip
+          name={boat.captain.name}
+          busy={busy}
+          onRemove={editable ? () => void assign(null) : undefined}
+        />
+      ) : editable ? null : (
+        <span className="text-sm text-muted-foreground">None yet</span>
+      )}
+      {editable ? (
+        <AddPill
+          label={boat.captain ? "Change" : "Assign captain"}
+          busy={busy}
+          onClick={() => setOpen(true)}
+        />
+      ) : null}
+      <PickPerson
+        open={open}
+        onOpenChange={setOpen}
+        title={`Captain for ${boat.boatName}`}
+        description="Active captains with a license on file. A captain booked on another trip at the same time can't be picked."
+        options={captains.filter((c) => c.userId !== boat.captain?.userId)}
+        empty="No active captains yet. Promote someone from their user page."
+        busy={busy}
+        onPick={(id) => void assign(id)}
+      />
+    </div>
+  );
+}
+
+/** The boat's crew: add or take off people with an active crew profile. */
+export function CrewControl({
+  tripId,
+  boat,
+  crew,
+  editable,
+}: {
+  tripId: string;
+  boat: Boat;
+  crew: CrewOption[];
+  editable: boolean;
+}) {
+  const run = useTripRunner();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const onBoat = new Set(boat.crew.map((c) => c.userId));
+
+  async function save(next: { userId: string; role: string | null }[]) {
+    setBusy(true);
+    const r = await run(() => setCrewAction(tripId, { tripBoatId: boat.tripBoatId, crew: next }));
+    setBusy(false);
+    if (r.ok) setOpen(false);
+  }
+  const current = boat.crew.map((c) => ({ userId: c.userId, role: c.role }));
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      {boat.crew.map((m) => (
+        <PersonChip
+          key={m.userId}
+          name={m.role ? `${m.name} · ${m.role}` : m.name}
+          busy={busy}
+          onRemove={
+            editable ? () => void save(current.filter((c) => c.userId !== m.userId)) : undefined
+          }
+        />
+      ))}
+      {boat.crew.length === 0 && !editable ? (
+        <span className="text-sm text-muted-foreground">None</span>
+      ) : null}
+      {editable ? (
+        <AddPill
+          label={boat.crew.length === 0 ? "Add crew" : "Add"}
+          busy={busy}
+          onClick={() => setOpen(true)}
+        />
+      ) : null}
+      <PickPerson
+        open={open}
+        onOpenChange={setOpen}
+        title={`Crew for ${boat.boatName}`}
+        description="People with an active crew profile. What they cost goes in the trip's costs."
+        options={crew.filter((c) => !onBoat.has(c.userId))}
+        empty="No one else to add. Promote someone to crew from their user page."
+        busy={busy}
+        onPick={(id) => void save([...current, { userId: id, role: null }])}
+      />
+    </div>
+  );
+}

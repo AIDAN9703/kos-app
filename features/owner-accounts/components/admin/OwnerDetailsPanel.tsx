@@ -6,11 +6,8 @@ import { Loader2 } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import {
-  deleteOwnerAccountAction,
-  refreshOwnerDirectDepositAction,
-  updateOwnerAccountAction,
-} from "../../owner-accounts.actions";
+import { refreshOwnerDirectDepositAction } from "@/features/owner-payouts/owner-payouts.actions";
+import { deleteOwnerAccountAction, updateOwnerAccountAction } from "../../owner-accounts.actions";
 import {
   OWNER_KIND_LABELS,
   PAYOUT_METHOD_LABELS,

@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { cn } from "@/shared/lib/utils/general-utils";
 
-/** The dashboard's one frame: a frosted panel with a title, optional count and controls. */
+/** The dashboard's one frame: a frosted panel with a title, optional count, a short note and controls. */
 export function Panel({
   title,
   count,
+  note,
   actions,
   className,
   bodyClassName,
@@ -12,6 +13,8 @@ export function Panel({
 }: {
   title: string;
   count?: number;
+  /** A few muted words after the title, e.g. "All regions" while the desk is filtered to one. */
+  note?: string;
   actions?: ReactNode;
   className?: string;
   bodyClassName?: string;
@@ -26,6 +29,7 @@ export function Panel({
             {count}
           </span>
         )}
+        {note && <span className="text-xs text-muted-foreground">{note}</span>}
         {actions && <div className="ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
       </header>
       <div className={cn("min-h-0 flex-1", bodyClassName)}>{children}</div>

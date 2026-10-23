@@ -6,31 +6,37 @@ import { requireOwner } from "@/shared/lib/utils/auth-utils";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { GlassHeader, GlassPage, GlassPanel, GlassStat } from "@/shared/admin/components/glass";
-import { TRIP_FALLBACK_IMAGE } from "@/features/profile/trip-presentation";
+import { BlocksPanel } from "@/features/owner-dashboard/components/BlocksPanel";
 import { BookedCalendar } from "@/features/owner-dashboard/components/BookedCalendar";
 import { CharterList } from "@/features/owner-dashboard/components/CharterList";
 import { StatusChip } from "@/features/owner-dashboard/components/FleetGrid";
 import { NeedsAttention } from "@/features/owner-dashboard/components/NeedsAttention";
-import { PricingTiersTable } from "@/features/owner-dashboard/components/PricingTiersTable";
+import { OwnerRatesPanel } from "@/features/owner-dashboard/components/OwnerRatesPanel";
 import { buildOwnerAnalytics, splitCharters } from "@/features/owner-dashboard/owner-analytics";
 import { attentionItems } from "@/features/owner-dashboard/owner-insights";
-import { categoryLabel, isListingInProgress } from "@/features/owner-dashboard/owner-presentation";
+import {
+  BOAT_FALLBACK_IMAGE,
+  categoryLabel,
+  isListingInProgress,
+} from "@/features/owner-dashboard/owner-presentation";
 import { getMyBoat, getMyCharters, getMyOwnerView } from "@/features/owner-dashboard/owner.data";
 import { ListingVisibilityButton } from "@/features/owner-listing/components/ListingVisibilityButton";
 
 const pill =
   "flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-semibold transition-[filter] hover:brightness-110";
 
+/**
+ * One of the owner's boats: the year's numbers, what needs them, the booked
+ * and blocked days (with blocking for owner use or maintenance), their rates
+ * (the Owner role edits their nets), and the charters on it.
+ */
 export default async function OwnerBoatPage({ params }: { params: Promise<{ id: string }> }) {
   const [, { id }] = await Promise.all([requireOwner(), params]);
   // Both reads are scoped to the signed-in owner: another owner's boat id is a 404.
-  const [view, boat, charters] = await Promise.all([
-    getMyOwnerView(),
-    getMyBoat(id),
-    getMyCharters(id),
-  ]);
-  const showMoney = view.canSeeMoney;
+  const [view, boat] = await Promise.all([getMyOwnerView(), getMyBoat(id)]);
   if (!boat) notFound();
+  const showMoney = view.canSeeMoney;
+  const charters = await getMyCharters({ boatId: boat.id });
 
   const now = new Date();
   const [performance] = buildOwnerAnalytics(charters, [boat], now).byBoat;
@@ -51,7 +57,7 @@ export default async function OwnerBoatPage({ params }: { params: Promise<{ id: 
         leading={
           <span className="relative size-16 shrink-0 overflow-hidden rounded-2xl ring-2 ring-glass-border">
             <Image
-              src={boat.mainImage || TRIP_FALLBACK_IMAGE}
+              src={boat.mainImage || BOAT_FALLBACK_IMAGE}
               alt=""
               fill
               sizes="64px"
@@ -72,7 +78,7 @@ export default async function OwnerBoatPage({ params }: { params: Promise<{ id: 
             {boat.active ? (
               <Link
                 href={`/boats/${boat.id}`}
-                className={`${pill} border border-glass-border bg-glass-strong text-foreground`}
+                className={`${pill} bg-glass-strong text-foreground`}
               >
                 <ExternalLink aria-hidden className="size-4" /> Public listing
               </Link>
@@ -95,10 +101,7 @@ export default async function OwnerBoatPage({ params }: { params: Promise<{ id: 
                 ) : null}
               </>
             ) : (
-              <Link
-                href="/contact"
-                className={`${pill} border border-glass-border bg-glass-strong text-foreground`}
-              >
+              <Link href="/contact" className={`${pill} bg-glass-strong text-foreground`}>
                 Request a change
               </Link>
             )}
@@ -141,15 +144,13 @@ export default async function OwnerBoatPage({ params }: { params: Promise<{ id: 
         {flags.length > 0 ? <NeedsAttention items={flags} /> : null}
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-          <GlassPanel title="Booked days" className="xl:col-span-7">
-            <BookedCalendar charters={charters} timezone={boat.timezone} />
-            <p className="text-xs text-muted-foreground">
-              To block dates for your own use, contact the team.
-            </p>
+          <GlassPanel title="Calendar" className="xl:col-span-7">
+            <BookedCalendar charters={charters} blocks={boat.blocks} timezone={boat.timezone} />
           </GlassPanel>
-          <GlassPanel title="Rates" className="xl:col-span-5">
-            <PricingTiersTable tiers={boat.tiers} showMoney={showMoney} />
-          </GlassPanel>
+          <div className="flex min-w-0 flex-col gap-4 xl:col-span-5">
+            <BlocksPanel boatId={boat.id} timezone={boat.timezone} blocks={boat.blocks} />
+            <OwnerRatesPanel boatId={boat.id} rates={boat.rates} canEdit={showMoney} />
+          </div>
         </div>
 
         <GlassPanel

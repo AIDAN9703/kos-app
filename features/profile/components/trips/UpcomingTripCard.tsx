@@ -1,14 +1,16 @@
 import Image from "next/image";
 import Link from "next/link";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
+import type { MyTripCard } from "@/features/trips/my-trips.types";
+import { formatCents } from "@/shared/money/cents";
 import {
   TRIP_FALLBACK_IMAGE,
+  dueDateLabel,
   guestsLabel,
+  myTripHref,
   relativeDeparture,
   tripDate,
   tripTimeRange,
 } from "../../trip-presentation";
-import type { TripSummary } from "../../profile.types";
 import { ArrowLink } from "../ArrowLink";
 import { surfaceInteractive } from "../surface";
 import { TripStatusBadge } from "./TripStatusBadge";
@@ -17,25 +19,26 @@ import { TripStatusBadge } from "./TripStatusBadge";
  * Reservation-style card for a trip that hasn't happened yet: details on the
  * left, photo on the right (photo on top on phones). One primary action.
  */
-export function UpcomingTripCard({ trip }: { trip: TripSummary }) {
+export function UpcomingTripCard({ trip }: { trip: MyTripCard }) {
   const countdown = relativeDeparture(trip);
   const time = tripTimeRange(trip);
+  const href = myTripHref(trip.tripId);
   const action =
-    trip.status === "PROPOSED" && trip.publicToken
-      ? { label: "Review proposal", href: `/bookings/proposal/${trip.publicToken}` }
-      : trip.status === "BOOKED" && trip.paidCents === 0 && trip.totalCents > 0
-        ? { label: "Pay to confirm", href: `/profile/bookings/${trip.id}` }
-        : { label: "Trip details", href: `/profile/bookings/${trip.id}` };
+    trip.canPay && trip.stage === "QUOTED"
+      ? { label: "Pay to book", href }
+      : trip.canPay && trip.balanceCents > 0
+        ? { label: "Pay the balance", href }
+        : { label: "Trip details", href };
 
   return (
     <article className={`group overflow-hidden sm:flex sm:flex-row-reverse ${surfaceInteractive}`}>
       <Link
-        href={`/profile/bookings/${trip.id}`}
+        href={href}
         aria-label={`${trip.boatName} — open trip`}
         className="relative block aspect-[16/10] overflow-hidden sm:aspect-auto sm:w-[38%] sm:shrink-0"
       >
         <Image
-          src={trip.boatImage || TRIP_FALLBACK_IMAGE}
+          src={trip.image || TRIP_FALLBACK_IMAGE}
           alt={trip.boatName}
           fill
           className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
@@ -52,7 +55,7 @@ export function UpcomingTripCard({ trip }: { trip: TripSummary }) {
         </div>
 
         <h3 className="mt-2 text-xl font-semibold tracking-tight text-primary">
-          <Link href={`/profile/bookings/${trip.id}`} className="hover:underline">
+          <Link href={href} className="hover:underline">
             {trip.boatName}
           </Link>
         </h3>
@@ -67,7 +70,8 @@ export function UpcomingTripCard({ trip }: { trip: TripSummary }) {
           ) : null}
         </div>
         <p className="mt-1 text-[15px] text-slate-500">
-          {guestsLabel(trip.guests)}
+          {guestsLabel(trip.guestCount)}
+          {trip.boatCount > 1 ? ` · ${trip.boatCount} boats` : ""}
           {trip.pickupLocation ? ` · ${trip.pickupLocation}` : ""}
         </p>
 
@@ -75,10 +79,10 @@ export function UpcomingTripCard({ trip }: { trip: TripSummary }) {
           {trip.totalCents > 0 ? (
             <p className="text-sm text-slate-500">
               <span className="font-semibold tabular-nums text-primary">
-                {formatCentsAsCurrency(trip.totalCents)}
+                {formatCents(trip.totalCents)}
               </span>
               {trip.balanceCents > 0 && trip.paidCents > 0
-                ? ` · ${formatCentsAsCurrency(trip.balanceCents)} remaining`
+                ? ` · ${formatCents(trip.balanceCents)} left${trip.dueDate ? `, due ${dueDateLabel(trip.dueDate)}` : ""}`
                 : trip.balanceCents === 0
                   ? " · paid"
                   : ""}

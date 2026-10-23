@@ -3,8 +3,9 @@ import "server-only";
 import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 
-import { claimGuestBookingsForUser } from "@/features/users/claim-guest-bookings.service";
+import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { userService } from "@/features/users/user.service";
+import { systemActor } from "@/shared/lib/auth/actor";
 import { auth } from "@/shared/lib/auth/auth";
 import {
   createPhoneBookingProof,
@@ -14,6 +15,7 @@ import {
 import { UserFacingError } from "@/shared/lib/errors";
 import { checkVerification, sendVerification } from "@/shared/lib/services/twilio.service";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
+import { runUseCase } from "@/shared/lib/use-case";
 import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
 
 /**
@@ -40,7 +42,10 @@ export async function sendSignInCode(rawPhone: string): Promise<void> {
   const perPhone = checkRateLimit(`otp-send:phone:${phone}`, { limit: 3, windowMs: TEN_MINUTES });
   const perIp = checkRateLimit(`otp-send:ip:${ip}`, { limit: 10, windowMs: TEN_MINUTES });
   if (!perPhone.allowed || !perIp.allowed) {
-    throw new UserFacingError("Too many verification attempts. Please try again in a few minutes.", 409);
+    throw new UserFacingError(
+      "Too many verification attempts. Please try again in a few minutes.",
+      409
+    );
   }
 
   const result = await sendVerification(phone, "sms");
@@ -54,7 +59,10 @@ export async function sendSignInCode(rawPhone: string): Promise<void> {
 async function verifiedAccountFor(phone: string): Promise<{ id: string } | null> {
   const accounts = await userService.findVerifiedPhoneAccounts(phone);
   if (accounts.length > 1) {
-    throw new UserFacingError("This number is on more than one account. Sign in with your email instead.", 409);
+    throw new UserFacingError(
+      "This number is on more than one account. Sign in with your email instead.",
+      409
+    );
   }
   return accounts[0] ?? null;
 }
@@ -69,8 +77,20 @@ async function signIn(userId: string, phone: string): Promise<void> {
     console.error("Phone sign-in failed:", error);
     throw new UserFacingError("Could not sign you in. Try email instead.");
   }
-  // A freshly verified number adopts the guest bookings made with it.
-  claimGuestBookingsForUser(userId).catch((err) => console.error("Guest-booking claim failed:", err));
+  await linkCustomer(userId);
+}
+
+/**
+ * The account's customer, linked by its verified email (rule 2.2). A phone
+ * alone never links one: numbers are shared and typed by hand, so a texted
+ * code proves the phone, not whose trips they are. Never fails the sign-in.
+ */
+async function linkCustomer(userId: string): Promise<void> {
+  try {
+    await runUseCase(linkCustomerToUser, { userId }, systemActor("phone sign-in"));
+  } catch (error) {
+    console.error("Linking the customer after a phone sign-in failed:", error);
+  }
 }
 
 /**
@@ -87,7 +107,10 @@ export async function verifySignInCode(
 
   const attempts = checkRateLimit(`otp-check:phone:${phone}`, { limit: 8, windowMs: TEN_MINUTES });
   if (!attempts.allowed) {
-    throw new UserFacingError("Too many attempts. Please request a new code in a few minutes.", 409);
+    throw new UserFacingError(
+      "Too many attempts. Please request a new code in a few minutes.",
+      409
+    );
   }
   const check = await checkVerification(phone, code);
   if (!check.success) throw new UserFacingError(check.error || "Invalid verification code");
@@ -126,7 +149,7 @@ export async function completeSignUp(
       body: { proof: signUpProof, firstName, lastName, email },
       headers: await headers(),
     });
-    claimGuestBookingsForUser(userId).catch((err) => console.error("Guest-booking claim failed:", err));
+    await linkCustomer(userId);
   } catch (error) {
     if (error instanceof APIError && error.body?.message) {
       throw new UserFacingError(error.body.message);

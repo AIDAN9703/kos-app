@@ -1,33 +1,70 @@
 import "server-only";
 
-import type { ZodTypeAny, z } from "zod";
-import { invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
-import { assertCan, assertSignedIn } from "@/shared/lib/utils/auth-utils";
-import { isUuid } from "@/shared/lib/utils/general-utils";
+import { db } from "@/database/client";
+import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { resolveMakeAndModel } from "@/features/boat-catalog/boat-catalog.service";
 import { ensureAccountFor } from "@/features/owner-accounts/owner-accounts.service";
+import { ownerActor } from "@/shared/lib/auth/actor";
+import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
+import { runUseCase } from "@/shared/lib/use-case";
+import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 import { missingForReview } from "./listing-progress";
-import { defaultListingName, MARKUP_LIMITS } from "./listing.constants";
+import { defaultListingName } from "./listing.constants";
 import * as listingService from "./listing.service";
-import type { ListingDraft, ListingForReview } from "./listing.types";
+import type { ListingDraft, ListingRecord } from "./listing.types";
 import { basicsSchema, stepSchemas, type EditableStep } from "./listing.validation";
+import * as listingUseCases from "./use-cases";
 
 /**
  * "List your boat" data layer. Anyone signed in may start a listing (that
  * gives them an owner account, with them as its Owner); after that every
  * read and write is scoped to self-listed boats of owners they're in.
- * Review is for staff who can edit boats.
+ * Trips and prices are boat_rate rows, set by the account's Owners; a
+ * Manager sees the trip lengths without money (rule 11.5) and can't send or
+ * delete the listing. There is no review queue (rule 3.4): a finished
+ * listing goes to the KOS team, who get a notice, set its margin and turn it
+ * on in the boat form.
  */
 
-function parse<S extends ZodTypeAny>(schema: S, input: unknown): z.output<S> {
-  const result = schema.safeParse(input);
-  if (!result.success) throw invalidFieldsFrom(result.error);
-  return result.data;
+const notYours = () => new UserFacingError("That listing isn't yours or no longer exists.", 404);
+
+/** The person's role in the listing's owner, or a 404 when it isn't theirs. */
+async function myListingOwner(userId: string, boatId: string) {
+  const owner = isUuid(boatId) ? await listingService.listingOwner(userId, boatId) : null;
+  if (!owner) throw notYours();
+  return owner;
+}
+
+/**
+ * The flow's view of a listing. The Owner role gets the money and how guest
+ * prices follow it (the server's own rule: shared/money guestPriceFromNet at
+ * the policy's rounding); a Manager gets the trip lengths only.
+ */
+async function listingView(
+  { markupPercent, trips, ...record }: ListingRecord,
+  canSeeMoney: boolean
+): Promise<ListingDraft> {
+  if (!canSeeMoney) {
+    return {
+      ...record,
+      trips: trips.map((t) => ({ hours: t.hours, price: null, ownerRate: null })),
+      canSeeMoney: false,
+      pricing: null,
+    };
+  }
+  const policy = await getPolicy(db);
+  return {
+    ...record,
+    trips,
+    canSeeMoney: true,
+    pricing: { markupPercent, roundingCents: policy.priceRoundingCents },
+  };
 }
 
 export async function startListing(input: unknown): Promise<string> {
   const me = await assertSignedIn("Sign in to list your boat");
-  const { make, model, ...basics } = parse(basicsSchema, input);
+  const { make, model, ...basics } = parseOrThrow(basicsSchema, input);
   const ownerAccountId = await ensureAccountFor({
     id: me.id,
     name: [me.firstName, me.lastName].filter(Boolean).join(" ") || me.name || me.email,
@@ -45,7 +82,13 @@ export async function startListing(input: unknown): Promise<string> {
 
 export async function getMyListing(boatId: string): Promise<ListingDraft | null> {
   const me = await assertSignedIn();
-  return isUuid(boatId) ? listingService.getDraft(me.id, boatId) : null;
+  if (!isUuid(boatId)) return null;
+  const [owner, record] = await Promise.all([
+    listingService.listingOwner(me.id, boatId),
+    listingService.getDraft(me.id, boatId),
+  ]);
+  if (!owner || !record) return null;
+  return listingView(record, owner.role === "OWNER");
 }
 
 /** Saves one step of the owner's own listing; only that step's fields. */
@@ -54,19 +97,34 @@ export async function saveListingStep(boatId: string, step: EditableStep, input:
   if (!isUuid(boatId)) throw new UserFacingError("Listing not found", 404);
 
   switch (step) {
-    case "trips":
-      return listingService.saveTrips(me.id, boatId, parse(stepSchemas.trips, input));
+    case "trips": {
+      const { trips, captainArrangement, fuelIncluded } = parseOrThrow(stepSchemas.trips, input);
+      const owner = await myListingOwner(me.id, boatId);
+      if (owner.role !== "OWNER") {
+        throw new AccessDenied("Only the boat's owner sets what it earns.");
+      }
+      return runUseCase(
+        listingUseCases.saveListingTrips,
+        {
+          boatId,
+          trips: trips.map((t) => ({ hours: t.hours, netCents: Math.round(t.rate * 100) })),
+          captainArrangement,
+          fuelIncluded,
+        },
+        ownerActor(me, owner.ownerAccountId, owner.role)
+      );
+    }
     case "photos": {
-      const { images } = parse(stepSchemas.photos, input);
+      const { images } = parseOrThrow(stepSchemas.photos, input);
       return listingService.updateDraft(me.id, boatId, {
         mainImage: images[0] ?? null,
         galleryImages: images.slice(1),
       });
     }
     case "basics": {
-      const { make, model, ...basics } = parse(stepSchemas.basics, input);
+      const { make, model, ...basics } = parseOrThrow(stepSchemas.basics, input);
       const draft = await listingService.getDraft(me.id, boatId);
-      if (!draft) throw new UserFacingError("That listing isn't yours or no longer exists.", 404);
+      if (!draft) throw notYours();
       const catalog = await resolveMakeAndModel({ make, model }, { canAdd: false });
       // A name the owner never changed keeps describing the boat.
       const name =
@@ -80,32 +138,60 @@ export async function saveListingStep(boatId: string, step: EditableStep, input:
         modelId: catalog.modelId,
       });
     }
+    case "location": {
+      const { regionId, ...location } = parseOrThrow(stepSchemas.location, input);
+      const draft = await listingService.getDraft(me.id, boatId);
+      if (!draft) throw notYours();
+      // Once KOS has turned the listing on, its region is the team's to change.
+      return listingService.updateDraft(
+        me.id,
+        boatId,
+        draft.status === "APPROVED" ? location : { ...location, regionId }
+      );
+    }
     case "details": {
-      const { name, ...rest } = parse(stepSchemas.details, input);
+      const { name, ...rest } = parseOrThrow(stepSchemas.details, input);
       // name is required on the boat; keep the year/make/model one if cleared.
       return listingService.updateDraft(me.id, boatId, name ? { ...rest, name } : rest);
     }
-    default:
-      return listingService.updateDraft(me.id, boatId, parse(stepSchemas[step], input));
+    case "rules":
+      return listingService.updateDraft(me.id, boatId, parseOrThrow(stepSchemas.rules, input));
+    case "documents":
+      return listingService.updateDraft(me.id, boatId, parseOrThrow(stepSchemas.documents, input));
   }
 }
 
+/**
+ * Sends the finished listing to the KOS team (the boat's Owner only): they
+ * get a notice, set its margin and turn it on.
+ */
 export async function submitMyListing(boatId: string): Promise<void> {
   const me = await assertSignedIn();
-  const draft = isUuid(boatId) ? await listingService.getDraft(me.id, boatId) : null;
-  if (!draft) throw new UserFacingError("Listing not found", 404);
+  const owner = await myListingOwner(me.id, boatId);
+  if (owner.role !== "OWNER") {
+    throw new AccessDenied("Only the boat's owner can send the listing to KOS.");
+  }
+  const draft = await listingService.getDraft(me.id, boatId);
+  if (!draft) throw notYours();
   const missing = missingForReview(draft);
   if (missing.length > 0)
     throw new UserFacingError(`Almost there: ${missing[0].message.toLowerCase()}.`);
-  await listingService.submitDraft(me.id, boatId);
+  await runUseCase(
+    listingUseCases.submitListing,
+    { boatId },
+    ownerActor(me, owner.ownerAccountId, owner.role)
+  );
 }
 
+/** Pulls a listing that isn't submitted (the boat's Owner only). */
 export async function deleteMyListing(boatId: string): Promise<void> {
   const me = await assertSignedIn();
-  if (!isUuid(boatId)) throw new UserFacingError("Listing not found", 404);
+  const owner = await myListingOwner(me.id, boatId);
+  if (owner.role !== "OWNER") throw new AccessDenied("Only the boat's owner can delete the listing.");
   await listingService.deleteDraft(me.id, boatId);
 }
 
+/** The owner pauses or resumes a listing KOS has turned on. */
 export async function setMyListingLive(boatId: string, live: boolean): Promise<void> {
   const me = await assertSignedIn();
   if (!isUuid(boatId)) throw new UserFacingError("Listing not found", 404);
@@ -115,48 +201,4 @@ export async function setMyListingLive(boatId: string, live: boolean): Promise<v
 /** Upload route: boat photos are allowed for staff and for the boat's self-listing owner. */
 export async function mayAddPhotosTo(userId: string, boatId: string): Promise<boolean> {
   return isUuid(boatId) && listingService.isOwnListing(userId, boatId);
-}
-
-// ── KOS review ──────────────────────────────────────────────────────────────
-
-export async function getReviewQueue(): Promise<ListingForReview[]> {
-  await assertCan({ boat: ["edit"] });
-  return listingService.listForReview();
-}
-
-export async function countListingsAwaitingReview(): Promise<number> {
-  await assertCan({ boat: ["edit"] });
-  return listingService.countAwaitingReview();
-}
-
-export async function getListingForReview(boatId: string): Promise<ListingForReview | null> {
-  await assertCan({ boat: ["edit"] });
-  return isUuid(boatId) ? listingService.getForReview(boatId) : null;
-}
-
-export async function approveListing(boatId: string): Promise<void> {
-  const me = await assertCan({ boat: ["edit"] });
-  if (!isUuid(boatId)) throw new UserFacingError("Listing not found", 404);
-  await listingService.approve(me.id, boatId);
-}
-
-/** KOS's markup on the owner's rates for this listing; re-prices its trips. */
-export async function setListingMarkup(boatId: string, markupPercent: unknown): Promise<void> {
-  await assertCan({ boat: ["edit"] });
-  if (!isUuid(boatId)) throw new UserFacingError("Listing not found", 404);
-  const percent = Number(markupPercent);
-  if (!Number.isInteger(percent) || percent < MARKUP_LIMITS.min || percent > MARKUP_LIMITS.max) {
-    throw new UserFacingError(
-      `Use a whole number from ${MARKUP_LIMITS.min} to ${MARKUP_LIMITS.max}.`
-    );
-  }
-  await listingService.setMarkup(boatId, percent);
-}
-
-export async function sendListingBack(boatId: string, note: unknown): Promise<void> {
-  const me = await assertCan({ boat: ["edit"] });
-  if (!isUuid(boatId)) throw new UserFacingError("Listing not found", 404);
-  const text = typeof note === "string" ? note.trim() : "";
-  if (text.length < 5) throw new UserFacingError("Tell the owner what to change.");
-  await listingService.sendBack(me.id, boatId, text.slice(0, 1000));
 }

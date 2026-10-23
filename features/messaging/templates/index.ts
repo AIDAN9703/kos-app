@@ -5,6 +5,7 @@ import type { Receipt } from "@/shared/money";
 import type { TeamAlert } from "../alerts";
 import { accountTemplates } from "./account";
 import { draftToText } from "./draft";
+import { gsmSafe } from "./format";
 import { guestTemplates, type Built } from "./guest";
 import { draftToHtml } from "./layout";
 
@@ -189,9 +190,9 @@ export function renderEmail<T extends TemplateName>(name: T, data: TemplateData[
 }
 
 /**
- * Pure: the text message for this template and payload ("Reply STOP to opt out" is added when
- * sending).
+ * Pure: the text message for this template and payload, in the GSM alphabet where the copy
+ * allows ("Reply STOP to opt out" is added when sending).
  */
 export function renderSms<T extends TemplateName>(name: T, data: TemplateData[T]): string {
-  return build(name, data).sms;
+  return gsmSafe(build(name, data).sms);
 }

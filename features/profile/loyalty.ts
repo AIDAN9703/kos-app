@@ -1,10 +1,10 @@
-import type { TripSummary } from "./profile.types";
+import type { MyTripCard } from "@/features/trips/my-trips.types";
 
 /**
  * KOS Points — the customer loyalty balance shown on the profile overview.
  *
  * Points are DERIVED, never stored: 1 point per dollar actually paid on a
- * completed charter, read from the payments ledger via each trip's paidCents.
+ * completed charter, read from each trip's paid amount (payments minus refunds).
  * Nothing to migrate, nothing to drift. Redemption is handled by the
  * concierge for now (there is no self-serve redemption flow yet).
  *
@@ -20,7 +20,7 @@ export const REDEMPTION = { points: 1_000, creditDollars: 50 } as const;
 export interface LoyaltySummary {
   /** Lifetime points earned on completed charters. */
   points: number;
-  /** Points that land when booked trips are completed. */
+  /** Points that land when reserved and confirmed trips are completed. */
   pendingPoints: number;
   /** Whole redemption blocks available, as dollars of charter credit. */
   creditAvailableDollars: number;
@@ -30,17 +30,17 @@ export interface LoyaltySummary {
   progressPercent: number;
 }
 
-function pointsFor(trip: TripSummary): number {
+function pointsFor(trip: MyTripCard): number {
   return Math.floor((trip.paidCents / 100) * POINTS_PER_DOLLAR);
 }
 
 /** Pure: everything the points card and its explainer show, from the customer's trips. */
-export function summarizeLoyalty(trips: TripSummary[]): LoyaltySummary {
+export function summarizeLoyalty(trips: MyTripCard[]): LoyaltySummary {
   const points = trips
-    .filter((t) => t.status === "COMPLETED")
+    .filter((t) => t.stage === "COMPLETED")
     .reduce((sum, t) => sum + pointsFor(t), 0);
   const pendingPoints = trips
-    .filter((t) => t.status === "BOOKED")
+    .filter((t) => t.stage === "RESERVED" || t.stage === "CONFIRMED")
     .reduce((sum, t) => sum + pointsFor(t), 0);
   const intoBlock = points % REDEMPTION.points;
 

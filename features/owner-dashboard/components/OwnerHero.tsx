@@ -54,6 +54,7 @@ export function OwnerHero({
   monthly,
   next,
   showMoney,
+  owedNowCents,
 }: {
   firstName: string;
   photo: string | null;
@@ -61,6 +62,8 @@ export function OwnerHero({
   monthly: MonthlyPoint[];
   next: OwnerCharter | null;
   showMoney: boolean;
+  /** Owed now, as the Earnings tab's payouts work it out, so both tabs agree. */
+  owedNowCents: number;
 }) {
   const year = new Date().getFullYear();
   const nextCharter = (
@@ -122,8 +125,8 @@ export function OwnerHero({
                 size="lg"
                 label="Owed to you"
                 value={
-                  <span className={kpis.pendingPayoutCents > 0 ? "text-primary-strong" : undefined}>
-                    {formatCentsAsWholeDollars(kpis.pendingPayoutCents)}
+                  <span className={owedNowCents > 0 ? "text-primary-strong" : undefined}>
+                    {formatCentsAsWholeDollars(owedNowCents)}
                   </span>
                 }
               />

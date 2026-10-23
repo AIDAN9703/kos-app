@@ -1,5 +1,6 @@
 import { addDays, addMonths, format, startOfMonth } from "date-fns";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
+import { sumCents } from "@/shared/money";
 import type {
   BoatPerformance,
   MonthlyPoint,
@@ -7,6 +8,7 @@ import type {
   OwnerBoat,
   OwnerCharter,
   OwnerKpis,
+  StatementMonth,
 } from "./owner.types";
 
 /**
@@ -17,13 +19,21 @@ import type {
 
 const OCCUPANCY_WINDOW_DAYS = 30;
 
-/** Charters that count toward earnings and activity (cancelled ones don't). */
+/**
+ * Charters that count toward earnings and activity: booked and completed
+ * ones, and a cancelled one whose owner keeps a share (rule 9.3).
+ */
 function isEarning(c: OwnerCharter): boolean {
-  return c.status === "BOOKED" || c.status === "COMPLETED";
+  return c.status !== "CANCELLED" || (c.payoutCents ?? 0) > 0;
+}
+
+/** Sailed or booked: what counts as time on the water. */
+function isSailing(c: OwnerCharter): boolean {
+  return c.status !== "CANCELLED";
 }
 
 function charterHours(c: Pick<OwnerCharter, "startsAt" | "endsAt">): number {
-  return c.endsAt ? Math.max(0, Math.round((c.endsAt.getTime() - c.startsAt.getTime()) / 36e5)) : 0;
+  return Math.max(0, Math.round((c.endsAt.getTime() - c.startsAt.getTime()) / 36e5));
 }
 
 /** "yyyy-MM-dd" for every boat-local day a charter touches (multi-day trips span several). */
@@ -31,7 +41,6 @@ export function charterDayKeys(
   c: Pick<OwnerCharter, "startsAt" | "endsAt" | "timezone">
 ): string[] {
   const first = formatBoatLocal(c.startsAt, c.timezone, "yyyy-MM-dd");
-  if (!c.endsAt) return [first];
   // End is exclusive: a charter ending exactly at midnight doesn't claim the next day.
   const last = formatBoatLocal(new Date(c.endsAt.getTime() - 1), c.timezone, "yyyy-MM-dd");
   // Walk calendar dates at noon UTC so no offset can shift the day.
@@ -66,18 +75,16 @@ function buildKpis(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): Own
   const windowEnd = addDays(now, OCCUPANCY_WINDOW_DAYS);
   const bookedDays = new Set(
     charters
-      .filter(
-        (c) => c.status === "BOOKED" && c.startsAt < windowEnd && (c.endsAt ?? c.startsAt) >= now
-      )
+      .filter((c) => c.status === "BOOKED" && c.startsAt < windowEnd && c.endsAt >= now)
       .flatMap((c) => charterDayKeys(c).map((day) => `${c.boatId}:${day}`))
   );
   const liveBoats = boats.filter((b) => b.active).length;
   const capacity = liveBoats * OCCUPANCY_WINDOW_DAYS;
 
   const paidOutCents = earning.reduce((s, c) => s + c.paidOutCents, 0);
-  // Owed once the trip is over, the same rule KOS pays by.
+  // Owed once the trip is over and nothing holds it, the same rule KOS pays by.
   const owedCents = earning
-    .filter((c) => (c.endsAt ?? c.startsAt) < now)
+    .filter((c) => c.payState === "TO_BE_PAID" || c.payState === "HELD")
     .reduce((s, c) => s + Math.max(0, (c.payoutCents ?? 0) - c.paidOutCents), 0);
 
   return {
@@ -89,7 +96,7 @@ function buildKpis(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): Own
     bookedAheadCents: sumPayout(charters.filter((c) => isUpcomingCharter(c, now))),
     upcomingCharters: charters.filter((c) => isUpcomingCharter(c, now)).length,
     completedThisYear: thisYear.filter((c) => c.status === "COMPLETED").length,
-    hoursThisYear: thisYear.reduce((s, c) => s + charterHours(c), 0),
+    hoursThisYear: thisYear.filter(isSailing).reduce((s, c) => s + charterHours(c), 0),
     bookedDaysNext30: bookedDays.size,
     occupancyNext30: capacity > 0 ? Math.round((bookedDays.size / capacity) * 100) : 0,
   };
@@ -120,7 +127,7 @@ export function buildMonthly(
   for (const c of charters.filter(isEarning)) {
     const point = byKey.get(formatBoatLocal(c.startsAt, c.timezone, "yyyy-MM"));
     if (!point) continue;
-    point.charters += 1;
+    if (isSailing(c)) point.charters += 1;
     point.earningsCents += c.payoutCents ?? 0;
   }
   return months;
@@ -133,11 +140,12 @@ function buildByBoat(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): B
     const thisYear = mine.filter(
       (c) => isEarning(c) && formatBoatLocal(c.startsAt, c.timezone, "yyyy") === year
     );
+    const sailed = thisYear.filter(isSailing);
     return {
       boatId: boat.id,
       boatName: boat.name,
-      charters: thisYear.length,
-      hours: thisYear.reduce((s, c) => s + charterHours(c), 0),
+      charters: sailed.length,
+      hours: sailed.reduce((s, c) => s + charterHours(c), 0),
       earningsCents: sumPayout(thisYear),
       sharePercent: 0,
       nextCharter: mine.find((c) => isUpcomingCharter(c, now)) ?? null,
@@ -182,4 +190,31 @@ export function splitCharters(charters: OwnerCharter[], now: Date = new Date()) 
       .filter((c) => c.status === "CANCELLED")
       .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime()),
   };
+}
+
+/**
+ * The Earnings statement: every charter that pays (or paid) the owner,
+ * newest first, grouped by month on the boat's clock, with each month's
+ * total owner pay.
+ */
+export function buildStatement(charters: OwnerCharter[]): StatementMonth[] {
+  const rows = charters
+    .filter((c) => c.status !== "CANCELLED" || (c.payState !== null && c.payState !== "NONE"))
+    .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
+  const months = new Map<string, { label: string; rows: OwnerCharter[] }>();
+  for (const c of rows) {
+    const key = formatBoatLocal(c.startsAt, c.timezone, "yyyy-MM");
+    const month = months.get(key) ?? {
+      label: formatBoatLocal(c.startsAt, c.timezone, "MMMM yyyy"),
+      rows: [],
+    };
+    month.rows.push(c);
+    months.set(key, month);
+  }
+  return [...months].map(([key, m]) => ({
+    key,
+    label: m.label,
+    totalCents: sumCents(m.rows.map((c) => c.payoutCents ?? 0)),
+    rows: m.rows,
+  }));
 }

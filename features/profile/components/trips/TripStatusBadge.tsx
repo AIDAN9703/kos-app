@@ -1,8 +1,14 @@
 import { cn } from "@/shared/lib/utils/general-utils";
 import { TRIP_TONE_CLASSES, tripStatus } from "../../trip-presentation";
-import type { TripSummary } from "../../profile.types";
+import type { MyTripSummary } from "@/features/trips/my-trips.types";
 
-export function TripStatusBadge({ trip, className }: { trip: TripSummary; className?: string }) {
+export function TripStatusBadge({
+  trip,
+  className,
+}: {
+  trip: Pick<MyTripSummary, "stage" | "balanceCents" | "totalCents" | "paymentStatus">;
+  className?: string;
+}) {
   const { label, tone } = tripStatus(trip);
   return (
     <span

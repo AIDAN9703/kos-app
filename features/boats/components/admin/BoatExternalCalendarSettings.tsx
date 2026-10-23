@@ -2,14 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import {
-  AlertCircle,
-  CalendarPlus,
-  Clock,
-  Loader2,
-  RefreshCw,
-  Trash2,
-} from "lucide-react";
+import { AlertCircle, CalendarPlus, Clock, Loader2, RefreshCw, Trash2 } from "lucide-react";
 
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
@@ -22,11 +15,12 @@ import {
   setExternalCalendarEnabled,
   syncExternalCalendarNow,
 } from "@/features/availability/actions/external-calendar.actions";
-import type { ExternalCalendarListItem } from "@/features/availability/availability.types";
+import type { ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
+import type { ActionResponse } from "@/shared/lib/types/types";
 
 interface BoatExternalCalendarSettingsProps {
   boatId: string;
-  calendars: ExternalCalendarListItem[];
+  calendars: ExternalCalendarRow[];
 }
 
 function timeAgo(date: Date | null): string {
@@ -41,11 +35,11 @@ function timeAgo(date: Date | null): string {
   return `${days}d ago`;
 }
 
-function SyncStatus({ cal }: { cal: ExternalCalendarListItem }) {
-  if (!cal.syncEnabled) {
+function SyncStatus({ cal }: { cal: ExternalCalendarRow }) {
+  if (!cal.enabled) {
     return <span className="text-xs text-muted-foreground">Paused</span>;
   }
-  if (cal.lastSyncStatus === "ERROR") {
+  if (cal.lastError) {
     return (
       <span className="inline-flex items-center gap-1 text-xs text-destructive">
         <AlertCircle className="h-3 w-3" />
@@ -53,18 +47,13 @@ function SyncStatus({ cal }: { cal: ExternalCalendarListItem }) {
       </span>
     );
   }
-  if (cal.lastSyncStatus === "SUCCESS") {
-    const count = cal.lastEventCount ?? 0;
-    return (
-      <span className="text-xs font-medium text-success">
-        {count} block{count === 1 ? "" : "s"}
-      </span>
-    );
+  if (cal.lastSyncedAt) {
+    return <span className="text-xs font-medium text-success">Synced</span>;
   }
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
       <Clock className="h-3 w-3" />
-      Pending
+      Waiting for the first sync
     </span>
   );
 }
@@ -93,12 +82,11 @@ export function BoatExternalCalendarSettings({
     startAdd(async () => {
       const result = await addExternalCalendar(boatId, { name, icalUrl: url });
       if (result.success) {
+        const failed = result.message?.startsWith("Calendar added, but");
         toast({
-          title: "Calendar connected",
-          description: result.error
-            ? result.error
-            : `Imported ${result.data?.eventCount ?? 0} busy block(s).`,
-          variant: result.error ? "destructive" : undefined,
+          title: failed ? "Calendar added" : "Calendar connected",
+          description: failed ? result.message : undefined,
+          variant: failed ? "destructive" : undefined,
         });
         setName("");
         setUrl("");
@@ -106,7 +94,7 @@ export function BoatExternalCalendarSettings({
         router.refresh();
       } else {
         toast({
-          title: "Could not connect calendar",
+          title: "Couldn't connect the calendar",
           description: result.error ?? "Please try again.",
           variant: "destructive",
         });
@@ -114,20 +102,12 @@ export function BoatExternalCalendarSettings({
     });
   }
 
-  async function runAction(
-    id: string,
-    fn: () => Promise<{ success: boolean; error?: string; data?: { eventCount?: number } }>,
-    successTitle: string,
-    successDescription?: (eventCount?: number) => string
-  ) {
+  async function runAction(id: string, fn: () => Promise<ActionResponse<unknown>>, successTitle: string) {
     setBusyId(id);
     try {
       const result = await fn();
       if (result.success) {
-        toast({
-          title: successTitle,
-          description: successDescription?.(result.data?.eventCount),
-        });
+        toast({ title: successTitle, description: result.message });
         router.refresh();
       } else {
         toast({
@@ -150,7 +130,7 @@ export function BoatExternalCalendarSettings({
             return (
               <li
                 key={cal.id}
-                className="overflow-hidden rounded-lg border border-border/60 bg-muted/30 p-3"
+                className="overflow-hidden rounded-2xl border border-glass-border bg-glass-inset p-3"
               >
                 <div className="flex min-w-0 items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
@@ -164,9 +144,9 @@ export function BoatExternalCalendarSettings({
                     >
                       {cal.icalUrl}
                     </p>
-                    {cal.lastSyncStatus === "ERROR" && cal.lastSyncError ? (
+                    {cal.lastError ? (
                       <p className="mt-1 line-clamp-2 text-xs text-destructive">
-                        {cal.lastSyncError}
+                        {cal.lastError}
                       </p>
                     ) : (
                       <p className="mt-1 text-xs text-muted-foreground">
@@ -176,7 +156,7 @@ export function BoatExternalCalendarSettings({
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <Switch
-                      checked={cal.syncEnabled}
+                      checked={cal.enabled}
                       disabled={isBusy}
                       onCheckedChange={(checked) =>
                         runAction(
@@ -185,21 +165,16 @@ export function BoatExternalCalendarSettings({
                           checked ? "Sync resumed" : "Sync paused"
                         )
                       }
-                      aria-label="Toggle sync"
+                      aria-label="Sync this calendar"
                     />
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      disabled={isBusy || !cal.syncEnabled}
+                      disabled={isBusy || !cal.enabled}
                       className="gap-1.5"
                       onClick={() =>
-                        runAction(
-                          cal.id,
-                          () => syncExternalCalendarNow(cal.id),
-                          "Synced",
-                          (count) => `Imported ${count ?? 0} busy block(s).`
-                        )
+                        runAction(cal.id, () => syncExternalCalendarNow(cal.id), "Synced")
                       }
                     >
                       {isBusy ? (
@@ -217,7 +192,7 @@ export function BoatExternalCalendarSettings({
                       onClick={() => {
                         if (
                           window.confirm(
-                            `Remove "${cal.name}"? Its imported blocks will be deleted.`
+                            `Remove "${cal.name}"? Its imported busy times go with it.`
                           )
                         ) {
                           runAction(
@@ -297,7 +272,7 @@ export function BoatExternalCalendarSettings({
             type="button"
             onClick={handleAdd}
             disabled={isAdding}
-            className="h-9 w-full gap-1.5 sm:w-auto"
+            className="h-9 w-full gap-1.5 rounded-full sm:w-auto"
           >
             {isAdding ? (
               <Loader2 className="h-4 w-4 animate-spin" />

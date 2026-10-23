@@ -1,25 +1,27 @@
 import "server-only";
 
 import { cookies } from "next/headers";
-import { cache } from "react";
-import type { ZodTypeAny, z } from "zod";
-import { AccessDenied, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
-import { sendAccountEmail } from "@/shared/lib/services/email.service";
+import { db } from "@/database/client";
+import { sendNow } from "@/features/messaging/send";
+import { getPayoutAccount } from "@/features/owner-payouts/queries/payouts.reads";
+import * as payoutUseCases from "@/features/owner-payouts/use-cases";
+import { staffActor } from "@/shared/lib/auth/actor";
+import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
+import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, assertSignedIn, type SessionUser } from "@/shared/lib/utils/auth-utils";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { isUuid } from "@/shared/lib/utils/general-utils";
-import { INVITE_DAYS, OWNER_ACCOUNT_COOKIE, OWNER_ROLE_LABELS } from "./owner-accounts.constants";
+import { assertMyOwnerRole, getMyOwnerContext, isMyOwner } from "./owner-access";
+import { OWNER_ACCOUNT_COOKIE } from "./owner-accounts.constants";
 import * as accountsService from "./owner-accounts.service";
-import { reclaimFromPreviousOwners } from "./owner-payouts.service";
 import type {
+  MovableBoat,
   OwnerAccountDetail,
   OwnerAccountOption,
   OwnerAccountRole,
   OwnerAccountRow,
   OwnerInvitePreview,
-  OwnerMembership,
   OwnerTeam,
-  MovableBoat,
 } from "./owner-accounts.types";
 import {
   inviteSchema,
@@ -27,18 +29,18 @@ import {
   ownerAccountSchema,
   ownerRoleSchema,
 } from "./owner-accounts.validation";
+import * as accountUseCases from "./use-cases";
 
 /**
- * Owners (owner accounts). KOS staff who edit boats manage every owner; in
- * the owner portal, people manage their own owner, and only its Owners
- * invite people, change roles or see how it's paid.
+ * Owners (owner accounts). Staff with owner:view see every owner, and
+ * owner:edit changes them. In the owner portal, people manage their own
+ * owner, and only its Owners invite people or change roles. How an owner is
+ * paid lives in features/owner-payouts (owner-payouts.data.ts).
  */
 
-function parse<S extends ZodTypeAny>(schema: S, input: unknown): z.output<S> {
-  const result = schema.safeParse(input);
-  if (!result.success) throw invalidFieldsFrom(result.error);
-  return result.data;
-}
+// The owner portal's access checks moved to owner-access.ts; kept here for the old payout code.
+export { assertMyOwnerRole, getMyOwnerContext };
+export type { OwnerContext } from "./owner-access";
 
 function id(value: string, what: string): string {
   if (!isUuid(value)) throw new UserFacingError(`${what} not found`, 404);
@@ -68,82 +70,128 @@ async function sendInvite(params: {
   /** Staff inviting on KOS's behalf; an owner inviting their team otherwise. */
   fromKos: boolean;
 }): Promise<boolean> {
-  const token = await accountsService.createInvite({
+  const account = await getPayoutAccount(db, params.accountId);
+  if (!account) throw new UserFacingError("Owner not found", 404);
+  // KOS Yachts has no owner portal: its boats are run from the admin.
+  if (account.isHouse) {
+    throw new UserFacingError(
+      "KOS Yachts has no owner portal. Set up the boat's real owner, move the boat to them, then invite them there."
+    );
+  }
+  const { token, expiresAt } = await accountsService.createInvite({
     accountId: params.accountId,
     email: params.email,
     role: params.role,
     invitedByUserId: params.inviter.id,
   });
   const accountName = (await accountsService.getAccountName(params.accountId)) ?? "your boats";
-  const who = params.fromKos ? "KOS Yachts" : fullName(params.inviter);
-  const what =
-    params.role === "OWNER"
-      ? "You'll see the boats, calendar, charters and earnings, and can invite your own team."
-      : "You'll see the boats, calendar and charters.";
-  return sendAccountEmail({
-    to: params.email,
-    subject: `You're invited to ${accountName} on KOS Yachts`,
-    previewText: `${who} added you as ${OWNER_ROLE_LABELS[params.role].label.toLowerCase()} of ${accountName}.`,
-    lead: `${who} added you as ${params.role === "OWNER" ? "an owner" : "a manager"} of ${accountName} in the KOS owner portal. ${what}`,
-    buttonLabel: "Accept invite",
-    url: `${getBaseUrl()}/owner-invite/${token}`,
-    footnote: `This link works for ${INVITE_DAYS} days, with this email address only. If you weren't expecting it, you can ignore this email.`,
+  return sendNow({
+    channel: "EMAIL",
+    template: "owner.invite",
+    data: {
+      accountName,
+      invitedBy: params.fromKos ? "KOS Yachts" : fullName(params.inviter),
+      role: params.role,
+      acceptUrl: `${getBaseUrl()}/owner-invite/${token}`,
+      expiresAt: expiresAt.toISOString(),
+    },
+    to: { address: params.email },
+    audience: "owner",
+    links: { ownerAccountId: params.accountId },
   });
+}
+
+/** The Zelle staff typed on the owner form goes through the payout use case, only when it changed. */
+async function saveZelleIfChanged(
+  me: SessionUser,
+  accountId: string,
+  zelleContact: string | null | undefined
+): Promise<void> {
+  if (zelleContact === undefined) return;
+  const account = await getPayoutAccount(db, accountId);
+  if (!account || (account.zelleContact ?? null) === (zelleContact ?? null)) return;
+  await runUseCase(
+    payoutUseCases.saveZelle,
+    { ownerAccountId: accountId, zelleContact: zelleContact ?? null },
+    staffActor(me)
+  );
 }
 
 // ── Admin ───────────────────────────────────────────────────────────────────
 
 export async function listOwnerAccounts(): Promise<OwnerAccountRow[]> {
-  await assertCan({ boat: ["edit"] });
+  await assertCan({ owner: ["view"] });
   return accountsService.listAccountsForAdmin();
 }
 
+/** For pickers (the boat form's owner field too). */
 export async function listOwnerAccountOptions(): Promise<OwnerAccountOption[]> {
-  await assertCan({ boat: ["edit"] });
+  await assertCan({ owner: ["view"] });
   return accountsService.listAccountOptions();
 }
 
 export async function getOwnerAccount(accountId: string): Promise<OwnerAccountDetail | null> {
-  await assertCan({ boat: ["edit"] });
+  await assertCan({ owner: ["view"] });
   return isUuid(accountId) ? accountsService.getAccountForAdmin(accountId) : null;
 }
 
 export async function createOwnerAccount(input: unknown): Promise<string> {
-  await assertCan({ boat: ["edit"] });
-  return accountsService.createAccount(parse(ownerAccountSchema, input));
+  const me = await assertCan({ owner: ["edit"] });
+  const { zelleContact, ...details } = parseOrThrow(ownerAccountSchema, input);
+  const accountId = await accountsService.createAccount(details);
+  await saveZelleIfChanged(me, accountId, zelleContact);
+  return accountId;
 }
 
 export async function updateOwnerAccount(accountId: string, input: unknown): Promise<void> {
-  await assertCan({ boat: ["edit"] });
-  await accountsService.updateAccount(id(accountId, "Owner"), parse(ownerAccountSchema, input));
+  const me = await assertCan({ owner: ["edit"] });
+  const ownerId = id(accountId, "Owner");
+  const { zelleContact, ...details } = parseOrThrow(ownerAccountSchema, input);
+  await accountsService.updateAccount(ownerId, details);
+  await saveZelleIfChanged(me, ownerId, zelleContact);
 }
 
 export async function deleteOwnerAccount(accountId: string): Promise<void> {
-  await assertCan({ boat: ["edit"] });
+  await assertCan({ owner: ["edit"] });
   await accountsService.deleteAccount(id(accountId, "Owner"));
 }
 
 export async function listMovableBoats(): Promise<MovableBoat[]> {
-  await assertCan({ boat: ["edit"] });
+  await assertCan({ owner: ["view"] });
   return accountsService.listMovableBoats();
 }
 
-export async function moveBoatsToOwner(accountId: string, input: unknown): Promise<void> {
-  await assertCan({ boat: ["edit"] });
-  const { boatIds, moveHistory } = parse(moveBoatsSchema, input);
-  const moved = await accountsService.moveBoats(boatIds, id(accountId, "Owner"), moveHistory);
-  // What's held for the old owner on those charters comes back; the new owner is paid instead.
-  await reclaimFromPreviousOwners(moved);
+/**
+ * Moves boats to this owner (rule 11.8). A sale moves the boats' upcoming
+ * open trips, and their past ones stay with the old owner; a correction
+ * moves every trip. Money the old owner still holds for moved trips is
+ * reclaimed after, so the new owner is paid instead.
+ */
+export async function moveBoatsToOwner(
+  accountId: string,
+  input: unknown
+): Promise<{ movedTrips: number }> {
+  const me = await assertCan({ owner: ["edit"] });
+  const toOwnerAccountId = id(accountId, "Owner");
+  const { boatIds, mode } = parseOrThrow(moveBoatsSchema, input);
+  const useCase =
+    mode === "sale" ? accountUseCases.changeBoatOwner : accountUseCases.correctBoatOwner;
+  const { movedTripBoatIds } = await runUseCase(
+    useCase,
+    { boatIds, toOwnerAccountId },
+    staffActor(me)
+  );
+  return { movedTrips: movedTripBoatIds.length };
 }
 
 export async function inviteToOwner(accountId: string, input: unknown): Promise<boolean> {
-  const me = await assertCan({ boat: ["edit"] });
-  const { email, role } = parse(inviteSchema, input);
+  const me = await assertCan({ owner: ["edit"] });
+  const { email, role } = parseOrThrow(inviteSchema, input);
   return sendInvite({ accountId: id(accountId, "Owner"), email, role, inviter: me, fromKos: true });
 }
 
 export async function resendOwnerInvite(accountId: string, inviteId: string): Promise<boolean> {
-  const me = await assertCan({ boat: ["edit"] });
+  const me = await assertCan({ owner: ["edit"] });
   const invite = await accountsService.getOpenInvite(
     id(accountId, "Owner"),
     id(inviteId, "Invite")
@@ -152,21 +200,21 @@ export async function resendOwnerInvite(accountId: string, inviteId: string): Pr
 }
 
 export async function cancelOwnerInvite(accountId: string, inviteId: string): Promise<void> {
-  await assertCan({ boat: ["edit"] });
+  await assertCan({ owner: ["edit"] });
   await accountsService.cancelInvite(id(accountId, "Owner"), id(inviteId, "Invite"));
 }
 
 export async function setOwnerMemberRole(accountId: string, memberId: string, role: unknown) {
-  await assertCan({ boat: ["edit"] });
+  await assertCan({ owner: ["edit"] });
   await accountsService.setMemberRole(
     id(accountId, "Owner"),
     id(memberId, "Person"),
-    parse(ownerRoleSchema, role)
+    parseOrThrow(ownerRoleSchema, role)
   );
 }
 
 export async function removeOwnerMember(accountId: string, memberId: string): Promise<void> {
-  await assertCan({ boat: ["edit"] });
+  await assertCan({ owner: ["edit"] });
   await accountsService.removeMember(id(accountId, "Owner"), id(memberId, "Person"), {
     allowLastOwner: true,
   });
@@ -174,37 +222,9 @@ export async function removeOwnerMember(accountId: string, memberId: string): Pr
 
 // ── Owner portal ────────────────────────────────────────────────────────────
 
-export interface OwnerContext {
-  user: SessionUser;
-  /** The owner being looked at. */
-  current: OwnerMembership;
-  memberships: OwnerMembership[];
-  /** Owners see earnings and payout details; managers don't. */
-  canSeeMoney: boolean;
-}
-
-/** Who's signed in, and which of their owners they're looking at (once per request). */
-export const getMyOwnerContext = cache(async (): Promise<OwnerContext> => {
-  const user = await assertSignedIn();
-  const memberships = await accountsService.membershipsForUser(user.id);
-  if (memberships.length === 0) throw new AccessDenied();
-  const chosen = (await cookies()).get(OWNER_ACCOUNT_COOKIE)?.value;
-  const current = memberships.find((m) => m.accountId === chosen) ?? memberships[0];
-  return { user, current, memberships, canSeeMoney: current.role === "OWNER" };
-});
-
-/** The signed-in person, with the Owner role in the owner they're looking at. */
-export async function assertMyOwnerRole(): Promise<OwnerContext> {
-  const context = await getMyOwnerContext();
-  if (context.current.role !== "OWNER") throw new AccessDenied();
-  return context;
-}
-
 /** Switches the owner the portal shows (for people in more than one). */
 export async function switchMyOwner(accountId: string): Promise<void> {
-  const user = await assertSignedIn();
-  const memberships = await accountsService.membershipsForUser(user.id);
-  if (!memberships.some((m) => m.accountId === accountId)) throw new AccessDenied();
+  if (!isUuid(accountId) || !(await isMyOwner(accountId))) throw new AccessDenied();
   await rememberOwner(accountId);
 }
 
@@ -215,7 +235,7 @@ export async function getMyTeam(): Promise<OwnerTeam> {
 
 export async function inviteToMyOwner(input: unknown): Promise<boolean> {
   const { user, current } = await assertMyOwnerRole();
-  const { email, role } = parse(inviteSchema, input);
+  const { email, role } = parseOrThrow(inviteSchema, input);
   return sendInvite({ accountId: current.accountId, email, role, inviter: user, fromKos: false });
 }
 
@@ -235,7 +255,7 @@ export async function setMyMemberRole(memberId: string, role: unknown): Promise<
   await accountsService.setMemberRole(
     current.accountId,
     id(memberId, "Person"),
-    parse(ownerRoleSchema, role)
+    parseOrThrow(ownerRoleSchema, role)
   );
 }
 

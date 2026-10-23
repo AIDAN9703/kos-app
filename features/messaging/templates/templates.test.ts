@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { TripEmailData } from "@/features/trips/trip-email.types";
-import type { TripMoney } from "@/shared/money";
 import { draftToText, type EmailDraft } from "./draft";
+import { gsmSafe, lineLabel } from "./format";
 import {
   isTemplateName,
   renderEmail,
@@ -11,263 +10,364 @@ import {
   type TemplateName,
 } from "./index";
 import { draftToHtml, escapeHtml } from "./layout";
+import { ALL_SAMPLES, PARTY_TRIP, sampleTrip, SAMPLES, VARIANTS } from "./samples";
 
-function money(over: Partial<TripMoney> = {}): TripMoney {
-  return {
-    totalCents: 208_000,
-    feeCents: 8_000,
-    receivedCents: 104_000,
-    refundedCents: 0,
-    paidCents: 104_000,
-    clearingCents: 0,
-    balanceCents: 104_000,
-    refundDueCents: 0,
-    depositCents: 104_000,
-    dueDate: "2026-10-30",
-    requiredToReserveCents: 104_000,
-    status: "DEPOSIT_PAID",
-    overdue: false,
-    disputed: false,
-    options: [{ option: "BALANCE", amountCents: 104_000 }],
-    ...over,
-  };
+/** The text a reader sees in the HTML: no head, no tags, entities decoded, spaces collapsed. */
+function visibleText(html: string): string {
+  return html
+    .replace(/<head>[\s\S]*?<\/head>/, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<br>/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#847;|&zwnj;|&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function trip(over: Partial<TripEmailData> = {}): TripEmailData {
-  return {
-    tripId: "trip-1",
-    tripRef: "KOS-1042",
-    customerName: "Maria Lopez",
-    customerEmail: "maria@example.com",
-    customerPhone: "+13055550100",
-    tripUrl: "https://kos.test/profile/trips/trip-1",
-    boats: [
-      {
-        tripBoatId: "tb-1",
-        name: "Azimut 60",
-        localWhen: "Sat, Nov 7 · 10:00 AM – 2:00 PM",
-        dockInfo: "Miami Beach Marina, slip 12",
-        pickupLocation: null,
-        guestCount: 8,
-      },
-    ],
-    lines: [
-      { label: "Charter, 4 hours", amountCents: 200_000 },
-      { label: "Service fee", amountCents: 8_000 },
-    ],
-    money: money(),
-    occasion: null,
-    timezone: "America/New_York",
-    ...over,
-  };
-}
+/** GSM 03.38: the basic alphabet and its extension table. */
+const GSM_7 =
+  /^[@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,\-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà^{}\\[~\]|€]*$/;
 
-/** One payload per template: every template must render, as an email and a text. */
-const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
-  "guest.inquiry_received": {
-    name: "Maria Lopez",
-    boatName: "Azimut 60",
-    preferredDate: "2026-11-07",
-    replyWithinHours: 24,
-  },
-  "guest.request_received": { trip: trip() },
-  "guest.trip_link": {
-    trip: trip({
-      money: money({
-        paidCents: 0,
-        receivedCents: 0,
-        balanceCents: 0,
-        status: "UNPAID",
-        options: [
-          { option: "DEPOSIT", amountCents: 104_000 },
-          { option: "FULL", amountCents: 208_000 },
-        ],
-      }),
-    }),
-    holdExpiresAt: "2026-10-24T22:00:00.000Z",
-    tripUrl: "https://kos.test/profile/trips/trip-1",
-  },
-  "guest.payment_receipt": {
-    trip: trip(),
-    receipt: {
-      paidTodayCents: 104_000,
-      paidTotalCents: 104_000,
-      leftCents: 104_000,
-      dueDate: "2026-10-30",
-      status: "DEPOSIT_PAID",
-      lines: [
-        { label: "Charter, 4 hours", amountCents: 200_000 },
-        { label: "Service fee", amountCents: 8_000 },
-      ],
-    },
-  },
-  "guest.payment_clearing": { trip: trip(), amountCents: 104_000 },
-  "guest.payment_failed": { trip: trip(), amountCents: 104_000 },
-  "guest.trip_confirmed": { trip: trip() },
-  "guest.balance_changed": { trip: trip(), totalBeforeCents: 190_000 },
-  "guest.balance_reminder": { trip: trip(), dueDate: "2026-10-30" },
-  "guest.balance_due": { trip: trip(), dueDate: "2026-10-30" },
-  "guest.trip_details": { trip: trip(), tripBoatId: "tb-1" },
-  "guest.thank_you": { trip: trip(), reviewUrl: "https://g.page/kos/review" },
-  "guest.trip_cancelled": { trip: trip(), reason: "WEATHER" },
-  "guest.refund_issued": { trip: trip(), amountCents: 50_000, method: "CARD" },
-  "guest.account_invite": {
-    name: "Maria Lopez",
-    email: "maria@example.com",
-    signInUrl: "https://kos.test/sign-in",
-    tripRef: "KOS-1042",
-  },
-  "auth.sign_in_code": { code: "482913", expiresInMinutes: 10 },
-  "auth.verify_email": { name: "Maria", url: "https://kos.test/verify?token=abc" },
-  "auth.reset_password": { name: "Maria", url: "https://kos.test/reset?token=abc" },
-  "auth.change_email": {
-    name: "Maria",
-    newEmail: "new@example.com",
-    url: "https://kos.test/change",
-  },
-  "owner.paid": {
-    ownerName: "Sam Rivera",
-    method: "STRIPE",
-    totalCents: 160_000,
-    payouts: [
-      { tripRef: "KOS-1042", boatName: "Azimut 60", tripDate: "2026-11-07", amountCents: 160_000 },
-    ],
-    earningsUrl: "https://kos.test/owner/earnings",
-  },
-  "owner.invite": {
-    accountName: "Rivera Yachts",
-    invitedBy: "Sam Rivera",
-    role: "MANAGER",
-    acceptUrl: "https://kos.test/owner-invite/tok",
-    expiresAt: "2026-10-29T15:00:00.000Z",
-  },
-  "owner.insurance_expiring": {
-    boatName: "Azimut 60",
-    expiry: "2026-11-15",
-    audience: "owner",
-    boatUrl: null,
-  },
-  "owner.monthly_statement": {
-    ownerName: "Sam Rivera",
-    month: "2026-10",
-    trips: [
-      { tripRef: "KOS-1042", boatName: "Azimut 60", tripDate: "2026-10-07", amountCents: 160_000 },
-    ],
-    ownerPayCents: 160_000,
-    paidCents: 100_000,
-    owedCents: 60_000,
-    payouts: [
-      { tripRef: "KOS-1042", boatName: "Azimut 60", tripDate: "2026-10-08", amountCents: 100_000 },
-    ],
-  },
-  "team.alert": {
-    kind: "payment",
-    subject: "Payment received: KOS-1042",
-    heading: "Maria paid $1,040.00",
-    lines: [
-      { label: "Trip", value: "KOS-1042" },
-      { label: "Empty", value: null },
-    ],
-    note: "Confirm the boat with the owner.",
-    link: "https://kos.test/admin/trips/trip-1",
-  },
-};
+const run = (s: { name: TemplateName; data: unknown }) => ({
+  email: renderEmail(s.name, s.data as TemplateData[typeof s.name]),
+  sms: renderSms(s.name, s.data as TemplateData[typeof s.name]),
+});
+
+const isTeamMail = (s: { name: TemplateName; data: unknown }) =>
+  s.name === "team.alert" ||
+  (s.name === "owner.insurance_expiring" &&
+    (s.data as TemplateData["owner.insurance_expiring"]).audience === "team");
+
+const title = (s: { name: string; label: string }) => `${s.name} (${s.label})`;
 
 describe("every template", () => {
-  it.each(TEMPLATE_NAMES)("%s renders an email and a text", (name) => {
-    const data = SAMPLES[name] as TemplateData[typeof name];
-    const email = renderEmail(name, data);
-    expect(email.subject.length).toBeGreaterThan(0);
-    expect(email.previewText.length).toBeGreaterThan(0);
-    expect(email.text.length).toBeGreaterThan(20);
-    expect(email.html).toMatch(/^<!DOCTYPE html>/);
-    expect(email.text).not.toMatch(/undefined|NaN|\[object/);
-    expect(email.html).not.toMatch(/undefined|NaN|\[object/);
-    const sms = renderSms(name, data);
-    expect(sms.length).toBeGreaterThan(10);
-    expect(sms).not.toMatch(/undefined|NaN|\[object/);
-  });
-
-  it("covers the whole TemplateName list", () => {
-    expect(TEMPLATE_NAMES.sort()).toEqual((Object.keys(SAMPLES) as TemplateName[]).sort());
+  it("has a sample, and the name check knows the list", () => {
+    expect([...TEMPLATE_NAMES].sort()).toEqual((Object.keys(SAMPLES) as TemplateName[]).sort());
     expect(isTemplateName("guest.payment_receipt")).toBe(true);
     expect(isTemplateName("guest.nope")).toBe(false);
     expect(isTemplateName("toString")).toBe(false);
   });
 
-  it("renders the same payload after a jsonb round trip (a retry re-renders the stored copy)", () => {
-    for (const name of TEMPLATE_NAMES) {
-      const data = SAMPLES[name] as TemplateData[typeof name];
-      const stored = JSON.parse(JSON.stringify(data)) as TemplateData[typeof name];
-      expect(renderEmail(name, stored)).toEqual(renderEmail(name, data));
+  it.each(ALL_SAMPLES.map((s) => [title(s), s] as const))(
+    "%s renders a branded email, its text body and a text message",
+    (_, s) => {
+      const { email, sms } = run(s);
+      expect(email.subject.length).toBeGreaterThan(0);
+      expect(email.previewText.length).toBeGreaterThan(0);
+      expect(email.text.length).toBeGreaterThan(20);
+      expect(email.html).toMatch(/^<!DOCTYPE html>/);
+      expect(email.html).toContain(`<title>${escapeHtml(email.subject)}</title>`);
+      // The preview line is the hidden first text of the body.
+      expect(email.html).toContain(`mso-hide:all;">${escapeHtml(email.previewText)}`);
+      for (const out of [email.subject, email.previewText, email.text, email.html, sms]) {
+        expect(out).not.toMatch(/undefined|NaN|\[object|\bnull\b/);
+      }
+      expect(sms.length).toBeGreaterThan(10);
+      expect(sms).toMatch(GSM_7);
+    }
+  );
+
+  it.each(ALL_SAMPLES.map((s) => [title(s), s] as const))(
+    "%s says the same in the HTML as in the text body",
+    (_, s) => {
+      const { email } = run(s);
+      const seen = visibleText(email.html);
+      const words = email.text
+        .split(/\s+/)
+        .filter((w) => !/^https?:/.test(w))
+        .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+        .filter(Boolean);
+      for (const word of words) expect(seen).toContain(word);
+    }
+  );
+
+  it("renders the same after the jsonb round trip a stored message takes (a retry)", () => {
+    for (const s of ALL_SAMPLES) {
+      const stored = JSON.parse(JSON.stringify(s.data)) as unknown;
+      expect(run({ name: s.name, data: stored }), title(s)).toEqual(run(s));
+    }
+  });
+
+  it("brand mail is laid out with the logo and the contact footer; team mail isn't", () => {
+    for (const s of ALL_SAMPLES) {
+      const { email } = run(s);
+      if (isTeamMail(s)) {
+        expect(email.html, title(s)).toContain("KOS admin");
+        expect(email.html, title(s)).not.toContain("transparent-logo.png");
+        expect(email.text, title(s)).not.toContain("contact@kosyachts.com");
+      } else {
+        expect(email.html, title(s)).toContain(
+          "https://www.kosyachts.com/icons/transparent-logo.png"
+        );
+        expect(email.text, title(s)).toContain(
+          "Questions? Reply to this email, write to contact@kosyachts.com, or call or text (305) 521-8877."
+        );
+      }
+    }
+  });
+
+  it('says "KOS Yachts", never a bare "KOS", to guests, owners and account holders', () => {
+    for (const s of ALL_SAMPLES.filter((x) => !isTeamMail(x))) {
+      const { email, sms } = run(s);
+      for (const out of [email.subject, email.previewText, email.text, sms]) {
+        expect(out, title(s)).not.toMatch(/\bKOS\b(?! Yachts|-\d)/);
+      }
+    }
+  });
+
+  it("calls the fee a Service fee everywhere, never a card or processing fee (rule 4.2)", () => {
+    for (const s of ALL_SAMPLES) {
+      const { email, sms } = run(s);
+      for (const out of [email.text, email.html, sms]) {
+        expect(out, title(s)).not.toMatch(/processing fee|card fee|convenience fee|surcharge/i);
+      }
     }
   });
 });
 
-describe("what the templates must say", () => {
+describe("what the guest templates must say", () => {
   it("a receipt says paid today, paid in total, what's left and the due date (rule 8.6)", () => {
     const { text } = renderEmail("guest.payment_receipt", SAMPLES["guest.payment_receipt"]);
     expect(text).toContain("Paid today: $1,040.00");
     expect(text).toContain("Paid in total: $1,040.00");
     expect(text).toContain("Left to pay: $1,040.00");
     expect(text).toContain("Due by: Friday, October 30");
+    expect(text).toContain("We check your date with the boat");
+    expect(renderSms("guest.payment_receipt", SAMPLES["guest.payment_receipt"])).toBe(
+      "KOS Yachts: we received $1,040.00 for KOS-1042. Paid in total: $1,040.00. Left to pay: $1,040.00, due Oct 30."
+    );
   });
 
-  it("a receipt paid in full has no due date", () => {
+  it("a receipt below the deposit says what's left to reserve, and promises no confirmation", () => {
+    const below = VARIANTS.find(
+      (v) => v.name === "guest.payment_receipt" && v.label === "below the deposit"
+    )!;
+    const { email, sms } = run(below);
+    expect(email.text).toContain("Your date isn't reserved yet. Pay $540.00 more to reserve it.");
+    expect(email.text).toContain("What happens next\n- Pay $540.00 more to reserve your date.");
+    expect(email.text).toContain("Pay from your trip: https://kos.test/profile/trips/trip-1");
+    expect(email.text).not.toContain("We check your date with the boat");
+    expect(email.text).not.toContain("The remaining");
+    // Rule 8.6 still holds: what's left and when it's due.
+    expect(email.text).toContain("Left to pay: $1,580.00\nDue by: Friday, October 30");
+    expect(sms).toBe(
+      "KOS Yachts: we received $500.00 for KOS-1042. Paid in total: $500.00. Pay $540.00 more to reserve your date. https://kos.test/profile/trips/trip-1"
+    );
+  });
+
+  it("a receipt on a Quoted trip from the due date asks for the rest of the price", () => {
+    const below = VARIANTS.find(
+      (v) => v.name === "guest.payment_receipt" && v.label === "below the deposit"
+    )!;
+    const data = below.data as TemplateData["guest.payment_receipt"];
     const { text } = renderEmail("guest.payment_receipt", {
-      ...SAMPLES["guest.payment_receipt"],
-      receipt: {
-        ...SAMPLES["guest.payment_receipt"].receipt,
-        paidTotalCents: 208_000,
-        leftCents: 0,
-        dueDate: null,
+      ...data,
+      trip: {
+        ...data.trip,
+        money: {
+          ...data.trip.money,
+          requiredToReserveCents: 208_000,
+          options: [{ option: "FULL", amountCents: 158_000 }],
+        },
       },
     });
-    expect(text).toContain("Left to pay: $0.00");
-    expect(text).toContain("paid in full");
-    expect(text).not.toContain("Due by");
+    expect(text).toContain("Pay $1,580.00 more to reserve it.");
   });
 
-  it("prices show the full price with the Service fee line (rules 4.1, 4.2)", () => {
+  it("a paid trip whose date was taken isn't asked for more to reserve", () => {
+    const { text } = renderEmail("guest.payment_receipt", {
+      ...SAMPLES["guest.payment_receipt"],
+      trip: sampleTrip({
+        money: { ...SAMPLES["guest.payment_receipt"].trip.money, options: [] },
+      }),
+    });
+    expect(text).not.toContain("more to reserve");
+    // Quoted with the deposit paid offers only the full price: still nothing more to reserve.
+    const quoted = renderEmail("guest.payment_receipt", {
+      ...SAMPLES["guest.payment_receipt"],
+      trip: sampleTrip({
+        money: {
+          ...SAMPLES["guest.payment_receipt"].trip.money,
+          options: [{ option: "FULL", amountCents: 104_000 }],
+        },
+      }),
+    });
+    expect(quoted.text).not.toContain("more to reserve");
+    expect(quoted.text).toContain("The remaining $1,040.00 is due by Friday, October 30.");
+  });
+
+  it("a receipt paid in full has no due date and no 'we check your date'", () => {
+    const paid = VARIANTS.find(
+      (v) => v.name === "guest.payment_receipt" && v.label === "paid in full"
+    )!;
+    const { text } = run(paid).email;
+    expect(text).toContain("Left to pay: $0.00");
+    expect(text).toContain("Your trip is paid in full.");
+    expect(text).not.toContain("Due by");
+    expect(text).not.toContain("We check your date with the boat");
+  });
+
+  it("prices show every line and the full price, with the Service fee in it (rules 4.1, 4.2)", () => {
     const { text } = renderEmail("guest.trip_link", SAMPLES["guest.trip_link"]);
-    expect(text).toContain("Service fee: $80.00");
-    expect(text).toContain("Total: $2,080.00");
-    expect(text).not.toMatch(/processing fee|card fee/i);
+    expect(text).toContain("Charter, 4 hours: $2,000.00\nService fee: $80.00\nTotal: $2,080.00");
     expect(text).toContain(
       "Pay the $1,040.00 deposit, or the full $2,080.00, to reserve your date."
     );
     expect(text).toContain("We're holding your date until Sat, Oct 24 at 6:00 PM EDT.");
   });
 
+  it("a migrated price adjustment reads plainly to the guest", () => {
+    const migrated = run(VARIANTS.find((v) => v.label === "a migrated price adjustment")!);
+    expect(migrated.email.text).toContain("Price adjustment: Azimut 60: $80.00");
+    expect(migrated.email.html).not.toContain("before the rebuild");
+  });
+
+  it("an old card-fee label on a line is shown as the Service fee", () => {
+    const old = VARIANTS.find((v) => v.label === "an old card fee label")!;
+    const { text } = run(old).email;
+    expect(text).toContain("Service fee: $80.00");
+    expect(text).not.toMatch(/credit card/i);
+  });
+
+  it.each([
+    ["Card processing fee", "Service fee"],
+    ["Credit card fee", "Service fee"],
+    ["credit-card processing fees", "Service fee"],
+    ["Processing fee", "Service fee"],
+    ["Convenience fee", "Service fee"],
+    ["Fee", "Service fee"],
+    ["Service fee", "Service fee"],
+    ["Cleaning fee", "Cleaning fee"],
+    ["Charter, 4 hours", "Charter, 4 hours"],
+    ["Price adjustment (before the rebuild)", "Price adjustment"],
+    ["Price adjustment (before the rebuild): Azimut 60", "Price adjustment: Azimut 60"],
+  ])("lineLabel(%j) is %j", (label, shown) => {
+    expect(lineLabel(label)).toBe(shown);
+  });
+
+  it("a party lists each boat, its time, place and guests", () => {
+    const party = VARIANTS.find((v) => v.name === "guest.request_received")!;
+    const { subject, text } = run(party).email;
+    expect(subject).toBe("We received your request — Azimut 60 + 1 more");
+    expect(text).toContain("Yacht 1: Azimut 60");
+    expect(text).toContain("Yacht 2: Pershing 70");
+    expect(text).toContain("Where: Bayside Marketplace, gate B");
+    expect(text).toContain("Occasion: Birthday");
+  });
+
   it("trip details say where, when, what to bring, and that gratuity isn't included (rules 14, 4.3)", () => {
-    const { text } = renderEmail("guest.trip_details", SAMPLES["guest.trip_details"]);
-    expect(text).toContain("When: Sat, Nov 7 · 10:00 AM – 2:00 PM");
+    const { text, html } = renderEmail("guest.trip_details", SAMPLES["guest.trip_details"]);
+    expect(text).toContain("When: Sat, Nov 7 · 10:00 AM – 2:00 PM EST");
     expect(text).toContain("Where: Miami Beach Marina, slip 12");
-    expect(text).toContain("What to bring");
-    expect(text).toContain("Gratuity isn't included in your price");
-    expect(renderSms("guest.trip_details", SAMPLES["guest.trip_details"])).toContain(
-      "Gratuity isn't included"
+    expect(text).toContain("What to bring\n- A photo ID for the lead guest");
+    expect(text).toContain(
+      "Gratuity isn't included in your price\nIt's up to you, usually 10 to 20%"
+    );
+    expect(visibleText(html)).toContain("Gratuity isn't included in your price");
+    expect(renderSms("guest.trip_details", SAMPLES["guest.trip_details"])).toBe(
+      "KOS Yachts: your trip on Azimut 60, Sat, Nov 7, 10:00 AM - 2:00 PM EST. Meet at: Miami Beach Marina, slip 12. " +
+        "Bring ID, sunscreen and a towel. Gratuity isn't included in your price."
+    );
+  });
+
+  it("the quote also says gratuity isn't included", () => {
+    expect(renderEmail("guest.trip_link", SAMPLES["guest.trip_link"]).text).toContain(
+      "Gratuity for the crew isn't included in the price."
     );
   });
 
   it("trip details pick their boat by trip boat id, never by position", () => {
-    const party = trip({
-      boats: [
-        { ...trip().boats[0], tripBoatId: "tb-1", name: "Azimut 60" },
-        { ...trip().boats[0], tripBoatId: "tb-2", name: "Pershing 70", dockInfo: "Pier 5" },
-      ],
-    });
     const { subject, text } = renderEmail("guest.trip_details", {
-      trip: party,
+      trip: PARTY_TRIP,
       tripBoatId: "tb-2",
     });
     expect(subject).toBe("Your trip details — Pershing 70");
-    expect(text).toContain("Where: Pier 5");
+    expect(text).toContain("Where: Bayside Marketplace, gate B");
+    expect(text).not.toContain("Azimut 60");
+  });
+
+  it("trip details for a boat that isn't on the trip fail to render, never show another boat", () => {
+    expect(() =>
+      renderEmail("guest.trip_details", { trip: PARTY_TRIP, tripBoatId: "tb-removed" })
+    ).toThrow(new RangeError("Trip boat tb-removed isn't on trip KOS-1042"));
+    expect(() =>
+      renderSms("guest.trip_details", { trip: PARTY_TRIP, tripBoatId: "tb-removed" })
+    ).toThrow(RangeError);
+  });
+
+  it("trip details without a meeting point promise one", () => {
+    const { text } = renderEmail("guest.trip_details", {
+      trip: sampleTrip({ boats: [{ ...sampleTrip().boats[0]!, dockInfo: null }] }),
+      tripBoatId: "tb-1",
+    });
+    expect(text).toContain("Where: We'll confirm the meeting point with you.");
   });
 
   it("the cancellation says why", () => {
     expect(renderEmail("guest.trip_cancelled", SAMPLES["guest.trip_cancelled"]).text).toContain(
       "is cancelled because of the weather."
+    );
+  });
+
+  it("a price rise asks for the difference only when the trip was paid in full before it", () => {
+    const depositOnly = renderEmail("guest.balance_changed", SAMPLES["guest.balance_changed"]);
+    expect(depositOnly.text).toContain("Pay the balance: https://kos.test/profile/trips/trip-1");
+    expect(depositOnly.text).not.toContain("Pay the difference");
+    const paidUp = run(VARIANTS.find((v) => v.label === "paid in full before the change")!);
+    expect(paidUp.email.text).toContain(
+      "Pay the difference: https://kos.test/profile/trips/trip-1"
+    );
+  });
+
+  it("the refund shows what was refunded and paid, not a total that doesn't add up", () => {
+    const { text } = renderEmail("guest.refund_issued", SAMPLES["guest.refund_issued"]);
+    expect(text).toContain(
+      "Your refund\nRefunded today: $500.00\nPaid after refunds: $540.00\nLeft to pay: $1,540.00\nDue by: Friday, October 30"
+    );
+    expect(text).not.toContain("Total:");
+
+    const cancelled = run(VARIANTS.find((v) => v.label === "a cancelled trip, a second refund")!);
+    expect(cancelled.email.text).toContain(
+      "Your refund\nRefunded today: $500.00\nRefunded in total: $750.00\nPaid after refunds: $290.00\n\n"
+    );
+    expect(cancelled.email.text).not.toMatch(/Left to pay|Due by|Total:/);
+
+    // A pending bank refund isn't in the trip's money yet: no totals that leave it out.
+    const pending = run(VARIANTS.find((v) => v.label === "a bank refund still pending")!);
+    expect(pending.email.text).toContain(
+      "Your refund\nRefunded today: $500.00\nLeft to pay: $1,040.00"
+    );
+    expect(pending.email.text).not.toMatch(/Refunded in total|Paid after refunds/);
+  });
+
+  it("the refund says how it comes back, and when for a card", () => {
+    expect(renderEmail("guest.refund_issued", SAMPLES["guest.refund_issued"]).text).toContain(
+      "We've refunded $500.00 to your card for your trip KOS-1042.\n\nIt usually shows on your statement within 5 to 10 business days."
+    );
+    const zelle = run(VARIANTS.find((v) => v.label === "by Zelle")!);
+    expect(zelle.email.text).toContain("We've refunded $250.00 by Zelle");
+    expect(zelle.email.text).not.toContain("business days");
+  });
+});
+
+describe("the account templates", () => {
+  it("the code email shows the code large, in its own block", () => {
+    const { subject, previewText, text, html } = renderEmail(
+      "auth.sign_in_code",
+      SAMPLES["auth.sign_in_code"]
+    );
+    expect(subject).toBe("Your KOS Yachts code");
+    expect(previewText).toBe("482913 is your code. It works for 10 minutes.");
+    expect(text).toContain("\n\n482913\n\n");
+    expect(html).toMatch(/font-size:30px;[^>]*letter-spacing:0\.3em;[^>]*>482913<\/td>/);
+    expect(text).not.toMatch(/sign in|sign-in/i);
+    expect(renderSms("auth.sign_in_code", { code: "000111", expiresInMinutes: 1 })).toBe(
+      "000111 is your KOS Yachts code. It works for 1 minute."
     );
   });
 
@@ -281,22 +381,107 @@ describe("what the templates must say", () => {
       "Reset your password — KOS Yachts"
     );
   });
+});
 
-  it("a team alert skips empty lines and links to admin", () => {
-    const { text, html } = renderEmail("team.alert", SAMPLES["team.alert"]);
-    expect(text).toContain("Trip: KOS-1042");
-    expect(text).not.toContain("Empty");
-    expect(text).toContain("Open in admin: https://kos.test/admin/trips/trip-1");
-    expect(html).toContain('href="https://kos.test/admin/trips/trip-1"');
+describe("the owner templates", () => {
+  it("owner.paid lists each charter and the total, and says how the money comes", () => {
+    const { subject, text } = renderEmail("owner.paid", SAMPLES["owner.paid"]);
+    expect(subject).toBe("KOS Yachts sent you $1,600.00");
+    expect(text).toContain("Charters\nNov 7 · KOS-1042 · Azimut 60: $1,600.00\nTotal: $1,600.00");
+    expect(text).toContain("Bank deposits usually land in 1 to 2 business days.");
+    expect(text).toContain("See your earnings: https://kos.test/owner/earnings");
+    const zelle = run(
+      VARIANTS.find((v) => v.name === "owner.paid" && v.label.startsWith("by Zelle"))!
+    );
+    expect(zelle.email.text).toContain("by Zelle for 2 charters");
+    expect(zelle.email.text).toContain("Zelle usually arrives within minutes.");
+    expect(zelle.email.text).not.toContain("See your earnings");
   });
 
-  it("the team copy of the insurance reminder uses the team layout", () => {
+  it("owner mail never repeats the phone number the footer already gives", () => {
+    for (const s of ALL_SAMPLES.filter((x) => x.name.startsWith("owner.") && !isTeamMail(x))) {
+      const { text } = run(s).email;
+      expect(text.match(/\(305\) 521-8877/g), title(s)).toHaveLength(1);
+    }
+  });
+
+  it("the invite names who sent it, or doesn't when KOS Yachts did", () => {
+    expect(renderEmail("owner.invite", SAMPLES["owner.invite"]).text).toContain(
+      "Sam Rivera added you as a manager of Rivera Yachts in the KOS Yachts owner portal. You'll see the boats, calendar and charters."
+    );
+    const house = run(VARIANTS.find((v) => v.name === "owner.invite")!);
+    expect(house.email.text).toContain("You've been added as an owner of Rivera Yachts");
+    expect(house.email.text).toContain("This link works until October 29 at 11:00 AM EDT,");
+    // An invite made in the evening, Eastern time, expires that evening, not the next UTC day.
+    expect(
+      renderEmail("owner.invite", {
+        ...SAMPLES["owner.invite"],
+        expiresAt: "2026-10-29T01:30:00.000Z",
+      }).text
+    ).toContain("This link works until October 28 at 9:30 PM EDT,");
+    expect(house.sms).toBe(
+      "KOS Yachts: you're invited to Rivera Yachts. Accept: https://kos.test/owner-invite/tok"
+    );
+  });
+
+  it("the monthly statement lists charters, the summary and payouts (rule 11.6)", () => {
+    const { subject, text } = renderEmail(
+      "owner.monthly_statement",
+      SAMPLES["owner.monthly_statement"]
+    );
+    expect(subject).toBe("Your KOS Yachts statement for October 2026");
+    expect(text).toContain("Charters\nOct 7 · KOS-1042 · Azimut 60: $1,600.00\nOct 18 · KOS-1051");
+    expect(text).toContain(
+      "Summary\nYour pay: $2,800.00\nPaid to you in October: $1,600.00\nStill owed: $1,200.00"
+    );
+    expect(text).toContain("Payouts\nOct 7 · KOS-1042 · Azimut 60: $1,600.00");
+  });
+
+  it("a month with no charters says so, and a voided payout shows negative", () => {
+    const empty = run(VARIANTS.find((v) => v.name === "owner.monthly_statement")!);
+    expect(empty.email.text).toContain(
+      "Here's your statement for September 2026. There were no charters on your boats in September."
+    );
+    expect(empty.email.text).toContain("Paid to you in September: -$500.00");
+    expect(empty.email.text).not.toContain("Charters\n");
+    expect(empty.email.text).toContain("Aug 30 · KOS-1001 · Azimut 60: -$500.00");
+  });
+
+  it("the insurance reminder goes to the owner in brand mail, to the team in team mail (rule 3.7)", () => {
+    const owner = renderEmail("owner.insurance_expiring", SAMPLES["owner.insurance_expiring"]);
+    expect(owner.subject).toBe("Azimut 60's insurance expires Nov 15");
+    expect(owner.text).toContain("expires on Sunday, November 15");
+    expect(owner.text).toContain("Open your boat: https://kos.test/owner/boats/boat-1");
     const team = renderEmail("owner.insurance_expiring", {
       ...SAMPLES["owner.insurance_expiring"],
       audience: "team",
+      boatUrl: "https://kos.test/admin/boats/boat-1",
     });
     expect(team.subject).toBe("Insurance expiring: Azimut 60");
     expect(team.text).not.toContain("Hi ");
+    expect(team.text).toContain("Open in admin: https://kos.test/admin/boats/boat-1");
+  });
+});
+
+describe("team mail", () => {
+  it("a team alert skips empty lines and links to admin", () => {
+    const { text, html } = renderEmail("team.alert", SAMPLES["team.alert"]);
+    expect(text).toBe(
+      "Maria paid $1,040.00\n\nTrip: KOS-1042\nGuest: Maria Lopez\n\nConfirm the boat with the owner.\n\n" +
+        "Open in admin: https://kos.test/admin/trips/trip-1\n"
+    );
+    expect(html).toContain('href="https://kos.test/admin/trips/trip-1"');
+    expect(html).toContain(">Maria paid $1,040.00</h1>");
+  });
+
+  it("the jobs' alerts render with every line they pass", () => {
+    const notConfirmed = run(VARIANTS.find((v) => v.label === "the not-confirmed job")!);
+    expect(notConfirmed.email.text).toContain(
+      "Azimut 60: Sat, Nov 7 · 10:00 AM – 2:00 PM EST\nAzimut 60: Needs the owner's OK and a captain"
+    );
+    const replyDue = run(VARIANTS.find((v) => v.label === "the reply-due job, no note")!);
+    expect(replyDue.email.text).toContain("Came in: 21 hours ago");
+    expect(replyDue.email.html).not.toContain("border-left:3px solid");
   });
 });
 
@@ -320,25 +505,49 @@ describe("the HTML layout", () => {
     expect(html).toContain("&lt;x&gt;");
     expect(html).toContain("&quot;&amp;&#39;");
     expect(escapeHtml("<a href='x'>")).toBe("&lt;a href=&#39;x&#39;&gt;");
+    const team = draftToHtml(draft({ layout: "team", heading: "<script>", greeting: null }));
+    expect(team).toContain("&lt;script&gt;");
+    expect(team).not.toContain("<script>");
   });
 
   it("only links http, https and mailto", () => {
-    const bad = draftToHtml(
-      draft({ blocks: [{ kind: "action", label: "Go", url: "javascript:alert(1)" }] })
-    );
-    expect(bad).not.toContain("href=");
-    const good = draftToHtml(
-      draft({ blocks: [{ kind: "action", label: "Go", url: "https://kos.test" }] })
-    );
-    expect(good).toContain('href="https://kos.test"');
+    for (const layout of ["brand", "team"] as const) {
+      const bad = draftToHtml(
+        draft({ layout, blocks: [{ kind: "action", label: "Go", url: "javascript:alert(1)" }] })
+      );
+      expect(bad).not.toContain("href=");
+      const good = draftToHtml(
+        draft({ layout, blocks: [{ kind: "action", label: "Go", url: "https://kos.test" }] })
+      );
+      expect(good).toContain('href="https://kos.test"');
+    }
   });
 
-  it("the text body lists rows, lists and the button link", () => {
+  it("links KOS Yachts' own inbox and phone number", () => {
+    const html = draftToHtml(draft({ footer: "contact" }));
+    expect(html).toContain('href="mailto:contact@kosyachts.com"');
+    expect(html).toContain('href="tel:+13055218877"');
+  });
+
+  it("keeps an amount on one line and gives its label the rest of the row", () => {
+    const rows = [{ label: "Charter, 4 hours", value: "$2,000.00" }];
+    const amounts = draftToHtml(
+      draft({ blocks: [{ kind: "rows", title: null, rows, amounts: true }] })
+    );
+    expect(amounts).toContain('<td width="100%"');
+    expect(amounts).toContain("white-space:nowrap;");
+    const plain = draftToHtml(draft({ blocks: [{ kind: "rows", title: null, rows }] }));
+    expect(plain).toContain('<td width="40%"');
+    expect(plain).not.toContain("white-space:nowrap;");
+  });
+
+  it("the text body lists rows, lists, the code and the button link", () => {
     const text = draftToText(
       draft({
         greeting: "Hi Maria,",
         blocks: [
-          { kind: "paragraph", text: "Hello." },
+          { kind: "paragraph", text: ["Hello ", { strong: "there" }, "."] },
+          { kind: "code", code: "123456" },
           { kind: "list", title: "Next", items: ["One", "Two"] },
           { kind: "action", label: "Open", url: "https://kos.test" },
         ],
@@ -347,8 +556,16 @@ describe("the HTML layout", () => {
       })
     );
     expect(text).toBe(
-      "Hi Maria,\n\nHello.\n\nNext\n- One\n- Two\n\nOpen: https://kos.test\n\nWarm regards,\nKOS Yachts\n\n" +
+      "Hi Maria,\n\nHello there.\n\n123456\n\nNext\n- One\n- Two\n\nOpen: https://kos.test\n\nWarm regards,\nKOS Yachts\n\n" +
         "Questions? Reply to this email, write to contact@kosyachts.com, or call or text (305) 521-8877.\n"
     );
+  });
+});
+
+describe("gsmSafe", () => {
+  it("turns dots, dashes, curly quotes and narrow spaces into the GSM alphabet", () => {
+    expect(gsmSafe("Sat, Nov 7 · 10:00 AM – 2:00 PM")).toBe("Sat, Nov 7, 10:00 AM - 2:00 PM");
+    expect(gsmSafe("Maria’s “trip”…")).toBe('Maria\'s "trip"...');
+    expect(gsmSafe("Plain text $5 & 10%")).toBe("Plain text $5 & 10%");
   });
 });

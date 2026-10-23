@@ -1,16 +1,17 @@
 import { format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import type { PayoutMethod } from "@/shared/domain/values";
-import { KOS_CONTACT_PHONE, type DraftBlock, type EmailDraft } from "./draft";
+import type { DraftBlock, EmailDraft } from "./draft";
 import { hi, longDate, money, shortDate } from "./format";
 import type { Built } from "./guest";
 import type { OwnerPayoutLine, TemplateData } from "./index";
 
 /**
  * Account, owner and team templates: an email draft (laid out by
- * ./layout.ts) and a text each. The account
- * wording is today's (shared/lib/auth/auth.ts, owner-accounts.data.ts,
- * owner-payouts.service.ts).
+ * ./layout.ts) and a text each. The account wording is today's
+ * (shared/lib/auth/auth.ts, owner-accounts.data.ts, owner-payouts.service.ts).
+ * Owner mail ends with the same contact footer as guest mail, so a footnote
+ * never repeats the phone number.
  */
 
 /** One message, one button: the account emails' shape. */
@@ -20,7 +21,7 @@ function accountEmail(i: {
   previewText: string;
   lead: string;
   button: { label: string; url: string } | null;
-  footnote: string;
+  footnote: string | null;
   extra?: DraftBlock[];
 }): EmailDraft {
   return {
@@ -32,7 +33,7 @@ function accountEmail(i: {
       { kind: "paragraph", text: i.lead },
       ...(i.extra ?? []),
       ...(i.button ? [{ kind: "action" as const, ...i.button }] : []),
-      { kind: "note", text: i.footnote },
+      ...(i.footnote ? [{ kind: "note" as const, text: i.footnote }] : []),
     ],
     signOff: null,
     footer: "contact",
@@ -54,21 +55,36 @@ const PAID_HOW: Record<PayoutMethod, string> = {
 /** "2026-10" → "October 2026". */
 const monthLabel = (month: string) => format(parseISO(`${month}-01`), "MMMM yyyy");
 
-/** An ISO time as "October 29" (in UTC: an invite has no region). */
-const utcDay = (iso: string) => formatInTimeZone(new Date(iso), "UTC", "MMMM d");
+/** "2026-10" → "October". */
+const monthName = (month: string) => format(parseISO(`${month}-01`), "MMMM");
+
+/**
+ * The team's zone, for a time with no region of its own (an owner invite). The
+ * zone name goes with the time, so a reader elsewhere can tell.
+ */
+const TEAM_TIMEZONE = "America/New_York";
+
+/** An ISO time as "October 28 at 9:00 PM EDT", in the team's zone. */
+const teamTime = (iso: string) =>
+  formatInTimeZone(new Date(iso), TEAM_TIMEZONE, "MMMM d 'at' h:mm a zzz");
+
+/** "10 minutes", "1 minute". */
+const minutes = (n: number) => (n === 1 ? "1 minute" : `${n} minutes`);
 
 export const accountTemplates = {
+  // One code signs in and confirms an email before booking or paying, so the copy names neither.
   "auth.sign_in_code": (d: TemplateData["auth.sign_in_code"]): Built => ({
     email: accountEmail({
       name: null,
-      subject: "Your KOS Yachts sign-in code",
-      previewText: `Your code is ${d.code}.`,
-      lead: `Your sign-in code is ${d.code}. It works for ${d.expiresInMinutes} minutes.`,
+      subject: "Your KOS Yachts code",
+      previewText: `${d.code} is your code. It works for ${minutes(d.expiresInMinutes)}.`,
+      lead: `Here's your KOS Yachts code. Enter it on the page that asked for it. It works for ${minutes(d.expiresInMinutes)}.`,
+      extra: [{ kind: "code", code: d.code }],
       button: null,
       footnote:
-        "Didn't try to sign in? You can ignore this email; nobody can sign in without the code.",
+        "Didn't ask for a code? You can ignore this email. Nobody can use your account without it.",
     }),
-    sms: `Your KOS Yachts code is ${d.code}. It works for ${d.expiresInMinutes} minutes.`,
+    sms: `${d.code} is your KOS Yachts code. It works for ${minutes(d.expiresInMinutes)}.`,
   }),
 
   "auth.verify_email": (d: TemplateData["auth.verify_email"]): Built => ({
@@ -76,7 +92,7 @@ export const accountTemplates = {
       name: d.name,
       subject: "Confirm your email — KOS Yachts",
       previewText: "One click to confirm your email address.",
-      lead: "Please confirm this is your email address. It's where we send proposals, receipts and trip details.",
+      lead: "Please confirm this is your email address. It's where we send your trip, your receipts and your trip details.",
       button: { label: "Confirm my email", url: d.url },
       footnote: "Didn't create an account with us? You can ignore this email.",
     }),
@@ -122,16 +138,16 @@ export const accountTemplates = {
     const trips = d.payouts.length === 1 ? "1 charter" : `${d.payouts.length} charters`;
     const footnote =
       d.method === "STRIPE"
-        ? `Bank deposits usually land in 1 to 2 business days; your Stripe dashboard (from Earnings) shows it. Questions? Call or text ${KOS_CONTACT_PHONE}.`
+        ? "Bank deposits usually land in 1 to 2 business days. Your Stripe dashboard, linked from Earnings, shows each one."
         : d.method === "ZELLE"
-          ? `Zelle usually arrives within minutes. Don't see it? Call or text ${KOS_CONTACT_PHONE}.`
-          : `Questions? Call or text ${KOS_CONTACT_PHONE}.`;
+          ? "Zelle usually arrives within minutes."
+          : null;
     return {
       email: accountEmail({
         name: d.ownerName,
-        subject: `KOS sent you ${money(d.totalCents)}`,
-        previewText: `For ${trips}.`,
-        lead: `KOS sent you ${money(d.totalCents)}${how} for ${trips}.`,
+        subject: `KOS Yachts sent you ${money(d.totalCents)}`,
+        previewText: `${money(d.totalCents)}${how} for ${trips}.`,
+        lead: `KOS Yachts sent you ${money(d.totalCents)}${how} for ${trips}.`,
         button: d.earningsUrl ? { label: "See your earnings", url: d.earningsUrl } : null,
         footnote,
         extra: [
@@ -142,6 +158,7 @@ export const accountTemplates = {
               ...d.payouts.map(payoutRow),
               { label: "Total", value: money(d.totalCents), strong: true },
             ],
+            amounts: true,
           },
         ],
       }),
@@ -150,21 +167,24 @@ export const accountTemplates = {
   },
 
   "owner.invite": (d: TemplateData["owner.invite"]): Built => {
-    const who = d.invitedBy ?? "KOS Yachts";
+    const as = d.role === "OWNER" ? "an owner" : "a manager";
     const what =
       d.role === "OWNER"
         ? "You'll see the boats, calendar, charters and earnings, and can invite your own team."
         : "You'll see the boats, calendar and charters.";
+    const added = d.invitedBy
+      ? `${d.invitedBy} added you as ${as} of ${d.accountName}`
+      : `You've been added as ${as} of ${d.accountName}`;
     return {
       email: accountEmail({
         name: null,
         subject: `You're invited to ${d.accountName} on KOS Yachts`,
-        previewText: `${who} added you as ${d.role === "OWNER" ? "an owner" : "a manager"} of ${d.accountName}.`,
-        lead: `${who} added you as ${d.role === "OWNER" ? "an owner" : "a manager"} of ${d.accountName} in the KOS owner portal. ${what}`,
+        previewText: `${added}.`,
+        lead: `${added} in the KOS Yachts owner portal. ${what}`,
         button: { label: "Accept invite", url: d.acceptUrl },
-        footnote: `This link works until ${utcDay(d.expiresAt)}, with this email address only. If you weren't expecting it, you can ignore this email.`,
+        footnote: `This link works until ${teamTime(d.expiresAt)}, with this email address only. If you weren't expecting it, you can ignore this email.`,
       }),
-      sms: `KOS Yachts: ${who} invited you to ${d.accountName}. Accept: ${d.acceptUrl}`,
+      sms: `KOS Yachts: you're invited to ${d.accountName}${d.invitedBy ? ` by ${d.invitedBy}` : ""}. Accept: ${d.acceptUrl}`,
     };
   },
 
@@ -188,11 +208,11 @@ export const accountTemplates = {
     return {
       email: accountEmail({
         name: null,
-        subject: `${d.boatName}'s insurance expires ${date}`,
+        subject: `${d.boatName}'s insurance expires ${shortDate(d.expiry)}`,
         previewText: "Send us the renewed policy so the boat stays bookable.",
         lead: `The insurance on ${d.boatName} expires on ${date}. Please send us the renewed policy before then: a boat with expired insurance can't be booked.`,
         button: d.boatUrl ? { label: "Open your boat", url: d.boatUrl } : null,
-        footnote: `Already renewed? Reply to this email with the new policy. Questions? Call or text ${KOS_CONTACT_PHONE}.`,
+        footnote: "Already renewed? Reply to this email with the new policy.",
       }),
       sms: `KOS Yachts: the insurance on ${d.boatName} expires ${date}. Please send us the renewed policy.`,
     };
@@ -200,35 +220,48 @@ export const accountTemplates = {
 
   "owner.monthly_statement": (d: TemplateData["owner.monthly_statement"]): Built => {
     const month = monthLabel(d.month);
+    // Sent on the 1st for the month before, so never "this month".
+    const inMonth = `in ${monthName(d.month)}`;
+    const charters: DraftBlock[] =
+      d.trips.length > 0
+        ? [
+            {
+              kind: "rows",
+              title: "Charters",
+              rows: d.trips.map(payoutRow),
+              amounts: true,
+            },
+          ]
+        : [];
+    const payouts: DraftBlock[] =
+      d.payouts.length > 0
+        ? [{ kind: "rows", title: "Payouts", rows: d.payouts.map(payoutRow), amounts: true }]
+        : [];
     return {
       email: accountEmail({
         name: d.ownerName,
-        subject: `Your KOS statement for ${month}`,
+        subject: `Your KOS Yachts statement for ${month}`,
         previewText: `${month}: ${money(d.ownerPayCents)} owner pay, ${money(d.paidCents)} paid.`,
-        lead: `Here's your statement for ${month}: the charters on your boats, your pay for them, and what KOS sent you.`,
+        lead:
+          d.trips.length > 0
+            ? `Here's your statement for ${month}: the charters on your boats, your pay for them, and what KOS Yachts sent you.`
+            : `Here's your statement for ${month}. There were no charters on your boats ${inMonth}.`,
         button: d.earningsUrl ? { label: "See your earnings", url: d.earningsUrl } : null,
-        footnote: `Something look wrong? Reply to this email or call or text ${KOS_CONTACT_PHONE}.`,
+        footnote: "Something look wrong? Reply to this email and we'll look into it.",
         extra: [
-          {
-            kind: "rows",
-            title: "Charters",
-            rows:
-              d.trips.length > 0
-                ? d.trips.map(payoutRow)
-                : [{ label: "No charters this month", value: money(0) }],
-          },
+          ...charters,
           {
             kind: "rows",
             title: "Summary",
             rows: [
               { label: "Your pay", value: money(d.ownerPayCents) },
-              { label: "Paid to you", value: money(d.paidCents) },
+              // Payouts by the day they were sent, which may be for earlier charters.
+              { label: `Paid to you ${inMonth}`, value: money(d.paidCents) },
               { label: "Still owed", value: money(d.owedCents), strong: d.owedCents > 0 },
             ],
+            amounts: true,
           },
-          ...(d.payouts.length > 0
-            ? [{ kind: "rows" as const, title: "Payouts", rows: d.payouts.map(payoutRow) }]
-            : []),
+          ...payouts,
         ],
       }),
       sms: `KOS Yachts: your ${month} statement: ${money(d.ownerPayCents)} owner pay, ${money(d.paidCents)} paid, ${money(d.owedCents)} owed.`,

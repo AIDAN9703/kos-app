@@ -1,7 +1,9 @@
 import { Metadata } from "next";
 
+import RequestToBook from "@/features/_marketing/landing/components/RequestToBook";
+
 export const metadata: Metadata = {
-  title: "Contact | KOS",
+  title: "Contact | KOS Yachts",
   description:
     "Call, email, or text the KOS Yachts team — or send a charter inquiry. We reply within 24 hours.",
 };
@@ -129,6 +131,9 @@ export default function ContactPage() {
           </div>
         </div>
       </section>
+
+      {/* ── Send a charter inquiry (no account needed; the team replies within 24 hours) ── */}
+      <RequestToBook source="CONTACT_PAGE" />
     </div>
   );
 }

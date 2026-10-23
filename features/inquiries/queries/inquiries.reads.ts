@@ -17,6 +17,7 @@ import type { Queryable } from "@/database/client";
 import { boats, customers, inquiries, trips, users } from "@/database/schema";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import { parseRoles } from "@/shared/lib/auth/permissions";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { RegionId } from "@/shared/domain/values";
 import type { InquiryFilters, InquiryRow, StaffScope } from "../inquiry.types";
 
@@ -87,6 +88,8 @@ function toRow(raw: RawRow, now: Date | null): InquiryRow {
 }
 
 export async function getInquiry(q: Queryable, id: string): Promise<InquiryRow | null> {
+  // A malformed id (from a link) is "not found", not a Postgres error.
+  if (!isUuid(id)) return null;
   const [raw] = await baseQuery(q).where(eq(inquiries.id, id)).limit(1);
   return raw ? toRow(raw, null) : null;
 }

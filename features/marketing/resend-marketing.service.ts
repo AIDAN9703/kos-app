@@ -1,103 +1,256 @@
 import "server-only";
 
-import { Resend } from "resend";
-import { AUDIENCE_ALL } from "@/features/marketing/marketing.types";
+import type { ErrorResponse } from "resend";
+import { getResend } from "@/shared/lib/services/resend.client";
+import { AUDIENCE_ALL, resendNameParts, segmentName } from "./domain/lists";
+import { MARKETING_FROM, MARKETING_REPLY_TO, marketingIsProduction } from "./marketing.config";
 
 /**
  * Resend's side of marketing: contacts, segments (one per list, plus
- * everyone), broadcasts, test sends and webhook checks. Resend sends the
- * broadcasts and runs the unsubscribe link and preference page.
+ * everyone), broadcasts, test sends. Resend sends the broadcasts and runs the
+ * unsubscribe link and preference page. No database here: the flows record
+ * what these calls return.
  */
 
-export const MARKETING_FROM = "KOS Yachts <marketing@kosyachts.com>";
-const MARKETING_REPLY_TO = "contact@kosyachts.com";
+/** A Resend call that failed. `retryable` (rate limit, outage) means stop and try the next run. */
+export class ResendCallError extends Error {
+  constructor(
+    what: string,
+    readonly statusCode: number | null,
+    message: string
+  ) {
+    super(`Resend ${what} failed: ${message}`);
+    this.name = "ResendCallError";
+  }
 
-/* Contacts are shared across the whole Resend team, so local dev and preview
-   deployments use their own segments, and only push test addresses
-   (…@resend.dev): a dev database full of real people never reaches Resend. */
-const isProduction = process.env.VERCEL_ENV
-  ? process.env.VERCEL_ENV === "production"
-  : process.env.NODE_ENV === "production";
-export const TEST_ADDRESSES_ONLY = !isProduction;
-
-let client: Resend | null = null;
-function resend(): Resend {
-  if (!process.env.RESEND_API_KEY) throw new Error("RESEND_API_KEY is not configured");
-  client ??= new Resend(process.env.RESEND_API_KEY);
-  return client;
+  get retryable(): boolean {
+    return this.statusCode === null || this.statusCode === 429 || this.statusCode >= 500;
+  }
 }
 
-function fail(what: string, error: { message: string } | null): never {
-  throw new Error(`Resend ${what} failed: ${error?.message ?? "no response"}`);
+/**
+ * Resend didn't say whether it took the broadcast (no answer, or a 5xx): it
+ * may already be going out, so the campaign must not become a draft again.
+ */
+export class BroadcastOutcomeUnknownError extends ResendCallError {
+  constructor(statusCode: number | null, message: string) {
+    super("sending the campaign", statusCode, message);
+    this.name = "BroadcastOutcomeUnknownError";
+  }
 }
 
-function segmentName(list: string): string {
-  const name = list === AUDIENCE_ALL ? "KOS · Everyone" : `KOS · ${list}`;
-  // "[dev]" lists in Resend hold real addresses from an early sync before the test-only rule: never reuse them.
-  return isProduction ? name : `[test] ${name}`;
+function fail(what: string, error: ErrorResponse | null): never {
+  throw new ResendCallError(what, error?.statusCode ?? null, error?.message ?? "no response");
+}
+
+const isNotFound = (error: ErrorResponse | null) =>
+  error?.statusCode === 404 || error?.name === "not_found";
+const isAlreadyThere = (error: ErrorResponse | null) =>
+  error?.statusCode === 409 || /exist|already/i.test(error?.message ?? "");
+/** Resend refused the address itself (malformed, say). 401 and 403 are a setup problem, not this. */
+const isRefusedAddress = (error: ErrorResponse | null) =>
+  error?.statusCode === 400 ||
+  error?.statusCode === 422 ||
+  error?.name === "validation_error" ||
+  error?.name === "invalid_parameter";
+
+const sameAddress = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * Resend allows 10 requests a second for the whole team, booking emails
+ * included: marketing calls go at most one per 130 ms.
+ */
+const MIN_CALL_GAP_MS = 130;
+let lastCallAt = 0;
+async function pace(): Promise<void> {
+  const wait = lastCallAt + MIN_CALL_GAP_MS - Date.now();
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  lastCallAt = Date.now();
 }
 
 const segmentIds = new Map<string, string>();
 
-/** The Resend segment for a list ("ALL" or a source), created the first time it's needed. */
-async function segmentFor(list: string): Promise<string> {
-  const name = segmentName(list);
-  if (segmentIds.has(name)) return segmentIds.get(name)!;
+/** The Resend segment for an audience (ALL or a source), created the first time it's needed. */
+async function segmentFor(audience: string): Promise<string> {
+  const name = segmentName(audience, marketingIsProduction());
+  const known = segmentIds.get(name);
+  if (known) return known;
   let after: string | undefined;
   do {
-    const { data, error } = await resend().segments.list(after ? { limit: 100, after } : { limit: 100 });
+    await pace();
+    const { data, error } = await getResend().segments.list(
+      after ? { limit: 100, after } : { limit: 100 }
+    );
     if (!data) fail("listing segments", error);
     data.data.forEach((s) => segmentIds.set(s.name, s.id));
     after = data.has_more ? data.data[data.data.length - 1]?.id : undefined;
   } while (after && !segmentIds.has(name));
   if (!segmentIds.has(name)) {
-    const { data, error } = await resend().segments.create({ name });
+    await pace();
+    const { data, error } = await getResend().segments.create({ name });
     if (!data) fail("creating a segment", error);
     segmentIds.set(name, data.id);
   }
   return segmentIds.get(name)!;
 }
 
-/** Create the contact in Resend (in Everyone and its own list), or update it. Returns Resend's id. */
-export async function pushContact(contact: {
+interface FoundContact {
+  id: string;
   email: string;
-  firstName: string | null;
-  lastName: string | null;
-  source: string;
   unsubscribed: boolean;
-  resendContactId: string | null;
-}): Promise<string> {
-  const segments = [{ id: await segmentFor(AUDIENCE_ALL) }, { id: await segmentFor(contact.source) }];
-  if (!contact.resendContactId) {
-    const { data, error } = await resend().contacts.create({
-      email: contact.email,
-      firstName: contact.firstName ?? undefined,
-      lastName: contact.lastName ?? undefined,
-      unsubscribed: contact.unsubscribed,
-      segments,
-    });
-    if (data) return data.id;
-    // Already in Resend (added in its dashboard, or by another environment): update it below.
-    if (error?.statusCode !== 409 && !/exist/i.test(error?.message ?? "")) fail("creating a contact", error);
-  }
-  const select = contact.resendContactId ? { id: contact.resendContactId } : { email: contact.email };
-  const { data, error } = await resend().contacts.update({
-    ...select,
-    unsubscribed: contact.unsubscribed,
-    firstName: contact.firstName,
-    lastName: contact.lastName,
-  });
-  if (!data) fail("updating a contact", error);
-  if (!contact.resendContactId) {
-    for (const segment of segments) {
-      const added = await resend().contacts.segments.add({ contactId: data.id, segmentId: segment.id });
-      if (added.error && !/exist|already/i.test(added.error.message)) fail("adding a contact to a list", added.error);
-    }
-  }
-  return data.id;
 }
 
-/** Send now, or schedule; returns the broadcast id. */
+/** The contact as Resend has it, or null when it has no such contact. */
+async function findContact(
+  select: { id: string } | { email: string }
+): Promise<FoundContact | null> {
+  await pace();
+  const { data, error } = await getResend().contacts.get(select);
+  if (data) return { id: data.id, email: data.email, unsubscribed: data.unsubscribed };
+  if (isNotFound(error)) return null;
+  fail("reading a contact", error);
+}
+
+/**
+ * Deletes a contact whose address the customer no longer has (Resend can't
+ * change a contact's email). Its webhook echo names an address no customer
+ * has, so it changes nothing here; a later customer with that address starts
+ * fresh rather than inheriting it.
+ */
+async function retireContact(id: string): Promise<void> {
+  await pace();
+  const { error } = await getResend().contacts.remove({ id });
+  if (error && !isNotFound(error)) fail("removing an old address", error);
+}
+
+export interface PushContact {
+  email: string;
+  name: string;
+  /** customer.source: the list's segment a new contact joins, with everyone. */
+  source: string;
+  subscribed: boolean;
+  resendContactId: string | null;
+  /**
+   * Subscribed again after an unsubscribe KOS recorded (consent newer than
+   * it). Resend still shows that old unsubscribe, which this push may lift.
+   */
+  reconsented: boolean;
+}
+
+export interface PushOutcome {
+  /** Resend's id for the contact, or null when Resend has none. */
+  resendContactId: string | null;
+  /** Subscribed here, unsubscribed (or deleted) in Resend: nothing was pushed. */
+  unsubscribedInResend: boolean;
+}
+
+/**
+ * Brings Resend's copy of one customer up to date (rule 14.2).
+ * - Subscribed: Resend is read first. A contact Resend has unsubscribed (a
+ *   click in a dashboard send, a missed webhook), or one deleted there, is
+ *   never subscribed again from here, unless KOS recorded that unsubscribe
+ *   and the person agreed again since (`reconsented`). Otherwise the outcome
+ *   says so and the flow records the unsubscribe. A contact Resend lets us
+ *   subscribe is updated, or created in Everyone and its list.
+ * - The customer's email changed since the contact was made: Resend can't
+ *   change a contact's address, so the old contact is deleted and the new
+ *   address is found or created as above. An unsubscribe on the old contact
+ *   still counts, unless they agreed again since.
+ * - Not subscribed: Resend is told, if it has the contact. Nobody is added to
+ *   Resend just to say no, and an address Resend refuses to hold (malformed)
+ *   is done too: nobody there can be mailed.
+ */
+export async function pushContact(c: PushContact): Promise<PushOutcome> {
+  const names = resendNameParts(c.name, c.email);
+  const contacts = getResend().contacts;
+
+  if (!c.subscribed) {
+    await pace();
+    const select = c.resendContactId ? { id: c.resendContactId } : { email: c.email };
+    const { data, error } = await contacts.update({ ...select, unsubscribed: true });
+    if (data) return { resendContactId: data.id, unsubscribedInResend: false };
+    if (isNotFound(error)) return { resendContactId: null, unsubscribedInResend: false };
+    if (!c.resendContactId && isRefusedAddress(error)) {
+      return { resendContactId: null, unsubscribedInResend: false };
+    }
+    fail("unsubscribing a contact", error);
+  }
+
+  let existing = await findContact(
+    c.resendContactId ? { id: c.resendContactId } : { email: c.email }
+  );
+  if (c.resendContactId && existing && !sameAddress(existing.email, c.email)) {
+    // Their email changed in KOS (a typo fixed, say). An unsubscribe under the old one still stands.
+    if (existing.unsubscribed && !c.reconsented) {
+      return { resendContactId: existing.id, unsubscribedInResend: true };
+    }
+    await retireContact(existing.id);
+    c = { ...c, resendContactId: null };
+    existing = await findContact({ email: c.email });
+  }
+  if (c.resendContactId && !existing) {
+    // Ours once, deleted in Resend since: the webhook counts that as an unsubscribe, and so does this.
+    if (!c.reconsented) return { resendContactId: null, unsubscribedInResend: true };
+    // They agreed again after it: start over from the address.
+    c = { ...c, resendContactId: null };
+    existing = await findContact({ email: c.email });
+  }
+  if (existing) return resubscribeExisting(c, existing, names);
+
+  const segments = [{ id: await segmentFor(AUDIENCE_ALL) }, { id: await segmentFor(c.source) }];
+  await pace();
+  const { data, error } = await contacts.create({
+    email: c.email,
+    firstName: names.firstName ?? undefined,
+    lastName: names.lastName ?? undefined,
+    unsubscribed: false,
+    segments,
+  });
+  if (data) return { resendContactId: data.id, unsubscribedInResend: false };
+  if (isAlreadyThere(error)) {
+    // Created a moment ago somewhere else: read it, then treat it as one Resend already had.
+    const now = await findContact({ email: c.email });
+    if (now) return resubscribeExisting({ ...c, resendContactId: null }, now, names);
+  }
+  fail("creating a contact", error);
+}
+
+/** A subscribed customer Resend already has: never over an unsubscribe KOS didn't see. */
+async function resubscribeExisting(
+  c: PushContact,
+  existing: FoundContact,
+  names: { firstName: string | null; lastName: string | null }
+): Promise<PushOutcome> {
+  if (existing.unsubscribed && !c.reconsented) {
+    return { resendContactId: existing.id, unsubscribedInResend: true };
+  }
+  const contacts = getResend().contacts;
+  await pace();
+  const { data, error } = await contacts.update({
+    id: existing.id,
+    unsubscribed: false,
+    firstName: names.firstName,
+    lastName: names.lastName,
+  });
+  if (!data) fail("updating a contact", error);
+  if (!c.resendContactId) {
+    // Added in Resend's dashboard or by another environment: put it on our segments too.
+    for (const audience of [AUDIENCE_ALL, c.source]) {
+      const segmentId = await segmentFor(audience);
+      await pace();
+      const added = await contacts.segments.add({ contactId: existing.id, segmentId });
+      if (added.error && !isAlreadyThere(added.error))
+        fail("adding a contact to a list", added.error);
+    }
+  }
+  return { resendContactId: existing.id, unsubscribedInResend: false };
+}
+
+/**
+ * Send now, or schedule; returns the broadcast id. A refusal (a 4xx, a rate
+ * limit) is a ResendCallError: nothing went out. No answer or a 5xx is a
+ * BroadcastOutcomeUnknownError: it may be going out.
+ */
 export async function createBroadcast(campaign: {
   name: string;
   subject: string;
@@ -107,8 +260,10 @@ export async function createBroadcast(campaign: {
   audience: string;
   scheduledAt: Date | null;
 }): Promise<string> {
-  const { data, error } = await resend().broadcasts.create({
-    segmentId: await segmentFor(campaign.audience),
+  const segmentId = await segmentFor(campaign.audience);
+  await pace();
+  const { data, error } = await getResend().broadcasts.create({
+    segmentId,
     from: MARKETING_FROM,
     replyTo: MARKETING_REPLY_TO,
     name: campaign.name,
@@ -119,25 +274,45 @@ export async function createBroadcast(campaign: {
     send: true,
     ...(campaign.scheduledAt ? { scheduledAt: campaign.scheduledAt.toISOString() } : {}),
   });
-  if (!data) fail("sending the campaign", error);
+  if (!data) {
+    const status = error?.statusCode ?? null;
+    if (status === null || status >= 500) {
+      throw new BroadcastOutcomeUnknownError(status, error?.message ?? "no response");
+    }
+    fail("sending the campaign", error);
+  }
   return data.id;
 }
 
-/** Cancel a scheduled broadcast (Resend returns it to a draft on its side). */
+/** Cancel a scheduled broadcast (Resend returns it to a draft on its side). The SDK has no method for it. */
 export async function cancelBroadcast(id: string): Promise<void> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) throw new Error("RESEND_API_KEY is not configured");
+  await pace();
   const res = await fetch(`https://api.resend.com/broadcasts/${encodeURIComponent(id)}/cancel`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}` },
+    headers: { Authorization: `Bearer ${apiKey}` },
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new Error(`Resend cancelling the campaign failed: ${body?.message ?? res.status}`);
+    throw new ResendCallError(
+      "cancelling the campaign",
+      res.status,
+      body?.message ?? String(res.status)
+    );
   }
 }
 
-/** A one-off copy to one inbox, so the team can check it before it goes out. */
-export async function sendTestEmail(to: string, email: { subject: string; html: string; text: string }): Promise<void> {
-  const { error } = await resend().emails.send({
+/**
+ * A one-off copy to one inbox, so the team can check it before it goes out.
+ * The flow has already applied messaging's outside-production rule to `to`.
+ */
+export async function sendTestEmail(
+  to: string,
+  email: { subject: string; html: string; text: string }
+): Promise<void> {
+  await pace();
+  const { error } = await getResend().emails.send({
     from: MARKETING_FROM,
     to,
     replyTo: MARKETING_REPLY_TO,
@@ -146,11 +321,4 @@ export async function sendTestEmail(to: string, email: { subject: string; html: 
     text: email.text,
   });
   if (error) fail("sending the test", error);
-}
-
-/** Check a webhook really came from Resend; throws when the signature doesn't match. */
-export function verifyResendWebhook(payload: string, headers: { id: string; timestamp: string; signature: string }) {
-  const webhookSecret = process.env.RESEND_WEBHOOK_SECRET;
-  if (!webhookSecret) throw new Error("RESEND_WEBHOOK_SECRET is not configured");
-  return resend().webhooks.verify({ payload, headers, webhookSecret });
 }

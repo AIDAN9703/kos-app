@@ -1,13 +1,7 @@
 "use client";
 
 import { Anchor } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/shared/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./GlassCard";
 import { CheckboxGroup } from "@/features/boats/components/forms/FormHelpers";
 
 export function CharterOptionsSection() {
@@ -16,9 +10,9 @@ export function CharterOptionsSection() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <Anchor className="h-4 w-4" />
-          Charter Configuration
+          Charter options
         </CardTitle>
-        <CardDescription>Charter and booking options</CardDescription>
+        <CardDescription>What a charter on this boat includes.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
           <CheckboxGroup 
@@ -27,7 +21,6 @@ export function CharterOptionsSection() {
               { name: 'crewIncluded', label: 'Crew Included', description: 'Crew is included in the price' },
               { name: 'dayCharter', label: 'Day Charter', description: 'Available for day charters' },
               { name: 'termCharter', label: 'Term Charter', description: 'Available for multi-day charters' },
-              { name: 'instantBook', label: 'Instant Book', description: 'Allow instant booking without approval' },
               { name: 'fuelIncluded', label: 'Fuel Included', description: 'Fuel is included in the price' }
             ]}
             className="grid grid-cols-1 md:grid-cols-2 gap-6"

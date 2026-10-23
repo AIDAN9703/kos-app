@@ -67,7 +67,11 @@ export default function ForgotPasswordForm() {
           />
         </div>
         {error && <p className="text-sm text-destructive">{error}</p>}
-        <Button type="submit" disabled={isSubmitting} className="mt-2 h-11 w-full text-sm font-medium sm:h-10">
+        <Button
+          type="submit"
+          disabled={isSubmitting}
+          className="mt-2 h-11 w-full text-sm font-medium sm:h-10"
+        >
           {isSubmitting ? "Sending…" : "Send reset link"}
         </Button>
       </form>

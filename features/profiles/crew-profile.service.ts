@@ -4,12 +4,14 @@ import "server-only";
  * Crew profile: assignment lists, admin entity table, and promote-from-admin.
  */
 
-import { db } from "@/database/db";
-import { crewProfiles, users } from "@/database/schema";
+import { db } from "@/database/client";
+import { crewProfiles, users, type crewStatusEnum } from "@/database/schema";
 import { and, asc, eq } from "drizzle-orm";
-import type { CrewStatus } from "@/database/types";
 import type { PromoteCrewFormInput } from "@/features/profiles/promote-crew.validation";
 import { addUserRole, notDeactivatedSql } from "@/features/users/user-access.service";
+import type { Role } from "@/shared/lib/auth/permissions";
+
+type CrewStatus = (typeof crewStatusEnum.enumValues)[number];
 
 /** Profiles in these states cannot be overwritten by admin promote (already crew or restricted). */
 const NON_PROMOTABLE_CREW_STATUSES = new Set<CrewStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
@@ -49,7 +51,11 @@ class CrewProfileService {
    * Sets status ACTIVE so the user appears in booking crew assignment.
    * Fails if profile is already ACTIVE, ON_LEAVE, or SUSPENDED.
    */
-  async promoteFromAdmin(userId: string, data: PromoteCrewFormInput): Promise<void> {
+  /** Returns the roles before and after (null: no such user), for the door to log. */
+  async promoteFromAdmin(
+    userId: string,
+    data: PromoteCrewFormInput
+  ): Promise<{ before: Role[]; after: Role[] } | null> {
     const existing = await db.query.crewProfiles.findFirst({
       where: eq(crewProfiles.userId, userId),
     });
@@ -60,7 +66,7 @@ class CrewProfileService {
     const notes = data.adminNotes?.trim() || null;
 
     // The role is what opens the crew pages; the profile holds the details.
-    await addUserRole(userId, "crew");
+    const roles = await addUserRole(userId, "crew");
 
     if (!existing) {
       await db.insert(crewProfiles).values({
@@ -78,6 +84,7 @@ class CrewProfileService {
         })
         .where(eq(crewProfiles.userId, userId));
     }
+    return roles;
   }
 }
 

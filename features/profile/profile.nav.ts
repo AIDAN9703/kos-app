@@ -24,7 +24,7 @@ export interface ProfileNavItem {
 
 export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
   { href: "/profile", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/profile/bookings", label: "My trips", icon: CalendarDays },
+  { href: "/profile/trips", label: "My trips", icon: CalendarDays },
   { href: "/profile/settings", label: "Account settings", icon: Settings },
 ];
 

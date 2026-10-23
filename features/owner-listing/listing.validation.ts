@@ -1,16 +1,17 @@
 import { z } from "zod";
+import { REGION_IDS } from "@/shared/domain/values";
 import {
   CANCELLATION_POLICIES,
   CAPTAIN_ARRANGEMENTS,
   LISTING_BOAT_TYPES,
-  LISTING_TIMEZONES,
   TRIP_LENGTHS,
 } from "./listing.constants";
 
 /**
  * What an owner may write, one schema per step. These are the ONLY boat
  * fields reachable from the owner side: never active, featured, the owner,
- * listing status, ranking or internal notes.
+ * listing status, markup, ranking or internal notes. Trips and prices are
+ * boat_rate rows (the saveListingTrips use case).
  */
 
 const thisYear = new Date().getFullYear();
@@ -53,7 +54,8 @@ const locationSchema = z.object({
   locationLabel: z.string().trim().min(3, "Add the marina or dock, with the city").max(120),
   dockInfo: optionalText(500),
   parkingInfo: optionalText(500),
-  timezone: enumOf(LISTING_TIMEZONES),
+  /** Null: somewhere KOS doesn't run boats yet (the team follows up). */
+  regionId: z.enum(REGION_IDS).nullable(),
 });
 
 const photosSchema = z.object({

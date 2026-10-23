@@ -4,22 +4,24 @@ import { useState } from "react";
 import Link from "next/link";
 import { Image as IKImage } from "@imagekit/next";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis } from "recharts";
-import { CalendarDays, ExternalLink, Pencil, Ship, Zap } from "lucide-react";
+import { CalendarDays, ExternalLink, Pencil, Ship } from "lucide-react";
 import type { BoatDetail } from "@/features/boats/boat.types";
 import type { BoatShowcaseData, ShowcaseKind } from "@/features/boats/showcase/boat-showcase.types";
 import { GlassHeader, GlassPage, GlassPanel, GlassStat } from "@/shared/admin/components/glass";
 import { BoatActionsMenu } from "./BoatActionsMenu";
 import { Button } from "@/shared/components/ui/button";
 import { getImageKitProps } from "@/shared/lib/utils/imagekit";
-import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
+import { formatInTimeZone } from "date-fns-tz";
+import { rateLength, regionName } from "@/features/boats/boat-presentation";
 import { formatCentsCompact } from "@/shared/lib/utils/money-utils";
 import { cn } from "@/shared/lib/utils/general-utils";
 
+// Chips are neutral: gold is for the page's main action.
 const KIND: Record<ShowcaseKind, { label: string; chip: string }> = {
-  booked: { label: "Booked", chip: "bg-primary/20 text-primary" },
-  proposed: { label: "Proposal", chip: "bg-info/15 text-info" },
-  external: { label: "Imported", chip: "bg-glass-strong text-foreground/70" },
-  block: { label: "Blocked", chip: "bg-destructive/15 text-destructive" },
+  booked: { label: "Booked", chip: "bg-glass-strong text-foreground" },
+  proposed: { label: "On hold", chip: "bg-glass-strong text-foreground/80" },
+  external: { label: "Imported", chip: "bg-glass-inset text-foreground/70" },
+  block: { label: "Blocked", chip: "bg-glass-inset text-foreground/70" },
 };
 
 const CATEGORY: Record<string, string> = {
@@ -86,15 +88,10 @@ function Dial({ pct }: { pct: number }) {
   );
 }
 
-export function BoatShowcase({
-  boat,
-  data,
-  fromHourly,
-}: {
-  boat: BoatDetail;
-  data: BoatShowcaseData;
-  fromHourly: number | null;
-}) {
+/** An instant on the boat's clock. */
+const formatBoatLocal = (d: Date, timezone: string, pattern: string) => formatInTimeZone(d, timezone, pattern);
+
+export function BoatShowcase({ boat, data }: { boat: BoatDetail; data: BoatShowcaseData }) {
   const photos = [boat.mainImage, ...(boat.galleryImages ?? [])].filter((p): p is string => Boolean(p));
   const [active, setActive] = useState(0);
   const hero = photos[active] ?? null;
@@ -111,7 +108,9 @@ export function BoatShowcase({
     ["Sleeps", boat.sleeps ? String(boat.sleeps) : null],
     ["Bathrooms", boat.bathrooms ? String(boat.bathrooms) : null],
     ["Crew", boat.crewIncluded ? "Included" : boat.crewRequired ? "Required" : "Not needed"],
+    ["Region", regionName(boat.regionId) ?? "Not set"],
     ["Turnaround", `${boat.turnaroundMinutes} min`],
+    ["Markup", `${boat.markupPercent}%`],
     ["Owner", boat.ownerAccountName],
   ];
 
@@ -129,13 +128,11 @@ export function BoatShowcase({
         title={title}
         meta={
           <>
-            <span className={cn("rounded-full px-2.5 py-0.5 font-medium", boat.active ? "bg-success/15 text-success" : "bg-glass-strong text-muted-foreground")}>
-              {boat.active ? "Listed" : "Hidden"}
+            <span className={cn("rounded-full px-2.5 py-0.5 font-medium", boat.active ? "bg-glass-strong text-foreground" : "bg-glass-inset text-muted-foreground")}>
+              {boat.active ? "Live" : "Hidden"}
             </span>
             {boat.instantBook && (
-              <span className="flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 font-medium text-primary">
-                <Zap className="size-3" /> Instant Book
-              </span>
+              <span className="rounded-full bg-glass-strong px-2.5 py-0.5 font-medium text-foreground">Instant Book</span>
             )}
             {boat.locationLabel && <span>{boat.locationLabel}</span>}
           </>
@@ -202,7 +199,7 @@ export function BoatShowcase({
 
           <div className="absolute inset-x-4 bottom-4 flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-wrap gap-2">
-              {fromHourly ? <GlassStat label="From" value={`${formatCentsCompact(Math.round(fromHourly * 100))}/hr`} /> : null}
+              {data.fromCents !== null ? <GlassStat label="Guests see from" value={formatCentsCompact(data.fromCents)} /> : null}
               {boat.capacity ? <GlassStat label="Guests" value={`Up to ${boat.capacity}`} /> : null}
               {boat.lengthFt ? <GlassStat label="Length" value={`${boat.lengthFt} ft`} /> : null}
             </div>
@@ -227,7 +224,7 @@ export function BoatShowcase({
         {/* Next up + rates */}
         <GlassPanel title="Next on the calendar" aside={<span className="text-[11px] text-muted-foreground">45 days</span>} className="order-3">
           {data.upcoming.length === 0 ? (
-            <p className="py-6 text-sm text-muted-foreground">Nothing booked, proposed or blocked.</p>
+            <p className="py-6 text-sm text-muted-foreground">Nothing booked, on hold or blocked.</p>
           ) : (
             <ul className="space-y-2">
               {data.upcoming.map((u) => {
@@ -262,17 +259,17 @@ export function BoatShowcase({
             </ul>
           )}
 
-          {boat.pricingTiers.length > 0 && (
+          {boat.rates.length > 0 && (
             <div className="mt-auto border-t border-glass-border pt-3">
               <h3 className="text-[13px] font-semibold tracking-tight text-foreground">Rates</h3>
               <dl className="mt-2 grid grid-cols-2 gap-2">
-                {[...boat.pricingTiers]
-                  .sort((a, b) => a.hours - b.hours)
+                {boat.rates
+                  .filter((r) => r.isActive)
                   .slice(0, 6)
-                  .map((t) => (
-                    <div key={t.id} className="rounded-xl bg-glass-inset px-3 py-2">
-                      <dt className="text-[11px] text-muted-foreground">{t.hours} hours</dt>
-                      <dd className="text-sm font-semibold tabular-nums text-foreground">{formatCentsCompact(Math.round(t.price * 100))}</dd>
+                  .map((r) => (
+                    <div key={r.id} className="rounded-xl bg-glass-inset px-3 py-2">
+                      <dt className="text-[11px] text-muted-foreground">{r.label || rateLength(r.unit, r.quantity)}</dt>
+                      <dd className="text-sm font-semibold tabular-nums text-foreground">{formatCentsCompact(r.guestPriceCents)}</dd>
                     </div>
                   ))}
               </dl>
@@ -300,7 +297,7 @@ export function BoatShowcase({
                 {week.map((d) => (
                   <span
                     key={d.key}
-                    title={`${d.key}: ${d.hours ? `${d.hours} h booked` : d.proposed ? "proposal" : "free"}`}
+                    title={`${d.key}: ${d.hours ? `${d.hours} h booked` : d.proposed ? "on hold" : "free"}`}
                     className={cn(
                       "aspect-square w-full rounded-full",
                       dot(d.hours),
@@ -321,8 +318,8 @@ export function BoatShowcase({
         </GlassPanel>
 
         <GlassPanel
-          title="Revenue by month"
-          aside={<span className="text-[11px] tabular-nums text-muted-foreground">{formatCentsCompact(data.kpis.gmvYtdCents)} this year</span>}
+          title="Booked by month"
+          aside={<span className="text-[11px] tabular-nums text-muted-foreground">{formatCentsCompact(data.kpis.bookedYtdCents)} this year</span>}
         >
           <div className="h-44">
             <ResponsiveContainer width="100%" height="100%">
@@ -337,13 +334,13 @@ export function BoatShowcase({
                       <div className="glass-chip px-3 py-2 text-xs text-foreground backdrop-blur-xl">
                         <p className="font-semibold">{m.label}</p>
                         <p className="tabular-nums text-foreground/80">
-                          {formatCentsCompact(m.gmvCents)} · {m.trips} trips · {m.hours} h
+                          {formatCentsCompact(m.bookedCents)} · {m.trips} trips · {m.hours} h
                         </p>
                       </div>
                     );
                   }}
                 />
-                <Bar dataKey="gmvCents" radius={[6, 6, 2, 2]} maxBarSize={22}>
+                <Bar dataKey="bookedCents" radius={[6, 6, 2, 2]} maxBarSize={22}>
                   {data.months.map((m, i) => (
                     <Cell key={m.key} fill={i === data.months.length - 1 ? "var(--primary)" : "color-mix(in srgb, var(--primary) 45%, transparent)"} />
                   ))}
@@ -358,8 +355,8 @@ export function BoatShowcase({
             {[
               { label: "Trips this year", value: data.kpis.tripsYtd.toLocaleString(), series: ytdMonths.map((m) => m.trips) },
               { label: "Booked hours, 90 days", value: data.kpis.hours90.toLocaleString(), series: data.months.slice(-3).map((m) => m.hours) },
-              { label: "Revenue this year", value: formatCentsCompact(data.kpis.gmvYtdCents), series: ytdMonths.map((m) => m.gmvCents) },
-              { label: "Average trip", value: formatCentsCompact(data.kpis.avgTripCents), series: ytdMonths.map((m) => (m.trips ? m.gmvCents / m.trips : 0)) },
+              { label: "Booked this year", value: formatCentsCompact(data.kpis.bookedYtdCents), series: ytdMonths.map((m) => m.bookedCents) },
+              { label: "Average trip", value: formatCentsCompact(data.kpis.avgTripCents), series: ytdMonths.map((m) => (m.trips ? m.bookedCents / m.trips : 0)) },
             ].map((k) => (
               <div key={k.label} className="min-w-0">
                 <p className="truncate text-[11px] text-muted-foreground">{k.label}</p>

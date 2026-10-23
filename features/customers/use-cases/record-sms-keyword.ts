@@ -21,9 +21,11 @@ export const recordSmsKeyword: UseCase<
     await logEvent(ctx, {
       customerId,
       type: EVENT_TYPES.CONSENT_CHANGED,
+      // START stands for YES and UNSTOP too, and STOP for its synonyms: the
+      // summary names no word.
       summary: stop
-        ? "Texts stopped: the guest replied STOP"
-        : "Texts back on: the guest replied START",
+        ? "Texts stopped: the guest opted out by text"
+        : "Texts back on: the guest opted back in by text",
       contactMethod: "SMS",
       before: { smsOptedOut: !stop },
       after: { smsOptedOut: stop },

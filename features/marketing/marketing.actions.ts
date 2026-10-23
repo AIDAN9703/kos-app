@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import * as data from "@/features/marketing/marketing.data";
-import type { ImportedContact } from "@/features/marketing/lib/contact-import";
+import type { CampaignDraftInput } from "@/features/marketing/marketing.validation";
+import type {
+  ImportOutcome,
+  ImportPreview,
+  SyncNowResult,
+} from "@/features/marketing/marketing.types";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 
@@ -12,20 +17,23 @@ function revalidateMarketing() {
   revalidatePath("/admin/marketing", "layout");
 }
 
-export async function countAlreadyListed(emails: string[]): Promise<ActionResponse<number>> {
+export async function previewImport(emails: string[]): Promise<ActionResponse<ImportPreview>> {
   try {
-    return { success: true, data: await data.countAlreadyListed(emails) };
+    return { success: true, data: await data.previewImport(emails) };
   } catch (error) {
     return actionError(error, "Couldn't check the list");
   }
 }
 
-export async function importContacts(
-  source: string,
-  contacts: ImportedContact[]
-): Promise<ActionResponse<{ added: number; alreadyListed: number }>> {
+/** One batch of an import: the sheet sends a file in batches. */
+export async function importContacts(input: {
+  list: string;
+  how: string;
+  when: string;
+  contacts: { email: string; firstName: string | null; lastName: string | null }[];
+}): Promise<ActionResponse<ImportOutcome>> {
   try {
-    const result = await data.importContacts(source, contacts);
+    const result = await data.importContacts(input);
     revalidateMarketing();
     return { success: true, data: result };
   } catch (error) {
@@ -33,9 +41,10 @@ export async function importContacts(
   }
 }
 
-export async function syncContacts(): Promise<ActionResponse<{ pushed: number; remaining: number; error: string | null }>> {
+/** One slice of "Sync to Resend"; `skipIds` are the contacts Resend refused earlier in the round. */
+export async function syncContacts(skipIds: string[] = []): Promise<ActionResponse<SyncNowResult>> {
   try {
-    const result = await data.syncContacts();
+    const result = await data.syncContactsNow({ skipIds });
     revalidateMarketing();
     return { success: true, data: result };
   } catch (error) {
@@ -43,9 +52,9 @@ export async function syncContacts(): Promise<ActionResponse<{ pushed: number; r
   }
 }
 
-export async function unsubscribeContact(id: string): Promise<ActionResponse<null>> {
+export async function unsubscribeContact(customerId: string): Promise<ActionResponse<null>> {
   try {
-    await data.unsubscribeContact(id);
+    await data.unsubscribeContact(customerId);
     revalidateMarketing();
     return { success: true, data: null, message: "Unsubscribed" };
   } catch (error) {
@@ -73,7 +82,10 @@ export async function createCampaign(): Promise<ActionResponse<{ id: string }>> 
   }
 }
 
-export async function saveCampaignDraft(id: string, input: data.CampaignDraftInput): Promise<ActionResponse<null>> {
+export async function saveCampaignDraft(
+  id: string,
+  input: CampaignDraftInput
+): Promise<ActionResponse<null>> {
   try {
     await data.saveCampaignDraft(id, input);
     revalidateMarketing();
@@ -102,11 +114,20 @@ export async function sendCampaignTest(id: string, to: string): Promise<ActionRe
   }
 }
 
-export async function sendCampaign(id: string, scheduledAt: string | null): Promise<ActionResponse<null>> {
+export async function sendCampaign(
+  id: string,
+  scheduledAt: string | null
+): Promise<ActionResponse<null>> {
   try {
-    await data.sendCampaign(id, scheduledAt ? new Date(scheduledAt) : null);
+    const result = await data.sendCampaign(id, scheduledAt);
     revalidateMarketing();
-    return { success: true, data: null, message: scheduledAt ? "Campaign scheduled" : "Campaign sent" };
+    return {
+      success: true,
+      data: null,
+      message: result.scheduled
+        ? `Scheduled for ${result.recipients.toLocaleString("en-US")} people`
+        : `Sent to ${result.recipients.toLocaleString("en-US")} people`,
+    };
   } catch (error) {
     return actionError(error, "Couldn't send the campaign");
   }
@@ -116,7 +137,7 @@ export async function cancelScheduledCampaign(id: string): Promise<ActionRespons
   try {
     await data.cancelScheduledCampaign(id);
     revalidateMarketing();
-    return { success: true, data: null, message: "Schedule cancelled; it's a draft again" };
+    return { success: true, data: null, message: "Schedule cancelled. It's a draft again." };
   } catch (error) {
     return actionError(error, "Couldn't cancel it");
   }
