@@ -1,8 +1,9 @@
 # KOS Yachts schema and data migration
 
-_Status: **Built (rebuild complete on branch redesign, 2026-10-23)**. 0084–0087 are
-applied to the Neon `redesign` branch. 0088 (section 12) is wave 4's drop, and it ships
-to prod about a week after the cutover (section 13). Prod hasn't run any of them yet.
+_Status: **Built (rebuild complete on branch redesign, 2026-10-23)**. 0084–0089 are
+applied to the Neon `redesign` branch. On prod they go in two releases (section 13): the
+cutover applies 0084–0087 and holds the rest back, and 0088 (section 12, the drop) and
+0089 (section 6) follow about a week later. Prod hasn't run any of them yet.
 It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
 records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
 constraints, the migration files, and the old-to-new mapping. When it and the code
@@ -761,9 +762,9 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 
 ## 5. Existing tables
 
-| Table | Verdict | Change (TS and 0085, unless marked 0087 or 0088) |
+| Table | Verdict | Change (TS and 0085, unless marked 0087, 0088 or 0089) |
 |---|---|---|
-| `boat` | kept, changed | <ul><li>**Adds:**<ul><li>`region_id text` FK `region` restrict, null</li><li>`cleaning_fee_cents bigint` (CHECK ≥ 0)</li><li>`operating_start_minute smallint`, `operating_end_minute smallint`: minutes after local midnight, both null = no limit. CHECK `boat_operating_hours`: both null, or `0 ≤ start < end ≤ 1440`.</li><li>`advance_notice_hours integer` (CHECK ≥ 0)</li><li>`feed_token_version integer NOT NULL DEFAULT 1`</li></ul></li><li>**In 0087, after the backfill:** `markup_percent` becomes `NOT NULL DEFAULT 15` (the 0..50 CHECK is kept), and CHECK `boat_live_requires_region`: `NOT active OR region_id IS NOT NULL`.</li><li>**Dropped in 0088:** `deposit_amount`, `cleaning_fee`, `currency`, `timezone`, `advance_booking_days`.</li><li>`capacity` is the legal passenger limit (3.5). `listing_status` and its CHECK stay. Only the review queue screen goes.</li></ul> |
+| `boat` | kept, changed | <ul><li>**Adds:**<ul><li>`region_id text` FK `region` restrict, null</li><li>`cleaning_fee_cents bigint` (CHECK ≥ 0)</li><li>`operating_start_minute smallint`, `operating_end_minute smallint`: minutes after local midnight, both null = no limit. CHECK `boat_operating_hours`: both null, or `0 ≤ start < end ≤ 1440`.</li><li>`advance_notice_hours integer` (CHECK ≥ 0)</li><li>`feed_token_version integer NOT NULL DEFAULT 1`</li></ul></li><li>**In 0087, after the backfill:** `markup_percent` becomes `NOT NULL DEFAULT 15` (the 0..50 CHECK is kept), and CHECK `boat_live_requires_region`: `NOT active OR region_id IS NOT NULL`.</li><li>**Dropped in 0088:** `deposit_amount`, `cleaning_fee`, `currency`, `timezone`, `advance_booking_days`.</li><li>**In 0089:** `location` becomes `geometry(Point,4326)`, the type the TS has (§6).</li><li>`capacity` is the legal passenger limit (3.5). `listing_status` and its CHECK stay. Only the review queue screen goes.</li></ul> |
 | `app_setting` | kept, grows | <ul><li>**Adds (integers, NOT NULL, with defaults and range CHECKs):**<ul><li>`deposit_bps` 5000 (0..10000)</li><li>`balance_due_days` 7 (0..60)</li><li>`quote_hold_hours` 48 (1..336)</li><li>`balance_reminder_days` 3 (0..30)</li><li>`not_confirmed_alert_hours` 48 (1..336)</li><li>`broker_max_discount_bps` 1000 (0..10000)</li><li>`price_rounding_cents` 500 (1..10000)</li></ul></li><li>CHECK `app_setting_service_fee_range` (0..2000) on the existing `service_fee_bps`.</li><li>0086 inserts row 1 if it's missing, and sets `service_fee_fixed_cents = 0`. 0088 drops that column.</li></ul> |
 | `add_on` | kept, changed | Adds `default_cost_cents bigint` (≥ 0) and `vendor text`. |
 | `boat_add_on` | kept, changed | Adds `cost_cents bigint` (≥ 0). |
@@ -792,10 +793,31 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0086_trip-core-custom.sql` | `--custom` | W1-A | `-- kos:tx-group rebuild` | The EXCLUDE, the region seed, the `app_setting` row (§7.3) |
 | `0087_rebuild-data.sql` | `--custom` | W1-B | `-- kos:tx-group rebuild` | Helper tables, the data copy, verification, late constraints (§8, §9, §7.2) |
 | `0088_drop-legacy.sql` | `--custom` | W4-2 | `-- kos:tx-group drop-legacy` | Drops (§12) |
+| `0089_boat-location-srid.sql` | `--custom` | after W4 | (none) | `boat.location` becomes `geometry(Point,4326)` |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
-anywhere rolls back the rename too. On `redesign`, W1-B applies the group once, at the
-end of wave 1. Until then every run is on a throwaway branch.
+anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it
+lands whole or not at all. On `redesign`, W1-B applies the group once, at the end of
+wave 1. Until then every run is on a throwaway branch.
+
+**0089.** 0000 made `boat.location` `geometry(point)`, which is SRID 0 and takes a point
+of any SRID. The TS says SRID 4326, and every write sets it, so 0089 changes the type
+only (`USING ST_SetSRID("location", 4326)`); `boat_spatial_idx` is rebuilt with it. It
+first RAISEs, listing up to 20 boats, if a point has an SRID other than 0 or 4326, or
+coordinates that can't be longitude and latitude (x outside ±180, y outside ±90, as
+metres from an old import would be): relabelling it would misread its coordinates. A
+point with lat and lng swapped still passes when both fit. One file, one transaction, no
+group. On prod it follows 0088 in release B (§13).
+
+**Stopping before 0088.** `--through <tag>` stops the runner after that file, on any
+target. It refuses a tag inside a tx-group, so a group never lands in part. 0088 and
+0089 are in the journal, so a run without `--through` applies them too.
+`--through 0087_rebuild-data` applies the rebuild and holds both back, which the
+rehearsal (§11) and the cutover (§13) need: the report and `after-rebuild.ts` read
+`rebuild_log` and the legacy tables, and 0088 drops them. A file added later gets a
+later journal time, and the runner applies pending files in journal order, so
+`--through 0090_x` would apply 0088 and 0089 first. The runner refuses a `--through` run
+that would apply the `drop-legacy` group unless `--include-drop` is passed.
 
 **Generating with drizzle-kit, which can't be answered interactively here**
 1. **No add and remove together.** Never add and remove tables or columns in the same
@@ -816,9 +838,21 @@ end of wave 1. Until then every run is on a throwaway branch.
    `schema-sync drift`.
    - `check`: `generateMigration(lastSnapshot, generateDrizzleJson(schema))` must be
      empty.
-   - `drift` is advisory: `pushSchema` against `DATABASE_URL`, filtered to skip
-     `rebuild_*` and the PostGIS tables, printed and not applied. Anything other than
-     CHECK text formatting is a bug.
+   - `drift` is advisory: `pushSchema` against `DATABASE_URL` (or `--url-env <NAME>`),
+     on a session that can't write, filtered to skip `rebuild_*` and the PostGIS tables.
+     It prints what push would run and applies nothing. It refuses the prod host.
+   - **Known noise**, which drift filters out and names apart:
+     - a constraint push would drop and re-add under the same name, when the database's
+       copy already says the same
+     - `boat.location`'s type. drizzle-kit drops the SRID and the case of
+       `geometry(Point,4326)`, so push wants to re-set it on every run. drift filters
+       that line when the database has exactly `geometry(Point,4326)`, as every database
+       at 0089 does, and shows it as drift otherwise.
+   - push compares CHECKs by name only, so drift compares their bodies itself and lists
+     any that differ. Anything else is a bug.
+   - So after 0089, drift on a migrated database prints nothing real: the noise lines,
+     then "No drift." That's what `redesign` printed on 2026-10-23. Before 0089 the
+     column is `geometry(point)`, and the location line shows as drift.
 7. **If `generate` still prompts:** stop, re-baseline the previous snapshot from the TS
    state it should have had, and generate again.
 
@@ -1528,9 +1562,9 @@ added while building 0087 and weren't in the first draft of this file.
 | `inbound_email_unlinked` | R13 | An inbound email whose old deal didn't map to an inquiry | Review |
 | `review_unlinked` **(new)** | R13 | A review whose booking didn't become a trip | Review |
 
-On the `redesign` branch (2026-10-23, before 0088) the log holds only `boat_region` (224),
-`boat_deactivated_no_region` (42), `history_fill_open_payment`, `history_payment_added`
-and `ops_paid_mismatch` (1 each).
+On the `redesign` branch (2026-10-23), before 0088 dropped it, the log held only
+`boat_region` (224), `boat_deactivated_no_region` (42), `history_fill_open_payment`,
+`history_payment_added` and `ops_paid_mismatch` (1 each).
 
 **Edge cases**
 
@@ -1591,14 +1625,20 @@ runs `database/scripts/rehearse-rebuild.ts`:
 2. A guard: the host must differ from `PROD_DATABASE_URL` and from `DATABASE_URL`, and
    the branch must have none of the rebuild group yet.
 3. Apply the fixtures (`--fixtures`) and the overlap case (`--overlap`), if asked.
-4. Run the runner with `--url-env REHEARSAL_DATABASE_URL`, and check 0087 was recorded.
+4. Run the runner with `--url-env REHEARSAL_DATABASE_URL --through 0087_rebuild-data`,
+   and check 0087 was recorded. 0088 and 0089 wait, because the next two steps read what
+   0088 drops.
 5. Print `rebuild-report.sql`.
 6. With `--fixtures`, run `rebuild-fixtures-expect.sql`, in a transaction it rolls back.
-7. Delete the branch unless `--keep`.
+7. Run the runner again, without `--through`, so 0088 and 0089 land on the rebuilt
+   data, as in release B (§13). Check the journal's last migration was recorded.
+8. Delete the branch unless `--keep`.
 
-It exits non-zero on any failure, or when `--overlap` did not fail.
+With `--overlap`, it stops after step 4: the rebuild must fail on the overlap. It exits
+non-zero on any failure, or when `--overlap` did not fail.
 `npm run db:rehearse -- --report <ENV_NAME>` prints only the report, on a session that
-can't write, against the database that variable points at.
+can't write, against the database that variable points at. The report reads the legacy
+tables, so it works only before 0088.
 
 **After applying** (`database/scripts/after-rebuild.ts`, test or live mode by
 deployment):
@@ -1606,26 +1646,64 @@ deployment):
 - backfill `stripe_fee_cents`, `stripe_charge_id`, `stripe_method_type` and `method`
 - list `PENDING` payments with their Stripe status
 
-It is safe to re-run.
+It is safe to re-run. It reads `rebuild_log` to find the disputes, so it runs before 0088.
 
 ---
 
 ## 12. Dropping the old (0088, wave 4)
 
+It runs in this order, in one transaction:
+1. **A guard.** It stops the migration if any user's Stripe customer id is on no
+   customer row. 0087 copied the ids of the accounts it made customers from, and of the
+   latest legacy payments. Any other id would go with `user.stripe_customer_id` and leave
+   no trace. The error lists up to 20 users. Put each id on its customer, or clear it on
+   the user, then run 0088 again.
+2. **The two columns that still point at `booking`:** `review.booking_id` and
+   `inbound_email.deal_id`, with their foreign keys.
+3. **The 16 tables, without CASCADE.** Anything else that depends on them, such as a
+   view or a foreign key made outside the migrations, stops the run instead of quietly
+   going too.
+4. The old columns on `boat`, `app_setting` and `user`, then the old enums.
+
 ```sql
 -- kos:tx-group drop-legacy
+-- The old model goes (SCHEMA §12): the booking tables, the legacy payment and payout tables,
+-- pricing tiers, blockings, marketing contacts and 0087's helper tables, the columns the new
+-- model replaced, and the enums only those used.
+--
+-- First it refuses if a user's Stripe customer id is on no customer row. 0087 copied the ids
+-- of the accounts it made customers from and of the latest legacy payments, so any other one
+-- would go with user.stripe_customer_id and leave no trace.
+DO $$
+DECLARE
+  missing text[];
+BEGIN
+  SELECT array_agg(u.id::text ORDER BY u.id) INTO missing
+  FROM "user" u
+  WHERE nullif(btrim(u.stripe_customer_id), '') IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM customer c WHERE c.stripe_customer_id = btrim(u.stripe_customer_id));
+  IF missing IS NOT NULL THEN
+    RAISE EXCEPTION '0088: % user(s) have a Stripe customer id that no customer row has: %',
+      cardinality(missing), array_to_string(missing[1:20], ', ')
+      USING HINT = 'Put each id on its customer, or clear it on the user, then run 0088 again.';
+  END IF;
+END $$;
+--> statement-breakpoint
+-- The two columns that still point at booking go first, and their foreign keys with them. The
+-- tables then drop without CASCADE: anything else that depends on them, such as a view or a
+-- foreign key made outside the migrations, stops the run instead of quietly going too.
+ALTER TABLE "review" DROP COLUMN "booking_id";
+--> statement-breakpoint
+ALTER TABLE "inbound_email" DROP COLUMN "deal_id";
+--> statement-breakpoint
 DROP TABLE "booking_crew", "booking_expense_line", "booking_event", "booking_status_history", "booking_ops",
   "booking_pricing", "legacy_owner_payout", "legacy_payment", "booking", "booking_group", "boat_pricing_tier",
-  "boat_blocking", "marketing_contact", "rebuild_booking_map", "rebuild_payment_map", "rebuild_log" CASCADE;
+  "boat_blocking", "marketing_contact", "rebuild_booking_map", "rebuild_payment_map", "rebuild_log";
 --> statement-breakpoint
 ALTER TABLE "boat" DROP COLUMN "deposit_amount", DROP COLUMN "cleaning_fee", DROP COLUMN "currency",
   DROP COLUMN "timezone", DROP COLUMN "advance_booking_days";
 --> statement-breakpoint
 ALTER TABLE "app_setting" DROP COLUMN "service_fee_fixed_cents";
---> statement-breakpoint
-ALTER TABLE "review" DROP COLUMN "booking_id";
---> statement-breakpoint
-ALTER TABLE "inbound_email" DROP COLUMN "deal_id";
 --> statement-breakpoint
 ALTER TABLE "user" DROP COLUMN "marketing_emails_enabled", DROP COLUMN "stripe_customer_id";
 --> statement-breakpoint
@@ -1633,8 +1711,10 @@ DROP TYPE "BookingType", "BookingStatus", "BookingSource", "BookingExpenseCatego
   "PaymentStatus", "PaymentType", "PaymentMethodType", "PayableType", "BlockingType", "OwnerPayoutStatus", "timezone";
 ```
 
-W4-2 deletes the matching TS (tables, columns, enums, relations), then runs
-`schema-sync rebaseline 0088`. After that, `drizzle-kit generate` must report no changes.
+W4-2 deleted the matching TS (tables, columns, enums, relations) and ran
+`schema-sync rebaseline 0088`, so `drizzle-kit generate` reports no changes. On prod,
+0088 is release B, about a week after the cutover (§13). The same run then applies 0089
+(§6), in a transaction of its own, so a refusal there leaves 0088 in place.
 
 ---
 
@@ -1644,11 +1724,17 @@ W4-2 deletes the matching TS (tables, columns, enums, relations), then runs
 1. **Phase 0.** It ships first, as planned (GAP section 7). Prod is then at 0083. If it
    isn't, the runner applies 0077–0083 file by file before the rebuild group.
 2. **The prod check.** Run the read-only queries (GAP section 9).
-3. **Rehearse on a branch made from prod.**
-   - `neon branches create --project-id plain-base-30929906 --name prod-rehearsal-<date> --parent production`
-   - Run every pending migration there with `--url-env` (not the prod host, so no
-     `--confirm-prod` is needed).
-   - Run `rebuild-report.sql`.
+3. **Rehearse on a branch made from prod.** The same order as §11: through 0087, the
+   report, then 0088 and 0089.
+   - `neon branches create --project-id plain-base-30929906 --name prod-rehearsal-<date> --parent production`,
+     and put its connection string (`neon connection-string prod-rehearsal-<date> --project-id plain-base-30929906`)
+     in an env var, `<NAME>`.
+   - `npx tsx database/scripts/migrate.ts --url-env <NAME> --through 0087_rebuild-data`.
+     It isn't the prod host, so no `--confirm-prod` is needed.
+   - `npm run db:rehearse -- --report <NAME>`.
+   - `npx tsx database/scripts/migrate.ts --url-env <NAME>`, which applies 0088 and
+     0089. This is where their guards and 0088's drop without CASCADE meet prod's real
+     data.
    - **Who reads the report.** Luke and Aidan: regions, owners, overlaps, the paid
      history.
    - **Fixing what it finds.** Either fix the still-unreleased rebuild SQL, or fix prod
@@ -1669,7 +1755,7 @@ W4-2 deletes the matching TS (tables, columns, enums, relations), then runs
    - With `MAINTENANCE_WEBHOOKS=1`, `/api/webhook/stripe` returns 503, and Stripe
      retries for up to 3 days.
 
-**Cutover (a quiet hour)**
+**Release A: the cutover (a quiet hour)**
 1. Set `MAINTENANCE=1` on the current production deployment.
 2. `npx tsx database/scripts/cutover-stripe.ts --live`:
    - expire every open Checkout session
@@ -1681,22 +1767,56 @@ W4-2 deletes the matching TS (tables, columns, enums, relations), then runs
 3. In the Neon console, note the time, and create the branch `pre-rebuild-<date>` from
    `production`.
 4. Merge `redesign` into `clean-branch`. The build runs but isn't promoted.
-5. From `clean-branch`: `npm run db:migrate:prod -- --confirm-prod=<prod host>`. The
-   rebuild group runs in one transaction, with its checks.
-6. Run `rebuild-report.sql`, and spot-check three trips against the old admin pages,
-   using the restore branch.
+5. From `clean-branch`:
+   `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0087_rebuild-data`.
+   The rebuild group runs in one transaction, with its checks. `--through` holds 0088
+   and 0089 back (§6): a plain run would apply them too, and 0088 would drop the log and
+   the tables that steps 6 and 8 read. The runner's last line counts the files it held
+   back (2).
+6. Run the report (`npm run db:rehearse -- --report PROD_DATABASE_URL`, on a session
+   that can't write), and spot-check three trips against the old admin pages, using the
+   restore branch.
 7. Promote the new build. The new deployment doesn't set either maintenance variable.
    Stripe's retried webhooks land on the new handler, which dedupes through
    `stripe_event` and finds payments by their kept session ids.
 8. `npx tsx database/scripts/after-rebuild.ts --live`.
 9. Check one trip page, one owner page and the dashboard. No live test payments.
 
+**Writes during the gap.** Nothing is lost. Maintenance mode blocks every write path in
+the old app, and webhooks are queued by Stripe, not dropped.
+
 **Rollback**
 - **Before any new writes:** restore `production` from `pre-rebuild-<date>` (Neon
   restore), then promote the previous deployment.
 - **After new writes:** fix forward.
-- **0088** (the drops) ships about a week later as release B, once the user is happy.
-  Until then the legacy tables are still there to compare against.
 
-**Writes during the gap.** Nothing is lost. Maintenance mode blocks every write path in
-the old app, and webhooks are queued by Stripe, not dropped.
+**Release B: 0088 and 0089, about a week later**, once the team trusts the new app.
+Until then the legacy tables are there to compare against, and every prod run passes
+`--through 0087_rebuild-data`.
+
+**No other migration goes to prod before release B.** A new file's journal time is after
+0089's, and the runner applies pending files in journal order, so `--through <its tag>`
+would apply 0088 and 0089 first, without the pre-drop branch. The runner refuses that
+run unless `--include-drop` is passed (§6). If a schema fix is needed that week, do
+release B first (steps 1 and 2), then ship the fix.
+
+Release B runs on the live app, with no maintenance mode, so run it at a quiet hour.
+1. In the Neon console, make the branch `pre-drop-<date>` from `production`, and keep it.
+   It keeps what 0088 drops: `rebuild_log`, the old tables, `boat.deposit_amount` and the
+   other dropped columns.
+2. From `clean-branch`: `npm run db:migrate:prod -- --confirm-prod=<prod host>`, with no
+   `--through`. It applies 0088, then 0089, each in its own transaction: 0088 is the
+   `drop-legacy` group, and 0089 has no group (§6).
+3. If 0088's guard stops it, put each listed Stripe customer id on its customer, or clear
+   it on the user, and run it again. If something unexpected depends on an old table, the
+   run stops too, and nothing is dropped. If 0089's guard stops it, 0088 has landed:
+   transform, fix or clear each listed boat's point, and run it again.
+4. **Locks.** 0088's drops and 0089's type change each take an `ACCESS EXCLUSIVE` lock on
+   the tables they change (`user` and `boat` are the busy ones; 0089 changes `boat`
+   only), and the runner waits at most 10 seconds for one (`SET LOCAL lock_timeout`).
+   While a file waits, every read of that table queues behind it, for up to those 10
+   seconds. 0089 also rewrites `boat` and rebuilds `boat_spatial_idx`. If the run stops
+   with "canceling statement due to lock timeout", nothing from that file landed: run
+   the same command again. If it was 0089 that stopped, 0088 is already in.
+
+No deploy goes with it: the app stopped reading those tables at the cutover.

@@ -61,10 +61,10 @@ old app until the cutover (SCHEMA §13)._
 | **Pure** | `shared/domain/**`, `shared/money/**`, `features/*/domain/**`, `features/messaging/templates/**` | Rules and math: data in, data out | other pure modules, `date-fns`, `date-fns-tz`, `zod`, `@/shared/lib/errors`, `@/shared/lib/auth/permissions` | the database, queries, use cases, doors, services, `server-only`, `react`, `next/*` |
 | **Queries** | `features/*/queries/*.reads.ts`, `features/*/queries/*.writes.ts` | SQL. Reads take `q: Queryable`. Writes take `tx: Tx` and never open a transaction. | `@/database/schema`, types from `@/database/client`, pure modules, errors | use cases, doors, services, messaging, `@/shared/lib/use-case`, any value import of `@/database/client` |
 | **Use cases** | `features/*/use-cases/*.ts`, `features/history/log.ts` | One business event, as `UseCase<I, O>` run inside `ctx.tx` | <ul><li>queries (any feature), pure modules</li><li>`@/shared/lib/use-case` (types, `trySavepoint`)</li><li>other use cases, `features/history/log`</li><li>flows and `features/messaging/*`, but only to pass to `ctx.after` as effects</li></ul> | `@/database/client`, schema, doors, actions, components, `react`, `next/*`, services, `features/*/stripe/*` |
-| **Flows** | `features/*/use-cases/*.flow.ts`, `features/jobs/**` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts` | An event with an outside call between transactions (Stripe, an LLM, Resend) | everything a use case may, plus `runUseCase`, `inTransaction`, `db` (reads only), `features/*/stripe/*`, `shared/lib/services/*` | schema, doors, actions, components |
-| **Doors** | `features/**/*.data.ts` | Who is asking (`assertCan`, a signature, `CRON_SECRET`), zod, then one use case or flow (writes), or reads, then a view model | `db` (reads only), reads, use-case barrels, flows, `runUseCase`, auth utils, actor, pure modules, `*.validation.ts`, `*.types.ts` | writes, schema, services, components |
-| **UI** | `app/**`, `features/**/*.tsx`, `features/**/*.actions.ts`, `features/**/hooks/**`, `shared/components/**`, `shared/admin/**` | Pages call door reads. Client components call `"use server"` actions, which call doors. Routes call doors. | doors, actions, pure modules, `*.types.ts`, UI kits, pg enum value lists from `@/database/schema` | `@/database/client`, queries, use cases, flows, `@/shared/lib/use-case`, services, `features/*/stripe/*` |
-| **Integrations** | `shared/lib/services/**`, `features/*/stripe/*`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts` | Stripe, Resend and Twilio clients and thin wrappers | npm SDKs, config, pure modules | `@/database/*`, queries, use cases |
+| **Flows** | `features/*/use-cases/*.flow.ts`, `features/jobs/**` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts`, `features/inquiries/marketplace-email.ts`, `features/marketing/*.flow.ts` | An event with an outside call between transactions (Stripe, Twilio, ImageKit, an LLM, Resend) | everything a use case may, plus `runUseCase`, `inTransaction`, `db` (reads only), `features/*/stripe/*`, `shared/lib/services/*`, kept services | schema, doors, actions, components |
+| **Doors** | `features/**/*.data.ts`, `features/*/*-access.ts` | Who is asking (`assertCan`, a signature, `CRON_SECRET`), zod, then one use case or flow (writes), or reads, then a view model | `db` (reads only), reads, use-case barrels, flows, `runUseCase`, auth utils, actor, pure modules, `*.validation.ts`, `*.types.ts` | writes, schema, services, components |
+| **UI** | `app/**`, `features/**/*.tsx`, `features/**/*.actions.ts`, `features/**/actions/**`, `features/**/hooks/**`, `features/**/components/**`, `shared/components/**`, `shared/admin/**`, `proxy.ts` | Pages call door reads. Client components call `"use server"` actions, which call doors. Routes call doors. | doors, actions, pure modules, `*.types.ts`, UI kits, pg enum value lists from `@/database/schema` | `@/database/client`, queries, use cases, flows, `@/shared/lib/use-case`, services, `features/*/stripe/*` |
+| **Integrations** | `shared/lib/services/**`, `features/*/stripe/*`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts` | Stripe, Resend, Twilio and ImageKit clients and thin wrappers | npm SDKs, config, pure modules | `@/database/*`, queries, use cases, `@/shared/lib/use-case`, doors, actions, UI, kept services (which reach the database) |
 
 **Who calls whom**
 - UI → door → use case or flow → queries and pure rules.
@@ -83,7 +83,7 @@ old app until the cutover (SCHEMA §13)._
 database/
   client.ts                 pool, db, Db, Tx, Queryable                         (new)
   schema/{columns.ts, enums/**, tables/**, relations/**, index.ts}
-  migrations/               0084…0088 + meta
+  migrations/               0084…0089 + meta
   scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
            rebuild-fixtures-overlap.sql, rebuild-fixtures-expect.sql, rebuild-report.sql,
            after-rebuild.ts, cutover-stripe.ts, reset-admin-2fa.ts}
@@ -133,7 +133,7 @@ features/<area>/
 |---|---|
 | customers | `customer` |
 | inquiries | `inquiry`, `inbound_email.inquiry_id` |
-| trips | `trip`, `trip_boat`, `trip_boat_crew`, `trip_line` (all kinds except `REFUND_CREDIT`), `trip_cost`, `legacy_quote_link` |
+| trips | `trip`, `trip_boat`, `trip_boat_crew`, `trip_line` (all kinds except `REFUND_CREDIT`), `trip_cost`, `legacy_quote_link` (only 0087 writes it; the app reads it) |
 | payments | `payment`, `refund`, `dispute`, `trip_line` of kind `REFUND_CREDIT`, `stripe_event` |
 | availability | `busy_time`, `boat_external_calendar`, `boat_external_calendar_event` |
 | owner-payouts | `owner_payout`, the payout columns of `owner_account` |
@@ -148,8 +148,8 @@ features/<area>/
 
 ### 1.5 Lint (`eslint.config.mjs`)
 
-This is the final config, after wave 4. The file is the source; this section says what it
-does.
+This is the final config, after wave 4 and the cleanup that followed it. The file is the
+source; this section says what it does. See `eslint.config.mjs` for the full rules.
 
 **How the config works**
 - **The rule.** `@typescript-eslint/no-restricted-imports`, with `allowTypeImports`, so a
@@ -164,13 +164,38 @@ does.
   (`./queries/trip.writes`).
 - **`ban(groups, message, extra, paths)`** builds one layer's rules. A `!` pattern, last in
   the list, lets one module back in. `paths` bans single exports of a module.
-- **Three syntax rules.**
+- **Three syntax rules.** Together they keep `db.transaction` to `runUseCase` and
+  `inTransaction` (2, rule 1).
   - `noDbTransaction`: no `db.transaction` (use `inTransaction`, which adds the
-    `select 1` guard). For infrastructure and kept services.
+    `select 1` guard). Block 1 gives it to every file, and the infrastructure and
+    kept-service blocks set it again.
   - `noDbWrites`: no `db.transaction`, `db.insert`, `db.update` or `db.delete`. For doors
     and flows.
   - Use cases and queries ban any `.transaction` member. A use case uses
     `trySavepoint`.
+
+  Block 6 turns the rule off for `shared/lib/use-case.ts`, the one file that opens a
+  transaction. Infrastructure, kept services, doors and flows may import the database
+  client, so these rules are what stop them opening a transaction. Every other layer
+  bans the client import. `test/db/**` imports the client too, and no layer block covers
+  it (nor `database/scripts/**`), so block 1's `noDbTransaction` is what covers them.
+
+The two rules that §2 leans on, as the file has them:
+
+```js
+// 2, rule 1: only runUseCase and inTransaction call db.transaction.
+const noDbTransaction = {
+  "no-restricted-syntax": ["error", {
+    selector: "MemberExpression[object.name='db'][property.name='transaction']",
+    message: "Open a transaction with inTransaction (@/shared/lib/use-case): it adds the select 1 guard.",
+  }],
+};
+// A kept service may open inTransaction, never run a use case.
+{ files: KEPT_SERVICES, ignores: INTEGRATIONS,
+  rules: ban([G.writes, G.useCases, G.doors, G.actions, G.services, G.messaging, G.components, G.legacy],
+    msg.services, noDbTransaction,
+    [{ name: "@/shared/lib/use-case", importNames: ["runUseCase"], message: msg.services, allowTypeImports: true }]) },
+```
 
 **The import groups**
 
@@ -194,21 +219,20 @@ does.
 
 | # | Files | Banned | Message |
 |---|---|---|---|
-| 1 | Every file | `legacy` | `legacy` |
+| 1 | Every file | `legacy`, plus `noDbTransaction` (a later block may set a stricter syntax rule) | `legacy` |
 | 2 | `features/**` and `shared/**`: the code no later block claims (types, validation, helpers, `shared/lib/**`) | `client`, `writes`, `useCases`, `runner`, `keptServices`, `services`, `legacy` | `helpers` |
 | 3 | Tests in `features/**` and `shared/**` | `client`, `legacy` | `client` |
 | 4 | UI: `app/**`, `features/**/*.tsx`, `*.actions.ts`, `actions/**`, `hooks/**`, `components/**`, `shared/components/**`, `shared/admin/**`, `proxy.ts` | `client`, `queries`, `useCases`, `runner`, `services`, `keptServices`, `legacy`. `@/database/schema` stays allowed: kept components read pg enum lists. | `ui` |
 | 5 | Infrastructure: `features/messaging/*.ts`, `shared/lib/use-case.ts`, `shared/lib/auth/{actor,auth}.ts`, `database/client.ts` (actions keep block 4) | `doors`, `actions`, `ui`, `legacy`, plus `noDbTransaction` | `flows` |
 | 6 | `shared/lib/use-case.ts` | The syntax rule is off: it is the one place that opens a transaction | — |
-| 7 | Integrations: `features/*/stripe/**`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts`, `shared/lib/services/**` | `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `ui`, `legacy`, and every kept service except `resend-marketing.service` | `integrations` |
+| 7 | Integrations: `features/*/stripe/**`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts`, `shared/lib/services/**` | `keptServices` (a kept service reaches the database), `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `ui`, `legacy`. `keptServices`' `**/*.service` also matches the integrations named `*.service` (`stripe`, `twilio`, `resend-marketing`), so they're let back in, before the other groups. | `integrations` |
 | 8 | Kept services: `features/**/*.service.ts`, `features/search/services/**` (integrations excluded) | `writes`, `useCases`, `doors`, `actions`, `services`, `messaging`, `components`, `legacy`, the `runUseCase` export, plus `noDbTransaction` | `services` |
-| 9 | Doors: every `features/**/*.data.ts` and `features/*/*-access.ts` | `schema`, `writes`, `services`, `components`, `legacy`, plus `noDbWrites`. A door may use React's `cache()` and `next/headers`. | `doors` |
-| 10 | Three doors that make one outside call each: `features/profile/profile.data.ts` (Stripe's billing portal), `features/auth/phone-sign-in.data.ts` (Twilio Verify), `features/media/upload.data.ts` (ImageKit) | Block 9's list, with only that one integration let back in | `doors` |
-| 11 | Flows: `features/*/use-cases/*.flow.ts`, `features/jobs/**/*.ts` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts`, `features/inquiries/marketplace-email.ts`, `features/marketing/*.flow.ts` | `schema`, `doors`, `actions`, `ui`, `legacy`, plus `noDbWrites` | `flows` |
-| 12 | Use cases: `features/*/use-cases/*.ts` and `features/history/log.ts` (not flows, not jobs) | `client`, `schema`, `doors`, `actions`, `services`, `keptServices`, `ui`, `legacy`, and any `.transaction` | `useCases` |
-| 13 | Queries: `features/*/queries/**` | `client`, `useCases`, `runner`, `doors`, `actions`, `services`, `keptServices`, `messaging`, `ui`, `legacy`, and any `.transaction` | `queries` |
-| 14 | Pure: `shared/domain/**`, `shared/money/**`, `features/*/domain/**`, `features/messaging/templates/**` | `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `services`, `keptServices`, `server-only`, `ui`, `legacy` | `pure` |
-| 15 | Ignored: `.next/**`, `node_modules/**`, `public/**`, `coverage/**` (written by `npm test`) | — | — |
+| 9 | Doors: every `features/**/*.data.ts` and `features/*/*-access.ts` | `schema`, `writes`, `services`, `components`, `legacy`, plus `noDbWrites`. A door may use React's `cache()` and `next/headers`. No door is let back in to an integration: one that needs Stripe, Twilio or ImageKit calls a flow. | `doors` |
+| 10 | Flows: `features/*/use-cases/*.flow.ts`, `features/jobs/**/*.ts` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts`, `features/inquiries/marketplace-email.ts`, `features/marketing/*.flow.ts` | `schema`, `doors`, `actions`, `ui`, `legacy`, plus `noDbWrites` | `flows` |
+| 11 | Use cases: `features/*/use-cases/*.ts` and `features/history/log.ts` (not flows, not jobs) | `client`, `schema`, `doors`, `actions`, `services`, `keptServices`, `ui`, `legacy`, and any `.transaction` | `useCases` |
+| 12 | Queries: `features/*/queries/**` | `client`, `useCases`, `runner`, `doors`, `actions`, `services`, `keptServices`, `messaging`, `ui`, `legacy`, and any `.transaction` | `queries` |
+| 13 | Pure: `shared/domain/**`, `shared/money/**`, `features/*/domain/**`, `features/messaging/templates/**` | `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `services`, `keptServices`, `server-only`, `ui`, `legacy` | `pure` |
+| 14 | Ignored: `.next/**`, `node_modules/**`, `public/**`, `coverage/**` (written by `npm test`) | — | — |
 
 The one other rule: `@typescript-eslint/no-unused-vars` warns, and ignores rest siblings
 and names that start with `_`.
@@ -218,8 +242,13 @@ wave 4. The final file:
 - has no `NEW_FEATURES` or `REBUILT` lists: the layer blocks cover every feature folder,
   and the door block every `*.data.ts`
 - drops today's two core-rule blocks, and bans `legacy` in every file instead
-- adds the helper, test, integration and kept-service blocks, and the three doors with
-  one outside call
+- gives every file `noDbTransaction`, so `test/db/**` and the scripts can't open a
+  transaction either
+- adds the helper, test, integration and kept-service blocks
+- lets no door back in to an integration. The three doors that made one outside call
+  each now call a flow: the billing portal (`openBillingPortalFlow`), the texted sign-in
+  code (`sendPhoneCodeFlow`, `verifyPhoneCodeFlow`, `completePhoneSignUpFlow`) and the
+  image upload (`uploadImageFlow`)
 - lets doors use React's `cache()` and `next/headers` (they ban `components`, not `ui`)
 - adds the relative-path twins
 
@@ -312,7 +341,11 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
 `splitGuestPaymentFlow`, `sendMessage`).
 
 **The rules**
-1. **Only `runUseCase` and `inTransaction` call `db.transaction`.** Lint enforces it.
+1. **Only `runUseCase` and `inTransaction` call `db.transaction`.** Both live in
+   `shared/lib/use-case.ts`, and lint bans the call everywhere else (1.5): every file gets
+   `noDbTransaction` (`test/db/**` and `database/scripts/**` included), doors and flows
+   `noDbWrites`, and use cases and queries may not touch `.transaction` at all. A kept
+   service may use `inTransaction`, but never `runUseCase`.
 2. **Write queries take `tx: Tx`.** Drizzle's transaction type has `rollback()` and `Db`
    doesn't, so passing `db` to a write doesn't compile.
 3. **Never `Promise.all` on one `tx`.** One connection runs one query at a time.
@@ -768,8 +801,12 @@ and never throws.
   back to the company inbox.
 - **Texts.** They go out only in production or with `ALLOW_REAL_SMS=1`. Otherwise they
   are logged and marked `SKIPPED`.
-- This replaces three separate gates in today's code, including `mailIsLive` in the
-  payout service.
+- **Texted sign-in codes** (Twilio Verify) follow the same test, in
+  `shared/lib/services/twilio.service.ts`. Outside production, without
+  `ALLOW_REAL_SMS=1`, no code is sent or checked, and the sign-in page says to use email.
+- This replaced the old email service's gate and `mailIsLive` in the old payout service.
+  `twilio.service.ts` keeps its own test as well, which is the one Verify's codes pass
+  through, since they never go through `sendMessage`.
 
 **Team alerts.** `alertTeam(a)` sends one email to the trip's or inquiry's staff owner
 plus `ADMIN_ALERT_EMAIL`. With a `dedupeKey`, it sends once.
@@ -982,7 +1019,8 @@ Brokers never see economics or owner pay. Views drop those fields without
 
 Every signature below is the contract. W2-0 wrote each file that didn't exist yet,
 with these exports and `throw notImplemented("<file>#<name>")` bodies, so the build was
-green from day one. None of those bodies is left.
+green from day one. None of those bodies is left, and the cleanup after wave 4 deleted
+`notImplemented` too.
 - **Changing a signature** in waves 2 and 3 went through the lead.
 - **Types.** `NewX` and `XRow` mean the Drizzle `$inferInsert` and `$inferSelect` of
   table X, exported from the feature's `*.types.ts`.
@@ -1006,6 +1044,16 @@ show them.
 | `reverseTransfer` (11.10) | Returns `Promise<number \| null>`: the total Stripe says is reversed, or null when it refused or didn't answer | The owner's held amount moves by what Stripe actually reversed, never by what was asked (4.8) |
 | `createTransfer` (11.10) | Its result can carry `unknown: true` | Stripe's answer was lost and no transfer could be found by its key. The row stays unsettled, so the next run looks again instead of paying twice. |
 | `insertPendingStripePayment` (11.9) | `stripeCustomerId` may be null | An Instant Book customer is made inside the same transaction, and their Stripe customer right after it |
+
+**Removed in the cleanup after wave 4.** Nothing called these, so they're gone from the
+code and from the lists below: `notImplemented` (11.2), `findTripIdByNumber`,
+`getCosts` and `insertLegacyQuoteLink` (11.7), `listRefundsForTrip` (11.9),
+`upcomingDepartures` and the `getUpcomingTrips` door (11.13, 11.15), `createBroker`
+and the commissions use-case barrel (11.13), and the `getBoatRates` door (11.15).
+
+**Added in the cleanup.** The doors that made an outside call now call a flow (1.5):
+the phone sign-in, billing portal and upload flows in 11.17, and `billingPortalUrl`
+(11.9).
 
 ### 11.1 Shared types (pure, client-safe)
 
@@ -1128,7 +1176,6 @@ export function pgConstraintName(error: unknown): string | undefined;
 export function isExclusionViolation(error: unknown, constraint?: string): boolean;   // 23P01
 export function isUniqueViolation(error: unknown, constraint?: string): boolean;      // 23505
 export function assertNoHardViolations(v: readonly RuleViolation[], acknowledgeWarnings: boolean): void;  // RuleError
-export function notImplemented(name: string): never;
 export function parseOrThrow<T>(schema: ZodType<T>, raw: unknown): T;                // InvalidFields
 ```
 
@@ -1419,7 +1466,6 @@ export interface TripListFilters { stages?: TripStage[]; staff?: "me" | "unassig
 
 // queries/trips.reads.ts
 export function getTrip(q: Queryable, id: string): Promise<TripRow | null>;
-export function findTripIdByNumber(q: Queryable, n: number): Promise<string | null>;
 export function findTripIdByLegacyToken(q: Queryable, token: string): Promise<string | null>;
 export function resolveLegacyId(q: Queryable, id: string): Promise<{ kind: "trip" | "inquiry"; id: string } | null>;  // trip, trip_boat or inquiry id
 export function getTripAccess(q: Queryable, id: string): Promise<{ id: string; stage: TripStage; staffUserId: string | null;
@@ -1435,7 +1481,6 @@ export function getBoatRuleFacts(q: Queryable, boatIds: string[]): Promise<Map<s
 export function getCaptainFacts(q: Queryable, userId: string): Promise<{ status: string; licenseExpiry: Date | null; maxPassengers: number | null; defaultTripCostCents: number | null } | null>;
 // queries/trip-lines.reads.ts
 export function getLines(q: Queryable, tripId: string): Promise<TripLineRow[]>;
-export function getCosts(q: Queryable, tripId: string): Promise<TripCostRow[]>;
 // queries/trip-money.reads.ts — the one loader of money facts (payments, payouts and reports import it)
 export function loadTripMoneyFacts(q: Queryable, tripIds: string[]): Promise<Map<string, TripMoneyFacts>>;
 export function loadPayoutHoldFacts(q: Queryable, tripBoatIds: string[]): Promise<Map<string, PayoutHoldFacts>>;
@@ -1453,7 +1498,6 @@ export function insertTrip(tx: Tx, row: typeof trips.$inferInsert): Promise<{ id
 export function lockTrip(tx: Tx, id: string): Promise<TripRow>;                                    // FOR UPDATE; AccessDenied 404
 export function updateTrip(tx: Tx, id: string, patch: Partial<typeof trips.$inferInsert>): Promise<void>;
 export function deleteHiddenTrip(tx: Tx, id: string): Promise<boolean>;      // only hidden_until_paid with no SUCCEEDED/PROCESSING payment; deletes its PENDING/CANCELLED payments first
-export function insertLegacyQuoteLink(tx: Tx, token: string, tripId: string): Promise<void>;
 // queries/trip-boats.writes.ts
 export function insertTripBoat(tx: Tx, row: typeof tripBoats.$inferInsert): Promise<{ id: string }>;
 export function lockTripBoats(tx: Tx, tripId: string): Promise<TripBoatRow[]>;                     // FOR UPDATE, id order
@@ -1577,7 +1621,6 @@ export function getPaymentBySession(q: Queryable, sessionId: string): Promise<Pa
 export function getPaymentByIntent(q: Queryable, intentId: string): Promise<PaymentRow | null>;
 export function listPaymentsForTrip(q: Queryable, tripId: string): Promise<PaymentRow[]>;
 export function listStaleCheckouts(q: Queryable, now: Date): Promise<{ paymentId: string; tripId: string; sessionId: string | null; hidden: boolean }[]>;
-export function listRefundsForTrip(q: Queryable, tripId: string): Promise<(RefundRow & { creditCents: number })[]>;
 export function listDisputesForTrip(q: Queryable, tripId: string): Promise<DisputeRow[]>;
 export function listReconcileWork(q: Queryable, now: Date): Promise<{ missingFees: string[]; staleProcessing: string[]; pendingRefunds: string[]; legacyDisputes: string[]; openDisputes: string[] }>;
 // queries/payments.writes.ts
@@ -1610,6 +1653,7 @@ export function retrieveSessionForFulfill(sessionId: string): Promise<Stripe.Che
 export function createCheckoutSession(p: PreparedCheckout): Promise<{ id: string; url: string; expiresAt: Date }>;
 export function expireSessions(sessionIds: string[]): Promise<void>;                                     // never throws; skips complete
 export function ensureStripeCustomer(c: { customerId: string; email: string | null; name: string; stripeCustomerId: string | null }): Promise<string>;  // stripe/customer.ts
+export function billingPortalUrl(stripeCustomerId: string, returnUrl: string): Promise<string>;         // stripe/customer.ts; for openBillingPortalFlow (11.17)
 export function createStripeRefund(r: { refundId: string; tripId: string; paymentIntentId: string; amountCents: number }): Promise<{ id: string; status: RefundStatus } | { failure: string }>;
 export function listStripeRefunds(paymentIntentId: string): Promise<Stripe.Refund[]>;
 export function verifyWebhookSignature(body: string, signature: string): Stripe.Event | null;           // stripe/webhook.ts
@@ -1785,7 +1829,6 @@ export function deskNumbers(q: Queryable, now: Date, regionId?: RegionId): Promi
 export function revenueByMonth(q: Queryable, months: number, now: Date, regionId?: RegionId): Promise<{ month: string; regionId: RegionId | null; bookedCents: number; revenueCents: number; trips: number }[]>;
 export function outstandingBalances(q: Queryable, now: Date): Promise<{ tripId: string; tripRef: string; customerName: string; balanceCents: number; dueDate: LocalDate | null; overdue: boolean }[]>;
 export function needsAttention(q: Queryable, scope: StaffScope, now: Date, policy: Policy): Promise<AttentionItem[]>;
-export function upcomingDepartures(q: Queryable, now: Date, days: number): Promise<CalendarItem[]>;
 export function fleetLeaders(q: Queryable, now: Date, limit: number): Promise<{ boatId: string; boatName: string; trips: number; revenueCents: number }[]>;
 export interface AttentionItem { flag: AttentionFlag | "INQUIRY_REPLY_DUE" | "INSURANCE_EXPIRING" | "PAYOUT_PROBLEM"; label: string; href: string; at: Date; tripId?: string; inquiryId?: string; boatId?: string }
 
@@ -1807,9 +1850,9 @@ export const updateBoatBookingSettings: UseCase<{ boatId: string; patch: BoatBoo
 // features/commissions/queries/brokers.reads.ts + brokers.writes.ts
 export function listBrokers(q: Queryable): Promise<{ id: string; name: string; userId: string | null; isTeam: boolean; defaultCommissionBps: number | null }[]>;
 export function insertBroker(tx: Tx, r: typeof brokers.$inferInsert): Promise<{ id: string }>;
-// features/commissions/use-cases
-export const ensureBrokerForUser: UseCase<{ userId: string }, { brokerId: string }>;    // when the broker role is granted
-export const createBroker: UseCase<{ name: string; email?: string | null; phone?: string | null; isTeam: boolean; defaultCommissionBps?: number | null }, { brokerId: string }>;  // commission:manage for a rate
+// features/commissions/use-cases/{ensure,retire}-broker-for-user.ts (no barrel: recordRoleChange in features/users imports each file)
+export const ensureBrokerForUser: UseCase<{ userId: string }, { brokerId: string }>;    // when the broker role is granted; reuses a retired row
+export const retireBrokerForUser: UseCase<{ userId: string }, void>;                    // when it's taken away; the row leaves the pickers
 ```
 
 ### 11.14 Jobs (`features/jobs`)
@@ -1848,10 +1891,10 @@ Each door has a matching `*.actions.ts`.
 | `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)` |
-| `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getRevenueTrend(raw)`, `getNeedsAttention()`, `getUpcomingTrips()`, `getRecentActivity()`, `getFleetLeaders()`, `getNotifications()`, `getOutstandingBalances()` |
+| `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getRevenueTrend(raw)`, `getNeedsAttention()`, `getRecentActivity()`, `getFleetLeaders()`, `getNotifications()`, `getOutstandingBalances()` |
 | `features/trips/calendar.data.ts` (W3-5) | `getStaffCalendar(raw)` → `{ trips: CalendarItem[]; busy: BusyRow[]; imports: ImportClash[] }` |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
-| `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRates(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)` |
+| `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)` |
 | `features/app-settings/app-settings.data.ts` (W3-6, rewritten) | `getPolicyForAdmin()`, `updatePolicy(raw)` |
 | `features/payments/stripe-webhook.data.ts` (W3-7) | `handleStripeWebhook(body, signature)` → `receiveStripeWebhookFlow` |
 | `features/inquiries/inbound-email.data.ts` (W3-7) | `receiveInboundEmail(payload, headers)` (replaces `features/bookings/inbound-email.data.ts`) |
@@ -1904,14 +1947,49 @@ export interface TripEmailData { tripId: string; tripRef: string; customerName: 
   lines: { label: string; amountCents: number }[]; money: TripMoney; occasion: string | null; timezone: string }
 ```
 
+### 11.17 Flows in kept areas (auth, profile, media)
+
+The cleanup after wave 4 added these. No door may import an integration (1.5), so each
+door that makes an outside call hands it to a flow. The door still checks who is asking,
+throttles and validates first.
+
+```ts
+// features/auth/use-cases (index.ts barrel), called by features/auth/phone-sign-in.data.ts
+// (sendSignInCode, verifySignInCode, completeSignUp)
+export function sendPhoneCodeFlow(phone: string): Promise<void>;        // Twilio Verify; UserFacingError if it fails, or texts are off (7)
+export type PhoneCodeResult = { signedIn: true } | { signedIn: false; signUpProof: string };
+export function verifyPhoneCodeFlow(i: { phone: string; code: string; requestHeaders: Headers }): Promise<PhoneCodeResult>;
+  // checks the code, once; the one account that verified the number signs in, else a short-lived sign-up proof
+export function completePhoneSignUpFlow(i: { proof: string; profile: { firstName: string; lastName: string; email: string };
+  requestHeaders: Headers }): Promise<void>;
+  // makes the account and signs it in; if an account verified the number meanwhile, that one signs in instead
+// features/auth/use-cases/phone-account.flow.ts: private, not in the barrel. The steps both flows share.
+export function verifiedAccountFor(phone: string): Promise<{ id: string } | null>;   // UserFacingError 409 when two accounts verified it
+export function signInVerifiedAccount(userId: string, phone: string, requestHeaders: Headers): Promise<void>;   // then linkCustomer
+export function linkCustomer(userId: string): Promise<void>;           // runUseCase(linkCustomerToUser); never throws
+
+// features/profile/use-cases (index.ts barrel), called by openMyBillingPortal in features/profile/profile.data.ts
+export function openBillingPortalFlow(userId: string): Promise<string>;
+  // the portal URL (billingPortalUrl, 11.9), back to /profile/trips; UserFacingError 404 when they never paid by card
+
+// features/media/use-cases (index.ts barrel), called by uploadImage in features/media/upload.data.ts
+export function uploadImageFlow(i: { file: File; fileName: string; folder: string; tags: string[] }):
+  Promise<{ url: string; fileId: string; thumbnailUrl: string; tags?: string[]; metadata?: FileMetadataResponse }>;
+  // ImageKit, with a unique file name; the return type is inferred from ImageKit's upload response
+```
+
 ---
 
 ## 12. Build plan
 
-_Status (2026-10-23): waves 0–3 are committed on `redesign` (8c4e6e9..67c9f53). Wave 4 is
-the last: W4-1 deleted the old code, W4-2 writes 0088, and W4-3 brought these docs up to
-date. The smoke pass at the end of wave 3 isn't recorded in the commits (APP-STATE
-section 1)._
+_Status (2026-10-23): waves 0–4 are committed on `redesign` (8c4e6e9..fab5809). W4-1
+deleted the old code, W4-2 wrote 0088 and the runner's `--through`, and W4-3 brought
+these docs up to date. Then came a cleanup after wave 4, and 0089. The cleanup deleted
+unused code (11, "Removed in the cleanup") and moved the last doors' outside calls into
+flows (11.17). 0089 gives `boat.location` its SRID (SCHEMA §6). The smoke pass at the
+end of wave 3 isn't recorded in the commits (APP-STATE section 1). On prod, the cutover
+runs 0084–0087 with `--through 0087_rebuild-data`, and 0088 and 0089 follow about a
+week later (SCHEMA §13)._
 
 **The gate after every item and every wave:**
 `npm run typecheck && npm run lint && npm test && npm run build`. Waves that touch data
@@ -1965,6 +2043,13 @@ also run `npm run db:schema-check`.
   - `--url-env <NAME>`: runs against another env var (rehearsals). It refuses the prod
     host unless `--confirm-prod`.
   - `both` is removed.
+- **Stopping early.** `--through <tag>`, on any target, stops after that file. It
+  refuses a tag inside a tx-group, so a group lands whole. At the cutover prod runs with
+  `--through 0087_rebuild-data`, so 0088 and 0089 wait for release B (SCHEMA §13). A
+  `--through` run that would apply the `drop-legacy` group (0088) is refused unless
+  `--include-drop` says that's meant, so a later tag can't run the drop on the way.
+- **A part-applied group.** A run that would finish a tx-group whose first files are
+  already in is refused, unless `--continue-group` says that's meant.
 - **Output.** It prints the host only, never the URL.
 
 ### Wave 1: foundation

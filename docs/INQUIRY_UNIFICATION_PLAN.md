@@ -1,3 +1,10 @@
+> **History (2026-10-23).** This plan describes the app before the rebuild: the old
+> `inquiry` table, which was later folded into `booking`. The rebuild has its own
+> inquiries and trips, so this file is kept as history only. For how the app works now,
+> read `docs/ARCHITECTURE.md`, `docs/SCHEMA.md` and `docs/APP-STATE.md`. The ideas in its
+> deferred list that the rebuild didn't build (budget ranges, lead scoring, automations)
+> aren't in `docs/BACKLOG.md`, which holds what is still planned.
+
 # Inquiry Unification Plan
 
 **Created:** 2026-07-08 · **Status:** ✅ COMPLETE (2026-07-09). Migration generated & applied by owner.

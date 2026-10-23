@@ -1,3 +1,11 @@
+> **Built, then moved (2026-10-23).** This plan describes the app before the rebuild.
+> What it planned is built, and the rebuild moved it onto the new inquiries
+> (`ingestMarketplaceEmailFlow`, ARCHITECTURE section 11.6). The file names, enums and
+> fields below are the old ones. A failed email is now tried again when Resend delivers
+> it again, and staff log phone and Instagram leads with "Log an inquiry". The rest of
+> its "Later" list is still open, in `docs/BACKLOG.md` section 10. For how it works now,
+> read `docs/ARCHITECTURE.md`, `docs/SCHEMA.md` and `docs/APP-STATE.md`.
+
 # Marketplace Lead Ingestion Plan
 
 **Created:** 2026-07-10 · **Status:** Code complete (2026-07-12) — Phases 1–3 built.

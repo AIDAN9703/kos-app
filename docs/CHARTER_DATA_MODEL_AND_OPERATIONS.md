@@ -1,3 +1,9 @@
+> **History (2026-10-23).** This is the target model from before the rebuild: `inquiry`,
+> `booking`, `booking_pricing` and `booking_ops`. The rebuild built its own model of
+> customers, inquiries and trips, with payments, refunds and owner payouts as ledgers.
+> This file is kept as history only. For how the app works now, read
+> `docs/ARCHITECTURE.md`, `docs/SCHEMA.md` and `docs/APP-STATE.md`.
+
 # Charter data model and operations plan
 
 **Kings of the Sea (KOS)** — schema and booking-operations architecture aligned with the product brief: one system from lead capture through trip execution, money, and reconciliation (replacing the management sheet and inbox-driven sales over time).

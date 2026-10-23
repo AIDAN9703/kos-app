@@ -27,8 +27,12 @@ section 13.
   shows a "back shortly" page and refuses server actions and checkout starts.
   `MAINTENANCE_WEBHOOKS=1` makes the Stripe webhook answer 503, so Stripe queues events.
 - **The prod check.** The read-only queries in GAP-ANALYSIS section 9.
-- **Rehearse on a copy of prod.** Luke and Aidan read the report: regions, owners,
+- **Rehearse on a copy of prod.** Through 0087, then the report, then 0088 and 0089 on
+  the same copy (SCHEMA section 13). Luke and Aidan read the report: regions, owners,
   overlaps, the paid history. Fix and rehearse again until it's clean.
+- **At the cutover, migrate with `--through 0087_rebuild-data`.** 0088 and 0089 are
+  already in the migration list, so a plain run would apply them too, and 0088 would
+  drop the log and the old tables that the report and `after-rebuild.ts` read.
 - **The live Stripe webhook's events.** Stripe only sends the events a webhook is
   subscribed to. Stripe Dashboard (live mode) → Developers → Webhooks → the endpoint
   `https://www.kosyachts.com/api/webhook/stripe` (exact URL: the apex domain redirects,
@@ -56,8 +60,18 @@ section 13.
   the boat form.
 - **Owner nets.** Only 4 of 548 dev rates have one. Without a net, a boat KOS manages for
   another owner can't be quoted or Instant Booked until staff set its owner pay by hand.
-- **Release B: migration 0088**, about a week later, once you're happy. It drops the old
-  tables, which until then are there to compare against.
+- **Release B: migrations 0088 and 0089**, about a week later, once the team trusts the
+  new app. 0088 drops the old tables, which until then are there to compare against.
+  1. First make a Neon branch from `production` named `pre-drop-<date>`, and keep it. It
+     keeps the rebuild's log, the old tables, `boat.deposit_amount` and the other dropped
+     columns.
+  2. Then, at a quiet hour, a plain `npm run db:migrate:prod -- --confirm-prod=<prod host>`
+     (no `--through`) applies 0088, then 0089 (`boat.location`'s SRID).
+
+  Until release B, no other migration can go to prod: a new file comes after 0089, so
+  `--through <its tag>` would apply 0088 and 0089 first (the runner refuses that unless
+  `--include-drop`). If a schema fix is needed that week, do release B first, then ship
+  the fix.
 
 ---
 
@@ -150,8 +164,6 @@ variables.
 - **Rate limits that hold across servers.** The public inquiry forms and texted sign-in
   codes are limited in each server's memory, so the limit doesn't survive across
   Vercel's servers. (Emailed codes and passwords are limited in the database.)
-- **Texted sign-in codes outside production.** They use Twilio Verify, which isn't
-  behind `ALLOW_REAL_SMS`, so a test on dev or a preview texts a real phone.
 - **SMS countries:** restrict texted codes to the countries we serve. That stops SMS
   fraud running up the Twilio bill.
 - **A real captcha** (Cloudflare Turnstile) on sign-up and the inquiry forms. (The
@@ -207,7 +219,8 @@ variables.
 
 ## 8. Safety nets
 - **CI:** typecheck, lint and the unit tests on every push, as a GitHub Action. The tests
-  exist now (1,181 unit tests, 12 database tests); nothing runs them on push.
+  exist now (1,189 unit tests in 80 files, and 12 database tests); nothing runs them on
+  push.
 - **Automated access tests:** every role against every door.
 - **Error monitoring (Sentry)**, so a failed payment or checkout alerts us.
 - **Startup check** that every required environment variable is set.
@@ -237,6 +250,13 @@ Left out on purpose (APP-STATE section 14).
   - a manual hold on a payout (a damage claim), so the daily run skips it
   - 1099s: let Stripe file them (Connect → Tax forms) or do it outside; a W-9 for owners
     paid by Zelle
+- **Marketplace emails, next steps.** Reading Boatsetter and GetMyBoat emails is built
+  (`docs/MARKETPLACE_LEAD_INGESTION_PLAN.md`). A failed one is tried again when Resend
+  delivers it again. Its "later" list is still open:
+  - a script to read the stored emails again after a parser fix
+  - how long to keep the raw emails (the plan said about 180 days)
+  - assigning marketplace leads automatically by source (to each broker in turn, say)
+  - attachments, which are ignored today
 - **Promo codes.**
 - **Money in SQL.** Money is worked out in code, so filtering the board by payment
   status loads every candidate. A SQL view can come later, tested against the same
@@ -255,6 +275,8 @@ Left out on purpose (APP-STATE section 14).
 - **A dispute holds the owner's waiting pay**, and so does a cancellation until owner
   pay is decided again.
 - **Two-step login for admins.**
+- **Texted sign-in codes outside production** are off unless `ALLOW_REAL_SMS=1`, like
+  every other text, so a test on dev or a preview never texts a real phone.
 - **Turnaround per boat** in the boat form. Changing it re-pads the boat's blocks.
 - **Staff see a conflict before the guest does.** Imported calendars are checked when a
   trip is quoted or changed, and a clash after each sync is flagged and alerted.

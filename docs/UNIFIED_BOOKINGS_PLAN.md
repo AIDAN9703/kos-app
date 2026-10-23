@@ -1,3 +1,10 @@
+> **History (2026-10-23).** This plan describes the app before the rebuild, when one
+> `booking` row ran from first contact to the trip. The rebuild replaced that model with
+> customers, inquiries and trips, so this file is kept as history only. For how the app
+> works now, read `docs/ARCHITECTURE.md`, `docs/SCHEMA.md` and `docs/APP-STATE.md`.
+> The `database/migrations/manual/` folder it names is gone. Its wave 7 drop was done by
+> migration 0055.
+
 # One bookings table — schema unification (THE plan)
 
 **Created:** 2026-07-17 (supersedes the view-layer-only plan) · **Status:** IN PROGRESS

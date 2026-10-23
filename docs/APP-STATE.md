@@ -21,9 +21,9 @@ checked in the code, not assumed. Update the date when you check again._
 - **It isn't live.** Production still runs the old app from `clean-branch`, on the old
   booking tables. Moving it over is the cutover (section 16).
 - **What has been checked**
-  - On 2026-10-23, after the old code was deleted: typecheck passes, lint has no errors
-    (3 warnings), and all 1,181 unit tests pass. The build and the database tests last
-    ran at the end of wave 3.
+  - On 2026-10-23, after the old code was deleted and the cleanup that followed:
+    typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
+    files pass. The build and the database tests last ran at the end of wave 3.
   - The 12 database tests cover the money paths: a payment recorded twice, two guests on
     one slot, an Instant Book that expires, a refund that fails, a Zelle payment below
     the deposit, and owner pay after a cancellation.
@@ -315,8 +315,8 @@ staff set its margin and turn it on in the boat form. There's no review queue (3
 - **Outside production**
   - Guest and owner email goes to `delivered@resend.dev`, unless `ALLOW_REAL_EMAIL=1`.
   - Team email goes only to `ADMIN_ALERT_EMAIL`, when that's set.
-  - Texts go out only with `ALLOW_REAL_SMS=1`. Texted sign-in codes are the exception:
-    they still go out (section 14).
+  - Texts go out only with `ALLOW_REAL_SMS=1`, texted sign-in codes included. Without
+    it, the sign-in page says text codes are off and to sign in by email.
 
 ---
 
@@ -427,9 +427,13 @@ This is the dev data after the move. It's small. Prod has never been read.
 | Brokers | 3 |
 | Messages | 0 |
 
-The rebuild's log on this database (until 0088 drops it) holds only region notes (224),
-boats taken off the site for having no region (42), one history payment, one open
-payment on an old trip, and one mismatch with the old spreadsheet's paid figure.
+Migrations 0084 to 0089 are applied here, so the old tables are gone. Before 0088
+dropped it, the rebuild's log held only region notes (224), boats taken off the site for
+having no region (42), one history payment, one open payment on an old trip, and one
+mismatch with the old spreadsheet's paid figure.
+
+The journal's 0088 row holds the hash of an earlier draft of the file. The schema
+matches the final file, and nothing reads the hash.
 
 ---
 
@@ -453,8 +457,6 @@ Other things that aren't there yet:
 - The maintenance switch the cutover needs (section 16).
 
 **Known gaps** (each is in `docs/BACKLOG.md`)
-- Texted sign-in codes go out for real outside production. They use Twilio Verify, which
-  isn't behind `ALLOW_REAL_SMS`.
 - The public inquiry forms and texted sign-in codes are rate-limited in each server's
   memory, so the limit doesn't hold across Vercel's servers. Emailed sign-in codes and
   passwords are limited in the database.
@@ -534,10 +536,11 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
    so they ship with the merge. If prod isn't at 0083 by then, the runner applies 0077
    to 0083 one file at a time before the rebuild.
 2. **The prod check.** Run the read-only queries (GAP-ANALYSIS section 9).
-3. **Rehearse on a copy of prod.** Make a Neon branch from `production`, run every pending
-   migration there, and run `rebuild-report.sql`. Luke and Aidan read the report. Fix what
-   it finds, in the rebuild SQL or by hand in reviewed statements, and rehearse again on
-   a fresh branch until it's clean.
+3. **Rehearse on a copy of prod.** Make a Neon branch from `production`. Run the
+   migrations there through 0087, then `rebuild-report.sql`, then 0088 and 0089, so the
+   drop and the map-pin change are tried on real data too. Luke and Aidan read the
+   report. Fix what it finds, in the rebuild SQL or by hand in reviewed statements, and
+   rehearse again on a fresh branch until it's clean.
 4. **Stripe.** Subscribe the live webhook to the events in ARCHITECTURE 4.9 (disputes,
    refunds and Connect included). Create the payment method configuration (card,
    wallets and US bank debit; Affirm and Klarna off) and put its id in
@@ -556,7 +559,7 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
    - With `MAINTENANCE_WEBHOOKS=1`, the Stripe webhook answers 503, and Stripe retries
      for up to 3 days.
 
-**Cutover (a quiet hour)**
+**Release A: the cutover (a quiet hour)**
 1. Set `MAINTENANCE=1` on the current production deployment.
 2. Run `npx tsx database/scripts/cutover-stripe.ts --live`. It expires every open
    checkout, deactivates every Payment Link, and waits until Stripe has sent nothing new
@@ -564,10 +567,14 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
 3. In the Neon console, note the time and make the branch `pre-rebuild-<date>` from
    `production`.
 4. Merge `redesign` into `clean-branch`. The build runs but isn't promoted.
-5. From `clean-branch`, run `npm run db:migrate:prod -- --confirm-prod=<prod host>`. The
-   rebuild runs in one transaction, with its own checks. Any mismatch undoes all of it.
-6. Run `rebuild-report.sql`. Spot-check three trips against the old admin pages, using
-   the restore branch.
+5. From `clean-branch`, run
+   `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0087_rebuild-data`.
+   The rebuild runs in one transaction, with its own checks. Any mismatch undoes all of
+   it. `--through` holds 0088 and 0089 back. Without it, the run would apply them too,
+   and 0088 would drop the rebuild's log and the old tables that the report and
+   `after-rebuild.ts` read.
+6. Run the report (`npm run db:rehearse -- --report PROD_DATABASE_URL`). Spot-check three
+   trips against the old admin pages, using the restore branch.
 7. Promote the new build. It sets neither maintenance variable. Stripe's queued webhooks
    land on the new code, which handles each one once.
 8. Run `npx tsx database/scripts/after-rebuild.ts --live`. It re-syncs disputes from
@@ -579,8 +586,32 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
   promote the previous deployment.
 - After new writes: fix forward.
 
-**About a week later.** Migration 0088 drops the old tables, once you're happy. Until
-then they're there to compare against.
+**Release B: about a week later**, once the team trusts the new app. Migration 0088 drops
+the old tables. Until then they're there to compare against, and every prod migration
+run uses `--through 0087_rebuild-data`. So no other migration can go to prod that week:
+a new file comes after 0089, and `--through <its tag>` would apply 0088 and 0089 first,
+without the pre-drop branch. The runner refuses that unless `--include-drop` is passed.
+If a schema fix is needed that week, do release B first (steps 1 and 2), then ship the
+fix.
+
+Release B runs on the live app, with no maintenance mode, so do it at a quiet hour.
+1. In the Neon console, make the branch `pre-drop-<date>` from `production`, and keep
+   it. It keeps everything 0088 drops: the rebuild's log, the old tables,
+   `boat.deposit_amount` and the other old columns.
+2. From `clean-branch`, run `npm run db:migrate:prod -- --confirm-prod=<prod host>`, with
+   no `--through`. It applies 0088, then 0089 (`boat.location`'s SRID, SCHEMA section
+   6), each in its own transaction. No deploy goes with it.
+3. 0088 stops, and drops nothing, if a user's Stripe customer id is on no customer, or if
+   something unexpected still depends on an old table. Fix that and run it again
+   (SCHEMA section 12).
+4. 0089 stops, and changes nothing, if a boat's map pin is marked with a coordinate
+   system other than the usual one (SRID 4326), or its coordinates can't be longitude and
+   latitude. A pin marked with none is taken as 4326. 0088 has landed by then. Convert,
+   fix or clear those pins, and run it again.
+5. Each file needs a lock on the tables it changes (`user` and `boat` are the busy ones),
+   and waits at most 10 seconds for it. Meanwhile, reads of those tables wait too. If the
+   run stops with "canceling statement due to lock timeout", nothing from that file
+   landed: run the same command again. If it was 0089 that stopped, 0088 is already in.
 
 **After the cutover**
 - Move each boat to its real owner with "correct owner" (Luke's list).
