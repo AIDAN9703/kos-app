@@ -7,7 +7,10 @@
  *   npx tsx database/scripts/migrate.ts --url-env <NAME>     another env var (rehearsals)
  *
  * `--through <tag>` (any target) stops after that file, e.g. `--through 0087_rebuild-data`
- * to run the rebuild group and hold 0088 back. It refuses a stop inside a tx-group.
+ * to run the rebuild group and hold back everything after it (0088 and 0089, release B,
+ * SCHEMA §13). It refuses a stop inside a tx-group. It also refuses a run that would apply
+ * the drop-legacy group (0088) on the way, unless `--include-drop` says that's meant: a
+ * later tag would otherwise run the drop before release B has made its pre-drop branch.
  *
  * dev uses DATABASE_URL_UNPOOLED when it is set, and refuses if it names another database
  * than DATABASE_URL. Hosts are compared by Neon endpoint, so no spelling of the prod host
@@ -36,12 +39,19 @@ config({ path: ".env.local", quiet: true });
 const MIGRATIONS_FOLDER = "./database/migrations";
 const PROD_BRANCH = "clean-branch";
 const TX_GROUP_HEADER = /^-- kos:tx-group (\S+)$/;
+// 0088's group. On prod it is release B, after its pre-drop branch (SCHEMA §13).
+const DROP_GROUP = "drop-legacy";
 const NEON_DOMAIN = ".neon.tech";
 
 type MigrationFile = MigrationMeta & { tag: string; txGroup: string | null };
 type Batch = { txGroup: string | null; files: MigrationFile[] };
 type Target = { label: string; url: URL; host: string };
-type Cli = { target: Target; continueGroup: boolean; through: string | undefined };
+type Cli = {
+  target: Target;
+  continueGroup: boolean;
+  through: string | undefined;
+  includeDrop: boolean;
+};
 
 class Refusal extends Error {}
 
@@ -99,7 +109,9 @@ function gitBranch(): string {
  */
 function assertProdConfirmed(host: string, confirmProd: string | undefined, envName: string) {
   if (confirmProd === undefined) {
-    throw new Refusal(`${envName} is the prod database. Pass --confirm-prod=<prod host> to migrate it.`);
+    throw new Refusal(
+      `${envName} is the prod database. Pass --confirm-prod=<prod host> to migrate it.`
+    );
   }
   if (!sameEndpoint(confirmProd.trim(), host)) {
     throw new Refusal("--confirm-prod doesn't match PROD_DATABASE_URL's host.");
@@ -118,38 +130,66 @@ function readCli(argv: string[]): Cli {
       "url-env": { type: "string" },
       "continue-group": { type: "boolean", default: false },
       through: { type: "string" },
+      "include-drop": { type: "boolean", default: false },
     },
     allowPositionals: true,
   });
+  if (values["include-drop"] && values.through === undefined) {
+    throw new Refusal("--include-drop goes with --through. A run without --through applies all.");
+  }
   return {
     target: resolveTarget(positionals, values["url-env"], values["confirm-prod"]),
     continueGroup: values["continue-group"],
     through: values.through,
+    includeDrop: values["include-drop"],
   };
 }
 
 /**
  * The pending files up to and including `through`. A tag that names no file is refused, and
  * so is one inside a tx-group, which would land part of the group. A tag already applied
- * leaves nothing to apply.
+ * leaves nothing to apply. A run that would apply the drop-legacy group is refused unless
+ * `includeDrop`: `--through` holds files back, and a later tag (a hotfix in the week before
+ * release B) would otherwise run the drop on the way.
  */
-function pendingThrough(files: MigrationFile[], pending: MigrationFile[], through: string): MigrationFile[] {
-  if (!files.some((file) => file.tag === through)) throw new Refusal(`--through: no migration is named ${through}.`);
+function pendingThrough(
+  files: MigrationFile[],
+  pending: MigrationFile[],
+  through: string,
+  includeDrop: boolean
+): MigrationFile[] {
+  if (!files.some((file) => file.tag === through))
+    throw new Refusal(`--through: no migration is named ${through}.`);
   const end = pending.findIndex((file) => file.tag === through);
   if (end === -1) return [];
   const [last, next] = [pending[end], pending[end + 1]];
   if (last.txGroup && next?.txGroup === last.txGroup) {
-    throw new Refusal(`--through ${through} stops inside tx-group ${last.txGroup}, which lands whole.`);
+    throw new Refusal(
+      `--through ${through} stops inside tx-group ${last.txGroup}, which lands whole.`
+    );
   }
-  return pending.slice(0, end + 1);
+  const selected = pending.slice(0, end + 1);
+  const drop = selected.find((file) => file.txGroup === DROP_GROUP);
+  if (drop && !includeDrop) {
+    throw new Refusal(
+      `--through ${through} would apply ${drop.tag}, which drops the legacy tables. ` +
+        "That is release B (SCHEMA §13): make its pre-drop branch first, then pass --include-drop."
+    );
+  }
+  return selected;
 }
 
-function resolveTarget(positionals: string[], urlEnv: string | undefined, confirmProd: string | undefined): Target {
+function resolveTarget(
+  positionals: string[],
+  urlEnv: string | undefined,
+  confirmProd: string | undefined
+): Target {
   const prod = prodHost();
   const isProd = (host: string) => prod != null && sameEndpoint(host, prod);
 
   if (urlEnv !== undefined) {
-    if (positionals.length > 0) throw new Refusal("Pass a target (dev, prod) or --url-env, not both.");
+    if (positionals.length > 0)
+      throw new Refusal("Pass a target (dev, prod) or --url-env, not both.");
     const url = directUrl(requireEnv(urlEnv), urlEnv);
     if (isProd(url.hostname)) assertProdConfirmed(url.hostname, confirmProd, urlEnv);
     return { label: urlEnv, url, host: url.hostname };
@@ -176,13 +216,17 @@ function resolveTarget(positionals: string[], urlEnv: string | undefined, confir
   if (target === "prod") {
     if (!prod) throw new Refusal("PROD_DATABASE_URL is not set.");
     assertProdConfirmed(prod, confirmProd, "PROD_DATABASE_URL");
-    return { label: "prod", url: directUrl(requireEnv("PROD_DATABASE_URL"), "PROD_DATABASE_URL"), host: prod };
+    return {
+      label: "prod",
+      url: directUrl(requireEnv("PROD_DATABASE_URL"), "PROD_DATABASE_URL"),
+      host: prod,
+    };
   }
 
   throw new Refusal(`Unknown target "${target}". Use dev, prod or --url-env <NAME>.`);
 }
 
-/** Neon's sslmode and channel_binding, said in pg's terms (as database/db.ts does). */
+/** Neon's sslmode and channel_binding, said in pg's terms (as database/client.ts does). */
 function clientConfig(url: URL): ClientConfig {
   const clean = new URL(url);
   const sslmode = clean.searchParams.get("sslmode");
@@ -208,7 +252,8 @@ function txGroupOf(sql: string[], tag: string): string | null {
   const firstLine = text.split("\n", 1)[0].trim();
   if (/^--\s*kos:tx-group\b/i.test(firstLine)) {
     const match = TX_GROUP_HEADER.exec(firstLine);
-    if (!match) throw new Error(`${tag}: malformed header "${firstLine}". Use "-- kos:tx-group <name>".`);
+    if (!match)
+      throw new Error(`${tag}: malformed header "${firstLine}". Use "-- kos:tx-group <name>".`);
     if (mentions === 1) return match[1];
   }
   throw new Error(`${tag}: kos:tx-group must be the first line, and only there.`);
@@ -222,7 +267,8 @@ function readMigrations(): MigrationFile[] {
   // readMigrationFiles walks the journal in order, so entry i is file i.
   return migrations.map((migration, i) => {
     const entry = journal.entries[i];
-    if (entry?.when !== migration.folderMillis) throw new Error("The migration journal changed while reading it.");
+    if (entry?.when !== migration.folderMillis)
+      throw new Error("The migration journal changed while reading it.");
     return { ...migration, tag: entry.tag, txGroup: txGroupOf(migration.sql, entry.tag) };
   });
 }
@@ -263,16 +309,19 @@ async function applyBatch(client: Client, batch: Batch) {
         current = { tag: file.tag, statement: i + 1, of: file.sql.length };
         await client.query(statement);
       }
-      await client.query("INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)", [
-        file.hash,
-        file.folderMillis,
-      ]);
+      await client.query(
+        "INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES ($1, $2)",
+        [file.hash, file.folderMillis]
+      );
     }
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
-    const where = current.tag ? ` in ${current.tag}, statement ${current.statement} of ${current.of}` : "";
-    const rolledBack = batch.files.length > 1 ? `the whole tx-group (${names})` : batch.files[0].tag;
+    const where = current.tag
+      ? ` in ${current.tag}, statement ${current.statement} of ${current.of}`
+      : "";
+    const rolledBack =
+      batch.files.length > 1 ? `the whole tx-group (${names})` : batch.files[0].tag;
     throw new Error(`Failed${where}. Rolled back ${rolledBack}.`, { cause: error });
   }
 }
@@ -293,7 +342,7 @@ function describeError(error: unknown): string {
 }
 
 async function main() {
-  const { target, continueGroup, through } = readCli(process.argv.slice(2));
+  const { target, continueGroup, through, includeDrop } = readCli(process.argv.slice(2));
   const files = readMigrations();
 
   console.log(`Migrating ${target.label} on ${target.host}`);
@@ -302,10 +351,12 @@ async function main() {
   try {
     const last = await lastAppliedMillis(client);
     const lastFile = files.find((file) => file.folderMillis === last);
-    if (last != null) console.log(`Last applied: ${lastFile?.tag ?? `${last} (no file in this folder)`}`);
+    if (last != null)
+      console.log(`Last applied: ${lastFile?.tag ?? `${last} (no file in this folder)`}`);
 
     const unapplied = files.filter((file) => last == null || file.folderMillis > last);
-    const pending = through === undefined ? unapplied : pendingThrough(files, unapplied, through);
+    const pending =
+      through === undefined ? unapplied : pendingThrough(files, unapplied, through, includeDrop);
     if (pending.length === 0) {
       console.log("nothing to apply");
       return;

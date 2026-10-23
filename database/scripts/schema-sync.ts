@@ -18,12 +18,12 @@
  * `check` fails when the TS has changes no migration holds yet. It never prompts: a diff
  * that would need drizzle-kit's rename question is reported as a diff.
  *
- * `drift` is advisory. It compares the TS with what a database really has, prints the
- * statements push would run, and applies nothing, on a read-only session. A constraint
- * push would only re-create under the same name is listed apart when the database's copy
- * says the same (see recreatedConstraints). push compares CHECKs by name only, so drift
- * compares their bodies itself (see differingChecks). Anything else is a bug. It prints
- * the host only, never the URL.
+ * `drift` is advisory. It compares the TS with what a database really has, prints the statements
+ * push would run, and applies nothing, on a read-only session. A constraint push would only
+ * re-create under the same name is listed apart when the database's copy says the same (see
+ * recreatedConstraints), and so is boat.location's PostGIS type when the database has the TS's
+ * (see GEOMETRY_TYPE). push compares CHECKs by name only, so drift compares their bodies itself
+ * (see differingChecks). Anything else is a bug. It prints the host only, never the URL.
  */
 
 import { readFileSync, writeFileSync } from "node:fs";
@@ -32,7 +32,12 @@ import { config } from "dotenv";
 import type { SQL } from "drizzle-orm";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { generateDrizzleJson, generateMigration, pushSchema, type DrizzleSnapshotJSON } from "drizzle-kit/api";
+import {
+  generateDrizzleJson,
+  generateMigration,
+  pushSchema,
+  type DrizzleSnapshotJSON,
+} from "drizzle-kit/api";
 import { Pool, type PoolConfig } from "pg";
 import * as schema from "@/database/schema";
 
@@ -40,12 +45,25 @@ config({ path: ".env.local", quiet: true });
 
 const META_FOLDER = "./database/migrations/meta";
 /** Not in the TS schema: PostGIS's own tables (as drizzle.config.ts), and 0087's helper tables. */
-const TABLES_FILTER = ["!spatial_ref_sys", "!topology", "!geography_columns", "!geometry_columns", "!rebuild_*"];
+const TABLES_FILTER = [
+  "!spatial_ref_sys",
+  "!topology",
+  "!geography_columns",
+  "!geometry_columns",
+  "!rebuild_*",
+];
 /**
  * The table filter hides rebuild_log, but not the sequence behind its identity column,
  * which push would then drop.
  */
 const HELPER_SEQUENCE = /^DROP SEQUENCE "public"\."rebuild_[^"]*";?$/;
+/**
+ * push emits this for boat.location on every run: drizzle-kit drops the SRID and the case
+ * of the TS's geometry(Point,4326). Noise only when the database has exactly that type.
+ */
+const GEOMETRY_TYPE =
+  /^ALTER TABLE "boat" ALTER COLUMN "location" SET DATA TYPE geometry\(point\);?$/;
+const LOCATION_TYPE = "geometry(Point,4326)";
 const NEON_DOMAIN = ".neon.tech";
 
 type Journal = { entries: { idx: number; tag: string }[] };
@@ -78,7 +96,8 @@ function schemaSnapshot(): Omit<Snapshot, "id" | "prevId"> {
 
 function rebaseline(arg: string | undefined, allowOlder: boolean) {
   const match = /^(\d{4})(?:_\S*)?$/.exec(arg ?? "");
-  if (!match) throw new Refusal("Usage: schema-sync rebaseline <idx>, for example rebaseline 0084.");
+  if (!match)
+    throw new Refusal("Usage: schema-sync rebaseline <idx>, for example rebaseline 0084.");
   const entries = readJournal();
   const entry = entries.find((e) => e.idx === Number(match[1]));
   if (!entry) throw new Refusal(`Migration ${match[1]} isn't in the journal.`);
@@ -95,7 +114,8 @@ function rebaseline(arg: string | undefined, allowOlder: boolean) {
   // Key order as drizzle-kit writes it, so the diff of the file stays readable.
   writeFileSync(path, JSON.stringify({ id, prevId, ...schemaSnapshot() }, null, 2));
   console.log(`${entry.tag}: snapshot rebaselined from the TS schema.`);
-  if (entry.idx !== last.idx) console.log("Note: it isn't the newest migration. Later snapshots keep what they had.");
+  if (entry.idx !== last.idx)
+    console.log("Note: it isn't the newest migration. Later snapshots keep what they had.");
 }
 
 // ---------------------------------------------------------------------------------------
@@ -116,7 +136,15 @@ function renameQuestions(prev: Snapshot, cur: Omit<Snapshot, "id" | "prevId">): 
       questions.push(`${what}: added ${added.join(", ")}; removed ${removed.join(", ")}`);
     }
   };
-  for (const kind of ["schemas", "enums", "sequences", "roles", "policies", "views", "tables"] as const) {
+  for (const kind of [
+    "schemas",
+    "enums",
+    "sequences",
+    "roles",
+    "policies",
+    "views",
+    "tables",
+  ] as const) {
     compare(kind, prev[kind], cur[kind]);
   }
   for (const [name, table] of Object.entries(cur.tables)) {
@@ -133,12 +161,17 @@ async function check() {
   const cur = schemaSnapshot();
 
   const questions = renameQuestions(prev, cur);
-  const statements = questions.length > 0 ? [] : await generateMigration(prev, { ...cur, id: prev.id, prevId: prev.prevId });
+  const statements =
+    questions.length > 0
+      ? []
+      : await generateMigration(prev, { ...cur, id: prev.id, prevId: prev.prevId });
   if (questions.length === 0 && statements.length === 0) {
     console.log(`No diff: the TS schema matches ${last.tag}'s snapshot.`);
     return;
   }
-  console.log(`The TS schema differs from ${last.tag}'s snapshot. Generate a migration, or rebaseline after a custom one.`);
+  console.log(
+    `The TS schema differs from ${last.tag}'s snapshot. Generate a migration, or rebaseline after a custom one.`
+  );
   for (const line of [...questions, ...statements]) console.log(`  ${line}`);
   process.exitCode = 1;
 }
@@ -211,14 +244,26 @@ function withoutRowCounts(db: NodePgDatabase): NodePgDatabase {
   });
 }
 
-type NamedConstraint = { key: string; table: string; name: string; drop: boolean; definition: string };
+type NamedConstraint = {
+  key: string;
+  table: string;
+  name: string;
+  drop: boolean;
+  definition: string;
+};
 
 /** What an `ALTER TABLE … DROP|ADD CONSTRAINT` names, as one key, and an ADD's definition. */
 function namedConstraint(statement: string): NamedConstraint | null {
   const match = /^ALTER TABLE (\S+) (DROP|ADD) CONSTRAINT "([^"]+)"([\s\S]*?);?$/.exec(statement);
   if (!match) return null;
   const [, table, action, name, definition] = match;
-  return { key: `${table}."${name}"`, table, name, drop: action === "DROP", definition: definition.trim() };
+  return {
+    key: `${table}."${name}"`,
+    table,
+    name,
+    drop: action === "DROP",
+    definition: definition.trim(),
+  };
 }
 
 /**
@@ -235,7 +280,8 @@ function recreatedConstraints(statements: string[]): NamedConstraint[] {
 }
 
 const FOREIGN_KEY = /^foreign key\(([^)]*)\)references ([^(]+)\(([^)]*)\)(.*)$/;
-const REFERENTIAL_ACTION = /on (?:delete|update) (?:no action|restrict|cascade|set null|set default)/g;
+const REFERENTIAL_ACTION =
+  /on (?:delete|update) (?:no action|restrict|cascade|set null|set default)/g;
 
 /**
  * A constraint definition spelled one way, so drizzle's ADD and pg_get_constraintdef can be
@@ -260,7 +306,9 @@ function canonicalConstraint(definition: string): string {
   const pairs = from.split(",").map((column, i) => `${column}>${toColumns[i]}`);
   const actions = rest.match(REFERENTIAL_ACTION) ?? [];
   const other = rest.replace(REFERENTIAL_ACTION, "").replace(/\s+/g, " ").trim();
-  return [`foreign key ${target.trim()} ${pairs.sort().join(",")}`, ...actions.sort(), other].join(" ").trim();
+  return [`foreign key ${target.trim()} ${pairs.sort().join(",")}`, ...actions.sort(), other]
+    .join(" ")
+    .trim();
 }
 
 /** Whether the database's copy of a constraint says what push's ADD would. */
@@ -269,7 +317,18 @@ async function sameAsDatabase(pool: Pool, constraint: NamedConstraint): Promise<
     "SELECT pg_get_constraintdef(c.oid) AS definition FROM pg_constraint c WHERE c.conrelid = to_regclass($1) AND c.conname = $2",
     [constraint.table, constraint.name]
   );
-  return rows.length === 1 && canonicalConstraint(rows[0].definition) === canonicalConstraint(constraint.definition);
+  return (
+    rows.length === 1 &&
+    canonicalConstraint(rows[0].definition) === canonicalConstraint(constraint.definition)
+  );
+}
+
+/** boat.location's type as the database spells it ("geometry(Point,4326)"), or null. */
+async function locationType(pool: Pool): Promise<string | null> {
+  const { rows } = await pool.query<{ type: string }>(
+    "SELECT format_type(a.atttypid, a.atttypmod) AS type FROM pg_attribute a WHERE a.attrelid = to_regclass('public.boat') AND a.attname = 'location' AND NOT a.attisdropped"
+  );
+  return rows[0]?.type ?? null;
 }
 
 type ExplainRow = { "QUERY PLAN": { Plan: { Output: string[] } }[] };
@@ -306,7 +365,9 @@ async function differingChecks(pool: Pool): Promise<string[]> {
         const [ts, db] = plan[0]["QUERY PLAN"][0].Plan.Output;
         if (ts !== db) differing.push(`${key}\n    TS: ${ts}\n    DB: ${db}`);
       } catch (error) {
-        differing.push(`${key}: can't be compared (${error instanceof Error ? error.message : String(error)})`);
+        differing.push(
+          `${key}: can't be compared (${error instanceof Error ? error.message : String(error)})`
+        );
       }
     }
   }
@@ -318,7 +379,9 @@ async function drift(urlEnv: string | undefined) {
   const url = parseUrl(process.env[envName], envName);
   const prod = process.env.PROD_DATABASE_URL;
   if (prod && sameEndpoint(url.hostname, parseUrl(prod, "PROD_DATABASE_URL").hostname)) {
-    throw new Refusal(`${envName} is the prod database. drift runs on dev and rehearsal branches only.`);
+    throw new Refusal(
+      `${envName} is the prod database. drift runs on dev and rehearsal branches only.`
+    );
   }
   const host = directHost(url.hostname);
   console.log(`Drift on ${host} (${envName}): advisory, nothing is applied.`);
@@ -343,16 +406,36 @@ async function drift(urlEnv: string | undefined) {
     for (const constraint of recreatedConstraints(statements)) {
       if (await sameAsDatabase(pool, constraint)) noise.add(constraint.key);
     }
-    const real = statements.filter((statement) => !noise.has(namedConstraint(statement)?.key ?? ""));
+    const dbLocationType = statements.some((statement) => GEOMETRY_TYPE.test(statement))
+      ? await locationType(pool)
+      : null;
+    const geometryNoise = dbLocationType === LOCATION_TYPE;
+    const real = statements.filter(
+      (statement) =>
+        !(geometryNoise && GEOMETRY_TYPE.test(statement)) &&
+        !noise.has(namedConstraint(statement)?.key ?? "")
+    );
     const checks = await differingChecks(pool);
 
     if (noise.size > 0) {
-      console.log(`Re-created under the same name, but the database already has that definition (${noise.size}): noise.`);
+      console.log(
+        `Re-created under the same name, but the database already has that definition (${noise.size}): noise.`
+      );
       for (const key of noise) console.log(`  ${key}`);
+    }
+    if (geometryNoise) {
+      console.log(
+        `boat.location as geometry(point): noise, the database has ${LOCATION_TYPE} and drizzle-kit drops the SRID and the case.`
+      );
     }
     if (real.length > 0) {
       console.log(`Drift: ${real.length} statement${real.length === 1 ? "" : "s"} push would run.`);
-      for (const statement of real) console.log(`  ${statement}`);
+      for (const statement of real) {
+        const has = GEOMETRY_TYPE.test(statement)
+          ? ` (the database has ${dbLocationType ?? "no such column"})`
+          : "";
+        console.log(`  ${statement}${has}`);
+      }
     }
     if (checks.length > 0) {
       console.log(`CHECK text differs (verify): ${checks.length}.`);
@@ -361,7 +444,9 @@ async function drift(urlEnv: string | undefined) {
     if (real.length === 0 && checks.length === 0) console.log("No drift.");
   } catch (error) {
     if (error instanceof Error && /Interactive prompts require a TTY/.test(error.message)) {
-      console.log("Drift can't be listed: tables or columns were added and removed together, which push reads as");
+      console.log(
+        "Drift can't be listed: tables or columns were added and removed together, which push reads as"
+      );
       console.log("a possible rename. Is the database at the newest migration?");
       return;
     }
@@ -381,14 +466,18 @@ async function main() {
   });
   const [command, arg, ...extra] = positionals;
   if (extra.length > 0) throw new Refusal(`Unexpected arguments: ${extra.join(" ")}`);
-  if (values["url-env"] !== undefined && command !== "drift") throw new Refusal("--url-env is for drift only.");
-  if (values["allow-older"] && command !== "rebaseline") throw new Refusal("--allow-older is for rebaseline only.");
+  if (values["url-env"] !== undefined && command !== "drift")
+    throw new Refusal("--url-env is for drift only.");
+  if (values["allow-older"] && command !== "rebaseline")
+    throw new Refusal("--allow-older is for rebaseline only.");
 
   if (command === "rebaseline") return rebaseline(arg, values["allow-older"]);
   if (arg !== undefined) throw new Refusal(`Unexpected argument: ${arg}`);
   if (command === "check") return check();
   if (command === "drift") return drift(values["url-env"]);
-  throw new Refusal("Usage: schema-sync rebaseline <idx> [--allow-older] | check | drift [--url-env <NAME>]");
+  throw new Refusal(
+    "Usage: schema-sync rebaseline <idx> [--allow-older] | check | drift [--url-env <NAME>]"
+  );
 }
 
 main().catch((error) => {

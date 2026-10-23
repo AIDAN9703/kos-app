@@ -150,7 +150,9 @@ async function appliedMillis(connectionString: string): Promise<number[]> {
   const client = new Client(clientConfig(connectionString, true));
   await client.connect();
   try {
-    const { rows } = await client.query<{ created_at: string }>("SELECT created_at FROM drizzle.__drizzle_migrations");
+    const { rows } = await client.query<{ created_at: string }>(
+      "SELECT created_at FROM drizzle.__drizzle_migrations"
+    );
     return rows.map((row) => Number(row.created_at));
   } finally {
     await client.end();
@@ -161,7 +163,9 @@ async function appliedMillis(connectionString: string): Promise<number[]> {
 async function assertBeforeRebuild(connectionString: string) {
   const first = migrationMillis(REBUILD_FIRST);
   if ((await appliedMillis(connectionString)).some((millis) => millis >= first)) {
-    throw new Refusal(`The branch already has migrations from ${REBUILD_FIRST} on. Was ${PARENT_BRANCH} migrated?`);
+    throw new Refusal(
+      `The branch already has migrations from ${REBUILD_FIRST} on. Was ${PARENT_BRANCH} migrated?`
+    );
   }
 }
 
@@ -205,7 +209,10 @@ async function checkFixtureOutcomes(connectionString: string) {
  * The runner on the branch, through the tag given or to the end. Its output is echoed once
  * it ends; the result says how it ended.
  */
-function runMigrations(connectionString: string, through?: string): { ok: boolean; output: string } {
+function runMigrations(
+  connectionString: string,
+  through?: string
+): { ok: boolean; output: string } {
   const args = ["tsx", "database/scripts/migrate.ts", "--url-env", URL_ENV];
   if (through !== undefined) args.push("--through", through);
   const result = spawnSync("npx", args, {
@@ -245,8 +252,11 @@ function printTable(rows: Record<string, unknown>[], columns: string[]) {
     return;
   }
   const cells = rows.map((row) => columns.map((column) => formatCell(row[column])));
-  const widths = columns.map((column, i) => Math.max(column.length, ...cells.map((row) => row[i].length)));
-  const line = (values: string[]) => `  ${values.map((v, i) => v.padEnd(widths[i])).join("  ")}`.trimEnd();
+  const widths = columns.map((column, i) =>
+    Math.max(column.length, ...cells.map((row) => row[i].length))
+  );
+  const line = (values: string[]) =>
+    `  ${values.map((v, i) => v.padEnd(widths[i])).join("  ")}`.trimEnd();
   console.log(line(columns));
   console.log(line(widths.map((w) => "-".repeat(w))));
   for (const row of cells) console.log(line(row));
@@ -259,7 +269,10 @@ async function printReport(connectionString: string) {
     for (const { title, sql } of reportSections()) {
       const result = await client.query(sql);
       console.log(`\n${title}`);
-      printTable(result.rows, result.fields.map((field) => field.name));
+      printTable(
+        result.rows,
+        result.fields.map((field) => field.name)
+      );
     }
   } finally {
     await client.end();
@@ -268,7 +281,12 @@ async function printReport(connectionString: string) {
 
 // ---------------------------------------------------------------------------------------
 
-async function rehearse(options: { fixtures: boolean; overlap: boolean; keep: boolean; name: string }) {
+async function rehearse(options: {
+  fixtures: boolean;
+  overlap: boolean;
+  keep: boolean;
+  name: string;
+}) {
   const { name } = options;
   console.log(`Creating branch ${name} from ${PARENT_BRANCH}`);
   createBranch(name);
@@ -286,7 +304,8 @@ async function rehearse(options: { fixtures: boolean; overlap: boolean; keep: bo
     const { ok, output } = runMigrations(connectionString, journalEntry(REBUILD_LAST).tag);
     if (options.overlap) {
       if (ok) throw new Error("The overlap fixture was migrated. The rebuild must RAISE on it.");
-      if (!OVERLAP_RAISE.test(output)) throw new Error("The rebuild failed, but not on the overlap.");
+      if (!OVERLAP_RAISE.test(output))
+        throw new Error("The rebuild failed, but not on the overlap.");
       console.log("The rebuild refused the overlap, as it must.");
     } else {
       if (!ok) throw new Error("The rebuild failed.");
@@ -297,7 +316,8 @@ async function rehearse(options: { fixtures: boolean; overlap: boolean; keep: bo
       const last = journalEntries().at(-1);
       if (last && last.idx > REBUILD_LAST) {
         console.log(`\nThe migrations after the rebuild, through ${last.tag}:`);
-        if (!runMigrations(connectionString).ok) throw new Error("The migrations after the rebuild failed.");
+        if (!runMigrations(connectionString).ok)
+          throw new Error("The migrations after the rebuild failed.");
         await assertApplied(connectionString, last.idx);
       }
     }
@@ -324,7 +344,9 @@ async function main() {
   if (values.report !== undefined) {
     const connectionString = process.env[values.report];
     if (!connectionString) throw new Refusal(`${values.report} is not set.`);
-    console.log(`Report on ${directHost(parseUrl(connectionString, values.report).hostname)} (${values.report})`);
+    console.log(
+      `Report on ${directHost(parseUrl(connectionString, values.report).hostname)} (${values.report})`
+    );
     return printReport(connectionString);
   }
 
@@ -333,6 +355,12 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Refusal ? `Refused: ${error.message}` : error instanceof Error ? error.message : error);
+  console.error(
+    error instanceof Refusal
+      ? `Refused: ${error.message}`
+      : error instanceof Error
+        ? error.message
+        : error
+  );
   process.exitCode = 1;
 });

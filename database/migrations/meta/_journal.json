@@ -596,6 +596,13 @@
       "when": 1792742921348,
       "tag": "0088_drop-legacy",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1792750222201,
+      "tag": "0089_boat-location-srid",
+      "breakpoints": true
     }
   ]
 }
