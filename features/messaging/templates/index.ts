@@ -4,14 +4,14 @@ import type { CancelReason, PaymentMethod, PayoutMethod } from "@/shared/domain/
 import type { Receipt } from "@/shared/money";
 import type { TeamAlert } from "../alerts";
 import { accountTemplates } from "./account";
-import { draftToHtml, draftToText } from "./draft";
+import { draftToText } from "./draft";
 import { guestTemplates, type Built } from "./guest";
+import { draftToHtml } from "./layout";
 
 /**
  * Every email and text the app sends (ARCHITECTURE section 7). Pure: each
  * template turns its payload into a plain draft (./draft.ts), which renders as
- * the text body, a plain stand-in HTML body, and a text message. W3-8 swaps
- * in the branded HTML layout.
+ * the text body, the branded HTML body (./layout.ts) and a text message.
  */
 export type TemplateName =
   | "guest.inquiry_received"

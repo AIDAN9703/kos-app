@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { TripMoney } from "@/shared/money";
-import { draftToHtml, draftToText, escapeHtml, type EmailDraft } from "./draft";
+import { draftToText, type EmailDraft } from "./draft";
 import {
   isTemplateName,
   renderEmail,
@@ -10,6 +10,7 @@ import {
   type TemplateData,
   type TemplateName,
 } from "./index";
+import { draftToHtml, escapeHtml } from "./layout";
 
 function money(over: Partial<TripMoney> = {}): TripMoney {
   return {
@@ -299,10 +300,11 @@ describe("what the templates must say", () => {
   });
 });
 
-describe("the stand-in HTML", () => {
+describe("the HTML layout", () => {
   const draft = (over: Partial<EmailDraft>): EmailDraft => ({
     subject: "S",
     previewText: "P",
+    layout: "brand",
     greeting: "Hi <b>",
     blocks: [],
     signOff: null,

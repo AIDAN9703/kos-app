@@ -338,10 +338,16 @@ export default function FilterModal({ isOpen, onClose }: FilterModalProps) {
   >([]);
   const [loadingCats, setLoadingCats] = useState(true);
 
-  // Hydrate state from URL each time the modal opens, so the form always
-  // reflects what's currently applied (no stale state across open/close).
-  useEffect(() => {
-    if (!isOpen) return;
+  // Hydrate state from URL each time the modal opens (and when the URL changes
+  // while it's open), so the form always reflects what's currently applied (no
+  // stale state across open/close). Done while rendering, not in an effect:
+  // React's pattern for adjusting state when its inputs change.
+  const urlKey = isOpen ? searchParams.toString() : null;
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  if (urlKey !== hydratedKey) {
+    setHydratedKey(urlKey);
+  }
+  if (urlKey !== null && urlKey !== hydratedKey) {
     const num = (k: string, fb: number) =>
       parseNumberParam(searchParams.get(k)) ?? fb;
     const arr = (k: string) => parseArrayParam(searchParams.get(k));
@@ -363,7 +369,7 @@ export default function FilterModal({ isOpen, onClose }: FilterModalProps) {
     setBathrooms(num("bathrooms", DEFAULTS.bathrooms));
     setCategories(arr("category"));
     setFeatures(arr("features"));
-  }, [isOpen, searchParams]);
+  }
 
   useEffect(() => {
     let mounted = true;

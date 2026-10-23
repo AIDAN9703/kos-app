@@ -1,6 +1,14 @@
 {
   "crons": [
     {
+      "path": "/api/cron/tick",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 13 * * *"
+    },
+    {
       "path": "/api/cron/calendar-sync",
       "schedule": "0 * * * *"
     },

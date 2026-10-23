@@ -7,7 +7,8 @@ import type { Built } from "./guest";
 import type { OwnerPayoutLine, TemplateData } from "./index";
 
 /**
- * Account, owner and team templates, as plain drafts and texts. The account
+ * Account, owner and team templates: an email draft (laid out by
+ * ./layout.ts) and a text each. The account
  * wording is today's (shared/lib/auth/auth.ts, owner-accounts.data.ts,
  * owner-payouts.service.ts).
  */
@@ -25,6 +26,7 @@ function accountEmail(i: {
   return {
     subject: i.subject,
     previewText: i.previewText,
+    layout: "brand",
     greeting: hi(i.name),
     blocks: [
       { kind: "paragraph", text: i.lead },
@@ -266,6 +268,7 @@ function teamDraft(i: {
   return {
     subject: i.subject,
     previewText: i.heading,
+    layout: "team",
     greeting: null,
     heading: i.heading,
     blocks,

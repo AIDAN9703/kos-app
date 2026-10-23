@@ -4,7 +4,7 @@ import type { TripEmailData } from "@/features/trips/trip-email.types";
 import { greetingName } from "@/shared/domain/contact";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { formatCents } from "@/shared/money";
-import type { DraftRow } from "./draft";
+import { strong, type DraftRow, type Inline } from "./draft";
 
 /** The wording helpers the templates share. Pure. */
 
@@ -36,7 +36,7 @@ export function tripRows(trip: TripEmailData): DraftRow[] {
   const several = trip.boats.length > 1;
   trip.boats.forEach((boat, index) => {
     const n = several ? ` ${index + 1}` : "";
-    rows.push({ label: `Yacht${n}`, value: boat.name });
+    rows.push({ label: `Yacht${n}`, value: boat.name, startsGroup: several });
     rows.push({ label: "When", value: boat.localWhen });
     const where = boat.pickupLocation ?? boat.dockInfo;
     if (where) rows.push({ label: "Where", value: where });
@@ -46,13 +46,26 @@ export function tripRows(trip: TripEmailData): DraftRow[] {
   return rows;
 }
 
+/** "Card processing fee", "Credit card fee", "Processing fee", "Convenience fee", "Fee". */
+const CARD_FEE_LABEL =
+  /^\s*((credit[\s-]*)?card[\s-]+)?((processing|convenience)[\s-]+)?fees?\s*$/i;
+
+/**
+ * A fee line's label, as the guest reads it. The fee is the same however the
+ * guest pays, so it's a "Service fee", never a card or processing fee (rule
+ * 4.2): an old label that says otherwise is shown as "Service fee".
+ */
+export function lineLabel(label: string): string {
+  return CARD_FEE_LABEL.test(label) ? "Service fee" : label;
+}
+
 /**
  * The price box: every line by its own label, then the full price. The service
  * fee is one of the lines and is in the total (rules 4.1 and 4.2).
  */
 export function priceRows(lines: TripEmailData["lines"], totalCents: number): DraftRow[] {
   return [
-    ...lines.map((l) => ({ label: l.label, value: money(l.amountCents) })),
+    ...lines.map((l) => ({ label: lineLabel(l.label), value: money(l.amountCents) })),
     { label: "Total", value: money(totalCents), strong: true },
   ];
 }
@@ -69,11 +82,28 @@ export function balanceRows(trip: TripEmailData): DraftRow[] {
   return rows;
 }
 
-/** "The remaining $1,200.00 is due by Friday, October 30." or null when nothing is left. */
-export function balanceSentence(trip: TripEmailData): string | null {
-  const m = trip.money;
-  if (m.balanceCents <= 0) return null;
-  return m.dueDate
-    ? `The remaining ${money(m.balanceCents)} is due by ${longDate(m.dueDate)}. You can pay it anytime from your trip page.`
-    : `The remaining ${money(m.balanceCents)} is due before your trip. You can pay it anytime from your trip page.`;
+/**
+ * "The remaining $1,200.00 is due by Friday, October 30. You can pay it anytime
+ * from your trip page." Null when nothing is left.
+ */
+export function leftToPaySentence(leftCents: number, dueDate: LocalDate | null): Inline | null {
+  if (leftCents <= 0) return null;
+  return dueDate
+    ? [
+        "The remaining ",
+        strong(money(leftCents)),
+        " is due by ",
+        strong(longDate(dueDate)),
+        ". You can pay it anytime from your trip page.",
+      ]
+    : [
+        "The remaining ",
+        strong(money(leftCents)),
+        " is due before your trip. You can pay it anytime from your trip page.",
+      ];
+}
+
+/** The trip's balance as leftToPaySentence words it. */
+export function balanceSentence(trip: TripEmailData): Inline | null {
+  return leftToPaySentence(trip.money.balanceCents, trip.money.dueDate);
 }

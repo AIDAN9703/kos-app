@@ -137,7 +137,9 @@ function MapContent({
           { lat: boundingBox.sw.lat, lng: boundingBox.sw.lng },
           { lat: boundingBox.ne.lat, lng: boundingBox.ne.lng }
         );
-        setCurrentBounds(boundingBox);
+        // currentBounds comes from the bounds_changed listener, which fitBounds
+        // below fires: the search button only shows after that, so setting it
+        // here as well would be an extra render with nothing to show for it.
       } else if (locations.length > 0) {
         // Create bounds from boat locations
         bounds = new google.maps.LatLngBounds();
