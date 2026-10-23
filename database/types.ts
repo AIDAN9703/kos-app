@@ -4,30 +4,11 @@
  * what each screen needs.
  */
 
-import {
-  users,
-  boats,
-  bookings,
-  bookingPricing,
-  bookingStatusHistory,
-  legacyPayments,
-  boatPricingTiers,
-  captainProfiles,
-  crewProfiles,
-} from "./schema/tables";
+import { users, boats, captainProfiles, crewProfiles } from "./schema/tables";
 import {
   userStatusEnum,
   captainStatusEnum,
   crewStatusEnum,
-  bookingStatusEnum,
-  bookingTypeEnum,
-  bookingSourceEnum,
-  bookingExpenseCategoryEnum,
-  bookingExpenseLineSourceEnum,
-  paymentStatusEnum,
-  paymentTypeEnum,
-  paymentMethodTypeEnum,
-  payableTypeEnum,
   notificationPreferenceEnum,
 } from "./schema/enums";
 
@@ -44,34 +25,6 @@ export type UserStatus = (typeof userStatusEnum.enumValues)[number];
 
 export type Boat = typeof boats.$inferSelect;
 export type NewBoat = typeof boats.$inferInsert;
-export type BoatPricingTier = typeof boatPricingTiers.$inferSelect;
-
-// ========================================
-// BOOKINGS
-// ========================================
-
-export type Booking = typeof bookings.$inferSelect;
-export type NewBooking = typeof bookings.$inferInsert;
-/** 1:1 with a booking. */
-export type BookingPricing = typeof bookingPricing.$inferSelect;
-/** The status audit trail. */
-export type BookingStatusHistory = typeof bookingStatusHistory.$inferSelect;
-
-export type BookingStatus = (typeof bookingStatusEnum.enumValues)[number];
-export type BookingType = (typeof bookingTypeEnum.enumValues)[number];
-export type BookingSource = (typeof bookingSourceEnum.enumValues)[number];
-export type BookingExpenseCategory = (typeof bookingExpenseCategoryEnum.enumValues)[number];
-export type BookingExpenseLineSource = (typeof bookingExpenseLineSourceEnum.enumValues)[number];
-
-// ========================================
-// PAYMENTS (legacy_payment; the old model, removed in wave 4)
-// ========================================
-
-export type Payment = typeof legacyPayments.$inferSelect;
-export type PaymentStatus = (typeof paymentStatusEnum.enumValues)[number];
-export type PaymentType = (typeof paymentTypeEnum.enumValues)[number];
-export type PaymentMethodType = (typeof paymentMethodTypeEnum.enumValues)[number];
-export type PayableType = (typeof payableTypeEnum.enumValues)[number];
 
 // ========================================
 // PROFILES (captain, crew, owner)

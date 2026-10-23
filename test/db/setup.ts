@@ -202,7 +202,6 @@ vi.mock(
   () =>
     ({
       getStripe: () => unexpected("getStripe()"),
-      getOrCreateStripeCustomer: async () => unexpected("getOrCreateStripeCustomer()"),
     }) satisfies typeof import("@/shared/lib/services/stripe.service")
 );
 vi.mock(

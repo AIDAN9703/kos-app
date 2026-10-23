@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { db } from "@/database/db";
+import { db } from "@/database/client";
 import { boatMakes, boatModels, boats } from "@/database/schema";
 import {
   catalogKey,

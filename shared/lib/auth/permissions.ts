@@ -41,18 +41,6 @@ export const statement = {
   payout: ["view", "manage"],
   owner: ["view", "edit"],
   commission: ["view-own", "view-all", "manage"],
-  // Kept for the old code until wave 4 deletes it.
-  booking: [
-    "view", // open deals (a broker: only the ones assigned to them)
-    "view-all", // every deal, whoever it's assigned to
-    "create",
-    "edit",
-    "price",
-    "assign", // choose who a deal is assigned to
-    "record-payment", // money recorded off-card
-    "refund",
-    "view-economics", // the company's costs and margin on a deal
-  ],
   boat: ["view", "edit", "delete", "block"],
   blog: ["edit"], // write, publish and delete news posts
   marketing: ["send"], // marketing contacts and email campaigns
@@ -71,7 +59,6 @@ export const roles = {
     payout: [...statement.payout],
     owner: [...statement.owner],
     commission: [...statement.commission],
-    booking: [...statement.booking],
     boat: [...statement.boat],
     blog: ["edit"],
     marketing: ["send"],
@@ -87,7 +74,6 @@ export const roles = {
     trip: ["view", "create", "edit", "price", "send", "claim", "confirm", "mark-lost"],
     payment: ["record-manual"],
     commission: ["view-own"],
-    booking: ["view", "create", "edit", "price"],
     boat: ["view"],
   }),
   captain: ac.newRole({}),
@@ -116,7 +102,7 @@ export function formatRoles(list: Role[]): string {
   return unique.length > 0 ? unique.join(",") : DEFAULT_ROLE;
 }
 
-/** What a permission check asks for, e.g. { booking: ["view-all"] }. */
+/** What a permission check asks for, e.g. { trip: ["view-all"] }. */
 export type PermissionRequest = Parameters<(typeof roles)["admin"]["authorize"]>[0];
 
 /**

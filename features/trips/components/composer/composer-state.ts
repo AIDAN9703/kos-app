@@ -88,8 +88,6 @@ export function initialDraft(data: ComposerVM): ComposerDraft {
         mainImage: null,
         capacity: p.boat.capacity,
         locationLabel: null,
-        cleaningFee: null,
-        depositAmount: null,
         crewRequired: null,
         timezone: p.boat.timezone,
       }

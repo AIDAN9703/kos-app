@@ -1,11 +1,11 @@
 /**
  * Boats API Client
- * Handles data fetching via API routes for dropdowns and draft bookings
+ * Handles data fetching via API routes for the staff boat pickers
  */
 
 import superjson from 'superjson';
 import { type ApiResponse } from '@/shared/lib/types/api.types';
-import type { BoatForAdminSelect, BoatTier } from '@/features/boats/boat.types';
+import type { BoatForAdminSelect } from '@/features/boats/boat.types';
 
 export const boatsApi = {
   /**
@@ -50,27 +50,6 @@ export const boatsApi = {
 
     if (!parsed.success || !parsed.data) {
       return null;
-    }
-
-    return parsed.data;
-  },
-
-  /**
-   * Fetch a boat's active pricing tiers
-   * Calls: GET /api/admin/boats/[id]/pricing-tiers
-   */
-  async getBoatPricingTiers(boatId: string): Promise<BoatTier[]> {
-    const response = await fetch(`/api/admin/boats/${boatId}/pricing-tiers`);
-
-    if (!response.ok) {
-      throw new Error(`Failed to fetch pricing tiers: ${response.statusText}`);
-    }
-
-    const json = await response.json();
-    const parsed = superjson.deserialize<ApiResponse<BoatTier[]>>(json);
-
-    if (!parsed.success || !parsed.data) {
-      return [];
     }
 
     return parsed.data;

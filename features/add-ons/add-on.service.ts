@@ -1,12 +1,10 @@
 import "server-only";
 
-import { and, asc, count, eq, ilike, inArray, or } from "drizzle-orm";
+import { and, asc, count, eq, ilike, or } from "drizzle-orm";
 
-import { db } from "@/database/db";
-import { addOns, boatAddOns } from "@/database/schema";
-import { centsToDollars } from "@/shared/lib/utils/money-utils";
+import { db } from "@/database/client";
+import { addOns } from "@/database/schema";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
-import type { BookingAddOn } from "@/features/bookings/booking.types";
 import type {
   AddOnFilterInput,
   CreateAddOnInput,
@@ -140,74 +138,5 @@ export const addOnService = {
 
   async deleteAddOn(id: string): Promise<void> {
     await db.delete(addOns).where(eq(addOns.id, id));
-  },
-
-  /**
-   * Resolve a customer's add-on selection for a boat into a priced snapshot —
-   * the SOURCE OF TRUTH for charges. Prices come from boat_add_on (+catalog),
-   * never the client. Complimentary add-ons the boat offers are auto-included
-   * (qty 1) so they always show as "Included"; selected paid add-ons use the
-   * effective per-boat price × quantity. Ignores ids the boat doesn't offer.
-   *
-   * Returns the JSON snapshot (dollars, matching bookings.add_ons) and the
-   * total chargeable add-ons amount in cents.
-   */
-  async resolveSelectionForBoat(
-    boatId: string,
-    selections: { addOnId: string; quantity: number }[]
-  ): Promise<{ snapshot: BookingAddOn[]; addOnsCents: number }> {
-    const qtyByAddOn = new Map<string, number>();
-    for (const s of selections ?? []) {
-      if (s.quantity > 0) qtyByAddOn.set(s.addOnId, Math.floor(s.quantity));
-    }
-
-    const selectedIds = [...qtyByAddOn.keys()];
-
-    // Boat's active offerings: all complimentary (auto) + any explicitly selected.
-    const rows = await db
-      .select({
-        addOnId: boatAddOns.addOnId,
-        name: addOns.name,
-        description: addOns.description,
-        overridePriceCents: boatAddOns.priceCents,
-        defaultPriceCents: addOns.defaultPriceCents,
-        isComplimentary: boatAddOns.isComplimentary,
-      })
-      .from(boatAddOns)
-      .innerJoin(addOns, eq(boatAddOns.addOnId, addOns.id))
-      .where(
-        and(
-          eq(boatAddOns.boatId, boatId),
-          eq(boatAddOns.isActive, true),
-          selectedIds.length > 0
-            ? or(eq(boatAddOns.isComplimentary, true), inArray(boatAddOns.addOnId, selectedIds))
-            : eq(boatAddOns.isComplimentary, true)
-        )
-      );
-
-    const snapshot: BookingAddOn[] = [];
-    let addOnsCents = 0;
-
-    for (const r of rows) {
-      const complimentary = r.isComplimentary;
-      const quantity = complimentary ? 1 : qtyByAddOn.get(r.addOnId) ?? 0;
-      if (quantity <= 0) continue; // selected paid item not actually chosen
-
-      const unitCents = complimentary ? 0 : r.overridePriceCents ?? r.defaultPriceCents ?? 0;
-      const lineCents = unitCents * quantity;
-      addOnsCents += lineCents;
-
-      snapshot.push({
-        name: r.name,
-        description: r.description,
-        unitPrice: centsToDollars(unitCents),
-        quantity,
-        total: centsToDollars(lineCents),
-        isComplimentary: complimentary,
-        catalogAddOnId: r.addOnId,
-      });
-    }
-
-    return { snapshot, addOnsCents };
   },
 };

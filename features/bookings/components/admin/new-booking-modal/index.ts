@@ -1,1 +1,0 @@
-export { NewBookingModal } from "./NewBookingModal";

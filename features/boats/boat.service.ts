@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 
-import { db, withTransaction } from "@/database/db";
+import { db, type Tx } from "@/database/client";
 import {
   addOns,
   boatAddOns,
@@ -22,7 +22,6 @@ import {
   type BoatDetail,
   type BoatForAdminSelect,
   type BoatLocation,
-  type BoatTier,
   type PaginatedBoatsResponse,
   type PublicBoat,
   type PublicBoatAddOn,
@@ -35,9 +34,10 @@ import {
   type UpdateBoatInput,
 } from "@/features/boats/boat.validation";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
-import type { RateUnit, RegionId } from "@/shared/domain/values";
+import type { RegionId } from "@/shared/domain/values";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
 import { pgErrorCode, UserFacingError } from "@/shared/lib/errors";
+import { inTransaction } from "@/shared/lib/use-case";
 import { allInFromCents, type RateFact } from "@/shared/money";
 
 /**
@@ -59,8 +59,6 @@ import { allInFromCents, type RateFact } from "@/shared/money";
 const FALLBACK_TIMEZONE = "America/New_York";
 const timezoneOf = (tz: string | null) => tz ?? FALLBACK_TIMEZONE;
 
-const UNIT_HOURS: Record<RateUnit, number> = { HOUR: 1, DAY: 24, WEEK: 168 };
-
 type PublicBoatColumns = { [K in (typeof PUBLIC_BOAT_FIELDS)[number]]: (typeof boats)[K] };
 const publicBoatColumns = Object.fromEntries(
   PUBLIC_BOAT_FIELDS.map((field) => [field, boats[field]])
@@ -72,7 +70,6 @@ const adminSelectColumns = {
   mainImage: boats.mainImage,
   capacity: boats.capacity,
   locationLabel: boats.locationLabel,
-  cleaningFeeCents: boats.cleaningFeeCents,
   crewRequired: boats.crewRequired,
   timezone: regions.timezone,
 };
@@ -91,7 +88,7 @@ const cardColumns = {
 
 type CardRow = Omit<BoatCard, "fromCents" | "startingHourlyRate"> & { cleaningFeeCents: number | null };
 
-type ActiveRate = RateFact & { boatId: string; label: string | null; description: string | null; sortOrder: number };
+type ActiveRate = RateFact & { boatId: string; label: string | null };
 
 /**
  * The cheapest active, priced rate's guest price for the boat, in cents (SQL,
@@ -116,7 +113,7 @@ class BoatService {
   /** An active boat's public columns and clock, or null. */
   async getActiveBoat(
     id: string
-  ): Promise<(Omit<PublicBoat, "rates" | "fromCents" | "boatAddOns" | "pricingTiers" | "cleaningFee" | "depositAmount" | "currency">) | null> {
+  ): Promise<Omit<PublicBoat, "rates" | "fromCents" | "boatAddOns"> | null> {
     const [boat] = await db
       .select({
         ...publicBoatColumns,
@@ -149,8 +146,6 @@ class BoatService {
         ownerNetCents: boatRates.ownerNetCents,
         isActive: boatRates.isActive,
         label: boatRates.label,
-        description: boatRates.description,
-        sortOrder: boatRates.sortOrder,
       })
       .from(boatRates)
       .where(and(eq(boatRates.isActive, true), boatIds ? inArray(boatRates.boatId, boatIds) : undefined))
@@ -171,81 +166,6 @@ class BoatService {
       guestPriceCents: r.guestPriceCents,
       label: r.label,
     }));
-  }
-
-  /**
-   * @deprecated The old booking flow's tiers, worked out from boat_rate (same
-   * ids): hours from the length, dollars from cents. Wave 4 deletes the callers.
-   */
-  tiersFrom(rates: readonly ActiveRate[]): BoatTier[] {
-    return rates.map((r) => ({
-      id: r.id,
-      boatId: r.boatId,
-      hours: r.quantity * UNIT_HOURS[r.unit],
-      price: r.guestPriceCents / 100,
-      name: r.label,
-      description: r.description,
-      isDefault: r.sortOrder === 0,
-    }));
-  }
-
-  /** @deprecated Active tiers (old booking code), cheapest length first; every boat's when no ids are given. */
-  async getActiveTiers(boatIds?: string[]): Promise<BoatTier[]> {
-    const tiers = this.tiersFrom(await this.getActiveRates(boatIds));
-    return tiers.sort((a, b) => a.hours - b.hours);
-  }
-
-  /**
-   * @deprecated The old booking flow: an active boat and one of its active
-   * rates (as a dollar tier). Null unless both are bookable.
-   */
-  async getBookableTier(boatId: string, tierId: string) {
-    const [row] = await db
-      .select({
-        boat: {
-          id: boats.id,
-          name: boats.name,
-          ownerAccountId: boats.ownerAccountId,
-          mainImage: boats.mainImage,
-          cleaningFeeCents: boats.cleaningFeeCents,
-          instantBook: boats.instantBook,
-          crewRequired: boats.crewRequired,
-        },
-        rate: {
-          id: boatRates.id,
-          label: boatRates.label,
-          unit: boatRates.unit,
-          quantity: boatRates.quantity,
-          guestPriceCents: boatRates.guestPriceCents,
-        },
-      })
-      .from(boatRates)
-      .innerJoin(boats, eq(boatRates.boatId, boats.id))
-      .where(
-        and(
-          eq(boatRates.id, tierId),
-          eq(boatRates.boatId, boatId),
-          eq(boatRates.isActive, true),
-          eq(boats.active, true)
-        )
-      )
-      .limit(1);
-    if (!row) return null;
-    const { cleaningFeeCents, ...boat } = row.boat;
-    return {
-      boat: {
-        ...boat,
-        cleaningFee: cleaningFeeCents == null ? null : cleaningFeeCents / 100,
-        depositAmount: null as number | null,
-        currency: "USD",
-      },
-      tier: {
-        id: row.rate.id,
-        name: row.rate.label,
-        hours: row.rate.quantity * UNIT_HOURS[row.rate.unit],
-        price: row.rate.guestPriceCents / 100,
-      },
-    };
   }
 
   /** Any boat's name (for messages); null when there's no such boat. */
@@ -532,8 +452,8 @@ class BoatService {
     const { boatAddOns: addOnAssignments, locationCoordinates, make, model, ...values } = input;
     // Admins pick or type names; new makes and models they add count as checked.
     const { makeId, modelId } = await resolveMakeAndModel({ make, model }, { canAdd: true });
-    return withTransaction(async () => {
-      const [row] = await db
+    return inTransaction(async (tx) => {
+      const [row] = await tx
         .insert(boats)
         .values({
           ...values,
@@ -544,7 +464,7 @@ class BoatService {
         })
         .returning({ id: boats.id });
       if (addOnAssignments && addOnAssignments.length > 0) {
-        await this.updateBoatAddOns(row.id, addOnAssignments);
+        await this.updateBoatAddOns(tx, row.id, addOnAssignments);
       }
       return row;
     });
@@ -555,8 +475,8 @@ class BoatService {
     const { boatAddOns: addOnAssignments, locationCoordinates, make, model, ...values } = input;
     // The form always sends both; resolve them only when it does.
     const catalog = make !== undefined ? await resolveMakeAndModel({ make, model }, { canAdd: true }) : undefined;
-    await withTransaction(async () => {
-      await db
+    await inTransaction(async (tx) => {
+      await tx
         .update(boats)
         .set({
           ...values,
@@ -565,7 +485,7 @@ class BoatService {
           updatedAt: new Date(),
         })
         .where(eq(boats.id, id));
-      if (addOnAssignments !== undefined) await this.updateBoatAddOns(id, addOnAssignments);
+      if (addOnAssignments !== undefined) await this.updateBoatAddOns(tx, id, addOnAssignments);
     });
   }
 
@@ -641,11 +561,11 @@ class BoatService {
   }
 
   /**
-   * Upserts a boat's offered add-ons: updates rows with ids, inserts new
-   * ones, deletes those no longer present.
+   * Upserts a boat's offered add-ons inside the boat's transaction: updates
+   * rows with ids, inserts new ones, deletes those no longer present.
    */
-  private async updateBoatAddOns(boatId: string, assignments: BoatAddOnAssignmentInput[]): Promise<void> {
-    const existing = await db.select({ id: boatAddOns.id }).from(boatAddOns).where(eq(boatAddOns.boatId, boatId));
+  private async updateBoatAddOns(tx: Tx, boatId: string, assignments: BoatAddOnAssignmentInput[]): Promise<void> {
+    const existing = await tx.select({ id: boatAddOns.id }).from(boatAddOns).where(eq(boatAddOns.boatId, boatId));
     const incomingIds = new Set(assignments.map((a) => a.id).filter(Boolean));
 
     for (const [index, a] of assignments.entries()) {
@@ -658,18 +578,18 @@ class BoatService {
         updatedAt: new Date(),
       };
       if (a.id) {
-        await db
+        await tx
           .update(boatAddOns)
           .set(values)
           .where(and(eq(boatAddOns.id, a.id), eq(boatAddOns.boatId, boatId)));
       } else {
-        await db.insert(boatAddOns).values({ ...values, boatId, addOnId: a.addOnId, createdAt: new Date() });
+        await tx.insert(boatAddOns).values({ ...values, boatId, addOnId: a.addOnId, createdAt: new Date() });
       }
     }
 
     const idsToDelete = existing.filter((e) => !incomingIds.has(e.id)).map((e) => e.id);
     if (idsToDelete.length > 0) {
-      await db.delete(boatAddOns).where(and(eq(boatAddOns.boatId, boatId), inArray(boatAddOns.id, idsToDelete)));
+      await tx.delete(boatAddOns).where(and(eq(boatAddOns.boatId, boatId), inArray(boatAddOns.id, idsToDelete)));
     }
   }
 }
@@ -680,17 +600,10 @@ function toPickerRow(row: {
   mainImage: string | null;
   capacity: number;
   locationLabel: string | null;
-  cleaningFeeCents: number | null;
   crewRequired: boolean;
   timezone: string | null;
 }): BoatForAdminSelect {
-  const { cleaningFeeCents, ...rest } = row;
-  return {
-    ...rest,
-    cleaningFee: cleaningFeeCents == null ? null : cleaningFeeCents / 100,
-    depositAmount: null,
-    timezone: timezoneOf(row.timezone),
-  };
+  return { ...row, timezone: timezoneOf(row.timezone) };
 }
 
 /** A PostGIS point from the form's map pin; null clears it. */

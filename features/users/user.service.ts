@@ -5,7 +5,7 @@ import { and, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { headers } from "next/headers";
 
 import { db } from "@/database/client";
-import { captainProfiles, crewProfiles, users } from "@/database/schema";
+import { captainProfiles, crewProfiles, customers, users } from "@/database/schema";
 import {
   isOwnerMemberSql,
   membershipsWithBoats,
@@ -124,11 +124,13 @@ class UserService {
         role: users.role,
         banned: users.banned,
         createdAt: users.createdAt,
-        stripeCustomerId: users.stripeCustomerId,
+        // The Stripe customer is the person's customer record's (one per account).
+        stripeCustomerId: customers.stripeCustomerId,
         captainStatus: captainProfiles.status,
         crewStatus: crewProfiles.status,
       })
       .from(users)
+      .leftJoin(customers, eq(customers.userId, users.id))
       .leftJoin(captainProfiles, eq(captainProfiles.userId, users.id))
       .leftJoin(crewProfiles, eq(crewProfiles.userId, users.id))
       .where(eq(users.id, id))

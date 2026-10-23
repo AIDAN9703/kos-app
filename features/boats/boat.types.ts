@@ -67,22 +67,6 @@ export interface PublicBoatRate {
   label: string | null;
 }
 
-/**
- * @deprecated The old booking flow's tier (dollars, by hours), worked out
- * from boat_rate with the same ids. Only features/bookings reads it; wave 4
- * deletes both.
- */
-export interface BoatTier {
-  id: string;
-  boatId: string;
-  hours: number;
-  /** Dollars. */
-  price: number;
-  name: string | null;
-  description: string | null;
-  isDefault: boolean | null;
-}
-
 /** An add-on the boat currently offers, at its effective price. */
 export type PublicBoatAddOn = Pick<
   ResolvedBoatAddOn,
@@ -105,14 +89,6 @@ export type PublicBoat = Pick<BoatRow, (typeof PUBLIC_BOAT_FIELDS)[number]> &
     /** The all-in "from" price (rule 4.1); null without a rate. */
     fromCents: number | null;
     boatAddOns: PublicBoatAddOn[];
-    /** @deprecated features/bookings only (wave 4): `rates` as dollar tiers. */
-    pricingTiers: BoatTier[];
-    /** @deprecated features/bookings only (wave 4): cleaningFeeCents in dollars. */
-    cleaningFee: number | null;
-    /** @deprecated features/bookings only (wave 4): no security deposit any more. */
-    depositAmount: number | null;
-    /** @deprecated features/bookings only (wave 4): always USD. */
-    currency: string;
   };
 
 /** A listing card: search results, the featured fleet, term charters. */
@@ -152,10 +128,6 @@ export interface BoatForAdminSelect {
   mainImage: string | null;
   capacity: number;
   locationLabel: string | null;
-  /** Dollars (cleaning_fee_cents ÷ 100). */
-  cleaningFee: number | null;
-  /** Always null: boats have no security deposit any more. */
-  depositAmount: number | null;
   crewRequired: boolean | null;
   /** The boat's region's zone: trip times are entered and shown in the boat's local time. */
   timezone: string | null;

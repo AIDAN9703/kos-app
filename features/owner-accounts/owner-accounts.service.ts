@@ -13,6 +13,7 @@ import {
   users,
 } from "@/database/schema";
 import { UserFacingError } from "@/shared/lib/errors";
+import { inTransaction } from "@/shared/lib/use-case";
 import { INVITE_DAYS } from "./owner-accounts.constants";
 import { membershipsForUser as membershipsRead } from "./queries/members.reads";
 import type {
@@ -41,9 +42,8 @@ type OwnerAccountPatch = Partial<
 >;
 
 /**
- * The payout side of an owner, as the old payout code shows it (the new
- * code has features/owner-payouts/queries/payouts.reads#payoutSetupFrom).
- * Kept for owner-payouts.service.ts until wave 4 deletes it.
+ * The payout side of an owner, for the account pages (features/owner-payouts
+ * has its own copy in queries/payouts.reads#payoutSetupFrom).
  */
 export function payoutSetupFrom(row: {
   payoutMethod: "STRIPE" | "ZELLE" | null;
@@ -135,7 +135,7 @@ export async function ensureAccountFor(user: {
     .limit(1);
   if (existing) return existing.id;
 
-  return db.transaction(async (tx) => {
+  return inTransaction(async (tx) => {
     const [account] = await tx
       .insert(ownerAccounts)
       .values({ name: user.name, contactEmail: user.email, contactPhone: user.phone })
@@ -452,7 +452,7 @@ export async function createInvite(params: {
 
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + INVITE_DAYS * 24 * 60 * 60 * 1000);
-  await db.transaction(async (tx) => {
+  await inTransaction(async (tx) => {
     await tx
       .delete(ownerAccountInvites)
       .where(
@@ -575,7 +575,7 @@ export async function acceptInvite(
       403
     );
   }
-  await db.transaction(async (tx) => {
+  await inTransaction(async (tx) => {
     await tx
       .insert(ownerAccountMembers)
       .values({ ownerAccountId: invite.accountId, userId: user.id, role: invite.role })

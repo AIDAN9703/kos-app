@@ -114,23 +114,3 @@ export const voidPayoutSchema = z.object({
   reason: z.string().trim().min(3, "Say why it's being voided").max(500),
 });
 export type VoidPayoutInput = z.input<typeof voidPayoutSchema>;
-
-/** Legacy: the old payout code's Zelle form, against a booking. Wave 4 deletes it with owner-payouts.data.ts. */
-export const zellePayoutSchema = z.object({
-  bookingId: z.string().uuid(),
-  amountDollars: z.coerce
-    .number({ invalid_type_error: "Enter the amount" })
-    .positive("Enter the amount")
-    .max(1_000_000),
-  /** A calendar day (YYYY-MM-DD), kept as midday UTC so it reads as that day across US time zones. */
-  paidOn: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date")
-    .transform((v) => new Date(`${v}T12:00:00Z`))
-    .refine((d) => !Number.isNaN(d.getTime()), "Pick the date")
-    .refine((d) => d.getTime() < Date.now() + 864e5, "That day hasn't happened yet"),
-  reference: optionalText(120),
-  /** Off when catching up on payments made before KOS tracked them. */
-  notifyOwner: z.boolean().default(true),
-});
-export type ZellePayoutInput = z.input<typeof zellePayoutSchema>;

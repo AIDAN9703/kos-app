@@ -89,7 +89,7 @@ export function hasRole(user: SessionUser, role: Role): boolean {
   return user.roles.includes(role);
 }
 
-/** May this person do it? e.g. can(user, { booking: ["view-all"] }). */
+/** May this person do it? e.g. can(user, { trip: ["view-all"] }). */
 export function can(user: SessionUser, request: PermissionRequest): boolean {
   return rolesCan(user.roles, request);
 }

@@ -3,8 +3,8 @@ import { isRelayAddress, normalizeEmail } from "@/shared/domain/contact";
 import type { LocalDate } from "@/shared/domain/local-time";
 
 /**
- * Reads Boatsetter and GetMyBoat notification emails (moved from
- * features/bookings/services/inbound-lead.service.ts). A template pass with
+ * Reads Boatsetter and GetMyBoat notification emails (moved from the old
+ * booking model's inbound-lead service). A template pass with
  * regexes first; when it can't find the guest's name, one cheap LLM call maps
  * the email onto the lead. No database: the ingest flow stores the result.
  */

@@ -10,7 +10,7 @@ import { fetchReceivedEmailFlow, ingestMarketplaceEmailFlow, storeInboundEmail }
 /**
  * app/api/inbound-email: marketplace notification emails (Boatsetter,
  * GetMyBoat) that Resend receives at the leads address and forwards here
- * (rule 5.1). Replaces features/bookings/inbound-email.data.ts. No session:
+ * (rule 5.1). No session:
  * Resend proves itself with its svix signature.
  */
 

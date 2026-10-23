@@ -5,7 +5,6 @@ import type { OwnerPayouts as OwnerPayoutsOfAccount } from "@/features/owner-pay
 export type OwnerAccountKind = "INDIVIDUAL" | "BUSINESS";
 export type OwnerAccountRole = "OWNER" | "MANAGER";
 export type OwnerPayoutMethod = "STRIPE" | "ZELLE";
-export type OwnerPayoutStatus = "PENDING" | "PAID" | "FAILED" | "HELD" | "REVERSED";
 
 /** A person's place in one owner account. */
 export interface OwnerMembership {
@@ -131,59 +130,4 @@ export interface AdminOwnerPayouts extends OwnerPayoutsOfAccount {
   /** Trips not over yet that nothing holds: owner pay not yet in their bank, and what's held for it. */
   upcomingUnpaidCents: number;
   upcomingHeldCents: number;
-}
-
-// ── Legacy ──────────────────────────────────────────────────────────────────
-// The old payout code's shapes (owner-payouts.service.ts and
-// owner-payouts.data.ts here), keyed by booking. Wave 4 deletes them with it.
-
-/** Legacy: a charter's owner payout. */
-export interface PayoutLine {
-  bookingId: string;
-  boatName: string;
-  startsAt: Date;
-  endsAt: Date | null;
-  timezone: string | null;
-  currency: string;
-  owedCents: number;
-  paidCents: number;
-  /** In the owner's Stripe account, released to their bank after the trip. */
-  heldCents: number;
-  /** Stripe transfers still waiting on Stripe. */
-  pendingCents: number;
-  /** The trip is over, so it can be paid. */
-  payable: boolean;
-  /**
-   * The daily run pays it: the owner is on direct deposit and the trip ended
-   * after they set it up. Otherwise the team pays it (Zelle) and records it.
-   */
-  autoPaid: boolean;
-}
-
-/** Legacy: one payout row. */
-export interface PayoutRecord {
-  id: string;
-  bookingId: string;
-  boatName: string;
-  tripDate: Date | null;
-  amountCents: number;
-  /** Pulled back from the owner's Stripe account. */
-  reversedCents: number;
-  currency: string;
-  /** OUTSIDE_APP: paid before the app tracked payouts (migration 0083). */
-  method: OwnerPayoutMethod | "OUTSIDE_APP";
-  status: OwnerPayoutStatus;
-  reference: string | null;
-  failureReason: string | null;
-  paidAt: Date | null;
-  createdAt: Date;
-}
-
-/** Legacy: an owner's payouts. */
-export interface OwnerPayouts {
-  /** Trips over, not fully paid. */
-  due: PayoutLine[];
-  /** Booked trips still ahead, with a payout recorded. */
-  upcoming: PayoutLine[];
-  history: PayoutRecord[];
 }

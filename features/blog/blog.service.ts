@@ -1,6 +1,6 @@
 import "server-only";
 
-import { db } from "@/database/db";
+import { db } from "@/database/client";
 import { blogPosts } from "@/database/schema";
 import { eq, desc, and, or, like, count, sql } from "drizzle-orm";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";

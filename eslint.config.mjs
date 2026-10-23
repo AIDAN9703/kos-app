@@ -8,33 +8,10 @@ import prettier from "eslint-config-prettier";
  * circular-structure error.
  */
 /**
- * The data layer boundary. Pages, routes, actions and components read and
- * change data through a *.data.ts file, which checks who's asking; only data
- * files and services may use a service, and only services may use the
- * database client.
- */
-const databaseClient = {
-  name: "@/database/db",
-  message: "Only services (*.service.ts, services/) may use the database client.",
-};
-const servicesOnlyForData = {
-  group: [
-    "@/features/**/*.service",
-    "@/features/**/services/*",
-    // The marketing site's "services" pages are UI, not data services.
-    "!@/features/_marketing/**",
-    "@/shared/lib/services/stripe.service",
-  ],
-  message: "Use a *.data.ts file — it checks who's asking. Only data files and services may use services.",
-};
-
-/**
- * The rebuild's layers (docs/ARCHITECTURE.md 1.1 and 1.5). Flat config doesn't
- * merge a rule's options: the LAST block that matches a file wins. So the
- * blocks below run from broad to specific, and each layer's block carries that
- * layer's whole ban list. They use the TypeScript rule, which allows type-only
- * imports, and turn the core rule above off for the files they cover. Until
- * wave 4 they cover the new folders only.
+ * The layers (docs/ARCHITECTURE.md 1.1 and 1.5). Flat config doesn't merge a
+ * rule's options: the LAST block that matches a file wins. So the blocks below
+ * run from broad to specific, and each layer's block carries that layer's whole
+ * ban list. They use the TypeScript rule, which allows type-only imports.
  *
  * A pattern matches the import as written, so each "@/" pattern has a "**" twin
  * for the same file reached by a relative path ("./queries/trip.writes").
@@ -47,7 +24,11 @@ const msg = {
   doors: "Doors check access, validate, then call one use case or flow, or read.",
   ui: "UI goes through a *.data.ts door or a *.actions.ts action.",
   integrations: "Integrations wrap Stripe, Resend and Twilio: no database, queries or use cases.",
-  legacy: "The old booking model is being deleted. Use the new modules.",
+  services: "A kept CRUD service is its area's query layer: no use cases, doors, actions or UI.",
+  helpers:
+    "Types, validation and helpers stay out of the data layer: no database client, writes, use cases or services.",
+  client: "Only services, doors, flows and infrastructure use the database client.",
+  legacy: "The old booking model is deleted. Use the new modules.",
 };
 const components = ["@/features/**/components/*", "**/components/*"];
 const G = {
@@ -78,6 +59,13 @@ const G = {
     "**/stripe/*",
     "**/stripe-connect",
     "**/resend-marketing.service",
+  ],
+  // The kept CRUD areas' query layer (1.1): doors, flows and other services call them.
+  keptServices: [
+    "@/features/**/*.service",
+    "@/features/search/services/*",
+    "**/*.service",
+    "**/search/services/*",
   ],
   messaging: ["@/features/messaging/*", "@/features/messaging/use-cases/*", "**/messaging/*"],
   // Doors may use React's cache() and next/headers (1.1); every other layer bans all of `ui`.
@@ -110,8 +98,8 @@ const G = {
     "**/refund-allocation",
     "**/stripe-event.service",
     "**/payments.data",
-    "**/owner-payouts.service",
-    "**/owner-payouts.data",
+    "**/owner-accounts/owner-payouts.service",
+    "**/owner-accounts/owner-payouts.data",
     "**/availability/services/*",
     "**/claim-guest-bookings.service",
     "**/database/db",
@@ -123,16 +111,34 @@ const G = {
     "**/services/email.service",
   ],
 };
-/** One layer's rules: the core rule off, and the TypeScript rule with the whole ban list. */
-const ban = (groups, message, extra = {}) => ({
+/**
+ * One layer's rules: the core rule off, and the TypeScript rule with the whole
+ * ban list. A "!" pattern, last in the list, lets one module back in. `paths`
+ * bans single exports of a module ({ name, importNames, message }).
+ */
+const ban = (groups, message, extra = {}, paths = []) => ({
   "no-restricted-imports": "off",
   "@typescript-eslint/no-restricted-imports": [
     "error",
-    { patterns: [{ group: groups.flat(), message, allowTypeImports: true }] },
+    {
+      ...(paths.length > 0 ? { paths } : {}),
+      patterns: [{ group: groups.flat(), message, allowTypeImports: true }],
+    },
   ],
   ...extra,
 });
-// db.transaction / insert / update / delete outside queries and use cases.
+// 2, rule 1: only runUseCase and inTransaction call db.transaction.
+const noDbTransaction = {
+  "no-restricted-syntax": [
+    "error",
+    {
+      selector: "MemberExpression[object.name='db'][property.name='transaction']",
+      message:
+        "Open a transaction with inTransaction (@/shared/lib/use-case): it adds the select 1 guard.",
+    },
+  ],
+};
+// db.transaction / insert / update / delete outside queries, use cases and services.
 const noDbWrites = {
   "no-restricted-syntax": [
     "error",
@@ -144,44 +150,25 @@ const noDbWrites = {
   ],
 };
 
-const NEW_FEATURES =
-  "{customers,inquiries,trips,owner-payouts,history,messaging,reports,commissions,jobs}";
-const REBUILT = "{payments,availability,boats,app-settings,owner-accounts}"; // new subfolders only, until wave 4
-// Doors in kept folders are rewritten during wave 3 and join the door rules in wave 4.
-const NEW_DOORS = [
-  `features/${NEW_FEATURES}/**/*.data.ts`,
-  "features/payments/{checkout,staff-payments,stripe-webhook}.data.ts",
-  "features/boats/boat-rates.data.ts",
-  "features/auth/two-factor.data.ts",
-  "features/*/*-access.ts",
-];
-// New infrastructure files: the old core rule would flag their imports.
+// Infrastructure: the use-case runner, the actor, the database client, Better
+// Auth's config (its hooks call runUseCase) and messaging's plumbing.
 // messaging's send, alerts and recipients are flows and get the flow block below.
-const NEW_INFRA = [
+const INFRA = [
   "features/messaging/*.ts",
   "shared/lib/use-case.ts",
   "shared/lib/auth/actor.ts",
+  "shared/lib/auth/auth.ts",
   "database/client.ts",
 ];
-// New integrations (1.1): Stripe and Resend wrappers.
-const NEW_INTEGRATIONS = [
+// Integrations (1.1): Stripe, Resend, Twilio and ImageKit wrappers.
+const INTEGRATIONS = [
   "features/*/stripe/**",
   "features/owner-payouts/stripe-connect.ts",
-  "shared/lib/services/{resend.client,email-transport}.ts",
+  "features/marketing/resend-marketing.service.ts",
+  "shared/lib/services/**",
 ];
-const LEGACY_FILES = [
-  "features/bookings/**",
-  "features/booking-groups/**",
-  "features/payments/payment.service.ts",
-  "features/payments/stripe-settlement.service.ts",
-  "features/payments/refund-allocation.ts",
-  "features/payments/stripe-event.service.ts",
-  "features/payments/payments.data.ts",
-  "features/owner-accounts/owner-payouts.service.ts",
-  "features/owner-accounts/owner-payouts.data.ts",
-  "features/availability/services/**",
-  "features/users/claim-guest-bookings.service.ts",
-];
+// The kept CRUD areas' services (1.1): their query layer, so they may use the client.
+const KEPT_SERVICES = ["features/**/*.service.ts", "features/search/services/**"];
 
 const eslintConfig = [
   ...nextCoreWebVitals,
@@ -197,79 +184,110 @@ const eslintConfig = [
       ],
     },
   },
-  // Today's two boundary blocks: unchanged until wave 4 (core no-restricted-imports).
+  // Every file: nothing reaches for the old model.
+  { files: ["**/*.{js,jsx,mjs,ts,tsx}"], rules: ban([G.legacy], msg.legacy) },
+  // Feature and shared code no layer below claims (types, validation, helpers,
+  // shared/lib/**): no database client, writes, use cases or services.
   {
-    files: ["**/*.{ts,tsx}"],
-    // Services may use the database; Better Auth's config is infrastructure
-    // (its hooks call services); migrations live under database/.
-    ignores: [
-      "features/**/*.data.ts",
-      "features/**/*.service.ts",
-      "features/bookings/services/**",
-      "features/availability/services/**",
-      "shared/lib/services/**",
-      "shared/lib/auth/auth.ts",
-      "database/**",
-    ],
-    rules: {
-      "no-restricted-imports": ["error", { paths: [databaseClient], patterns: [servicesOnlyForData] }],
-    },
+    files: ["features/**/*.{ts,tsx}", "shared/**/*.{ts,tsx}"],
+    rules: ban(
+      [G.client, G.writes, G.useCases, G.runner, G.keptServices, G.services, G.legacy],
+      msg.helpers
+    ),
   },
+  // Tests import what they test; they still never use the database client.
   {
-    // Data files call services, never the database directly.
-    files: ["features/**/*.data.ts"],
-    rules: {
-      "no-restricted-imports": ["error", { paths: [databaseClient] }],
-    },
+    files: ["features/**/*.test.{ts,tsx}", "shared/**/*.test.{ts,tsx}"],
+    rules: ban([G.client, G.legacy], msg.client),
   },
-  // UI: from wave 1, banned from the new internals (old UI doesn't import them).
-  // `@/database/schema` stays allowed: 5 kept components read pg enum lists (`boatCategoryEnum.enumValues`).
+  // UI, including "use server" files under actions/, hooks and helpers under
+  // components/, and the Next middleware. `@/database/schema` stays allowed:
+  // kept components read pg enum lists (`boatCategoryEnum.enumValues`).
   {
     files: [
       "app/**/*.{ts,tsx}",
       "features/**/*.tsx",
       "features/**/*.actions.ts",
+      "features/**/actions/**",
       "features/**/hooks/**",
+      "features/**/components/**",
       "shared/components/**",
       "shared/admin/**",
+      "proxy.ts",
     ],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              group: [...G.client, ...G.queries, ...G.useCases, ...G.runner, ...G.services],
-              message: msg.ui,
-              allowTypeImports: true,
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: NEW_INFRA,
-    // Actions keep the UI block's ban.
-    ignores: ["features/**/*.actions.ts"],
-    rules: ban([G.doors, G.actions, G.ui, G.legacy], msg.flows),
-  },
-  {
-    files: NEW_INTEGRATIONS,
     rules: ban(
-      [G.client, G.schema, G.queries, G.useCases, G.runner, G.doors, G.actions, G.ui, G.legacy],
-      msg.integrations
+      [G.client, G.queries, G.useCases, G.runner, G.services, G.keptServices, G.legacy],
+      msg.ui
     ),
   },
   {
-    files: NEW_DOORS,
-    ignores: LEGACY_FILES,
-    rules: ban([G.schema, G.writes, G.services, G.components, G.legacy], msg.doors, noDbWrites),
+    files: INFRA,
+    // Actions keep the UI block's ban.
+    ignores: ["features/**/*.actions.ts"],
+    rules: ban([G.doors, G.actions, G.ui, G.legacy], msg.flows, noDbTransaction),
+  },
+  // The runner itself is the one place that opens a transaction.
+  { files: ["shared/lib/use-case.ts"], rules: { "no-restricted-syntax": "off" } },
+  {
+    files: INTEGRATIONS,
+    // A kept service reaches the database, so integrations may not import one.
+    // resend-marketing.service is itself an integration.
+    rules: ban(
+      [
+        G.client,
+        G.schema,
+        G.queries,
+        G.useCases,
+        G.runner,
+        G.doors,
+        G.actions,
+        G.ui,
+        G.legacy,
+        ["@/features/**/*.service", "!@/features/marketing/resend-marketing.service"],
+      ],
+      msg.integrations
+    ),
+  },
+  // A kept service may open inTransaction, never run a use case.
+  {
+    files: KEPT_SERVICES,
+    ignores: INTEGRATIONS,
+    rules: ban(
+      [G.writes, G.useCases, G.doors, G.actions, G.services, G.messaging, G.components, G.legacy],
+      msg.services,
+      noDbTransaction,
+      [
+        {
+          name: "@/shared/lib/use-case",
+          importNames: ["runUseCase"],
+          message: msg.services,
+          allowTypeImports: true,
+        },
+      ]
+    ),
   },
   {
+    files: ["features/**/*.data.ts", "features/*/*-access.ts"],
+    rules: ban([G.schema, G.writes, G.services, G.components, G.legacy], msg.doors, noDbWrites),
+  },
+  // Three doors make one outside call each: the billing portal (Stripe), the
+  // phone sign-in code (Twilio Verify) and the upload signature (ImageKit).
+  // Each keeps the door rules with only its own integration let back in.
+  ...[
+    ["features/profile/profile.data.ts", "@/shared/lib/services/stripe.service"],
+    ["features/auth/phone-sign-in.data.ts", "@/shared/lib/services/twilio.service"],
+    ["features/media/upload.data.ts", "@/shared/lib/services/imagekit-server"],
+  ].map(([file, integration]) => ({
+    files: [file],
+    rules: ban(
+      [G.schema, G.writes, G.services, G.components, G.legacy, [`!${integration}`]],
+      msg.doors,
+      noDbWrites
+    ),
+  })),
+  {
     files: [
-      `features/${NEW_FEATURES}/use-cases/*.flow.ts`,
-      `features/${REBUILT}/use-cases/*.flow.ts`,
+      "features/*/use-cases/*.flow.ts",
       "features/jobs/**/*.ts",
       "features/messaging/{send,alerts,recipients}.ts",
       "features/inquiries/marketplace-email.ts",
@@ -279,27 +297,38 @@ const eslintConfig = [
     rules: ban([G.schema, G.doors, G.actions, G.ui, G.legacy], msg.flows, noDbWrites),
   },
   {
-    files: [
-      `features/${NEW_FEATURES}/use-cases/*.ts`,
-      `features/${REBUILT}/use-cases/*.ts`,
-      "features/history/log.ts",
-    ],
+    files: ["features/*/use-cases/*.ts", "features/history/log.ts"],
     ignores: ["**/*.flow.ts", "features/jobs/**"],
-    rules: ban([G.client, G.schema, G.doors, G.actions, G.services, G.ui, G.legacy], msg.useCases, {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "MemberExpression[property.name='transaction']",
-          message:
-            "Use trySavepoint(ctx, …) for a step that may fail; use cases never open a transaction.",
-        },
-      ],
-    }),
+    rules: ban(
+      [G.client, G.schema, G.doors, G.actions, G.services, G.keptServices, G.ui, G.legacy],
+      msg.useCases,
+      {
+        "no-restricted-syntax": [
+          "error",
+          {
+            selector: "MemberExpression[property.name='transaction']",
+            message:
+              "Use trySavepoint(ctx, …) for a step that may fail; use cases never open a transaction.",
+          },
+        ],
+      }
+    ),
   },
   {
-    files: [`features/${NEW_FEATURES}/queries/**`, `features/${REBUILT}/queries/**`],
+    files: ["features/*/queries/**"],
     rules: ban(
-      [G.client, G.useCases, G.runner, G.doors, G.actions, G.services, G.messaging, G.ui, G.legacy],
+      [
+        G.client,
+        G.useCases,
+        G.runner,
+        G.doors,
+        G.actions,
+        G.services,
+        G.keptServices,
+        G.messaging,
+        G.ui,
+        G.legacy,
+      ],
       msg.queries,
       {
         "no-restricted-syntax": [
@@ -329,6 +358,7 @@ const eslintConfig = [
         G.doors,
         G.actions,
         G.services,
+        G.keptServices,
         ["server-only"],
         G.ui,
         G.legacy,

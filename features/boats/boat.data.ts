@@ -12,7 +12,6 @@ import type {
   BoatCard,
   BoatDetail,
   BoatForAdminSelect,
-  BoatTier,
   PaginatedBoatsResponse,
   PublicBoat,
 } from "@/features/boats/boat.types";
@@ -55,10 +54,6 @@ export const getPublicBoat = cache(async (id: string): Promise<PublicBoat | null
     rates: boatService.publicRates(rates),
     fromCents: allInFromCents({ rates, cleaningFeeCents: boat.cleaningFeeCents, serviceFeeBps }),
     boatAddOns,
-    pricingTiers: boatService.tiersFrom(rates).sort((a, b) => a.hours - b.hours),
-    cleaningFee: boat.cleaningFeeCents == null ? null : boat.cleaningFeeCents / 100,
-    depositAmount: null,
-    currency: "USD",
   };
 });
 
@@ -93,16 +88,6 @@ export async function getBoatsForPicker(search?: string): Promise<BoatForAdminSe
 export async function getBoatForPicker(id: string): Promise<BoatForAdminSelect | null> {
   await assertCan({ boat: ["view"] });
   return isUuid(id) ? boatService.getBoatForAdminSelect(id) : null;
-}
-
-/**
- * @deprecated The old booking screens' tiers (dollars), from boat_rate:
- * one boat's, or every boat's when none is given. Wave 4 deletes the callers.
- */
-export async function getBoatTiers(boatId?: string): Promise<BoatTier[]> {
-  await assertCan({ boat: ["view"] });
-  if (boatId !== undefined && !isUuid(boatId)) return [];
-  return boatService.getActiveTiers(boatId ? [boatId] : undefined);
 }
 
 // ========================================
