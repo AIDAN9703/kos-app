@@ -99,6 +99,12 @@ function logLinkInDevelopment(kind: string, email: string, url: string) {
     console.info(`[auth] ${kind} link for ${email}: ${url}`);
 }
 
+/** Local development only: print sign-in codes, which off production go to Resend's test inbox (never in production). */
+function logCodeInDevelopment(email: string, code: string) {
+  if (process.env.NODE_ENV === "development")
+    console.info(`[auth] sign-in code for ${email}: ${code}`);
+}
+
 /**
  * Sends an account email without making the request wait for it (no timing
  * hint about whether an account exists), kept alive past the response on
@@ -575,6 +581,7 @@ const options = {
       disableSignUp: false,
       rateLimit: { window: 10 * 60, max: 3 },
       sendVerificationOTP: async ({ email, otp }) => {
+        logCodeInDevelopment(email, otp);
         sendAuthEmail(
           "auth.sign_in_code",
           { address: email },
