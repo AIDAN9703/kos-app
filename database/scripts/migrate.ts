@@ -6,6 +6,9 @@
  *   npm run db:migrate:prod -- --confirm-prod=<prod host>    PROD_DATABASE_URL, from clean-branch
  *   npx tsx database/scripts/migrate.ts --url-env <NAME>     another env var (rehearsals)
  *
+ * `--through <tag>` (any target) stops after that file, e.g. `--through 0087_rebuild-data`
+ * to run the rebuild group and hold 0088 back. It refuses a stop inside a tx-group.
+ *
  * dev uses DATABASE_URL_UNPOOLED when it is set, and refuses if it names another database
  * than DATABASE_URL. Hosts are compared by Neon endpoint, so no spelling of the prod host
  * gets past the guards.
@@ -38,7 +41,7 @@ const NEON_DOMAIN = ".neon.tech";
 type MigrationFile = MigrationMeta & { tag: string; txGroup: string | null };
 type Batch = { txGroup: string | null; files: MigrationFile[] };
 type Target = { label: string; url: URL; host: string };
-type Cli = { target: Target; continueGroup: boolean };
+type Cli = { target: Target; continueGroup: boolean; through: string | undefined };
 
 class Refusal extends Error {}
 
@@ -114,13 +117,31 @@ function readCli(argv: string[]): Cli {
       "confirm-prod": { type: "string" },
       "url-env": { type: "string" },
       "continue-group": { type: "boolean", default: false },
+      through: { type: "string" },
     },
     allowPositionals: true,
   });
   return {
     target: resolveTarget(positionals, values["url-env"], values["confirm-prod"]),
     continueGroup: values["continue-group"],
+    through: values.through,
   };
+}
+
+/**
+ * The pending files up to and including `through`. A tag that names no file is refused, and
+ * so is one inside a tx-group, which would land part of the group. A tag already applied
+ * leaves nothing to apply.
+ */
+function pendingThrough(files: MigrationFile[], pending: MigrationFile[], through: string): MigrationFile[] {
+  if (!files.some((file) => file.tag === through)) throw new Refusal(`--through: no migration is named ${through}.`);
+  const end = pending.findIndex((file) => file.tag === through);
+  if (end === -1) return [];
+  const [last, next] = [pending[end], pending[end + 1]];
+  if (last.txGroup && next?.txGroup === last.txGroup) {
+    throw new Refusal(`--through ${through} stops inside tx-group ${last.txGroup}, which lands whole.`);
+  }
+  return pending.slice(0, end + 1);
 }
 
 function resolveTarget(positionals: string[], urlEnv: string | undefined, confirmProd: string | undefined): Target {
@@ -272,7 +293,7 @@ function describeError(error: unknown): string {
 }
 
 async function main() {
-  const { target, continueGroup } = readCli(process.argv.slice(2));
+  const { target, continueGroup, through } = readCli(process.argv.slice(2));
   const files = readMigrations();
 
   console.log(`Migrating ${target.label} on ${target.host}`);
@@ -283,7 +304,8 @@ async function main() {
     const lastFile = files.find((file) => file.folderMillis === last);
     if (last != null) console.log(`Last applied: ${lastFile?.tag ?? `${last} (no file in this folder)`}`);
 
-    const pending = files.filter((file) => last == null || file.folderMillis > last);
+    const unapplied = files.filter((file) => last == null || file.folderMillis > last);
+    const pending = through === undefined ? unapplied : pendingThrough(files, unapplied, through);
     if (pending.length === 0) {
       console.log("nothing to apply");
       return;
@@ -299,6 +321,8 @@ async function main() {
     console.log(`Applying ${pending.length} file${pending.length === 1 ? "" : "s"}:`);
     for (const batch of toBatches(pending)) await applyBatch(client, batch);
     console.log(`Done: ${target.host} is at ${pending[pending.length - 1].tag}`);
+    const held = unapplied.length - pending.length;
+    if (held > 0) console.log(`Held back by --through: ${held} file${held === 1 ? "" : "s"}`);
   } finally {
     await client.end();
   }

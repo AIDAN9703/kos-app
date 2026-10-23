@@ -18,17 +18,15 @@ import { users } from "./users.table";
  * with (service_fee_bps, deposit_bps, balance_due_days), so changing a setting
  * only affects FUTURE trips — historical records are never recalculated.
  *
- * Per-entity config (boat deposit, pricing tiers, captain fee) stays on the
- * entity tables; secrets stay in env vars.
+ * Per-entity config (boat rates, cleaning fee, markup) stays on the entity
+ * tables; secrets stay in env vars.
  */
 export const appSettings = pgTable(
   "app_setting",
   {
     id: integer("id").primaryKey().default(1),
-    /** Card processing fee: a percentage of every charge, in basis points (399 = 3.99%)… */
+    /** Card processing fee: a percentage of every charge, in basis points (399 = 3.99%). */
     serviceFeeBps: integer("service_fee_bps").default(399).notNull(),
-    /** …plus a fixed amount per booking (the old model). 0086 sets it to 0 and 0088 drops it. */
-    serviceFeeFixedCents: integer("service_fee_fixed_cents").default(99).notNull(),
     /** The deposit, as a share of the trip total (5000 = 50%). */
     depositBps: integer("deposit_bps").default(5000).notNull(),
     /** The balance is due this many days before the trip. */

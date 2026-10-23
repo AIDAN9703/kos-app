@@ -1,5 +1,4 @@
 import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-import { bookings } from "./bookings.table";
 import { inquiries } from "./inquiries.table";
 import { inboundEmailParseStatusEnum } from "@/database/schema/enums";
 
@@ -24,9 +23,7 @@ export const inboundEmails = pgTable(
     parseStatus: inboundEmailParseStatusEnum("parse_status")
       .default("PENDING")
       .notNull(),
-    /** The deal (INQUIRY booking) this email produced, when parsing succeeded. */
-    dealId: uuid("deal_id").references(() => bookings.id, { onDelete: "set null" }),
-    /** The inquiry this email produced (replaces deal_id, dropped in 0088). */
+    /** The inquiry this email produced, when parsing succeeded. */
     inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }),
     error: text("error"),
 

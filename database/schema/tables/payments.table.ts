@@ -6,7 +6,7 @@ import { trips } from "./trips.table";
 import { users } from "./users.table";
 
 /**
- * One real payment per row, keyed by trip (the old table is legacy_payment). A PENDING
+ * One real payment per row, keyed by trip. A PENDING
  * Stripe row is the open checkout: there is no separate checkout table.
  */
 export const payments = pgTable("payment", {

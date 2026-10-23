@@ -7,20 +7,6 @@ export * from "./captainProfiles.relations";
 export * from "./crewProfiles.relations";
 export * from "./ownerAccounts.relations";
 
-// Booking relations
-export * from "./bookingGroups.relations";
-export * from "./bookings.relations";
-export * from "./bookingPricing.relations";
-export * from "./bookingStatusHistory.relations";
-export * from "./bookingEvents.relations";
-export * from "./bookingOps.relations";
-export * from "./bookingCrew.relations";
-export * from "./bookingExpenseLines.relations";
-
-// Payment relations (the old model; dropped in 0088)
-export * from "./legacyPayments.relations";
-export * from "./legacyOwnerPayouts.relations";
-
 // The rebuild: trips and what hangs off them
 export * from "./regions.relations";
 export * from "./customers.relations";
@@ -46,8 +32,6 @@ export * from "./twoFactors.relations";
 // Other relations
 export * from "./reviews.relations";
 export * from "./boatCatalog.relations";
-export * from "./boatPricingTiers.relations";
-export * from "./boatBlocking.relations";
 export * from "./boatExternalCalendar.relations";
 export * from "./addOns.relations";
 export * from "./boatAddOns.relations";

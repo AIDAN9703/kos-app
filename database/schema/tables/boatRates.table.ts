@@ -5,7 +5,7 @@ import { cents, createdAt, oneOf, pk, updatedAt } from "../columns";
 import { boats } from "./boats.table";
 import { users } from "./users.table";
 
-/** A boat's price for a length of trip (replaces boat_pricing_tier, with the same ids). */
+/** A boat's price for a length of trip (0087 copied the old pricing tiers with their ids). */
 export const boatRates = pgTable("boat_rate", {
   id: pk(),
   boatId: uuid("boat_id").notNull().references(() => boats.id, { onDelete: "cascade" }),

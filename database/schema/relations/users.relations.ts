@@ -3,10 +3,7 @@ import { users } from "../tables/users.table";
 import { captainProfiles } from "../tables/captainProfiles.table";
 import { crewProfiles } from "../tables/crewProfiles.table";
 import { ownerAccountMembers } from "../tables/ownerAccounts.table";
-import { bookingCrew } from "../tables/bookingCrew.table";
-import { bookings } from "../tables/bookings.table";
 import { reviews } from "../tables/reviews.table";
-import { boatBlocking } from "../tables/boatBlocking.table";
 // Relations for users table
 export const usersRelations = relations(users, ({ one, many }) => ({
   // Profile extensions (1:1)
@@ -22,23 +19,6 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   // Owner accounts this person belongs to
   ownerAccountMemberships: many(ownerAccountMembers),
 
-  // Bookings
-  bookings: many(bookings, {
-    relationName: "userBookings",
-  }),
-  captainBookings: many(bookings, {
-    relationName: "captainBookings",
-  }),
-  reviewedBookings: many(bookings, {
-    relationName: "reviewedBookings",
-  }),
-  assignedBookings: many(bookings, {
-    relationName: "assignedBookings",
-  }),
-  cancelledBookings: many(bookings, {
-    relationName: "cancelledBookings",
-  }),
-
   // Reviews
   reviewsAsReviewer: many(reviews, {
     relationName: "reviewerReviews",
@@ -49,9 +29,4 @@ export const usersRelations = relations(users, ({ one, many }) => ({
   reviewsAsCaptain: many(reviews, {
     relationName: "reviewedCaptainReviews",
   }),
-
-  // Other
-  createdBlockings: many(boatBlocking),
-
-  bookingCrewAssignments: many(bookingCrew),
 }));

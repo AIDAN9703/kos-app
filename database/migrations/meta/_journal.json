@@ -589,6 +589,13 @@
       "when": 1792695610654,
       "tag": "0087_rebuild-data",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1792742921348,
+      "tag": "0088_drop-legacy",
+      "breakpoints": true
     }
   ]
 }

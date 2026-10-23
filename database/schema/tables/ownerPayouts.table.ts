@@ -8,8 +8,8 @@ import { tripBoats } from "./tripBoats.table";
 import { users } from "./users.table";
 
 /**
- * Every payout to an owner, keyed by trip boat (the old table is legacy_owner_payout;
- * its rows are copied with the same ids). A voided Zelle or outside-the-app payout is a
+ * Every payout to an owner, keyed by trip boat (0087 copied the old payout rows with
+ * their ids). A voided Zelle or outside-the-app payout is a
  * new negative row that points at it, never an edit.
  */
 export const ownerPayouts = pgTable("owner_payout", {

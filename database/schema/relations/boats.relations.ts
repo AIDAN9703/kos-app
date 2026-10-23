@@ -1,9 +1,6 @@
 import { relations } from 'drizzle-orm';
 import { boats } from '../tables/boats.table';
-import { boatPricingTiers } from '../tables/boatPricingTiers.table';
-import { boatBlocking } from '../tables/boatBlocking.table';
 import { boatExternalCalendars } from '../tables/boatExternalCalendar.table';
-import { bookings } from '../tables/bookings.table';
 import { reviews } from '../tables/reviews.table';
 import { boatMakes } from '../tables/boatMakes.table';
 import { boatModels } from '../tables/boatModels.table';
@@ -33,10 +30,7 @@ export const boatsRelations = relations(boats, ({ one, many }) => ({
   rates: many(boatRates),
   busyTimes: many(busyTimes),
   tripBoats: many(tripBoats),
-  pricingTiers: many(boatPricingTiers),
-  blocking: many(boatBlocking),
   externalCalendars: many(boatExternalCalendars),
-  bookings: many(bookings),
   reviews: many(reviews),
 }));
 

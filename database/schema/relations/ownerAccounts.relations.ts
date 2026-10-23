@@ -1,6 +1,5 @@
 import { relations } from "drizzle-orm";
 import { boats } from "../tables/boats.table";
-import { bookings } from "../tables/bookings.table";
 import { ownerAccountInvites, ownerAccountMembers, ownerAccounts } from "../tables/ownerAccounts.table";
 import { ownerPayouts } from "../tables/ownerPayouts.table";
 import { users } from "../tables/users.table";
@@ -9,7 +8,6 @@ export const ownerAccountsRelations = relations(ownerAccounts, ({ many }) => ({
   members: many(ownerAccountMembers),
   invites: many(ownerAccountInvites),
   boats: many(boats),
-  bookings: many(bookings),
   payouts: many(ownerPayouts),
 }));
 

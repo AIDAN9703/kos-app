@@ -1,6 +1,7 @@
 #!/usr/bin/env tsx
 /**
- * Rehearses the rebuild group (0084–0087) on a throwaway Neon branch (SCHEMA §11).
+ * Rehearses the rebuild group (0084–0087), then the migrations after it (0088 on), on a
+ * throwaway Neon branch (SCHEMA §11).
  *
  *   npm run db:rehearse -- [--fixtures] [--overlap] [--keep] [--name <branch>]
  *   npm run db:rehearse -- --report <ENV_NAME>        print rebuild-report.sql, nothing else
@@ -10,12 +11,14 @@
  * 2. Refuses unless its host differs from PROD_DATABASE_URL's and DATABASE_URL's, and
  *    unless the branch has none of the rebuild group yet (else it would test nothing).
  * 3. Loads rebuild-fixtures.sql (--fixtures) and rebuild-fixtures-overlap.sql (--overlap).
- * 4. Runs the migration runner on it with --url-env REHEARSAL_DATABASE_URL, and checks
- *    that 0087 was recorded.
+ * 4. Runs the migration runner on it with --url-env REHEARSAL_DATABASE_URL, through 0087
+ *    only, and checks that 0087 was recorded.
  * 5. Prints rebuild-report.sql.
  * 6. With --fixtures, runs rebuild-fixtures-expect.sql, which RAISEs on the first outcome
  *    that isn't what the fixtures must produce (SCHEMA §11).
- * 7. Deletes the branch unless --keep.
+ * 7. Runs the runner again for the rest (0088 drops the legacy tables steps 5 and 6 read),
+ *    and checks that the journal's last migration was recorded.
+ * 8. Deletes the branch unless --keep.
  *
  * It exits non-zero on any failure, and with --overlap when the rebuild did not RAISE on
  * the overlap. `--report` runs the report on a session that can't write, against the
@@ -126,11 +129,20 @@ function deleteBranch(name: string) {
 // Steps
 
 /** A migration's folderMillis, which drizzle records as its created_at. */
-function migrationMillis(idx: number): number {
-  const { entries } = JSON.parse(readFileSync(JOURNAL, "utf8")) as { entries: { idx: number; when: number }[] };
-  const entry = entries.find((e) => e.idx === idx);
+type JournalEntry = { idx: number; when: number; tag: string };
+
+function journalEntries(): JournalEntry[] {
+  return (JSON.parse(readFileSync(JOURNAL, "utf8")) as { entries: JournalEntry[] }).entries;
+}
+
+function journalEntry(idx: number): JournalEntry {
+  const entry = journalEntries().find((e) => e.idx === idx);
   if (!entry) throw new Error(`Migration ${idx} isn't in the journal.`);
-  return entry.when;
+  return entry;
+}
+
+function migrationMillis(idx: number): number {
+  return journalEntry(idx).when;
 }
 
 /** The created_at of every migration the branch has recorded. */
@@ -153,9 +165,9 @@ async function assertBeforeRebuild(connectionString: string) {
   }
 }
 
-async function assertRebuilt(connectionString: string) {
-  if (!(await appliedMillis(connectionString)).includes(migrationMillis(REBUILD_LAST))) {
-    throw new Error(`The runner finished, but migration ${REBUILD_LAST} isn't recorded.`);
+async function assertApplied(connectionString: string, idx: number) {
+  if (!(await appliedMillis(connectionString)).includes(migrationMillis(idx))) {
+    throw new Error(`The runner finished, but migration ${idx} isn't recorded.`);
   }
 }
 
@@ -189,9 +201,14 @@ async function checkFixtureOutcomes(connectionString: string) {
   }
 }
 
-/** The runner on the branch. Its output is echoed as it comes; the result says how it ended. */
-function runMigrations(connectionString: string): { ok: boolean; output: string } {
-  const result = spawnSync("npx", ["tsx", "database/scripts/migrate.ts", "--url-env", URL_ENV], {
+/**
+ * The runner on the branch, through the tag given or to the end. Its output is echoed once
+ * it ends; the result says how it ended.
+ */
+function runMigrations(connectionString: string, through?: string): { ok: boolean; output: string } {
+  const args = ["tsx", "database/scripts/migrate.ts", "--url-env", URL_ENV];
+  if (through !== undefined) args.push("--through", through);
+  const result = spawnSync("npx", args, {
     env: { ...process.env, [URL_ENV]: connectionString },
     encoding: "utf8",
   });
@@ -264,16 +281,25 @@ async function rehearse(options: { fixtures: boolean; overlap: boolean; keep: bo
     if (options.fixtures) await loadFixtures(connectionString, "rebuild-fixtures.sql");
     if (options.overlap) await loadFixtures(connectionString, "rebuild-fixtures-overlap.sql");
 
-    const { ok, output } = runMigrations(connectionString);
+    // Through the rebuild group only: the report and the fixture checks read the legacy
+    // tables, which 0088 drops.
+    const { ok, output } = runMigrations(connectionString, journalEntry(REBUILD_LAST).tag);
     if (options.overlap) {
       if (ok) throw new Error("The overlap fixture was migrated. The rebuild must RAISE on it.");
       if (!OVERLAP_RAISE.test(output)) throw new Error("The rebuild failed, but not on the overlap.");
       console.log("The rebuild refused the overlap, as it must.");
     } else {
       if (!ok) throw new Error("The rebuild failed.");
-      await assertRebuilt(connectionString);
+      await assertApplied(connectionString, REBUILD_LAST);
       await printReport(connectionString);
       if (options.fixtures) await checkFixtureOutcomes(connectionString);
+
+      const last = journalEntries().at(-1);
+      if (last && last.idx > REBUILD_LAST) {
+        console.log(`\nThe migrations after the rebuild, through ${last.tag}:`);
+        if (!runMigrations(connectionString).ok) throw new Error("The migrations after the rebuild failed.");
+        await assertApplied(connectionString, last.idx);
+      }
     }
     failed = false;
   } finally {

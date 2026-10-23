@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { pgTable, text, integer, smallint, boolean, doublePrecision, uuid, timestamp, index, geometry, check, foreignKey } from "drizzle-orm/pg-core";
-import { boatCategoryEnum, boatListingStatusEnum, boatManagedByEnum, timezoneEnum } from "@/database/schema/enums";
+import { boatCategoryEnum, boatListingStatusEnum, boatManagedByEnum } from "@/database/schema/enums";
 import { users } from "@/database/schema/tables";
 import { boatMakes } from "./boatMakes.table";
 import { boatModels } from "./boatModels.table";
@@ -64,13 +64,8 @@ export const boats = pgTable("boat",{
     mainImage: text("main_image"),           // Renamed from primaryPhoto
     galleryImages: text("gallery_images").array(), // Renamed from galleryPhotos
     
-    // Pricing (all trip pricing is driven by tiers)
-    // `currency` is the ISO 4217 code (e.g. "USD", "EUR") used for all tier
-    // prices, fees, and downstream booking_pricing/payment records for this boat.
-    currency: text("currency").default("USD").notNull(),
-    depositAmount: doublePrecision("deposit_amount"),
-    cleaningFee: doublePrecision("cleaning_fee"), // Added cleaning fee
-    /** The cleaning fee in cents (USD), a line on every trip on this boat. Replaces cleaning_fee. */
+    // Pricing (the rates live in boat_rate; the region says the currency)
+    /** The cleaning fee in cents (USD), a line on every trip on this boat. */
     cleaningFeeCents: cents("cleaning_fee_cents"),
     
     // Location
@@ -78,7 +73,6 @@ export const boats = pgTable("boat",{
     regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),
     locationLabel: text("location_label"), // Human-readable label for the geo point
     location: geometry('location', { type: 'point', srid: 4326 }),
-    timezone: timezoneEnum("timezone"), // IANA timezone identifier
     availableDestinations: text("available_destinations").array(),
     dockInfo: text("dock_info"),
     parkingInfo: text("parking_info"),        // Renamed from parkingNotes
@@ -116,11 +110,10 @@ export const boats = pgTable("boat",{
     
     // Availability
     minRentalHours: integer("min_rental_hours"), // Added minimum rental hours
-    advanceBookingDays: integer("advance_booking_days"), // Added advance booking days
     /** Operating hours, in minutes after local midnight. Both empty means no limit. */
     operatingStartMinute: smallint("operating_start_minute"),
     operatingEndMinute: smallint("operating_end_minute"),
-    /** How far ahead a trip must be booked, in hours (from advance_booking_days, which 0088 drops). */
+    /** How far ahead a trip must be booked, in hours. */
     advanceNoticeHours: integer("advance_notice_hours"),
     /** Bumped to retire the boat's calendar feed links (the version is in the feed token). */
     feedTokenVersion: integer("feed_token_version").default(1).notNull(),

@@ -41,7 +41,6 @@ export const users = pgTable(
     // Notification Preferences
     emailNotifications: notificationPreferenceEnum("email_notifications").default("ALL"),
     smsNotifications: notificationPreferenceEnum("sms_notifications").default("IMPORTANT_ONLY"),
-    marketingEmailsEnabled: boolean("marketing_emails_enabled").default(true).notNull(),
 
     // Location Information
     country: text("country"),
@@ -49,10 +48,6 @@ export const users = pgTable(
     city: text("city"),
     address: text("address"),
     postalCode: text("postal_code"),
-
-    // Payment Information
-    stripeCustomerId: text("stripe_customer_id"),
-
 
     // Terms & Agreements
     termsAcceptedAt: timestamp("terms_accepted_at", { mode: "date", withTimezone: true }),
