@@ -1,34 +1,67 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work today; this file is what we've decided to do later. Last updated 2026-10-06.
+work; this file is what we've decided to do later. Last updated 2026-10-23, after the
+rebuild on branch `redesign`. Items the rebuild finished are listed at the end.
 
 ---
 
-## 1. Do soon (small, you can do most of these yourself)
+## 1. Next: try the rebuild, then move prod over
 
-### Update the live Stripe webhook's events — **needed for refunds and disputes to reach the app**
-The code that handles refunds and disputes is live, but Stripe only sends the events a
-webhook is subscribed to, and the live one isn't subscribed to these yet.
+The rebuild is complete on `redesign`, but nobody has clicked through it, and prod still
+runs the old app. The full cutover steps are in APP-STATE section 16 and SCHEMA
+section 13.
 
-Stripe Dashboard (live mode) → Developers → Webhooks → the endpoint
-`https://www.kosyachts.com/api/webhook/stripe` → **Edit destination** → events. Keep:
+### Try the new screens
+- **Repoint Stripe's test-mode webhook first** (section 2). Today it sends to the live
+  site, so test payments on `redesign` would never reach it.
+- **The smoke pass**, in Stripe test mode on `redesign`:
+  1. a quote from creation to paid and confirmed
+  2. one Instant Book
+  3. one Zelle payment
+- Then try the rest: the inquiry inbox, the trip page, the guest's trips, the owner
+  portal, refunds.
 
-- `checkout.session.completed`
-- `checkout.session.async_payment_succeeded`
-- `checkout.session.async_payment_failed`
-- `checkout.session.expired`
+### Before the cutover
+- **Build the maintenance switch.** A small commit on `clean-branch`: `MAINTENANCE=1`
+  shows a "back shortly" page and refuses server actions and checkout starts.
+  `MAINTENANCE_WEBHOOKS=1` makes the Stripe webhook answer 503, so Stripe queues events.
+- **The prod check.** The read-only queries in GAP-ANALYSIS section 9.
+- **Rehearse on a copy of prod.** Luke and Aidan read the report: regions, owners,
+  overlaps, the paid history. Fix and rehearse again until it's clean.
+- **The live Stripe webhook's events.** Stripe only sends the events a webhook is
+  subscribed to. Stripe Dashboard (live mode) → Developers → Webhooks → the endpoint
+  `https://www.kosyachts.com/api/webhook/stripe` (exact URL: the apex domain redirects,
+  and Stripe counts a redirect as a failed delivery) → **Edit destination** → events:
+  - `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+    `checkout.session.async_payment_failed`, `checkout.session.expired`
+  - `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`
+  - `charge.dispute.created`, `charge.dispute.updated`, `charge.dispute.closed`
+  - Remove the six `payment_intent.*` events; the app doesn't use them.
 
-Add:
+  The Connect endpoint (connected accounts) needs `account.updated`,
+  `account.application.deauthorized` and `payout.failed`.
+- **The payment method configuration.** In Stripe, create one with card, Apple Pay,
+  Google Pay and US bank debit, and Affirm and Klarna off (Luke #13). Put its id in
+  `STRIPE_PAYMENT_METHOD_CONFIGURATION` in Vercel.
+- **Twilio.** Point the messaging webhook at `/api/webhook/twilio`, so STOP and START
+  reach the app.
+- **Vercel production settings.** `REQUIRE_ADMIN_2FA=1` and `ADMIN_ALERT_EMAIL`. Turn
+  off auto-assigning production domains, so the merged build waits to be promoted.
 
-- `charge.refunded`
-- `refund.created`
-- `refund.updated`
-- `refund.failed`
-- `charge.dispute.created`
-- `charge.dispute.closed`
+### After the cutover
+- **Boats to their real owners.** 223 of 224 dev boats sit under KOS's own record. With
+  Luke's list, staff move each one with "correct owner" on `/admin/owners`.
+- **Regions.** Boats with no region are off the site (43 on dev). Staff set each one in
+  the boat form.
+- **Owner nets.** Only 4 of 548 dev rates have one. Without a net, a boat KOS manages for
+  another owner can't be quoted or Instant Booked until staff set its owner pay by hand.
+- **Release B: migration 0088**, about a week later, once you're happy. It drops the old
+  tables, which until then are there to compare against.
 
-Remove the six `payment_intent.*` events; the app doesn't use them.
+---
+
+## 2. Do soon (small, you can do most of these yourself)
 
 ### The test-mode webhook that points at the live site
 Stripe has two separate worlds: **test mode** (fake cards, fake money, for trying things)
@@ -36,13 +69,11 @@ and **live mode** (real customers). Each has its own webhooks. Today both the li
 webhook and a test-mode webhook send to the same address, `www.kosyachts.com`. So
 whenever anyone makes a test payment, Stripe also tells the live site about it.
 
-- **Before 2026-10-06:** the live site accepted those test messages. A fake test payment
-  could have confirmed a real booking.
-- **Now:** the live site recognises them as test messages, logs them and ignores them, so
-  this is no longer dangerous. It's just clutter.
+- The live site recognises them as test messages, logs them and ignores them, so this
+  isn't dangerous. But test payments on `redesign` never reach the rebuild.
 
 **What to do:** in the Stripe Dashboard, switch to **test mode** → Developers →
-Webhooks, and delete the endpoint `https://www.kosyachts.com/api/webhook/stripe`.
+Webhooks, and point the endpoint at the `redesign` deployment (or delete it).
 
 **For testing locally:** the Stripe CLI is the tool:
 
@@ -63,9 +94,8 @@ connected to this repo, in a different Vercel account from production:
   probably a separate Vercel login, e.g. one made with a kosyachts.com email, so it
   doesn't show up in the account you normally use.
 
-It has failed on every commit since at least June 2026. Today it fails because
-`vercel.json` runs the calendar sync every hour (`0 * * * *`), and Hobby accounts only
-allow daily cron jobs. Production is unaffected.
+It fails because `vercel.json` runs crons every 15 minutes and every hour, and Hobby
+accounts only allow daily cron jobs. Production is unaffected.
 
 To remove it, sign in to Vercel as the `kosyachts` account (try each email you might
 have used, or "Continue with GitHub") → `kostest` → Settings → Delete Project. Don't
@@ -74,38 +104,23 @@ uninstall the Vercel GitHub app for the repo: production deploys use it too.
 ### Production data
 - **Boat map pins:** re-enter any that the old editor wiped. To find them, run
   `SELECT name, updated_at FROM boat WHERE active AND location IS NULL;` on production.
+  A boat's region comes from its location, so this matters more now.
 - **Sign-in check:** sign in once on the live site and try "Continue with Google".
 - **Commissions backup:** decide whether to keep or delete the Oct 2 backup of the
   removed commissions code. It's in a temporary folder, and a restart can wipe it.
 
 ---
 
-## 2. Stripe follow-ups (need a decision first)
+## 3. Stripe follow-ups
 
-### The card fee (3.99% + $0.99) is probably not compliant
-Adding a charge for paying by card is called a **surcharge**, and card networks regulate it:
+### The service fee: the lawyer's sign-off
+The old card fee (3.99% + $0.99, waived for Zelle) was a surcharge, and probably not
+compliant. The rebuild replaced it with option 2 from the old list: **one flat 3.99%
+"Service fee" on every trip, the same however the guest pays** (rules 4.1, 4.2). That
+isn't a surcharge.
 
-- **Visa:** a surcharge can't be more than 3%, and never more than what the card actually
-  costs you. Stripe's US price is 2.9% + 30¢, so 3.99% + $0.99 is over on both counts.
-- **Debit and prepaid cards can't be surcharged at all.** Stripe's hosted checkout page
-  sets the total before the customer types their card, so we can't tell debit from credit.
-  Today debit cards pay the fee too.
-- **Notice and disclosure:** you're supposed to tell your card processor 30 days before
-  starting, and show the fee clearly up front.
-- **Florida:** its anti-surcharge law was struck down in court (2017), but Stripe still
-  lists Florida as restricted. That needs a lawyer.
-
-Compliant options:
-
-1. **Build the cost into the price** (most common).
-2. **A flat booking or service fee on every booking**, however they pay. That's not a
-   surcharge.
-3. **A discount for paying by bank transfer.** Florida law explicitly allows this.
-4. **A credit-only surcharge**, capped at 3% and at cost, with notice given. This needs a
-   custom checkout built on Stripe's newer surcharge feature; the hosted page can't do it.
-
-**Next step:** ask a lawyer, then pick one. Changing the fee touches pricing,
-proposals, receipts and the checkout code.
+**Still open:** the lawyer should confirm the name, the wording, and showing the full
+price up front. Some states and the EU require mandatory fees in the advertised price.
 
 ### Upgrade the Stripe library (v18 → v23)
 We're on version 18 of Stripe's code library. Stripe releases a new major version roughly
@@ -115,29 +130,13 @@ keeps old versions working. But security fixes and new features land on the newe
 
 What changes for us:
 
-- **Checkout payment methods:** instead of naming "card", we pass Stripe's new
-  allowed-methods option.
 - **Some field names** are different.
 - **Node.js version:** Node 20 or newer is required.
 - **Webhook:** our webhook has to be moved to the new version in step.
 
-Roughly a day, with a test pass in Stripe test mode. Best done together with the
-card-fee change, since both touch checkout.
-
-### Partial refunds and the balance due
-Since 2026-10-06, "paid" means money in minus money refunded. Example: a charter costs
-$5,000 and the guest paid $5,000.
-
-- **Cancellation:** you refund everything before the trip → paid $0, and the booking
-  cancels itself. Correct. (A full refund after the trip has sailed leaves the booking
-  and the owner's pay as they are, since 2026-10-21.)
-- **Goodwill gesture:** you refund $500 after the trip → paid $4,500. The total is still
-  $5,000, so the app shows **$500 due**. That's technically right (the price didn't
-  change), but it isn't what you mean.
-
-To avoid that, when a refund is really a discount, also lower the booking's price by the
-same amount. A better fix would be a "refund as discount" option on the booking page
-that does both at once. That's part of the money work in section 5.
+Checkout already takes its payment methods from a payment method configuration, which
+is the newer way. Roughly a day, with a test pass in Stripe test mode. Best done after
+the cutover settles.
 
 ### Use Stripe's restricted keys
 Stripe now recommends "restricted" API keys (starting with `rk_`) that can only do what
@@ -147,75 +146,73 @@ variables.
 
 ---
 
-## 3. Security and abuse protection
-- **Rate limits** on texted sign-in codes, which today are held in memory, so they don't
-  survive across Vercel's servers. Also limits on the public inquiry forms, which have
-  none, so a script could make us email strangers from kosyachts.com.
+## 4. Security and abuse protection
+- **Rate limits that hold across servers.** The public inquiry forms and texted sign-in
+  codes are limited in each server's memory, so the limit doesn't survive across
+  Vercel's servers. (Emailed codes and passwords are limited in the database.)
+- **Texted sign-in codes outside production.** They use Twilio Verify, which isn't
+  behind `ALLOW_REAL_SMS`, so a test on dev or a preview texts a real phone.
 - **SMS countries:** restrict texted codes to the countries we serve. That stops SMS
   fraud running up the Twilio bill.
-- **A real captcha** (Cloudflare Turnstile) on sign-up and the inquiry forms. The sign-in
-  page currently says "protected by reCAPTCHA", which isn't true: add the captcha or
-  remove the line.
+- **A real captcha** (Cloudflare Turnstile) on sign-up and the inquiry forms. (The
+  sign-in page's untrue "protected by reCAPTCHA" line is gone.)
 - **Content Security Policy** header.
 
-## 4. Accounts and staff (Better Auth)
-- **Two-step login** required for admins and brokers.
+## 5. Accounts and staff (Better Auth)
+- **Two-factor for brokers.** Admins have it (on with `REQUIRE_ADMIN_2FA=1`). Brokers
+  don't.
 - **Retire the old "status" field.** Deactivating (a Better Auth ban) is live on the
-  person's page, and the staff, owner and account pickers skip deactivated people. They
-  also still check the old `user.status`, which nothing can change any more. Turn any
-  non-ACTIVE statuses into bans with a migration, then drop the checks.
+  person's page. The staff pickers still also check the old `user.status`, which nothing
+  can change any more. Turn any non-ACTIVE statuses into bans with a migration, then
+  drop the checks.
 - **"Log in as this customer"** for support, with a log of every use.
-- **Audit log:** sign-ins, role changes, bans, impersonations.
+- **Audit log:** sign-ins, bans and impersonations. (Role changes and every money action
+  are already logged.)
 - **Customers can delete their own account** (privacy laws expect it).
-- **Decide how email verification should work.** Today it's "soft": an email + password
-  sign-up is logged in at once and sent a confirm link. Unconfirmed accounts can't
-  claim guest bookings, link Google or adopt Stripe billing, but they are live
-  accounts. The alternative is Better Auth's `requireEmailVerification`:
+- **Email verification for password sign-ups.** Booking or paying now needs a verified
+  email, checked by an emailed code at that step. A password sign-up is still logged in
+  at once with a confirm link. The stricter option is Better Auth's
+  `requireEmailVerification`:
   - **New sign-ups:** a "check your email" screen instead of a login; the link confirms
     the email and signs them in, back where they were.
   - **Duplicate emails:** the "email already exists" message becomes the same generic
     "check your email" (by design, so nobody can probe who has an account).
   - **Existing unconfirmed password users:** they must click a fresh link at their next
-    sign-in. Google, texted-code and admin-invited accounts aren't affected.
-  - **Instant Book:** new customers confirm before paying.
-  - **Clean-up:** add removal of never-confirmed accounts after about 7 days.
+    sign-in. Google, code and admin-invited accounts aren't affected.
+  - **Clean-up:** remove never-confirmed accounts after about 7 days.
 
   Count affected users on production first:
   `SELECT count(*) FROM "user" u JOIN account a ON a.user_id = u.id AND a.provider_id = 'credential' WHERE NOT u.email_verified;`
-  Either way, add a prompt for unconfirmed users to confirm.
 - Optional: shorter login sessions for staff, passkeys.
 
-## 4b. Calendar and availability
-- **Turnaround per boat in the boat editor.** Every boat has a turnaround (the gap kept
-  free before and after a trip). It was 60 minutes for all boats until 2026-10-07, which
-  blocked normal back-to-back days, so migration 0069 set every boat to 30. There's no
-  screen to change it per boat yet.
-- **Show staff a conflict before the customer hits it.** A proposal can become unpayable
-  when an imported calendar event, block or other booking lands on its time after it was
-  sent. Today the team finds out from the alert email when the customer tries to pay;
-  a warning on the booking page would catch it sooner.
+## 6. Calendar and availability
+- **Captain double-booking in the database.** It's checked by the app today, under a
+  lock. A database rule would need the trip's stage on each boat row (ARCHITECTURE
+  section 13, #19).
 
-## 4c. Marketing email
-- **Ask at sign-up.** New accounts get marketing emails switched on without being asked.
-  That's legal in the US, but a "Send me offers and news" checkbox is the better practice.
+## 7. Marketing email
+- **Ask at sign-up.** Nobody is added to the list automatically any more, so a new
+  account joins only if it's asked. A "Send me offers and news" checkbox at sign-up is
+  the way.
 - **Results in admin.** Opens and clicks live in Resend today ("Results in Resend" on a
   sent campaign). Resend's API can list a broadcast's recipients and clicked links if we
   want them on the campaign page.
-- **A contact in several lists.** A contact belongs to the list it first came from. Someone
-  who is both a customer and a waiver signer is only in the first list's segment (everyone
-  is always in "Everyone").
+- **A contact in several lists.** A customer belongs to the list they first came from.
+  Someone who is both a guest and a waiver signer is only in the first list's segment
+  (everyone is always in "Everyone").
 - **Clean up the "[dev]" segments in Resend.** An early sync from local dev, before the
   test-only rule, put 192 dev-database users (copies of real accounts) into "[dev] KOS ·
   Everyone" and "[dev] KOS · Accounts". No email went to them. Delete both segments, and
   those contacts if production hasn't synced them by then.
 
-## 5. Safety nets
-- **Automated access tests:** every role against every data function, run as a GitHub
-  Action on each push.
+## 8. Safety nets
+- **CI:** typecheck, lint and the unit tests on every push, as a GitHub Action. The tests
+  exist now (1,181 unit tests, 12 database tests); nothing runs them on push.
+- **Automated access tests:** every role against every door.
 - **Error monitoring (Sentry)**, so a failed payment or checkout alerts us.
 - **Startup check** that every required environment variable is set.
 
-## 6. Cleanup
+## 9. Cleanup
 - **Palette overrides:** `gray-100`, `red-500`, `red-400`, `blue-100` and `light-200`
   in `globals.css` replace Tailwind's default shades with different colours. For example,
   `gray-100` is really a slate-300 tone and `red-500` is an orange. About 70 uses across
@@ -224,29 +221,47 @@ variables.
   `app/sitemap.ts` and `app/robots.ts`. That also removes the last `npm audit` warnings,
   which come from next-sitemap.
 
-## 7. Bigger projects
-- **Money model:**
-  - one payment row per Stripe payment, plus a table splitting it across boats (Stripe's
-    recommended shape)
-  - every price in cents
-  - payments linked to bookings with a real foreign key
-  - "refund as discount"
-- **Owner self-service:** owners block dates on their calendar. (Owner accounts with
-  Owner/Manager teams and Stripe Connect payouts shipped 2026-10-16.)
-- **Owner payouts, next steps** (automatic direct deposit, owner emails and net-rate
-  pricing shipped 2026-10-16):
-  - a "hold" on a charter's payout (damage claim, dispute) so the daily run skips it
-  - split at payment shipped 2026-10-16 (owner's share held in their Stripe, released
-    the day after the trip, reversed on cancel; moved to another owner's boat →
-    pulled back from the old owner, 2026-10-21). Still open: a dispute doesn't touch the
-    owner's held share (the team decides); refunds without a cancellation leave the
-    owner's share alone (net-rate model: KOS absorbs discounts)
-  - 1099s: let Stripe file them (Connect → Tax forms) or do it outside
-  - Luke's open questions: does the owner's rate include the captain, who pays fuel and
-    add-ons, and what an owner gets when a guest cancels (today: nothing)
-- **Schema left on purpose after the 2026-10-16 cleanup (decide later):** booking_ops
-  agent / commission columns (legacy sheet data; one dev row says agent "Chris Klain"),
-  booking_ops paid_cents / client_paid / source_override (written, never shown),
-  booking_status_history (duplicates booking_event), booking.admin_notes (written, never
-  shown: the instant-book overlap warning lands there), user email/sms notification
-  preferences (settings exist; nothing checks them), unused enum values.
+## 10. Later: not built in the rebuild
+Left out on purpose (APP-STATE section 14).
+- **Broker commissions:** working them out (a % of KOS's revenue, per broker; Luke #16,
+  #17) and paying them. When built, broker payments join the payout ledger.
+- **The QuickBooks export:** payments, refunds, owner payouts and fees (15.5). Needs the
+  accountant first.
+- **Charging a saved card** on the due date, if the guest agreed at checkout (8.1).
+- **Trip credits** after weather (9.4).
+- **A captain view:** upcoming trips and check-in (12.4).
+- **Owners confirming trips in the portal** (11.4).
+- **Euros for Greece** (Luke #9). The data is ready (`region.currency`).
+- **Big yachts with their own crew** (Luke #10): a boat flag, so no KOS captain is needed.
+- **Owner payouts, next steps:**
+  - a manual hold on a payout (a damage claim), so the daily run skips it
+  - 1099s: let Stripe file them (Connect → Tax forms) or do it outside; a W-9 for owners
+    paid by Zelle
+- **Promo codes.**
+- **Money in SQL.** Money is worked out in code, so filtering the board by payment
+  status loads every candidate. A SQL view can come later, tested against the same
+  rules.
+
+---
+
+## Done by the rebuild (on `redesign`, live at the cutover)
+- **The card fee** is one flat 3.99% Service fee on every trip. The $0.99 and the Zelle
+  waiver are gone.
+- **Partial refunds and the balance.** A refund that lowers the price adds a refund
+  credit line, so a goodwill refund no longer shows as owing.
+- **The money model:** one payment per Stripe payment, keyed by trip, every price in
+  cents, real foreign keys.
+- **Owners block dates** in the portal.
+- **A dispute holds the owner's waiting pay**, and so does a cancellation until owner
+  pay is decided again.
+- **Two-step login for admins.**
+- **Turnaround per boat** in the boat form. Changing it re-pads the boat's blocks.
+- **Staff see a conflict before the guest does.** Imported calendars are checked when a
+  trip is quoted or changed, and a clash after each sync is flagged and alerted.
+- **The schema left on purpose** after the 2026-10-16 cleanup (the old spreadsheet's
+  agent, commission and paid columns, `booking_status_history`, `booking.admin_notes`)
+  is carried into the new records (commissions, history events, staff notes and each
+  trip's "migrated" event) and dropped with the old tables in 0088.
+- **Owner pay on a cancelled trip** is the owner's share of what KOS keeps, suggested
+  for staff to confirm (Luke #7). Refunds without a cancellation leave the owner's pay
+  alone (9.7).

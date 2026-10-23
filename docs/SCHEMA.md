@@ -1,10 +1,13 @@
 # KOS Yachts schema and data migration
 
-_Status: **DRAFT for the rebuild, 2026-10-22**. It goes with `docs/ARCHITECTURE.md`
-(the code) and follows `docs/DATA-MODEL.md` (the records) and
-`docs/BUSINESS-RULES.md`. This file is exact: column names, types, constraints, the
-migration files, and the old-to-new mapping. When it and the code disagree, fix one of
-them in the same commit._
+_Status: **Built (rebuild complete on branch redesign, 2026-10-23)**. 0084–0087 are
+applied to the Neon `redesign` branch. 0088 (section 12) is wave 4's drop, and it ships
+to prod about a week after the cutover (section 13). Prod hasn't run any of them yet.
+It goes with `docs/ARCHITECTURE.md` (the code) and follows `docs/DATA-MODEL.md` (the
+records) and `docs/BUSINESS-RULES.md`. This file is exact: column names, types,
+constraints, the migration files, and the old-to-new mapping. When it and the code
+disagree, fix one of them in the same commit. Wave 4 brought sections 8, 10 and 11 up to
+date with what 0087 and the scripts do._
 
 **Contents**
 1. Conventions
@@ -957,6 +960,8 @@ UPDATE "app_setting" SET "service_fee_fixed_cents" = 0 WHERE "id" = 1;      -- t
 - No booking in `PROPOSED`, `BOOKED` or `COMPLETED` lacks `boat_id`, `start_datetime` or
   `end_datetime`.
 - No booking with money received (§8.2 `received_cents` > 0) lacks a boat or times.
+- A boat whose currency isn't `USD` and that has no bookings is logged
+  `boat_currency_not_usd` (R2).
 
 ### 8.2 Helper tables (dropped in 0088)
 
@@ -964,6 +969,8 @@ UPDATE "app_setting" SET "service_fee_fixed_cents" = 0 WHERE "id" = 1;      -- t
 CREATE TABLE IF NOT EXISTS rebuild_log (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, kind text NOT NULL, ref_table text, ref_id text,
   detail jsonb, created_at timestamptz NOT NULL DEFAULT now());
+CREATE UNIQUE INDEX IF NOT EXISTS rebuild_log_key ON rebuild_log (kind, ref_table, ref_id) NULLS NOT DISTINCT;
+-- Every log insert is ON CONFLICT (kind, ref_table, ref_id) DO NOTHING, so a re-run logs nothing twice.
 CREATE TABLE IF NOT EXISTS rebuild_booking_map (
   booking_id uuid PRIMARY KEY,
   class text NOT NULL CHECK (class IN ('TRIP', 'INQUIRY')),
@@ -1013,7 +1020,9 @@ FROM legacy_payment WHERE payable_type = 'BOOKING' GROUP BY payable_id;
   (`linkCustomerToUser`).
 - Every booking key above (`source 'booking'`).
 - Every `marketing_contact` (`md5('customer:email:' || email)`, `source 'import:' ||
-  source`).
+  source`). One contact per address counts: the oldest. A contact whose address is
+  blank or a relay, or a later one with an address already taken, is logged
+  `contact_skipped`.
 
 **Fields**
 
@@ -1109,6 +1118,10 @@ The rules after classifying:
 - **The lead booking** is a trip's earliest member by (`created_at`, `id`).
 - **A `COMPLETED` booking whose end is still in the future** is treated as `BOOKED` for
   the stage, and logged `future_completed`. Rule 6.5: never completed before it ends.
+- **Data an inquiry has no place for.** An `INQUIRY`-class booking with a pricing row,
+  expense lines, crew, or old sheet data (agent code, GMV, commissions, source
+  override) is logged `inquiry_data_dropped`, with that data in `detail`. Commissions
+  come from trip boats only (R10), so an inquiry's sheet row survives only in the log.
 
 ### 8.6 Inquiries and trips (R5, R6)
 
@@ -1139,7 +1152,7 @@ means the member's status ≠ `CANCELLED`. "Sold" means an active `BOOKED` or
 |---|---|---|---|
 | 1 | no active member, received > 0 | `CANCELLED` | `cancel_reason`, from the text: `'weather\|storm\|rain\|wind'` → `WEATHER`; `'boat\|mechanic\|engine\|broke'` → `BOAT`; `'guest\|customer\|client\|changed'` → `GUEST`; else `OTHER`. `close_note` = the text. `closed_at` = `coalesce(max(cancelled_at), max(updated_at))`. `closed_by_user_id` = the lead's `cancelled_by`. |
 | 2 | no active member, received = 0 | `LOST` | `lost_reason` from the inquiry text map (§8.6 above), `SPAM`/`DUPLICATE` → `OTHER`. Date passed or archived → `NO_ANSWER`. Same close fields. |
-| 3 | sold, and any active member is in the future | `RESERVED` | If received = 0: `pay_later_reason` 'Marked booked before the rebuild, with no payment recorded', and `pay_later_set_at` = the lead's `updated_at`. Logged `pay_later_migrated`. A mix of sold and unsold active members is logged `mixed_member_statuses`. |
+| 3 | sold, and any active member is in the future | `RESERVED` | If received = 0: `pay_later_reason` 'Marked booked before the rebuild, with no payment recorded', and `pay_later_set_at` = the lead's `updated_at`. Logged `pay_later_migrated`. Money was received but all of it went back (refunded or charged back, so paid ≤ 0, worked out in R9): pay later too, reason 'Marked booked before the rebuild; what was paid was refunded or charged back', also logged `pay_later_migrated`. So no trip sits `RESERVED` with nothing paid (V16). A mix of sold and unsold active members is logged `mixed_member_statuses`. |
 | 4 | sold (all ended) | `COMPLETED` | `completed_at` = the max active end. `confirmed_at` = the lead's `confirmed_at`. `no_show` = false. |
 | 5 | active `PROPOSED` with received > 0, any in the future | `QUOTED` | Paid, not reserved. Logged `paid_not_reserved` and shown in Needs attention. |
 | 6 | active `PROPOSED` with received > 0, all past | `CANCELLED` | `cancel_reason` `OTHER`, note 'Paid, but the date was never secured (before the rebuild)'. Logged. |
@@ -1161,7 +1174,7 @@ means the member's status ≠ `CANCELLED`. "Sold" means an active `BOOKED` or
 | `inquiry_id` | `converted_inquiry_id` |
 | `region_id`, `currency` | The lead boat's region (open trips with none are logged `open_trip_without_region`). `'USD'`. |
 | `staff_user_id` | The lead's `assigned_admin_id` |
-| `service_fee_bps` | The lead's `booking_pricing.service_fee_bps`, else `round(10000 × fee ÷ (total − fee))` when `total > fee > 0`, else 399 |
+| `service_fee_bps` | First match:<ol><li>channel `BOATSETTER` or `GETMYBOAT` → 0 (risk #29). If the lead had charged a fee, logged `marketplace_fee_zeroed`.</li><li>every priced member had its fee waived → 0, logged `fee_waived_migrated`</li><li>the lead's `booking_pricing.service_fee_bps`</li><li>`round(10000 × fee ÷ (total − fee))` when `total > fee > 0`</li><li>399</li></ol>The fee line is rebuilt at this rate whenever priced lines change (ARCHITECTURE §3), so a trip that charged no fee keeps charging none. A trip where only some members waived the fee is logged `mixed_fee_waiver`. |
 | `deposit_bps` | `least(10000, round(10000 × Σ valid deposit ÷ Σ subtotal))` over the active priced members, where a deposit is valid when 0 < deposit < subtotal (today's `charge-plan.ts`). 10000 when none had one: they were "pay in full" terms. |
 | `balance_due_days` | 1. Migrated trips keep today's 24-hour terms, so no reminder fires early. |
 | `occasion`, `guest_notes`, `staff_notes` | The lead's `occasion_type`; `string_agg(DISTINCT special_requests)`; `string_agg(admin_notes)`, plus `'Drop-off: ' \|\| dropoff_location` when set |
@@ -1187,7 +1200,7 @@ Each `TRIP`-class booking becomes a trip boat with the same id.
 Also in R7:
 - **Crew.** `booking_crew` → `trip_boat_crew`, same id, user and role.
 - **Quote links.** `booking.public_token` (`TRIP` class) → `legacy_quote_link(token,
-  trip_id)`. A token on an `INQUIRY`-class booking is logged.
+  trip_id)`. A token on an `INQUIRY`-class booking is logged `inquiry_quote_link`.
 
 ### 8.8 Lines and costs (R8)
 
@@ -1321,11 +1334,17 @@ a real balance:
 
 ```sql
 -- For COMPLETED trips with completed_at < '2026-10-22T04:00:00Z':
---   fill = total (lines incl. credits) − (Σ SUCCEEDED payments − Σ SUCCEEDED refunds)     -- disputes ignored on purpose
+--   fill = total (lines incl. credits) − (Σ SUCCEEDED payments − Σ SUCCEEDED refunds) − Σ PROCESSING payments
+--   (disputes ignored on purpose)
 -- If fill > 0: payment md5('payment:outside:' || trip_id), method OTHER, state SUCCEEDED, amount fill,
 --   received_at = completed_at, reference 'Paid before the app tracked payments'. Logged history_payment_added.
+-- A trip with a PROCESSING or PENDING payment is logged history_fill_open_payment, for staff to check once it resolves.
 -- A completed trip with a LOST dispute keeps that amount as a balance; logged lost_dispute_balance.
 ```
+
+A bank debit still clearing is money on its way, so the fill leaves it out. An open
+checkout isn't: at cutover every session is expired first (§13), so one left over was
+abandoned, and the fill covers it.
 
 `booking_ops.paid_cents` or `client_paid` that disagree with the rows are logged
 `ops_paid_mismatch` and nothing more. Manual payments always wrote a row as well.
@@ -1338,7 +1357,8 @@ a real balance:
   and `updated_at`.
 - `trip_boat_id = booking_id`. A booking that isn't a trip boat RAISEs.
 - `payment_id` = the map of the legacy `payment_id`.
-- `paid_at` = `coalesce(paid_at, updated_at)` for `PAID`, logged when it was null.
+- `paid_at` = `coalesce(paid_at, updated_at)` for `PAID`. When it was null, logged
+  `payout_paid_at_filled`.
 - 0083's `OUTSIDE_APP` history rows carry over unchanged.
 - `booking_ops.sent_to_owner_cents` is never turned into payouts. It was a copy. A
   mismatch is logged `ops_sent_to_owner_mismatch`.
@@ -1399,6 +1419,8 @@ Kinds are written in this order. Each later kind must fit around the earlier one
      reason`.
    - `busy_until` = end + turnaround. `created_by_user_id = created_by`.
    - A recurring row copies only the stored occurrence, logged `recurring_block`.
+   - A block that ends when it starts (or before) holds nothing, and `busy_time_range`
+     would refuse it. It is logged `block_skipped` with reason 'empty range'.
 4. **`QUOTE_HOLD`.** For the active trip boats of `QUOTED` trips that are not hidden,
    with no clearing payment, a future start, and a lead whose `published_at > now() −
    make_interval(hours => app_setting.quote_hold_hours)`. `expires_at = published_at +
@@ -1429,7 +1451,8 @@ skipped clearing hold is a real conflict (paid, but the date was taken). It show
 - **Inbound emails.** `inbound_email.inquiry_id` = the map's `inquiry_id` for
   `deal_id`. For a deal that became a trip, it's that trip's converted inquiry, else
   null and logged `inbound_email_unlinked`.
-- **Reviews.** `review.trip_id` = the map's `trip_id` for `booking_id`.
+- **Reviews.** `review.trip_id` = the map's `trip_id` for `booking_id`. A review whose
+  booking didn't become a trip is logged `review_unlinked`.
 - **Campaign audiences.** `marketing_campaign.audience`: `'Accounts'` → `'account'`,
   `'Bookings'` → `'booking'`, `'ALL'` stays, anything else → `'import:' || audience`.
 
@@ -1473,19 +1496,41 @@ kind with every row, plus these lists:
 - customers with 2 or more trips (a sanity check of the merge)
 - inquiries per status and channel
 
-| `rebuild_log` kind | Meaning | Who acts |
-|---|---|---|
-| `boat_region`, `boat_deactivated_no_region` | How each region was set. Boats hidden for lacking one (`was_active`). | Staff set regions in the boat form. Luke reviews the prod list (#18). |
-| `rate_no_owner_net` | A non-house boat's rate has no net | Staff fill in nets before quoting |
-| `future_completed`, `mixed_member_statuses`, `multiple_customers_in_trip` | Odd old data, migrated by the rules | Review |
-| `paid_not_reserved`, `pay_later_migrated` | Money without a held date. Booked with $0. | Needs attention shows both |
-| `refund_synthesized`, `refund_payment_inferred` | Refunds rebuilt from status, or attached by inference | Review |
-| `dispute_legacy_id`, `dispute_payment_guessed` | Disputes to re-sync | `after-rebuild.ts` |
-| `history_payment_added`, `lost_dispute_balance` | Completed trips filled as paid outside the app. A lost chargeback left as a balance. | Review |
-| `ops_paid_mismatch`, `ops_sent_to_owner_mismatch`, `gmv_only`, `gmv_override_ignored` | `booking_ops` copies that disagree | Review |
-| `turnaround_shortened`, `clearing_hold_skipped`, `block_skipped`, `quote_hold_skipped`, `recurring_block` | Calendar fits and conflicts | Staff check those boats |
-| `stripe_customer_collision`, `duplicate_user_email`, `relay_customer`, `customer_without_contact` | Customer merge notes | Review |
-| `open_trip_without_region`, `inbound_email_unlinked`, `multiple_agents`, `payment_link_row`, `open_checkout_migrated` | Loose ends | Review |
+Every kind 0087 writes, by the step that writes it. The kinds marked **(new)** were
+added while building 0087 and weren't in the first draft of this file.
+
+| `rebuild_log` kind | Step | Meaning | Who acts |
+|---|---|---|---|
+| `boat_region`, `boat_deactivated_no_region` | R2 | How each region was set. Boats hidden for lacking one (`was_active`). | Staff set regions in the boat form. Luke reviews the prod list (#18). |
+| `boat_currency_not_usd` **(new)** | R2 | A boat priced in another currency, with no bookings (R0 refuses one with bookings) | Review. Prices are USD (risk #22). |
+| `rate_no_owner_net` | R2 | A non-house boat's rate has no net | Staff fill in nets before quoting |
+| `contact_skipped` **(new)** | R3 | A marketing contact with a blank or relay address, or a second contact for an address already taken | Review |
+| `stripe_customer_collision`, `duplicate_user_email`, `relay_customer`, `customer_without_contact` | R3 | Customer merge notes | Review |
+| `future_completed` | R4 | A completed booking that hasn't ended yet, migrated as booked | Review |
+| `inquiry_data_dropped` **(new)** | R4 | An inquiry-class booking had pricing, expense lines, crew or sheet data. `detail` keeps it. | Review |
+| `mixed_member_statuses`, `multiple_customers_in_trip` | R6 | Odd old data, migrated by the rules | Review |
+| `paid_not_reserved`, `pay_later_migrated` | R6, R9, R12 | Money without a held date. Booked with $0, or with everything paid given back. | Needs attention shows both |
+| `fee_waived_migrated` **(new)** | R6 | Every priced member had its fee waived, so the trip's fee rate is 0 | Review |
+| `mixed_fee_waiver` **(new)** | R6 | Some members waived the fee and some didn't. The trip takes the lead's rate. | Review the trip's price |
+| `marketplace_fee_zeroed` **(new)** | R6 | A Boatsetter or GetMyBoat trip whose lead had a fee. Marketplace trips are priced at 0 (risk #29). | Review |
+| `open_trip_without_region` | R6 | An open trip whose lead boat has no region | Staff set the boat's region |
+| `inquiry_quote_link` **(new)** | R7 | A quote link on a booking that became an inquiry. It has no trip to open. | Review |
+| `gmv_only`, `gmv_override_ignored` | R8 | Price taken from the old GMV, or a GMV that disagreed with the price | Review |
+| `payment_link_row`, `open_checkout_migrated` | R9 | Payment Link rows migrated as cancelled. Checkouts opened in the last 24 hours. | Review. Links are deactivated and sessions expired at cutover. |
+| `refund_synthesized`, `refund_payment_inferred` | R9 | Refunds rebuilt from status, or attached by inference | Review |
+| `dispute_legacy_id`, `dispute_payment_guessed` | R9 | Disputes to re-sync | `after-rebuild.ts` |
+| `history_payment_added`, `lost_dispute_balance` | R9 | Completed trips filled as paid outside the app. A lost chargeback left as a balance. | Review |
+| `history_fill_open_payment` **(new)** | R9 | A completed trip before the cutoff with a payment still clearing or open. The fill left the clearing one out. | Staff check it once the payment resolves |
+| `ops_paid_mismatch` | R9 | `booking_ops` paid figures that disagree with the rows | Review |
+| `payout_paid_at_filled` **(new)** | R10 | A paid owner payout with no `paid_at`, given its `updated_at` | Review |
+| `ops_sent_to_owner_mismatch`, `multiple_agents` | R10 | The old sheet's owner-paid figure disagrees with the payouts. A trip with several agents. | Review |
+| `turnaround_shortened`, `clearing_hold_skipped`, `block_skipped`, `quote_hold_skipped`, `recurring_block` | R12 | Calendar fits and conflicts. `block_skipped` also covers a block with an empty range. | Staff check those boats |
+| `inbound_email_unlinked` | R13 | An inbound email whose old deal didn't map to an inquiry | Review |
+| `review_unlinked` **(new)** | R13 | A review whose booking didn't become a trip | Review |
+
+On the `redesign` branch (2026-10-23, before 0088) the log holds only `boat_region` (224),
+`boat_deactivated_no_region` (42), `history_fill_open_payment`, `history_payment_added`
+and `ops_paid_mismatch` (1 each).
 
 **Edge cases**
 
@@ -1513,7 +1558,8 @@ kind with every row, plus these lists:
 ## 11. Fixtures and rehearsal
 
 **Fixtures.** `database/scripts/rebuild-fixtures.sql` inserts synthetic legacy rows. The
-ids start with `f1x7…` so they're easy to spot. It runs only on a throwaway branch from
+ids start with `f1f7…` (the rest is an md5, so each is a valid uuid) so they're easy to
+spot. It runs only on a throwaway branch from
 `redesign-base`, before the rebuild group. The cases:
 
 | Area | Cases |
@@ -1533,17 +1579,26 @@ ids start with `f1x7…` so they're easy to spot. It runs only on a throwaway br
 overlaps a future `BOOKED` one on the same boat. 0056's constraint covers `BOOKED` only,
 so this can exist. The rebuild **must RAISE** on it.
 
-**Rehearsal.** `npm run db:rehearse -- [--fixtures] [--overlap] [--keep]` runs
-`database/scripts/rehearse-rebuild.ts`:
+**What the fixtures must produce.** `database/scripts/rebuild-fixtures-expect.sql`
+checks the outcome of each fixture case, row by row, and RAISEs on the first one that
+differs. Most V-checks compare the new rows with the temp tables the steps read, so a
+change to 0087 that breaks a rule could pass them. This file catches it.
+
+**Rehearsal.** `npm run db:rehearse -- [--fixtures] [--overlap] [--keep] [--name <branch>]`
+runs `database/scripts/rehearse-rebuild.ts`:
 1. `neon branches create --project-id plain-base-30929906 --name rh-<timestamp> --parent redesign-base --output json`,
    then `neon connection-string rh-<timestamp> --project-id plain-base-30929906`.
-2. A guard: the host must differ from `PROD_DATABASE_URL` and from `DATABASE_URL`.
-3. Apply the fixtures, if asked.
-4. Run the runner with `--url-env REHEARSAL_DATABASE_URL`.
+2. A guard: the host must differ from `PROD_DATABASE_URL` and from `DATABASE_URL`, and
+   the branch must have none of the rebuild group yet.
+3. Apply the fixtures (`--fixtures`) and the overlap case (`--overlap`), if asked.
+4. Run the runner with `--url-env REHEARSAL_DATABASE_URL`, and check 0087 was recorded.
 5. Print `rebuild-report.sql`.
-6. Delete the branch unless `--keep`.
+6. With `--fixtures`, run `rebuild-fixtures-expect.sql`, in a transaction it rolls back.
+7. Delete the branch unless `--keep`.
 
 It exits non-zero on any failure, or when `--overlap` did not fail.
+`npm run db:rehearse -- --report <ENV_NAME>` prints only the report, on a session that
+can't write, against the database that variable points at.
 
 **After applying** (`database/scripts/after-rebuild.ts`, test or live mode by
 deployment):

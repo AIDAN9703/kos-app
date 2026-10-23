@@ -1,5 +1,27 @@
 # KOS Yachts gap analysis
 
+> **Status note (2026-10-23): the gaps are closed on branch `redesign`.**
+> - **How it was done.** Not in steps, as section 1 planned. On 2026-10-22 the whole core
+>   was rebuilt at once on the `redesign` branch, to `docs/ARCHITECTURE.md` and
+>   `docs/SCHEMA.md`. Prod moves over in one cutover (APP-STATE section 16). So there is
+>   a switch-over night after all, rehearsed first on a copy of prod.
+> - **What's built.** Every row in sections 2 to 5, except CI and error monitoring
+>   (section 5), which are still in the backlog. Everything in section 11 is deleted:
+>   the code by wave 4, the old tables by migration 0088 (release B, about a week after
+>   the cutover). Phase 0's fixes (sections 6 and 7) are on `redesign` too, and ship
+>   with the merge.
+> - **Data still to come:** moving each boat to its real owner (Luke's list), regions
+>   for the boats that have none, and owner nets on the rates.
+> - **The two section 6 items left open then are done:** the "Card processing fee"
+>   wording is now "Service fee" everywhere, and calendar feed links can be revoked.
+> - **Section 10's "still wrong" list:** APP-STATE was rewritten, and "from" prices now
+>   include cleaning and the fee. The FAQ's "all in" and "plus gratuity" packages are
+>   still not recorded on any boat.
+> - **Not built:** the "Later" row of section 8 (APP-STATE section 14).
+> - **Still open:** `docs/BACKLOG.md`.
+>
+> The rest of this file is kept as written on 2026-10-21, for the record.
+
 _Status: **DRAFT** (2026-10-21). It compares the app today with `docs/BUSINESS-RULES.md`
 and `docs/DATA-MODEL.md`. "Today" means the code in the working tree, including this
 week's parked changes. It's based on reading the code only. Nothing was run against

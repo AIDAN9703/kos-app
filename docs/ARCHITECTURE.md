@@ -1,10 +1,14 @@
 # KOS Yachts architecture
 
-_Status: **DRAFT for the rebuild, 2026-10-22**. It replaces the ON HOLD plan of
-2026-10-21. It follows `docs/BUSINESS-RULES.md` (with the defaults in its section 16),
-`docs/DATA-MODEL.md` and `docs/GAP-ANALYSIS.md`. The exact tables, constraints and the
-data migration are in `docs/SCHEMA.md`. Together the two files are the contract for
-the agents that build the rebuild, so names and signatures here are exact._
+_Status: **Built (rebuild complete on branch redesign, 2026-10-23)**. It began as the
+DRAFT of 2026-10-22, which replaced the ON HOLD plan of 2026-10-21. It follows
+`docs/BUSINESS-RULES.md` (with the defaults in its section 16), `docs/DATA-MODEL.md` and
+`docs/GAP-ANALYSIS.md`. The exact tables, constraints and the data migration are in
+`docs/SCHEMA.md`. Together the two files were the contract for the agents that built
+the rebuild. They now describe what was built: where the build differed from the plan,
+the text was changed to match the code, and section 11 lists the contract changes.
+`docs/APP-STATE.md` says what the app does, in plain words. Production still runs the
+old app until the cutover (SCHEMA §13)._
 
 **How to read it**
 - Sections 1–10 say how the code is built.
@@ -70,7 +74,8 @@ the agents that build the rebuild, so names and signatures here are exact._
 - A flow calls `runUseCase` once per transaction. Between them it calls Stripe.
 - Kept CRUD areas (blog, add-on catalog, boat makes and models, media, users, profiles)
   keep their `*.service.ts` + `*.data.ts` style. A service there is their query layer.
-  Wave 4 switches them from `@/database/db` to `@/database/client`.
+  Wave 4 switched them from `@/database/db` to `@/database/client`. A kept service may
+  open `inTransaction`, but never runs a use case (lint, 1.5).
 
 ### 1.2 Folders (final state)
 
@@ -80,7 +85,8 @@ database/
   schema/{columns.ts, enums/**, tables/**, relations/**, index.ts}
   migrations/               0084…0088 + meta
   scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
-           rebuild-report.sql, after-rebuild.ts, cutover-stripe.ts}
+           rebuild-fixtures-overlap.sql, rebuild-fixtures-expect.sql, rebuild-report.sql,
+           after-rebuild.ts, cutover-stripe.ts, reset-admin-2fa.ts}
 shared/
   domain/                   values.ts, policy.ts, local-time.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
   money/                    types, cents, lines, rates, paid, schedule, refunds, owner, revenue, receipt, trip-money (+ *.test.ts)
@@ -94,9 +100,9 @@ features/
   boats/  app-settings/  owner-accounts/                                             (kept, plus new queries/ and use-cases/)
   admin/  profile/  owner-dashboard/  owner-listing/  search/  listing/  marketing/
   users/  profiles/  auth/  blog/  add-ons/  boat-catalog/  media/  _marketing/  _validation/   (kept, rewired)
-DELETED in wave 4: features/bookings/**, features/booking-groups/**, the old payment, settlement,
-  payout and availability services, shared/lib/utils/{ops-revenue,payment-display,pricing-utils}.ts,
-  shared/lib/services/email.service.ts, database/db.ts, database/transaction.ts
+Deleted in wave 4 (W4-1): features/bookings/**, features/booking-groups/**, the old payment,
+  settlement, payout and availability services, shared/lib/utils/{ops-revenue,payment-display,pricing-utils}.ts,
+  shared/lib/services/email.service.ts, database/db.ts, database/transaction.ts, @neondatabase/serverless
 ```
 
 ### 1.3 A feature folder
@@ -134,7 +140,7 @@ features/<area>/
 | owner-accounts | `owner_account` (other columns), `owner_account_member`, `owner_account_invite`, `boat.owner_account_id` |
 | history | `event` |
 | messaging | `message` |
-| jobs | `job_run` |
+| jobs | `job_run`, written only by `runJob` (section 8) |
 | boats | `boat` (other columns), `boat_rate`, `boat_add_on` |
 | app-settings | `app_setting` |
 | commissions | `broker`, `commission` |
@@ -142,125 +148,80 @@ features/<area>/
 
 ### 1.5 Lint (`eslint.config.mjs`)
 
-Notes on how the config works:
-- **The rule.** `@typescript-eslint/no-restricted-imports` is the right one. Core ESLint
-  9.34's `no-restricted-imports` rejects `allowTypeImports`. The plugin is already
-  loaded by `eslint-config-next/typescript` (v8.49).
+This is the final config, after wave 4. The file is the source; this section says what it
+does.
+
+**How the config works**
+- **The rule.** `@typescript-eslint/no-restricted-imports`, with `allowTypeImports`, so a
+  type-only import is always allowed. Core ESLint 9's `no-restricted-imports` rejects
+  that option, so every block turns the core rule off. The plugin is loaded by
+  `eslint-config-next/typescript`.
 - **Overlaps.** Flat config doesn't merge a rule's options. The **last** block that
   matches a file wins. So the blocks run from broad to specific, and every layer block
-  carries the full ban list for that layer.
-- **The old rule.** The old core-rule block stays in place for old and kept code until
-  wave 4. The new blocks turn the core rule off for the files they cover.
+  carries the whole ban list for that layer.
+- **Relative paths.** A pattern matches the import as written. So each `@/…` pattern has
+  a `**/…` twin, which catches the same file reached by a relative path
+  (`./queries/trip.writes`).
+- **`ban(groups, message, extra, paths)`** builds one layer's rules. A `!` pattern, last in
+  the list, lets one module back in. `paths` bans single exports of a module.
+- **Three syntax rules.**
+  - `noDbTransaction`: no `db.transaction` (use `inTransaction`, which adds the
+    `select 1` guard). For infrastructure and kept services.
+  - `noDbWrites`: no `db.transaction`, `db.insert`, `db.update` or `db.delete`. For doors
+    and flows.
+  - Use cases and queries ban any `.transaction` member. A use case uses
+    `trySavepoint`.
 
-```js
-import nextCoreWebVitals from "eslint-config-next/core-web-vitals";
-import nextTypescript from "eslint-config-next/typescript";
-import prettier from "eslint-config-prettier";
+**The import groups**
 
-const msg = {
-  pure: "Pure modules take data in and return data.",
-  queries: "Queries are SQL only: no use cases, services or messaging.",
-  useCases: "Use cases run inside ctx.tx: no database client, schema, services or UI.",
-  flows: "Flows orchestrate transactions and outside calls: no schema, doors or UI.",
-  doors: "Doors check access, validate, then call one use case or flow, or read.",
-  ui: "UI goes through a *.data.ts door or a *.actions.ts action.",
-  legacy: "The old booking model is being deleted. Use the new modules.",
-};
-const G = {
-  client: ["@/database/client"],
-  schema: ["@/database/schema", "@/database/schema/*"],
-  writes: ["@/features/*/queries/*.writes"],
-  queries: ["@/features/*/queries/*"],
-  useCases: ["@/features/*/use-cases", "@/features/*/use-cases/*"],
-  runner: ["@/shared/lib/use-case"],
-  doors: ["@/features/**/*.data"],
-  actions: ["@/features/**/*.actions"],
-  services: ["@/shared/lib/services/*", "@/features/*/stripe/*", "@/features/owner-payouts/stripe-connect",
-             "@/features/marketing/resend-marketing.service"],
-  messaging: ["@/features/messaging/*", "@/features/messaging/use-cases/*"],
-  ui: ["@/features/**/components/*", "react", "react-dom", "next", "next/*"],
-  legacy: ["@/features/bookings/*", "@/features/bookings/**", "@/features/booking-groups/*",
-           "@/features/payments/payment.service", "@/features/payments/stripe-settlement.service",
-           "@/features/payments/refund-allocation", "@/features/payments/stripe-event.service",
-           "@/features/payments/payments.data", "@/features/owner-accounts/owner-payouts.service",
-           "@/features/owner-accounts/owner-payouts.data", "@/features/availability/services/*",
-           "@/features/users/claim-guest-bookings.service", "@/database/db", "@/database/transaction",
-           "@/database/types", "@/shared/lib/utils/ops-revenue", "@/shared/lib/utils/payment-display",
-           "@/shared/lib/utils/pricing-utils", "@/shared/lib/services/email.service"],
-};
-const ban = (groups, message, extra = {}) => ({
-  "no-restricted-imports": "off",
-  "@typescript-eslint/no-restricted-imports": ["error",
-    { patterns: [{ group: groups.flat(), message, allowTypeImports: true }] }],
-  ...extra,
-});
-// db.transaction / insert / update / delete outside queries and use cases.
-const noDbWrites = { "no-restricted-syntax": ["error", {
-  selector: "MemberExpression[object.name='db'][property.name=/^(transaction|insert|update|delete)$/]",
-  message: "Writes go through a use case (runUseCase) and a *.writes.ts query." }] };
+| Group | What it covers |
+|---|---|
+| `client` | `@/database/client` |
+| `schema` | `@/database/schema` and its files |
+| `writes` | `features/*/queries/*.writes` |
+| `queries` | `features/*/queries/*` |
+| `useCases` | `features/*/use-cases` and its files |
+| `runner` | `@/shared/lib/use-case` |
+| `doors`, `actions` | `features/**/*.data`, `features/**/*.actions` |
+| `services` | the integrations: `shared/lib/services/*`, `features/*/stripe/*`, `features/owner-payouts/stripe-connect`, `features/marketing/resend-marketing.service` |
+| `keptServices` | the kept CRUD areas' query layer: `features/**/*.service`, `features/search/services/*` |
+| `messaging` | `features/messaging/*` and its use cases |
+| `components` | `features/**/components/*` |
+| `ui` | `components`, plus `react`, `react-dom`, `next` and `next/*` |
+| `legacy` | the deleted old model: `features/bookings/**`, `features/booking-groups/*`, the old payment, settlement, refund-allocation, stripe-event and payout services and doors, `features/availability/services/*`, `claim-guest-bookings.service`, `@/database/db`, `@/database/transaction`, `@/database/types`, `shared/lib/utils/{ops-revenue,payment-display,pricing-utils}`, `shared/lib/services/email.service` |
 
-const NEW_FEATURES = "{customers,inquiries,trips,owner-payouts,history,messaging,reports,commissions,jobs}";
-const REBUILT = "{payments,availability,boats,app-settings,owner-accounts}";   // new subfolders only, until wave 4
-// Doors in kept folders are rewritten during wave 3 and join the door rules in wave 4.
-const NEW_DOORS = [`features/${NEW_FEATURES}/**/*.data.ts`, "features/payments/{checkout,staff-payments,stripe-webhook}.data.ts",
-  "features/boats/boat-rates.data.ts", "features/auth/two-factor.data.ts", "features/*/*-access.ts"];
-// New infrastructure and integration files: the old core rule would flag their Stripe imports.
-const NEW_INFRA = ["features/*/stripe/**", "features/owner-payouts/stripe-connect.ts", "features/messaging/*.ts",
-  "features/inquiries/marketplace-email.ts", "shared/lib/use-case.ts", "shared/lib/auth/actor.ts", "database/client.ts",
-  "shared/lib/services/{resend.client,email-transport}.ts"];
-const LEGACY_FILES = [
-  "features/bookings/**", "features/booking-groups/**", "features/payments/payment.service.ts",
-  "features/payments/stripe-settlement.service.ts", "features/payments/refund-allocation.ts",
-  "features/payments/stripe-event.service.ts", "features/payments/payments.data.ts",
-  "features/owner-accounts/owner-payouts.service.ts", "features/owner-accounts/owner-payouts.data.ts",
-  "features/availability/services/**", "features/users/claim-guest-bookings.service.ts",
-];
+**The blocks, in order** (a later match wins)
 
-export default [
-  ...nextCoreWebVitals, ...nextTypescript, prettier,
-  { rules: { "@typescript-eslint/no-unused-vars": ["warn",
-      { ignoreRestSiblings: true, argsIgnorePattern: "^_", varsIgnorePattern: "^_" }] } },
-  ...TODAYS_TWO_BOUNDARY_BLOCKS,   // unchanged until wave 4 (core no-restricted-imports)
-  // UI: from wave 1, banned from the new internals (old UI doesn't import them).
-  // `@/database/schema` stays allowed: 5 kept components read pg enum lists (`boatCategoryEnum.enumValues`).
-  { files: ["app/**/*.{ts,tsx}", "features/**/*.tsx", "features/**/*.actions.ts", "features/**/hooks/**",
-            "shared/components/**", "shared/admin/**"],
-    rules: { "@typescript-eslint/no-restricted-imports": ["error", { patterns: [{
-      group: [...G.client, ...G.queries, ...G.useCases, ...G.runner, ...G.services],
-      message: msg.ui, allowTypeImports: true }] }] } },
-  { files: NEW_INFRA, rules: ban([G.doors, G.actions, G.ui, G.legacy], msg.flows) },
-  { files: NEW_DOORS, ignores: LEGACY_FILES,
-    rules: ban([G.schema, G.writes, G.services, G.ui, G.legacy], msg.doors, noDbWrites) },
-  { files: [`features/${NEW_FEATURES}/use-cases/*.flow.ts`, `features/${REBUILT}/use-cases/*.flow.ts`,
-            "features/jobs/**/*.ts"],
-    ignores: ["features/jobs/jobs.data.ts"],
-    rules: ban([G.schema, G.doors, G.actions, G.ui, G.legacy], msg.flows, noDbWrites) },
-  { files: [`features/${NEW_FEATURES}/use-cases/*.ts`, `features/${REBUILT}/use-cases/*.ts`, "features/history/log.ts"],
-    ignores: ["**/*.flow.ts", "features/jobs/**"],
-    rules: ban([G.client, G.schema, G.doors, G.actions, G.services, G.ui, G.legacy], msg.useCases) },
-  { files: [`features/${NEW_FEATURES}/queries/**`, `features/${REBUILT}/queries/**`],
-    rules: ban([G.client, G.useCases, G.runner, G.doors, G.actions, G.services, G.messaging, G.ui, G.legacy],
-               msg.queries, { "no-restricted-syntax": ["error", {
-                 selector: "MemberExpression[property.name='transaction']",
-                 message: "Queries never open a transaction." }] }) },
-  { files: ["shared/domain/**", "shared/money/**", "features/*/domain/**", "features/messaging/templates/**"],
-    rules: ban([G.client, G.schema, G.queries, G.useCases, G.runner, G.doors, G.actions, G.services,
-                ["server-only"], G.ui, G.legacy], msg.pure) },
-  { ignores: [".next/**", "node_modules/**", "public/**"] },
-];
-```
+| # | Files | Banned | Message |
+|---|---|---|---|
+| 1 | Every file | `legacy` | `legacy` |
+| 2 | `features/**` and `shared/**`: the code no later block claims (types, validation, helpers, `shared/lib/**`) | `client`, `writes`, `useCases`, `runner`, `keptServices`, `services`, `legacy` | `helpers` |
+| 3 | Tests in `features/**` and `shared/**` | `client`, `legacy` | `client` |
+| 4 | UI: `app/**`, `features/**/*.tsx`, `*.actions.ts`, `actions/**`, `hooks/**`, `components/**`, `shared/components/**`, `shared/admin/**`, `proxy.ts` | `client`, `queries`, `useCases`, `runner`, `services`, `keptServices`, `legacy`. `@/database/schema` stays allowed: kept components read pg enum lists. | `ui` |
+| 5 | Infrastructure: `features/messaging/*.ts`, `shared/lib/use-case.ts`, `shared/lib/auth/{actor,auth}.ts`, `database/client.ts` (actions keep block 4) | `doors`, `actions`, `ui`, `legacy`, plus `noDbTransaction` | `flows` |
+| 6 | `shared/lib/use-case.ts` | The syntax rule is off: it is the one place that opens a transaction | — |
+| 7 | Integrations: `features/*/stripe/**`, `features/owner-payouts/stripe-connect.ts`, `features/marketing/resend-marketing.service.ts`, `shared/lib/services/**` | `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `ui`, `legacy`, and every kept service except `resend-marketing.service` | `integrations` |
+| 8 | Kept services: `features/**/*.service.ts`, `features/search/services/**` (integrations excluded) | `writes`, `useCases`, `doors`, `actions`, `services`, `messaging`, `components`, `legacy`, the `runUseCase` export, plus `noDbTransaction` | `services` |
+| 9 | Doors: every `features/**/*.data.ts` and `features/*/*-access.ts` | `schema`, `writes`, `services`, `components`, `legacy`, plus `noDbWrites`. A door may use React's `cache()` and `next/headers`. | `doors` |
+| 10 | Three doors that make one outside call each: `features/profile/profile.data.ts` (Stripe's billing portal), `features/auth/phone-sign-in.data.ts` (Twilio Verify), `features/media/upload.data.ts` (ImageKit) | Block 9's list, with only that one integration let back in | `doors` |
+| 11 | Flows: `features/*/use-cases/*.flow.ts`, `features/jobs/**/*.ts` (not `jobs.data.ts`), `features/messaging/{send,alerts,recipients}.ts`, `features/inquiries/marketplace-email.ts`, `features/marketing/*.flow.ts` | `schema`, `doors`, `actions`, `ui`, `legacy`, plus `noDbWrites` | `flows` |
+| 12 | Use cases: `features/*/use-cases/*.ts` and `features/history/log.ts` (not flows, not jobs) | `client`, `schema`, `doors`, `actions`, `services`, `keptServices`, `ui`, `legacy`, and any `.transaction` | `useCases` |
+| 13 | Queries: `features/*/queries/**` | `client`, `useCases`, `runner`, `doors`, `actions`, `services`, `keptServices`, `messaging`, `ui`, `legacy`, and any `.transaction` | `queries` |
+| 14 | Pure: `shared/domain/**`, `shared/money/**`, `features/*/domain/**`, `features/messaging/templates/**` | `client`, `schema`, `queries`, `useCases`, `runner`, `doors`, `actions`, `services`, `keptServices`, `server-only`, `ui`, `legacy` | `pure` |
+| 15 | Ignored: `.next/**`, `node_modules/**`, `public/**`, `coverage/**` (written by `npm test`) | — | — |
 
-`TODAYS_TWO_BOUNDARY_BLOCKS` are the two blocks in today's file, kept word for word.
+The one other rule: `@typescript-eslint/no-unused-vars` warns, and ignores rest siblings
+and names that start with `_`.
 
-Wave 4 changes:
-- It deletes them and adds a `ban([...G.legacy], msg.legacy)` block for every file.
-- The door block widens to every `features/**/*.data.ts`, and the layer blocks to every
-  feature folder.
-- Kept CRUD folders get a block that treats `*.service.ts` as their query layer:
-  services may use `@/database/client`, nothing else may.
-- **Why the door list is narrow until then.** Today's kept doors, such as
-  `availability.data.ts` and `owner-accounts.data.ts`, still import old services until
-  their wave 3 owner rewrites them. A wide glob would fail lint in wave 1.
+**How it differs from the plan.** The plan's blocks covered only the new folders until
+wave 4. The final file:
+- has no `NEW_FEATURES` or `REBUILT` lists: the layer blocks cover every feature folder,
+  and the door block every `*.data.ts`
+- drops today's two core-rule blocks, and bans `legacy` in every file instead
+- adds the helper, test, integration and kept-service blocks, and the three doors with
+  one outside call
+- lets doors use React's `cache()` and `next/headers` (they ban `components`, not `ui`)
+- adds the relative-path twins
 
 ---
 
@@ -371,11 +332,19 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
      transaction.
    - `reconcileStripeFlow` (daily) settles anything left `PENDING`.
 6. **Never catch a database error inside a transaction**, except with `trySavepoint`.
-   Today it's used in one place: claiming a slot after money has landed
-   (`reserveIfPaid`).
+   As built, it's used where a step may fail without failing the event:
+   - claiming busy time (`claimSlot`), so a clash (23P01) can be read back on a healthy
+     transaction and turned into `SlotTakenError`
+   - holding dates after money has landed: `reserveIfPaid`, and a bank debit's
+     `PAYMENT_CLEARING` hold in `recordCheckoutPayment`
+   - extending a checkout hold (`attachCheckoutSession`)
+   - re-padding blocks after a boat's turnaround changes (`repadBoatBlocks`)
+   - the batch jobs `completeEndedTrips` and `loseExpiredTrips`: one savepoint per
+     trip, so one that fails is counted and left for the next run. Each batch is one
+     transaction, so every trip's lock is held until it commits.
 7. **`ctx.now` is the clock.** Use cases never call `new Date()`, so tests can pin time.
-8. **Retiring the old style.** `withTransaction`, `withSavepoint`, the AsyncLocalStorage
-   proxy and `database/transaction.ts` stay for old code only. Wave 4 deletes them.
+8. **The old style is gone.** `withTransaction`, `withSavepoint`, the AsyncLocalStorage
+   proxy, `database/db.ts` and `database/transaction.ts` were deleted in wave 4.
    Better Auth keeps `transaction: true`. Its after-hooks run after commit and call
    `runUseCase`.
 
@@ -580,7 +549,12 @@ The engine is moved from `features/owner-accounts/owner-payouts.service.ts` to
   rows, idempotency `owner-payout-<rowId>`
 - the daily release: `payouts.create` on the connected account, idempotency
   `owner-release-<key>`, made up from KOS's balance when short
-- reversals: idempotency `owner-reverse-<rowId>-<reversedSoFar>-<cents>`
+- reversals: idempotency `owner-reverse-<rowId>-<reversedSoFar>`. Two attempts worked out
+  from the same recorded state share the key, so the second one replays the first (same
+  amount) or is refused (a different amount). It never pulls back twice.
+  `reverseTransfer` returns how much Stripe now says is reversed in all, which the caller
+  records, so a replay is never counted twice. It returns null when Stripe refused or
+  didn't answer, and the daily run tries again from fresh numbers.
 - `settleStuckTransfers`, `retryReclaims`, `depositAlreadyMade`, `handleBankPayoutFailed`
   (moves `PAID` back to `HELD`, because the money is back in the owner's Stripe
   balance), `direct_deposit_since`, and the house account never being paid
@@ -713,11 +687,20 @@ it can safely re-run.
 
 ### 5.6 Feeds and public availability
 - **The export feed** (`/api/calendar/feed.ics`) carries busy times only, labelled
-  "Busy" (rule 10.5).
+  "Busy" (rule 10.5). Each one ends at `busy_until` (the end plus the turnaround), so a
+  platform reading the feed keeps the turnaround free too (rule 10.1). `getFeedBusy`
+  returns `busyUntil` for that. Imported events are left out, so a feed never echoes a
+  calendar back to where it came from.
 - **Feed tokens.** They now include `boat.feed_token_version`, so staff can revoke a
   link by bumping it.
-- **The boat page** reads `listBusyWindows`: busy rows, imported events and operating
-  hours, with no names.
+- **The boat page** reads `listBusyWindows`: live busy rows (to `busy_until`) and
+  imported events (their end padded by the turnaround), merged into plain windows, with
+  no names, kinds or notes.
+- **Operating hours aren't busy time.** A charter of a day or more runs through the
+  night, so the hours a boat is closed can't be windows. They limit when a trip may
+  start and end instead. The boat page reads them from the boat
+  (`getBoatCalendarFacts`) and greys out times outside them, and `checkBoatWindow`
+  refuses them (`OUTSIDE_HOURS`).
 
 ---
 
@@ -843,9 +826,23 @@ A message to several recipients adds `:to:<address>` to the key.
 ## 8. Scheduled jobs
 
 - **The route.** `app/api/cron/[job]/route.ts` → `runScheduledJob(name, authorization)`
-  (door). It checks `CRON_SECRET`, calls `runJob(name, now)` and writes a `job_run` row.
-- **Isolation.** Each job inside a group runs in its own try/catch, so one failing never
-  stops the others.
+  (door, `features/jobs/jobs.data.ts`).
+  - It checks `CRON_SECRET` first, in constant time, so a stranger learns nothing about
+    which jobs exist. Without the secret set, production refuses to run anything, and a
+    local build runs jobs unasked, so they can be tried by hand.
+  - An unknown name is a 404. Then it calls `runJob(name, now)`.
+  - The door writes nothing of its own.
+- **`runJob` is the only writer of `job_run`.**
+  - It claims the run first, in its own small transaction. If another run of the same
+    job is still going (started less than 14 minutes ago and not finished), this run is
+    recorded as skipped, does nothing, and returns `skipped: "already_running"`.
+  - After each step it saves the results so far. At the end it stores ok, the results,
+    how long each step took, and the errors.
+  - A failure to write `job_run` is logged and never fails the run.
+- **Isolation.** Each step inside a group runs in its own try/catch, so one failing never
+  stops the others. A step that is one use case runs in one transaction as the `CRON`
+  actor named after the step. It is not ok when it counts items that `failed` (a batch's
+  savepoints).
 - **Idempotency.** Every job is safe to repeat: state checks plus message dedupe keys.
 - **Lookback windows.** Every message job has one, so its first run never mails out
   history.
@@ -859,8 +856,8 @@ A message to several recipients adds `:to:<address>` to the key.
 | `owner-payouts` | `0 15 * * *` | `runDailyPayoutsFlow` (route `maxDuration = 300`) |
 
 Every-15-minute crons need Vercel Pro. The project already runs hourly crons, which
-Hobby doesn't allow, so it's on Pro. The three old cron routes are kept until W3-7
-switches `vercel.json` over in the same commit.
+Hobby doesn't allow, so it's on Pro. W3-7 deleted the three old cron routes and switched
+`vercel.json` to the five `/api/cron/<job>` paths in the same commit.
 
 ---
 
@@ -880,7 +877,7 @@ export const statement = {
   commission: ["view-own", "view-all", "manage"],
   boat: ["view", "edit", "delete", "block"],
   blog: ["edit"], marketing: ["send"], settings: ["edit"],
-  booking: [/* today's list, kept for old code; deleted in wave 4 */],
+  // The old `booking` statement was removed in wave 4.
 } as const;
 roles.broker = ac.newRole({
   inquiry: ["view", "create", "edit", "claim"], customer: ["view", "edit"],
@@ -983,14 +980,32 @@ Brokers never see economics or owner pay. Views drop those fields without
 
 ## 11. Module contract
 
-Every signature below is the contract. W2-0 writes each file that doesn't exist yet,
-with these exports and `throw notImplemented("<file>#<name>")` bodies, so the build is
-green from day one.
-- **Changing a signature** in waves 2 and 3 goes through the lead.
+Every signature below is the contract. W2-0 wrote each file that didn't exist yet,
+with these exports and `throw notImplemented("<file>#<name>")` bodies, so the build was
+green from day one. None of those bodies is left.
+- **Changing a signature** in waves 2 and 3 went through the lead.
 - **Types.** `NewX` and `XRow` mean the Drizzle `$inferInsert` and `$inferSelect` of
   table X, exported from the feature's `*.types.ts`.
 - **Timestamps.** Every timestamp is a `Date`.
 - **Local dates** are `LocalDate` strings, "YYYY-MM-DD", in the region's time zone.
+
+**Contract changes the lead approved during the build.** The signatures below already
+show them.
+
+| Where | Change | Why |
+|---|---|---|
+| `reserveIfPaid` (11.7) | Takes `asOf?: Date`: the moment "needed to reserve" is judged at. Its region-local date is the `today` given to `requiredToReserveCents`. `recordCheckoutPayment` passes the payment row's `createdAt`. It defaults to `ctx.now`. | A deposit offered before the due date still reserves when it settles after it. Event rows and hold times still use `ctx.now`. |
+| `TripEmailData.boats` (11.16) | Each boat carries `tripBoatId` | A per-boat message (`guest.trip_details`) picks its boat by id, never by position |
+| `sendMessage`, `sendNow` (11.12) | Generic in the template: `sendMessage<T extends TemplateName>(m: OutgoingMessage<T>)`, and the same for `sendNow` | The data is type-checked against its template |
+| `TemplateData["guest.trip_link"]` (11.12) | `holdExpiresAt: string \| null`, an ISO time | The message row keeps the data as JSON, and a retry renders from it, so times travel as strings |
+| `insertPendingStripePayment`, `insertManualPayment` (11.9) | Both take `createdAt: Date`, which is `ctx.now` | Settling judges "needed to reserve" on the day the checkout opened, and the sweeper ages the row, both on the use cases' clock (section 2, rule 7) |
+| `completeEndedTrips`, `loseExpiredTrips` (11.7) | Return a `failed` count too | Each trip runs in its own savepoint. A job step that counts failures isn't ok (section 8). |
+| `listBusyWindows` (11.8) | No operating hours in the windows | Operating hours limit when a trip starts and ends; they aren't busy time (5.6) |
+| `getFeedBusy` (11.8) | Returns `busyUntil` as well as `endsAt` | The feed exports the end plus the turnaround (5.6) |
+| `runJob` (11.14) | Returns `JobRunOutcome`, which adds `skipped?: "already_running"` | Another run of the same job is still going, and two runs must never overlap (section 8) |
+| `reverseTransfer` (11.10) | Returns `Promise<number \| null>`: the total Stripe says is reversed, or null when it refused or didn't answer | The owner's held amount moves by what Stripe actually reversed, never by what was asked (4.8) |
+| `createTransfer` (11.10) | Its result can carry `unknown: true` | Stripe's answer was lost and no transfer could be found by its key. The row stays unsettled, so the next run looks again instead of paying twice. |
+| `insertPendingStripePayment` (11.9) | `stripeCustomerId` may be null | An Instant Book customer is made inside the same transaction, and their Stripe customer right after it |
 
 ### 11.1 Shared types (pure, client-safe)
 
@@ -1080,7 +1095,7 @@ export const db: NodePgDatabase<typeof schema>;
 export type Db = typeof db;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type Queryable = Db | Tx;
-// database/db.ts (old code only, deleted in wave 4) imports `pool` from ./client and keeps withTransaction/withSavepoint/proxy.
+// database/db.ts (withTransaction, withSavepoint, the proxy) was deleted in wave 4. Everything uses this file.
 
 // shared/lib/use-case.ts — section 2 (Ctx, UseCase, runUseCase, trySavepoint, inTransaction)
 
@@ -1468,7 +1483,8 @@ export const setPaymentSchedule: UseCase<{ tripId: string; depositBps?: number; 
 export const sendQuote: UseCase<{ tripId: string; email: boolean; sms: boolean; holdHours?: number; acknowledgeWarnings?: boolean }, { holdExpiresAt: Date }>;
   // REQUESTED→QUOTED or re-send; priced; owner pay set on non-house boats; QUOTE_HOLD; after: guest.trip_link
 export const extendQuoteHold: UseCase<{ tripId: string; hours: number }, { expiresAt: Date }>;
-export const reserveIfPaid: UseCase<{ tripId: string; via: "payment" | "manual_payment" | "pay_later" }, ReserveOutcome>;   // internal (4.2)
+export const reserveIfPaid: UseCase<{ tripId: string; via: "payment" | "manual_payment" | "pay_later"; asOf?: Date }, ReserveOutcome>;   // internal (4.2)
+  // asOf: when "needed to reserve" is judged (default ctx.now); recordCheckoutPayment passes the payment's createdAt
 export const reserveWithoutPayment: UseCase<{ tripId: string; reason: string }, ReserveOutcome>;                    // trip:pay-later (6.2)
 export const confirmTripBoat: UseCase<{ tripBoatId: string; note: string }, { tripConfirmed: boolean }>;            // after confirm: guest.trip_confirmed
 export const assignCaptain: UseCase<{ tripBoatId: string; captainUserId: string | null; costCents?: number | null; acknowledgeWarnings?: boolean }, { tripConfirmed: boolean }>;
@@ -1484,8 +1500,8 @@ export const setBroughtBy: UseCase<{ tripId: string; brokerId: string | null }, 
 export const addTripNote: UseCase<{ tripId: string; content: string }, void>;
 export const logTripContact: UseCase<{ tripId: string; method: ContactMethod; summary: string }, void>;
 export const deleteAbandonedInstantBook: UseCase<{ tripId: string }, { deleted: boolean }>;                         // internal
-export const completeEndedTrips: UseCase<Record<string, never>, { completed: number }>;                              // job complete-trips
-export const loseExpiredTrips: UseCase<Record<string, never>, { lost: number; flagged: number }>;                    // job lose-expired
+export const completeEndedTrips: UseCase<Record<string, never>, { completed: number; failed: number }>;              // job complete-trips; a savepoint per trip
+export const loseExpiredTrips: UseCase<Record<string, never>, { lost: number; flagged: number; failed: number }>;    // job lose-expired; a savepoint per trip
 
 // trip-access.ts
 export interface TripViewer { userId: string; basePath: "/admin/trips" | "/brokers/trips"; canAssign: boolean; canSeeEconomics: boolean;
@@ -1503,9 +1519,9 @@ export interface BusyRow { id: string; boatId: string; kind: BusyKind; tripBoatI
 export function listBusy(q: Queryable, boatIds: string[], range: { from: Date; to: Date }): Promise<BusyRow[]>;
 export function findBusyConflicts(q: Queryable, windows: { boatId: string; startsAt: Date; busyUntil: Date }[], exceptTripBoatIds: string[], now: Date): Promise<SlotConflict[]>;
 export function getTripHold(q: Queryable, tripId: string): Promise<{ kind: BusyKind; expiresAt: Date | null } | null>;
-export function listBusyWindows(q: Queryable, boatId: string, range: { from: Date; to: Date }, now: Date): Promise<{ startsAt: Date; busyUntil: Date }[]>;  // public, no names
+export function listBusyWindows(q: Queryable, boatId: string, range: { from: Date; to: Date }, now: Date): Promise<{ startsAt: Date; busyUntil: Date }[]>;  // public, no names; no operating hours (5.6)
 export function monthAvailability(q: Queryable, boatId: string, month: string, now: Date): Promise<{ date: LocalDate; status: "available" | "partial" | "busy" }[]>;
-export function getFeedBusy(q: Queryable, f: { boatId?: string; ownerAccountId?: string; from: Date; to: Date }): Promise<{ id: string; startsAt: Date; endsAt: Date }[]>;
+export function getFeedBusy(q: Queryable, f: { boatId?: string; ownerAccountId?: string; from: Date; to: Date }): Promise<{ id: string; startsAt: Date; endsAt: Date; busyUntil: Date }[]>;  // the feed exports busyUntil
 // queries/imported-events.reads.ts
 export interface ImportClash { boatId: string; uid: string | null; summary: string | null; startsAt: Date; endsAt: Date }
 export function findImportClashes(q: Queryable, windows: { boatId: string; startsAt: Date; busyUntil: Date }[]): Promise<ImportClash[]>;
@@ -1534,7 +1550,7 @@ export const releaseTripDates: UseCase<{ tripId: string; tripBoatIds?: string[] 
 export const moveTripBoatBusy: UseCase<{ tripBoatId: string }, void>;          // reads the trip boat + boat turnaround; keeps the kind
 export const revertCheckoutHold: UseCase<{ tripId: string }, void>;
 export const addBlock: UseCase<{ boatId: string; kind: BlockKind; startsAt: Date; endsAt: Date; note?: string | null }, { blockId: string }>;   // STAFF boat:block, or the OWNER of that boat
-export const removeBlock: UseCase<{ blockId: string }, void>;
+export const removeBlock: UseCase<{ blockId: string }, void>;   // staff: any block; the boat's owner account: only blocks its own people made
 export const sweepExpiredHolds: UseCase<Record<string, never>, { expired: number; past: number }>;
 export const addExternalCalendar: UseCase<{ boatId: string; name: string; icalUrl: string }, { id: string }>;
 export const setExternalCalendarEnabled: UseCase<{ calendarId: string; enabled: boolean }, void>;
@@ -1566,13 +1582,14 @@ export function listDisputesForTrip(q: Queryable, tripId: string): Promise<Dispu
 export function listReconcileWork(q: Queryable, now: Date): Promise<{ missingFees: string[]; staleProcessing: string[]; pendingRefunds: string[]; legacyDisputes: string[]; openDisputes: string[] }>;
 // queries/payments.writes.ts
 export function lockPayment(tx: Tx, id: string): Promise<PaymentRow>;
-export function insertPendingStripePayment(tx: Tx, r: { tripId: string; amountCents: number; option: CheckoutOption; stripeCustomerId: string }): Promise<{ id: string }>;
+export function insertPendingStripePayment(tx: Tx, r: { tripId: string; amountCents: number; option: CheckoutOption; stripeCustomerId: string | null;
+  createdAt: Date }): Promise<{ id: string }>;                                                           // createdAt = ctx.now
 export function attachSession(tx: Tx, paymentId: string, s: { sessionId: string; url: string; expiresAt: Date }): Promise<void>;
 export function settleStripePayment(tx: Tx, paymentId: string, f: StripeFacts): Promise<{ changed: boolean }>;   // PENDING|PROCESSING|CANCELLED → PROCESSING|SUCCEEDED
 export function closePayment(tx: Tx, paymentId: string, state: "FAILED" | "CANCELLED"): Promise<{ changed: boolean }>;
 export function cancelOpenCheckouts(tx: Tx, tripId: string): Promise<string[]>;                          // PENDING → CANCELLED; returns session ids
 export function insertManualPayment(tx: Tx, r: { tripId: string; amountCents: number; method: ManualPaymentMethod; receivedAt: Date;
-  reference: string | null; note: string | null; recordedByUserId: string; idempotencyKey: string }): Promise<{ id: string; created: boolean }>;
+  reference: string | null; note: string | null; recordedByUserId: string; idempotencyKey: string; createdAt: Date }): Promise<{ id: string; created: boolean }>;
 export function setStripeEnrichment(tx: Tx, paymentId: string, e: { stripeFeeCents?: number; stripeChargeId?: string; stripeMethodType?: string; method?: PaymentMethod }): Promise<void>;
 export function insertRefund(tx: Tx, r: typeof refunds.$inferInsert): Promise<{ id: string; created: boolean }>;   // ON CONFLICT (idempotency_key)
 export function upsertStripeRefund(tx: Tx, r: { stripeRefundId: string; refundRowId: string | null; paymentId: string; amountCents: number;
@@ -1665,8 +1682,8 @@ export function setOwnerPayoutColumns(tx: Tx, ownerAccountId: string, patch: { p
 export function stripeOnboardingLink(accountId: string, email: string, returnPath: string): Promise<string>;
 export function stripeDashboardLink(accountId: string): Promise<string>;
 export function retrieveAccount(stripeAccountId: string): Promise<Stripe.Account>;
-export function createTransfer(p: { payoutId: string; amountCents: number; destination: string; sourceChargeId?: string; tripBoatId: string; description: string }): Promise<{ transferId: string | null; failure: string | null; code?: string }>;
-export function reverseTransfer(p: { payoutId: string; transferId: string; reversedSoFar: number; cents: number; why: string }): Promise<boolean>;
+export function createTransfer(p: { payoutId: string; amountCents: number; destination: string; sourceChargeId?: string; tripBoatId: string; description: string }): Promise<{ transferId: string | null; failure: string | null; code?: string; unknown?: true }>;
+export function reverseTransfer(p: { payoutId: string; transferId: string; reversedSoFar: number; cents: number; why: string }): Promise<number | null>;  // total reversed; key owner-reverse-<payoutId>-<reversedSoFar>
 export function releaseToBank(p: { stripeAccount: string; amountCents: number; releaseKey: string; description: string }): Promise<{ payoutId: string } | { failure: string }>;
 export function kosAvailableCents(): Promise<number>;
 
@@ -1718,7 +1735,7 @@ export type TemplateName = "guest.inquiry_received" | "guest.request_received" |
   | "auth.reset_password" | "auth.change_email" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement" | "team.alert";
 export interface TemplateData {          // one payload per name; W2-0 writes them all. Examples:
   "guest.payment_receipt": { trip: TripEmailData; receipt: Receipt };
-  "guest.trip_link": { trip: TripEmailData; holdExpiresAt: Date | null; tripUrl: string };
+  "guest.trip_link": { trip: TripEmailData; holdExpiresAt: string | null /* ISO time */; tripUrl: string };
   "team.alert": TeamAlert;
   /* … */
 }
@@ -1730,8 +1747,8 @@ export interface OutgoingMessage<T extends TemplateName = TemplateName> { dedupe
   to: { address: string; name?: string | null }; audience: "guest" | "owner" | "team" | "auth";
   links: { customerId?: string; tripId?: string; inquiryId?: string; ownerAccountId?: string }; requireConsent?: "sms" | "marketing" }
 export type SendResult = "sent" | "duplicate" | "skipped" | "redirected" | "failed";
-export function sendMessage(m: OutgoingMessage): Promise<SendResult>;      // never throws
-export function sendNow(m: Omit<OutgoingMessage, "dedupeKey"> & { dedupeKey?: string }): Promise<boolean>;   // auth emails
+export function sendMessage<T extends TemplateName>(m: OutgoingMessage<T>): Promise<SendResult>;      // never throws
+export function sendNow<T extends TemplateName>(m: Omit<OutgoingMessage<T>, "dedupeKey"> & { dedupeKey?: string }): Promise<boolean>;   // auth emails
 export function retryFailedMessagesFlow(now: Date): Promise<JobResult>;
 // alerts.ts
 export interface TeamAlert { kind: string; subject: string; heading: string; lines: { label: string; value: string | null }[]; note?: string;
@@ -1802,7 +1819,8 @@ export type JobName = "tick" | "daily" | "calendar-sync" | "marketing-sync" | "o
 export interface JobResult { ok: boolean; counts: Record<string, number>; notes?: string[] }
 export interface JobStep { name: string; run: (now: Date) => Promise<JobResult> }
 export const JOBS: Record<JobName, JobStep[]>;                                    // registry.ts, the order in section 8
-export function runJob(name: JobName, now: Date): Promise<{ ok: boolean; steps: Record<string, JobResult | { error: string }> }>;  // run-job.ts; writes job_run
+export interface JobRunOutcome { ok: boolean; steps: Record<string, JobResult | { error: string }>; skipped?: "already_running" }
+export function runJob(name: JobName, now: Date): Promise<JobRunOutcome>;   // run-job.ts; the only writer of job_run (section 8)
 // jobs/*.ts — the cross-domain steps (the others call domain flows/use cases):
 export function notConfirmedAlerts(now: Date): Promise<JobResult>;
 export function tripDetailsEmails(now: Date): Promise<JobResult>;
@@ -1882,13 +1900,18 @@ export interface OwnerTripRow { tripBoatId: string; tripRef: string; stage: Trip
   timezone: string; guestCount: number; occasion: string | null; ownerPayCents: number | null /* null for MANAGER */; payout: PayoutPosition | null }
 // features/trips/trip-email.types.ts
 export interface TripEmailData { tripId: string; tripRef: string; customerName: string; customerEmail: string | null; customerPhone: string | null; tripUrl: string;
-  boats: { name: string; localWhen: string; dockInfo: string | null; pickupLocation: string | null; guestCount: number }[];
+  boats: { tripBoatId: string; name: string; localWhen: string; dockInfo: string | null; pickupLocation: string | null; guestCount: number }[];
   lines: { label: string; amountCents: number }[]; money: TripMoney; occasion: string | null; timezone: string }
 ```
 
 ---
 
 ## 12. Build plan
+
+_Status (2026-10-23): waves 0–3 are committed on `redesign` (8c4e6e9..67c9f53). Wave 4 is
+the last: W4-1 deleted the old code, W4-2 writes 0088, and W4-3 brought these docs up to
+date. The smoke pass at the end of wave 3 isn't recorded in the commits (APP-STATE
+section 1)._
 
 **The gate after every item and every wave:**
 `npm run typecheck && npm run lint && npm test && npm run build`. Waves that touch data
@@ -2008,7 +2031,7 @@ Nothing else: the user tries the rest.
 |---|---|---|---|
 | **W4-1 Code** (alone) | <ul><li>**Delete:** `features/bookings/**`, `features/booking-groups/**`, `features/payments/{payment.service,stripe-settlement.service,refund-allocation,stripe-event.service,payments.data}.ts`, `features/owner-accounts/{owner-payouts.service,owner-payouts.data}.ts`, `features/availability/services/**`, `features/users/claim-guest-bookings.service.ts`, `shared/lib/utils/{ops-revenue,payment-display,pricing-utils}.ts`, `shared/lib/services/email.service.ts`, `database/transaction.ts`, `database/db.ts`, `@neondatabase/serverless` in `package.json`</li><li>**Edit:** every remaining `@/database/db` importer → `@/database/client` (the kept CRUD services), `shared/lib/utils/date-helpers.ts` (`timezone` type → `string`), `shared/lib/auth/permissions.ts` (`booking` removed), `shared/lib/services/stripe.service.ts` (`getOrCreateStripeCustomer` removed), `eslint.config.mjs` (final, as in 1.5), `database/types.ts` (legacy types removed)</li></ul> | The deletes and edits listed | Gate green. `rg "withTransaction\|withSavepoint\|@/database/db\"\|features/bookings\|booking_group\|legacyPayments" app features shared` is empty. |
 | **W4-2 Drop** (after W4-1) | `database/schema/**` (delete the legacy tables, columns and enums), `database/migrations/0088_drop-legacy.sql` and its meta | SCHEMA §12. `--custom`, then `schema-sync rebaseline 0088`. | It applies on a fresh branch from `redesign-base` with 0084–0088 in order, and on `redesign`. `schema-sync check` clean. `drizzle-kit generate` reports no changes. |
-| **W4-3 Docs** (parallel with W4-2) | `docs/APP-STATE.md`, `docs/BACKLOG.md`, `docs/GAP-ANALYSIS.md` (status note), `docs/ARCHITECTURE.md` (status line only) | Describe the new state | — |
+| **W4-3 Docs** (parallel with W4-2) | `docs/APP-STATE.md`, `docs/BACKLOG.md`, `docs/GAP-ANALYSIS.md` (status note), `docs/ARCHITECTURE.md`, `docs/SCHEMA.md` | Describe the new state. Fix where the plan and the build disagree: sections 1.5, 4.8, 5.6, 8 and 11 here, and SCHEMA §8 and §10 (the log kinds 0087 writes). | — |
 
 ---
 
