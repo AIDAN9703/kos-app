@@ -12,7 +12,6 @@ import {
   deskNumbers,
   needsAttention,
   outstandingBalances,
-  upcomingDepartures,
 } from "@/features/reports/queries/dashboard.reads";
 import {
   getBoardRows,
@@ -179,9 +178,6 @@ describe("Instant Book expiry", () => {
       (error: unknown) => error
     );
     expect(constraintOf(refused)).toBe("trip_hidden_instant_book");
-    expect((await upcomingDepartures(db, now, 30)).map((i) => i.tripId)).not.toContain(
-      started.tripId
-    );
     expect((await outstandingBalances(db, now)).map((b) => b.tripId)).not.toContain(started.tripId);
     expect(await deskNumbers(db, now, "miami")).toEqual(deskBefore);
     expect(await listOwnerTripBoats(db, [ownerAccountId], { role: "OWNER" })).toEqual([]);

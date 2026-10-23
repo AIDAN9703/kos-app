@@ -48,13 +48,6 @@ export async function getTrip(q: Queryable, id: string): Promise<TripRow | null>
   return row ?? null;
 }
 
-/** KOS-1042 → the trip's id. */
-export async function findTripIdByNumber(q: Queryable, n: number): Promise<string | null> {
-  if (!Number.isSafeInteger(n) || n < 1 || n > 2_147_483_647) return null;
-  const [row] = await q.select({ id: trips.id }).from(trips).where(eq(trips.number, n)).limit(1);
-  return row?.id ?? null;
-}
-
 /** The trip an inquiry was converted into, if any (trip.inquiry_id is unique). */
 export async function findTripIdByInquiry(q: Queryable, inquiryId: string): Promise<string | null> {
   if (!isUuid(inquiryId)) return null;

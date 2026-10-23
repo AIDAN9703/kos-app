@@ -1,9 +1,9 @@
 /**
  * Money Utilities
- * 
+ *
  * All monetary values in the database are stored as CENTS (bigint).
  * This matches Stripe's API and ensures precision in calculations.
- * 
+ *
  * RULES:
  * - Database stores cents (e.g., $10.50 = 1050)
  * - Display layer converts to dollars for UI
@@ -37,7 +37,7 @@ export function centsToDollars(cents: number): number {
 /**
  * Format cents as currency string for display
  * 1050 → "$10.50"
- * 
+ *
  * @param cents - Amount in cents
  * @param options - Formatting options
  */
@@ -48,11 +48,11 @@ export function formatCentsAsCurrency(
     currency?: string;
   } = {}
 ): string {
-  const { showCents = true, currency = 'USD' } = options;
+  const { showCents = true, currency = "USD" } = options;
   const dollars = centsToDollars(cents);
-  
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
+
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
     currency,
     minimumFractionDigits: showCents ? 2 : 0,
     maximumFractionDigits: showCents ? 2 : 0,
@@ -78,37 +78,3 @@ export function formatCentsCompact(cents: number): string {
 export function formatCentsAsWholeDollars(cents: number): string {
   return formatCentsAsCurrency(cents, { showCents: false });
 }
-
-// ============================================================================
-// ARITHMETIC FUNCTIONS (all in cents)
-// ============================================================================
-
-// ============================================================================
-// VALIDATION FUNCTIONS
-// ============================================================================
-
-/**
- * Parse a dollar string input to cents
- * "10.50" → 1050
- * "10" → 1000
- * 
- * Throws if input is invalid
- */
-export function parseDollarsToCents(input: string): number {
-  const parsed = parseFloat(input);
-  if (isNaN(parsed) || parsed < 0) {
-    throw new Error(`Invalid dollar amount: ${input}`);
-  }
-  return dollarsToCents(parsed);
-}
-
-// ============================================================================
-// TYPE HELPERS
-// ============================================================================
-
-/**
- * Type for monetary values in cents
- * Use this to make it clear a value is in cents
- */
-export type Cents = number;
-

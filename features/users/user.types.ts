@@ -5,10 +5,19 @@ import type { Role } from "@/shared/lib/auth/permissions";
 /** One row of the admin people list. */
 export type UserListItem = Pick<
   User,
-  "id" | "email" | "firstName" | "lastName" | "profileImage" | "role" | "phoneNumber" | "emailVerified" | "banned" | "createdAt"
+  | "id"
+  | "email"
+  | "firstName"
+  | "lastName"
+  | "profileImage"
+  | "role"
+  | "phoneNumber"
+  | "emailVerified"
+  | "banned"
+  | "createdAt"
 >;
 
-/** A person in the account pickers (boat owner, linking an account). */
+/** A person in short: id, name, contact and photo. */
 export type UserOption = Pick<
   User,
   "id" | "firstName" | "lastName" | "email" | "phoneNumber" | "profileImage" | "username"
@@ -49,7 +58,12 @@ export interface AdminUserAccount {
   captainStatus: CaptainStatus | null;
   crewStatus: CrewStatus | null;
   /** Owner accounts they belong to (being an owner is membership, not a role). */
-  owners: { accountId: string; accountName: string; role: "OWNER" | "MANAGER"; boatCount: number }[];
+  owners: {
+    accountId: string;
+    accountName: string;
+    role: "OWNER" | "MANAGER";
+    boatCount: number;
+  }[];
   /** Nothing in the records points at them, so they can be deleted outright. */
   canDelete: boolean;
 }

@@ -8,8 +8,8 @@ import type { OwnerPayoutLine, TemplateData } from "./index";
 
 /**
  * Account, owner and team templates: an email draft (laid out by
- * ./layout.ts) and a text each. The account wording is today's
- * (shared/lib/auth/auth.ts, owner-accounts.data.ts, owner-payouts.service.ts).
+ * ./layout.ts) and a text each. The account wording is kept from the emails
+ * sent before the rebuild (sign-in, owner invites, payouts).
  * Owner mail ends with the same contact footer as guest mail, so a footnote
  * never repeats the phone number.
  */

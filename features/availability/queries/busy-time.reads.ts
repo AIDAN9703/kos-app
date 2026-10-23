@@ -85,7 +85,7 @@ export const BUSY_ROW_FIELDS = {
 };
 
 /**
- * A boat with no region has no time zone of its own (0088 drops boat.timezone).
+ * A boat with no region has no time zone of its own (0088 dropped boat.timezone).
  * Such a boat can't be live (boat_live_requires_region), so this only places
  * the all-day events and day statuses of a boat staff haven't set up yet.
  */

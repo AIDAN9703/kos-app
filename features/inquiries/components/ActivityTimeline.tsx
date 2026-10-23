@@ -23,13 +23,12 @@ import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { TEAM_TIMEZONE } from "./inquiry-presentation";
 
 /**
- * The activity rail of an inquiry or a customer (adapted from the old
- * BookingActivityTimeline): events and messages newest first, in day groups
- * with sticky day labels. Two tiers: milestones (received, became a trip,
- * closed, money) get the big hollow ring; routine lines (replies, notes,
- * people, edits) the small one. Rings, not fills, so a marker never reads as
- * a button. Times are in the team's zone, the same on the server and in the
- * browser.
+ * The activity rail of an inquiry or a customer: events and messages newest
+ * first, in day groups with sticky day labels. Two tiers: milestones
+ * (received, became a trip, closed, money) get the big hollow ring; routine
+ * lines (replies, notes, people, edits) the small one. Rings, not fills, so a
+ * marker never reads as a button. Times are in the team's zone, the same on
+ * the server and in the browser.
  */
 
 interface MarkerStyle {
@@ -92,7 +91,8 @@ function dayLabel(key: string, at: Date, now: Date): string {
   const yesterday = dayKey(new Date(now.getTime() - 86_400_000));
   if (key === today) return "Today";
   if (key === yesterday) return "Yesterday";
-  const sameYear = formatInTimeZone(at, TEAM_TIMEZONE, "yyyy") === formatInTimeZone(now, TEAM_TIMEZONE, "yyyy");
+  const sameYear =
+    formatInTimeZone(at, TEAM_TIMEZONE, "yyyy") === formatInTimeZone(now, TEAM_TIMEZONE, "yyyy");
   return formatInTimeZone(at, TEAM_TIMEZONE, sameYear ? "EEE, MMM d" : "MMM d, yyyy");
 }
 
@@ -127,7 +127,10 @@ export function ActivityTimeline({
         </span>
       }
       aside={actions}
-      className={cn("overflow-hidden pb-2 [--glass-fade:var(--glass)] lg:max-h-[calc(100svh-8rem)]", className)}
+      className={cn(
+        "overflow-hidden pb-2 [--glass-fade:var(--glass)] lg:max-h-[calc(100svh-8rem)]",
+        className
+      )}
     >
       <div className="-mx-5 min-h-0 flex-1 overflow-y-auto px-5 [scrollbar-gutter:stable]">
         {items.length === 0 ? (
@@ -143,7 +146,9 @@ export function ActivityTimeline({
                   <span
                     className={cn(
                       "rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                      group.label === "Today" ? "bg-glass-strong text-foreground" : "bg-muted text-muted-foreground"
+                      group.label === "Today"
+                        ? "bg-glass-strong text-foreground"
+                        : "bg-muted text-muted-foreground"
                     )}
                   >
                     {group.label}
@@ -188,7 +193,9 @@ export function ActivityTimeline({
                               {item.actorName ? (
                                 <>
                                   <span aria-hidden>·</span>
-                                  <span className="truncate font-medium text-foreground/70">{item.actorName}</span>
+                                  <span className="truncate font-medium text-foreground/70">
+                                    {item.actorName}
+                                  </span>
                                 </>
                               ) : null}
                               {item.messageStatus ? (

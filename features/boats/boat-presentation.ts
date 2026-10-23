@@ -58,16 +58,6 @@ export function timeToMinute(value: string): number | null {
   return minute >= 0 && minute <= 1440 ? minute : null;
 }
 
-/** 570 → "9:30 AM". */
-export function minuteLabel(minute: number): string {
-  if (minute >= 1440) return "midnight";
-  const h = Math.floor(minute / 60);
-  const m = minute % 60;
-  const suffix = h < 12 ? "AM" : "PM";
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return `${hour}${m ? `:${String(m).padStart(2, "0")}` : ""} ${suffix}`;
-}
-
 /** Dollars typed in a field → cents; "" → null. NaN stays NaN for the caller to refuse. */
 export function dollarsToCentsInput(value: string): number | null {
   const trimmed = value.replace(/[$,\s]/g, "");

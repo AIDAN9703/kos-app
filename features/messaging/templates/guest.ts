@@ -26,8 +26,8 @@ import type { TemplateData } from "./index";
 
 /**
  * The guest templates: an email draft (laid out by ./layout.ts) and a text
- * each. The wording follows today's emails (email.service.ts) where one
- * exists. Every price is the full price with the "Service fee" line in it
+ * each. The wording follows the emails sent before the rebuild, where one
+ * existed. Every price is the full price with the "Service fee" line in it
  * (rules 4.1, 4.2); every receipt says what was paid today, in total, what's
  * left and when it's due (8.6).
  */

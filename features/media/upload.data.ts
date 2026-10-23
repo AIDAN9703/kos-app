@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getImageKit } from "@/shared/lib/services/imagekit-server";
+import { uploadImageFlow } from "@/features/media/use-cases";
 import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
 import { assertCan, assertSignedIn, can } from "@/shared/lib/utils/auth-utils";
 import { mayAddPhotosTo } from "@/features/owner-listing/listing.data";
@@ -62,20 +62,10 @@ export async function uploadImage(input: {
       throw new UserFacingError("Invalid upload type");
   }
 
-  // Auto format/quality happen on the CDN side.
-  const result = await getImageKit().upload({
-    file: Buffer.from(await file.arrayBuffer()),
+  return uploadImageFlow({
+    file,
     fileName: `${type}_${Date.now()}.${file.name.split(".").pop()}`,
     folder,
-    useUniqueFileName: true,
     tags,
-    responseFields: ["tags", "metadata"],
   });
-  return {
-    url: result.url,
-    fileId: result.fileId,
-    thumbnailUrl: result.thumbnailUrl,
-    tags: result.tags,
-    metadata: result.metadata,
-  };
 }

@@ -5,7 +5,7 @@ import { stripeEvents } from "@/database/schema";
 
 /**
  * The stripe_event log: one row per Stripe event id, so a delivery Stripe
- * repeats or retries is handled once (moved from stripe-event.service.ts).
+ * repeats or retries is handled once.
  * Each call is its own short transaction (inTransaction): the claim commits
  * before the event is handled, so a crashed delivery leaves a claim that a
  * retry can take over.

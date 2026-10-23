@@ -29,9 +29,7 @@ export const saveBoatRatesSchema = z.object({
 });
 
 /** "YYYY-MM-DD", a date on the boat's clock. */
-const localDateField = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date like 2027-03-31.");
+const localDateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date like 2027-03-31.");
 
 const minuteOfDay = z
   .number({ invalid_type_error: "Pick a time of day." })
@@ -91,7 +89,3 @@ export const saveBoatBookingSettingsSchema = z.object({
   boatId: z.string().uuid(),
   patch: z.record(z.unknown()),
 });
-
-export type RateRowInput = z.infer<typeof rateRowSchema>;
-export type SaveBoatRatesInput = z.infer<typeof saveBoatRatesSchema>;
-export type BookingSettingsPatchInput = z.infer<typeof bookingSettingsPatchSchema>;

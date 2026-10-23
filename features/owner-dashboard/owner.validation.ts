@@ -54,7 +54,6 @@ export const blockMyDatesSchema = z
         ctx.addIssue({ code: "custom", path: ["toTime"], message: "Pick an end time" });
     }
   });
-export type BlockMyDatesInput = z.input<typeof blockMyDatesSchema>;
 
 /** The owner's nets for some of the boat's lengths, in cents. */
 export const setMyNetRatesSchema = z.object({
@@ -74,4 +73,3 @@ export const setMyNetRatesSchema = z.object({
     .min(1, "Enter at least one rate")
     .max(30),
 });
-export type SetMyNetRatesInput = z.input<typeof setMyNetRatesSchema>;

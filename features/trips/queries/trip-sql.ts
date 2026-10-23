@@ -17,7 +17,7 @@ export const DEFAULT_TIMEZONE = "America/New_York";
  */
 
 /*
- * Zones come from regions only: 0088 drops boat.timezone (SCHEMA §5), and a
+ * Zones come from regions only: 0088 dropped boat.timezone (SCHEMA §5), and a
  * boat with no region can't be live (boat_live_requires_region).
  */
 
@@ -48,13 +48,6 @@ export const firstStartSql: SQL<Date | null> = sql<Date | null>`(
    where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith((v: string | null) =>
   v === null ? null : new Date(v)
 );
-
-/** A timestamp read by raw SQL (drizzle hands those back as strings). */
-export function asDate(value: unknown): Date | null {
-  if (value === null || value === undefined) return null;
-  if (value instanceof Date) return value;
-  return new Date(String(value));
-}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

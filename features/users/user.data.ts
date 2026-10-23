@@ -14,7 +14,6 @@ import type {
   AdminUserProfile,
   BookedSummary,
   PaginatedUsersResponse,
-  UserOption,
   UserTripRow,
 } from "@/features/users/user.types";
 import {
@@ -82,7 +81,12 @@ async function tripRows(ids: string[]): Promise<UserTripRow[]> {
  * After their roles were saved: the change in the log, and their broker row
  * when they hold the broker role (made once, and put back in the pickers).
  */
-async function recordRoles(me: SessionUser, userId: string, before: Role[], after: Role[]): Promise<void> {
+async function recordRoles(
+  me: SessionUser,
+  userId: string,
+  before: Role[],
+  after: Role[]
+): Promise<void> {
   await runUseCase(recordRoleChange, { userId, before, after }, staffActor(me));
 }
 
@@ -127,7 +131,11 @@ export async function getUserProfile(id: string): Promise<AdminUserProfile | nul
   const scope = { userId: me.id, viewAll: true };
   const customer = await findCustomerByUser(db, id);
   const theirs = customer
-    ? await listTripIds(db, { customerId: customer.id, sort: "created", page: 1, pageSize: TRIPS_LISTED }, scope)
+    ? await listTripIds(
+        db,
+        { customerId: customer.id, sort: "created", page: 1, pageSize: TRIPS_LISTED },
+        scope
+      )
     : { ids: [], total: 0 };
   const isStaff = account.roles.includes("admin") || account.roles.includes("broker");
   const assigned = isStaff
@@ -149,17 +157,6 @@ export async function getUserProfile(id: string): Promise<AdminUserProfile | nul
   };
 }
 
-/** People for the account pickers (a boat's owner, linking an account). */
-export async function searchUserOptions(search?: string): Promise<UserOption[]> {
-  await assertCan({ user: ["list"] });
-  return userService.searchUserOptions(search);
-}
-
-export async function getUserOption(id: string): Promise<UserOption | null> {
-  await assertCan({ user: ["list"] });
-  return isUuid(id) ? userService.getUserOption(id) : null;
-}
-
 // ============================================================================
 // WRITES
 // ============================================================================
@@ -171,7 +168,9 @@ export async function getUserOption(id: string): Promise<UserOption | null> {
  * roles' log line and broker row didn't save (saving their access again
  * redoes both). The customer link is retried by itself when they verify.
  */
-export async function createUser(input: CreateUserInput): Promise<{ id: string; accessIncomplete: boolean }> {
+export async function createUser(
+  input: CreateUserInput
+): Promise<{ id: string; accessIncomplete: boolean }> {
   const me = await assertCan({ user: ["create"] });
   const parsed = createUserSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);

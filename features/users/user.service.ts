@@ -74,9 +74,10 @@ class UserService {
   async getAllUsers(filters?: UserFilterInput): Promise<PaginatedUsersResponse> {
     const { page, limit, offset } = resolveAdminListPagination(filters);
     const term = filters?.search?.trim();
-    const conditions = [term ? searchSql(term) : undefined, filters?.view ? viewSql(filters.view) : undefined].filter(
-      (c): c is SQL => c != null
-    );
+    const conditions = [
+      term ? searchSql(term) : undefined,
+      filters?.view ? viewSql(filters.view) : undefined,
+    ].filter((c): c is SQL => c != null);
     const where = conditions.length > 0 ? and(...conditions) : undefined;
 
     const [rows, [{ total }]] = await Promise.all([
@@ -204,13 +205,20 @@ class UserService {
           email,
           name: displayName(input.firstName, input.lastName, email),
           role: parseRoles(formatRoles(input.roles)),
-          data: { firstName: input.firstName, lastName: input.lastName, phoneNumber: input.phoneNumber || null },
+          data: {
+            firstName: input.firstName,
+            lastName: input.lastName,
+            phoneNumber: input.phoneNumber || null,
+          },
         },
         headers: await headers(),
       });
       createdId = user.id;
     } catch (error) {
-      if (error instanceof APIError && String(error.body?.code ?? "").startsWith("USER_ALREADY_EXISTS")) {
+      if (
+        error instanceof APIError &&
+        String(error.body?.code ?? "").startsWith("USER_ALREADY_EXISTS")
+      ) {
         throw new UserFacingError("Someone already has an account with this email.", 409);
       }
       throw error;
@@ -226,7 +234,12 @@ class UserService {
    */
   async updateDetails(id: string, input: UpdateUserDetailsInput): Promise<void> {
     const [current] = await db
-      .select({ firstName: users.firstName, lastName: users.lastName, email: users.email, phoneNumber: users.phoneNumber })
+      .select({
+        firstName: users.firstName,
+        lastName: users.lastName,
+        email: users.email,
+        phoneNumber: users.phoneNumber,
+      })
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
@@ -257,19 +270,27 @@ class UserService {
     try {
       await db.update(users).set(set).where(eq(users.id, id));
     } catch (error) {
-      if (pgErrorCode(error) === "23505") throw new UserFacingError("Someone else already uses that email.", 409);
+      if (pgErrorCode(error) === "23505")
+        throw new UserFacingError("Someone else already uses that email.", 409);
       throw error;
     }
     if (newEmail) {
-      await auth.api.sendVerificationEmail({ body: { email: newEmail, callbackURL: "/profile" } }).catch((err) =>
-        console.error("Verification email failed:", err)
-      );
+      await auth.api
+        .sendVerificationEmail({ body: { email: newEmail, callbackURL: "/profile" } })
+        .catch((err) => console.error("Verification email failed:", err));
     }
   }
 
   /** Replace the admin / broker roles (captain and crew are kept). Returns the roles before and after. */
-  async setAssignableRoles(id: string, picked: AssignableRole[]): Promise<{ before: Role[]; after: Role[] }> {
-    const [current] = await db.select({ role: users.role }).from(users).where(eq(users.id, id)).limit(1);
+  async setAssignableRoles(
+    id: string,
+    picked: AssignableRole[]
+  ): Promise<{ before: Role[]; after: Role[] }> {
+    const [current] = await db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
     if (!current) throw new UserFacingError("User not found", 404);
     const after = mergeAssignableRoles(current.role, picked);
     await setUserRoles(id, after);
@@ -280,7 +301,10 @@ class UserService {
   async setDeactivated(id: string, deactivated: boolean): Promise<void> {
     const requestHeaders = await headers();
     if (deactivated) {
-      await auth.api.banUser({ body: { userId: id, banReason: "Deactivated by an admin" }, headers: requestHeaders });
+      await auth.api.banUser({
+        body: { userId: id, banReason: "Deactivated by an admin" },
+        headers: requestHeaders,
+      });
     } else {
       await auth.api.unbanUser({ body: { userId: id }, headers: requestHeaders });
     }
@@ -294,7 +318,10 @@ class UserService {
   /** Delete an account outright — only when nothing points at it (see hasNoRecords). */
   async deleteUser(id: string): Promise<void> {
     if (!(await this.hasNoRecords(id))) {
-      throw new UserFacingError("This person has trips or history, so they can't be deleted. Deactivate them instead.", 409);
+      throw new UserFacingError(
+        "This person has trips or history, so they can't be deleted. Deactivate them instead.",
+        409
+      );
     }
     await auth.api.removeUser({ body: { userId: id }, headers: await headers() });
   }
@@ -311,23 +338,18 @@ class UserService {
         profileImage: users.profileImage,
       })
       .from(users)
-      .where(and(or(hasRoleSql("admin"), hasRoleSql("broker")), eq(users.status, "ACTIVE"), notDeactivatedSql()))
+      .where(
+        and(
+          or(hasRoleSql("admin"), hasRoleSql("broker")),
+          eq(users.status, "ACTIVE"),
+          notDeactivatedSql()
+        )
+      )
       .orderBy(desc(users.createdAt))
       .limit(50);
   }
 
-  /** People for the account pickers, newest first. */
-  async searchUserOptions(search?: string, limit = 20): Promise<UserOption[]> {
-    const term = search?.trim();
-    return db
-      .select(userOptionColumns)
-      .from(users)
-      .where(and(notDeactivatedSql(), term ? searchSql(term) : undefined))
-      .orderBy(desc(users.createdAt))
-      .limit(limit);
-  }
-
-  /** One person in the picker shape (shows the current selection). */
+  /** One person's id, name, email and phone. */
   async getUserOption(id: string): Promise<UserOption | null> {
     const [row] = await db.select(userOptionColumns).from(users).where(eq(users.id, id)).limit(1);
     return row ?? null;
@@ -348,7 +370,12 @@ class UserService {
       .select({ id: users.id })
       .from(users)
       .where(
-        and(eq(users.id, userId), or(hasRoleSql("admin"), hasRoleSql("broker")), eq(users.status, "ACTIVE"), notDeactivatedSql())
+        and(
+          eq(users.id, userId),
+          or(hasRoleSql("admin"), hasRoleSql("broker")),
+          eq(users.status, "ACTIVE"),
+          notDeactivatedSql()
+        )
       )
       .limit(1);
     return row != null;

@@ -12,7 +12,13 @@ import {
   type FilterChipItem,
   type SegmentedOption,
 } from "@/shared/admin/filters";
-import { OPEN_STAGES, REGION_IDS, TRIP_STAGES, type RegionId, type TripStage } from "@/shared/domain/values";
+import {
+  OPEN_STAGES,
+  REGION_IDS,
+  TRIP_STAGES,
+  type RegionId,
+  type TripStage,
+} from "@/shared/domain/values";
 import {
   BOARD_SORTS,
   boardSearchParams,
@@ -60,17 +66,20 @@ function stageOptions(counts: Record<TripStage, number>): SegmentedOption<BoardS
   const all = TRIP_STAGES.reduce((sum, s) => sum + counts[s], 0);
   return [
     { value: "open", label: "Open", count: open },
-    ...TRIP_STAGES.map((stage) => ({ value: stage, label: STAGE_LABELS[stage], count: counts[stage] })),
+    ...TRIP_STAGES.map((stage) => ({
+      value: stage,
+      label: STAGE_LABELS[stage],
+      count: counts[stage],
+    })),
     { value: "all", label: "All", count: all },
   ];
 }
 
 /**
- * The board's toolbar (adapted from the old AdminBookingFilter): the stage
- * pills on top, then search, whose trips, which dates and the Filters
- * popover (region, what needs attention, a staff member, the order), and on
- * the admin board the Table/Calendar pills. The calendar picks its dates by
- * month, so it has no date pills.
+ * The board's toolbar: the stage pills on top, then search, whose trips,
+ * which dates and the Filters popover (region, what needs attention, a staff
+ * member, the order), and on the admin board the Table/Calendar pills. The
+ * calendar picks its dates by month, so it has no date pills.
  */
 export function TripsBoardToolbar({
   counts,
@@ -86,22 +95,42 @@ export function TripsBoardToolbar({
   /** The Table/Calendar pills (the admin board, when it has a calendar). */
   showViews?: boolean;
 }) {
-  const [filters, setFilters] = useQueryStates(boardSearchParams, { clearOnDefault: true, shallow: false });
+  const [filters, setFilters] = useQueryStates(boardSearchParams, {
+    clearOnDefault: true,
+    shallow: false,
+  });
   const update = (patch: { [K in keyof typeof filters]?: (typeof filters)[K] | null }) =>
     setFilters({ ...patch, page: 1 });
 
   const calendarView = showViews && filters.view === "calendar";
   // A flag this viewer may not filter by (an owner-pay one in an old link) is ignored, as the door does.
-  const attention = filters.attention && attentionFlags.includes(filters.attention) ? filters.attention : null;
+  const attention =
+    filters.attention && attentionFlags.includes(filters.attention) ? filters.attention : null;
   const staffName = (id: string) => staff.find((s) => s.userId === id)?.name ?? "Someone";
   const activeCount =
-    (filters.region ? 1 : 0) + (attention ? 1 : 0) + (filters.staff ? 1 : 0) + (filters.sort !== "start" ? 1 : 0);
+    (filters.region ? 1 : 0) +
+    (attention ? 1 : 0) +
+    (filters.staff ? 1 : 0) +
+    (filters.sort !== "start" ? 1 : 0);
   const clearAll = () =>
-    setFilters({ search: "", scope: null, staff: null, region: null, attention: null, time: null, sort: null, page: 1 });
+    setFilters({
+      search: "",
+      scope: null,
+      staff: null,
+      region: null,
+      attention: null,
+      time: null,
+      sort: null,
+      page: 1,
+    });
 
   const chips: FilterChipItem[] = [];
   if (filters.region) {
-    chips.push({ key: "region", label: `Region: ${REGION_LABELS[filters.region]}`, onRemove: () => update({ region: null }) });
+    chips.push({
+      key: "region",
+      label: `Region: ${REGION_LABELS[filters.region]}`,
+      onRemove: () => update({ region: null }),
+    });
   }
   if (attention) {
     chips.push({
@@ -111,10 +140,18 @@ export function TripsBoardToolbar({
     });
   }
   if (filters.staff) {
-    chips.push({ key: "staff", label: `Owner: ${staffName(filters.staff)}`, onRemove: () => update({ staff: null }) });
+    chips.push({
+      key: "staff",
+      label: `Owner: ${staffName(filters.staff)}`,
+      onRemove: () => update({ staff: null }),
+    });
   }
   if (filters.sort !== "start") {
-    chips.push({ key: "sort", label: `Order: ${SORT_LABELS[filters.sort]}`, onRemove: () => update({ sort: null }) });
+    chips.push({
+      key: "sort",
+      label: `Order: ${SORT_LABELS[filters.sort]}`,
+      onRemove: () => update({ sort: null }),
+    });
   }
 
   return (
@@ -141,7 +178,12 @@ export function TripsBoardToolbar({
           onChange={(scope) => update({ scope, staff: null })}
         />
         {calendarView ? null : (
-          <SegmentedPills label="Trip dates" options={TIMES} value={filters.time} onChange={(time) => update({ time })} />
+          <SegmentedPills
+            label="Trip dates"
+            options={TIMES}
+            value={filters.time}
+            onChange={(time) => update({ time })}
+          />
         )}
 
         <FilterPopover activeCount={activeCount} onClearAll={clearAll}>

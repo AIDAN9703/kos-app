@@ -4,9 +4,8 @@ import type { ParameterValue, VEvent } from "node-ical";
 import { fromZonedTime } from "date-fns-tz";
 
 /**
- * The iCal import's fetch and parse (copied from
- * services/external-calendar-sync.service.ts). No database: the sync flow
- * calls this outside any transaction, then stores what it returns.
+ * The iCal import's fetch and parse. No database: the sync flow calls this
+ * outside any transaction, then stores what it returns.
  *
  * - Recurring events are expanded into their occurrences inside the window
  *   (RRULE, EXDATE and RECURRENCE-ID overrides, handled by node-ical).

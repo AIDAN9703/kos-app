@@ -4,7 +4,8 @@ import { apiSuccess, apiErrorFrom } from "@/shared/lib/utils/api-helpers";
 
 /**
  * GET /api/admin/boats/list
- * Boats for the staff pickers (BoatSelect, the booking composer).
+ * Boats for the staff pickers (BoatSelect: the trip composer and the trip
+ * page's boat dialogs).
  * Query params: search (optional, min 2 chars) - filters by name, make, model, location.
  */
 export async function GET(request: NextRequest) {

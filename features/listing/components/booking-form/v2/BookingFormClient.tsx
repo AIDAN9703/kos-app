@@ -23,8 +23,6 @@ import {
 } from "./fields";
 import { useBookingForm } from "./useBookingForm";
 
-export type BookingVariant = "instant" | "request";
-
 /** A JS date from the calendar (the viewer's midnight) as the boat's calendar day. */
 function toLocalDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

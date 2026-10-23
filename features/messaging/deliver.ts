@@ -3,8 +3,9 @@ import type { OutgoingMessage } from "./send";
 
 /**
  * Pure rules for where a message goes and whether it may go at all (section
- * 7). One rule for every email and text, replacing the three gates in today's
- * code (email.service.ts, twilio.service.ts, mailIsLive in the payout service).
+ * 7). One rule for every email and text, replacing the old email and payout
+ * services' gates. twilio.service.ts keeps its own as well, which also covers
+ * Verify's sign-in codes.
  */
 
 /** Resend's test inbox: mail sent there is accepted and goes no further. */

@@ -29,9 +29,7 @@ interface FeedTokenInput {
 function getSecret(): string {
   const secret = process.env[ENV_VAR];
   if (!secret) {
-    throw new Error(
-      `${ENV_VAR} is not set — required to sign calendar feed URLs`,
-    );
+    throw new Error(`${ENV_VAR} is not set — required to sign calendar feed URLs`);
   }
   return secret;
 }
@@ -64,20 +62,4 @@ export function verifyFeedToken(input: FeedTokenInput, token: string): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * Build the full subscribe URL for a given feed.
- *
- * @param origin e.g. `https://kosyachts.com`
- */
-export function buildFeedUrl(origin: string, input: FeedTokenInput): string {
-  const bag = input as unknown as Record<string, string | undefined>;
-  const token = signFeedToken(input);
-  const params = new URLSearchParams({ token });
-  for (const key of SIGNED_KEYS) {
-    const value = bag[key];
-    if (value != null && value !== "") params.set(key, value);
-  }
-  return `${origin.replace(/\/$/, "")}/api/calendar/feed.ics?${params.toString()}`;
 }

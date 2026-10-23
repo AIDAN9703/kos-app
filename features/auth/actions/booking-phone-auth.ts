@@ -6,7 +6,8 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 
 /**
  * The booking flow's texted-code sign-in. Thin wrappers over
- * phone-sign-in.data.ts, which checks each code once and throttles attempts.
+ * phone-sign-in.data.ts, which throttles attempts; its flows check each code
+ * once.
  */
 
 export async function sendBookingPhoneCode(phoneNumber: string): Promise<ActionResponse<null>> {

@@ -139,7 +139,9 @@ function boatPrice(b: BoatDraft, canSetOwnerPay: boolean) {
     useRate: b.priceMode === "rate" ? true : charter === undefined ? false : undefined,
     cleaningCents: b.cleaning.trim() === "" ? undefined : (inputToCents(b.cleaning) ?? undefined),
     ownerPayCents:
-      canSetOwnerPay && b.ownerPay.trim() !== "" ? (inputToCents(b.ownerPay) ?? undefined) : undefined,
+      canSetOwnerPay && b.ownerPay.trim() !== ""
+        ? (inputToCents(b.ownerPay) ?? undefined)
+        : undefined,
   };
 }
 

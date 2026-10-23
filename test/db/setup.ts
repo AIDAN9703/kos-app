@@ -212,7 +212,7 @@ vi.mock(
     }) satisfies typeof import("@/shared/lib/services/resend.client")
 );
 
-// The Stripe calls the payment flows make (features/payments/stripe/*), as a fake.
+// The Stripe calls the flows make (features/payments/stripe/*), as a fake.
 vi.mock(
   "@/features/payments/stripe/customer",
   () =>
@@ -220,6 +220,10 @@ vi.mock(
       ensureStripeCustomer: async (c: { customerId: string; stripeCustomerId: string | null }) => {
         stubs.stripeCalls.push(`customers.create ${c.customerId}`);
         return c.stripeCustomerId ?? `cus_test_${c.customerId.replaceAll("-", "")}`;
+      },
+      billingPortalUrl: async (stripeCustomerId: string) => {
+        stubs.stripeCalls.push(`billingPortal.sessions.create ${stripeCustomerId}`);
+        return `https://billing.stripe.test/p/session/${stripeCustomerId}`;
       },
     }) satisfies typeof import("@/features/payments/stripe/customer")
 );

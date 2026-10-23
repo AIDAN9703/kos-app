@@ -1,5 +1,4 @@
 import * as z from "zod";
-import { bookingRequestSchema } from "@/features/_validation/validations";
 import { emailSchema, phoneRequiredSchema } from "./common";
 
 /**
@@ -16,12 +15,7 @@ const baseContactSchema = z.object({
 });
 
 /** Fuzzy time-of-day preference — mirrors the PreferredTimeOfDay pg enum. */
-const preferredTimeOfDaySchema = z.enum([
-  "MORNING",
-  "AFTERNOON",
-  "EVENING",
-  "FLEXIBLE",
-]);
+const preferredTimeOfDaySchema = z.enum(["MORNING", "AFTERNOON", "EVENING", "FLEXIBLE"]);
 
 /** Day charter / Request to Book - date, time-of-day, budget, guests + SMS consent */
 export const requestToBookSchema = baseContactSchema.extend({
@@ -52,24 +46,5 @@ export const termCharterInquirySchema = baseContactSchema.extend({
   }),
 });
 
-/**
- * Contact step for SIGNED-IN users: identity comes from the account, so the
- * form only carries notes + terms — and a phone number when the account
- * doesn't have one (e.g. Google sign-ups).
- */
-export const boatMemberInquiryContactSchema = z.object({
-  phone: z.union([phoneRequiredSchema, z.literal("")]).optional(),
-  message: z.string().max(2000).optional(),
-  termsAgreed: z.boolean().refine((val) => val === true, {
-    message: "You must agree to the terms and conditions",
-  }),
-});
-
-/** Signed-in boat inquiry — trip fields + the slim member contact step. */
-export const boatMemberInquirySchema = bookingRequestSchema.merge(
-  boatMemberInquiryContactSchema
-);
-
 export type RequestToBookFormData = z.infer<typeof requestToBookSchema>;
 export type TermCharterFormData = z.infer<typeof termCharterInquirySchema>;
-export type BoatMemberInquiryContactFormData = z.infer<typeof boatMemberInquiryContactSchema>;

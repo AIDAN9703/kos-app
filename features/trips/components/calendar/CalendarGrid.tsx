@@ -59,8 +59,7 @@ function Chip({ chip }: { chip: DayChip }) {
  * Days as a calendar: weekday headings, then a cell per day with its items
  * as chips (each in its boat's local time), "+N more" for a busy day, and a
  * hover + that starts a trip on that day. The trips board's month and the
- * desk's two weeks both draw with it. Adapted from the old bookings
- * calendar's grid.
+ * desk's two weeks both draw with it.
  */
 export function CalendarGrid({
   days,
@@ -91,7 +90,13 @@ export function CalendarGrid({
         ))}
       </div>
 
-      <div className={cn("min-h-0 overflow-y-auto transition-opacity", fill && "flex-1", bodyClassName)}>
+      <div
+        className={cn(
+          "min-h-0 overflow-y-auto transition-opacity",
+          fill && "flex-1",
+          bodyClassName
+        )}
+      >
         <div
           className={cn(
             "grid grid-cols-7",
@@ -140,7 +145,10 @@ export function CalendarGrid({
                       <span
                         key={chip.key}
                         aria-hidden
-                        className={cn("size-1.5 rounded-full bg-current", CHIP_TONE_CLASSES[chip.tone])}
+                        className={cn(
+                          "size-1.5 rounded-full bg-current",
+                          CHIP_TONE_CLASSES[chip.tone]
+                        )}
                       />
                     ))}
                   </div>
@@ -155,7 +163,9 @@ export function CalendarGrid({
                         +{list.length - VISIBLE} more
                       </PopoverTrigger>
                       <PopoverContent align="start" className="w-64 space-y-1 rounded-xl p-2">
-                        <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">{dayHeading(day)}</p>
+                        <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">
+                          {dayHeading(day)}
+                        </p>
                         {list.map((chip) => (
                           <Chip key={chip.key} chip={chip} />
                         ))}

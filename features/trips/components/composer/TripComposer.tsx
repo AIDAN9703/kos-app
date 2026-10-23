@@ -19,11 +19,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { CHANNELS, type Channel } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
 import { cn } from "@/shared/lib/utils/general-utils";
-import {
-  convertInquiryAction,
-  createTripAction,
-  previewPriceAction,
-} from "../../trip.actions";
+import { convertInquiryAction, createTripAction, previewPriceAction } from "../../trip.actions";
 import { CHANNEL_LABELS } from "../../trip-presentation";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { DollarField, FormSection, MoneyGroup, MoneyRow } from "../trip-page/fields";
@@ -51,7 +47,6 @@ const HOLD_CHOICES = [24, 48, 72, 168];
  * party), the price extras, and what the trip is about on the left; on the
  * right the live price (what the save would write: rates, the service fee,
  * the deposit), the rule checks, and Save or Save and send the quote.
- * Adapted from the booking composer of 2026-09.
  */
 export function TripComposer({
   data,
@@ -68,21 +63,34 @@ export function TripComposer({
   );
 }
 
-function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: string; name: string }[] }) {
+function ComposerForm({
+  data,
+  staff,
+}: {
+  data: ComposerVM;
+  staff: { userId: string; name: string }[];
+}) {
   const router = useRouter();
   const run = useTripRunner();
   const [draft, setDraft] = useState<ComposerDraft>(() => initialDraft(data));
   const [preview, setPreview] = useState<{ key: string; value: PricePreview } | null>(null);
   // A failed preview, for the input it failed on: the panel says so instead of spinning.
   const [previewError, setPreviewError] = useState<{ key: string; message: string } | null>(null);
-  const [send, setSend] = useState({ email: true, sms: false, holdHours: data.policy.quoteHoldHours });
+  const [send, setSend] = useState({
+    email: true,
+    sms: false,
+    holdHours: data.policy.quoteHoldHours,
+  });
   const [busy, setBusy] = useState<"save" | "send" | null>(null);
   const v = data.viewer;
   const converting = data.inquiry !== null;
 
   const set = (patch: Partial<ComposerDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setBoat = (key: string, patch: Partial<ComposerDraft["boats"][number]>) =>
-    setDraft((d) => ({ ...d, boats: d.boats.map((b) => (b.key === key ? { ...b, ...patch } : b)) }));
+    setDraft((d) => ({
+      ...d,
+      boats: d.boats.map((b) => (b.key === key ? { ...b, ...patch } : b)),
+    }));
 
   // The live price, a moment after typing stops.
   const input = useMemo(() => previewInput(draft, v.canSetOwnerPay), [draft, v.canSetOwnerPay]);
@@ -101,7 +109,11 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
           } else setPreviewError({ key: inputKey, message: r.error });
         })
         .catch(() => {
-          if (live) setPreviewError({ key: inputKey, message: "Couldn't price the trip. Try again in a moment." });
+          if (live)
+            setPreviewError({
+              key: inputKey,
+              message: "Couldn't price the trip. Try again in a moment.",
+            });
         });
     }, 350);
     return () => {
@@ -111,8 +123,9 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
   }, [inputKey]);
 
   const ready = draft.boats.filter(boatReady);
-  const shown = ready.length > 0 ? preview?.value ?? null : null;
-  const failed = previewError !== null && previewError.key === inputKey ? previewError.message : null;
+  const shown = ready.length > 0 ? (preview?.value ?? null) : null;
+  const failed =
+    previewError !== null && previewError.key === inputKey ? previewError.message : null;
   const stale = shown !== null && preview?.key !== inputKey && failed === null;
   const boatPreview = (key: string) => {
     const i = ready.findIndex((b) => b.key === key);
@@ -123,18 +136,30 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
   const unpriced =
     shown !== null &&
     ready.every((b, i) =>
-      b.priceMode === "hand" ? b.charter.trim() === "" : !(shown.boats.find((x) => x.index === i)?.rate)
+      b.priceMode === "hand"
+        ? b.charter.trim() === ""
+        : !shown.boats.find((x) => x.index === i)?.rate
     ) &&
     !hasExtras(draft);
-  const hard = (shown?.warnings ?? []).filter((w) => w.hard && !(unpriced && w.code === "NO_PRICE"));
+  const hard = (shown?.warnings ?? []).filter(
+    (w) => w.hard && !(unpriced && w.code === "NO_PRICE")
+  );
   const soft = (shown?.warnings ?? []).filter((w) => !w.hard);
   const customerOk =
     draft.customer.kind === "known" ||
     (draft.customer.name.trim() !== "" &&
       (draft.customer.email.trim() !== "" || draft.customer.phone.trim() !== ""));
-  const canSave = customerOk && ready.length === draft.boats.length && ready.length > 0 && hard.length === 0 && !stale && failed === null;
+  const canSave =
+    customerOk &&
+    ready.length === draft.boats.length &&
+    ready.length > 0 &&
+    hard.length === 0 &&
+    !stale &&
+    failed === null;
   const known = draft.customer.kind === "known" ? draft.customer : null;
-  const hasEmail = known ? Boolean(known.email) : draft.customer.kind === "new" && draft.customer.email.trim() !== "";
+  const hasEmail = known
+    ? Boolean(known.email)
+    : draft.customer.kind === "new" && draft.customer.email.trim() !== "";
   const canSend =
     canSave && !unpriced && (shown?.totalCents ?? 0) > 0 && ((send.email && hasEmail) || send.sms);
 
@@ -142,17 +167,26 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
   const assignPicker = v.canAssign && staff.length > 0;
   async function save(andSend: boolean) {
     setBusy(andSend ? "send" : "save");
-    const assigned = { ...draft, staffUserId: draft.staffUserId ?? (assignPicker ? v.userId : null) };
+    const assigned = {
+      ...draft,
+      staffUserId: draft.staffUserId ?? (assignPicker ? v.userId : null),
+    };
     const trip = (ack: boolean) =>
       tripInput(assigned, {
         canSetOwnerPay: v.canSetOwnerPay,
         priced: !unpriced,
-        send: andSend ? { email: send.email && hasEmail, sms: send.sms, holdHours: send.holdHours } : null,
+        send: andSend
+          ? { email: send.email && hasEmail, sms: send.sms, holdHours: send.holdHours }
+          : null,
         acknowledgeWarnings: ack,
       });
     const r = data.inquiry
-      ? await run((ack) => convertInquiryAction({ inquiryId: data.inquiry!.id, trip: trip(ack) }), { refresh: false })
-      : await run((ack) => createTripAction({ customer: customerInput(draft), ...trip(ack) }), { refresh: false });
+      ? await run((ack) => convertInquiryAction({ inquiryId: data.inquiry!.id, trip: trip(ack) }), {
+          refresh: false,
+        })
+      : await run((ack) => createTripAction({ customer: customerInput(draft), ...trip(ack) }), {
+          refresh: false,
+        });
     setBusy(null);
     if (r.ok) router.replace(`${v.basePath}/${r.data.tripId}`);
   }
@@ -186,7 +220,10 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
           />
           {data.inquiry ? <InquiryNote inquiry={data.inquiry} /> : null}
 
-          <GlassPanel title={draft.boats.length > 1 ? `Boats · ${draft.boats.length}` : "The trip"} className="gap-5">
+          <GlassPanel
+            title={draft.boats.length > 1 ? `Boats · ${draft.boats.length}` : "The trip"}
+            className="gap-5"
+          >
             {draft.boats.map((b, i) => (
               <ComposerBoat
                 key={b.key}
@@ -209,7 +246,11 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
                 set({
                   boats: [
                     ...draft.boats,
-                    emptyBoat({ startsAt: first?.startsAt ?? "", endsAt: first?.endsAt ?? "", guests: first?.guests ?? "2" }),
+                    emptyBoat({
+                      startsAt: first?.startsAt ?? "",
+                      endsAt: first?.endsAt ?? "",
+                      guests: first?.guests ?? "2",
+                    }),
                   ],
                 });
               }}
@@ -225,7 +266,11 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
                 <Input
                   value={o.label}
                   onChange={(e) =>
-                    set({ other: draft.other.map((x) => (x.key === o.key ? { ...x, label: e.target.value } : x)) })
+                    set({
+                      other: draft.other.map((x) =>
+                        x.key === o.key ? { ...x, label: e.target.value } : x
+                      ),
+                    })
                   }
                   placeholder="What it's for"
                   className="h-9"
@@ -266,7 +311,9 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
                 variant="glass"
                 size="sm"
                 className="h-8 gap-1.5 border-0 px-3 text-xs"
-                onClick={() => set({ other: [...draft.other, { key: nextKey("other"), label: "", amount: "" }] })}
+                onClick={() =>
+                  set({ other: [...draft.other, { key: nextKey("other"), label: "", amount: "" }] })
+                }
               >
                 <Plus className="size-3.5" />
                 Another line
@@ -291,7 +338,9 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
                   </SelectContent>
                 </Select>
                 {draft.channel === "BOATSETTER" || draft.channel === "GETMYBOAT" ? (
-                  <p className="text-xs text-muted-foreground">Marketplace trips have no service fee.</p>
+                  <p className="text-xs text-muted-foreground">
+                    Marketplace trips have no service fee.
+                  </p>
                 ) : null}
               </div>
               <div className="space-y-1.5">
@@ -388,21 +437,33 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
             ) : null}
             {shown === null ? (
               failed === null ? (
-                <p className="text-sm text-muted-foreground">Pick a boat and a time to see the price.</p>
+                <p className="text-sm text-muted-foreground">
+                  Pick a boat and a time to see the price.
+                </p>
               ) : null
             ) : (
-              <PreviewBody preview={shown} manyBoats={ready.length > 1} names={ready.map((b) => b.boat?.name ?? "Boat")} />
+              <PreviewBody
+                preview={shown}
+                manyBoats={ready.length > 1}
+                names={ready.map((b) => b.boat?.name ?? "Boat")}
+              />
             )}
             {hard.length > 0 || soft.length > 0 ? (
               <ul className="space-y-1.5 text-xs">
                 {hard.map((w) => (
-                  <li key={`h-${w.code}-${w.message}`} className="flex gap-2 rounded-lg bg-destructive-soft px-2.5 py-1.5 text-foreground">
+                  <li
+                    key={`h-${w.code}-${w.message}`}
+                    className="flex gap-2 rounded-lg bg-destructive-soft px-2.5 py-1.5 text-foreground"
+                  >
                     <AlertTriangle className="mt-px size-3.5 shrink-0 text-destructive" />
                     {w.message}
                   </li>
                 ))}
                 {soft.map((w) => (
-                  <li key={`s-${w.code}-${w.message}`} className="flex gap-2 rounded-lg bg-warning-soft px-2.5 py-1.5 text-foreground">
+                  <li
+                    key={`s-${w.code}-${w.message}`}
+                    className="flex gap-2 rounded-lg bg-warning-soft px-2.5 py-1.5 text-foreground"
+                  >
                     <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning" />
                     {w.message}
                   </li>
@@ -463,7 +524,11 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
                 onClick={() => void save(true)}
                 disabled={!canSend || busy !== null}
               >
-                {busy === "send" ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                {busy === "send" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Send className="size-4" />
+                )}
                 Save and send the quote
               </Button>
               <Button
@@ -478,7 +543,8 @@ function ComposerForm({ data, staff }: { data: ComposerVM; staff: { userId: stri
             </div>
             {!customerOk ? (
               <p className="text-xs text-muted-foreground">
-                Add the guest&apos;s name and an email or phone, or pick them from the customers on file.
+                Add the guest&apos;s name and an email or phone, or pick them from the customers on
+                file.
               </p>
             ) : null}
           </GlassPanel>
@@ -518,9 +584,7 @@ function PreviewBody({
   names: string[];
 }) {
   const byBoat = (i: number | null) =>
-    preview.lines.filter(
-      (l) => l.boatIndex === i && l.kind !== "SERVICE_FEE" && l.kind !== "TAX"
-    );
+    preview.lines.filter((l) => l.boatIndex === i && l.kind !== "SERVICE_FEE" && l.kind !== "TAX");
   const tripLevel = byBoat(null);
   return (
     <div className="space-y-4 text-sm">
@@ -562,7 +626,9 @@ function PreviewBody({
           label={
             preview.depositBps >= 10_000 ? "Paid in full" : `Deposit (${preview.depositBps / 100}%)`
           }
-          value={formatCents(preview.depositBps >= 10_000 ? preview.totalCents : preview.depositCents)}
+          value={formatCents(
+            preview.depositBps >= 10_000 ? preview.totalCents : preview.depositCents
+          )}
           muted
         />
       </MoneyGroup>

@@ -13,10 +13,10 @@ import type {
   CaptainSummary,
   ContactPreferences,
 } from "@/features/profile/profile.types";
+import { openBillingPortalFlow } from "@/features/profile/use-cases";
 import { guestActor } from "@/shared/lib/auth/actor";
 import { auth } from "@/shared/lib/auth/auth";
 import { displayName } from "@/shared/lib/auth/session-user";
-import { getStripe } from "@/shared/lib/services/stripe.service";
 import { runUseCase } from "@/shared/lib/use-case";
 import {
   AccessDenied,
@@ -25,7 +25,6 @@ import {
   UserFacingError,
 } from "@/shared/lib/errors";
 import { assertSignedIn, authRequestHeaders, hasRole } from "@/shared/lib/utils/auth-utils";
-import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { emailSchema, passwordSchema } from "@/shared/lib/validation/common";
 
@@ -282,21 +281,9 @@ export async function changeMyPassword(input: ChangePasswordInput): Promise<void
 
 /**
  * A Stripe billing portal session for the person's card payments and saved
- * cards. Only for someone who has paid by card: the Stripe customer is the
- * one their checkouts used (customer.stripe_customer_id). Returns its URL.
+ * cards (openBillingPortalFlow). Returns its URL.
  */
 export async function openMyBillingPortal(): Promise<string> {
   const me = await assertSignedIn("Sign in to see your payments.");
-  const customer = await findCustomerByUser(db, me.id);
-  if (!customer?.stripeCustomerId) {
-    throw new UserFacingError(
-      "You haven't paid by card yet. Every receipt is also emailed to you.",
-      404
-    );
-  }
-  const portal = await getStripe().billingPortal.sessions.create({
-    customer: customer.stripeCustomerId,
-    return_url: `${getBaseUrl()}/profile/trips`,
-  });
-  return portal.url;
+  return openBillingPortalFlow(me.id);
 }

@@ -25,5 +25,3 @@ export const updatePolicySchema = z
     mailingAddress: z.string().max(500, "Keep the address under 500 characters.").nullable(),
   })
   .partial();
-
-export type UpdatePolicyInput = z.infer<typeof updatePolicySchema>;

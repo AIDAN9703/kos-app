@@ -14,9 +14,6 @@ import type { RegionId } from "@/shared/domain/values";
 /** KOS's usual markup (a new boat's default): what the earnings estimate assumes. */
 export const DEFAULT_MARKUP_PERCENT = 15;
 
-/** The markups an admin can set (the database checks the same range). */
-export const MARKUP_LIMITS = { min: 0, max: 50 } as const;
-
 /** Trip lengths an owner can price, in hours (Boatsetter uses the same set). */
 export const TRIP_LENGTHS = [2, 3, 4, 6, 8] as const;
 
@@ -140,14 +137,6 @@ export const LISTING_REGIONS: readonly { value: RegionId; label: string; hint: s
   { value: "chicago", label: "Chicago", hint: "Central time" },
   { value: "greece", label: "Greece", hint: "Athens time" },
 ];
-
-/** The owner's words for each listing state. */
-export const LISTING_STATUS_LABELS = {
-  DRAFT: "Draft",
-  IN_REVIEW: "With KOS",
-  CHANGES_REQUESTED: "Changes requested",
-  APPROVED: "Approved",
-} as const;
 
 /** Build years for the year picker, newest first (next model year down to 1960). */
 export const BUILD_YEARS = Array.from(

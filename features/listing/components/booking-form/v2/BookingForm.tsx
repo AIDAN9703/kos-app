@@ -3,8 +3,6 @@ import type { BookingPickerLayout } from "../shared/booking-picker-layout";
 import { BoatQuestionCard } from "./BoatQuestionCard";
 import { BookingFormClient } from "./BookingFormClient";
 
-export type { BookingVariant } from "./BookingFormClient";
-
 /**
  * The boat page's booking card (server): the boat's lengths and prices,
  * worked out from its rates with the service fee included (rule 4.1), then

@@ -138,25 +138,6 @@ export async function listStaleCheckouts(
   ];
 }
 
-/** Each refund with the REFUND_CREDIT line that decides it (0 when none), oldest first. */
-export async function listRefundsForTrip(
-  q: Queryable,
-  tripId: string
-): Promise<(RefundRow & { creditCents: number })[]> {
-  const rows = await q
-    .select({ refund: refunds, lineCents: tripLines.amountCents })
-    .from(refunds)
-    .innerJoin(payments, eq(payments.id, refunds.paymentId))
-    .leftJoin(
-      tripLines,
-      and(eq(tripLines.refundId, refunds.id), eq(tripLines.kind, "REFUND_CREDIT"))
-    )
-    .where(eq(payments.tripId, tripId))
-    .orderBy(asc(refunds.createdAt), asc(refunds.id));
-  // The line is the credit as a price change (≤ 0); the credit is its size.
-  return rows.map((r) => ({ ...r.refund, creditCents: r.lineCents ? -r.lineCents : 0 }));
-}
-
 export async function listDisputesForTrip(q: Queryable, tripId: string): Promise<DisputeRow[]> {
   const rows = await q
     .select({ dispute: disputes })

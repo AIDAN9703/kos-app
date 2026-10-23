@@ -3,9 +3,8 @@ import { Plus } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 
 /**
- * The board's one way in (adapted from the old BookingsHeaderCta): the trip
- * composer. A call or a DM that isn't a booking yet is logged as an inquiry
- * instead.
+ * The board's one way in: the trip composer. A call or a DM that isn't a
+ * booking yet is logged as an inquiry instead.
  */
 export function NewTripButton({ basePath }: { basePath: "/admin/trips" | "/brokers/trips" }) {
   return (

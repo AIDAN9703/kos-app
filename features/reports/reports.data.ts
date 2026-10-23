@@ -5,12 +5,8 @@ import { z } from "zod";
 import { db } from "@/database/client";
 import { attentionSeverity } from "@/features/admin/attention";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
-import {
-  listRecentActivity,
-  type TimelineItem,
-} from "@/features/history/queries/events.reads";
+import { listRecentActivity, type TimelineItem } from "@/features/history/queries/events.reads";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
-import type { CalendarItem } from "@/features/trips/board.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { REGION_IDS, type RegionId } from "@/shared/domain/values";
@@ -23,19 +19,16 @@ import {
   needsAttention,
   outstandingBalances,
   revenueByMonth,
-  upcomingDepartures,
   type AttentionItem,
   type DeskNumbers,
 } from "./queries/dashboard.reads";
 
 /**
- * The desk dashboard's doors (rules 6.8 and 15): headline numbers, the
- * revenue trend, Needs attention, departures, activity and the fleet's
- * leaders. Company-wide figures and money need every trip and the company's
- * economics (trip:view-all + trip:view-economics), so they're admins'.
- * Needs attention and the bell work for any staff member: a broker gets
- * their own trips and inquiries plus the unassigned ones, without owner pay
- * (section 9).
+ * The desk dashboard's doors (rules 6.8 and 15): headline numbers, the revenue trend, Needs
+ * attention, activity and the fleet's leaders. Company-wide figures and money need every trip and
+ * the company's economics (trip:view-all + trip:view-economics), so they're admins'. Needs
+ * attention and the bell work for any staff member: a broker gets their own trips and inquiries
+ * plus the unassigned ones, without owner pay (section 9).
  */
 
 /** The policy once per request: Needs attention reads it. */
@@ -60,13 +53,11 @@ const limitInput = (fallback: number, max: number) =>
     .nullish()
     .transform((v) => v?.limit ?? fallback);
 
-const daysInput = z
-  .object({ days: z.number().int().min(1).max(90).optional() })
-  .nullish()
-  .transform((v) => v?.days ?? 7);
-
 /** Owner pay is economics: brokers never see these lines (section 9). */
-const ECONOMICS_FLAGS: readonly AttentionItem["flag"][] = ["OWNER_PAY_MISSING", "OWNER_PAY_DECISION"];
+const ECONOMICS_FLAGS: readonly AttentionItem["flag"][] = [
+  "OWNER_PAY_MISSING",
+  "OWNER_PAY_DECISION",
+];
 
 /** Guest money that moved: what the desk's Activity lists (the user asked for money only). */
 const MONEY_EVENTS = new Set<string>([
@@ -104,7 +95,11 @@ async function staffScope(): Promise<{ user: SessionUser; scope: StaffScope }> {
   return { user, scope: { userId: user.id, viewAll: can(user, { trip: ["view-all"] }) } };
 }
 
-async function attentionFor(user: SessionUser, scope: StaffScope, now: Date): Promise<AttentionItem[]> {
+async function attentionFor(
+  user: SessionUser,
+  scope: StaffScope,
+  now: Date
+): Promise<AttentionItem[]> {
   const items = await needsAttention(db, scope, now, await policy());
   return can(user, { trip: ["view-economics"] })
     ? items
@@ -140,16 +135,6 @@ export async function getNeedsAttention(): Promise<AttentionItem[]> {
 }
 
 /**
- * Booked boats out now or leaving soon (raw: `{ days? }`, 7 by default),
- * soonest first. Every trip's guest is on it, so it's admins'.
- */
-export async function getUpcomingTrips(raw?: unknown): Promise<CalendarItem[]> {
-  await assertCan({ trip: ["view-all"] });
-  const days = parseOrThrow(daysInput, raw);
-  return upcomingDepartures(db, new Date(), days);
-}
-
-/**
  * Money that moved across the business, newest first (raw: `{ limit? }`, 60
  * by default): payments, refunds, failed charges and disputes. Hidden
  * Instant Book trips are left out by the read.
@@ -172,9 +157,9 @@ export async function getRecentActivity(raw?: unknown): Promise<TimelineItem[]> 
 }
 
 /** This sail month's boats by the KOS revenue they bring in (raw: `{ limit? }`, 5 by default). */
-export async function getFleetLeaders(raw?: unknown): Promise<
-  { boatId: string; boatName: string; trips: number; revenueCents: number }[]
-> {
+export async function getFleetLeaders(
+  raw?: unknown
+): Promise<{ boatId: string; boatName: string; trips: number; revenueCents: number }[]> {
   await assertCompanyFigures();
   const limit = parseOrThrow(limitInput(5, 50), raw);
   return fleetLeaders(db, new Date(), limit);
@@ -188,7 +173,11 @@ const BELL_ITEMS = 12;
  * are due now (attentionSeverity 3), for the badge's red; `items` are the
  * most urgent few, then the soonest.
  */
-export async function getNotifications(): Promise<{ total: number; urgent: number; items: AttentionItem[] }> {
+export async function getNotifications(): Promise<{
+  total: number;
+  urgent: number;
+  items: AttentionItem[];
+}> {
   const { user, scope } = await staffScope();
   const now = new Date();
   const items = await attentionFor(user, scope, now);

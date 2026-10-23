@@ -7,8 +7,9 @@ import { verifyPhoneBookingProof, verifyPhoneSignUpProof } from "./phone-booking
 
 /**
  * Sign-in and sign-up by texted code, used in the booking flow. Twilio Verify
- * checks the code once (features/auth/phone-sign-in.data.ts), which then
- * hands these endpoints a short-lived signed proof instead of the code.
+ * checks the code once (verifyPhoneCodeFlow in features/auth/use-cases),
+ * which then hands these endpoints a short-lived signed proof instead of the
+ * code.
  *
  * Server-only: callable as auth.api.* from the server, never over HTTP.
  */
@@ -22,13 +23,20 @@ export const phoneBookingPlugin = () =>
         async (ctx) => {
           const verified = verifyPhoneBookingProof(ctx.body.proof);
           if (!verified) {
-            throw new APIError("UNAUTHORIZED", { message: "That code has expired. Request a new one." });
+            throw new APIError("UNAUTHORIZED", {
+              message: "That code has expired. Request a new one.",
+            });
           }
 
           const user = await ctx.context.internalAdapter.findUserById(verified.userId);
-          const phone = user as { phoneNumber?: string | null; phoneVerified?: boolean | null } | null;
+          const phone = user as {
+            phoneNumber?: string | null;
+            phoneVerified?: boolean | null;
+          } | null;
           if (!user || phone?.phoneNumber !== verified.phone || !phone?.phoneVerified) {
-            throw new APIError("UNAUTHORIZED", { message: "Could not sign you in. Try email instead." });
+            throw new APIError("UNAUTHORIZED", {
+              message: "Could not sign you in. Try email instead.",
+            });
           }
 
           const session = await ctx.context.internalAdapter.createSession(user.id);
@@ -60,7 +68,9 @@ export const phoneBookingPlugin = () =>
         async (ctx) => {
           const verified = verifyPhoneSignUpProof(ctx.body.proof);
           if (!verified) {
-            throw new APIError("UNAUTHORIZED", { message: "That code has expired. Request a new one." });
+            throw new APIError("UNAUTHORIZED", {
+              message: "That code has expired. Request a new one.",
+            });
           }
           const { firstName, lastName, email } = ctx.body;
           if (await ctx.context.internalAdapter.findUserByEmail(email)) {
@@ -83,12 +93,16 @@ export const phoneBookingPlugin = () =>
             { method: "phone-booking" }
           );
           if (!user) {
-            throw new APIError("INTERNAL_SERVER_ERROR", { message: "Could not create your account." });
+            throw new APIError("INTERNAL_SERVER_ERROR", {
+              message: "Could not create your account.",
+            });
           }
 
           const session = await ctx.context.internalAdapter.createSession(user.id);
           if (!session) {
-            throw new APIError("INTERNAL_SERVER_ERROR", { message: "Account created, but sign-in failed." });
+            throw new APIError("INTERNAL_SERVER_ERROR", {
+              message: "Account created, but sign-in failed.",
+            });
           }
           await setSessionCookie(ctx, { session, user });
           return ctx.json({ userId: user.id });

@@ -1,7 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { addDays } from "@/shared/domain/local-time";
 import type {
-  BookedVia,
   BusyKind,
   CancelReason,
   Channel,
@@ -100,12 +99,6 @@ export const ATTENTION_FLAG_LABELS: Record<AttentionFlag, string> = {
   DISPUTE_OPEN: "Dispute open",
   IMPORT_CLASH: "Calendar clash",
   PAYMENT_ON_CLOSED_TRIP: "Payment on a closed trip",
-};
-
-export const BOOKED_VIA_LABELS: Record<BookedVia, string> = {
-  INSTANT_BOOK: "Instant Book",
-  REQUEST: "Request to book",
-  STAFF: "Staff",
 };
 
 export const CHANNEL_LABELS: Record<Channel, string> = {

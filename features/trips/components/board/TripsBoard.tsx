@@ -26,11 +26,11 @@ import { TripRef } from "../shared/TripRef";
 import { StaffOwnerCell, type StaffOption } from "./StaffOwnerCell";
 
 /**
- * The trips table (adapted from the old AdminBookingsBoard). Fixed column
- * widths (table-fixed + colgroup), so proportions hold at every viewport and
- * zoom; spare width goes to the customer, boat and date columns. A row opens
- * the trip. The Trip column carries the stage and what needs a person; the
- * money reads total, then paid; the owner sits on the right edge.
+ * The trips table. Fixed column widths (table-fixed + colgroup), so
+ * proportions hold at every viewport and zoom; spare width goes to the
+ * customer, boat and date columns. A row opens the trip. The Trip column
+ * carries the stage and what needs a person; the money reads total, then
+ * paid; the owner sits on the right edge.
  */
 
 const COLUMNS: { key: string; width: string }[] = [
@@ -160,7 +160,11 @@ export function TripsBoard({
                     <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       {/* A real link, so it opens in a new tab. */}
                       <span onClick={(e) => e.stopPropagation()}>
-                        <TripRef tripRef={row.tripRef} href={href} className="text-sm text-foreground" />
+                        <TripRef
+                          tripRef={row.tripRef}
+                          href={href}
+                          className="text-sm text-foreground"
+                        />
                       </span>
                       <StageBadge stage={row.stage} />
                     </div>
@@ -187,7 +191,10 @@ export function TripsBoard({
                   </TableCell>
 
                   <TableCell className="py-3 align-top">
-                    <span className="block truncate text-sm font-medium text-foreground" title={row.customerName}>
+                    <span
+                      className="block truncate text-sm font-medium text-foreground"
+                      title={row.customerName}
+                    >
                       {row.customerName}
                     </span>
                   </TableCell>
@@ -195,7 +202,10 @@ export function TripsBoard({
                   <TableCell className="py-3 align-top">
                     {row.boats.length > 0 ? (
                       <>
-                        <span className="block truncate text-sm text-foreground" title={row.boats[0].name}>
+                        <span
+                          className="block truncate text-sm text-foreground"
+                          title={row.boats[0].name}
+                        >
                           {row.boats[0].name}
                         </span>
                         {row.boats.length > 1 ? (
@@ -212,18 +222,27 @@ export function TripsBoard({
                   <TableCell className="py-3 align-top">
                     {when ? (
                       <>
-                        <div className="truncate text-sm tabular-nums text-foreground">{when.date}</div>
-                        <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">{when.time}</div>
+                        <div className="truncate text-sm tabular-nums text-foreground">
+                          {when.date}
+                        </div>
+                        <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
+                          {when.time}
+                        </div>
                       </>
                     ) : (
                       <span className="text-sm text-muted-foreground/60">No date</span>
                     )}
-                    {due ? <div className="mt-0.5 truncate text-xs text-muted-foreground">{due}</div> : null}
+                    {due ? (
+                      <div className="mt-0.5 truncate text-xs text-muted-foreground">{due}</div>
+                    ) : null}
                   </TableCell>
 
                   <TableCell className="py-3 pr-1 text-right align-top">
                     {showMoney ? (
-                      <Money cents={row.totalCents} className="text-sm font-semibold text-foreground" />
+                      <Money
+                        cents={row.totalCents}
+                        className="text-sm font-semibold text-foreground"
+                      />
                     ) : (
                       <span className="text-muted-foreground/40">—</span>
                     )}
@@ -253,7 +272,9 @@ export function TripsBoard({
                       canAssign={canAssign}
                       busy={busyId === row.tripId}
                       onClaim={() => run(row.tripId, () => claimTripAction(row.tripId))}
-                      onAssign={(userId) => run(row.tripId, () => assignTripAction(row.tripId, userId))}
+                      onAssign={(userId) =>
+                        run(row.tripId, () => assignTripAction(row.tripId, userId))
+                      }
                     />
                   </TableCell>
                 </TableRow>

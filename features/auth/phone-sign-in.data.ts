@@ -1,43 +1,59 @@
 import "server-only";
 
-import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
+import { z, type ZodType, type ZodTypeDef } from "zod";
 
-import { linkCustomerToUser } from "@/features/customers/use-cases";
-import { userService } from "@/features/users/user.service";
-import { systemActor } from "@/shared/lib/auth/actor";
-import { auth } from "@/shared/lib/auth/auth";
 import {
-  createPhoneBookingProof,
-  createPhoneSignUpProof,
-  verifyPhoneSignUpProof,
-} from "@/shared/lib/auth/phone-booking-proof";
-import { UserFacingError } from "@/shared/lib/errors";
-import { checkVerification, sendVerification } from "@/shared/lib/services/twilio.service";
+  completePhoneSignUpFlow,
+  sendPhoneCodeFlow,
+  verifyPhoneCodeFlow,
+  type PhoneCodeResult,
+} from "@/features/auth/use-cases";
+import { InvalidFields, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
-import { runUseCase } from "@/shared/lib/use-case";
 import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
 
 /**
- * Phone sign-in data layer: the booking flow's "text me a code". The code is
- * checked with Twilio exactly once; a known number signs straight in, a new
- * one gets a short-lived sign-up proof to finish creating the account.
- *
- * Phone numbers aren't unique and anyone can type any number into a profile,
- * so only an account that has VERIFIED the number is ever signed in, and a
- * number verified on two accounts is refused rather than guessed.
+ * Phone sign-in doors: the booking flow's "text me a code". Each throttles,
+ * validates, then makes one flow call. The code is checked with Twilio
+ * exactly once (verifyPhoneCodeFlow); a known number signs straight in, a new
+ * one gets a short-lived sign-up proof to finish creating the account
+ * (completePhoneSignUpFlow).
  */
 
 const TEN_MINUTES = 10 * 60 * 1000;
 
-function phoneFrom(input: string): string {
-  if (!input.trim()) throw new UserFacingError("Enter your phone number");
-  return formatPhoneNumberE164(input);
+/** A typed number as E.164 (+13055550100), the way verified numbers are stored. */
+const phoneInput = z
+  .string()
+  .trim()
+  .min(1, "Enter your phone number")
+  .transform((phone) => formatPhoneNumberE164(phone));
+
+const codeInput = z.object({
+  phone: phoneInput,
+  code: z.string().trim().min(1, "Enter your phone number and code"),
+});
+
+const filledIn = z.string().trim().min(1, "Please fill in all fields");
+const signUpInput = z.object({
+  proof: z.string(),
+  firstName: filledIn,
+  lastName: filledIn,
+  email: filledIn.toLowerCase().email("Enter a valid email"),
+});
+
+/** Parsed input, or InvalidFields whose message is the first problem (it shows as a toast). */
+function parse<T>(schema: ZodType<T, ZodTypeDef, unknown>, raw: unknown): T {
+  const result = schema.safeParse(raw);
+  if (result.success) return result.data;
+  const fields = invalidFieldsFrom(result.error);
+  throw new InvalidFields(fields.fieldErrors, result.error.issues[0]?.message ?? fields.message);
 }
 
 /** Text a sign-in code. SMS costs real money, so it's throttled per number and per caller. */
 export async function sendSignInCode(rawPhone: string): Promise<void> {
-  const phone = phoneFrom(rawPhone);
+  const phone = parse(phoneInput, rawPhone);
   const ip = await getClientIp();
   const perPhone = checkRateLimit(`otp-send:phone:${phone}`, { limit: 3, windowMs: TEN_MINUTES });
   const perIp = checkRateLimit(`otp-send:ip:${ip}`, { limit: 10, windowMs: TEN_MINUTES });
@@ -48,49 +64,7 @@ export async function sendSignInCode(rawPhone: string): Promise<void> {
     );
   }
 
-  const result = await sendVerification(phone, "sms");
-  if (!result.success) {
-    console.error("Twilio send failed:", result.error);
-    throw new UserFacingError(result.error || "Failed to send verification code");
-  }
-}
-
-/** The one account that verified this number, or null; refuses a shared number. */
-async function verifiedAccountFor(phone: string): Promise<{ id: string } | null> {
-  const accounts = await userService.findVerifiedPhoneAccounts(phone);
-  if (accounts.length > 1) {
-    throw new UserFacingError(
-      "This number is on more than one account. Sign in with your email instead.",
-      409
-    );
-  }
-  return accounts[0] ?? null;
-}
-
-async function signIn(userId: string, phone: string): Promise<void> {
-  try {
-    await auth.api.signInPhoneBooking({
-      body: { proof: createPhoneBookingProof(userId, phone) },
-      headers: await headers(),
-    });
-  } catch (error) {
-    console.error("Phone sign-in failed:", error);
-    throw new UserFacingError("Could not sign you in. Try email instead.");
-  }
-  await linkCustomer(userId);
-}
-
-/**
- * The account's customer, linked by its verified email (rule 2.2). A phone
- * alone never links one: numbers are shared and typed by hand, so a texted
- * code proves the phone, not whose trips they are. Never fails the sign-in.
- */
-async function linkCustomer(userId: string): Promise<void> {
-  try {
-    await runUseCase(linkCustomerToUser, { userId }, systemActor("phone sign-in"));
-  } catch (error) {
-    console.error("Linking the customer after a phone sign-in failed:", error);
-  }
+  await sendPhoneCodeFlow(phone);
 }
 
 /**
@@ -100,11 +74,8 @@ async function linkCustomer(userId: string): Promise<void> {
 export async function verifySignInCode(
   rawPhone: string,
   rawCode: string
-): Promise<{ signedIn: true } | { signedIn: false; signUpProof: string }> {
-  const phone = phoneFrom(rawPhone);
-  const code = rawCode.trim();
-  if (!code) throw new UserFacingError("Enter your phone number and code");
-
+): Promise<PhoneCodeResult> {
+  const { phone, code } = parse(codeInput, { phone: rawPhone, code: rawCode });
   const attempts = checkRateLimit(`otp-check:phone:${phone}`, { limit: 8, windowMs: TEN_MINUTES });
   if (!attempts.allowed) {
     throw new UserFacingError(
@@ -112,15 +83,8 @@ export async function verifySignInCode(
       409
     );
   }
-  const check = await checkVerification(phone, code);
-  if (!check.success) throw new UserFacingError(check.error || "Invalid verification code");
 
-  const account = await verifiedAccountFor(phone);
-  if (account) {
-    await signIn(account.id, phone);
-    return { signedIn: true };
-  }
-  return { signedIn: false, signUpProof: createPhoneSignUpProof(phone) };
+  return verifyPhoneCodeFlow({ phone, code, requestHeaders: await headers() });
 }
 
 /**
@@ -131,29 +95,6 @@ export async function completeSignUp(
   signUpProof: string,
   profile: { firstName: string; lastName: string; email: string }
 ): Promise<void> {
-  const firstName = profile.firstName?.trim() ?? "";
-  const lastName = profile.lastName?.trim() ?? "";
-  const email = profile.email?.trim().toLowerCase() ?? "";
-  if (!firstName || !lastName || !email) throw new UserFacingError("Please fill in all fields");
-
-  const proven = verifyPhoneSignUpProof(signUpProof);
-  if (!proven) throw new UserFacingError("That code has expired. Request a new one.");
-  const account = await verifiedAccountFor(proven.phone);
-  if (account) {
-    await signIn(account.id, proven.phone);
-    return;
-  }
-
-  try {
-    const { userId } = await auth.api.signUpPhoneBooking({
-      body: { proof: signUpProof, firstName, lastName, email },
-      headers: await headers(),
-    });
-    await linkCustomer(userId);
-  } catch (error) {
-    if (error instanceof APIError && error.body?.message) {
-      throw new UserFacingError(error.body.message);
-    }
-    throw error;
-  }
+  const { proof, ...fields } = parse(signUpInput, { ...profile, proof: signUpProof });
+  await completePhoneSignUpFlow({ proof, profile: fields, requestHeaders: await headers() });
 }

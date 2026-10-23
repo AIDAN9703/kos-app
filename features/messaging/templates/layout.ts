@@ -9,13 +9,13 @@ import {
 } from "./draft";
 
 /**
- * The HTML of every email, from its draft. Two layouts, both copied from
- * today's shared/lib/services/email.service.ts:
- * - "brand" (buildBrandEmailHtml): guest, owner and account mail. A white,
- *   logo-first header over a gold rule, the photo backdrop with a white
- *   fallback, a warm card and the contact footer. No headline, ever.
- * - "team" (sendAdminAlertEmail): staff mail. Dense and unbranded: an
- *   eyebrow, the heading, label/value lines, a note and "Open in admin".
+ * The HTML of every email, from its draft. Two layouts, both kept from the
+ * emails sent before the rebuild:
+ * - "brand": guest, owner and account mail. A white, logo-first header over a
+ *   gold rule, the photo backdrop with a white fallback, a warm card and the
+ *   contact footer. No headline, ever.
+ * - "team": staff mail. Dense and unbranded: an eyebrow, the heading,
+ *   label/value lines, a note and "Open in admin".
  *
  * Every style is inline, because Gmail and Outlook drop or ignore most of a
  * <style> block; the one kept here only tightens padding on phones. Colors are
@@ -33,7 +33,7 @@ export const EMAIL_ASSET_BASE = "https://www.kosyachts.com";
 const LOGO_URL = `${EMAIL_ASSET_BASE}/icons/transparent-logo.png`;
 const BACKDROP_URL = `${EMAIL_ASSET_BASE}/images/koshero.jpg`;
 
-// The brand colors of email.service.ts.
+// The brand colors.
 const NAVY = "#27445c";
 const GOLD = "#b2a37a";
 const TEXT = "#1f2937";

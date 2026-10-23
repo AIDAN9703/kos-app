@@ -11,7 +11,7 @@ import {
   saveBoatBookingSettingsSchema,
   saveBoatRatesSchema,
 } from "@/features/boats/boat-rates.validation";
-import { getRates, type BoatRate } from "@/features/boats/queries/boat-rates.reads";
+import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import type { BoatBookingPatch } from "@/features/boats/queries/boat-rates.writes";
 import * as boatUseCases from "@/features/boats/use-cases";
 import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
@@ -28,13 +28,6 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
  * 3.2, 3.4). Settings: region, markup, cleaning fee, hours, notice,
  * turnaround, insurance, Instant Book, live.
  */
-
-/** Every rate of the boat, turned-off ones included (the editor shows them to edit). */
-export async function getBoatRates(boatId: string): Promise<BoatRate[]> {
-  await assertCan({ boat: ["edit"] });
-  if (!isUuid(boatId)) return [];
-  return getRates(db, boatId, { includeInactive: true });
-}
 
 /** The rates editor: the rates, and what a guest price from the net is worked out with. */
 export async function getBoatRatesEditor(boatId: string): Promise<BoatRatesEditorVM> {
@@ -110,7 +103,10 @@ export async function saveBoatBookingSettings(raw: unknown): Promise<void> {
 }
 
 /** The time zone the boat's dates are read on: the region being set, else its own. */
-async function boatTimezone(boatId: string, regionId: BoatBookingPatch["regionId"]): Promise<string> {
+async function boatTimezone(
+  boatId: string,
+  regionId: BoatBookingPatch["regionId"]
+): Promise<string> {
   const fromPatch = regionTimezone(regionId ?? null);
   if (fromPatch) return fromPatch;
   const facts = await getBoatCalendarFacts(db, boatId);

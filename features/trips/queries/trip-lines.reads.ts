@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { addOns, boatAddOns, tripCosts, tripLines } from "@/database/schema";
-import type { TripCostRow, TripLineRow } from "../trip.types";
+import { addOns, boatAddOns, tripLines } from "@/database/schema";
+import type { TripLineRow } from "../trip.types";
 import { uniqueIds } from "./trip-sql";
 
 /** The trip's lines in sort order, refund credits included. */
@@ -11,14 +11,6 @@ export async function getLines(q: Queryable, tripId: string): Promise<TripLineRo
     .from(tripLines)
     .where(eq(tripLines.tripId, tripId))
     .orderBy(asc(tripLines.sortOrder), asc(tripLines.createdAt), asc(tripLines.id));
-}
-
-export async function getCosts(q: Queryable, tripId: string): Promise<TripCostRow[]> {
-  return q
-    .select()
-    .from(tripCosts)
-    .where(eq(tripCosts.tripId, tripId))
-    .orderBy(asc(tripCosts.createdAt), asc(tripCosts.id));
 }
 
 /** A catalog add-on as priced for one boat (or the catalog default when the boat doesn't offer it). */

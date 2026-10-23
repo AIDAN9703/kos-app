@@ -2,8 +2,9 @@ import { createHmac, timingSafeEqual } from "crypto";
 
 /**
  * Short-lived signed proofs for the booking flow's texted-code sign-in. The
- * code is checked once, with Twilio (features/auth/phone-sign-in.data.ts);
- * what happens next carries one of these instead of the code:
+ * code is checked once, with Twilio (verifyPhoneCodeFlow in
+ * features/auth/use-cases); what happens next carries one of these instead
+ * of the code:
  *
  * - sign-in: "this account has proven it owns this number" (5 minutes)
  * - sign-up: "someone just proved they own this number" (15 minutes, long
@@ -38,7 +39,10 @@ function verify(proof: string): string[] | null {
 
     const payload = decoded.slice(0, lastPipe);
     const sig = Buffer.from(decoded.slice(lastPipe + 1), "hex");
-    const expected = Buffer.from(createHmac("sha256", getSecret()).update(payload).digest("hex"), "hex");
+    const expected = Buffer.from(
+      createHmac("sha256", getSecret()).update(payload).digest("hex"),
+      "hex"
+    );
     if (sig.length !== expected.length || !timingSafeEqual(sig, expected)) return null;
 
     const fields = payload.split("|");

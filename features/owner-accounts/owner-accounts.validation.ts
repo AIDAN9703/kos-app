@@ -60,13 +60,11 @@ export const ownerAccountSchema = z.object({
   zelleContact: zelleContactSchema,
   adminNotes: optionalText(2000),
 });
-export type OwnerAccountInput = z.input<typeof ownerAccountSchema>;
 
 export const inviteSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter their email"),
   role: ownerRoleSchema,
 });
-export type InviteInput = z.input<typeof inviteSchema>;
 
 /**
  * Boats moving to another owner (rule 11.8). A sale moves the boats' upcoming
@@ -80,7 +78,6 @@ export const moveBoatsSchema = z.object({
     errorMap: () => ({ message: "Say whether the boat was sold or filed under the wrong owner" }),
   }),
 });
-export type MoveBoatsInput = z.input<typeof moveBoatsSchema>;
 
 /** A calendar day (YYYY-MM-DD), kept as midday UTC so it reads as that day across US time zones. */
 const paidOnSchema = z
@@ -106,11 +103,9 @@ export const ownerPayoutSchema = z.object({
   /** Off when catching up on payments made before KOS tracked them. */
   notifyOwner: z.boolean().default(true),
 });
-export type OwnerPayoutInput = z.input<typeof ownerPayoutSchema>;
 
 /** A recorded payout taken back with a correcting row (it's never deleted). */
 export const voidPayoutSchema = z.object({
   payoutId: z.string().uuid("That payout isn't there"),
   reason: z.string().trim().min(3, "Say why it's being voided").max(500),
 });
-export type VoidPayoutInput = z.input<typeof voidPayoutSchema>;

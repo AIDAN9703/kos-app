@@ -158,11 +158,6 @@ export function assertNoHardViolations(
   }
 }
 
-/** The body of a contract stub that isn't built yet. It's a bug if it runs. */
-export function notImplemented(name: string): never {
-  throw new Error(`Not implemented: ${name}`);
-}
-
 /**
  * The parsed input, or InvalidFields with a message per field. The schema's
  * input type is left open (`unknown`), so schemas with defaults and

@@ -354,21 +354,6 @@ export async function listMovableBoats(): Promise<MovableBoat[]> {
   return rows.map(({ displayTitle, name, ...b }) => ({ ...b, name: displayTitle || name }));
 }
 
-export async function getPayoutSetup(accountId: string): Promise<OwnerPayoutSetup> {
-  const [row] = await db
-    .select({
-      payoutMethod: ownerAccounts.payoutMethod,
-      zelleContact: ownerAccounts.zelleContact,
-      stripeAccountId: ownerAccounts.stripeAccountId,
-      stripePayoutsEnabled: ownerAccounts.stripePayoutsEnabled,
-      stripeBankLast4: ownerAccounts.stripeBankLast4,
-    })
-    .from(ownerAccounts)
-    .where(eq(ownerAccounts.id, accountId));
-  if (!row) throw new UserFacingError("Owner not found", 404);
-  return payoutSetupFrom(row);
-}
-
 // ── People ──────────────────────────────────────────────────────────────────
 
 async function ownerCount(accountId: string): Promise<number> {

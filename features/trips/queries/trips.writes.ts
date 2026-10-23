@@ -1,6 +1,6 @@
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
-import { legacyQuoteLinks, payments, trips } from "@/database/schema";
+import { payments, trips } from "@/database/schema";
 import { AccessDenied } from "@/shared/lib/errors";
 import type { TripRow } from "../trip.types";
 import { isUuid } from "./trip-sql";
@@ -68,9 +68,4 @@ export async function deleteHiddenTrip(tx: Tx, id: string): Promise<boolean> {
     .where(and(eq(trips.id, id), eq(trips.hiddenUntilPaid, true)))
     .returning({ id: trips.id });
   return deleted.length > 0;
-}
-
-/** Idempotent: a token already linked is left as it is. */
-export async function insertLegacyQuoteLink(tx: Tx, token: string, tripId: string): Promise<void> {
-  await tx.insert(legacyQuoteLinks).values({ token, tripId }).onConflictDoNothing();
 }

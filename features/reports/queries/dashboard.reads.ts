@@ -3,7 +3,6 @@ import {
   asc,
   count,
   eq,
-  gt,
   gte,
   inArray,
   isNotNull,
@@ -16,7 +15,6 @@ import {
 import type { Queryable } from "@/database/client";
 import {
   boats,
-  busyTimes,
   customers,
   inquiries,
   ownerPayouts,
@@ -27,7 +25,7 @@ import {
 } from "@/database/schema";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
-import type { BoardRow, CalendarItem } from "@/features/trips/board.types";
+import type { BoardRow } from "@/features/trips/board.types";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "@/features/trips/queries/trip-money.reads";
 import { DEFAULT_TIMEZONE, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
@@ -578,58 +576,6 @@ export async function needsAttention(
   }
 
   return items.sort((a, b) => a.at.getTime() - b.at.getTime());
-}
-
-/**
- * Booked boats out on the water now or leaving within `days`, soonest first:
- * one calendar item per boat still on a Reserved or Confirmed trip.
- */
-export async function upcomingDepartures(
-  q: Queryable,
-  now: Date,
-  days: number
-): Promise<CalendarItem[]> {
-  const rows = await q
-    .select({
-      id: tripBoats.id,
-      tripId: trips.id,
-      number: trips.number,
-      boatId: boats.id,
-      boatName: boats.name,
-      startsAt: tripBoats.startsAt,
-      endsAt: tripBoats.endsAt,
-      stage: trips.stage,
-      busyKind: busyTimes.kind,
-      customerName: customers.name,
-    })
-    .from(tripBoats)
-    .innerJoin(trips, eq(trips.id, tripBoats.tripId))
-    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
-    .innerJoin(customers, eq(customers.id, trips.customerId))
-    .leftJoin(busyTimes, eq(busyTimes.tripBoatId, tripBoats.id))
-    .where(
-      and(
-        eq(trips.hiddenUntilPaid, false),
-        inArray(trips.stage, ["RESERVED", "CONFIRMED"]),
-        isNull(tripBoats.removedAt),
-        gt(tripBoats.endsAt, now),
-        lt(tripBoats.startsAt, daysFrom(now, days))
-      )
-    )
-    .orderBy(asc(tripBoats.startsAt), asc(boats.name), asc(tripBoats.id));
-  return rows.map((r) => ({
-    kind: "TRIP",
-    id: r.id,
-    tripId: r.tripId,
-    tripRef: formatTripRef(r.number),
-    boatId: r.boatId,
-    boatName: r.boatName,
-    startsAt: r.startsAt,
-    endsAt: r.endsAt,
-    stage: r.stage,
-    busyKind: r.busyKind,
-    label: r.customerName,
-  }));
 }
 
 /**

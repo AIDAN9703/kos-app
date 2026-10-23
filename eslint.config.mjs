@@ -184,8 +184,9 @@ const eslintConfig = [
       ],
     },
   },
-  // Every file: nothing reaches for the old model.
-  { files: ["**/*.{js,jsx,mjs,ts,tsx}"], rules: ban([G.legacy], msg.legacy) },
+  // Every file: nothing reaches for the old model, and nothing calls db.transaction. A layer
+  // block below may set a stricter syntax rule; test/db/** and the scripts keep this one.
+  { files: ["**/*.{js,jsx,mjs,ts,tsx}"], rules: ban([G.legacy], msg.legacy, noDbTransaction) },
   // Feature and shared code no layer below claims (types, validation, helpers,
   // shared/lib/**): no database client, writes, use cases or services.
   {
@@ -230,10 +231,13 @@ const eslintConfig = [
   { files: ["shared/lib/use-case.ts"], rules: { "no-restricted-syntax": "off" } },
   {
     files: INTEGRATIONS,
-    // A kept service reaches the database, so integrations may not import one.
-    // resend-marketing.service is itself an integration.
+    // A kept service reaches the database, so integrations may not import one. The
+    // integrations named *.service are let back in. They come first, so a later pattern
+    // (legacy's email.service) still bans what it names.
     rules: ban(
       [
+        G.keptServices,
+        ["!**/stripe.service", "!**/twilio.service", "!**/resend-marketing.service"],
         G.client,
         G.schema,
         G.queries,
@@ -243,7 +247,6 @@ const eslintConfig = [
         G.actions,
         G.ui,
         G.legacy,
-        ["@/features/**/*.service", "!@/features/marketing/resend-marketing.service"],
       ],
       msg.integrations
     ),
@@ -270,21 +273,6 @@ const eslintConfig = [
     files: ["features/**/*.data.ts", "features/*/*-access.ts"],
     rules: ban([G.schema, G.writes, G.services, G.components, G.legacy], msg.doors, noDbWrites),
   },
-  // Three doors make one outside call each: the billing portal (Stripe), the
-  // phone sign-in code (Twilio Verify) and the upload signature (ImageKit).
-  // Each keeps the door rules with only its own integration let back in.
-  ...[
-    ["features/profile/profile.data.ts", "@/shared/lib/services/stripe.service"],
-    ["features/auth/phone-sign-in.data.ts", "@/shared/lib/services/twilio.service"],
-    ["features/media/upload.data.ts", "@/shared/lib/services/imagekit-server"],
-  ].map(([file, integration]) => ({
-    files: [file],
-    rules: ban(
-      [G.schema, G.writes, G.services, G.components, G.legacy, [`!${integration}`]],
-      msg.doors,
-      noDbWrites
-    ),
-  })),
   {
     files: [
       "features/*/use-cases/*.flow.ts",

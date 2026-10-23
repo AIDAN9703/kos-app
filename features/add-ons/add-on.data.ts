@@ -1,7 +1,11 @@
 import "server-only";
 
 import { addOnService } from "@/features/add-ons/add-on.service";
-import type { AddOn, AddOnListItem, PaginatedAddOnsResponse } from "@/features/add-ons/add-on.types";
+import type {
+  AddOn,
+  AddOnListItem,
+  PaginatedAddOnsResponse,
+} from "@/features/add-ons/add-on.types";
 import { createAddOnSchema, updateAddOnSchema } from "@/features/add-ons/add-on.validation";
 import { UserFacingError } from "@/shared/lib/errors";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
@@ -9,11 +13,13 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /**
  * Add-ons data layer (admins, boat:edit): the catalog of extras boats can
- * offer. What a customer picks is priced from the boat's own offer list in
- * booking-request.data.ts, never from the browser.
+ * offer. What a customer picks is priced from the boat's own offer list
+ * (features/trips/use-cases/trip-pricing.ts), never from the browser.
  */
 
-export async function listAddOns(filters?: Parameters<typeof addOnService.getAllAddOns>[0]): Promise<PaginatedAddOnsResponse> {
+export async function listAddOns(
+  filters?: Parameters<typeof addOnService.getAllAddOns>[0]
+): Promise<PaginatedAddOnsResponse> {
   await assertCan({ boat: ["edit"] });
   return addOnService.getAllAddOns(filters);
 }

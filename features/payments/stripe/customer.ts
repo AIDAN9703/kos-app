@@ -23,3 +23,18 @@ export async function ensureStripeCustomer(c: {
   );
   return customer.id;
 }
+
+/**
+ * A Stripe billing portal session for this Stripe customer (their card
+ * payments and saved cards), as its URL. Stripe sends them back to `returnUrl`.
+ */
+export async function billingPortalUrl(
+  stripeCustomerId: string,
+  returnUrl: string
+): Promise<string> {
+  const portal = await getStripe().billingPortal.sessions.create({
+    customer: stripeCustomerId,
+    return_url: returnUrl,
+  });
+  return portal.url;
+}

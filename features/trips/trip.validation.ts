@@ -43,7 +43,6 @@ const ack = z.boolean().optional();
 const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.");
 
 export const tripIdSchema = z.object({ tripId: id });
-export const tripBoatIdSchema = z.object({ tripBoatId: id });
 
 export const tripBoatInputSchema = z
   .object({
@@ -258,10 +257,6 @@ export const cancelTripSchema = z.object({
   note: note(2000),
   notifyGuest: z.boolean().default(true),
 });
-
-export const completeTripSchema = z.object({ tripId: id, noShow: z.boolean().optional() });
-
-export const assignTripSchema = z.object({ tripId: id, staffUserId: id.nullable() });
 
 export const setBroughtBySchema = z.object({ tripId: id, brokerId: id.nullable() });
 

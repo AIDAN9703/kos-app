@@ -3,12 +3,11 @@ import { getStripe } from "@/shared/lib/services/stripe.service";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 
 /**
- * Stripe Connect for owner payouts (moved from owner-payouts.service.ts, keyed
- * by trip boat). Guests pay KOS; each owner has a Stripe Express account that
- * KOS moves their share into (a transfer, held there), then releases to their
- * bank after the trip (a manual payout on their account). Thin wrappers only:
- * no database here. Every money call carries an idempotency key made from our
- * own row, so a retry never moves money twice.
+ * Stripe Connect for owner payouts, keyed by trip boat. Guests pay KOS; each owner has a Stripe
+ * Express account that KOS moves their share into (a transfer, held there), then releases to
+ * their bank after the trip (a manual payout on their account). Thin wrappers only: no database
+ * here. Every money call carries an idempotency key made from our own row, so a retry never
+ * moves money twice.
  */
 
 const stripeCode = (error: unknown): string | undefined =>

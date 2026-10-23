@@ -1,11 +1,20 @@
-import { addDays, addMonths, endOfMonth, endOfWeek, format, parse, startOfMonth, startOfWeek } from "date-fns";
+import {
+  addDays,
+  addMonths,
+  endOfMonth,
+  endOfWeek,
+  format,
+  parse,
+  startOfMonth,
+  startOfWeek,
+} from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 
 /**
  * Calendar math for the admin calendar (a month on the trips board, two
  * weeks on the desk), shared by the server (what to load) and the grid
  * (which days to draw). Months are "YYYY-MM"; days are "yyyy-MM-dd" calendar
- * dates. Adapted from the old bookings calendar's helpers.
+ * dates.
  */
 
 /** The company's own clock (Miami): which month and week "now" is in. */
@@ -43,7 +52,11 @@ export function monthGridDays(month: string): string[] {
 
 /** Whole weeks from the start of this week (company time), Sunday first. */
 export function weekGridDays(now: Date, weeks: number): string[] {
-  const today = parse(formatInTimeZone(now, COMPANY_TIMEZONE, "yyyy-MM-dd"), "yyyy-MM-dd", new Date());
+  const today = parse(
+    formatInTimeZone(now, COMPANY_TIMEZONE, "yyyy-MM-dd"),
+    "yyyy-MM-dd",
+    new Date()
+  );
   const first = startOfWeek(today);
   return Array.from({ length: weeks * 7 }, (_, i) => format(addDays(first, i), "yyyy-MM-dd"));
 }
