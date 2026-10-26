@@ -1584,7 +1584,7 @@ way.
 |---|---|---|---|
 | **0. Quick fixes and proof** (built 2026-10-26, 13.1) | <ul><li>`reserveIfPaid` calls `confirmIfReady` (the dead end)</li><li>`autoPayoutDate` and the payout cutoff use the local day after the trip (8.6)</li><li>Staff "Owner" becomes **Assigned** on the board, inquiries, the Log sheet and the filters</li><li>Pills always labelled</li><li>New boat requires an owner</li><li>The data fixes in 12.5 (except the owner list)</li><li>Every cron step and the Stripe webhook run against the redesign database; trip 1005 as the live test (10.6)</li></ul> | <ul><li>The greeting emoji, Total users and Total boats</li><li>The KOS Yachts default in `admin-create-edit-boat-form`</li><li>The `'booking'` leftovers: kbar `SearchResult.type`, `/api/admin/calendar-events` `extendedProps.type` and `bookingId`, BoatShowcase `proposed`</li><li>The stale `DeskCalendar` comment</li></ul> | 2–3 days |
 | **1. Shell, Today, People** (built 2026-10-26, 13.3) | <ul><li>Six labelled pills, the gear's Settings tabs, the + menu, search with one hit per person and Ask KOS, the bell</li><li>Today: the hero kept, Needs you, Next 7 days, Recent money</li><li>People list, person page, owner face at `/admin/people/owners/[id]`</li><li>Brokers without a login; the broker % row</li><li>All the redirects in 3.4</li></ul> | <ul><li>`/admin/customers/**`, `/admin/users/**`, `/admin/owners/**` pages (redirects stay); the Boats "Owners" button</li><li>The Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills</li><li>Marketing > Contacts</li><li>`CustomerDetailsCard` / `UserDetailsCard` and `CustomerTrips` / `UserRecords` duplicates</li><li>`DeskCalendar`, the hero's region pills, `NeedsAttention`</li><li>The Owners page paragraph about the Stripe balance</li><li>Filler eyebrows ("Customer", "Boats", "House account", "Inquiry")</li></ul> | About 1 week |
-| **2. Trips, the trip page, the money card, Calendar** | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
+| **2. Trips, the trip page, the money card, Calendar** (built 2026-10-26, 13.4) | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
 | **3. Boats on one page, and the owner move** | <ul><li>First: how its migration reaches prod (13.2)</li><li>Migration 0091 (12.1)</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** Luke's list applied with the sheet (the rename to KOS fleet was done in wave 0); invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
 | **4. Owner confirmation and the owner portal** | <ul><li>Ask, remind, deadline, quiet hours and short notice in `tick`; the hold on Requested trips; late yes; decline with blocks</li><li>`/o/[token]`; the owner, guest and captain templates</li><li>AUTO for fleet (turned on now) and pre-approved boats; asking again on changes; owner notices</li><li>Overview with Waiting on you; Charters with Requests and the charter page</li><li>The owner boat page tabs: calendar with holds and imports and Connect a calendar; Rates and rules with "Ask me"; Listing in glass for every boat, insurance upload</li><li>Earnings with one set of payout words; Team in the account menu; the glass invite page; the payout nudge</li><li>`OWNER_STAGES` widened to asks</li></ul> | <ul><li>`OwnerOkDialog` as the only path (it becomes Answer for the owner, note optional)</li><li>"Request a change" → /contact</li><li>The Team tab</li><li>Money stats on Overview and per-boat money in `FleetRows`</li><li>`PAY_NOTES`, `PAY_STATE_HELP` and `statusChip` drift, and help in `title` tooltips</li><li>The cream theme for editing live boats</li><li>The Team page's "Invite a captain" subtitle</li></ul> | About 1.5 weeks |
 | **5. Money, commission payouts, broker portal** | <ul><li>`/admin/money`: To collect, To pay (Zelle list, Stripe-balance-short), Commissions, Report with CSV</li><li>Commission locking and payouts (Zelle Mark paid, monthly payroll list)</li><li>Broker portal: Trips, Calendar, Earnings, bell, search, +</li><li>Automation health in the bell; Settings > Automations</li></ul> | <ul><li>The "Owed now" column and the due-now list in `OwnerPayoutsPanel` (they move to Money)</li><li>"Commissions only when above 0"</li><li>`/brokers/inquiries` (redirect)</li></ul> | About 1 week |
@@ -1904,6 +1904,256 @@ and BACKLOG section 1 lists it:
   Automations lists each job's last run. Left for wave 5: a job that didn't run at all
   (`job_missed`).
 - **In no wave yet:** Open as owner (BACKLOG).
+
+### 13.4 Wave 2, built (2026-10-26)
+On `redesign`, not live. The gate is green: typecheck, lint with no errors (the same 3
+warnings), 1,638 unit tests in 123 files, and all 36 database tests in 15 files on a
+throwaway copy. No migration was needed: `inquiries.first_replied_at` was already there.
+One thing hasn't happened yet, and BACKLOG section 1 lists it:
+- Nobody has opened the new screens in a browser. There was no admin session.
+
+**What was done**
+- **The money words, first (2.2).** Screens, reports, the Today hero, the assistant's
+  prompt and tools, and the code now use two words:
+  - **KOS keeps:** what the guest pays, less owner pay, captain, add-on and trip costs,
+    and tax (`kosKeepsCents`).
+  - **KOS net:** KOS keeps less broker commission and Stripe fees (`kosNetCents`).
+  - "Charter value" and "KOS revenue" are gone from the code. The hero's first chip reads
+    "KOS keeps, {month}". The assistant's `revenue_summary` tool is now `monthly_summary`.
+- **Trips (9.2)** at `/admin/trips`: one list over leads and trips.
+  - **Lanes:** Open (the default), New, Quoted, Booked, Done and Closed.
+    - Open is New, Quoted and Booked together, by next deadline. Done is newest first,
+      and Closed goes by when it closed.
+    - A search runs across every lane, open rows first. An empty lane says so in one
+      sentence.
+  - **What's in each lane:**
+    - New: new and replied leads, and Requested trips
+    - Booked: Reserved and Confirmed trips
+    - Closed: closed leads, and Lost and Cancelled trips
+    - A converted lead isn't in the list; its trip is.
+  - **Columns:** Trip, Guest, Boat and when, Next, Total, Paid, KOS keeps and Assigned.
+    KOS keeps is for admins only, and each viewer can hide it.
+  - **Next** is one rule, `nextFor` in `features/pipeline/domain/next-move.ts`. The list
+    and the trip page's gold button both use it.
+    - When we have the ball, a gold verb: "Reply", "Send the quote", "Answer for Harbor
+      Line", "Assign a captain", "Send Ben the balance link", "Nudge Ben", "Refund $480".
+    - When someone else has it, a countdown chip: "Owner · 18h left", "Guest · hold ends
+      9 PM", "Guest · balance due Sat Oct 31".
+    - "Ready" when a booked trip is paid in full and every boat has its OK and a captain.
+    - Trouble comes first, whatever the stage: a refund due, paid but not reserved, a
+      dispute, a payment on a closed trip, an overdue balance, a calendar clash.
+  - **Filters:**
+    - Waiting on: Us, Owner or Guest
+    - Mine, Unassigned or Everyone
+    - In the Filters popover: region, channel, boat, owner (admins only), staff
+      member, and upcoming or past
+  - **Old links:** `/admin/trips/leads` goes to `/admin/trips?lane=new` with its other
+    parameters. `?log=true` goes to `/admin/trips/new`, `?view=calendar` to Calendar, and
+    an old `?stage=` to its lane. `/admin/inquiries` now takes one hop, not two.
+- **The lead face (9.3)** at `/admin/trips/leads/[id]` (brokers:
+  `/brokers/trips/leads/[id]`). It's the trip page's layout, for a question.
+  - **The header:** one gold button, Reply until someone has answered, then Build the
+    trip. ⋯ has Close and Reopen. Under it, one line: email · phone · Assigned to.
+  - **Left:** what they asked, Free boats for their date and group, and the timeline with
+    the reply box on top.
+  - **Right:** the money card, which for a lead is only the budget. With no budget, the
+    left side takes the width.
+  - A converted lead opens its trip. `/admin/inquiries/[id]` still resolves to the lead
+    or the trip.
+- **One New door (9.4)** at `/admin/trips/new` (brokers: `/brokers/trips/new`). The +
+  menu's one item for it is "New trip or lead".
+  - **Left:** the guest; when and who; Free boats for that slot (more than one boat makes
+    a charter party); add-ons and discount; and what the trip is about.
+  - **Right:** the live price and, for admins, where the money goes, with the amber line.
+  - **One gold button:** "Save lead" while no boat is picked, "Send the quote" once one
+    is. Save draft (glass) saves a Requested trip without sending it.
+  - It takes `?leadId=`, `?boatId=&start=`, `?date=`, `?length=` and `?guests=`. A bad
+    parameter starts a blank trip instead of failing.
+- **Reply (6.1 b, 10.1 row 4)**, on the lead face and the trip page: Email, Text (only
+  with SMS consent), Log a call, or Note.
+  - An email or text goes after commit through the messaging module, as `guest.reply`.
+    So it's on the timeline, and off production it goes to the test inbox.
+  - On a lead, the first answer claims it when it's unassigned, makes New into Replied,
+    sets `first_replied_at` and stops the reply-due alert.
+  - Outbound only. The guest's answer still arrives in the team's inbox.
+- **The trip page (9.3)**
+  - **The header:** the trip number above the guest's name, only "Created X ago" under
+    it, one gold Next button, and ⋯. There's no status-chip line.
+  - **From 1280px:** Trip details and the timeline take 8 of 12 columns on the left. Edit
+    trip shows the price editor there too. The money card stays in place on the right as
+    you scroll.
+  - **Below 1280px:** one column, the money card first. On a phone the card starts folded
+    to its last line.
+  - **The owner line** under each boat:
+    - the owner, linked to their face, and their phone for admins (call or copy)
+    - their OK: "Said yes · Oct 18, 4:10 PM", or the time left and Answer for {owner}
+    - a KOS fleet boat reads "No OK needed" until it's booked and close
+  - **The reply box** sits at the top of the timeline. On a phone it's docked.
+  - **Who brought it** moved from ⋯ to the money card's commission line.
+- **The money card (8.1–8.5).** The rule is `moneyCard()` in
+  `shared/money/money-card.ts`. It's pure, and tested to the cent against 8.1.
+  - **Guest pays:**
+    - the lines, the service fee and the total
+    - each payment: Deposit, Balance or Payment, with ⋯ Refund, Correct and, for a card,
+      Stripe
+    - refunds and lost chargebacks, each on its own dated line
+    - the last line: Balance due, Left to pay, Refund due, or Kept (Cancelled and Lost)
+  - **Where it goes** (admins only):
+    - Guest pays, then Owner gets per boat, with when it moves ("releases Sun Nov 8",
+      "due", "paid")
+    - Captain and costs, and tax
+    - KOS keeps, the commission, Stripe fees and KOS net
+    - Owner gets, the costs and the commission each open their dialog.
+  - **A broker** sees Guest pays and their commission ("Your commission").
+  - **Commission (BROUGHT only)** is KOS keeps times the broker's own rate.
+    - It reads "estimate" until wave 5 locks it, and nothing is stored.
+    - With no broker, it reads "Brought by KOS" at $0, with Add a broker.
+    - A broker with no rate reads "No rate set".
+  - **KOS fleet (8.4):** "Owner gets · KOS fleet", $0.00, "Kept by KOS".
+  - **The 8% line (8.5):** "KOS keeps is under 8%", in amber, on the card and in the
+    composer. It shows when KOS keeps is under 8% of the guest's whole total (`lowMargin`,
+    `LOW_MARGIN_BPS` = 800).
+  - **Send to the guest,** at the bottom: the quote, the quote again, or the balance
+    link, by email and, with consent, text. Copy link copies the trip page.
+- **Send the balance link (10.1 row 27).** The guest's trip link to pay what's left, sent
+  now, by email and, with their consent, by text. It's the gold verb inside the reminder
+  window or once overdue: on Trips, on the trip page and on Needs you's overdue row.
+- **Cancel and refund:** one dialog.
+  - A closed Why: guest, weather, boat, KOS or other.
+  - One refund amount. `planRefund` (`shared/money/refund-split.ts`) splits it across the
+    payments: card first, then newest first.
+  - For admins, each owner's pay, filled in from their share of what was kept. It's saved
+    with the cancel, so no Decide step follows.
+  - A Zelle, cash or check part is recorded when staff tick that they sent it. Otherwise
+    the cancellation says it: "$X to send back by Zelle".
+  - **Refunds take a closed Why too,** instead of "Lowers the price by". Money paid twice
+    or taken by mistake lowers nothing. A cancellation, goodwill or price-change refund
+    lowers the price by the refund, less anything overpaid before it.
+- **Calendar (9.5)** at `/admin/calendar`: boats × days.
+  - **The grid:** 14 days from today, or `?range=week` or `month`, from `?from=`. Filters:
+    region, size and owner. On a phone it's a list by day.
+  - **Each cell** shows the trip, hold, block or imported event.
+    - A click on a free day starts a trip.
+    - Dragging across a row opens Block dates for those days.
+    - An imported event that clashes with a trip is flagged.
+  - **Find a free boat:** date, start, length and guests (`?date=&at=&len=&guests=`).
+    - Its cards are the one place free boats and their prices show: each free boat's
+      all-in price for that length, KOS keeps, and whether the owner is asked.
+    - The busy boats are listed with why.
+    - With none free at that time, it says when some are: "3 boats are free at 2 PM".
+  - **One rule** for the Calendar, the composer and the lead face: `findFreeBoats`
+    (`features/availability/domain/free-boats.ts`).
+  - Old `?view=calendar` and Bookings `?month=` links land on the grid.
+- **Captains**
+  - **The picker** (`CaptainPicker`) on the trip page and in Needs you. It's searchable,
+    with the free captains first.
+    - A busy captain is greyed out, with the trip: "On KOS-1047".
+    - So is one whose license runs out before the trip.
+    - Over their passenger limit is a warning.
+    - The server checks again under the lock.
+  - **Notices (10.1 row 25):**
+    - `captain.trip_assigned`, with the trip sheet and an .ics invite, when a captain is
+      put on a boat
+    - `captain.trip_tomorrow`, from the daily job, the day before
+    - Each goes by email, and by text when the captain has a phone and hasn't turned
+      texts off. Off production they go to the test inbox.
+- **The broker portal:** `/brokers` is the same list, with their own and the unassigned
+  leads and trips, and one Trips pill. `/brokers/inquiries` goes to `/brokers?lane=new`.
+  Links in team alerts become broker paths (`brokerLink`).
+- **Today:** Waiting on owners counts one per trip and opens `/admin/trips?waiting=owner`,
+  which lists those trips.
+- **Words:** team alerts say "lead" and "Guest", and "That lead doesn't exist".
+- **Deleted:**
+  - `InquiriesScreen`, `InquiryScreen`, `InquiriesInbox`, `InquiryActions`,
+    `LogInquirySheet` and "Log a reply"
+  - wave 1's leads list and the Trips · Leads switch
+  - `EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `StatusLine`, with
+    `next-step.ts`
+  - the old Trips board and its calendar view: `TripsBoard`, `StaffMonthCalendar` and
+    their parts
+  - "Who brought it" in ⋯
+  - per-payment refunds on cancel, and the "Lowers the price by" field
+  - the "Charter value" label
+  - code with no callers left: `board.actions.ts`, `PaymentStatusBadge`, `NeutralChip`,
+    `getBoardCounts` and `getCaptainsForAssignment`
+
+**The interim decisions** (the lead's, for this wave)
+
+| The spec | Wave 2 | Until |
+|---|---|---|
+| A commission row (BROUGHT), recomputed, locked at Completed (10.1 row 34) | Worked out on the card only, at the broker's own rate, marked "estimate". A trip can't hold its own rate. | Wave 5 |
+| Each boat says Ask or Pre-approved (`boat.owner_approval`) | Worked out: KOS fleet never asks, an Instant Book boat is Pre-approved, every other owner's boat asks | Wave 3 (0091) |
+| Owners are asked, with a deadline | An owner's OK is due the not-confirmed window before the boat. Until then Next reads "Owner · 18h left"; after it, staff Answer for {owner}. | Wave 4 |
+| "Ask {owner} and send" in the composer | Save lead, or Send the quote | Wave 4 |
+| Tell the owner, in Cancel and refund | Not built: there's no message to owners about a cancel yet (10.1 row 17) | Wave 4 |
+| Zelle refunds to guests on To pay | The cancel records a hand refund once staff tick that they sent it. Otherwise its note says what to send back. | Wave 5 |
+| Reply threading | Outbound only | Later (10.5) |
+
+**Where it differs from the spec**
+- **A Next the viewer can't do is a chip.** Refunds, refund review and disputes read
+  "Admin · {verb}" for a broker. On an unassigned trip a broker reads "Claim it first",
+  and Assigned's Claim is the one Claim button.
+- **Waiting on: Owner** lists every trip with an owner's boat still waiting on its OK
+  (`awaitsOwnerOk`), whatever its Next says. So the hero's number equals the rows.
+  Owner and Guest skip Done and Closed. Us reads every lane: a refund due or owner pay to
+  decide can wait on us after a trip.
+- **Who sees owner names:**
+  - Admins see them everywhere.
+  - Team brokers see them in Free boats, and on their own trips in Trips and on the trip
+    page.
+  - Everyone else reads "the owner"; KOS fleet always shows.
+  - An outside broker's owner filter in Free boats is ignored. The owner's phone stays
+    admin-only.
+- **Block notes and imported summaries** show only to staff who see every trip. Others
+  read "Busy" or the kind of block.
+- **The money card**
+  - The Owner gets line uses the mockup's shorter words ("4-hour net · direct deposit ·
+    releases Sun Nov 8"), without 8.1's sentence about the share held in their Stripe.
+  - An owner on a decision hold reads "Waiting on a decision".
+  - $0 Stripe fees and $0 Captain and costs lines are left out. KOS net always shows.
+  - On a Completed trip the commission still reads "estimate" (the broker: "estimate
+    until it's locked"), since nothing is frozen until wave 5.
+  - Cancelled: commission is estimated on what KOS kept, as "owed". A Lost trip pays
+    none.
+- **The trip page** goes to two columns at 1280px (`xl`), not `md`. The reply box is at
+  the top of the timeline, not a panel of its own.
+- **The lead face** shows the budget twice: in the header, where a trip's total goes, and
+  in the money card.
+- **The Calendar** adds `?range=week|month` and the size filter. Dragging across a row
+  blocks dates, and imported clashes are flagged. The grid shows no prices; Find's cards
+  do.
+- **The composer** keeps Save draft beside its one gold button. Converting a lead that has
+  no boat yet offers no save.
+- **Captains**
+  - "Busy" means another booked or held trip boat at an overlapping time. There are no
+    captain blocks or time off in the data.
+  - The picker's read makes several calls and takes today from the clock; it's read-only,
+    and the assign re-checks everything.
+  - Messages have a new `crew` audience, delivered like owner mail.
+  - Assign, unassign and reassign sends the notice again. A new time sends the reminder
+    again.
+- **Code names beyond the words:** `revenueCents` → `kosKeepsCents`, `revenueByBoat` →
+  `kosKeepsByBoat`, `revenueByMonth` → `monthlyFigures`, `getRevenueTrend` →
+  `getMonthlyTrend`.
+- **The list and the trip page** build Next's facts separately, from their own data. Both
+  go through `nextFor`.
+
+**What moved**
+- **To wave 3:** `boat.owner_approval` replaces the worked-out Ask or Pre-approved.
+- **To wave 4:** "Ask {owner} and send"; telling the owner about a cancel; a notice to a
+  captain taken off a boat or whose trip is cancelled.
+- **To wave 5:**
+  - storing and locking commission, and whether a cancelled trip pays it
+  - the guest's Zelle refunds on To pay, and a pending state for hand refunds not yet
+    sent (until then the card's Kept counts them as kept)
+  - the assistant's tools reading the new lanes (they still read the old board door,
+    `getTripsBoard`)
+- **Done early:** wave 5's `/brokers/inquiries` redirect.
+- **Not done, and in no wave yet:**
+  - Send link on Money > To collect. It still has Copy pay link.
+  - "Kept by KOS" on KOS fleet's owner face Money (13.3).
+  - 10.1 row 2 (a marketplace lead assigned to whoever last worked the guest) and row 5
+    (a lead closed after 21 days with no activity).
 
 ---
 

@@ -22,8 +22,9 @@ section 13.
   2. one Instant Book
   3. one Zelle payment
 - Then try the rest: Today and the bell, search, People and the owner face, Money,
-  Settings, the leads, the trip page, the guest's trips, the owner portal, refunds.
-  Wave 1's list of what to look at closely is below.
+  Settings, Trips and the lead face, Reply, the trip page and its money card, Cancel and
+  refund, Calendar and Find a free boat, the captain picker, the guest's trips, the owner
+  portal. Waves 1 and 2's lists of what to look at closely are below.
 
 ### Before the cutover
 - **Build the maintenance switch.** A small commit on `clean-branch`: `MAINTENANCE=1`
@@ -131,7 +132,6 @@ section 13.
     phone; the broker's bar on a phone
   - Today's Next 7 days rows at 1280, whose chips may wrap
   - People's filter pills
-  - the Trips · Leads switch on the lead page
   - the search bar's Searching row
   - the admin error page
   - Money's rows on a phone
@@ -139,7 +139,7 @@ section 13.
   - turning a region off and on: the pickers should change at once
 - **Turning a region off doesn't refuse new records there.** The pickers offer only
   active regions. But the server still accepts any of the four for a boat's booking
-  settings, a listing, Log a lead, trips and the assistant's tools. Decide whether off
+  settings, a listing, a lead, trips and the assistant's tools. Decide whether off
   should also refuse.
 - **Two Zelle dialogs.** Mark sent (Money and Today) and the owner face's Record a payout
   do the same job. Make the face use Mark sent, or move both into owner payouts. PORTALS
@@ -159,6 +159,64 @@ section 13.
   - `getRegionChoices` and its cache tag, `pickableRegions` and `LISTING_REGION_WORDS`
 - **Unused, from before wave 1:** `shared/components/ui/{alert,separator,skeleton}.tsx`
   and `userService.isAssignableStaff`.
+
+### Left open by wave 2 (2026-10-26)
+- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
+  yet: there was no admin session. Look closely at:
+  - Trips: the Next column's chips at 1280, the filters, and the one-sentence empty
+    lanes
+  - the lead face: no money card without a budget, and Free boats in 2 columns
+  - the trip page: two columns from 1280px, one below with the money card first, the
+    card folded on a phone, and the reply box docked on a phone
+  - the owner line: the countdown, and the fleet's "No OK needed"
+  - the composer below `lg`, where the bottom bar holds the one gold button
+  - Calendar at 1280 and `md`, with Find on, and the phone's list by day
+  - the captain picker
+  - Cancel and refund, with the owners' pay fields
+- **Tell the owner, in Cancel and refund.** Not built: there's no message to owners about
+  a cancel. It needs a template, its send, a sample and tests (PORTALS 10.1 row 17).
+- **Hand refunds not sent yet.** On a cancel, a Zelle, cash or check part staff haven't
+  ticked as sent is only a note. There's no pending state for a hand refund, so the money
+  card's Kept, and a later owner-pay suggestion (a broker's cancel, or an old row), still
+  count it as kept. Add a pending refund that "Mark sent" settles. Wave 5's To pay list
+  for guests' Zelle refunds would use it.
+- **Commission is an estimate.** The money card works it out at the broker's own rate,
+  and it's stored nowhere. A trip can't hold a rate of its own.
+  - Wave 5: freeze the rate on the trip when it's booked, store and lock the commission,
+    and pay it.
+  - **Luke:** does a cancelled trip pay commission? The card shows an estimate on what
+    KOS kept.
+- **Owner names reach outside brokers** in two places still: timeline event summaries,
+  and Needs you's "Answer for {owner}" rows. Free boats, Trips and the trip page hide
+  them.
+- **The lead face shows the budget twice:** in the header, where a trip's total goes, and
+  in the money card. Drop one if that counts as duplication.
+- **Money > To collect** still has only Copy pay link. Send the balance link is on the
+  trip page, Trips and Needs you.
+- **KOS fleet's owner face** doesn't read "Kept by KOS" in Money yet (PORTALS 13.3 moved
+  it to wave 2; it wasn't done).
+- **No notice to a captain taken off a boat,** or whose trip is cancelled.
+- **The assistant reads the old board.** Its tools use `getTripsBoard` (stages, not
+  lanes). That door is kept only for them.
+- **Two KOS fleet trip boats on `redesign` carry owner pay.** The money rules now ignore
+  it for the fleet. Clear it in a data fix.
+- **PORTALS 10.1 rows 2 and 5** aren't built, and no wave names them: a marketplace lead
+  assigned to whoever last worked that guest, and a lead closed after 21 days with no
+  activity.
+- **Docs still to update:**
+  - BUSINESS-RULES 2.6 and 15.2, and DATA-MODEL (the money diagram and its table), still
+    say "KOS revenue" and "What KOS keeps" (PORTALS 12.6).
+  - ARCHITECTURE has no `features/pipeline` or `features/crew`. Its W3-1 row still names
+    `board.actions.ts`, which wave 2 deleted.
+- **Check the extra code renames** are wanted: `monthly_summary`, `getMonthlyTrend`,
+  `monthlyFigures`, `kosKeepsByBoat`.
+- **Small leftovers:**
+  - `attentionFlagsFor` lives in `features/trips/board.searchParams.ts`, which no longer
+    holds any URL state.
+  - `shared/admin/components/command-bar/commands.test.ts` still uses "Log a lead" as
+    made-up test data. It's harmless.
+  - Two vitest runs in the same tree at once can fail with ENOENT, since each removes
+    `coverage/.tmp`. Run `npm test` on its own.
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand
@@ -401,6 +459,6 @@ Left out on purpose (APP-STATE section 14).
   agent, commission and paid columns, `booking_status_history`, `booking.admin_notes`)
   is carried into the new records (commissions, history events, staff notes and each
   trip's "migrated" event) and dropped with the old tables in 0088.
-- **Owner pay on a cancelled trip** is the owner's share of what KOS keeps, suggested
+- **Owner pay on a cancelled trip** is the owner's share of the money KOS kept, suggested
   for staff to confirm (Luke #7). Refunds without a cancellation leave the owner's pay
   alone (9.7).
