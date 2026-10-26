@@ -1078,7 +1078,7 @@ export const RULES: {                   // code constants, not settings
   readonly checkoutHoldMinutes: 30; readonly checkoutGraceMinutes: 5; readonly checkoutReuseMinMinutes: 5;
   readonly tripDetailsHoursBefore: 48; readonly reminderLocalHour: 9; readonly thankYouLocalHour: 10;
   readonly inquiryReplyHours: 24; readonly inquiryAlertHours: 20; readonly alertLookbackHours: 48;
-  readonly insuranceReminderDays: 30; readonly ownerPayoutDelayHours: 24; readonly defaultMarkupPercent: 15;
+  readonly insuranceReminderDays: 30; readonly defaultMarkupPercent: 15;
   readonly marketplaceServiceFeeBps: 0; readonly messageRetryLimit: 5; readonly processingStaleDays: 7;
 };
 
@@ -1260,7 +1260,7 @@ export type PayoutHold = "DISPUTE_OPEN" | "CANCELLED_AWAITING_DECISION" | "DROPP
 export interface PayoutHoldFacts { stage: TripStage; tripClosedAt: Date | null; boatRemovedAt: Date | null; ownerPaySetAt: Date | null;
   boatEndsAt: Date; tripPaidCents: Cents; lastRefundAt: Date | null; hasOpenDispute: boolean }
 export function payoutHold(f: PayoutHoldFacts): PayoutHold | null;
-export function payoutReleasable(i: { boatEndsAt: Date; now: Date; delayHours: number }): boolean;
+export function payoutReleasable(i: { boatEndsAt: Date; now: Date }): boolean;   // the trip is over; the automatic run's date is payoutDue (PORTALS 8.6)
 
 // revenue.ts
 export interface TripEconomics { grossCents: Cents; taxCents: Cents; ownerPayCents: Cents; captainCostCents: Cents; addOnCostCents: Cents;
@@ -1797,7 +1797,7 @@ export function retryFailedMessagesFlow(now: Date): Promise<JobResult>;
 // alerts.ts
 export interface TeamAlert { kind: string; subject: string; heading: string; lines: { label: string; value: string | null }[]; note?: string;
   link?: string; tripId?: string; inquiryId?: string; dedupeKey?: string }
-export function alertTeam(a: TeamAlert): Promise<void>;                     // never throws
+export function alertTeam(a: TeamAlert): Promise<SendResult[]>;             // never throws; one outcome per recipient, empty when nobody
 // deliver.ts (pure)
 export function resolveDelivery(address: string, channel: MessageChannel, audience: OutgoingMessage["audience"], env: { production: boolean;
   allowRealEmail: boolean; allowRealSms: boolean; adminAlertEmail: string | null }): { deliverTo: string | null; redirected: boolean; skippedReason: string | null };

@@ -249,7 +249,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
   from the boat's rates when the trip is priced, and staff can change it on a trip.
 - **11.2** Owners are paid **the day after the trip**, by direct deposit (through Stripe)
   or by Zelle (staff record it). For direct deposit, the owner's share is set aside when
-  the guest pays and released the day after the trip.
+  the guest pays and released on the morning after the trip's local end date, in the
+  trip's own time zone.
 - **11.3** Every payment to an owner is recorded. That includes the ones made before the
   app tracked payouts, recorded as "paid outside the app", so no old trip ever shows as
   owed.

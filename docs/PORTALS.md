@@ -1,6 +1,8 @@
 # KOS admin, owner and broker portals
 
-_Status: **Proposal for review** (2026-10-25). Nothing is built yet._
+_Status: **Approved** (Aidan, 2026-10-25), with the default for each question in section
+14. **Wave 0 is built** on `redesign` (2026-10-26, see 13.1). It isn't live: prod moves
+over at the cutover. Waves 1 to 5 aren't built yet._
 
 **How to read it**
 - Sections are numbered (7.4, 9.3) so you can point at one.
@@ -585,18 +587,26 @@ an amber line.
   you see it before the quote goes out.
 
 ### 8.6 Payout dates
-- **Today's code is wrong for afternoon trips.** `autoPayoutDate`
-  (`features/owner-accounts/owner-accounts.constants.ts:35`) adds 24 hours to the trip's
-  end, then waits for the 15:00 UTC run. So a trip ending 2:00 PM EST Sat Nov 7 is paid
-  **Mon Nov 9**. Rule 11.2 says the day after.
-- **The fix (wave 0):**
+- **The old code was wrong for afternoon trips.** `autoPayoutDate` added 24 hours to the
+  trip's end, then waited for the 15:00 UTC run. So a trip ending 2:00 PM EST Sat Nov 7
+  was paid **Mon Nov 9**. Rule 11.2 says the day after.
+- **The fix (built in wave 0):**
   - A trip boat is due on the first daily run on the **local day after the trip's local
     end date**. That's 10:00 AM EST / 11:00 AM EDT in Miami and Connecticut, an hour
     earlier in Chicago.
+  - A trip that ends at exactly midnight belongs to the day before. So a trip ending
+    12:30 AM Sunday is paid Monday, and one ending 12:00 AM is paid Sunday.
+  - The rule is one pure module, `features/owner-payouts/domain/payout-date.ts`
+    (`payoutDue`, `payoutRunAt`). The run, `autoPayoutDate` and the screens all use it.
   - `run-daily-payouts.flow.ts` selects by that local date instead of "now − 24 hours".
-- **The screens never write "the day after the trip".** They print the date
+    The 24-hour setting (`RULES.ownerPayoutDelayHours`) is gone.
+  - "Owed now" and recording a Zelle payout still go by "the trip is over". Only the
+    automatic run and the dates on screen follow the local day.
+- **The screens never write "the day after the trip" for a trip.** They print the date
   `autoPayoutDate` returns. Before the fix, KOS-1042's card says "releases Mon Nov 9";
-  after it, "releases Sun Nov 8".
+  after it, "releases Sun Nov 8". General sentences that name no trip still say "the day
+  after the trip" (`PayoutSetupCard`, the method note in `OwnerPayoutsPanel`). They're
+  true now, and the 8.7 sentences replace them in wave 4.
 - "Releases" means the money leaves Stripe for the owner's bank. Banks take 1–2
   business days.
 
@@ -1315,16 +1325,16 @@ become cards.
 | 19 | Quote hold runs out after the owner said yes | `owner.date_released` (email) | Owner | **New** |
 | 20 | Every 15 minutes | Expired holds and past busy rows swept | — | Built |
 | 21 | Stale checkout | Asked of Stripe; fulfilled or expired | — | Built |
-| 22 | Guest pays by card or bank | Reserved, receipt, team alert, owner share set aside, **then `confirmIfReady`** | Guest, team | Built; **Fix** (the confirm call) |
+| 22 | Guest pays by card or bank | Reserved, receipt, team alert, owner share set aside, **then `confirmIfReady`** | Guest, team | Built; the confirm call fixed in wave 0 |
 | 23 | Staff record Zelle, cash or check | Reserved, receipt, account invite | Guest | Built |
-| 24 | Paid, owner's OK and a captain on every boat | Confirmed; `guest.trip_confirmed` | Guest | Built (fires from payment after the fix) |
+| 24 | Paid, owner's OK and a captain on every boat | Confirmed; `guest.trip_confirmed` | Guest | Built (fires from payment too, since wave 0) |
 | 25 | Captain assigned or changed; the day before | `captain.trip_assigned` with the trip sheet and .ics; `captain.trip_tomorrow` | Captain | **New** |
 | 26 | Reserved, 48 hours out, not confirmed | Alert (now mostly a missing captain) | Assigned person | Built |
 | 27 | Balance due in 3 days, on the day, overdue | Reminders with the link; overdue → a Needs you row with **Send the balance link** | Guest; assigned person | Built + **New** (button) |
 | 28 | 48 hours before; 1–3 days after | Trip details; thank-you and review | Guest | Built |
 | 29 | Every boat on the trip has ended | Completed | — | Built |
 | 30 | Requested or Quoted, start passed, nothing paid | Lost ("no answer"); a paid one is flagged | Team | Built |
-| 31 | The local day after the trip | Direct deposit released; `owner.paid` | Owner | Built; **Fix** (local date, 8.6) |
+| 31 | The local day after the trip | Direct deposit released; `owner.paid` | Owner | Built; local date fixed in wave 0 (8.6) |
 | 32 | The local day after the trip, Zelle owner | A Money > To pay row and one rolled-up Needs you row | Admins | **New** |
 | 33 | Daily, before the payout run | "Stripe balance short for tomorrow's releases" | Admins (bell) | **New** |
 | 34 | Trip Reserved; price, refund or cost changes until Completed | Commission row (`BROUGHT`) at the broker's %, recomputed; locked at Completed | Broker (Earnings) | **New** |
@@ -1372,8 +1382,10 @@ become cards.
 - Card holds on requests.
 
 ### 10.6 Prove it before calling it done
-`job_run` and `stripe_event` are both 0 on the `redesign` database, so **no automation
-has ever run against this data**. Vercel runs crons only on production deployments.
+_Done in wave 0, except the live test, which waits for the clock (13.1)._
+
+`job_run` and `stripe_event` were both 0 on the `redesign` database, so **no automation
+had ever run against this data**. Vercel runs crons only on production deployments.
 - Call each `/api/cron/[job]` by hand with the secret: tick, daily, calendar-sync,
   marketing-sync, owner-payouts.
 - Send Stripe test events to the webhook.
@@ -1415,13 +1427,14 @@ confirmation, payouts and commissions real.
    - Kings of the Sea Management LLC: they go on the KOS fleet record.
    - Luke personally, or another LLC: that's a related owner. Give it a normal owner
      record, paid by direct deposit like anyone else. No code change.
-2. **Rename the house account "KOS fleet"** and keep only those boats on it.
+2. **Rename the house account "KOS fleet"** and keep only those boats on it. The
+   rename is done (wave 0, `0090_kos-fleet`); the boats move with step 3.
 3. **Move every other boat to its real owner** with the Set owner sheet (9.8), filling in
    the nets and choosing Ask or Pre-approved as you go. Owner records need no login.
 4. **Make the owner a required choice on New boat.** Remove the KOS Yachts default
-   (`admin-create-edit-boat-form/index.tsx:77`).
+   (`admin-create-edit-boat-form/index.tsx`). Done in wave 0.
 5. **Decide the fleet share** (open question 5). It decides how broker commission works
-   on KOS boats (8.4).
+   on KOS boats (8.4). Decided: yes, the default.
 
 ### 11.3 What it means on screen
 | Where | What it shows |
@@ -1468,7 +1481,9 @@ uses the same calendar, rates and listing components as the portal.
 
 ## 12. Data model impact
 
-### 12.1 One migration, `0090_owner_answer`, nine columns
+### 12.1 One migration, `0091_owner_answer`, nine columns
+Wave 0 took 0090 (`0090_kos-fleet`, 12.5), so this one is 0091 or later.
+
 
 | Column | Type and values | Why |
 |---|---|---|
@@ -1501,14 +1516,14 @@ uses the same calendar, rates and listing components as the portal.
 - **`OWNER_STAGES`** in `owner-charters.reads.ts` and `trip-views.reads.ts` widens to
   Requested and Quoted trip boats **that this owner has been asked about**
   (`owner_asked_at` set, and the trip boat's owner is this account).
-- **The fleet share** (only if open question 5 is yes):
+- **The fleet share** (open question 5, decided yes):
   - Allow `owner_pay_cents` on house boats. Lift the `HOUSE_OWNER_PAY` refusal in
     `price-boats.ts`, and change the schema comment "house boats: always null".
   - `suggestedOwnerPayCents` stops returning null for house boats with a net.
   - Statements, payout reads and Money > To pay must still skip the house account.
     `takesTransfers` already does.
 - **Payout date:** `autoPayoutDate` and the run's cutoff use the trip's local end date
-  (8.6).
+  (8.6). Built in wave 0.
 - **New events:** `trip.owner_asked`, `trip.owner_reminded`, `trip.owner_declined`,
   `trip.owner_no_answer`, `trip.owner_auto_ok`, `trip.captain_notified`,
   `commission.computed`, `commission.paid`.
@@ -1530,12 +1545,13 @@ uses the same calendar, rates and listing components as the portal.
 - No messaging-thread tables yet.
 
 ### 12.5 Data fixes (no schema)
-- Rename the house account to **KOS fleet**.
+- **Done in wave 0:** rename the house account to **KOS fleet** (`0090_kos-fleet`).
 - Apply Luke's owner list with the Set owner sheet, nets included.
 - Trip 1003's $4,500 "paid outside the app" payout sits on a house boat: move the boat
-  back to its real owner first, or void it.
-- Hide Greece (active, no boats).
-- Give the 7 live boats with no rate a rate, or hide them.
+  back to its real owner first, or void it. _Waits for the owner list (13.1)._
+- **Done in the data, wave 0:** hide Greece (active, no boats). 0090 turns the region
+  off, but the pickers still list it from code; wave 1 builds them from active regions.
+- Give the 7 live boats with no rate a rate, or hide them. _Luke's call (13.1)._
 
 ### 12.6 Rules to rewrite in BUSINESS-RULES
 - **§5, the Request to book row:** the owner is asked automatically; the guest pays after
@@ -1566,32 +1582,142 @@ way.
 
 | Wave | Delivers | Deletes | Size |
 |---|---|---|---|
-| **0. Quick fixes and proof** | <ul><li>`reserveIfPaid` calls `confirmIfReady` (the dead end)</li><li>`autoPayoutDate` and the payout cutoff use the local day after the trip (8.6)</li><li>Staff "Owner" becomes **Assigned** on the board, inquiries, the Log sheet and the filters</li><li>Pills always labelled</li><li>New boat requires an owner</li><li>The data fixes in 12.5 (except the owner list)</li><li>Every cron step and the Stripe webhook run against the redesign database; trip 1005 as the live test (10.6)</li></ul> | <ul><li>The greeting emoji, Total users and Total boats</li><li>The KOS Yachts default in `admin-create-edit-boat-form`</li><li>The `'booking'` leftovers: kbar `SearchResult.type`, `/api/admin/calendar-events` `extendedProps.type` and `bookingId`, BoatShowcase `proposed`</li><li>The stale `DeskCalendar` comment</li></ul> | 2–3 days |
+| **0. Quick fixes and proof** (built 2026-10-26, 13.1) | <ul><li>`reserveIfPaid` calls `confirmIfReady` (the dead end)</li><li>`autoPayoutDate` and the payout cutoff use the local day after the trip (8.6)</li><li>Staff "Owner" becomes **Assigned** on the board, inquiries, the Log sheet and the filters</li><li>Pills always labelled</li><li>New boat requires an owner</li><li>The data fixes in 12.5 (except the owner list)</li><li>Every cron step and the Stripe webhook run against the redesign database; trip 1005 as the live test (10.6)</li></ul> | <ul><li>The greeting emoji, Total users and Total boats</li><li>The KOS Yachts default in `admin-create-edit-boat-form`</li><li>The `'booking'` leftovers: kbar `SearchResult.type`, `/api/admin/calendar-events` `extendedProps.type` and `bookingId`, BoatShowcase `proposed`</li><li>The stale `DeskCalendar` comment</li></ul> | 2–3 days |
 | **1. Shell, Today, People** | <ul><li>Six labelled pills, the gear's Settings tabs, the + menu, search with one hit per person and Ask KOS, the bell</li><li>Today: the hero kept, Needs you, Next 7 days, Recent money</li><li>People list, person page, owner face at `/admin/people/owners/[id]`</li><li>Brokers without a login; the broker % row</li><li>All the redirects in 3.4</li></ul> | <ul><li>`/admin/customers/**`, `/admin/users/**`, `/admin/owners/**` pages (redirects stay); the Boats "Owners" button</li><li>The Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills</li><li>Marketing > Contacts</li><li>`CustomerDetailsCard` / `UserDetailsCard` and `CustomerTrips` / `UserRecords` duplicates</li><li>`DeskCalendar`, the hero's region pills, `NeedsAttention`</li><li>The Owners page paragraph about the Stripe balance</li><li>Filler eyebrows ("Customer", "Boats", "House account", "Inquiry")</li></ul> | About 1 week |
 | **2. Trips, the trip page, the money card, Calendar** | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
-| **3. Boats on one page, and the owner move** | <ul><li>Migration 0090</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** rename to KOS fleet; Luke's list applied with the sheet; invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
+| **3. Boats on one page, and the owner move** | <ul><li>First: how its migration reaches prod (13.2)</li><li>Migration 0091 (12.1)</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** Luke's list applied with the sheet (the rename to KOS fleet was done in wave 0); invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
 | **4. Owner confirmation and the owner portal** | <ul><li>Ask, remind, deadline, quiet hours and short notice in `tick`; the hold on Requested trips; late yes; decline with blocks</li><li>`/o/[token]`; the owner, guest and captain templates</li><li>AUTO for fleet (turned on now) and pre-approved boats; asking again on changes; owner notices</li><li>Overview with Waiting on you; Charters with Requests and the charter page</li><li>The owner boat page tabs: calendar with holds and imports and Connect a calendar; Rates and rules with "Ask me"; Listing in glass for every boat, insurance upload</li><li>Earnings with one set of payout words; Team in the account menu; the glass invite page; the payout nudge</li><li>`OWNER_STAGES` widened to asks</li></ul> | <ul><li>`OwnerOkDialog` as the only path (it becomes Answer for the owner, note optional)</li><li>"Request a change" → /contact</li><li>The Team tab</li><li>Money stats on Overview and per-boat money in `FleetRows`</li><li>`PAY_NOTES`, `PAY_STATE_HELP` and `statusChip` drift, and help in `title` tooltips</li><li>The cream theme for editing live boats</li><li>The Team page's "Invite a captain" subtitle</li></ul> | About 1.5 weeks |
 | **5. Money, commission payouts, broker portal** | <ul><li>`/admin/money`: To collect, To pay (Zelle list, Stripe-balance-short), Commissions, Report with CSV</li><li>Commission locking and payouts (Zelle Mark paid, monthly payroll list)</li><li>Broker portal: Trips, Calendar, Earnings, bell, search, +</li><li>Automation health in the bell; Settings > Automations</li></ul> | <ul><li>The "Owed now" column and the due-now list in `OwnerPayoutsPanel` (they move to Money)</li><li>"Commissions only when above 0"</li><li>`/brokers/inquiries` (redirect)</li></ul> | About 1 week |
 | **Later** | Everything in 10.5 | — | — |
+
+### 13.1 Wave 0, built (2026-10-26)
+On `redesign`, not live. The gate is green: typecheck, lint with no errors, 1,236 unit
+tests in 86 files, and the 14 database tests on a throwaway copy.
+
+**What was done**
+- **A payment confirms the trip when nothing else is missing.** `reserveIfPaid` now
+  calls `confirmIfReady`. If staff recorded every boat's owner OK and captain before the
+  money landed, the payment makes the trip Confirmed, and the guest gets
+  `guest.trip_confirmed`. Their receipt then says "Your trip is confirmed." The staff
+  message and the team's "Payment received" alert say Confirmed too.
+  - Not when a captain is on another trip at the same time (rule 12.2). The trip stays
+    Reserved, the team gets the captain clash alert, and assigning another captain
+    confirms it.
+  - Reopening a Lost trip clears the owners' OKs (rule 6.4: reconfirm). Money that
+    landed while it was Lost reserves it, but an old OK can't confirm it. Captains stay.
+- **Payout dates** follow 8.6: the local day after the trip, by date. Every screen that
+  shows a payout date for a trip prints that date.
+- **Assigned.** The staff member on a deal is "Assigned" on the board, the inquiries,
+  the Log sheet, the filters, the reply-due alert and the refusal message. The URL keys
+  (`staff`, `scope`) didn't change.
+- **Pills always labelled.** The hover reveal is gone. Ten labelled pills don't fit
+  beside the logo at 1280, so until wave 1 cuts them to six, they sit on their own row
+  under it, a little tighter. The broker portal keeps one row.
+- **New boat requires an owner,** with no default. The owner picker ends in a New owner
+  row, which opens the New owner sheet over the form and picks the new owner. Staff
+  don't lose what they typed.
+- **`0090_kos-fleet`**, data only. The house account is renamed KOS fleet. Greece is
+  turned off, but only while no boat is in it. Admin copy about the house record says
+  KOS fleet; "KOS Yachts" stays wherever it's the brand.
+- **Deleted:** the greeting emoji, Total users and Total boats (and their queries), the
+  KOS Yachts default, the `'booking'` leftovers (kbar's copy of the search result type,
+  the calendar feed's `'booking'` type, `bookingId` and `bookingStatus`, BoatShowcase's
+  `proposed`, now `held`), the stale `DeskCalendar` comment, and the unused 24-hour
+  payout setting.
+- **Alerts count what they sent.** `alertTeam` now returns what happened for each
+  recipient. A repeat tick shows `duplicate` in `job_run`, not a fresh "alerted", and
+  nobody to alert shows as `noTeamRecipient`.
+
+**What moved**
+- **Trip 1003's $4,500 payout waits for Luke's owner list.** The "paid outside the
+  app" row is on KOS fleet, and no record names the real owner. The only clue is a
+  contact in the boat's owner notes, also on the 70ft Viking Princess. Once the owner is
+  known, void the row and record it again to them, or just void it (12.5).
+- **The 7 live boats with no rate wait for Luke:** rate them or hide them. All are in
+  Miami, on KOS fleet, and off Instant Book. BACKLOG lists them.
+- **Greece is hidden only in the data.** The pickers still list it from code
+  (`REGION_IDS`). Wave 1 builds them from active regions.
+- **To wave 1:** the "Welcome back" greeting itself. Only its emoji went.
+- **To wave 4:** the general "the day after the trip" sentences (8.6).
+
+**The proof (10.6).** Just after midnight on Mon Oct 26, every cron job (tick, daily,
+calendar-sync, marketing-sync, owner-payouts) answered 200 against `redesign` and wrote
+its `job_run` row, and a missing or wrong secret got 401. The Stripe webhook refused bad
+signatures, recorded each test event once, ignored a live-mode event, and kept a failing
+one for retry. Nothing was due yet, so trip 1005's alert and payout couldn't fire live.
+On a throwaway copy with the clock moved forward, the not-confirmed alert went out once
+its 48-hour window opened (9 AM Mon) and wasn't sent twice, the trip completed after it
+ended, and the $3,913 payout was released by the Thu Oct 29 run, not on the Wednesday
+night. The one bug found, a job counting an alert it hadn't sent, is fixed.
+
+**Left of the proof:** the live test on `redesign` itself. Nothing calls the crons
+locally, so someone has to:
+- call `/api/cron/tick` twice between 9 AM Mon Oct 26 and 9 AM Wed Oct 28 (Eastern). The
+  first shows `redirected`, the second `duplicate`, under not-confirmed-alerts.
+- call `/api/cron/owner-payouts` on Thu Oct 29 at 11 AM Eastern or later. It should
+  release trip 1005's $3,913 in Stripe test mode and email `owner.paid` to the test
+  inbox.
+
+### 13.2 Before wave 3: how a migration after 0088 reaches prod
+Wave 3 adds a migration (0091, 12.1). Today's runner can't ship it before release B, the
+run that applies 0088 and drops the old tables (APP-STATE section 16).
+
+- **Why.** The runner treats a file as pending only when its journal time is newer than
+  the newest applied one. After release A, prod is at 0087.
+  - `--through 0091_...` would apply 0088 to 0090 first. The runner refuses that without
+    `--include-drop`, and with it, that's release B anyway.
+  - Applying 0091 by hand makes it the newest row. Then 0088 to 0090 never look pending
+    again, and release B quietly prints "nothing to apply".
+- **When it bites.** Only if release A merges `redesign` after wave 3 has landed: the
+  code would read the new owner-answer columns while 0091 is held back.
+- **Fix A, no code.** Finish release B before wave 3's code ships. If wave 3 is already
+  on `redesign` at the cutover, run release B straight after release A in the same
+  session, making its pre-drop branch first.
+- **Fix B, a runner change** (about 20 lines in `database/scripts/migrate.ts`, not
+  built):
+  1. A file is pending when its journal time isn't among the applied rows, not when it's
+     newer than the newest.
+  2. A new `--hold-drop` flag leaves the drop-legacy group (0088) out.
+  3. Any other unapplied file older than the newest applied one is refused, so nothing
+     runs out of order or is skipped quietly.
+
+  Release A then runs `--hold-drop`: 0084 to 0087, 0089, 0090 and 0091 land, and the old
+  tables stay for the report and `after-rebuild.ts`. Release B's plain run applies 0088
+  alone. The rehearsal on a copy of prod uses the same order (`--hold-drop`, the report,
+  then a plain run), which catches any later file that does depend on 0088. SCHEMA
+  sections 6 and 13 and ARCHITECTURE 12.1 change with it.
+- **0090 itself is harmless.** Release A's `--through 0087_rebuild-data` holds it back
+  with 0088 and 0089, so the runner says 3 files held back, not 2. Release B applies
+  0088, 0089 and 0090, each in its own transaction; if 0089's guard stops the run, 0090
+  lands on the rerun. No code depends on it. For the week between, prod's house record
+  still says "KOS Yachts" while the screens say KOS fleet. If that matters, run 0090's
+  two updates by hand at release A, as reviewed statements. Both are safe to run again,
+  so release B's 0090 then changes nothing.
+
+Decide between A and B before wave 3 starts.
 
 ---
 
 ## 14. Open questions
 
-Each has a default the build uses until you or Luke say otherwise.
+Aidan took the default for all six on 2026-10-25, and the build uses them. Luke can
+still change any of them.
 
 1. **Owner first on Ask boats.** Should the guest be able to pay only after the owner
    says yes, with the yes sending the quote by itself (no staff look) and no card hold?
    *Default: yes to all three. Staff can still tick "I already have the owner's OK".*
+   **Decided (Aidan, 2026-10-25): the default.**
 2. **The owner's answer window.** 24 hours for trips more than 7 days out, 8 hours for 2
    to 7 days, 2 hours inside 48 hours. One reminder halfway, texts only 8 AM–9 PM, the
    deadline at least 3 hours before the start, and the date held 2 hours past the
    deadline.
    *Default: as written. Luke can change the 24 in Settings.*
+   **Decided (Aidan, 2026-10-25): the default.**
 3. **Which owners get asked before each booking?**
    *Default: staff choose Ask or Pre-approved for each owner on the Set owner sheet as
    Luke's list goes in. Pre-approved for owners who leave the calendar to KOS; Ask for
    owners who use the boat themselves or take other bookings.*
+   **Decided (Aidan, 2026-10-25): the default.**
 4. **Broker commissions: who, on what, how much, and when?**
    *Default:*
    - *only the broker who brought the trip earns, for now (worked commissions wait for
@@ -1600,14 +1726,18 @@ Each has a default the build uses until you or Luke say otherwise.
    - *a rate set per broker (the examples use 20%)*
    - *owed once the trip is booked, payable the day after it's done*
    - *outside brokers by Zelle; team brokers through payroll*
+
+   **Decided (Aidan, 2026-10-25): the default.**
 5. **KOS's own boats.** Who holds title to the 2 boats? And should fleet boats carry a
    fleet share net, so a broker earns on the margin as on any boat, instead of about 6
    times more (8.4)?
    *Default: Kings of the Sea Management LLC holds them, on the KOS fleet record; yes to
    a fleet share.*
+   **Decided (Aidan, 2026-10-25): the default.**
 6. **The cleaning fee.** Owner pay is the net only, so today KOS keeps the cleaning fee.
    *Default: KOS keeps it. Staff raise owner pay on a trip when the owner's crew cleans
    the boat.*
+   **Decided (Aidan, 2026-10-25): the default.**
 
 ---
 
@@ -1616,7 +1746,8 @@ Each has a default the build uses until you or Luke say otherwise.
 - `shared/admin/components/top-nav/NavPill.tsx`
 - `shared/money/revenue.ts`, `shared/money/rates.ts`, `shared/money/lines.ts`,
   `shared/money/schedule.ts`
-- `features/owner-accounts/owner-accounts.constants.ts` (`autoPayoutDate`)
+- `features/owner-accounts/owner-accounts.constants.ts` (`autoPayoutDate`),
+  `features/owner-payouts/domain/payout-date.ts` (wave 0)
 - `features/owner-payouts/use-cases/run-daily-payouts.flow.ts`
 - `features/trips/use-cases/reserve-if-paid.ts`, `features/trips/use-cases/trip-helpers.ts`
   (`confirmIfReady`)

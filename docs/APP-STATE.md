@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-10-23**, against the code on branch `redesign` (the worktree
+_Last checked: **2026-10-26** for what wave 0 of `docs/PORTALS.md` changed, and
+**2026-10-23** for the rest, against the code on branch `redesign` (the worktree
 `/Users/aidan/kos-app-redesign`) and the Neon `redesign` database. Claims here were
 checked in the code, not assumed. Update the date when you check again._
 
@@ -23,10 +24,11 @@ checked in the code, not assumed. Update the date when you check again._
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
-    files pass. The build and the database tests last ran at the end of wave 3.
-  - The 12 database tests cover the money paths: a payment recorded twice, two guests on
-    one slot, an Instant Book that expires, a refund that fails, a Zelle payment below
-    the deposit, and owner pay after a cancellation.
+    files pass. The build last ran at the end of wave 3.
+  - The 14 database tests (last run 2026-10-26, for wave 0) cover the money paths: a
+    payment recorded twice, two guests on one slot, an Instant Book that expires, a
+    refund that fails, a Zelle payment below the deposit, owner pay after a
+    cancellation, and a payment that confirms the trip.
   - The data move was rehearsed on throwaway copies, with made-up hard cases and without.
     On the `redesign` database, money per month matches before and after.
 - **What hasn't**
@@ -35,6 +37,18 @@ checked in the code, not assumed. Update the date when you check again._
     to paid and confirmed, one Instant Book and one Zelle payment, in Stripe test mode.
   - The rebuild has never read production data. The real test is the rehearsal on a copy
     of prod (section 16).
+- **Wave 0 of the portal redesign is built** (`docs/PORTALS.md` 13.1, 2026-10-26).
+  - A payment now confirms the trip when every boat already has its owner's OK and a
+    captain, unless a captain is double-booked. Reopening a Lost trip clears the owners'
+    OKs.
+  - Owners are paid on the local day after the trip, by date.
+  - The staff member on a deal is "Assigned", not "Owner". The top bar's pills always
+    show their names. A new boat needs an owner.
+  - Migration 0090 renames the house record **KOS fleet** and turns Greece off.
+  - Every scheduled job and the Stripe webhook have now run against `redesign` (section
+    9).
+  - The gate: typecheck passes, lint has no errors (3 warnings), and 1,236 unit tests in
+    86 files pass. The 14 database tests passed on a throwaway copy.
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -91,9 +105,9 @@ reconfirmed (6.4). A Lost trip can be reopened.
 - Staff claim or assign it, record each reply and how it was made, add notes, close it
   with a reason, reopen it, or convert it to a trip. Converting marks it Converted, so
   conversion can be reported.
-- **The 24-hour promise** (5.3). From 20 hours on, the staff owner is alerted about an
-  inquiry nobody has answered. The same goes for a guest's request to book that's still
-  Requested.
+- **The 24-hour promise** (5.3). From 20 hours on, the assigned staff member is alerted
+  about an inquiry nobody has answered. The same goes for a guest's request to book
+  that's still Requested.
 
 **Customers** (`/admin/customers`)
 - A list, and a page per customer with their trips, inquiries and history.
@@ -193,6 +207,10 @@ reconfirmed (6.4). A Lost trip can be reopened.
   payments too.
 - **One path records every Stripe payment**, whether it arrives by webhook, on the
   guest's return, or through the sweeper. It records once and announces once.
+- **A payment can confirm the trip.** When it reserves a trip whose boats all have the
+  owner's OK and a captain, the trip is Confirmed too, and the receipt says so. Not when
+  a captain is on another trip at the same time: the trip stays Reserved until staff
+  assign another captain (12.2).
 - **Real money is never refused.** A payment on a closed trip, or on dates someone else
   took, is recorded and the team is alerted.
 - **Bank debits** hold the date while they clear. If one fails, the guest is asked to pay
@@ -234,7 +252,8 @@ disputes, and settles stuck owner transfers.
 **How owners are paid** (rule 11.2)
 - **Direct deposit** (Stripe Connect). The owner's share of each card payment moves to
   their Stripe account when the guest pays, and is held there. It's released to their
-  bank the day after the trip. Anything the guest paid another way is made up from KOS's
+  bank on the local day after the trip, by date in the trip's time zone (the 15:00 UTC
+  run: 10 or 11 AM in Miami). Anything the guest paid another way is made up from KOS's
   balance.
 - **Zelle.** Staff send it and record it. A record made by mistake is voided by a new,
   negative row.
@@ -264,7 +283,7 @@ what's held, the extra is pulled back at once.
   details and no guest price (Luke #12). Managers see no money (11.5).
 - Owners block dates, and remove only the blocks their own people made.
 - Owners set their net rates. Staff get a notice asking them to check the margin (3.4).
-- Each owner gets a monthly statement on the 1st (not the house account), and insurance
+- Each owner gets a monthly statement on the 1st (not KOS fleet), and insurance
   reminders 30 days ahead.
 
 **List your boat.** An owner lists a boat with its net rates. It stays off the site until
@@ -289,6 +308,8 @@ staff set its margin and turn it on in the boat form. There's no review queue (3
   trips included.
 - **Regions.** Every boat is in Miami, Chicago, Connecticut or Greece, and its trips show
   in that region's time. A boat with no region is off the site until staff give it one.
+  Greece has no boats, and 0090 turns it off in the data. The pickers still list it,
+  until wave 1 builds them from active regions.
 
 ---
 
@@ -311,10 +332,14 @@ staff set its margin and turn it on in the boat form. There's no review queue (3
   error counts as STOP too.
 - **Marketing email** goes only to customers with recorded consent (14.2). Unsubscribing
   in Resend turns it off.
-- **Team alerts** go to the trip's or inquiry's staff owner, plus `ADMIN_ALERT_EMAIL`.
+- **Team alerts** go to the trip's or inquiry's assigned staff member, plus
+  `ADMIN_ALERT_EMAIL`.
 - **Outside production**
   - Guest and owner email goes to `delivered@resend.dev`, unless `ALLOW_REAL_EMAIL=1`.
-  - Team email goes only to `ADMIN_ALERT_EMAIL`, when that's set.
+  - Team email goes to `ADMIN_ALERT_EMAIL`'s addresses as they are. The assigned staff
+    member's copy goes to `delivered@resend.dev`. With nobody assigned and
+    `ADMIN_ALERT_EMAIL` unset, nobody is alerted. (Production falls back to the company
+    inbox.)
   - Texts go out only with `ALLOW_REAL_SMS=1`, texted sign-in codes included. Without
     it, the sign-in page says text codes are off and to sign in by email.
 
@@ -331,7 +356,55 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
 | `marketing-sync` | Hourly, at :30 | Sends consent changes to Resend. Nobody is added automatically. |
-| `owner-payouts` | 15:00 UTC | Releases owners' held pay the day after each trip, and makes up any gap |
+| `owner-payouts` | 15:00 UTC | Releases owners' held pay on the local day after each trip (PORTALS 8.6), and makes up any gap |
+
+Vercel runs these only on production deployments. Locally and on `redesign`, someone has
+to call them.
+
+**The first runs (2026-10-26, wave 0's proof).** Until then `job_run` and `stripe_event`
+were empty: nothing automatic had ever run on the new data.
+- **By hand, through the dev server, in Stripe test mode.** All five jobs answered 200
+  and wrote a `job_run` row each. A missing or wrong secret got 401, and an unknown job
+  404.
+  - `tick` found one stale checkout and closed it: trip 1002's balance checkout, whose
+    Stripe session had expired on Oct 3. Nothing else was due.
+  - `daily`, `calendar-sync`, `marketing-sync` and `owner-payouts` had nothing to do.
+- **The Stripe webhook**, with signed test events:
+  - A missing, wrong or tampered signature, or one an hour old, got 400 and wrote
+    nothing.
+  - Each event was recorded once; the same event again changed nothing.
+  - Events about unknown sessions, payments or accounts were recorded and ignored.
+  - A live-mode event was logged and ignored, as it should be on a test deployment.
+  - A refund for a made-up payment failed on purpose: 500 twice, kept with its error
+    for a retry. That row is still on `redesign`, unprocessed. It's harmless.
+- **With the clock moved forward**, on a throwaway copy, for trip 1005 (Wed Oct 28, no
+  owner OK, no captain):
+  - Mon 9:05 AM Eastern, once its 48-hour window opened: the "not confirmed" alert and
+    the guest's trip details went out, both to the test inbox. The next tick sent
+    nothing new.
+  - Wed 5:15 PM, after its 5 PM end: the trip was Completed.
+  - Wed 11:30 PM: no payout, since it was still the trip's day.
+  - Thu 11 AM: the $3,913 was released as a Stripe test-mode payout, the owner payout
+    was marked Paid, and `owner.paid` went to the owner's 2 members (to the test inbox).
+- **What went wrong, and why**
+  - One bug: the "not confirmed" job counted an alert as sent even when the dedupe had
+    held it back, so `job_run` would show "alerted" on every tick for two days. Fixed:
+    `alertTeam` now returns what happened for each recipient, and the jobs count that
+    (`redirected`, `duplicate`, `noTeamRecipient`). The overdue-balance and reply-due
+    alerts count the same way now.
+  - The stale-checkout sweep writes no event on the trip, so the timeline doesn't show
+    it (PORTALS 10.2 says every automatic step should).
+  - The first unknown-job call got a bare 400. That was the test harness: `.env.local`
+    has Windows line endings, so the secret read from it carried a stray character. The
+    app was fine.
+  - Not tried: a text (none was due, and off production texts are skipped), a live
+    Connect payout, and topping up from KOS's balance.
+  - `ADMIN_ALERT_EMAIL` isn't set locally, so the alert reached only the assigned staff
+    member, redirected to the test inbox.
+  - The database tests time out under their 30-second limit from a slow connection
+    (about 160 ms a query to Neon). With a longer limit they all pass.
+- **Still to see on `redesign` itself**: trip 1005's real alert and payout (PORTALS
+  13.1).
 
 ---
 
@@ -404,6 +477,8 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 - Admin and the broker portal share one top bar (`shared/admin/components/AdminShell.tsx`).
   Admin pills: Dashboard, Trips, Inquiries, Customers, Boats, Users, Add-ons, Blog
   Posts, Marketing, Assistant, and Settings. Brokers: My trips and Inquiries.
+  Since wave 0 every pill shows its name. The admin's ten don't fit beside the logo, so
+  they have their own row until wave 1 cuts them to six.
 - Admin pages use the glass kit (`shared/admin/components/glass.tsx`: `GlassPage`,
   `GlassHeader`, `GlassPanel`, `GlassStat`). The owner portal uses the admin theme.
 
@@ -420,17 +495,21 @@ This is the dev data after the move. It's small. Prod has never been read.
 | Customers | 110 (108 linked to an account) |
 | Users | 287 |
 | Boats | 224: 173 active (156 Miami, 10 Connecticut, 7 Chicago) and 43 with no region, all off the site |
-| Boats under KOS's own record | 223 of 224 |
+| Boats under KOS's own record (named KOS fleet since 0090) | 223 of 224 |
 | Rates | 548, of which 4 have an owner net |
-| Payments | 4 succeeded, 1 pending, 1 cancelled |
+| Payments | 4 succeeded, 2 cancelled (the pending one was a stale checkout, closed on 2026-10-26) |
 | Owner payouts | 2 (1 held, 1 paid) |
 | Brokers | 3 |
-| Messages | 0 |
+| Messages | 1 (a team alert) |
 
-Migrations 0084 to 0089 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0090 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.
+
+Since 2026-10-26: 0090 renamed the house record KOS fleet and turned Greece off. Wave
+0's proof left 6 `job_run` rows and 10 test `stripe_event` rows (one unprocessed on
+purpose), and closed trip 1002's stale checkout.
 
 The journal's 0088 row holds the hash of an earlier draft of the file. The schema
 matches the final file, and nothing reads the hash.
@@ -465,6 +544,10 @@ Other things that aren't there yet:
 - Captain double-booking is checked by the app, under a lock, not by the database.
 - Filtering the board by payment status loads every candidate trip, because money is
   worked out in code. Fine at KOS's size.
+- A trip a payment left at Reserved because its captain is double-booked is still
+  confirmed if staff record an owner's OK again before swapping the captain. The confirm
+  step itself doesn't check for clashes.
+- Closing a stale checkout writes no event, so the trip's history doesn't show it.
 
 ---
 
@@ -504,6 +587,9 @@ Luke also has to give:
 - **Owner nets** for the rates of boats KOS manages for other owners. Staff can fill
   these in. Without a net, such a boat can't be quoted or Instant Booked until staff set
   its owner pay by hand. KOS's own boats need none.
+- **Who owns the 92ft Leopard**, so trip 1003's $4,500 payout can be put right
+  (BACKLOG section 1).
+- **The 7 live boats with no rate:** rate them or hide them (BACKLOG section 1).
 
 **For the lawyer**
 - The service fee: its name, its wording, and showing the full price up front (4.1, 4.2).
@@ -537,10 +623,10 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
    to 0083 one file at a time before the rebuild.
 2. **The prod check.** Run the read-only queries (GAP-ANALYSIS section 9).
 3. **Rehearse on a copy of prod.** Make a Neon branch from `production`. Run the
-   migrations there through 0087, then `rebuild-report.sql`, then 0088 and 0089, so the
-   drop and the map-pin change are tried on real data too. Luke and Aidan read the
-   report. Fix what it finds, in the rebuild SQL or by hand in reviewed statements, and
-   rehearse again on a fresh branch until it's clean.
+   migrations there through 0087, then `rebuild-report.sql`, then 0088 to 0090, so the
+   drop, the map-pin change and the KOS fleet rename are tried on real data too. Luke
+   and Aidan read the report. Fix what it finds, in the rebuild SQL or by hand in
+   reviewed statements, and rehearse again on a fresh branch until it's clean.
 4. **Stripe.** Subscribe the live webhook to the events in ARCHITECTURE 4.9 (disputes,
    refunds and Connect included). Create the payment method configuration (card,
    wallets and US bank debit; Affirm and Klarna off) and put its id in
@@ -570,9 +656,13 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
 5. From `clean-branch`, run
    `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0087_rebuild-data`.
    The rebuild runs in one transaction, with its own checks. Any mismatch undoes all of
-   it. `--through` holds 0088 and 0089 back. Without it, the run would apply them too,
-   and 0088 would drop the rebuild's log and the old tables that the report and
-   `after-rebuild.ts` read.
+   it. `--through` holds 0088, 0089 and 0090 back (it says 3 files held back). Without
+   it, the run would apply them too, and 0088 would drop the rebuild's log and the old
+   tables that the report and `after-rebuild.ts` read.
+   - Until release B, prod's house record still says "KOS Yachts" while the screens say
+     KOS fleet. Nothing depends on the name. If it matters, run 0090's two updates by
+     hand now, as reviewed statements; release B's 0090 then changes nothing (PORTALS
+     13.2).
 6. Run the report (`npm run db:rehearse -- --report PROD_DATABASE_URL`). Spot-check three
    trips against the old admin pages, using the restore branch.
 7. Promote the new build. It sets neither maintenance variable. Stripe's queued webhooks
@@ -580,6 +670,9 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
 8. Run `npx tsx database/scripts/after-rebuild.ts --live`. It re-syncs disputes from
    Stripe and fills in Stripe's facts on each payment.
 9. Check one trip page, one owner page and the dashboard. No live test payments.
+10. Look for trips stuck at Reserved that a payment would have confirmed since wave 0:
+    every live boat has its owner's OK and a captain. Re-save one owner OK on each
+    (BACKLOG section 1 has the query).
 
 **If it goes wrong**
 - Before anything new is written: restore `production` from `pre-rebuild-<date>`, then
@@ -589,10 +682,10 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
 **Release B: about a week later**, once the team trusts the new app. Migration 0088 drops
 the old tables. Until then they're there to compare against, and every prod migration
 run uses `--through 0087_rebuild-data`. So no other migration can go to prod that week:
-a new file comes after 0089, and `--through <its tag>` would apply 0088 and 0089 first,
+a new file comes after 0090, and `--through <its tag>` would apply 0088 to 0090 first,
 without the pre-drop branch. The runner refuses that unless `--include-drop` is passed.
 If a schema fix is needed that week, do release B first (steps 1 and 2), then ship the
-fix.
+fix. The same goes for wave 3's migration (0091); PORTALS 13.2 has the two ways round.
 
 Release B runs on the live app, with no maintenance mode, so do it at a quiet hour.
 1. In the Neon console, make the branch `pre-drop-<date>` from `production`, and keep
@@ -600,7 +693,8 @@ Release B runs on the live app, with no maintenance mode, so do it at a quiet ho
    `boat.deposit_amount` and the other old columns.
 2. From `clean-branch`, run `npm run db:migrate:prod -- --confirm-prod=<prod host>`, with
    no `--through`. It applies 0088, then 0089 (`boat.location`'s SRID, SCHEMA section
-   6), each in its own transaction. No deploy goes with it.
+   6), then 0090 (the KOS fleet rename and Greece), each in its own transaction. No
+   deploy goes with it. If 0089 stops the run, 0090 lands on the rerun.
 3. 0088 stops, and drops nothing, if a user's Stripe customer id is on no customer, or if
    something unexpected still depends on an old table. Fix that and run it again
    (SCHEMA section 12).
@@ -617,3 +711,5 @@ Release B runs on the live app, with no maintenance mode, so do it at a quiet ho
 - Move each boat to its real owner with "correct owner" (Luke's list).
 - Give each boat with no region a region, so it's back on the site.
 - Fill in owner nets on the rates.
+- Check what only production can show: the crons firing on their own, the live webhooks,
+  team alerts to real inboxes, texts and a real payout (BACKLOG section 1).

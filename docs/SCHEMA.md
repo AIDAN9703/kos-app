@@ -794,6 +794,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0087_rebuild-data.sql` | `--custom` | W1-B | `-- kos:tx-group rebuild` | Helper tables, the data copy, verification, late constraints (§8, §9, §7.2) |
 | `0088_drop-legacy.sql` | `--custom` | W4-2 | `-- kos:tx-group drop-legacy` | Drops (§12) |
 | `0089_boat-location-srid.sql` | `--custom` | after W4 | (none) | `boat.location` becomes `geometry(Point,4326)` |
+| `0090_kos-fleet.sql` | `--custom` | portals wave 0 | (none) | Data only: the house owner record becomes "KOS fleet"; Greece is switched off if it has no boats |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it
@@ -810,13 +811,13 @@ point with lat and lng swapped still passes when both fit. One file, one transac
 group. On prod it follows 0088 in release B (§13).
 
 **Stopping before 0088.** `--through <tag>` stops the runner after that file, on any
-target. It refuses a tag inside a tx-group, so a group never lands in part. 0088 and
-0089 are in the journal, so a run without `--through` applies them too.
-`--through 0087_rebuild-data` applies the rebuild and holds both back, which the
+target. It refuses a tag inside a tx-group, so a group never lands in part. 0088, 0089
+and 0090 are in the journal, so a run without `--through` applies them too.
+`--through 0087_rebuild-data` applies the rebuild and holds all three back, which the
 rehearsal (§11) and the cutover (§13) need: the report and `after-rebuild.ts` read
 `rebuild_log` and the legacy tables, and 0088 drops them. A file added later gets a
 later journal time, and the runner applies pending files in journal order, so
-`--through 0090_x` would apply 0088 and 0089 first. The runner refuses a `--through` run
+`--through 0091_x` would apply 0088 to 0090 first. The runner refuses a `--through` run
 that would apply the `drop-legacy` group unless `--include-drop` is passed.
 
 **Generating with drizzle-kit, which can't be answered interactively here**
@@ -1626,11 +1627,11 @@ runs `database/scripts/rehearse-rebuild.ts`:
    the branch must have none of the rebuild group yet.
 3. Apply the fixtures (`--fixtures`) and the overlap case (`--overlap`), if asked.
 4. Run the runner with `--url-env REHEARSAL_DATABASE_URL --through 0087_rebuild-data`,
-   and check 0087 was recorded. 0088 and 0089 wait, because the next two steps read what
+   and check 0087 was recorded. 0088 to 0090 wait, because the next two steps read what
    0088 drops.
 5. Print `rebuild-report.sql`.
 6. With `--fixtures`, run `rebuild-fixtures-expect.sql`, in a transaction it rolls back.
-7. Run the runner again, without `--through`, so 0088 and 0089 land on the rebuilt
+7. Run the runner again, without `--through`, so 0088 to 0090 land on the rebuilt
    data, as in release B (§13). Check the journal's last migration was recorded.
 8. Delete the branch unless `--keep`.
 
@@ -1725,15 +1726,15 @@ W4-2 deleted the matching TS (tables, columns, enums, relations) and ran
    isn't, the runner applies 0077–0083 file by file before the rebuild group.
 2. **The prod check.** Run the read-only queries (GAP section 9).
 3. **Rehearse on a branch made from prod.** The same order as §11: through 0087, the
-   report, then 0088 and 0089.
+   report, then 0088 to 0090.
    - `neon branches create --project-id plain-base-30929906 --name prod-rehearsal-<date> --parent production`,
      and put its connection string (`neon connection-string prod-rehearsal-<date> --project-id plain-base-30929906`)
      in an env var, `<NAME>`.
    - `npx tsx database/scripts/migrate.ts --url-env <NAME> --through 0087_rebuild-data`.
      It isn't the prod host, so no `--confirm-prod` is needed.
    - `npm run db:rehearse -- --report <NAME>`.
-   - `npx tsx database/scripts/migrate.ts --url-env <NAME>`, which applies 0088 and
-     0089. This is where their guards and 0088's drop without CASCADE meet prod's real
+   - `npx tsx database/scripts/migrate.ts --url-env <NAME>`, which applies 0088 to
+     0090. This is where their guards and 0088's drop without CASCADE meet prod's real
      data.
    - **Who reads the report.** Luke and Aidan: regions, owners, overlaps, the paid
      history.
@@ -1770,9 +1771,9 @@ W4-2 deleted the matching TS (tables, columns, enums, relations) and ran
 5. From `clean-branch`:
    `npm run db:migrate:prod -- --confirm-prod=<prod host> --through 0087_rebuild-data`.
    The rebuild group runs in one transaction, with its checks. `--through` holds 0088
-   and 0089 back (§6): a plain run would apply them too, and 0088 would drop the log and
+   to 0090 back (§6): a plain run would apply them too, and 0088 would drop the log and
    the tables that steps 6 and 8 read. The runner's last line counts the files it held
-   back (2).
+   back (3).
 6. Run the report (`npm run db:rehearse -- --report PROD_DATABASE_URL`, on a session
    that can't write), and spot-check three trips against the old admin pages, using the
    restore branch.
@@ -1790,13 +1791,13 @@ the old app, and webhooks are queued by Stripe, not dropped.
   restore), then promote the previous deployment.
 - **After new writes:** fix forward.
 
-**Release B: 0088 and 0089, about a week later**, once the team trusts the new app.
+**Release B: 0088 to 0090, about a week later**, once the team trusts the new app.
 Until then the legacy tables are there to compare against, and every prod run passes
 `--through 0087_rebuild-data`.
 
 **No other migration goes to prod before release B.** A new file's journal time is after
-0089's, and the runner applies pending files in journal order, so `--through <its tag>`
-would apply 0088 and 0089 first, without the pre-drop branch. The runner refuses that
+0090's, and the runner applies pending files in journal order, so `--through <its tag>`
+would apply 0088 to 0090 first, without the pre-drop branch. The runner refuses that
 run unless `--include-drop` is passed (§6). If a schema fix is needed that week, do
 release B first (steps 1 and 2), then ship the fix.
 
