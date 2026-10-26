@@ -1,21 +1,38 @@
 import { redirect } from "next/navigation";
+import { parseSlotLength } from "@/features/availability/domain/slot";
+import { getRegionChoices } from "@/features/settings/regions.data";
 import { UserFacingError } from "@/shared/lib/errors";
 import { getComposerData } from "../../trip.data";
 import { getAssignableStaff } from "../../trips-board.data";
 import { oneParam, pageError } from "../trip-page/page-errors";
+import { withSlotParams } from "./composer-state";
 import { TripComposer } from "./TripComposer";
 
 type Params = Record<string, string | string[] | undefined>;
 
+/** A whole number of guests from 1 to 1000, or null. */
+function guestsParam(value: string | undefined): number | null {
+  const n = value && /^\d{1,4}$/.test(value) ? Number(value) : NaN;
+  return n >= 1 && n <= 1000 ? n : null;
+}
+
+/** An ISO moment, or null. */
+function startParam(value: string | undefined): Date | null {
+  const at = value ? new Date(value) : null;
+  return at && !Number.isNaN(at.getTime()) ? at : null;
+}
+
 /**
- * The composer for /admin/trips/new and /brokers/trips/new. ?inquiryId=
- * converts an inquiry (one that already became a trip opens that trip);
- * ?customerId=, ?boatId= and ?date= start it from the calendar or a
- * customer. Params that aren't valid are ignored.
+ * The New trip or lead door, /admin/trips/new and /brokers/trips/new
+ * (PORTALS 9.4). ?leadId= builds the trip from a lead (?inquiryId= still
+ * works; a lead that already became a trip opens that trip); ?customerId=
+ * starts from a person; ?boatId= with ?start= (and ?length=, ?guests=) from
+ * the Calendar or Free boats; ?date= from a day. Params that aren't valid
+ * are ignored.
  */
 export async function ComposerScreen({ params, path }: { params: Params; path: string }) {
   const query = {
-    inquiryId: oneParam(params.inquiryId),
+    inquiryId: oneParam(params.leadId) ?? oneParam(params.inquiryId),
     customerId: oneParam(params.customerId),
     boatId: oneParam(params.boatId),
     date: oneParam(params.date),
@@ -30,6 +47,14 @@ export async function ComposerScreen({ params, path }: { params: Params; path: s
     })
     .catch(pageError(path));
   if (data.inquiry?.convertedTripId) redirect(`${data.viewer.basePath}/${data.inquiry.convertedTripId}`);
-  const staff = data.viewer.canAssign ? await getAssignableStaff() : [];
-  return <TripComposer data={data} staff={staff} />;
+  const [staff, regions] = await Promise.all([
+    data.viewer.canAssign ? getAssignableStaff() : Promise.resolve([]),
+    getRegionChoices(),
+  ]);
+  const prefilled = withSlotParams(data, {
+    start: startParam(oneParam(params.start)),
+    length: parseSlotLength(oneParam(params.length)),
+    guests: guestsParam(oneParam(params.guests)),
+  });
+  return <TripComposer data={prefilled} staff={staff} regions={regions} />;
 }

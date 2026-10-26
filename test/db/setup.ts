@@ -183,8 +183,14 @@ const stubs = vi.hoisted(() => ({
   stripeRefunds: new Map<string, Stripe.Refund[]>(),
   /** Every faked Stripe call, in order ("sessions.create cs_test_…"). */
   stripeCalls: [] as string[],
-  /** Emails handed to the transport (deliverEmail). */
-  emails: [] as { to: string; subject: string; text: string; idempotencyKey: string }[],
+  /** Emails handed to the transport (deliverEmail), with their files' names. */
+  emails: [] as {
+    to: string;
+    subject: string;
+    text: string;
+    idempotencyKey: string;
+    attachments: string[];
+  }[],
   /** Texts handed to Twilio (sendSms). */
   texts: [] as { to: string; body: string }[],
   /** A real client or the network was asked for: the test fails (afterEach). */
@@ -325,12 +331,14 @@ vi.mock(
         subject: string;
         text: string;
         idempotencyKey: string;
+        attachments?: readonly { filename: string }[];
       }) => {
         stubs.emails.push({
           to: e.to,
           subject: e.subject,
           text: e.text,
           idempotencyKey: e.idempotencyKey,
+          attachments: (e.attachments ?? []).map((a) => a.filename),
         });
         return { id: `email_test_${stubs.emails.length}` };
       },

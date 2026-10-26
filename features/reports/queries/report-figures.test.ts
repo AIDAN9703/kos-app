@@ -9,7 +9,7 @@ import {
   monthStart,
   nextMonth,
   outstanding,
-  revenueByBoat,
+  kosKeepsByBoat,
   sailFigures,
   suggestedPayWords,
   tripAttention,
@@ -94,23 +94,27 @@ describe("months", () => {
 });
 
 describe("sailFigures", () => {
-  it("counts a booked trip's total as booked and its KOS revenue", () => {
-    // revenue = 103,990 − owner pay 60,000 − captain 10,000
+  it("counts a booked trip's total as booked, and its KOS keeps", () => {
+    // KOS keeps = 103,990 − owner pay 60,000 − captain 10,000
     expect(sailFigures(facts())).toEqual({
       booked: true,
       bookedCents: 103_990,
-      revenueCents: 33_990,
+      kosKeepsCents: 33_990,
     });
     expect(sailFigures(facts({ stage: "COMPLETED" })).booked).toBe(true);
   });
 
-  it("counts what KOS kept from a cancelled trip as revenue, never as booked (15.3)", () => {
+  it("counts what KOS kept from a cancelled trip in KOS keeps, never as booked (15.3)", () => {
     const cancelled = facts({
       stage: "CANCELLED",
       boats: [boat({ ownerPayCents: 20_000, captainCostCents: null })],
     });
-    // gross = paid 51,995; revenue = 51,995 − 20,000
-    expect(sailFigures(cancelled)).toEqual({ booked: false, bookedCents: 0, revenueCents: 31_995 });
+    // gross = paid 51,995; KOS keeps = 51,995 − 20,000
+    expect(sailFigures(cancelled)).toEqual({
+      booked: false,
+      bookedCents: 0,
+      kosKeepsCents: 31_995,
+    });
   });
 
   it("adds nothing for open or lost trips", () => {
@@ -118,7 +122,7 @@ describe("sailFigures", () => {
       expect(sailFigures(facts({ stage }))).toEqual({
         booked: false,
         bookedCents: 0,
-        revenueCents: 0,
+        kosKeepsCents: 0,
       });
     }
   });
@@ -164,7 +168,7 @@ describe("outstanding", () => {
   });
 });
 
-describe("revenueByBoat", () => {
+describe("kosKeepsByBoat", () => {
   const house = (tripBoatId: string, b: Partial<BoatMoneyFact> = {}) =>
     boat({
       tripBoatId,
@@ -178,11 +182,11 @@ describe("revenueByBoat", () => {
   const total = (shares: { cents: number }[]) => shares.reduce((sum, s) => sum + s.cents, 0);
 
   it("gives a one-boat trip all of it", () => {
-    expect(revenueByBoat(facts())).toEqual([{ tripBoatId: "tb1", cents: 33_990 }]);
+    expect(kosKeepsByBoat(facts())).toEqual([{ tripBoatId: "tb1", cents: 33_990 }]);
   });
 
   it("keeps each boat's owner pay on that boat: an owner's boat and a house boat", () => {
-    // $1,000 + $1,000 + 3.99% fee = $2,079.80; owner pay $900 on tb1: revenue $1,179.80
+    // $1,000 + $1,000 + 3.99% fee = $2,079.80; owner pay $900 on tb1: KOS keeps $1,179.80
     const two = facts({
       lines: [
         line("CHARTER", 100_000, "tb1"),
@@ -191,9 +195,9 @@ describe("revenueByBoat", () => {
       ],
       boats: [boat({ ownerPayCents: 90_000, captainCostCents: null }), house("tb2")],
     });
-    expect(sailFigures(two).revenueCents).toBe(117_980);
+    expect(sailFigures(two).kosKeepsCents).toBe(117_980);
     // Each keeps its own charter less its own costs, and half the fee
-    expect(revenueByBoat(two)).toEqual([
+    expect(kosKeepsByBoat(two)).toEqual([
       { tripBoatId: "tb1", cents: 13_990 },
       { tripBoatId: "tb2", cents: 103_990 },
     ]);
@@ -216,9 +220,9 @@ describe("revenueByBoat", () => {
       ],
     });
     // 150,786 − owner pay 60,000 − captains 15,000 − add-on cost 6,000 − costs 4,500
-    expect(sailFigures(trip).revenueCents).toBe(65_286);
+    expect(sailFigures(trip).kosKeepsCents).toBe(65_286);
     // Own parts 30,000 and 46,000; the rest (−10,714) split 100:60
-    expect(revenueByBoat(trip)).toEqual([
+    expect(kosKeepsByBoat(trip)).toEqual([
       { tripBoatId: "tb1", cents: 23_304 },
       { tripBoatId: "tb2", cents: 41_982 },
     ]);
@@ -236,8 +240,8 @@ describe("revenueByBoat", () => {
       boats: [boat({ ownerPayCents: 20_000, captainCostCents: null }), house("tb2")],
     });
     // Kept 103,990 − owner pay 20,000
-    expect(sailFigures(cancelled).revenueCents).toBe(83_990);
-    expect(revenueByBoat(cancelled)).toEqual([
+    expect(sailFigures(cancelled).kosKeepsCents).toBe(83_990);
+    expect(kosKeepsByBoat(cancelled)).toEqual([
       { tripBoatId: "tb1", cents: 31_995 },
       { tripBoatId: "tb2", cents: 51_995 },
     ]);
@@ -249,7 +253,7 @@ describe("revenueByBoat", () => {
       boats: [boat(), boat({ tripBoatId: "tb2", ownerPayCents: 20_000, removedAt: dropped })],
     });
     // 103,990 − owner pay 80,000 − captains 20,000
-    expect(revenueByBoat(one)).toEqual([{ tripBoatId: "tb1", cents: 3_990 }]);
+    expect(kosKeepsByBoat(one)).toEqual([{ tripBoatId: "tb1", cents: 3_990 }]);
   });
 
   it("shares between every boat when all were dropped, adding up exactly", () => {
@@ -261,18 +265,18 @@ describe("revenueByBoat", () => {
         boat({ tripBoatId: "tb2", ownerPayCents: 0, captainCostCents: null, removedAt: dropped }),
       ],
     });
-    const shares = revenueByBoat(none);
+    const shares = kosKeepsByBoat(none);
     expect(shares).toEqual([
       { tripBoatId: "tb1", cents: -69_999 },
       { tripBoatId: "tb2", cents: 0 },
     ]);
-    expect(total(shares)).toBe(sailFigures(none).revenueCents);
+    expect(total(shares)).toBe(sailFigures(none).kosKeepsCents);
   });
 
-  it("gives nothing for a trip that adds no revenue, and no shares with no boats", () => {
-    expect(revenueByBoat(facts({ stage: "QUOTED" }))).toEqual([{ tripBoatId: "tb1", cents: 0 }]);
-    expect(revenueByBoat(facts({ stage: "LOST" }))).toEqual([{ tripBoatId: "tb1", cents: 0 }]);
-    expect(revenueByBoat(facts({ boats: [] }))).toEqual([]);
+  it("gives nothing for a trip that adds nothing, and no shares with no boats", () => {
+    expect(kosKeepsByBoat(facts({ stage: "QUOTED" }))).toEqual([{ tripBoatId: "tb1", cents: 0 }]);
+    expect(kosKeepsByBoat(facts({ stage: "LOST" }))).toEqual([{ tripBoatId: "tb1", cents: 0 }]);
+    expect(kosKeepsByBoat(facts({ boats: [] }))).toEqual([]);
   });
 });
 

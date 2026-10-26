@@ -49,12 +49,12 @@ function toOption(p: {
 }
 
 /**
- * Active captains and crew (an active profile and an active account), for
- * the trip page's pickers. Staff who assign them (trip:confirm) only.
+ * Active crew (an active profile and an active account), for the trip page's
+ * crew picker. Captains come from the Captain picker's own door
+ * (features/crew). Staff who assign them (trip:confirm) only.
  */
-export async function getCrewOptions(): Promise<{ captains: CrewOption[]; crew: CrewOption[] }> {
+export async function getCrewOptions(): Promise<CrewOption[]> {
   await assertCan({ trip: ["confirm"] });
-  const captains = await captainProfileService.getCaptainsForAssignment();
   const crew = await crewProfileService.getCrewForAssignment();
-  return { captains: captains.map(toOption), crew: crew.map(toOption) };
+  return crew.map(toOption);
 }

@@ -8,7 +8,7 @@ import {
   getFleetLeaders,
   getNeedsAttention,
   getOutstandingBalances,
-  getRevenueTrend,
+  getMonthlyTrend,
 } from "@/features/reports/reports.data";
 import type { BoardRow } from "@/features/trips/board.types";
 import { getTripPage } from "@/features/trips/trip.data";
@@ -151,7 +151,7 @@ export const assistantTools = {
         ref: t.tripRef,
         link: `/admin/trips/${t.tripId}`,
         stage: STAGE_LABELS[t.stage],
-        nextStep: t.nextStep.label,
+        nextStep: t.next.kind === "none" ? null : t.next.label,
         needsAttention: t.attention.map((f) => ATTENTION_FLAG_LABELS[f]),
         channel: CHANNEL_LABELS[t.channel],
         customer: { name: t.customer.name, email: t.customer.email, phone: t.customer.phone, hasAccount: t.customer.hasAccount },
@@ -188,7 +188,7 @@ export const assistantTools = {
           overdue: t.money.overdue || undefined,
           paymentStatus: PAYMENT_STATUS_LABELS[t.money.status],
         },
-        kosRevenue: t.economics ? money(t.economics.kosRevenueCents) : undefined,
+        kosKeeps: t.economics ? money(t.economics.kosKeepsCents) : undefined,
         payments: t.payments.map((p) => ({
           amount: money(p.amountCents),
           method: p.method ? PAYMENT_METHOD_LABELS[p.method] : null,
@@ -253,39 +253,39 @@ export const assistantTools = {
     },
   }),
 
-  revenue_summary: tool({
+  monthly_summary: tool({
     description:
-      "Booked value, KOS revenue and booked trips per sail month for the trailing N months (current month last), all regions together or one region. Use for any 'how did we do' or money-over-time question.",
+      "Booked value, KOS keeps and booked trips per sail month for the trailing N months (current month last), all regions together or one region. Use for any 'how did we do' or money-over-time question.",
     inputSchema: z.object({
       months: z.number().int().min(1).max(24).default(6),
       region: z.enum(REGION_IDS).optional(),
     }),
     execute: async ({ months, region }) => {
-      const rows = await getRevenueTrend({ months, regionId: region ?? null });
-      const byMonth = new Map<string, { booked: number; revenue: number; trips: number }>();
+      const rows = await getMonthlyTrend({ months, regionId: region ?? null });
+      const byMonth = new Map<string, { booked: number; kosKeeps: number; trips: number }>();
       for (const r of rows) {
-        const m = byMonth.get(r.month) ?? { booked: 0, revenue: 0, trips: 0 };
+        const m = byMonth.get(r.month) ?? { booked: 0, kosKeeps: 0, trips: 0 };
         m.booked += r.bookedCents;
-        m.revenue += r.revenueCents;
+        m.kosKeeps += r.kosKeepsCents;
         m.trips += r.trips;
         byMonth.set(r.month, m);
       }
       const list = [...byMonth.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
       const totals = list.reduce(
-        (a, [, m]) => ({ booked: a.booked + m.booked, revenue: a.revenue + m.revenue, trips: a.trips + m.trips }),
-        { booked: 0, revenue: 0, trips: 0 }
+        (a, [, m]) => ({ booked: a.booked + m.booked, kosKeeps: a.kosKeeps + m.kosKeeps, trips: a.trips + m.trips }),
+        { booked: 0, kosKeeps: 0, trips: 0 }
       );
       return {
         region: region ?? "all",
         months: list.map(([month, m]) => ({
           month,
           booked: money(m.booked),
-          kosRevenue: money(m.revenue),
+          kosKeeps: money(m.kosKeeps),
           trips: m.trips,
         })),
-        totals: { booked: money(totals.booked), kosRevenue: money(totals.revenue), trips: totals.trips },
+        totals: { booked: money(totals.booked), kosKeeps: money(totals.kosKeeps), trips: totals.trips },
         note:
-          "Booked = the price of Reserved, Confirmed and Completed trips, by the month the trip sails. KOS revenue = what KOS keeps after owner pay and trip costs; a cancelled trip adds only what KOS kept.",
+          "Booked = the price of Reserved, Confirmed and Completed trips, by the month the trip sails. KOS keeps = what the guest pays, less owner pay, captain, add-on and trip costs, and tax; a cancelled trip counts what the guest paid and wasn't refunded, less its costs, and is never booked.",
       };
     },
   }),
@@ -348,14 +348,14 @@ export const assistantTools = {
   }),
 
   fleet_leaders: tool({
-    description: "This sail month's boats by the KOS revenue they bring in, with booked trips: which boats are earning.",
+    description: "This sail month's boats by what KOS keeps from them, with booked trips: which boats are earning.",
     inputSchema: z.object({ limit: z.number().int().min(1).max(20).default(5) }),
     execute: async ({ limit }) => {
       const leaders = await getFleetLeaders({ limit });
       return leaders.map((l, i) => ({
         rank: i + 1,
         boat: l.boatName,
-        kosRevenue: money(l.revenueCents),
+        kosKeeps: money(l.kosKeepsCents),
         trips: l.trips,
         link: `/admin/boats/${l.boatId}`,
       }));

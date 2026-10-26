@@ -2,7 +2,11 @@ import { ComposerScreen } from "@/features/trips/components/composer/ComposerScr
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-/** A new trip, or an inquiry turned into one (?inquiryId=). */
+/**
+ * The New trip or lead door (PORTALS 9.4): a trip, or a lead saved with no
+ * boat yet. Starts from ?leadId= (or the old ?inquiryId=), ?customerId=, or
+ * ?boatId=&start= (with ?length= and ?guests=) from the Calendar.
+ */
 export default async function NewTripPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   return <ComposerScreen params={await searchParams} path="/admin/trips/new" />;
 }

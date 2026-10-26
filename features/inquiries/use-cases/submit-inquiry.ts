@@ -1,8 +1,10 @@
 import {
   cleanContact,
   findOrCreateCustomer,
+  type CleanContact,
   type FindOrCreateCustomerInput,
 } from "@/features/customers/use-cases/find-or-create-customer";
+import { getCustomer } from "@/features/customers/queries/customers.reads";
 import { logEvent } from "@/features/history/log";
 import { alertTeam } from "@/features/messaging/alerts";
 import { sendMessage } from "@/features/messaging/send";
@@ -26,7 +28,10 @@ import { findStaffMember, getInquiry } from "../queries/inquiries.reads";
 import * as inquiryWrites from "../queries/inquiries.writes";
 
 export interface SubmitInquiryInput {
-  contact: FindOrCreateCustomerInput;
+  /** Who asked: found by email or phone, or made (forms, emails, a new contact in Save lead)… */
+  contact?: FindOrCreateCustomerInput;
+  /** …or a person staff picked (Save lead). */
+  customerId?: string | null;
   channel: Channel;
   websiteForm?: WebsiteForm | null;
   message?: string | null;
@@ -78,10 +83,10 @@ function newInquiryAlert(i: InquiryRow, input: SubmitInquiryInput) {
     : CHANNEL_LABELS[i.channel];
   return {
     kind: "new_inquiry",
-    subject: `New inquiry: ${i.customerName}`,
-    heading: `New inquiry from ${source}`,
+    subject: `New lead: ${i.customerName}`,
+    heading: `New lead from ${source}`,
     lines: [
-      { label: "Customer", value: i.customerName },
+      { label: "Guest", value: i.customerName },
       { label: "Email", value: i.customerEmail },
       { label: "Phone", value: i.customerPhone },
       { label: "Date", value: i.preferredDate },
@@ -126,7 +131,7 @@ export const submitInquiry: UseCase<
     }
   } else if (staffUserId !== null) {
     // A form or an email arrives unassigned; only staff assign it.
-    throw new AccessDenied("Only staff can assign an inquiry.", 403);
+    throw new AccessDenied("Only staff can assign a lead.", 403);
   }
   const preferredDate = blankToNull(input.preferredDate);
   if (preferredDate !== null && !isLocalDate(preferredDate)) {
@@ -137,10 +142,21 @@ export const submitInquiry: UseCase<
   const durationDays = positiveOrNull("durationDays", input.durationDays);
   const budgetCents = positiveOrNull("budgetCents", input.budgetCents, true);
 
-  const { customerId } = await findOrCreateCustomer(ctx, {
-    ...input.contact,
-    source: input.contact.source || "inquiry",
-  });
+  let customerId: string;
+  if (input.customerId) {
+    // Only staff pick a person; a form or an email always gives a contact.
+    if (ctx.actor.kind !== "STAFF") throw new AccessDenied("Only staff can pick the guest.", 403);
+    const picked = await getCustomer(ctx.tx, input.customerId);
+    if (!picked) throw new InvalidFields({ customer: ["That person doesn't exist."] });
+    customerId = picked.id;
+  } else if (input.contact) {
+    ({ customerId } = await findOrCreateCustomer(ctx, {
+      ...input.contact,
+      source: input.contact.source || "inquiry",
+    }));
+  } else {
+    throw new InvalidFields({ customer: ["Pick the guest, or add their name and how to reach them."] });
+  }
 
   const alreadyReplied = input.alreadyReplied === true;
   const { id: inquiryId } = await inquiryWrites.insertInquiry(ctx.tx, {
@@ -174,7 +190,11 @@ export const submitInquiry: UseCase<
   if (!inquiry) throw new Error(`Inquiry ${inquiryId} vanished inside its own transaction.`);
   // The contact as given: a form doesn't change an existing customer's details
   // (findOrCreateCustomer), so staff see here what the sender typed.
-  const { digits: _digits, ...given } = cleanContact(input.contact);
+  let given: Omit<CleanContact, "digits"> | null = null;
+  if (input.contact) {
+    const { digits: _digits, ...rest } = cleanContact(input.contact);
+    given = rest;
+  }
   await logEvent(ctx, {
     inquiryId,
     customerId,

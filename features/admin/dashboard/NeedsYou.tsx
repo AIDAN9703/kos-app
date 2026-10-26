@@ -2,15 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Clock, Phone } from "lucide-react";
+import { Check, Clock, Loader2, Phone } from "lucide-react";
 import { useNeedsYou, useRefreshNeedsYou } from "@/features/admin/hooks/useNeedsYou";
 import { useNeedsYouScope } from "@/features/admin/hooks/useNeedsYouScope";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { MarkSentButton } from "@/features/money/components/MarkSentButton";
 import { forViewer, groupNeedsYou, timeLeft } from "@/features/reports/domain/needs-you";
 import type { NeedsYouRow, NeedsYouScope, NeedsYouVM } from "@/features/reports/today.types";
-import { TripRunnerProvider } from "@/features/trips/components/trip-page/TripRunner";
-import type { CrewOption } from "@/features/trips/trip-page.types";
+import { TripRunnerProvider, useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
+import { sendBalanceLinkAction } from "@/features/trips/trip.actions";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
@@ -39,9 +39,34 @@ function RowLink({ row, children }: { row: NeedsYouRow; children: React.ReactNod
   );
 }
 
-/** The gold button: a page to open, or a dialog for the job (Mark sent has its own). */
-function RowAction({ row, onAct }: { row: NeedsYouRow; onAct: () => void }) {
+/** Send the balance link at once, as Trips' Next and the trip page's header do. */
+function SendBalanceNow({
+  action,
+  onDone,
+}: {
+  action: Extract<NeedsYouRow["action"], { do: "send-balance-link" }>;
+  onDone: () => void;
+}) {
+  const run = useTripRunner();
+  const [busy, setBusy] = useState(false);
+  async function send() {
+    setBusy(true);
+    const r = await run(() => sendBalanceLinkAction({ tripId: action.tripId, email: action.email, sms: action.sms }));
+    setBusy(false);
+    if (r.ok) onDone();
+  }
+  return (
+    <Button type="button" onClick={() => void send()} disabled={busy} className={goldButton}>
+      {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+      {action.label}
+    </Button>
+  );
+}
+
+/** The gold button: a page to open, a send, or a dialog for the job (Mark sent has its own). */
+function RowAction({ row, onAct, onDone }: { row: NeedsYouRow; onAct: () => void; onDone: () => void }) {
   const a = row.action;
+  if (a.do === "send-balance-link") return <SendBalanceNow action={a} onDone={onDone} />;
   if (a.do === "open") {
     return (
       <Button asChild className={goldButton}>
@@ -77,7 +102,17 @@ function RowAction({ row, onAct }: { row: NeedsYouRow; onAct: () => void }) {
   );
 }
 
-function NeedsYouItem({ row, now, onAct }: { row: NeedsYouRow; now: Date; onAct: () => void }) {
+function NeedsYouItem({
+  row,
+  now,
+  onAct,
+  onDone,
+}: {
+  row: NeedsYouRow;
+  now: Date;
+  onAct: () => void;
+  onDone: () => void;
+}) {
   const left = row.deadline ? timeLeft(row.at, now) : null;
   return (
     <li className="relative flex min-h-14 flex-wrap items-center gap-x-3.5 gap-y-2 rounded-2xl bg-glass-inset py-2 pl-3.5 pr-2.5 transition-colors hover:bg-glass-strong">
@@ -109,7 +144,7 @@ function NeedsYouItem({ row, now, onAct }: { row: NeedsYouRow; now: Date; onAct:
             </a>
           </Button>
         ) : null}
-        <RowAction row={row} onAct={onAct} />
+        <RowAction row={row} onAct={onAct} onDone={onDone} />
       </span>
     </li>
   );
@@ -127,11 +162,9 @@ function NeedsYouItem({ row, now, onAct }: { row: NeedsYouRow; now: Date; onAct:
  */
 export function NeedsYou({
   initial,
-  captains,
   nextDeparture,
 }: {
   initial: NeedsYouVM;
-  captains: CrewOption[];
   nextDeparture: string | null;
 }) {
   const { data } = useNeedsYou(initial);
@@ -196,7 +229,13 @@ export function NeedsYou({
                   </h3>
                   <ul className="flex flex-col gap-2">
                     {shown.map((r) => (
-                      <NeedsYouItem key={r.id} row={r} now={now} onAct={() => setActing(r)} />
+                      <NeedsYouItem
+                        key={r.id}
+                        row={r}
+                        now={now}
+                        onAct={() => setActing(r)}
+                        onDone={() => finished(r)}
+                      />
                     ))}
                   </ul>
                   {more > 0 ? (
@@ -241,7 +280,6 @@ export function NeedsYou({
         <AssignCaptainDialog
           key={acting.id}
           action={acting.action}
-          captains={captains}
           open
           onOpenChange={close}
           onDone={() => finished(acting)}

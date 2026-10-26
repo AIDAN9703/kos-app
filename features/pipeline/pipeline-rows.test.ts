@@ -1,0 +1,312 @@
+import { describe, expect, it } from "vitest";
+import type { InquiryRow } from "@/features/inquiries/inquiry.types";
+import type { BoardRow } from "@/features/trips/board.types";
+import type { TripMoney } from "@/shared/money";
+import type { Next } from "./domain/next-move";
+import { leadRow, nextCell, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
+import type { TripNextExtras } from "./queries/pipeline.reads";
+
+const TZ = "America/New_York";
+const admin = pathsFor("admin");
+const broker = pathsFor("broker");
+
+const board: BoardRow = {
+  tripId: "t-1",
+  tripRef: "KOS-1042",
+  stage: "CONFIRMED",
+  customerName: "Maria Alvarez",
+  boats: [{ name: "Kismet", startsAt: new Date("2026-11-07T15:00:00Z"), endsAt: new Date("2026-11-07T19:00:00Z") }],
+  regionId: "miami",
+  timezone: TZ,
+  staffUserId: "u-jane",
+  staffName: "Jane Ortiz",
+  totalCents: 333_808,
+  paidCents: 333_808,
+  balanceCents: 0,
+  paymentStatus: "PAID",
+  holdExpiresAt: null,
+  dueDate: "2026-10-31",
+  attention: ["OWNER_PAY_MISSING", "IMPORT_CLASH"],
+  updatedAt: new Date("2026-11-01T00:00:00Z"),
+};
+
+const money = {
+  totalCents: 333_808,
+  paidCents: 333_808,
+  balanceCents: 0,
+  refundDueCents: 0,
+  clearingCents: 0,
+  dueDate: "2026-10-31",
+  status: "PAID",
+  overdue: false,
+} as TripMoney;
+
+const extras: TripNextExtras = {
+  bookedVia: "STAFF",
+  createdAt: new Date("2026-10-25T00:00:00Z"),
+  guest: { email: "maria@example.com", phone: null, canText: false },
+  boats: [
+    {
+      tripBoatId: "tb-1",
+      boatName: "Kismet",
+      startsAt: new Date("2026-11-07T15:00:00Z"),
+      removedAt: null,
+      ownerName: "Bayview Marine LLC",
+      ownerIsHouse: false,
+      ownerOk: true,
+      hasCaptain: true,
+      ownerPayCents: null,
+    },
+    {
+      tripBoatId: "tb-0",
+      boatName: "Lady Grey",
+      startsAt: new Date("2026-11-07T15:00:00Z"),
+      removedAt: new Date("2026-11-01T00:00:00Z"),
+      ownerName: "Harbor Line",
+      ownerIsHouse: false,
+      ownerOk: false,
+      hasCaptain: false,
+      ownerPayCents: 50_000,
+    },
+  ],
+};
+
+describe("tripNextFacts", () => {
+  it("keeps the boats still on the trip, the flags the viewer may see, and names one owner's decision", () => {
+    const facts = tripNextFacts(board, money, extras, ["IMPORT_CLASH"]);
+    expect(facts.flags).toEqual(["IMPORT_CLASH"]);
+    expect(facts.boats.map((b) => [b.tripBoatId, b.ownerPayMissing])).toEqual([["tb-1", true]]);
+    // Two owners on the trip, the dropped boat's included: no one name.
+    expect(facts.decisionOwner).toBeNull();
+    const one = tripNextFacts(board, money, { ...extras, boats: [extras.boats[0]] }, []);
+    expect(one.decisionOwner).toBe("Bayview");
+    expect(one).toMatchObject({ kind: "trip", stage: "CONFIRMED", bookedVia: "STAFF", guestName: "Maria Alvarez" });
+  });
+
+  it("an outside broker reads \"the owner\" in place of the owner's name (5.1)", () => {
+    const hidden = tripNextFacts(board, money, { ...extras, boats: [extras.boats[0]] }, [], false);
+    expect(hidden.boats[0].ownerName).toBe("the owner");
+    expect(hidden.decisionOwner).toBe("the owner");
+  });
+});
+
+describe("nextCell", () => {
+  const verb = (v: Extract<Next, { kind: "do" }>["verb"], boat = false): Extract<Next, { kind: "do" }> => ({
+    kind: "do",
+    verb: v,
+    label: "Label",
+    dueAt: null,
+    urgent: false,
+    boat: boat ? { tripBoatId: "tb-1", boatName: "Kismet", ownerName: "Bayview", fleet: false } : null,
+  });
+  const trip = {
+    id: "t-1",
+    ref: "KOS-1042",
+    stage: "QUOTED" as const,
+    timezone: TZ,
+    startsAt: new Date("2026-11-14T15:00:00Z"),
+    unassigned: false,
+    guestFirstName: "Maria",
+    guest: { email: "maria@example.com", phone: null, canText: false },
+    holdHours: 48,
+    rights: { canEdit: true, canRefund: true, seesStripe: true },
+  };
+
+  it("Reply opens the lead with its box ready; Build the trip opens the composer", () => {
+    expect(nextCell(verb("REPLY"), { href: "/admin/trips/leads/l-1" })).toEqual({
+      kind: "link",
+      label: "Label",
+      href: "/admin/trips/leads/l-1?reply=1",
+    });
+    expect(nextCell(verb("BUILD_TRIP"), { href: "/x", newTripHref: "/admin/trips/new?leadId=l-1" })).toMatchObject({
+      href: "/admin/trips/new?leadId=l-1",
+    });
+  });
+
+  it("Answer for the owner and Assign a captain work in place; the rest open the trip", () => {
+    expect(nextCell(verb("ANSWER_FOR_OWNER", true), { href: "/admin/trips/t-1", trip })).toEqual({
+      kind: "answer",
+      label: "Label",
+      target: { tripId: "t-1", tripBoatId: "tb-1", stage: "QUOTED", ownerLabel: "Bayview", detail: "KOS-1042 · Kismet · Sat Nov 14" },
+    });
+    expect(nextCell(verb("ANSWER_FOR_OWNER", true), { href: "/h", trip: { ...trip, startsAt: null } })).toMatchObject({
+      target: { detail: "KOS-1042 · Kismet" },
+    });
+    expect(nextCell(verb("ASSIGN_CAPTAIN", true), { href: "/admin/trips/t-1", trip })).toEqual({
+      kind: "captain",
+      label: "Label",
+      tripId: "t-1",
+      tripBoatId: "tb-1",
+      boatName: "Kismet",
+    });
+    expect(nextCell(verb("REVIEW_REFUND"), { href: "/admin/trips/t-1", trip })).toEqual({
+      kind: "link",
+      label: "Label",
+      href: "/admin/trips/t-1",
+    });
+  });
+
+  it("sends the quote or the balance link at once, by email and by text with consent; with no way to reach them, opens the trip", () => {
+    expect(nextCell(verb("SEND_BALANCE_LINK"), { href: "/admin/trips/t-1", trip })).toEqual({
+      kind: "send",
+      send: "balance",
+      label: "Label",
+      tripId: "t-1",
+      email: true,
+      sms: false,
+    });
+    const texts = { ...trip, guest: { email: null, phone: "+13055550100", canText: true } };
+    expect(nextCell(verb("SEND_QUOTE"), { href: "/h", trip: texts })).toMatchObject({ send: "quote", email: false, sms: true });
+    expect(nextCell(verb("SEND_QUOTE_AGAIN"), { href: "/h", trip })).toMatchObject({ kind: "send", send: "quote" });
+    const unreachable = { ...trip, guest: { email: null, phone: null, canText: false } };
+    expect(nextCell(verb("SEND_BALANCE_LINK"), { href: "/admin/trips/t-1", trip: unreachable })).toEqual({
+      kind: "link",
+      label: "Label",
+      href: "/admin/trips/t-1",
+    });
+  });
+
+  it("Nudge opens the nudge dialog with the guest's contact and the policy's hold", () => {
+    expect(nextCell({ ...verb("NUDGE"), label: "Nudge Maria" }, { href: "/admin/trips/t-1", trip })).toEqual({
+      kind: "nudge",
+      label: "Nudge Maria",
+      action: {
+        do: "nudge",
+        label: "Nudge Maria",
+        tripId: "t-1",
+        guestFirstName: "Maria",
+        email: "maria@example.com",
+        phone: null,
+        canText: false,
+        holdHours: 48,
+      },
+    });
+  });
+
+  it("a verb the viewer can't do reads as whose it is, as the trip page's header shows it", () => {
+    const broker = { ...trip, rights: { canEdit: true, canRefund: false, seesStripe: false } };
+    expect(nextCell({ ...verb("REFUND"), label: "Refund $120.00" }, { href: "/h", trip: broker })).toEqual({
+      kind: "chip",
+      party: "us",
+      label: "Admin · refund $120.00",
+    });
+    expect(nextCell({ ...verb("REVIEW_REFUND"), label: "Review the refund" }, { href: "/h", trip: broker })).toMatchObject({
+      kind: "chip",
+      label: "Admin · review the refund",
+    });
+    expect(nextCell({ ...verb("SEE_DISPUTE"), label: "See the dispute" }, { href: "/h", trip: broker })).toMatchObject({
+      kind: "chip",
+      label: "Admin · see the dispute",
+    });
+    // Their own trip: the in-place sends and answers stay gold.
+    expect(nextCell(verb("SEND_BALANCE_LINK"), { href: "/h", trip: broker })).toMatchObject({ kind: "send" });
+    // Unassigned: claim it first (the Assigned column's Claim).
+    const unclaimed = { ...broker, unassigned: true, rights: { ...broker.rights, canEdit: false } };
+    expect(nextCell(verb("SEND_BALANCE_LINK"), { href: "/h", trip: unclaimed })).toEqual({
+      kind: "chip",
+      party: "us",
+      label: "Claim it first",
+    });
+    expect(nextCell(verb("ANSWER_FOR_OWNER", true), { href: "/h", trip: unclaimed })).toMatchObject({
+      label: "Claim it first",
+    });
+  });
+
+  it("chips, Ready and nothing", () => {
+    expect(nextCell({ kind: "wait", party: "owner", label: "Owner · 2d left", dueAt: null }, { href: "/h" })).toEqual({
+      kind: "chip",
+      party: "owner",
+      label: "Owner · 2d left",
+    });
+    expect(nextCell({ kind: "ready", label: "Ready" }, { href: "/h" })).toEqual({ kind: "ready", label: "Ready" });
+    expect(nextCell({ kind: "none" }, { href: "/h" })).toEqual({ kind: "none" });
+  });
+});
+
+describe("rows", () => {
+  const lead = {
+    id: "l-1",
+    status: "NEW",
+    channel: "WEBSITE",
+    customerName: "Priya Shah",
+    preferredDate: "2026-11-21",
+    guestCount: 12,
+    boatName: null,
+    destination: "sandbar",
+    occasion: null,
+    budgetCents: 300_000,
+    staffUserId: null,
+    staffName: null,
+  } as InquiryRow;
+
+  it("a lead: Lead over its channel, what they asked, the budget, Claim", () => {
+    const reply: Next = { kind: "do", verb: "REPLY", label: "Reply", dueAt: null, urgent: false, boat: null };
+    expect(leadRow(lead, reply, admin)).toEqual({
+      key: "lead:l-1",
+      kind: "lead",
+      id: "l-1",
+      href: "/admin/trips/leads/l-1",
+      ref: "Lead",
+      source: "Website",
+      guestName: "Priya Shah",
+      title: "Wants Sat Nov 21",
+      detail: "12 guests · sandbar",
+      next: { kind: "link", label: "Reply", href: "/admin/trips/leads/l-1?reply=1" },
+      totalCents: 300_000,
+      budget: true,
+      paid: null,
+      kosKeepsCents: null,
+      assigned: null,
+    });
+    expect(leadRow({ ...lead, budgetCents: null, staffUserId: "u-1", staffName: " " }, reply, broker)).toMatchObject({
+      href: "/brokers/trips/leads/l-1",
+      budget: false,
+      assigned: { userId: "u-1", name: "Staff" },
+    });
+  });
+
+  it("a trip: its number over how it came in, the boat and when, the money, who has it", () => {
+    const ready: Next = { kind: "ready", label: "Ready" };
+    const v = { userId: "u-admin", canAssign: true, canRefund: true, seesStripe: true, holdHours: 48 };
+    expect(tripRow({ board, money, extras }, ready, admin, 48_808, v)).toMatchObject({
+      key: "trip:t-1",
+      href: "/admin/trips/t-1",
+      ref: "KOS-1042",
+      source: "Staff",
+      title: "Kismet",
+      detail: "Sat Nov 7 · 10 AM–2 PM",
+      next: { kind: "ready", label: "Ready" },
+      totalCents: 333_808,
+      paid: "PAID",
+      kosKeepsCents: 48_808,
+      assigned: { userId: "u-jane", name: "Jane Ortiz" },
+    });
+    const party = { ...board, boats: [...board.boats, board.boats[0]] };
+    expect(tripRow({ board: party, money, extras: { ...extras, bookedVia: "REQUEST" } }, ready, broker, null, v)).toMatchObject({
+      href: "/brokers/trips/t-1",
+      source: "Request",
+      title: "Kismet + 1 more",
+    });
+    const empty = { ...board, boats: [], staffUserId: null };
+    const unpriced = { ...money, totalCents: 0, paidCents: 0 } as TripMoney;
+    expect(tripRow({ board: empty, money: unpriced, extras: { ...extras, bookedVia: "INSTANT_BOOK" } }, ready, admin, 0, v)).toMatchObject({
+      source: "Instant Book",
+      title: "No boat yet",
+      detail: null,
+      totalCents: null,
+      paid: null,
+      assigned: null,
+    });
+    // A broker who isn't on the trip: the send waits for their claim.
+    const send: Next = { kind: "do", verb: "SEND_BALANCE_LINK", label: "Send Maria the balance link", dueAt: null, urgent: false, boat: null };
+    const outside = { userId: "u-b", canAssign: false, canRefund: false, seesStripe: false, holdHours: 48 };
+    expect(tripRow({ board: { ...board, staffUserId: null }, money, extras }, send, broker, null, outside).next).toEqual({
+      kind: "chip",
+      party: "us",
+      label: "Claim it first",
+    });
+    expect(tripRow({ board: { ...board, staffUserId: "u-b" }, money, extras }, send, broker, null, outside).next).toMatchObject({
+      kind: "send",
+    });
+  });
+});

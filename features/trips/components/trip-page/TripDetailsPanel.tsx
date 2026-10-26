@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeftRight, Check, MoreHorizontal, Plus, Trash2 } from "lucide-react";
+import { formatInTimeZone } from "date-fns-tz";
+import { AlertTriangle, ArrowLeftRight, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { DateTimePicker } from "@/shared/components/ui/date-time-picker";
@@ -23,74 +24,96 @@ import {
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { CHANNELS, type Channel } from "@/shared/domain/values";
-import { formatInTimeZone } from "date-fns-tz";
+import { cn } from "@/shared/lib/utils/general-utils";
+import { lengthWords } from "../../domain/money-card-facts";
 import { updateTripDetailsAction } from "../../trip.actions";
 import { CHANNEL_LABELS } from "../../trip-presentation";
 import type { CrewOption, TripPageVM } from "../../trip-page.types";
-import { BoatTimes } from "../shared/BoatTimes";
-import { AddBoatDialog, DropBoatDialog, OwnerOkDialog, SwapBoatDialog } from "./BoatDialogs";
+import { AddBoatDialog, DropBoatDialog, SwapBoatDialog } from "./BoatDialogs";
 import { CaptainControl, CrewControl } from "./CrewControls";
-import { Dash, Fact, FormSection } from "./fields";
+import { FormSection } from "./fields";
+import { OwnerLine } from "./OwnerLine";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripEditMode } from "./TripEditMode";
 import { useTripRunner } from "./TripRunner";
 
 type Boat = TripPageVM["boats"][number];
 
+/** The zone staff work in: times elsewhere say their zone. */
+const HOME_ZONE = "America/New_York";
+
+/** One fact in its inset cell: a quiet label over the value, with an action on the right. */
+function Cell({
+  label,
+  children,
+  action,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  action?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex min-h-[76px] min-w-0 items-center justify-between gap-3 rounded-2xl bg-glass-inset py-3 pl-[18px] pr-3",
+        className
+      )}
+    >
+      <div className="min-w-0">
+        <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{label}</span>
+        <div className="min-w-0 text-[15px] font-semibold leading-snug text-foreground">{children}</div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function Muted({ children }: { children: ReactNode }) {
+  return <span className="font-medium text-muted-foreground">{children}</span>;
+}
+
 /**
- * The trip: each boat, most important first (the boat, its captain and crew,
- * then when, guests and pickup, then the owner's OK), and the notes. Captain,
- * crew and the owner's OK are live controls; Edit trip turns the rest into
- * the form. Boats are added, changed and dropped here.
+ * Trip details (PORTALS 9.3, the September round 3 layout): per boat, the
+ * boat, its captain and crew on the first row, the owner line under them,
+ * then from and to, guests, pickup and the occasion, then the guest's and
+ * the staff's notes. Captain, crew, the owner's answer and the staff notes
+ * work in place; Edit trip turns the panel into the form, with Add a boat
+ * at its bottom. A second boat makes one compact block per boat.
  */
 export function TripDetailsPanel({
   trip,
   crew,
 }: {
   trip: TripPageVM;
-  crew: { captains: CrewOption[]; crew: CrewOption[] };
+  crew: CrewOption[];
 }) {
   const { editing } = useTripEditMode();
   const rights = pageRights(trip);
-  const [adding, setAdding] = useState(false);
   const boats = activeBoats(trip);
   const dropped = trip.boats.filter((b) => b.removedAt !== null);
+  const many = boats.length > 1;
 
   return (
-    <GlassPanel
-      title={boats.length > 1 ? `Trip details · ${boats.length} boats` : "Trip details"}
-      className="gap-4"
-      aside={
-        rights.editOpen && !editing ? (
-          <Button
-            variant="glass"
-            size="sm"
-            className="h-8 gap-1.5 border-0 px-3 text-xs"
-            onClick={() => setAdding(true)}
-          >
-            <Plus className="size-3.5" />
-            Add boat
-          </Button>
-        ) : null
-      }
-    >
+    <GlassPanel title={<span className="text-[15px]">Trip details</span>} className="gap-4">
       {editing && rights.editOpen ? (
         <DetailsForm trip={trip} />
       ) : (
-        <div className="space-y-4">
+        <div className="flex flex-col gap-2.5">
           {boats.map((b) => (
-            <BoatBlock
-              key={b.tripBoatId}
-              trip={trip}
-              boat={b}
-              crew={crew}
-              many={boats.length > 1}
-              editable={rights.editOpen}
-            />
+            <BoatBlock key={b.tripBoatId} trip={trip} boat={b} crew={crew} many={many} editable={rights.editOpen} />
           ))}
-          <Notes trip={trip} />
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-6">
+            {many && trip.occasion ? (
+              <Cell label="Occasion" className="sm:col-span-6">
+                {trip.occasion}
+              </Cell>
+            ) : null}
+            <Notes key={trip.staffNotes ?? ""} trip={trip} editable={rights.editOpen} />
+          </div>
           {dropped.length > 0 ? (
-            <div className="space-y-1 border-t border-glass-border pt-4 text-xs text-muted-foreground">
+            <div className="space-y-1 px-1 pt-1 text-xs text-muted-foreground">
               {dropped.map((b) => (
                 <p key={b.tripBoatId}>
                   <span className="font-medium text-foreground/80">{b.boatName}</span> was dropped
@@ -101,7 +124,6 @@ export function TripDetailsPanel({
           ) : null}
         </div>
       )}
-      {adding ? <AddBoatDialog trip={trip} open={adding} onOpenChange={setAdding} /> : null}
     </GlassPanel>
   );
 }
@@ -115,137 +137,102 @@ function BoatBlock({
 }: {
   trip: TripPageVM;
   boat: Boat;
-  crew: { captains: CrewOption[]; crew: CrewOption[] };
+  crew: CrewOption[];
   many: boolean;
   editable: boolean;
 }) {
-  const [dialog, setDialog] = useState<"ok" | "swap" | "drop" | null>(null);
+  const [dialog, setDialog] = useState<"swap" | "drop" | null>(null);
   const isAdmin = trip.viewer.basePath === "/admin/trips";
   const canDrop = activeBoats(trip).length > 1;
+  const tz = trip.timezone;
+  const sameDay =
+    formatInTimeZone(boat.startsAt, tz, "yyyy-MM-dd") === formatInTimeZone(boat.endsAt, tz, "yyyy-MM-dd");
+  const zone = tz === HOME_ZONE ? "" : ` ${formatInTimeZone(boat.startsAt, tz, "zzz")}`;
+  const length = lengthWords(boat.startsAt, boat.endsAt);
 
   return (
-    <div className={many ? "space-y-4 rounded-2xl bg-glass-inset p-4" : "space-y-4"}>
-      <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-3">
-        <Fact label="Boat">
-          <span className="flex items-center gap-2">
-            {isAdmin ? (
-              <Link
-                href={`/admin/boats/${boat.boatId}`}
-                className="truncate text-primary-strong hover:underline"
-              >
-                {boat.boatName}
-              </Link>
-            ) : (
-              <span className="truncate">{boat.boatName}</span>
-            )}
-            {editable ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-7 shrink-0 rounded-full text-muted-foreground"
-                    aria-label={`More for ${boat.boatName}`}
+    <div className={cn("grid grid-cols-1 gap-2.5 sm:grid-cols-6", many && "border-b border-glass-border pb-2.5")}>
+      <Cell
+        label={many ? `Boat ${activeBoats(trip).indexOf(boat) + 1}` : "Boat"}
+        className="sm:col-span-2"
+        action={
+          editable ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="glass"
+                  size="icon"
+                  className="size-9 shrink-0 border-0"
+                  aria-label={`More for ${boat.boatName}`}
+                >
+                  <MoreHorizontal className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="rounded-xl">
+                <DropdownMenuItem onSelect={() => setDialog("swap")}>
+                  <ArrowLeftRight className="size-4" />
+                  Change boat
+                </DropdownMenuItem>
+                {canDrop ? (
+                  <DropdownMenuItem
+                    onSelect={() => setDialog("drop")}
+                    className="text-destructive focus:text-destructive"
                   >
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="rounded-xl">
-                  <DropdownMenuItem onSelect={() => setDialog("swap")}>
-                    <ArrowLeftRight className="size-4" />
-                    Change boat
+                    <Trash2 className="size-4" />
+                    Drop boat
                   </DropdownMenuItem>
-                  {canDrop ? (
-                    <DropdownMenuItem
-                      onSelect={() => setDialog("drop")}
-                      className="text-destructive focus:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                      Drop this boat
-                    </DropdownMenuItem>
-                  ) : null}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
-          </span>
-          <span className="block text-xs font-normal text-muted-foreground">
-            {boat.ownerIsHouse ? "KOS boat" : boat.ownerName}
-          </span>
-        </Fact>
-        <Fact label="Captain">
-          <CaptainControl
-            tripId={trip.tripId}
-            boat={boat}
-            captains={crew.captains}
-            editable={editable}
-          />
-        </Fact>
-        <Fact label="Crew">
-          <CrewControl tripId={trip.tripId} boat={boat} crew={crew.crew} editable={editable} />
-        </Fact>
-      </dl>
-
-      <dl className="grid grid-cols-2 gap-x-8 gap-y-4 border-t border-glass-border pt-4 sm:grid-cols-4">
-        <Fact label="When" className="col-span-2">
-          <BoatTimes
-            startsAt={boat.startsAt}
-            endsAt={boat.endsAt}
-            timezone={trip.timezone}
-            showZone
-            showYear
-          />
-        </Fact>
-        <Fact label="Guests">
-          <span className="tabular-nums">{boat.guestCount}</span>
-        </Fact>
-        <Fact label="Pickup">{boat.pickupLocation || <Dash />}</Fact>
-      </dl>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass-border pt-4">
-        {boat.ownerConfirmedAt ? (
-          <p className="flex min-w-0 items-start gap-2 text-sm">
-            <Check className="mt-0.5 size-4 shrink-0 text-success" />
-            <span className="min-w-0">
-              <span className="font-medium">Owner&apos;s OK</span>
-              <span className="text-muted-foreground">
-                {" "}
-                · {formatInTimeZone(boat.ownerConfirmedAt, trip.timezone, "MMM d, h:mm a")}
-                {boat.ownerConfirmedBy ? ` by ${boat.ownerConfirmedBy}` : ""}
-              </span>
-              {boat.ownerConfirmationNote ? (
-                <span className="block text-xs text-muted-foreground">
-                  {boat.ownerConfirmationNote}
-                </span>
-              ) : null}
-            </span>
-          </p>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null
+        }
+      >
+        {isAdmin ? (
+          <Link href={`/admin/boats/${boat.boatId}`} className="hover:underline">
+            {boat.boatName}
+          </Link>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            Waiting for {boat.ownerIsHouse ? "the boat's OK" : `${boat.ownerName}'s OK`}
-          </p>
+          boat.boatName
         )}
-        {editable ? (
-          <Button
-            variant="glass"
-            size="sm"
-            className="h-8 border-0 px-3 text-xs"
-            onClick={() => setDialog("ok")}
-          >
-            {boat.ownerConfirmedAt ? "Update the OK" : "Record the owner's OK"}
-          </Button>
-        ) : null}
-      </div>
+        {boat.model ? <Muted> · {boat.model}</Muted> : null}
+      </Cell>
+      <Cell label="Captain" className="sm:col-span-2">
+        <CaptainControl tripId={trip.tripId} boat={boat} editable={editable} />
+      </Cell>
+      <Cell label="Crew" className="sm:col-span-2">
+        <CrewControl tripId={trip.tripId} boat={boat} crew={crew} editable={editable} />
+      </Cell>
+
+      <OwnerLine trip={trip} boat={boat} editable={editable} />
+
+      <Cell label="From" className="sm:col-span-3">
+        {formatInTimeZone(boat.startsAt, tz, "EEE MMM d, h:mm a")}
+        {zone ? <Muted>{zone}</Muted> : null}
+      </Cell>
+      <Cell label="To" className="sm:col-span-3">
+        {formatInTimeZone(boat.endsAt, tz, sameDay ? "h:mm a" : "EEE MMM d, h:mm a")}
+        {length ? <Muted> · {length}</Muted> : null}
+      </Cell>
+
+      <Cell label="Guests" className="sm:col-span-2">
+        <span className="tabular-nums">{boat.guestCount}</span>
+      </Cell>
+      <Cell label="Pickup" className={many ? "sm:col-span-4" : "sm:col-span-2"}>
+        {boat.pickupLocation || <Muted>Not set</Muted>}
+      </Cell>
+      {!many ? (
+        <Cell label="Occasion" className="sm:col-span-2">
+          {trip.occasion || <Muted>None</Muted>}
+        </Cell>
+      ) : null}
 
       {boat.importClash ? (
-        <p className="flex items-center gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs text-foreground">
+        <p className="flex items-center gap-2 rounded-2xl bg-warning-soft px-4 py-2.5 text-xs text-foreground sm:col-span-6">
           <AlertTriangle className="size-3.5 shrink-0 text-warning" />
           Clashes with an event on {boat.boatName}&apos;s own calendar. Check with the owner.
         </p>
       ) : null}
 
-      {dialog === "ok" ? (
-        <OwnerOkDialog tripId={trip.tripId} boat={boat} open onOpenChange={() => setDialog(null)} />
-      ) : null}
       {dialog === "swap" ? (
         <SwapBoatDialog tripId={trip.tripId} boat={boat} open onOpenChange={() => setDialog(null)} />
       ) : null}
@@ -256,24 +243,55 @@ function BoatBlock({
   );
 }
 
-function Notes({ trip }: { trip: TripPageVM }) {
-  if (!trip.occasion && !trip.guestNotes && !trip.staffNotes) return null;
+/** The guest's notes, read; the staff's, written in place (saved when you leave the box). */
+function Notes({ trip, editable }: { trip: TripPageVM; editable: boolean }) {
+  const run = useTripRunner();
+  const [saved, setSaved] = useState(trip.staffNotes ?? "");
+  const [text, setText] = useState(trip.staffNotes ?? "");
+
+  async function save() {
+    if (text.trim() === saved.trim()) return;
+    const r = await run(() => updateTripDetailsAction({ tripId: trip.tripId, staffNotes: text }), {
+      quiet: true,
+    });
+    if (r.ok) setSaved(text);
+  }
+
   return (
-    <dl className="grid gap-x-8 gap-y-4 border-t border-glass-border pt-4 sm:grid-cols-3">
-      <Fact label="Occasion">{trip.occasion || <Dash />}</Fact>
-      <Fact label="From the guest">
-        <span className="whitespace-pre-wrap font-normal">{trip.guestNotes || <Dash />}</span>
-      </Fact>
-      <Fact label="Staff notes">
-        <span className="whitespace-pre-wrap font-normal">{trip.staffNotes || <Dash />}</span>
-      </Fact>
-    </dl>
+    <>
+      <div className="flex min-w-0 flex-col gap-1.5 rounded-2xl bg-glass-inset px-[18px] pb-4 pt-3.5 sm:col-span-3">
+        <span className="text-xs font-medium text-muted-foreground">Guest notes</span>
+        <p className="whitespace-pre-wrap text-sm text-foreground/85">
+          {trip.guestNotes || <span className="text-muted-foreground">None</span>}
+        </p>
+      </div>
+      <div className="flex min-w-0 flex-col gap-1.5 rounded-2xl bg-glass-inset px-[18px] pb-4 pt-3.5 sm:col-span-3">
+        <label htmlFor={`staff-notes-${trip.tripId}`} className="text-xs font-medium text-muted-foreground">
+          Staff notes
+        </label>
+        {editable ? (
+          <Textarea
+            id={`staff-notes-${trip.tripId}`}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onBlur={() => void save()}
+            rows={3}
+            placeholder="Staff only"
+            className="resize-none rounded-xl border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
+          />
+        ) : (
+          <p className="whitespace-pre-wrap text-sm text-foreground/85">
+            {trip.staffNotes || <span className="text-muted-foreground">None</span>}
+          </p>
+        )}
+      </div>
+    </>
   );
 }
 
 type BoatDraft = { startsAt: string; endsAt: string; guests: string; pickup: string };
 
-/** Edit trip: each boat's times, guests and pickup, and the trip's notes and channel. */
+/** Edit trip: each boat's times, guests and pickup, the trip's notes and channel, and Add a boat. */
 function DetailsForm({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();
   const { registerSaver, markResized } = useTripEditMode();
@@ -295,6 +313,7 @@ function DetailsForm({ trip }: { trip: TripPageVM }) {
   const [guestNotes, setGuestNotes] = useState(trip.guestNotes ?? "");
   const [staffNotes, setStaffNotes] = useState(trip.staffNotes ?? "");
   const [channel, setChannel] = useState<Channel>(trip.channel);
+  const [adding, setAdding] = useState(false);
 
   const save = useRef<() => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
   async function saveDetails(): Promise<{ ok: boolean }> {
@@ -437,6 +456,16 @@ function DetailsForm({ trip }: { trip: TripPageVM }) {
           />
         </div>
       </FormSection>
+      <Button
+        type="button"
+        variant="glass"
+        className="h-11 w-full gap-1.5 border-0"
+        onClick={() => setAdding(true)}
+      >
+        <Plus className="size-4" />
+        Add a boat
+      </Button>
+      {adding ? <AddBoatDialog trip={trip} open={adding} onOpenChange={setAdding} /> : null}
     </div>
   );
 }

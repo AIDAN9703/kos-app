@@ -281,7 +281,7 @@ export const accountTemplates = {
     sms: `KOS: ${a.subject}${a.link ? ` ${a.link}` : ""}`,
   }),
 } satisfies {
-  [K in keyof TemplateData as K extends `guest.${string}` ? never : K]: (
+  [K in keyof TemplateData as K extends `guest.${string}` | `captain.${string}` ? never : K]: (
     d: TemplateData[K]
   ) => Built;
 };

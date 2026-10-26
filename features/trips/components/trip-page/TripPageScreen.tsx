@@ -6,7 +6,7 @@ import { TripPage } from "./TripPage";
 
 /**
  * The trip page for /admin/trips/[id] and /brokers/trips/[id]: the trip, the
- * captains and crew who can be put on it, and who it can be assigned to.
+ * crew who can be put on it, and who it can be assigned to.
  * A trip the viewer can't see is "not found".
  */
 export async function TripPageScreen({ id, path }: { id: string; path: string }) {

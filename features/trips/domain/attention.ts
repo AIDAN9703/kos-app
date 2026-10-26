@@ -34,7 +34,8 @@ function paidAfterClosing(
   );
 }
 
-const DECISION_HOLDS: readonly PayoutHold[] = [
+/** The payout holds only a staff decision on owner pay lifts (rules 9.3, 7.5). */
+export const DECISION_HOLDS: readonly PayoutHold[] = [
   "CANCELLED_AWAITING_DECISION",
   "DROPPED_AWAITING_DECISION",
   "REFUNDED_BEFORE_TRIP",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { KOS_FLEET, ownerShortName } from "./owner-name";
+import { HIDDEN_OWNER, KOS_FLEET, ownerNameFor, ownerShortName } from "./owner-name";
 
 describe("ownerShortName", () => {
   it("leaves the business words at the end off", () => {
@@ -18,5 +18,14 @@ describe("ownerShortName", () => {
   it("always calls KOS's own record KOS fleet", () => {
     expect(ownerShortName("Kings of the Sea Management LLC", true)).toBe(KOS_FLEET);
     expect(ownerShortName("KOS fleet", true)).toBe("KOS fleet");
+  });
+});
+
+describe("ownerNameFor", () => {
+  it("shows the owner to those who may know them, and KOS fleet to everyone", () => {
+    expect(ownerNameFor("Bayview Marine LLC", false, true)).toBe("Bayview Marine LLC");
+    expect(ownerNameFor("Bayview Marine LLC", false, false)).toBe(HIDDEN_OWNER);
+    expect(ownerShortName(ownerNameFor("Bayview Marine LLC", false, false))).toBe("the owner");
+    expect(ownerNameFor("Kings of the Sea", true, false)).toBe("Kings of the Sea");
   });
 });

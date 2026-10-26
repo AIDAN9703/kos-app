@@ -38,8 +38,8 @@ describe("resolveDelivery", () => {
     });
   });
 
-  it("sends guest, owner and account email to the test inbox off production", () => {
-    for (const audience of ["guest", "owner", "auth"] as const) {
+  it("sends guest, owner, crew and account email to the test inbox off production", () => {
+    for (const audience of ["guest", "owner", "crew", "auth"] as const) {
       expect(resolveDelivery("Guest@X.com", "EMAIL", audience, env())).toEqual({
         deliverTo: TEST_INBOX,
         redirected: true,
@@ -123,6 +123,8 @@ describe("consent", () => {
     expect(requiredConsent({ channel: "SMS", audience: "guest" })).toBe("sms");
     expect(requiredConsent({ channel: "EMAIL", audience: "guest" })).toBe(null);
     expect(requiredConsent({ channel: "SMS", audience: "team" })).toBe(null);
+    // A captain's work texts need no guest consent; their own setting is checked before sending.
+    expect(requiredConsent({ channel: "SMS", audience: "crew" })).toBe(null);
     expect(
       requiredConsent({ channel: "EMAIL", audience: "guest", requireConsent: "marketing" })
     ).toBe("marketing");

@@ -2,7 +2,6 @@ import {
   Banknote,
   Calendar,
   CalendarDays,
-  Inbox,
   KeyRound,
   Route,
   Sailboat,
@@ -231,7 +230,7 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     label: "Trips",
     href: "/admin/trips",
     icon: Route,
-    // Leads live under Trips (/admin/trips/leads); the old Inquiries and Bookings links redirect there.
+    // Leads are Trips' New lane; the old Inquiries, Leads and Bookings links redirect here.
     keywords: "leads inquiries bookings deals quotes",
   },
   { label: "Calendar", href: "/admin/calendar", icon: CalendarDays, keywords: "schedule availability month" },
@@ -268,18 +267,20 @@ export type AdminQuickAction = { label: string; icon: LucideIcon; keywords?: str
   | { opens: "new-owner"; href?: never }
 );
 
-/** The + menu in the admin top bar (PORTALS 3.3). Wave 2 merges New trip and Log a lead. */
+/** The + menu in the admin top bar (PORTALS 3.3). One door for a trip or a lead: the composer saves a lead when there's no boat yet. */
 export const ADMIN_QUICK_ACTIONS: AdminQuickAction[] = [
-  { label: "New trip", href: "/admin/trips/new", icon: Route, keywords: "booking quote charter" },
-  // nuqs parseAsBoolean only accepts true/false: "=1" silently no-ops.
-  { label: "Log a lead", href: "/admin/trips/leads?log=true", icon: Inbox, keywords: "inquiry question" },
+  {
+    label: "New trip or lead",
+    href: "/admin/trips/new",
+    icon: Route,
+    keywords: "booking quote charter lead inquiry question log",
+  },
   { label: "New boat", href: "/admin/boats/create", icon: Sailboat, keywords: "yacht listing fleet" },
   { label: "New owner", opens: "new-owner", icon: KeyRound, keywords: "owner account" },
   { label: "New person", href: "/admin/people?new=1", icon: UserPlus, keywords: "customer guest user broker captain crew staff" },
 ];
 
-/** The broker portal (/brokers): their trips and leads, and nothing of the company's. */
+/** The broker portal (/brokers): their trips and leads in one list (PORTALS 5.1), and nothing of the company's. */
 export const BROKER_NAV_ITEMS: AdminNavItem[] = [
-  { label: "My trips", href: "/brokers", icon: Calendar, alsoActiveFor: ["/brokers/trips"] },
-  { label: "Leads", href: "/brokers/inquiries", icon: Inbox },
+  { label: "Trips", href: "/brokers", icon: Route, alsoActiveFor: ["/brokers/trips"], keywords: "leads inquiries" },
 ];

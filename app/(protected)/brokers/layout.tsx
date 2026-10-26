@@ -5,10 +5,10 @@ import { QueryProvider } from "@/shared/lib/providers/QueryProvider";
 import { requireBrokerPortal } from "@/shared/lib/utils/auth-utils";
 
 /**
- * The broker portal: the admin area's shell with the broker's pages (their
- * trips and inquiries, plus the unassigned ones). Every read and action
- * re-checks access in the doors. No search, create menu or notifications:
- * those reach company-wide data.
+ * The broker portal: the admin area's shell with the broker's pages (Trips,
+ * their leads and trips plus the unassigned ones, PORTALS 5.1). Every read
+ * and action re-checks access in the doors. No search, create menu or
+ * notifications yet (wave 5): those reach company-wide data.
  */
 export default async function BrokerLayout({ children }: { children: ReactNode }) {
   const { user } = await requireBrokerPortal();

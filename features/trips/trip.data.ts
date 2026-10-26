@@ -6,10 +6,14 @@ import { addOnService } from "@/features/add-ons/add-on.service";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { busyWindow } from "@/features/availability/domain/busy-window";
 import { findBusyConflicts } from "@/features/availability/queries/busy-time.reads";
-import { listBrokers } from "@/features/commissions/queries/brokers.reads";
+import { broughtCommission } from "@/features/commissions/domain/brought";
+import { getBrokerOfUser, listBrokers } from "@/features/commissions/queries/brokers.reads";
 import { getCustomer } from "@/features/customers/queries/customers.reads";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { assertInquiryAccess } from "@/features/inquiries/inquiry-access";
+import { ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
+import { nextFor, timeLeftWords } from "@/features/pipeline/domain/next-move";
+import { ownerOkDue } from "@/features/reports/domain/needs-you";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { atLocalMinutes, localDate, type LocalDate } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
@@ -21,6 +25,7 @@ import {
   type Channel,
   type LostReason,
   type RateUnit,
+  type TripStage,
 } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
@@ -37,6 +42,7 @@ import {
   cancellationOwnerShareCents,
   charterFromRates,
   depositCents,
+  moneyCard,
   payoutHold,
   refundableCents,
   suggestedOwnerPayCents,
@@ -47,14 +53,17 @@ import {
   type PayoutHold,
   type RateFact,
 } from "@/shared/money";
-import { attentionFlags } from "./domain/attention";
+import { refundablePayments } from "@/shared/money/refund-split";
+import { attentionFlagsFor } from "./board.searchParams";
+import { attentionFlags, DECISION_HOLDS } from "./domain/attention";
 import { checkBoatWindow } from "./domain/boat-rules";
 import { confirmationGaps } from "./domain/confirmation";
-import { nextStep } from "./domain/next-step";
+import { moneyCardFacts } from "./domain/money-card-facts";
 import { discountOverLimit, draftLines, type PriceInput } from "./domain/pricing";
 import { getBoatRuleFacts, getTripBoat } from "./queries/trip-boats.reads";
 import { getAddOnPrices } from "./queries/trip-lines.reads";
 import { DEFAULT_TIMEZONE } from "./queries/trip-sql";
+import { getTripPageExtras, type TripPageExtras } from "./queries/trip-page-extras.reads";
 import { getTripPageData, type TripPageData } from "./queries/trip-views.reads";
 import { findTripIdByInquiry, resolveLegacyId } from "./queries/trips.reads";
 import { assertTripAccess, type TripViewer } from "./trip-access";
@@ -65,7 +74,7 @@ import {
   addTripBoatSchema,
   addTripNoteSchema,
   assignCaptainSchema,
-  cancelTripSchema,
+  cancelAndRefundSchema,
   confirmTripBoatSchema,
   createTripSchema,
   dropTripBoatSchema,
@@ -74,6 +83,7 @@ import {
   markTripLostSchema,
   priceTripSchema,
   reserveWithoutPaymentSchema,
+  sendBalanceLinkSchema,
   sendQuoteSchema,
   setBroughtBySchema,
   setCrewSchema,
@@ -108,13 +118,6 @@ async function assertTripBoatAccess(
 // ---------------------------------------------------------------------------
 // Reads
 // ---------------------------------------------------------------------------
-
-/** The holds only a staff decision on owner pay lifts (ARCHITECTURE section 3). */
-const DECISION_HOLDS: readonly PayoutHold[] = [
-  "CANCELLED_AWAITING_DECISION",
-  "DROPPED_AWAITING_DECISION",
-  "REFUNDED_BEFORE_TRIP",
-];
 
 const UNIT_WORDS: Record<RateUnit, [string, string]> = {
   HOUR: ["hour", "hours"],
@@ -155,16 +158,45 @@ function stripeDashboardUrl(paymentIntentId: string | null): string | null {
 }
 
 /** The trip page's view model, from what getTripPageData read and the pure rules. */
+/**
+ * Whether the boat's owner OK is a job now (ownerOkDue, as Trips' Next and
+ * Needs you), and for an owner's boat the time left to answer: the owner
+ * line's countdown (9.3). A KOS fleet boat needs no OK until it's booked
+ * and close.
+ */
+function ownerAnswer(
+  b: { ownerIsHouse: boolean; startsAt: Date; ownerConfirmedAt: Date | null; removedAt: Date | null },
+  stage: TripStage,
+  now: Date,
+  notConfirmedAlertHours: number,
+  timezone: string
+): { ownerOkDue: boolean; ownerAnswerLeft: string | null } {
+  const due =
+    b.ownerConfirmedAt === null &&
+    b.removedAt === null &&
+    ownerOkDue({ stage, isHouse: b.ownerIsHouse, startsAt: b.startsAt }, now, notConfirmedAlertHours);
+  if (!due || b.ownerIsHouse) return { ownerOkDue: due, ownerAnswerLeft: null };
+  const by = new Date(b.startsAt.getTime() - notConfirmedAlertHours * 3_600_000);
+  return { ownerOkDue: true, ownerAnswerLeft: timeLeftWords(by, now, timezone) };
+}
+
 function buildTripPage(
   data: TripPageData,
+  extras: TripPageExtras,
   viewer: TripViewer,
   policy: Policy,
   pickers: TripPageVM["pickers"],
-  now: Date
+  now: Date,
+  /** Admins, and team brokers on their own trips: owners by name. Outside brokers read "the owner" (5.1). */
+  seesOwners: boolean
 ): TripPageVM {
   const { trip, moneyFacts: facts } = data;
   const econ = viewer.canSeeEconomics;
-  const money = tripMoney(facts, localDate(now, data.timezone));
+  const ownerOf = (b: { ownerName: string; ownerIsHouse: boolean }) =>
+    ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
+  const isAdmin = viewer.basePath === "/admin/trips";
+  const today = localDate(now, data.timezone);
+  const money = tripMoney(facts, today);
   const active = data.boats.filter((b) => b.removedAt === null);
   const gaps = confirmationGaps(
     active.map((b) => ({
@@ -204,21 +236,112 @@ function buildTripPage(
       .filter((p) => p.state === "SUCCEEDED")
       .map((p) => ({ receivedAt: p.receivedAt, refundableCents: refundableCents(p.id, facts) })),
   });
-  const next = nextStep({
-    stage: trip.stage,
-    money,
-    gaps,
-    holdExpiresAt,
-    paidButNotReserved: attention.includes("PAID_NOT_RESERVED"),
-    payoutHold:
-      holdList.find((h) => h !== null && DECISION_HOLDS.includes(h)) ??
-      holdList.find((h) => h !== null) ??
-      null,
-    ownerPayMissing,
-    now,
+  const decisionBoat = data.boats.find((b) => {
+    const h = holds.get(b.id) ?? null;
+    return h !== null && DECISION_HOLDS.includes(h);
   });
+  const next = nextFor(
+    {
+      kind: "trip",
+      stage: trip.stage,
+      bookedVia: trip.bookedVia,
+      createdAt: trip.createdAt,
+      guestName: data.customer.name,
+      timezone: data.timezone,
+      totalCents: money.totalCents,
+      balanceCents: money.balanceCents,
+      refundDueCents: money.refundDueCents,
+      clearingCents: money.clearingCents,
+      dueDate: money.dueDate,
+      holdExpiresAt,
+      // A broker never sees owner pay (section 9): the list's rule, attentionFlagsFor.
+      flags: attention.filter((f) => attentionFlagsFor(econ).includes(f)),
+      boats: [...active]
+        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+        .map((b) => ({
+          tripBoatId: b.id,
+          boatName: b.boatName,
+          startsAt: b.startsAt,
+          ownerName: ownerOf(b),
+          ownerIsHouse: b.ownerIsHouse,
+          ownerOk: b.ownerConfirmedAt !== null,
+          hasCaptain: b.captainUserId !== null,
+          ownerPayMissing: !b.ownerIsHouse && b.ownerPayCents === null,
+        })),
+      decisionOwner: decisionBoat ? ownerShortName(decisionBoat.ownerName, decisionBoat.ownerIsHouse) : null,
+    },
+    {
+      now,
+      notConfirmedAlertHours: policy.notConfirmedAlertHours,
+      balanceReminderDays: policy.balanceReminderDays,
+      seesOwnerPay: viewer.canSetOwnerPay,
+    }
+  );
   const totalBefore = totalBeforeCreditsCents(facts.lines);
   const kept = Math.max(0, money.paidCents);
+
+  // The money card (PORTALS 8.1): the brought broker at their rate, the owners' payout days.
+  const broker = extras.broker;
+  /** The viewer is the broker who brought it: they may see their own rate. */
+  const ownBroker = broker !== null && broker.userId === viewer.userId;
+  const cardBroker = broughtCommission({
+    broker: broker
+      ? { name: broker.name, isTeam: broker.isTeam, defaultCommissionBps: broker.defaultCommissionBps }
+      : null,
+    boats: data.boats,
+    timezone: data.timezone,
+  });
+  const card = moneyCard({
+    facts: moneyCardFacts({
+      facts,
+      timezone: data.timezone,
+      now,
+      lines: data.lines.map((l) => ({
+        kind: l.kind,
+        amountCents: l.amountCents,
+        tripBoatId: l.tripBoatId,
+        kosCostCents: l.kosCostCents,
+        refundId: l.refundId,
+        label: l.label,
+        vendor: l.vendor,
+      })),
+      costs: data.costs.map((c) => ({
+        kind: c.kind,
+        amountCents: c.amountCents,
+        tripBoatId: c.tripBoatId,
+        label: c.label,
+      })),
+      payments: data.payments.map((p) => ({
+        id: p.id,
+        reference: p.reference,
+        checkoutOption: p.checkoutOption,
+      })),
+      boats: data.boats.map((b) => {
+        const charter = charterFromRates(b.rates, b.startsAt, b.endsAt);
+        const rate = charter ? b.rates.find((r) => r.id === charter.rateId) : undefined;
+        const fromRate = suggestedOwnerPayCents({ isHouse: b.ownerIsHouse, charter });
+        return {
+          tripBoatId: b.id,
+          boatName: b.boatName,
+          ownerName: b.ownerName,
+          captainName: b.captainName,
+          payoutMethod: extras.boats.get(b.id)?.payoutMethod ?? null,
+          netRate:
+            charter && rate && fromRate !== null && b.ownerPayCents === fromRate
+              ? { unit: rate.unit, quantity: rate.quantity, times: charter.quantity }
+              : null,
+          payoutHold: holds.get(b.id) ?? null,
+          payouts: extras.boats.get(b.id)?.payouts ?? [],
+        };
+      }),
+    }),
+    today,
+    timezone: data.timezone,
+    broughtBy: cardBroker,
+  });
+  const linked = new Set(
+    data.payments.filter((p) => p.stripePaymentIntentId !== null).map((p) => p.id)
+  );
 
   const closeReason: LostReason | CancelReason | null =
     trip.stage === "LOST"
@@ -233,7 +356,7 @@ function buildTripPage(
     stage: trip.stage,
     bookedVia: trip.bookedVia,
     channel: trip.channel,
-    nextStep: next,
+    next,
     attention,
     customer: {
       id: data.customer.id,
@@ -245,7 +368,16 @@ function buildTripPage(
     },
     inquiryId: trip.inquiryId,
     staff: data.staff,
-    broughtBy: data.broughtBy,
+    broughtBy:
+      data.broughtBy !== null
+        ? {
+            brokerId: data.broughtBy.brokerId,
+            name: data.broughtBy.name,
+            // The rate and team flag are economics: admins, or the broker who brought it.
+            isTeam: econ || ownBroker ? (broker?.isTeam ?? false) : null,
+            rateBps: econ || ownBroker ? (broker?.defaultCommissionBps ?? null) : null,
+          }
+        : null,
     regionId: trip.regionId as TripPageVM["regionId"],
     timezone: data.timezone,
     occasion: trip.occasion,
@@ -276,8 +408,12 @@ function buildTripPage(
         tripBoatId: b.id,
         boatId: b.boatId,
         boatName: b.boatName,
+        model: extras.boats.get(b.id)?.model ?? null,
         image: b.image,
-        ownerName: b.ownerName,
+        ownerAccountId: b.ownerAccountId,
+        ownerName: ownerOf(b),
+        ownerLabel: ownerShortName(ownerOf(b), b.ownerIsHouse),
+        ownerPhone: isAdmin && !b.ownerIsHouse ? (extras.boats.get(b.id)?.ownerPhone ?? null) : null,
         ownerIsHouse: b.ownerIsHouse,
         startsAt: b.startsAt,
         endsAt: b.endsAt,
@@ -288,6 +424,7 @@ function buildTripPage(
         ownerConfirmedAt: b.ownerConfirmedAt,
         ownerConfirmedBy: b.ownerConfirmedByName,
         ownerConfirmationNote: b.ownerConfirmationNote,
+        ...ownerAnswer(b, trip.stage, now, policy.notConfirmedAlertHours, data.timezone),
         removedAt: b.removedAt,
         removedReason: b.removedReason,
         ownerPayCents: econ ? b.ownerPayCents : null,
@@ -334,7 +471,19 @@ function buildTripPage(
         }))
       : null,
     money,
-    economics: econ ? tripEconomics(facts) : null,
+    economics: econ
+      ? tripEconomics(facts, { broughtRateBps: broker?.defaultCommissionBps ?? null })
+      : null,
+    card: {
+      guest: card.guest,
+      whereItGoes: econ ? card.whereItGoes : [],
+      // A broker sees only their own commission, on a trip they brought (8.3).
+      forBroker:
+        !econ && ownBroker ? card.forBroker : null,
+      lowMargin: econ && card.lowMargin,
+    },
+    refundables: refundablePayments(facts, linked),
+    totalBeforeCreditsCents: econ ? totalBefore : null,
     // Money that moved or tried to: open and abandoned checkouts aren't payments.
     payments: data.payments
       .filter((p) => p.state === "SUCCEEDED" || p.state === "PROCESSING" || p.state === "FAILED")
@@ -401,21 +550,35 @@ function timelineWithoutEconomics(items: readonly TimelineItem[]): TimelineItem[
 }
 
 /** The add-on catalog and the brokers, for the pickers of the trip page and the composer. */
-async function loadPickers(): Promise<TripPageVM["pickers"]> {
+/**
+ * The add-ons and brokers the page's pickers offer. A broker's rate is
+ * economics: only viewers who see what KOS keeps get the rates, so a broker
+ * never learns another broker's.
+ */
+async function loadPickers(viewer: { canSeeEconomics: boolean }): Promise<TripPageVM["pickers"]> {
   const catalog = await addOnService.getActiveAddOns();
   const brokers = await listBrokers(db);
   return {
     addOns: catalog.map((a) => ({ id: a.id, name: a.name, defaultPriceCents: a.defaultPriceCents })),
-    brokers: brokers.map((b) => ({ id: b.id, name: b.name, isTeam: b.isTeam })),
+    brokers: brokers.map((b) => ({
+      id: b.id,
+      name: b.name,
+      isTeam: b.isTeam,
+      defaultCommissionBps: viewer.canSeeEconomics ? b.defaultCommissionBps : null,
+    })),
   };
 }
 
 export async function getTripPage(id: string): Promise<TripPageVM> {
-  const { viewer } = await assertTripAccess(id, "view");
+  const { user, viewer } = await assertTripAccess(id, "view");
   const data = await getTripPageData(db, id);
   if (!data) throw new AccessDenied("That trip doesn't exist.", 404);
+  const extras = await getTripPageExtras(db, id, data.trip.broughtByBrokerId);
   const policy = await getPolicy(db);
-  return buildTripPage(data, viewer, policy, await loadPickers(), new Date());
+  const seesOwners =
+    can(user, { trip: ["view-all"] }) ||
+    (data.trip.staffUserId === user.id && (await getBrokerOfUser(db, user.id))?.isTeam === true);
+  return buildTripPage(data, extras, viewer, policy, await loadPickers(viewer), new Date(), seesOwners);
 }
 
 /**
@@ -433,7 +596,7 @@ export async function resolveLegacyAdminLink(id: string): Promise<string | null>
   // An old inquiry that has since become a trip opens the trip.
   const tripId = await findTripIdByInquiry(db, found.id);
   if (tripId) return `${base}/trips/${tripId}`;
-  return user.isAdmin ? `/admin/trips/leads/${found.id}` : `/brokers/inquiries/${found.id}`;
+  return user.isAdmin ? `/admin/trips/leads/${found.id}` : `/brokers/trips/leads/${found.id}`;
 }
 
 const uuid = z.string().uuid("That id isn't valid.");
@@ -508,6 +671,8 @@ export async function getComposerData(raw: unknown): Promise<ComposerVM> {
       preferredDate: row.preferredDate,
       guestCount: row.guestCount,
       budgetCents: row.budgetCents,
+      regionId: row.regionId,
+      durationHours: row.durationHours,
       convertedTripId: row.convertedTripId,
     };
     customer = {
@@ -531,7 +696,7 @@ export async function getComposerData(raw: unknown): Promise<ComposerVM> {
   const timezone = facts?.timezone ?? DEFAULT_TIMEZONE;
   const startsAt = date ? atLocalMinutes(date, DEFAULT_START_MINUTES, timezone) : null;
 
-  const pickers = await loadPickers();
+  const pickers = await loadPickers(viewer);
   return {
     inquiry,
     customer,
@@ -830,6 +995,7 @@ export async function previewPrice(raw: unknown): Promise<PricePreview> {
       unitCents: l.unitCents,
       amountCents: amount(l),
       boatIndex: l.tripBoatId ? Number(l.tripBoatId.slice(1)) : null,
+      kosCostCents: viewer.canSeeEconomics ? l.kosCostCents : null,
     })),
     serviceFeeBps,
     feeCents: sumCents(lines.filter((l) => l.kind === "SERVICE_FEE").map(amount)),
@@ -950,11 +1116,33 @@ export async function markTripLost(raw: unknown): Promise<void> {
   await runUseCase(tripUseCases.markTripLost, input, staffActor(user));
 }
 
-/** Money was received, so it needs trip:cancel-paid; the use case checks that. */
-export async function cancelTrip(raw: unknown): Promise<void> {
-  const input = parseOrThrow(cancelTripSchema, raw);
+/**
+ * Cancel and refund (PORTALS 6.1 j): one dialog cancels the trip and gives
+ * back one amount, split across the payments. The flow checks
+ * trip:cancel-paid and payment:refund.
+ */
+export async function cancelAndRefund(raw: unknown): Promise<{
+  stripeCents: number;
+  recordedCents: number;
+  toSend: { paymentId: string; amountCents: number; method: string }[];
+  problems: string[];
+}> {
+  const input = parseOrThrow(cancelAndRefundSchema, raw);
   const { user } = await assertTripAccess(input.tripId, "edit");
-  await runUseCase(tripUseCases.cancelTrip, input, staffActor(user));
+  const done = await tripUseCases.cancelAndRefundFlow(input, staffActor(user));
+  return {
+    stripeCents: done.stripeCents,
+    recordedCents: done.recordedCents,
+    toSend: done.toSend,
+    problems: done.problems,
+  };
+}
+
+/** Send the balance link (PORTALS 6.1 g): the guest's trip link to pay what's left. */
+export async function sendBalanceLink(raw: unknown): Promise<{ balanceCents: number }> {
+  const input = parseOrThrow(sendBalanceLinkSchema, raw);
+  const { user } = await assertTripAccess(input.tripId, "send");
+  return runUseCase(tripUseCases.sendBalanceLink, input, staffActor(user));
 }
 
 export async function reopenTrip(id: string): Promise<void> {

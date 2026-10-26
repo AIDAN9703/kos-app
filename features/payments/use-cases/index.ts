@@ -18,7 +18,7 @@ export { recordManualPayment } from "./record-manual-payment";
 export { correctPayment } from "./correct-payment";
 export { prepareRefund } from "./prepare-refund";
 export { recordRefundResult } from "./record-refund-result";
-export { refundPaymentFlow } from "./refund-payment.flow";
+export { refundPaymentFlow, sendRefundToStripeFlow } from "./refund-payment.flow";
 export { applyRefundList } from "./apply-refund-list";
 export { syncRefundsFlow } from "./sync-refunds.flow";
 export { classifyRefund } from "./classify-refund";

@@ -17,6 +17,8 @@ const FROM_NAME = process.env.RESEND_FROM_NAME || "KOS Yachts";
  *
  * It sends to the address it's given. Which address that is (the test inbox
  * outside production) is decided before, by resolveDelivery.
+ *
+ * An attachment's text is sent base64 (UTF-8), as Resend's API takes it.
  */
 export async function deliverEmail(e: {
   to: string;
@@ -24,6 +26,7 @@ export async function deliverEmail(e: {
   html: string;
   text: string;
   replyTo?: string;
+  attachments?: readonly { filename: string; contentType: string; content: string }[];
   idempotencyKey: string;
 }): Promise<{ id: string | null }> {
   const { data, error } = await getResend().emails.send(
@@ -34,6 +37,15 @@ export async function deliverEmail(e: {
       html: e.html,
       text: e.text,
       ...(e.replyTo ? { replyTo: e.replyTo } : {}),
+      ...(e.attachments?.length
+        ? {
+            attachments: e.attachments.map((a) => ({
+              filename: a.filename,
+              contentType: a.contentType,
+              content: Buffer.from(a.content, "utf8").toString("base64"),
+            })),
+          }
+        : {}),
     },
     { idempotencyKey: e.idempotencyKey }
   );

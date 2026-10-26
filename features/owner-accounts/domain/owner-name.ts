@@ -42,3 +42,15 @@ export function ownerShortName(name: string, isHouse = false): string {
   while (words.length > 1 && BUSINESS_WORDS.has(bare(words[words.length - 1]))) words.pop();
   return words.join(" ").replace(/,$/, "") || name.trim();
 }
+
+/** What a viewer who may not know the owner reads in their name's place. */
+export const HIDDEN_OWNER = "the owner";
+
+/**
+ * The owner's name for this viewer (PORTALS 5.1): admins, and team brokers
+ * on their own trips, see it; outside brokers read "the owner", so they
+ * can't go around KOS. KOS fleet is KOS's own, so it always shows.
+ */
+export function ownerNameFor(name: string, isHouse: boolean, seesOwners: boolean): string {
+  return seesOwners || isHouse ? name : HIDDEN_OWNER;
+}

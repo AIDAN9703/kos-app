@@ -7,6 +7,7 @@ import type { CustomerOption } from "@/features/customers/customer.types";
 import * as inquiryDoor from "@/features/inquiries/inquiries.data";
 import { RuleError, SlotTakenError, type RuleViolation } from "@/shared/lib/errors";
 import { actionError } from "@/shared/lib/utils/action-helpers";
+import { formatCents } from "@/shared/money/cents";
 import * as boardDoor from "./trips-board.data";
 import * as tripDoor from "./trip.data";
 import type { PricePreview, TripActionResult } from "./trip-page.types";
@@ -105,10 +106,8 @@ export async function convertInquiryAction(
     const inquiryId = (raw as { inquiryId?: unknown } | null)?.inquiryId;
     if (typeof inquiryId === "string") {
       revalidatePath(`/admin/trips/leads/${inquiryId}`);
-      revalidatePath(`/brokers/inquiries/${inquiryId}`);
+      revalidatePath(`/brokers/trips/leads/${inquiryId}`);
     }
-    revalidatePath("/admin/trips/leads");
-    revalidatePath("/brokers/inquiries");
   }
   return result;
 }
@@ -281,10 +280,34 @@ export async function markTripLostAction(raw: unknown): Promise<TripActionResult
   });
 }
 
-export async function cancelTripAction(raw: unknown): Promise<TripActionResult<void>> {
-  return run(() => tripDoor.cancelTrip(raw), {
+/** "Cancelled. $1,669.04 went back to the card. Send $1,669.04 back by Zelle, then refund it from the payment." */
+function cancelledWords(r: Awaited<ReturnType<typeof tripDoor.cancelAndRefund>>): string {
+  const back = r.stripeCents + r.recordedCents;
+  const parts = ["Trip cancelled."];
+  if (back > 0) parts.push(`${formatCents(back)} refunded.`);
+  for (const t of r.toSend) {
+    parts.push(`Send ${formatCents(t.amountCents)} back by ${t.method}, then refund it from that payment.`);
+  }
+  for (const p of r.problems) parts.push(p);
+  return parts.join(" ");
+}
+
+export async function cancelAndRefundAction(
+  raw: unknown
+): Promise<TripActionResult<Awaited<ReturnType<typeof tripDoor.cancelAndRefund>>>> {
+  return run(() => tripDoor.cancelAndRefund(raw), {
     fallback: "Couldn't cancel the trip.",
-    message: "Trip cancelled. Decide the refund and the owner's pay next.",
+    message: cancelledWords,
+    tripId: tripIdOf(raw),
+  });
+}
+
+export async function sendBalanceLinkAction(
+  raw: unknown
+): Promise<TripActionResult<{ balanceCents: number }>> {
+  return run(() => tripDoor.sendBalanceLink(raw), {
+    fallback: "Couldn't send the balance link.",
+    message: (r) => `Balance link sent: ${formatCents(r.balanceCents)} to pay.`,
     tripId: tripIdOf(raw),
   });
 }

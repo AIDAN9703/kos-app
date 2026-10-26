@@ -92,16 +92,6 @@ export async function refundPaymentAction(
   });
 }
 
-export async function getRefundSuggestionAction(
-  raw: unknown
-): Promise<TripActionResult<{ refundableCents: number; suggestedCreditCents: number }>> {
-  try {
-    return { success: true, data: await staffPaymentsDoor.getRefundSuggestion(raw) };
-  } catch (error) {
-    return failure(error, "Couldn't work out the refund.");
-  }
-}
-
 export async function classifyRefundAction(
   tripId: string,
   raw: unknown

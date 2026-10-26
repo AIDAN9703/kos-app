@@ -95,6 +95,24 @@ export function splitProportionally(total: Cents, weights: readonly Cents[]): Ce
   return shares.map((s) => (total < 0 ? 0 - Number(s) : Number(s)));
 }
 
+/** 1250 bps → "12.5%", 399 → "3.99%", 5000 → "50%". */
+export function formatBps(bps: Bps): string {
+  assertWhole(bps, "bps");
+  const pct = bps / 100;
+  return `${Number.isInteger(pct) ? pct.toFixed(0) : pct.toFixed(2).replace(/0$/, "")}%`;
+}
+
+/**
+ * part as a share of whole, to a tenth of a percent, half up: "14.6%",
+ * "86.5%", "10%". Null when whole is 0 or less: a share of nothing isn't one.
+ */
+export function percentOf(part: Cents, whole: Cents): string | null {
+  assertCents(part, "part");
+  if (assertCents(whole, "whole") <= 0) return null;
+  const tenths = mulRatio(part, 1000, whole);
+  return `${(tenths / 10).toFixed(1).replace(/\.0$/, "")}%`;
+}
+
 /** "$1,234.50", "-$12.00". With showZeroCents: false, whole dollars drop the ".00". USD only. */
 export function formatCents(
   cents: Cents,

@@ -21,17 +21,34 @@ export async function refundPaymentFlow(
 ): Promise<{ refundId: string }> {
   const prep = await runUseCase(prepareRefund, i, actor);
   if (!prep.stripe) return { refundId: prep.refundId };
+  await sendRefundToStripeFlow(
+    { refundId: prep.refundId, paymentIntentId: prep.stripe.paymentIntentId, notifyGuest: i.notifyGuest },
+    actor
+  );
+  return { refundId: prep.refundId };
+}
 
-  const refund = await getRefund(db, prep.refundId);
+/**
+ * The Stripe half of a refund prepareRefund saved as PENDING: Stripe, with
+ * the refund row's id as its idempotency key, then recordRefundResult in its
+ * own transaction, then the guest's email once Stripe took it. Throws a
+ * ConflictError staff can read when Stripe didn't answer or didn't make it.
+ * Also the Cancel and refund flow's, once per card part.
+ */
+export async function sendRefundToStripeFlow(
+  i: { refundId: string; paymentIntentId: string; notifyGuest: boolean },
+  actor: StaffActor
+): Promise<void> {
+  const refund = await getRefund(db, i.refundId);
   const payment = refund ? await getPayment(db, refund.paymentId) : null;
-  if (!refund || !payment) throw new Error(`refundPaymentFlow: refund ${prep.refundId} is gone`);
+  if (!refund || !payment) throw new Error(`sendRefundToStripeFlow: refund ${i.refundId} is gone`);
 
   let result: Awaited<ReturnType<typeof createStripeRefund>>;
   try {
     result = await createStripeRefund({
       refundId: refund.id,
       tripId: payment.tripId,
-      paymentIntentId: prep.stripe.paymentIntentId,
+      paymentIntentId: i.paymentIntentId,
       amountCents: refund.amountCents,
     });
   } catch (error) {
@@ -51,5 +68,4 @@ export async function refundPaymentFlow(
     );
   }
   if (i.notifyGuest) await sendRefundIssuedFlow({ refundId: refund.id });
-  return { refundId: refund.id };
 }

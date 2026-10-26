@@ -1,12 +1,12 @@
 import "server-only";
 
 /**
- * Captain profile: assignment lists, admin entity table, and promote-from-admin.
+ * Captain profile: who may be assigned, the admin entity table, and promote-from-admin.
  */
 
 import { db } from "@/database/client";
 import { captainProfiles, users, type captainStatusEnum } from "@/database/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { PromoteCaptainFormInput } from "@/features/profiles/promote-captain.validation";
 import { addUserRole, notDeactivatedSql } from "@/features/users/user-access.service";
 import type { Role } from "@/shared/lib/auth/permissions";
@@ -18,24 +18,6 @@ type CaptainStatus = (typeof captainStatusEnum.enumValues)[number];
 const NON_PROMOTABLE_CAPTAIN_STATUSES = new Set<CaptainStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
 
 class CaptainProfileService {
-  /** Captains available for booking assignment (active profile + active user). */
-  async getCaptainsForAssignment() {
-    return db
-      .select({
-        id: users.id,
-        firstName: users.firstName,
-        lastName: users.lastName,
-        email: users.email,
-      })
-      .from(captainProfiles)
-      .innerJoin(users, eq(captainProfiles.userId, users.id))
-      .where(
-        and(eq(captainProfiles.status, "ACTIVE"), eq(users.status, "ACTIVE"), notDeactivatedSql())
-      )
-      .orderBy(asc(users.lastName), asc(users.firstName))
-      .limit(200);
-  }
-
   /** May this person be put on a trip as captain? (an active captain profile) */
   async isAssignable(userId: string): Promise<boolean> {
     const [row] = await db

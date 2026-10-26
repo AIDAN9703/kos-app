@@ -65,9 +65,15 @@ const STYLES: Record<string, MarkerStyle> = {
 };
 
 function markerFor(item: TimelineItem): MarkerStyle {
+  const channel = (item.data as { channel?: string } | null)?.channel;
   if (item.kind === "message") {
-    const sms = (item.data as { channel?: string } | null)?.channel === "SMS";
-    return { Icon: sms ? MessageSquare : Mail, ring: COMMS };
+    return { Icon: channel === "SMS" ? MessageSquare : Mail, ring: COMMS };
+  }
+  // A reply sent from the app (Reply): the mail or text icon, not the phone.
+  if (channel === "EMAIL" || channel === "SMS") {
+    if (item.type === EVENT_TYPES.INQUIRY_REPLIED || item.type === EVENT_TYPES.CONTACT_LOGGED) {
+      return { Icon: channel === "SMS" ? MessageSquare : Mail, ring: COMMS };
+    }
   }
   if (item.type.startsWith("payment.") || item.type.startsWith("refund.")) {
     return { Icon: DollarSign, ring: MONEY, major: item.type === EVENT_TYPES.PAYMENT_RECEIVED };
@@ -96,22 +102,36 @@ function dayLabel(key: string, at: Date, now: Date): string {
   return formatInTimeZone(at, TEAM_TIMEZONE, sameYear ? "EEE, MMM d" : "MMM d, yyyy");
 }
 
+/**
+ * A reply sent from the app is one line: the event with the words. Its
+ * message row shows only when it didn't go (failed or not sent).
+ */
+function isEchoOfReply(item: TimelineItem): boolean {
+  return item.kind === "message" && item.type === "guest.reply" && (item.messageStatus === "SENT" || item.messageStatus === "SENDING");
+}
+
 export function ActivityTimeline({
   items,
   now,
+  title = "Activity",
   actions,
+  composer,
   emptyText = "Replies, notes and messages will show here.",
   className,
 }: {
   items: TimelineItem[];
   now: Date;
-  /** Header controls (Log a reply, Add a note), top right. */
+  title?: string;
+  /** Header controls, top right. */
   actions?: ReactNode;
+  /** The reply box, above the entries (the lead face). */
+  composer?: ReactNode;
   emptyText?: string;
   className?: string;
 }) {
   const groups: { key: string; label: string; items: TimelineItem[] }[] = [];
   for (const item of items) {
+    if (isEchoOfReply(item)) continue;
     const key = dayKey(item.at);
     const last = groups[groups.length - 1];
     if (last && last.key === key) last.items.push(item);
@@ -123,7 +143,7 @@ export function ActivityTimeline({
       title={
         <span className="flex items-center gap-2">
           <History className="size-3.5 text-muted-foreground" />
-          Activity
+          {title}
         </span>
       }
       aside={actions}
@@ -132,8 +152,9 @@ export function ActivityTimeline({
         className
       )}
     >
+      {composer}
       <div className="-mx-5 min-h-0 flex-1 overflow-y-auto px-5 [scrollbar-gutter:stable]">
-        {items.length === 0 ? (
+        {groups.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-10 text-center">
             <History className="h-6 w-6 text-muted-foreground/40" />
             <p className="text-sm text-muted-foreground">{emptyText}</p>

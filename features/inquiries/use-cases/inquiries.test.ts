@@ -25,6 +25,8 @@ const store = vi.hoisted(() => ({
     customerId: "cust-1",
     name: "Maria Lopez",
     email: "maria@example.com" as string | null,
+    phone: null as string | null,
+    canText: false,
   },
   nextId: 1,
 }));
@@ -54,14 +56,21 @@ vi.mock("@/features/inquiries/queries/inquiries.writes", () => ({
       customerId: row.customerId as string,
       customerName: store.customer.name,
       customerEmail: store.customer.email,
-      customerPhone: null,
+      customerPhone: store.customer.phone,
+      customerCanText: store.customer.canText,
       message: (row.message ?? null) as string | null,
       boatId: null,
       boatName: null,
+      boatImage: null,
       regionId: null,
       preferredDate: (row.preferredDate ?? null) as string | null,
+      dateFlexible: false,
+      preferredTimeOfDay: null,
+      durationHours: null,
+      durationDays: null,
       guestCount: (row.guestCount ?? null) as number | null,
       occasion: (row.occasion ?? null) as string | null,
+      destination: null,
       budgetCents: (row.budgetCents ?? null) as number | null,
       staffUserId: (row.staffUserId ?? null) as string | null,
       staffName: null,
@@ -76,7 +85,7 @@ vi.mock("@/features/inquiries/queries/inquiries.writes", () => ({
   },
   lockInquiry: async (_tx: unknown, id: string) => {
     const row = store.inquiries.find((i) => i.id === id);
-    if (!row) throw new AccessDenied("That inquiry doesn't exist.", 404);
+    if (!row) throw new AccessDenied("That lead doesn't exist.", 404);
     return {
       ...row,
       staffName: row.staffUserId ? (store.staff.get(row.staffUserId) ?? null) : null,
@@ -128,6 +137,10 @@ vi.mock("@/features/customers/use-cases/find-or-create-customer", async (importO
     created: false,
   })),
 }));
+vi.mock("@/features/customers/queries/customers.reads", () => ({
+  getCustomer: async (_q: unknown, id: string) =>
+    id === store.customer.customerId ? { id, name: store.customer.name, email: store.customer.email } : null,
+}));
 vi.mock("@/features/history/log", () => ({
   logEvent: async (_ctx: unknown, e: Record<string, unknown>) => {
     store.events.push(e);
@@ -144,6 +157,10 @@ vi.mock("@/features/messaging/alerts", () => ({
   alertTeam: async (a: Record<string, unknown>) => void store.alerts.push(a),
 }));
 // The flows in the barrel import the database client: never reached here.
+vi.mock("@/features/history/queries/events.reads", () => ({
+  hasReplyWithKey: async (_q: unknown, _s: unknown, key: string) =>
+    store.events.some((e) => (e.data as { replyKey?: string } | undefined)?.replyKey === key),
+}));
 vi.mock("@/database/client", () => ({ db: {} }));
 const createTrip = vi.hoisted(() => vi.fn());
 vi.mock("@/features/trips/use-cases/create-trip", () => ({ createTrip }));
@@ -157,8 +174,8 @@ const {
   claimInquiry,
   closeInquiry,
   convertInquiry,
-  recordInquiryReply,
   reopenInquiry,
+  replyToLead,
   storeInboundEmail,
   submitInquiry,
 } = await import("./index");
@@ -186,7 +203,13 @@ beforeEach(() => {
   store.outcomes = [];
   store.inbound = new Map();
   store.stored = [];
-  store.customer = { customerId: "cust-1", name: "Maria Lopez", email: "maria@example.com" };
+  store.customer = {
+    customerId: "cust-1",
+    name: "Maria Lopez",
+    email: "maria@example.com",
+    phone: null,
+    canText: false,
+  };
   store.nextId = 1;
   effects = [];
   createTrip.mockReset();
@@ -288,6 +311,22 @@ describe("submitInquiry", () => {
     expect(store.alerts).toHaveLength(2);
   });
 
+  it("saves a lead for a person staff picked (Save lead), and refuses a pick from a form or nobody at all", async () => {
+    vi.mocked(findOrCreateCustomer).mockClear();
+    const out = await submitInquiry(ctx(broker), { customerId: "cust-1", channel: "PHONE", alreadyReplied: true });
+    expect(out).toEqual({ inquiryId: expect.any(String), customerId: "cust-1" });
+    expect(findOrCreateCustomer).not.toHaveBeenCalled();
+    expect(store.inquiries.at(-1)).toMatchObject({ status: "REPLIED", staffUserId: "broker-1" });
+    expect(store.events.at(-1)).toMatchObject({ type: "inquiry.received", data: expect.objectContaining({ contact: null }) });
+    await expect(submitInquiry(ctx(broker), { customerId: "cust-404", channel: "PHONE" })).rejects.toBeInstanceOf(
+      InvalidFields
+    );
+    await expect(submitInquiry(ctx(site), { customerId: "cust-1", channel: "WEBSITE" })).rejects.toBeInstanceOf(
+      AccessDenied
+    );
+    await expect(submitInquiry(ctx(broker), { channel: "PHONE" })).rejects.toBeInstanceOf(InvalidFields);
+  });
+
   it("refuses bad numbers and dates per field", async () => {
     await expect(
       submitInquiry(ctx(site), { contact, channel: "WEBSITE", guestCount: 0 })
@@ -339,24 +378,116 @@ describe("claim and assign", () => {
 });
 
 describe("reply, note, close, reopen", () => {
-  it("the first reply stamps first_replied_at and makes it REPLIED; later replies only log", async () => {
+  it("an email reply claims an unassigned lead, marks it Replied, stamps the first reply and sends after commit", async () => {
     const inquiry = await newInquiry();
-    await recordInquiryReply(ctx(broker), {
-      inquiryId: inquiry.id,
-      method: "PHONE",
-      summary: "Called, sent options",
+    store.sent = [];
+    await replyToLead(ctx(broker), { inquiryId: inquiry.id, how: "EMAIL", text: "  Kismet is free that day.  " });
+    expect(inquiry).toMatchObject({ status: "REPLIED", firstRepliedAt: now, staffUserId: "broker-1" });
+    expect(store.events.map((e) => e.type).slice(-2)).toEqual(["inquiry.claimed", "inquiry.replied"]);
+    const replied = store.events.at(-1)!;
+    expect(replied).toMatchObject({
+      summary: "Replied by email",
+      content: "Kismet is free that day.",
+      contactMethod: "EMAIL",
+      before: { status: "NEW" },
+      after: { status: "REPLIED" },
     });
-    expect(inquiry).toMatchObject({ status: "REPLIED", firstRepliedAt: now });
-    const later = new Date(now.getTime() + 3_600_000);
-    await recordInquiryReply(
-      { ...ctx(broker), now: later },
-      { inquiryId: inquiry.id, method: "EMAIL", summary: "Follow-up" }
-    );
-    expect(inquiry.firstRepliedAt).toEqual(now);
-    expect(store.events.filter((e) => e.type === "inquiry.replied")).toHaveLength(2);
+    expect(store.sent).toHaveLength(0);
+    await runEffects();
+    expect(store.sent).toEqual([
+      expect.objectContaining({
+        dedupeKey: `reply:${inquiry.id}:event-${store.events.length}`,
+        channel: "EMAIL",
+        template: "guest.reply",
+        data: { text: "Kismet is free that day.", tripRef: null },
+        to: { address: "maria@example.com", name: "Maria Lopez" },
+        audience: "guest",
+        links: { customerId: "cust-1", inquiryId: inquiry.id },
+      }),
+    ]);
+  });
+
+  it("sends once per reply key, and refuses a lead someone else claimed after the door looked", async () => {
+    const inquiry = await newInquiry();
+    store.sent = [];
+    const reply = { inquiryId: inquiry.id, how: "EMAIL" as const, text: "Kismet is free", replyKey: "key-12345678" };
+    await replyToLead(ctx(broker), reply);
+    await replyToLead(ctx(broker), reply);
+    expect(store.events.filter((e) => e.type === "inquiry.replied")).toHaveLength(1);
+    await runEffects();
+    expect(store.sent.map((m) => m.dedupeKey)).toEqual([`reply:${inquiry.id}:key-12345678`]);
+
+    const taken = await newInquiry();
+    taken.staffUserId = "broker-2";
     await expect(
-      recordInquiryReply(ctx(broker), { inquiryId: inquiry.id, method: "EMAIL", summary: " " })
+      replyToLead(ctx(broker), { inquiryId: taken.id, how: "EMAIL", text: "Hi" })
+    ).rejects.toMatchObject({ status: 404 });
+    // An admin may answer anyone's.
+    await replyToLead(ctx(admin), { inquiryId: taken.id, how: "EMAIL", text: "Hi" });
+    expect(taken.staffUserId).toBe("broker-2");
+  });
+
+  it("a later reply keeps the first reply's time and the assignee; a call is logged and sends nothing", async () => {
+    const inquiry = await newInquiry();
+    await replyToLead(ctx(broker), { inquiryId: inquiry.id, how: "CALL", text: "Called, sent options" });
+    expect(inquiry).toMatchObject({ status: "REPLIED", firstRepliedAt: now, staffUserId: "broker-1" });
+    await runEffects();
+    expect(store.sent.filter((m) => m.template === "guest.reply")).toHaveLength(0);
+    const later = new Date(now.getTime() + 3_600_000);
+    await replyToLead({ ...ctx(admin), now: later }, { inquiryId: inquiry.id, how: "EMAIL", text: "Follow-up" });
+    expect(inquiry.firstRepliedAt).toEqual(now);
+    expect(inquiry.staffUserId).toBe("broker-1");
+    expect(store.events.filter((e) => e.type === "inquiry.replied").map((e) => e.summary)).toEqual([
+      "Replied by phone",
+      "Replied by email",
+    ]);
+    expect(store.events.filter((e) => e.type === "inquiry.claimed")).toHaveLength(1);
+  });
+
+  it("texts only a guest who agreed to texts, and refuses a blank or missing channel", async () => {
+    const inquiry = await newInquiry();
+    await expect(
+      replyToLead(ctx(broker), { inquiryId: inquiry.id, how: "SMS", text: "Hi" })
     ).rejects.toBeInstanceOf(InvalidFields);
+    store.customer = { ...store.customer, phone: "+13055550100", canText: false };
+    const second = await newInquiry();
+    await expect(
+      replyToLead(ctx(broker), { inquiryId: second.id, how: "SMS", text: "Hi" })
+    ).rejects.toThrow(/agreed to texts/);
+    store.customer = { ...store.customer, canText: true };
+    const third = await newInquiry();
+    store.sent = [];
+    await replyToLead(ctx(broker), { inquiryId: third.id, how: "SMS", text: "Hi Maria" });
+    await runEffects();
+    expect(store.sent).toEqual([
+      expect.objectContaining({
+        channel: "SMS",
+        template: "guest.reply",
+        to: { address: "+13055550100", name: "Maria Lopez" },
+        requireConsent: "sms",
+      }),
+    ]);
+    expect((store.sent[0].dedupeKey as string).endsWith(":to:+13055550100")).toBe(true);
+    await expect(
+      replyToLead(ctx(broker), { inquiryId: third.id, how: "EMAIL", text: "   " })
+    ).rejects.toBeInstanceOf(InvalidFields);
+    store.customer = { ...store.customer, email: null };
+    const fourth = await newInquiry(site, { contact: { name: "No Email", phone: "+13055550100", source: "inquiry" } });
+    await expect(
+      replyToLead(ctx(broker), { inquiryId: fourth.id, how: "EMAIL", text: "Hi" })
+    ).rejects.toThrow(/no email/);
+  });
+
+  it("refuses a converted lead and leaves a closed one closed", async () => {
+    const inquiry = await newInquiry();
+    inquiry.status = "CONVERTED";
+    await expect(
+      replyToLead(ctx(admin), { inquiryId: inquiry.id, how: "CALL", text: "x" })
+    ).rejects.toBeInstanceOf(StageError);
+    const closed = await newInquiry();
+    await closeInquiry(ctx(admin), { inquiryId: closed.id, reason: "NO_ANSWER" });
+    await replyToLead(ctx(admin), { inquiryId: closed.id, how: "CALL", text: "Tried once more" });
+    expect(closed).toMatchObject({ status: "CLOSED", firstRepliedAt: now });
   });
 
   it("closes with a reason, refuses a second close, and reopens to NEW", async () => {

@@ -12,6 +12,7 @@ import { cronActor } from "@/shared/lib/auth/actor";
 import { runUseCase, type UseCase } from "@/shared/lib/use-case";
 import type { JobName, JobResult, JobStep } from "./job.types";
 import { balanceReminders } from "./jobs/balance-reminders";
+import { captainTomorrowNotices } from "./jobs/captain-tomorrow";
 import { insuranceReminders } from "./jobs/insurance-reminders";
 import { monthlyStatements } from "./jobs/monthly-statements";
 import { notConfirmedAlerts } from "./jobs/not-confirmed-alerts";
@@ -67,6 +68,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("insurance-reminders", insuranceReminders),
     flowStep("stripe-reconcile", reconcileStripeFlow),
     flowStep("monthly-statements", monthlyStatements),
+    flowStep("captain-tomorrow", captainTomorrowNotices),
   ],
   /** Hourly: the iCal import, then flagImportClashes (both inside the flow). */
   "calendar-sync": [flowStep("calendar-sync", syncAllExternalCalendarsFlow)],

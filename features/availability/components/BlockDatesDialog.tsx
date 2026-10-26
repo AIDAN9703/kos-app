@@ -35,12 +35,17 @@ export function BlockDatesDialog({
   timezone,
   open,
   onOpenChange,
+  initialFrom,
+  initialTo,
 }: {
   boatId: string;
   boatName: string;
   timezone: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** The days to start with (the Calendar's drag across a row); today when left out. */
+  initialFrom?: LocalDate;
+  initialTo?: LocalDate;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -52,21 +57,39 @@ export function BlockDatesDialog({
           </DialogDescription>
         </DialogHeader>
         {open ? (
-          <BlockForm boatId={boatId} timezone={timezone} onDone={() => onOpenChange(false)} />
+          <BlockForm
+            boatId={boatId}
+            timezone={timezone}
+            initialFrom={initialFrom}
+            initialTo={initialTo}
+            onDone={() => onOpenChange(false)}
+          />
         ) : null}
       </DialogContent>
     </Dialog>
   );
 }
 
-function BlockForm({ boatId, timezone, onDone }: { boatId: string; timezone: string; onDone: () => void }) {
+function BlockForm({
+  boatId,
+  timezone,
+  initialFrom,
+  initialTo,
+  onDone,
+}: {
+  boatId: string;
+  timezone: string;
+  initialFrom?: LocalDate;
+  initialTo?: LocalDate;
+  onDone: () => void;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const today = localDate(new Date(), timezone);
   const [kind, setKind] = useState<BlockKind>("MAINTENANCE");
   const [allDay, setAllDay] = useState(true);
-  const [startDate, setStartDate] = useState<LocalDate>(today);
-  const [endDate, setEndDate] = useState<LocalDate>(today);
+  const [startDate, setStartDate] = useState<LocalDate>(initialFrom ?? today);
+  const [endDate, setEndDate] = useState<LocalDate>(initialTo ?? initialFrom ?? today);
   const [startTime, setStartTime] = useState("09:00");
   const [endTime, setEndTime] = useState("17:00");
   const [note, setNote] = useState("");

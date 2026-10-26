@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getStaffCalendar } from "@/features/trips/calendar.data";
-import { clashingItemIds } from "@/features/trips/components/calendar/calendar-model";
+import { clashingItemIds } from "@/features/availability/domain/import-clash";
 import { BUSY_KIND_LABELS, STAGE_LABELS } from "@/features/trips/trip-presentation";
 import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
 

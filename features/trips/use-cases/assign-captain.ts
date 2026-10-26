@@ -1,3 +1,5 @@
+import { captainAssignedKey } from "@/features/crew/domain/captain-sheet";
+import { sendCaptainAssignedFlow } from "@/features/crew/use-cases/captain-notices.flow";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { assertNoHardViolations, RuleError, type RuleViolation } from "@/shared/lib/errors";
@@ -28,6 +30,10 @@ import {
  * The captain cost starts at the captain's default trip cost (or stays, for
  * the same captain); setting it by hand is economics (trip:view-economics).
  * Null unassigns, and the cost goes with the captain.
+ *
+ * A new captain on the boat is sent the trip sheet and a calendar invite
+ * after commit (captain.trip_assigned, PORTALS 10.1 row 25); the same
+ * captain again (a new cost) isn't.
  */
 export const assignCaptain: UseCase<
   {
@@ -111,5 +117,14 @@ export const assignCaptain: UseCase<
     after: { captainUserId, captainCostCents: costCents },
     data: { warnings: v.map((x) => x.code) },
   });
+  if (before.captainUserId !== captainUserId) {
+    const notice = {
+      tripBoatId: boat.id,
+      captainUserId,
+      dedupeKey: captainAssignedKey(boat.id, captainUserId, ctx.now),
+      issuedAt: ctx.now.toISOString(),
+    };
+    ctx.after(() => sendCaptainAssignedFlow(notice));
+  }
   return { tripConfirmed: await confirmIfReady(ctx, trip.id) };
 };

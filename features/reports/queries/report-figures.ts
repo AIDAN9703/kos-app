@@ -54,24 +54,24 @@ export function monthStart(month: string, timezone: string): Date {
  * What one trip adds to the month it sails in (rules 6.8, 15.2–15.4):
  * - booked: Reserved, Confirmed or Completed. Its booked value is the total
  *   the guest pays (gross).
- * - revenue: KOS revenue (tripEconomics). A Cancelled trip counts the money
+ * - kosKeeps: KOS keeps (tripEconomics). A Cancelled trip counts the money
  *   KOS kept (15.3) and isn't booked. Lost and open trips add nothing.
  */
 export interface SailFigures {
   booked: boolean;
   bookedCents: Cents;
-  revenueCents: Cents;
+  kosKeepsCents: Cents;
 }
 
 export function sailFigures(facts: TripMoneyFacts): SailFigures {
   const booked = BOOKED_STAGES.includes(facts.stage);
   if (!booked && facts.stage !== "CANCELLED")
-    return { booked: false, bookedCents: 0, revenueCents: 0 };
+    return { booked: false, bookedCents: 0, kosKeepsCents: 0 };
   const economics = tripEconomics(facts);
   return {
     booked,
     bookedCents: booked ? economics.grossCents : 0,
-    revenueCents: economics.kosRevenueCents,
+    kosKeepsCents: economics.kosKeepsCents,
   };
 }
 
@@ -101,23 +101,23 @@ export function byUrgency(
 }
 
 /**
- * A trip's KOS revenue (sailFigures) shared out between its boats, for the
- * fleet leaderboard. The shares always add up to that revenue.
+ * A trip's KOS keeps (sailFigures) shared out between its boats, for the
+ * fleet leaderboard. The shares always add up to it.
  * - Each boat first gets its own part: what its own lines, owner pay,
  *   captain cost, add-on costs and the trip costs linked to it add to the
- *   revenue (tripEconomics of just those, so the same costs count).
+ *   KOS keeps (tripEconomics of just those, so the same costs count).
  * - The rest is shared by what each boat's own lines charge, evenly when
  *   none charge anything: the fee, a discount, tax and costs on the whole
  *   trip, a dropped boat's owner pay, and on a cancelled trip what was kept.
  * Boats still on the trip share it; a trip whose boats were all dropped
- * shares it between them all. A trip that adds no revenue (open, lost)
+ * shares it between them all. A trip that adds nothing (open, lost)
  * gives every boat 0.
  */
-export function revenueByBoat(facts: TripMoneyFacts): { tripBoatId: string; cents: Cents }[] {
+export function kosKeepsByBoat(facts: TripMoneyFacts): { tripBoatId: string; cents: Cents }[] {
   const onTrip = facts.boats.filter((b) => b.removedAt === null);
   const boats = onTrip.length > 0 ? onTrip : facts.boats;
   if (boats.length === 0) return [];
-  const { booked, revenueCents } = sailFigures(facts);
+  const { booked, kosKeepsCents } = sailFigures(facts);
   if (!booked && facts.stage !== "CANCELLED") {
     return boats.map((b) => ({ tripBoatId: b.tripBoatId, cents: 0 }));
   }
@@ -134,10 +134,10 @@ export function revenueByBoat(facts: TripMoneyFacts): { tripBoatId: string; cent
       refunds: [],
       disputes: [],
       commissions: [],
-    }).kosRevenueCents;
+    }).kosKeepsCents;
     return { own, weight: Math.max(0, sumCents(lines.map((l) => l.amountCents))) };
   });
-  const rest = revenueCents - sumCents(parts.map((p) => p.own));
+  const rest = kosKeepsCents - sumCents(parts.map((p) => p.own));
   const even = parts.every((p) => p.weight === 0);
   const shares = splitProportionally(
     rest,

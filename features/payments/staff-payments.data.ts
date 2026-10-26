@@ -4,19 +4,12 @@ import { z } from "zod";
 import { db } from "@/database/client";
 import { getPayment, getRefund } from "@/features/payments/queries/payments.reads";
 import { assertTripAccess } from "@/features/trips/trip-access";
-import { loadOneTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import type { ReserveOutcome } from "@/features/trips/trip.types";
 import { MANUAL_PAYMENT_METHODS, REFUND_REASONS } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import {
-  paidCents,
-  refundableCents,
-  suggestRefundCreditCents,
-  tripTotalCents,
-} from "@/shared/money";
 import * as paymentUseCases from "./use-cases";
 
 /**
@@ -59,15 +52,10 @@ const refundPaymentSchema = z.object({
   amountCents: cents.min(1, "Enter an amount above $0."),
   reason: z.enum(REFUND_REASONS),
   note: note(2000),
-  creditCents: cents.min(0),
+  /** Left out, it follows from the reason (refundCreditCents). */
+  creditCents: cents.min(0).optional(),
   notifyGuest: z.boolean().default(true),
   idempotencyKey,
-});
-
-const refundSuggestionSchema = z.object({
-  paymentId: id,
-  /** The refund being considered; left out, the whole refundable amount. */
-  amountCents: cents.min(0).optional(),
 });
 
 const classifyRefundSchema = z.object({
@@ -105,30 +93,6 @@ export async function refundPayment(raw: unknown): Promise<{ refundId: string }>
   const input = parseOrThrow(refundPaymentSchema, raw);
   const { user } = await assertPaymentAccess(input.paymentId, "edit");
   return paymentUseCases.refundPaymentFlow(input, staffActor(user));
-}
-
-/**
- * For the refund dialog: how much of the payment can go back, and the
- * suggested credit (rule 9.1): giving back money paid twice lowers nothing,
- * so only the part of the refund that isn't overpayment lowers the price.
- */
-export async function getRefundSuggestion(
-  raw: unknown
-): Promise<{ refundableCents: number; suggestedCreditCents: number }> {
-  const input = parseOrThrow(refundSuggestionSchema, raw);
-  const { tripId } = await assertPaymentAccess(input.paymentId, "view");
-  const facts = await loadOneTripMoneyFacts(db, tripId);
-  if (!facts) throw new AccessDenied("That trip doesn't exist.", 404);
-  const refundable = refundableCents(input.paymentId, facts);
-  const refund = Math.min(input.amountCents ?? refundable, refundable);
-  return {
-    refundableCents: refundable,
-    suggestedCreditCents: suggestRefundCreditCents({
-      refundCents: Math.max(0, refund),
-      paidBeforeCents: paidCents(facts),
-      totalBeforeCents: tripTotalCents(facts.lines),
-    }),
-  };
 }
 
 export async function classifyRefund(raw: unknown): Promise<void> {

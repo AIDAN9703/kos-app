@@ -12,7 +12,7 @@ vi.mock("./recipients", () => ({ teamRecipients: mocks.teamRecipients }));
 vi.mock("./queries/messages.reads", () => ({ brokerOnlyAddresses: mocks.brokerOnlyAddresses }));
 vi.mock("./send", () => ({ sendMessage: mocks.sendMessage }));
 
-const { alertTeam } = await import("./alerts");
+const { alertTeam, brokerLink } = await import("./alerts");
 
 const alert = {
   kind: "not_confirmed",
@@ -81,19 +81,42 @@ describe("alertTeam", () => {
     ]);
     await alertTeam({ ...alert, tripId: undefined, inquiryId: "inq-1" });
     expect(mocks.sendMessage.mock.calls[2][0].data.link).toBe(
-      "https://kos.test/brokers/inquiries/inq-1"
+      "https://kos.test/brokers/trips/leads/inq-1"
     );
     expect(mocks.sendMessage.mock.calls[3][0].data.link).toBe(
       "https://kos.test/admin/trips/leads/inq-1"
     );
     await alertTeam({ ...alert, link: "https://kos.test/admin/boats/b-1" });
     expect(mocks.sendMessage.mock.calls[4][0].data.link).toBe("https://kos.test/admin/boats/b-1");
-    // An old lead link, and the leads list, open the broker's inquiries.
+    // An old lead link opens the broker's lead; the old Log a lead, their New trip or lead door.
     await alertTeam({ ...alert, link: "/admin/inquiries/inq-2" });
-    expect(mocks.sendMessage.mock.calls[6][0].data.link).toBe("https://kos.test/brokers/inquiries/inq-2");
+    expect(mocks.sendMessage.mock.calls[6][0].data.link).toBe("https://kos.test/brokers/trips/leads/inq-2");
     await alertTeam({ ...alert, link: "/admin/trips/leads?log=true" });
-    expect(mocks.sendMessage.mock.calls[8][0].data.link).toBe("https://kos.test/brokers/inquiries?log=true");
+    expect(mocks.sendMessage.mock.calls[8][0].data.link).toBe("https://kos.test/brokers/trips/new");
     expect(mocks.sendMessage.mock.calls[9][0].data.link).toBe("https://kos.test/admin/trips/leads?log=true");
+  });
+
+  it("maps each team path to the broker portal's (PORTALS 5.2)", () => {
+    const cases: [string, string][] = [
+      ["https://kos.test/admin/trips/leads/inq-3", "https://kos.test/brokers/trips/leads/inq-3"],
+      ["https://kos.test/admin/trips/leads/inq-3?reply=1", "https://kos.test/brokers/trips/leads/inq-3?reply=1"],
+      ["https://kos.test/admin/inquiries/inq-4/", "https://kos.test/brokers/trips/leads/inq-4"],
+      // The old leads list is the New lane, its search and filters kept.
+      ["https://kos.test/admin/trips/leads", "https://kos.test/brokers?lane=new"],
+      ["https://kos.test/admin/inquiries?view=CLOSED&search=lopez", "https://kos.test/brokers?lane=closed&search=lopez"],
+      ["https://kos.test/admin/trips?waiting=owner", "https://kos.test/brokers?waiting=owner"],
+      ["https://kos.test/admin/trips", "https://kos.test/brokers"],
+      // An alert with no trip or lead links to /admin: the broker's home, not /403.
+      ["https://kos.test/admin", "https://kos.test/brokers"],
+      ["https://kos.test/admin/?x=1#top", "https://kos.test/brokers?x=1#top"],
+      ["https://kos.test/admin/trips/new?leadId=inq-5", "https://kos.test/brokers/trips/new?leadId=inq-5"],
+      ["https://kos.test/admin/trips/trip-9#money", "https://kos.test/brokers/trips/trip-9#money"],
+      // Not a trip or a lead, or not ours: kept.
+      ["https://kos.test/admin/money?tab=collect", "https://kos.test/admin/money?tab=collect"],
+      ["https://kos.test/admin/tripsheet", "https://kos.test/admin/tripsheet"],
+      ["https://other.test/admin/trips/trip-9", "https://other.test/admin/trips/trip-9"],
+    ];
+    for (const [from, to] of cases) expect(brokerLink(from), from).toBe(to);
   });
 
   it("sends every time without a dedupe key", async () => {

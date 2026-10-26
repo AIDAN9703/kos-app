@@ -81,7 +81,7 @@ export const createTrip: UseCase<
     const inquiry = await lockInquiry(ctx.tx, input.inquiryId);
     assertInquiryMove(inquiry.status, "CONVERTED");
     if (await findTripIdByInquiry(ctx.tx, inquiry.id)) {
-      throw new ConflictError("That inquiry already has a trip.");
+      throw new ConflictError("That lead already has a trip.");
     }
   }
 

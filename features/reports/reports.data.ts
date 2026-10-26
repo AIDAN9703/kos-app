@@ -15,13 +15,13 @@ import {
   fleetLeaders,
   needsAttention,
   outstandingBalances,
-  revenueByMonth,
+  monthlyFigures,
   type AttentionItem,
   type DeskNumbers,
 } from "./queries/dashboard.reads";
 
 /**
- * The desk's doors (rules 6.8 and 15): headline numbers, the revenue trend, Needs attention (the
+ * The desk's doors (rules 6.8 and 15): headline numbers, the monthly trend, Needs attention (the
  * assistant's list), outstanding balances and the fleet's leaders. Company-wide figures and money
  * need every trip and the company's economics (trip:view-all + trip:view-economics), so they're
  * admins'. Needs attention works for any staff member: a broker gets their own trips and
@@ -86,18 +86,18 @@ export async function getDeskNumbers(raw: unknown): Promise<DeskNumbers> {
 }
 
 /** raw: `{ months?, regionId? }`, 12 months by default, oldest first. */
-export async function getRevenueTrend(raw: unknown): Promise<
+export async function getMonthlyTrend(raw: unknown): Promise<
   {
     month: string;
     regionId: RegionId | null;
     bookedCents: number;
-    revenueCents: number;
+    kosKeepsCents: number;
     trips: number;
   }[]
 > {
   await assertCompanyFigures();
   const input = parseOrThrow(trendInput, raw);
-  return revenueByMonth(db, input.months, new Date(), input.regionId);
+  return monthlyFigures(db, input.months, new Date(), input.regionId);
 }
 
 /** Everything that needs a person, soonest first, for whoever is asking (see the header). */
@@ -106,10 +106,10 @@ export async function getNeedsAttention(): Promise<AttentionItem[]> {
   return attentionFor(user, scope, new Date());
 }
 
-/** This sail month's boats by the KOS revenue they bring in (raw: `{ limit? }`, 5 by default). */
+/** This sail month's boats by what KOS keeps from them (raw: `{ limit? }`, 5 by default). */
 export async function getFleetLeaders(
   raw?: unknown
-): Promise<{ boatId: string; boatName: string; trips: number; revenueCents: number }[]> {
+): Promise<{ boatId: string; boatName: string; trips: number; kosKeepsCents: number }[]> {
   await assertCompanyFigures();
   const limit = parseOrThrow(limitInput(5, 50), raw);
   return fleetLeaders(db, new Date(), limit);

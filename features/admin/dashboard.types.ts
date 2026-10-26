@@ -13,6 +13,6 @@ export interface TrendMonth {
   /** "YYYY-MM". */
   month: string;
   bookedCents: number;
-  revenueCents: number;
+  kosKeepsCents: number;
   trips: number;
 }

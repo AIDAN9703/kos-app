@@ -1,0 +1,480 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { ChevronDown, Check, Loader2, RotateCw, Ship } from "lucide-react";
+import { Button } from "@/shared/components/ui/button";
+import { formatCents } from "@/shared/money/cents";
+import { cn } from "@/shared/lib/utils/general-utils";
+import { findFreeBoatsAction } from "../actions/free-boats.actions";
+import { OWNER_APPROVAL_LABELS, type OwnerApproval } from "../domain/free-boats";
+import {
+  dateLabel,
+  formatSlotLength,
+  formatStartMinute,
+  shortClockLabel,
+  slotLengthLabel,
+  slotRangeLabel,
+} from "../domain/slot";
+import type { BusyBoatCard, FreeBoatCard, FreeBoatsResult, SlotQuery } from "../fleet.types";
+
+/**
+ * Find a free boat's answer (PORTALS 9.4, 9.5): the free boats, best fit
+ * first, each with its all-in price for the length, what KOS keeps (admins)
+ * and whether the owner is asked; "Show busy boats" greys in the rest with
+ * why. The Calendar, the composer and the lead face all draw it; each says
+ * what a card does (a link, or picking it).
+ */
+
+export type FreeBoatsState =
+  | { status: "idle" }
+  | { status: "loading"; result: FreeBoatsResult | null }
+  | { status: "error"; message: string }
+  | { status: "ready"; result: FreeBoatsResult };
+
+/** The query as the door takes it. */
+function toRaw(q: SlotQuery) {
+  return {
+    date: q.date,
+    start: formatStartMinute(q.startMinute),
+    length: formatSlotLength(q.length),
+    guests: q.guests,
+    regionId: q.regionId,
+    ownerAccountId: q.ownerAccountId ?? null,
+    size: q.size ?? null,
+  };
+}
+
+/** Asks the door whenever the query changes (a moment after typing stops); null asks nothing. */
+export function useFreeBoats(query: SlotQuery | null): { state: FreeBoatsState; retry: () => void } {
+  const key = query ? JSON.stringify(toRaw(query)) : null;
+  const [answer, setAnswer] = useState<{ key: string; state: FreeBoatsState } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (key === null) return;
+    let live = true;
+    const t = setTimeout(() => {
+      findFreeBoatsAction(JSON.parse(key))
+        .then((r) => {
+          if (!live) return;
+          setAnswer({
+            key,
+            state:
+              r.success && r.data
+                ? { status: "ready", result: r.data }
+                : { status: "error", message: r.error ?? "Couldn't find free boats." },
+          });
+        })
+        .catch(() => {
+          if (live) setAnswer({ key, state: { status: "error", message: "Couldn't find free boats." } });
+        });
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [key, attempt]);
+
+  let state: FreeBoatsState;
+  if (key === null) state = { status: "idle" };
+  else if (answer?.key === key) state = answer.state;
+  else state = { status: "loading", result: answer?.state.status === "ready" ? answer.state.result : null };
+  return { state, retry: () => setAttempt((n) => n + 1) };
+}
+
+const APPROVAL_TONES: Record<OwnerApproval, string> = {
+  asks: "bg-info-soft text-info ring-info/40",
+  "pre-approved": "bg-success-soft text-success ring-success/40",
+  fleet: "bg-glass-strong text-foreground/85 ring-glass-border",
+};
+
+export function ApprovalChip({ approval, className }: { approval: OwnerApproval; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset",
+        APPROVAL_TONES[approval],
+        className
+      )}
+    >
+      {OWNER_APPROVAL_LABELS[approval]}
+    </span>
+  );
+}
+
+/** A boat's photo, or a ship when it has none. */
+export function BoatThumb({ image, className, sizes }: { image: string | null; className?: string; sizes: string }) {
+  return (
+    <span className={cn("relative block shrink-0 overflow-hidden bg-glass-strong", className)}>
+      {image ? (
+        <Image src={image} alt="" fill sizes={sizes} className="object-cover" />
+      ) : (
+        <span className="grid size-full place-items-center">
+          <Ship className="size-5 text-muted-foreground" aria-hidden />
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** "Azimut 55 · 12 seats". */
+function specs(b: FreeBoatCard | BusyBoatCard): string {
+  return [b.model, `${b.capacity} seats`].filter(Boolean).join(" · ");
+}
+
+/** "KOS keeps $376.11 · 12.4%", "· fleet" on KOS's own boats; amber when it's under 8%. */
+function Keeps({ boat, canSeeEconomics }: { boat: FreeBoatCard; canSeeEconomics: boolean }) {
+  const q = boat.quote;
+  if (!canSeeEconomics || !q) return null;
+  if (q.kosKeepsCents === null) {
+    return <p className="text-xs text-muted-foreground">No owner net on this rate</p>;
+  }
+  return (
+    <p className={cn("text-xs tabular-nums", q.lowMargin ? "text-warning" : "text-muted-foreground")}>
+      KOS keeps{" "}
+      <span className={cn("font-semibold", q.lowMargin ? "text-warning" : "text-foreground")}>
+        {formatCents(q.kosKeepsCents)}
+      </span>{" "}
+      · {boat.ownerIsHouse ? "fleet" : q.keepsPercent}
+    </p>
+  );
+}
+
+/** The price for the slot, or what to do when there's no rate for it. */
+function Price({ boat, length, canSeeEconomics }: { boat: FreeBoatCard; length: string; canSeeEconomics: boolean }) {
+  if (!boat.quote) {
+    return (
+      <p className="text-xs text-warning">
+        No rate for {length}.{" "}
+        {canSeeEconomics ? (
+          <Link href={`/admin/boats/${boat.boatId}`} className="font-semibold text-foreground underline-offset-4 hover:underline">
+            Set them on the boat
+          </Link>
+        ) : null}
+      </p>
+    );
+  }
+  return (
+    <p className="text-xl font-semibold leading-tight tracking-tight tabular-nums">
+      {formatCents(boat.quote.allInCents)}
+      <span className="ml-1.5 text-xs font-medium text-muted-foreground">all-in</span>
+    </p>
+  );
+}
+
+export type FreeBoatsAction =
+  | {
+      kind: "link";
+      label: string;
+      href: (boat: FreeBoatCard) => string;
+      /** Gold where it's the page's one main action (the Calendar); glass beside another gold (the lead face). */
+      tone?: "gold" | "glass";
+    }
+  | { kind: "pick"; picked: readonly string[]; onPick: (boat: FreeBoatCard) => void };
+
+function RowCard({
+  boat,
+  action,
+  length,
+  canSeeEconomics,
+}: {
+  boat: FreeBoatCard;
+  action: Extract<FreeBoatsAction, { kind: "link" }>;
+  length: string;
+  canSeeEconomics: boolean;
+}) {
+  return (
+    <li className="flex min-w-0 gap-3.5 rounded-[20px] bg-glass-inset p-3 transition-colors hover:bg-glass-strong">
+      <BoatThumb image={boat.image} sizes="96px" className="size-[72px] rounded-[14px] sm:size-24" />
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-2.5">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            {canSeeEconomics ? (
+              <Link
+                href={`/admin/boats/${boat.boatId}`}
+                className="block truncate text-[15px] font-semibold text-foreground hover:text-primary-strong"
+              >
+                {boat.name}
+              </Link>
+            ) : (
+              <p className="truncate text-[15px] font-semibold">{boat.name}</p>
+            )}
+            <p className="truncate text-xs text-muted-foreground">{specs(boat)}</p>
+          </div>
+          <ApprovalChip approval={boat.approval} />
+        </div>
+        <div className="flex flex-wrap items-end justify-between gap-2.5">
+          <div className="min-w-0">
+            <Price boat={boat} length={length} canSeeEconomics={canSeeEconomics} />
+            <Keeps boat={boat} canSeeEconomics={canSeeEconomics} />
+          </div>
+          <Button
+            asChild
+            variant={action.tone === "glass" ? "glass" : "default"}
+            className={cn("h-10 rounded-full px-5 font-semibold", action.tone === "glass" && "border-0")}
+          >
+            <Link href={action.href(boat)}>{action.label}</Link>
+          </Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function PickCard({
+  boat,
+  picked,
+  onPick,
+  length,
+  canSeeEconomics,
+}: {
+  boat: FreeBoatCard;
+  picked: boolean;
+  onPick: () => void;
+  length: string;
+  canSeeEconomics: boolean;
+}) {
+  return (
+    <li className="min-w-0">
+      <button
+        type="button"
+        role="radio"
+        aria-checked={picked}
+        onClick={onPick}
+        className={cn(
+          "relative flex size-full flex-col overflow-hidden rounded-[18px] border bg-glass-inset text-left transition-colors hover:bg-glass-strong",
+          picked ? "border-primary shadow-[0_0_0_1px_var(--primary)]" : "border-glass-border"
+        )}
+      >
+        <BoatThumb image={boat.image} sizes="(max-width: 640px) 100vw, 260px" className="h-28 w-full" />
+        {picked ? (
+          <span className="absolute left-3 top-3 inline-flex h-6 items-center gap-1 rounded-full bg-background/80 px-2.5 text-xs font-semibold text-primary-strong ring-1 ring-inset ring-primary/60">
+            <Check className="size-3.5" aria-hidden />
+            Picked
+          </span>
+        ) : null}
+        <span className="flex flex-1 flex-col gap-2.5 p-3.5">
+          <span className="flex items-start justify-between gap-2">
+            <span className="min-w-0">
+              <span className="block truncate text-[15px] font-semibold">{boat.name}</span>
+              <span className="block truncate text-xs text-muted-foreground">{specs(boat)}</span>
+            </span>
+            <ApprovalChip approval={boat.approval} />
+          </span>
+          <span className="mt-auto block">
+            <Price boat={boat} length={length} canSeeEconomics={canSeeEconomics} />
+            <Keeps boat={boat} canSeeEconomics={canSeeEconomics} />
+          </span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function BusyRow({ boat }: { boat: BusyBoatCard }) {
+  return (
+    <li className="flex min-w-0 flex-wrap items-center gap-3 rounded-2xl bg-glass-inset/60 py-2 pl-2 pr-3 text-muted-foreground">
+      <BoatThumb image={boat.image} sizes="40px" className="size-10 rounded-xl opacity-50 grayscale" />
+      <span className="min-w-0 flex-1 truncate text-sm">
+        <span className="font-semibold text-foreground/70">{boat.name}</span> · {specs(boat)}
+      </span>
+      <span className="inline-flex h-6 items-center whitespace-nowrap rounded-full bg-glass-strong px-2.5 text-xs font-semibold text-foreground/75 ring-1 ring-inset ring-glass-border">
+        {boat.reason}
+      </span>
+    </li>
+  );
+}
+
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** "No boat is free for 12 guests on Sat, Nov 21, 10 AM–2 PM.", and the next time something is. */
+function NothingFree({
+  result,
+  onTry,
+  onShowBusy,
+}: {
+  result: FreeBoatsResult;
+  onTry?: (minute: number) => void;
+  onShowBusy: (() => void) | null;
+}) {
+  const q = result.query;
+  const when = `${dateLabel(q.date)}, ${slotRangeLabel(q.startMinute, q.length)}`;
+  if (result.busy.length === 0) {
+    return (
+      <p className="rounded-2xl bg-glass-inset px-4 py-3 text-sm text-muted-foreground">
+        No live boat here takes {plural(q.guests, "guest")}.
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col items-start gap-3 rounded-2xl bg-glass-inset p-4 sm:p-5">
+      <p className="text-[15px] font-semibold">
+        No boat is free for {plural(q.guests, "guest")} on {when}.
+      </p>
+      {result.next ? (
+        <p className="text-sm text-muted-foreground">
+          {result.next.freeCount === 1 ? "1 boat is" : `${result.next.freeCount} boats are`} free at{" "}
+          {shortClockLabel(result.next.startMinute)}.
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        {result.next && onTry ? (
+          <Button
+            type="button"
+            variant="glass"
+            className="h-10 rounded-full border-0 px-4 font-semibold"
+            onClick={() => onTry(result.next!.startMinute)}
+          >
+            Try {slotRangeLabel(result.next.startMinute, q.length)}
+          </Button>
+        ) : null}
+        {onShowBusy ? (
+          <Button type="button" variant="glass" className="h-10 rounded-full border-0 px-4 font-semibold" onClick={onShowBusy}>
+            Show busy boats
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function FreeBoats({
+  state,
+  onRetry,
+  action,
+  layout,
+  columns = 3,
+  limit,
+  onTry,
+  idle,
+}: {
+  state: FreeBoatsState;
+  onRetry: () => void;
+  action: FreeBoatsAction;
+  /** Rows (photo beside: Calendar, lead face) or cards (photo on top: the composer). */
+  layout: "rows" | "cards";
+  /** Rows across at their widest: 3 full width (the Calendar), 2 in a column beside a rail (the lead face). */
+  columns?: 2 | 3;
+  /** Show this many free boats at first, then "Show all" (the lead face and the Calendar show 6). */
+  limit?: number;
+  /** "Try 2–6 PM": move the slot to the next start with a free boat. */
+  onTry?: (minute: number) => void;
+  /** What to say before there's a slot to ask about. */
+  idle?: ReactNode;
+}) {
+  const [showBusy, setShowBusy] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+
+  if (state.status === "idle") return idle ? <>{idle}</> : null;
+  if (state.status === "error") {
+    return (
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-destructive-soft px-4 py-3 text-sm">
+        <span className="flex-1">{state.message}</span>
+        <Button type="button" variant="glass" className="h-8 gap-1.5 rounded-full border-0 px-3 text-xs" onClick={onRetry}>
+          <RotateCw className="size-3.5" />
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  const result = state.result;
+  if (!result) {
+    return (
+      <div role="status" className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+        <Loader2 className="size-4 animate-spin" />
+        Finding free boats
+      </div>
+    );
+  }
+
+  const length = slotLengthLabel(result.query.length, "long").toLowerCase();
+  const shown = limit && !showAll ? result.free.slice(0, limit) : result.free;
+  const more = result.free.length - shown.length;
+  const loading = state.status === "loading";
+
+  return (
+    <div className={cn("flex flex-col gap-3.5 transition-opacity", loading && "opacity-60")} aria-busy={loading}>
+      {result.free.length > 0 ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="flex items-baseline gap-3">
+              <span className="text-[15px] font-semibold">{plural(result.free.length, "boat")} free</span>
+              <span className="text-[13px] text-muted-foreground">Best fit first</span>
+            </p>
+            {result.busy.length > 0 ? (
+              <Button
+                type="button"
+                variant="glass"
+                aria-expanded={showBusy}
+                className="h-9 gap-1.5 rounded-full border-0 px-4 text-[13px] font-semibold"
+                onClick={() => setShowBusy((s) => !s)}
+              >
+                {showBusy ? "Hide busy boats" : `Show ${plural(result.busy.length, "busy boat")}`}
+                <ChevronDown className={cn("size-4 transition-transform", showBusy && "rotate-180")} />
+              </Button>
+            ) : null}
+          </div>
+          <ul
+            role={action.kind === "pick" ? "radiogroup" : undefined}
+            aria-label="Free boats"
+            className={cn(
+              "grid grid-cols-1 gap-3",
+              layout === "cards"
+                ? "sm:grid-cols-2 min-[1400px]:grid-cols-3"
+                : columns === 2
+                  ? "md:grid-cols-2"
+                  : "xl:grid-cols-3"
+            )}
+          >
+            {shown.map((boat) =>
+              action.kind === "link" ? (
+                <RowCard
+                  key={boat.boatId}
+                  boat={boat}
+                  action={action}
+                  length={length}
+                  canSeeEconomics={result.canSeeEconomics}
+                />
+              ) : (
+                <PickCard
+                  key={boat.boatId}
+                  boat={boat}
+                  picked={action.picked.includes(boat.boatId)}
+                  onPick={() => action.onPick(boat)}
+                  length={length}
+                  canSeeEconomics={result.canSeeEconomics}
+                />
+              )
+            )}
+          </ul>
+          {more > 0 ? (
+            <Button
+              type="button"
+              variant="glass"
+              className="h-9 self-start rounded-full border-0 px-4 text-[13px] font-semibold"
+              onClick={() => setShowAll(true)}
+            >
+              Show all {result.free.length} free
+            </Button>
+          ) : null}
+        </>
+      ) : (
+        <NothingFree
+          result={result}
+          onTry={onTry}
+          onShowBusy={result.busy.length > 0 && !showBusy ? () => setShowBusy(true) : null}
+        />
+      )}
+      {showBusy && result.busy.length > 0 ? (
+        <ul aria-label="Busy boats" className="flex flex-col gap-2">
+          {result.busy.map((boat) => (
+            <BusyRow key={boat.boatId} boat={boat} />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}

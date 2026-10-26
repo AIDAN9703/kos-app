@@ -1,7 +1,13 @@
-import { InquiryScreen } from "@/features/inquiries/components/InquiryScreen";
+import { LeadFaceScreen } from "@/features/inquiries/components/LeadFaceScreen";
 
-/** One lead: what they asked, who they are, the activity, and Start a trip. */
-export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return <InquiryScreen portal="admin" inquiryId={id} />;
+/** One lead (PORTALS 9.3): the trip page's face for a question with no boat yet. ?reply=1 opens the reply box. */
+export default async function LeadPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  return <LeadFaceScreen portal="admin" inquiryId={id} reply={query.reply === "1"} />;
 }

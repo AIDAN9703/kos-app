@@ -1,4 +1,5 @@
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import type { Next } from "@/features/pipeline/domain/next-move";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type {
   BookedVia,
@@ -19,9 +20,9 @@ import type {
   TripStage,
 } from "@/shared/domain/values";
 import type { RuleViolation } from "@/shared/lib/errors";
-import type { PayoutHold, TripEconomics, TripMoney } from "@/shared/money";
+import type { MoneyCardLine, PayoutHold, TripEconomics, TripMoney } from "@/shared/money";
+import type { RefundablePayment } from "@/shared/money/refund-split";
 import type { AttentionFlag } from "./domain/attention";
-import type { NextStep } from "./domain/next-step";
 import type { TripViewer } from "./trip-access";
 
 /** A charter priced from the boat's rates for the trip's length (shared/money charterFromRates). */
@@ -40,7 +41,8 @@ export interface TripPageVM {
   stage: TripStage;
   bookedVia: BookedVia;
   channel: Channel;
-  nextStep: NextStep;
+  /** The next step (nextFor, the Trips list's Next rule): a gold verb, or who has the ball. */
+  next: Next;
   attention: AttentionFlag[];
   customer: {
     id: string;
@@ -52,7 +54,15 @@ export interface TripPageVM {
   };
   inquiryId: string | null;
   staff: { userId: string; name: string } | null;
-  broughtBy: { brokerId: string; name: string } | null;
+  /** The broker who brought it (Brought by, on the money card's commission line); null for KOS. */
+  broughtBy: {
+    brokerId: string;
+    name: string;
+    /** Null unless the viewer sees economics or is this broker. */
+    isTeam: boolean | null;
+    /** Their rate, of KOS keeps: a trip can't carry its own until wave 5. Null unless the viewer sees economics or is this broker. */
+    rateBps: number | null;
+  } | null;
   regionId: RegionId | null;
   timezone: string;
   occasion: string | null;
@@ -85,8 +95,15 @@ export interface TripPageVM {
     tripBoatId: string;
     boatId: string;
     boatName: string;
+    /** "Azimut 55", when the boat's make is on file. */
+    model: string | null;
     image: string | null;
+    ownerAccountId: string;
     ownerName: string;
+    /** The owner as staff say it: "Bayview", "KOS fleet" (ownerShortName). */
+    ownerLabel: string;
+    /** The owner's phone, for admins (the owner line); null for brokers. */
+    ownerPhone: string | null;
     ownerIsHouse: boolean;
     startsAt: Date;
     endsAt: Date;
@@ -97,6 +114,10 @@ export interface TripPageVM {
     ownerConfirmedAt: Date | null;
     ownerConfirmedBy: string | null;
     ownerConfirmationNote: string | null;
+    /** The owner's OK is a job now (Trips' Next rule): a KOS fleet boat only once booked and close. */
+    ownerOkDue: boolean;
+    /** An owner's boat waiting on its OK: "18h left", "overdue". Null otherwise. */
+    ownerAnswerLeft: string | null;
     removedAt: Date | null;
     removedReason: string | null;
     /** Null without trip:view-economics. */
@@ -136,7 +157,23 @@ export interface TripPageVM {
       }[]
     | null;
   money: TripMoney;
+  /** KOS keeps and KOS net, with the brought broker's estimated commission. Null without economics. */
   economics: TripEconomics | null;
+  /**
+   * The money card (PORTALS 8.1–8.3): the guest's lines, payments and what's
+   * left; Where it goes for admins (empty for others); for a broker who
+   * brought the trip, their one commission line; and the 8% warning.
+   */
+  card: {
+    guest: MoneyCardLine[];
+    whereItGoes: MoneyCardLine[];
+    forBroker: MoneyCardLine | null;
+    lowMargin: boolean;
+  };
+  /** The payments money can go back from (the Cancel and refund split, Refund). */
+  refundables: RefundablePayment[];
+  /** The price before refund credits: an owner's share after a cancel (rule 9.3). Null without economics. */
+  totalBeforeCreditsCents: number | null;
   payments: {
     id: string;
     amountCents: number;
@@ -177,7 +214,8 @@ export interface TripPageVM {
   /** What the page's pickers offer: the add-on catalog (price editor) and the brokers (brought by). */
   pickers: {
     addOns: { id: string; name: string; defaultPriceCents: number | null }[];
-    brokers: { id: string; name: string; isTeam: boolean }[];
+    /** defaultCommissionBps: the broker's rate of KOS keeps (null when unset, or for viewers without economics). */
+    brokers: { id: string; name: string; isTeam: boolean; defaultCommissionBps: number | null }[];
   };
 }
 
@@ -203,6 +241,9 @@ export interface ComposerVM {
     preferredDate: LocalDate | null;
     guestCount: number | null;
     budgetCents: number | null;
+    /** Where and how long they asked for: the composer's slot starts from them. */
+    regionId: RegionId | null;
+    durationHours: number | null;
     /** The trip it already became: the page goes there instead. */
     convertedTripId: string | null;
   } | null;
@@ -218,7 +259,7 @@ export interface ComposerVM {
   };
   /** The add-on catalog: a picked one is priced for its boat when the trip is saved. */
   addOns: { id: string; name: string; defaultPriceCents: number | null }[];
-  brokers: { id: string; name: string; isTeam: boolean }[];
+  brokers: { id: string; name: string; isTeam: boolean; defaultCommissionBps: number | null }[];
   viewer: {
     userId: string;
     basePath: "/admin/trips" | "/brokers/trips";
@@ -254,6 +295,8 @@ export interface PricePreview {
     unitCents: number;
     amountCents: number;
     boatIndex: number | null;
+    /** An add-on's cost to KOS (economics viewers only, else null): the composer's "Where it goes". */
+    kosCostCents: number | null;
   }[];
   serviceFeeBps: number;
   feeCents: number;

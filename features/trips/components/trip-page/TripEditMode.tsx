@@ -111,8 +111,7 @@ export function TripEditButton({ disabled }: { disabled?: boolean }) {
     return (
       <Button
         variant="glass"
-        size="sm"
-        className="h-9 shrink-0 gap-1.5 border-0 px-4"
+        className="h-11 shrink-0 gap-1.5 border-0 px-5"
         onClick={() => setEditing(true)}
         disabled={disabled}
       >
@@ -125,8 +124,7 @@ export function TripEditButton({ disabled }: { disabled?: boolean }) {
     <>
       <Button
         variant="glass"
-        size="sm"
-        className="h-9 shrink-0 gap-1.5 border-0 px-4"
+        className="h-11 shrink-0 gap-1.5 border-0 px-5"
         onClick={cancel}
         disabled={saving}
       >
@@ -134,8 +132,7 @@ export function TripEditButton({ disabled }: { disabled?: boolean }) {
         Cancel
       </Button>
       <Button
-        size="sm"
-        className="h-9 shrink-0 gap-1.5 rounded-full px-4"
+        className="h-11 shrink-0 gap-1.5 rounded-full px-6 font-semibold"
         onClick={() => setEditing(false)}
         disabled={saving}
       >

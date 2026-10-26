@@ -1,4 +1,4 @@
-import { desc, eq, type SQL } from "drizzle-orm";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { events, messages, users } from "@/database/schema";
 import type { ActorKind, MessageStatus } from "@/shared/domain/values";
@@ -171,4 +171,22 @@ export async function listTimeline(
     ),
   ];
   return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
+}
+
+/**
+ * Whether a reply with this one-time key is already on the record's timeline
+ * (the reply box's key: a double submit, or a retried action, sends once).
+ */
+export async function hasReplyWithKey(
+  q: Queryable,
+  subject: { tripId: string } | { inquiryId: string },
+  replyKey: string
+): Promise<boolean> {
+  const on = "tripId" in subject ? eq(events.tripId, subject.tripId) : eq(events.inquiryId, subject.inquiryId);
+  const [row] = await q
+    .select({ id: events.id })
+    .from(events)
+    .where(and(on, sql`${events.data}->>'replyKey' = ${replyKey}`))
+    .limit(1);
+  return row !== undefined;
 }

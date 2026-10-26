@@ -22,9 +22,9 @@ export function assertInquiryMove(from: InquiryStatus, to: InquiryStatus): void 
   if (INQUIRY_MOVES[from].includes(to)) return;
   const message =
     from === "CONVERTED"
-      ? "This inquiry became a trip: it can't change."
+      ? "This lead became a trip: it can't change."
       : from === "CLOSED"
-        ? "This inquiry is Closed: reopen it first."
+        ? "This lead is Closed: reopen it first."
         : `A ${LABELS[from]} inquiry can't move to ${LABELS[to]}.`;
   throw new StageError(from, to, message);
 }

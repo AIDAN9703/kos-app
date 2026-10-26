@@ -4,7 +4,8 @@ import type { CancelReason, PaymentMethod, PayoutMethod } from "@/shared/domain/
 import type { Receipt } from "@/shared/money";
 import type { TeamAlert } from "../alerts";
 import { accountTemplates } from "./account";
-import { draftToText } from "./draft";
+import { captainTemplates, type CaptainTripSheet } from "./captain";
+import { draftToText, type EmailAttachment } from "./draft";
 import { gsmSafe } from "./format";
 import { guestTemplates, type Built } from "./guest";
 import { draftToHtml } from "./layout";
@@ -30,6 +31,7 @@ export type TemplateName =
   | "guest.trip_cancelled"
   | "guest.refund_issued"
   | "guest.account_invite"
+  | "guest.reply"
   | "auth.sign_in_code"
   | "auth.verify_email"
   | "auth.reset_password"
@@ -38,6 +40,8 @@ export type TemplateName =
   | "owner.invite"
   | "owner.insurance_expiring"
   | "owner.monthly_statement"
+  | "captain.trip_assigned"
+  | "captain.trip_tomorrow"
   | "team.alert";
 
 /** One owner payout line on owner.paid and owner.monthly_statement. */
@@ -141,6 +145,16 @@ export interface TemplateData {
     /** The owner portal's Earnings page, for the button. */
     earningsUrl?: string | null;
   };
+  /** The trip sheet and a calendar invite, when a captain is put on a boat (PORTALS 10.1 row 25). */
+  "captain.trip_assigned": {
+    sheet: CaptainTripSheet;
+    /** ISO: when they were put on it. The invite's stamp, so a newer one replaces an older. */
+    issuedAt: string;
+  };
+  /** The day before, from the daily job. */
+  "captain.trip_tomorrow": { sheet: CaptainTripSheet };
+  /** A staff member's reply from a lead or a trip (PORTALS 6.1 b): their words, as written. */
+  "guest.reply": { text: string; tripRef: string | null };
   "team.alert": TeamAlert;
 }
 
@@ -163,11 +177,14 @@ export interface RenderedEmail {
   previewText: string;
   html: string;
   text: string;
+  /** Only when the template sends a file (a calendar invite). */
+  attachments?: EmailAttachment[];
 }
 
 const TEMPLATES: { [K in TemplateName]: (data: TemplateData[K]) => Built } = {
   ...guestTemplates,
   ...accountTemplates,
+  ...captainTemplates,
 };
 
 /** Every template name, for checking a stored message row before a retry renders it. */
@@ -191,6 +208,7 @@ export function renderEmail<T extends TemplateName>(name: T, data: TemplateData[
     previewText: email.previewText,
     html: draftToHtml(email),
     text: draftToText(email),
+    ...(email.attachments?.length ? { attachments: email.attachments } : {}),
   };
 }
 

@@ -23,6 +23,7 @@ import {
   tripRows,
 } from "./format";
 import type { TemplateData } from "./index";
+import { guestReply } from "./reply";
 
 /**
  * The guest templates: an email draft (laid out by ./layout.ts) and a text
@@ -616,6 +617,8 @@ export const guestTemplates = {
     ),
     sms: `KOS Yachts: see your trip${d.tripRef ? ` ${d.tripRef}` : ""} online. Sign in with ${d.email}: ${d.signInUrl}`,
   }),
+
+  "guest.reply": guestReply,
 } satisfies {
   [K in keyof TemplateData as K extends `guest.${string}` ? K : never]: (
     d: TemplateData[K]

@@ -22,31 +22,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { GlassPanel } from "@/shared/admin/components/glass";
-import { Button } from "@/shared/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/components/ui/dialog";
-import { Label } from "@/shared/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/components/ui/select";
-import { Textarea } from "@/shared/components/ui/textarea";
-import { CONTACT_METHODS, type ContactMethod } from "@/shared/domain/values";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { addTripNoteAction, logTripContactAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
 import { pageRights } from "./trip-page-rules";
-import { useTripRunner } from "./TripRunner";
 
 /**
  * The story so far (rule 14.4): the trip's events and every email and text
@@ -73,6 +53,7 @@ const STYLES: Record<string, MarkerStyle> = {
   "trip.created": { Icon: Sparkles, ring: MILESTONE, major: true },
   "trip.stage_changed": { Icon: Flag, ring: MILESTONE, major: true },
   "trip.quote_sent": { Icon: Send, ring: MILESTONE, major: true },
+  "trip.balance_link_sent": { Icon: Send, ring: COMMS },
   "trip.owner_confirmed": { Icon: Anchor, ring: MILESTONE, major: true },
   "inquiry.converted": { Icon: Sparkles, ring: MILESTONE, major: true },
   "payment.received": { Icon: DollarSign, ring: MONEY, major: true },
@@ -148,6 +129,12 @@ function withAmounts(text: string): ReactNode {
   );
 }
 
+/**
+ * The timeline (PORTALS 9.3), under Trip details: the reply box on top
+ * (Email · Text · Log a call · Note, the pipeline's ReplyBox), then the
+ * story, newest first. On a phone the reply box docks at the bottom of the
+ * screen while the timeline is in view.
+ */
 export function TripTimeline({ trip, className }: { trip: TripPageVM; className?: string }) {
   const tz = trip.timezone;
   const rights = pageRights(trip);
@@ -174,18 +161,25 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
   return (
     <GlassPanel
       title={
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-2 text-[15px]">
           <History className="size-3.5 text-muted-foreground" />
-          Activity
+          Timeline
         </span>
       }
-      aside={rights.canEdit ? <ActivityComposer tripId={trip.tripId} /> : undefined}
-      className={cn(
-        "overflow-hidden pb-2 [--glass-fade:var(--glass)] lg:max-h-[calc(100svh-8rem)]",
-        className
-      )}
+      className={cn("gap-4 [--glass-fade:var(--glass)]", className)}
     >
-      <div className="-mx-5 min-h-0 flex-1 overflow-y-auto px-5 [scrollbar-gutter:stable]">
+      {rights.canEdit ? (
+        <div className="sticky bottom-0 z-30 order-last -mx-5 -mb-5 rounded-b-[inherit] bg-background/85 px-3 pb-3 pt-2 backdrop-blur-xl md:static md:order-none md:mx-0 md:mb-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+          <ReplyBox
+            target={{ kind: "trip", tripId: trip.tripId }}
+            guestName={trip.customer.name}
+            email={trip.customer.email}
+            phone={trip.customer.phone}
+            canText={trip.customer.smsConsent}
+          />
+        </div>
+      ) : null}
+      <div className="min-h-0">
         {groups.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-10 text-center">
             <History className="size-6 text-muted-foreground/40" />
@@ -197,7 +191,7 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
           <div className="space-y-5">
             {groups.map((group) => (
               <section key={group.key}>
-                <div className="sticky top-0 z-20 -mx-1.5 mb-3 flex items-center gap-2 bg-glass-surface px-1.5 py-1.5">
+                <div className="mb-3 flex items-center gap-2 py-1.5">
                   <span
                     className={cn(
                       "rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
@@ -282,108 +276,5 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
         )}
       </div>
     </GlassPanel>
-  );
-}
-
-const CONTACT_LABELS: Record<ContactMethod, string> = {
-  PHONE: "Phone",
-  EMAIL: "Email",
-  SMS: "Text",
-  IN_PERSON: "In person",
-  OTHER: "Other",
-};
-
-/** Log a call or a text, or leave a note: the two verbs that write the timeline. */
-function ActivityComposer({ tripId }: { tripId: string }) {
-  const run = useTripRunner();
-  const [open, setOpen] = useState<"contact" | "note" | null>(null);
-  const [method, setMethod] = useState<ContactMethod>("PHONE");
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    const r = await run(() =>
-      open === "contact"
-        ? logTripContactAction({ tripId, method, summary: text })
-        : addTripNoteAction({ tripId, content: text })
-    );
-    setBusy(false);
-    if (r.ok) {
-      setOpen(null);
-      setText("");
-    }
-  }
-
-  return (
-    <>
-      <div className="flex shrink-0 items-center gap-1.5">
-        <Button
-          variant="glass"
-          size="sm"
-          className="h-8 gap-1.5 border-0 px-3 text-xs"
-          onClick={() => setOpen("contact")}
-        >
-          <Phone className="size-3.5" />
-          Log contact
-        </Button>
-        <Button
-          variant="glass"
-          size="sm"
-          className="h-8 gap-1.5 border-0 px-3 text-xs"
-          onClick={() => setOpen("note")}
-        >
-          <FileText className="size-3.5" />
-          Note
-        </Button>
-      </div>
-      <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="rounded-2xl">
-          <form onSubmit={submit} className="space-y-4">
-            <DialogHeader>
-              <DialogTitle>{open === "contact" ? "Log contact" : "Add a note"}</DialogTitle>
-              <DialogDescription>
-                {open === "contact"
-                  ? "A call, text or meeting with the guest, so the team knows where it stands."
-                  : "Staff only. The guest never sees it."}
-              </DialogDescription>
-            </DialogHeader>
-            {open === "contact" ? (
-              <div className="space-y-1.5">
-                <Label>How</Label>
-                <Select value={method} onValueChange={(v) => setMethod(v as ContactMethod)}>
-                  <SelectTrigger className="h-10 rounded-xl">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CONTACT_METHODS.map((m) => (
-                      <SelectItem key={m} value={m}>
-                        {CONTACT_LABELS[m]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            ) : null}
-            <Textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder={open === "contact" ? "What was said?" : "The note"}
-              rows={3}
-              className="resize-none rounded-xl"
-            />
-            <DialogFooter className="gap-2">
-              <Button type="button" variant="glass" className="border-0" onClick={() => setOpen(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" className="rounded-full px-5" disabled={busy || !text.trim()}>
-                {open === "contact" ? "Log contact" : "Add note"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
   );
 }

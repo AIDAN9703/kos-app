@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import type { CrewOption } from "@/features/trips/trip-page.types";
+import { CaptainPicker } from "@/features/crew/components/CaptainPicker";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
 import { assignCaptainAction, sendQuoteAction } from "@/features/trips/trip.actions";
 import type { NeedsYouAction } from "@/features/reports/today.types";
@@ -56,19 +56,19 @@ function Footer({
   );
 }
 
-/** Assign a captain: the active captains, as on the trip page (rule 12.2). */
+/**
+ * Assign a captain: the trip page's picker, free captains first and busy
+ * ones greyed with the clash (rule 12.2). The captain is sent the trip sheet.
+ */
 export function AssignCaptainDialog({
   action,
-  captains,
   open,
   onOpenChange,
   onDone,
-}: DialogProps<Of<"assign-captain">> & { captains: CrewOption[] }) {
+}: DialogProps<Of<"assign-captain">>) {
   const run = useTripRunner();
-  const [busy, setBusy] = useState(false);
 
-  async function assign(captainUserId: string) {
-    setBusy(true);
+  async function assign(captainUserId: string): Promise<boolean> {
     const r = await run((ack) =>
       assignCaptainAction(action.tripId, {
         tripBoatId: action.tripBoatId,
@@ -76,47 +76,21 @@ export function AssignCaptainDialog({
         acknowledgeWarnings: ack,
       })
     );
-    setBusy(false);
     if (r.ok) {
       onOpenChange(false);
       onDone();
     }
+    return r.ok;
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Captain for {action.boatName}</DialogTitle>
-          <DialogDescription>Active captains with a license on file.</DialogDescription>
-        </DialogHeader>
-        <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-1">
-          {captains.map((c) => (
-            <button
-              key={c.userId}
-              type="button"
-              disabled={busy}
-              onClick={() => void assign(c.userId)}
-              className="flex w-full min-w-0 flex-col rounded-xl bg-glass-inset px-3 py-2 text-left transition-colors hover:bg-foreground/10 disabled:opacity-60"
-            >
-              <span className="truncate text-sm font-medium">{c.name}</span>
-              <span className="truncate text-xs text-muted-foreground">{c.email}</span>
-            </button>
-          ))}
-          {captains.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No active captains yet. Promote someone from their person page.
-            </p>
-          ) : null}
-        </div>
-        {busy ? (
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 className="size-3.5 animate-spin" />
-            Saving
-          </p>
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <CaptainPicker
+      open={open}
+      onOpenChange={onOpenChange}
+      tripBoatId={action.tripBoatId}
+      boatName={action.boatName}
+      onPick={assign}
+    />
   );
 }
 

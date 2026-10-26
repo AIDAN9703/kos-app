@@ -1,0 +1,269 @@
+import type { InquiryRow } from "@/features/inquiries/inquiry.types";
+import { ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
+import { dayLabel, firstName } from "@/features/reports/domain/needs-you";
+import type { BoardRow } from "@/features/trips/board.types";
+import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
+import type { TripStage } from "@/shared/domain/values";
+import type { TripMoney } from "@/shared/money";
+import type { Next, NextVerb, TripNextFacts } from "./domain/next-move";
+import { BOOKED_VIA_LABELS, compactWhen, leadWants, paidState } from "./domain/row-words";
+import type { TripNextExtras } from "./queries/pipeline.reads";
+import type { NextCell, PipelineRow } from "./pipeline.types";
+
+/**
+ * Trips' rows from what the reads gathered (PORTALS 9.2): the facts the Next
+ * rule reads, and each row as the page shows it. No database here; the door
+ * calls these. Client-safe.
+ */
+
+/** Where things open, by portal. */
+export interface RowPaths {
+  /** "/admin/trips" or "/brokers/trips". */
+  tripsBase: string;
+  /** "/admin/trips/leads" or "/brokers/trips/leads". */
+  leadsBase: string;
+}
+
+export function pathsFor(portal: "admin" | "broker"): RowPaths {
+  return portal === "admin"
+    ? { tripsBase: "/admin/trips", leadsBase: "/admin/trips/leads" }
+    : { tripsBase: "/brokers/trips", leadsBase: "/brokers/trips/leads" };
+}
+
+/** The Next rule's facts for a trip, from its board row, its money and its boats. */
+export function tripNextFacts(
+  board: BoardRow,
+  money: TripMoney,
+  extras: TripNextExtras,
+  /** attentionFlagsFor(the viewer): a broker never sees owner pay. */
+  allowedFlags: readonly string[],
+  /** Admins, and team brokers on their own trips: owners by name; others read "the owner" (5.1). */
+  seesOwners = true
+): TripNextFacts {
+  const active = extras.boats.filter((b) => b.removedAt === null);
+  const owner = (b: { ownerName: string; ownerIsHouse: boolean }) => ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
+  // Whose pay waits on a decision: dropped boats count. Named only when it's one owner.
+  const owners = [...new Set(extras.boats.filter((b) => !b.ownerIsHouse).map((b) => ownerShortName(owner(b))))];
+  return {
+    kind: "trip",
+    stage: board.stage,
+    bookedVia: extras.bookedVia,
+    createdAt: extras.createdAt,
+    guestName: board.customerName,
+    timezone: board.timezone,
+    totalCents: money.totalCents,
+    balanceCents: money.balanceCents,
+    refundDueCents: money.refundDueCents,
+    clearingCents: money.clearingCents,
+    dueDate: money.dueDate,
+    holdExpiresAt: board.holdExpiresAt,
+    flags: board.attention.filter((f) => allowedFlags.includes(f)),
+    boats: active.map((b) => ({
+      tripBoatId: b.tripBoatId,
+      boatName: b.boatName,
+      startsAt: b.startsAt,
+      ownerName: owner(b),
+      ownerIsHouse: b.ownerIsHouse,
+      ownerOk: b.ownerOk,
+      hasCaptain: b.hasCaptain,
+      ownerPayMissing: !b.ownerIsHouse && b.ownerPayCents === null,
+    })),
+    decisionOwner: owners.length === 1 ? owners[0] : null,
+  };
+}
+
+/** What the viewer may do on a trip, as the trip page's header checks it (NextButton). */
+export interface RowRights {
+  /** Admins (trip:assign), or the trip is the viewer's own. */
+  canEdit: boolean;
+  /** payment:refund: refunds and their review. */
+  canRefund: boolean;
+  /** The trip's Stripe pages (a dispute): admins. */
+  seesStripe: boolean;
+}
+
+interface CellContext {
+  /** The row's own page. */
+  href: string;
+  /** Build the trip: the composer, started from this lead. */
+  newTripHref?: string;
+  trip?: {
+    id: string;
+    ref: string;
+    stage: TripStage;
+    timezone: string;
+    startsAt: Date | null;
+    /** Nobody has the trip yet: a broker claims it before acting. */
+    unassigned: boolean;
+    guestFirstName: string;
+    /** How a Send reaches the guest. */
+    guest: TripNextExtras["guest"];
+    /** The policy's quote hold, for a nudge. */
+    holdHours: number;
+    rights: RowRights;
+  };
+}
+
+const SENDS: Partial<Record<NextVerb, "quote" | "balance">> = {
+  SEND_QUOTE: "quote",
+  SEND_QUOTE_AGAIN: "quote",
+  SEND_BALANCE_LINK: "balance",
+};
+
+/** Verbs only an admin does: refunds, their review, Stripe's dispute page. */
+const ADMIN_VERBS: Partial<Record<NextVerb, (r: RowRights) => boolean>> = {
+  REFUND: (r) => r.canRefund,
+  REVIEW_REFUND: (r) => r.canRefund,
+  SEE_DISPUTE: (r) => r.seesStripe,
+};
+
+/** "Refund $120" → "Admin · refund $120". */
+const adminChip = (label: string): NextCell => ({
+  kind: "chip",
+  party: "us",
+  label: `Admin · ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
+});
+
+/**
+ * The Next cell as the page draws it: which verbs open a dialog, which a
+ * page. A verb the viewer can't do reads as whose it is instead, so the
+ * cell matches the trip page's header: an admin's job, or claim it first.
+ */
+export function nextCell(next: Next, c: CellContext): NextCell {
+  switch (next.kind) {
+    case "none":
+      return { kind: "none" };
+    case "ready":
+      return { kind: "ready", label: next.label };
+    case "wait":
+      return { kind: "chip", party: next.party, label: next.label };
+    case "do":
+      break;
+  }
+  if (next.verb === "REPLY") return { kind: "link", label: next.label, href: `${c.href}?reply=1` };
+  if (next.verb === "BUILD_TRIP") return { kind: "link", label: next.label, href: c.newTripHref ?? c.href };
+  const t = c.trip;
+  if (t) {
+    const allowed = ADMIN_VERBS[next.verb];
+    if (allowed && !allowed(t.rights)) return adminChip(next.label);
+    if (!t.rights.canEdit) {
+      return t.unassigned ? { kind: "chip", party: "us", label: "Claim it first" } : adminChip(next.label);
+    }
+  }
+  if (t && next.boat && next.verb === "ANSWER_FOR_OWNER") {
+    const when = t.startsAt ? ` · ${dayLabel(t.startsAt, t.timezone)}` : "";
+    return {
+      kind: "answer",
+      label: next.label,
+      target: {
+        tripId: t.id,
+        tripBoatId: next.boat.tripBoatId,
+        stage: t.stage,
+        ownerLabel: next.boat.ownerName,
+        detail: `${t.ref} · ${next.boat.boatName}${when}`,
+      },
+    };
+  }
+  if (t && next.verb === "NUDGE" && (t.guest.email || t.guest.canText)) {
+    return {
+      kind: "nudge",
+      label: next.label,
+      action: {
+        do: "nudge",
+        label: next.label,
+        tripId: t.id,
+        guestFirstName: t.guestFirstName,
+        email: t.guest.email,
+        phone: t.guest.phone,
+        canText: t.guest.canText,
+        holdHours: t.holdHours,
+      },
+    };
+  }
+  // Sends go out at once, as the trip page's gold button does: email, and a text with consent.
+  const send = SENDS[next.verb];
+  if (t && send && (t.guest.email || t.guest.canText)) {
+    return { kind: "send", send, label: next.label, tripId: t.id, email: t.guest.email !== null, sms: t.guest.canText };
+  }
+  if (t && next.boat && next.verb === "ASSIGN_CAPTAIN") {
+    return {
+      kind: "captain",
+      label: next.label,
+      tripId: t.id,
+      tripBoatId: next.boat.tripBoatId,
+      boatName: next.boat.boatName,
+    };
+  }
+  return { kind: "link", label: next.label, href: c.href };
+}
+
+export function leadRow(l: InquiryRow, next: Next, p: RowPaths): PipelineRow {
+  const href = `${p.leadsBase}/${l.id}`;
+  const wants = leadWants(l);
+  return {
+    key: `lead:${l.id}`,
+    kind: "lead",
+    id: l.id,
+    href,
+    ref: "Lead",
+    source: CHANNEL_LABELS[l.channel],
+    guestName: l.customerName,
+    title: wants.title,
+    detail: wants.detail,
+    next: nextCell(next, { href, newTripHref: `${p.tripsBase}/new?leadId=${l.id}` }),
+    totalCents: l.budgetCents,
+    budget: l.budgetCents !== null,
+    paid: null,
+    kosKeepsCents: null,
+    assigned: l.staffUserId ? { userId: l.staffUserId, name: l.staffName?.trim() || "Staff" } : null,
+  };
+}
+
+export function tripRow(
+  t: { board: BoardRow; money: TripMoney; extras: Pick<TripNextExtras, "bookedVia" | "guest"> },
+  next: Next,
+  p: RowPaths,
+  kosKeepsCents: number | null,
+  viewer: { userId: string; canAssign: boolean; canRefund: boolean; seesStripe: boolean; holdHours: number }
+): PipelineRow {
+  const { board } = t;
+  const href = `${p.tripsBase}/${board.tripId}`;
+  const first = board.boats[0] ?? null;
+  const more = board.boats.length - 1;
+  const priced = t.money.totalCents > 0 || t.money.paidCents > 0;
+  return {
+    key: `trip:${board.tripId}`,
+    kind: "trip",
+    id: board.tripId,
+    href,
+    ref: board.tripRef,
+    source: BOOKED_VIA_LABELS[t.extras.bookedVia],
+    guestName: board.customerName,
+    title: first ? (more > 0 ? `${first.name} + ${more} more` : first.name) : "No boat yet",
+    detail: first ? compactWhen(first.startsAt, first.endsAt, board.timezone) : null,
+    next: nextCell(next, {
+      href,
+      trip: {
+        id: board.tripId,
+        ref: board.tripRef,
+        stage: board.stage,
+        timezone: board.timezone,
+        startsAt: first?.startsAt ?? null,
+        unassigned: board.staffUserId === null,
+        guestFirstName: firstName(board.customerName),
+        guest: t.extras.guest,
+        holdHours: viewer.holdHours,
+        rights: {
+          canEdit: viewer.canAssign || board.staffUserId === viewer.userId,
+          canRefund: viewer.canRefund,
+          seesStripe: viewer.seesStripe,
+        },
+      },
+    }),
+    totalCents: priced ? t.money.totalCents : null,
+    budget: false,
+    paid: priced ? paidState(t.money.status, t.money.overdue) : null,
+    kosKeepsCents,
+    assigned: board.staffUserId ? { userId: board.staffUserId, name: board.staffName?.trim() || "Staff" } : null,
+  };
+}

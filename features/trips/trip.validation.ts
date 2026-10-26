@@ -251,11 +251,25 @@ export const markTripLostSchema = z.object({
   note: note(2000),
 });
 
-export const cancelTripSchema = z.object({
+/** The Cancel and refund dialog (cancelAndRefundFlow). */
+export const cancelAndRefundSchema = z.object({
   tripId: id,
   reason: z.enum(CANCEL_REASONS),
   note: note(2000),
   notifyGuest: z.boolean().default(true),
+  refundCents: cents,
+  sentPaymentIds: z.array(id).max(50).default([]),
+  /** Each owner's pay, decided in the dialog (admins): no Decide step follows. */
+  ownerPay: z.array(z.object({ tripBoatId: id, ownerPayCents: cents })).max(20).default([]),
+  /** The form's one-time key: a double click sends the same key and refunds once. */
+  idempotencyKey: z.string().trim().min(8).max(80),
+});
+
+/** Send the balance link (sendBalanceLink). */
+export const sendBalanceLinkSchema = z.object({
+  tripId: id,
+  email: z.boolean(),
+  sms: z.boolean(),
 });
 
 export const setBroughtBySchema = z.object({ tripId: id, brokerId: id.nullable() });

@@ -20,6 +20,7 @@ import {
   refundableCents,
   tripTotalCents,
 } from "@/shared/money";
+import { refundCreditCents } from "@/shared/money/refund-split";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { sendRefundIssuedFlow } from "./payment-messages.flow";
 import { alertIfFullyRefunded } from "./record-refund-result";
@@ -31,8 +32,10 @@ import { alertIfFullyRefunded } from "./record-refund-result";
  *
  * A manual refund is staff sending the money back themselves (a Zelle back),
  * so it is done when recorded. creditCents (0 … the refund) is how much of it
- * lowers the price; the dialog starts from the suggestion (rule 9.1). The
- * idempotency key makes a double click return the first refund.
+ * lowers the price. Left out, it follows from why the refund is given
+ * (refundCreditCents, rule 9.1): nothing for money paid twice or taken by
+ * mistake, otherwise the refund less whatever was overpaid. The idempotency
+ * key makes a double click return the first refund.
  */
 export const prepareRefund: UseCase<
   {
@@ -40,7 +43,8 @@ export const prepareRefund: UseCase<
     amountCents: number;
     reason: RefundReason;
     note?: string | null;
-    creditCents: number;
+    /** Left out: worked out from the reason (refundCreditCents). */
+    creditCents?: number;
     notifyGuest: boolean;
     idempotencyKey: string;
   },
@@ -48,7 +52,7 @@ export const prepareRefund: UseCase<
 > = async (ctx, input) => {
   requireActorCan(ctx.actor, { payment: ["refund"] });
   assertCents(input.amountCents, "amountCents");
-  assertCents(input.creditCents, "creditCents");
+  if (input.creditCents !== undefined) assertCents(input.creditCents, "creditCents");
   const found = await getPayment(ctx.tx, input.paymentId);
   if (!found) throw new AccessDenied("That payment wasn't found.", 404);
   const trip = await lockTrip(ctx.tx, found.tripId);
@@ -72,6 +76,15 @@ export const prepareRefund: UseCase<
   const facts = (await loadTripMoneyFacts(ctx.tx, [trip.id])).get(trip.id);
   if (!facts) throw new Error(`prepareRefund: no money facts for trip ${trip.id}`);
   const refundable = refundableCents(payment.id, facts);
+  const totalBefore = tripTotalCents(facts.lines);
+  const paidBefore = paidCents(facts);
+  const creditCents =
+    input.creditCents ??
+    refundCreditCents(input.reason, {
+      refundCents: Math.max(0, input.amountCents),
+      paidBeforeCents: paidBefore,
+      totalBeforeCents: totalBefore,
+    });
 
   const refund = await insertRefund(ctx.tx, {
     paymentId: payment.id,
@@ -108,7 +121,7 @@ export const prepareRefund: UseCase<
       hard: true,
     });
   }
-  if (input.creditCents < 0 || input.creditCents > input.amountCents) {
+  if (creditCents < 0 || creditCents > input.amountCents) {
     problems.push({
       code: "CREDIT_RANGE",
       message: "The price can come down by at most the refund.",
@@ -117,29 +130,21 @@ export const prepareRefund: UseCase<
   }
   if (problems.length > 0) throw new RuleError(problems);
 
-  if (input.creditCents > 0) {
-    await setRefundCredit(ctx.tx, {
-      tripId: trip.id,
-      refundId: refund.id,
-      creditCents: input.creditCents,
-    });
+  if (creditCents > 0) {
+    await setRefundCredit(ctx.tx, { tripId: trip.id, refundId: refund.id, creditCents });
   }
-  const totalBefore = tripTotalCents(facts.lines);
-  const paidBefore = paidCents(facts);
   await logEvent(ctx, {
     tripId: trip.id,
     type: EVENT_TYPES.REFUND_ISSUED,
     summary:
       `Refund ${viaStripe ? "sent to Stripe" : "recorded"}: ${formatCents(input.amountCents)}` +
-      (input.creditCents > 0
-        ? `, price lowered by ${formatCents(input.creditCents)}`
-        : ", price unchanged"),
+      (creditCents > 0 ? `, price lowered by ${formatCents(creditCents)}` : ", price unchanged"),
     content: input.note ?? null,
     before: { totalCents: totalBefore, paidCents: paidBefore },
     after: {
-      totalCents: totalBefore - input.creditCents,
+      totalCents: totalBefore - creditCents,
       paidCents: viaStripe ? paidBefore : paidBefore - input.amountCents,
-      creditCents: input.creditCents,
+      creditCents,
     },
     data: { refundId: refund.id, paymentId: payment.id, reason: input.reason, viaStripe },
   });

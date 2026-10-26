@@ -580,3 +580,69 @@ describe("gsmSafe", () => {
     expect(gsmSafe("Plain text $5 & 10%")).toBe("Plain text $5 & 10%");
   });
 });
+
+describe("the captain's messages (PORTALS 10.1 row 25)", () => {
+  it("the trip sheet has the boat, time, dock, pickup, guests and the guest's notes, and the invite", () => {
+    const email = renderEmail("captain.trip_assigned", SAMPLES["captain.trip_assigned"]);
+    expect(email.subject).toBe("Trip sheet — KOS-1047, Wavelength");
+    expect(email.text).toContain("Hi Dan,");
+    expect(email.text).toContain(
+      "Trip sheet\nTrip: KOS-1047\nYacht: Wavelength\nWhen: Sun, Nov 8 · 1:00 PM – 7:00 PM EST\n" +
+        "Dock: Miami Beach Marina, slip 12\nPickup: Bayside Marketplace, gate B\nGuests: 14\n" +
+        "Lead guest: Maria Alvarez\nOccasion: Birthday"
+    );
+    expect(email.text).toContain("Notes from the guest\n- Two guests don't swim");
+    expect(email.text).toContain("The calendar invite is attached.");
+    expect(email.text).not.toContain("Not booked yet");
+    expect(email.attachments).toHaveLength(1);
+    const [ics] = email.attachments!;
+    expect(ics).toMatchObject({
+      filename: "KOS-1047.ics",
+      contentType: "text/calendar; charset=utf-8; method=PUBLISH",
+    });
+    expect(ics!.content).toContain("UID:tb-1@kosyachts.com");
+    expect(ics!.content).toContain("DTSTART:20261108T180000Z");
+    expect(ics!.content).toContain("STATUS:CONFIRMED");
+    expect(ics!.content).toContain("LOCATION:Bayside Marketplace\\, gate B");
+  });
+
+  it("a trip that isn't booked says so, in the email, the text and the invite", () => {
+    const data = VARIANTS.find((v) => v.name === "captain.trip_assigned")!
+      .data as TemplateData["captain.trip_assigned"];
+    const email = renderEmail("captain.trip_assigned", data);
+    expect(email.text).toContain("Not booked yet\nThe guest hasn't booked yet.");
+    expect(email.text).toContain("Where: We'll confirm it with you");
+    expect(email.attachments![0]!.content).toContain("STATUS:TENTATIVE");
+    expect(email.attachments![0]!.content).not.toContain("LOCATION:");
+    expect(renderSms("captain.trip_assigned", data)).toBe(
+      "KOS Yachts: you're the captain for KOS-1047 on Wavelength, Sun, Nov 8, 1:00 PM - 7:00 PM EST. " +
+        "Meet at: we'll confirm it. 14 guests. Not booked yet. The trip sheet is in your email."
+    );
+  });
+
+  it("the text says where to meet: the pickup, else the dock", () => {
+    expect(renderSms("captain.trip_assigned", SAMPLES["captain.trip_assigned"])).toContain(
+      "Meet at: Bayside Marketplace, gate B. 14 guests. The trip sheet"
+    );
+    const dockOnly = VARIANTS.find((v) => v.name === "captain.trip_tomorrow")!
+      .data as TemplateData["captain.trip_tomorrow"];
+    expect(renderSms("captain.trip_tomorrow", dockOnly)).toBe(
+      "KOS Yachts: tomorrow you're the captain for KOS-1047 on Wavelength, Sun, Nov 8, " +
+        "1:00 PM - 7:00 PM EST. Meet at: Miami Beach Marina, slip 12. 14 guests."
+    );
+  });
+
+  it("the reminder the day before has the sheet and no invite", () => {
+    const email = renderEmail("captain.trip_tomorrow", SAMPLES["captain.trip_tomorrow"]);
+    expect(email.subject).toBe("Tomorrow — KOS-1047, Wavelength");
+    expect(email.text).toContain("you're the captain for KOS-1047 on Wavelength tomorrow.");
+    expect(email.text).toContain("Trip sheet\nTrip: KOS-1047");
+    expect(email.attachments).toBeUndefined();
+  });
+
+  it("no other template sends a file", () => {
+    for (const s of ALL_SAMPLES.filter((x) => x.name !== "captain.trip_assigned")) {
+      expect(run(s).email.attachments, title(s)).toBeUndefined();
+    }
+  });
+});

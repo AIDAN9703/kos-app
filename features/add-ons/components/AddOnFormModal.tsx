@@ -205,7 +205,7 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
         </div>
       </div>
       <p className="-mt-2 text-xs text-muted-foreground">
-        The cost and vendor are for the team only. They go on the trip, so its revenue is right.
+        The cost and vendor are for the team only. They go on the trip and come off KOS keeps.
       </p>
 
       <div className="space-y-2">

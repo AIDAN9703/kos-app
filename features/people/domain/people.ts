@@ -1,3 +1,5 @@
+import { formatBps as percentFromBps } from "@/shared/money/cents";
+
 /**
  * People (PORTALS 9.6): one directory over everyone KOS deals with. The union
  * read (queries/people.reads.ts) finds the rows and works out each row's
@@ -262,11 +264,9 @@ export function yearOf(today: string): string {
 
 // ── Broker commission ───────────────────────────────────────────────────────
 
-/** 1250 bps → "12.5%"; null → null. */
+/** 1250 bps → "12.5%" (shared/money formatBps); null → null. */
 export function formatBps(bps: number | null): string | null {
-  if (bps === null) return null;
-  const pct = bps / 100;
-  return `${Number.isInteger(pct) ? pct.toFixed(0) : pct.toFixed(2).replace(/0$/, "")}%`;
+  return bps === null ? null : percentFromBps(bps);
 }
 
 /**

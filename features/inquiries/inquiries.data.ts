@@ -3,13 +3,13 @@ import "server-only";
 import { z } from "zod";
 import { db } from "@/database/client";
 import { listTimeline } from "@/features/history/queries/events.reads";
-import { createTripSchema } from "@/features/trips/trip.validation";
+import { createTripSchema, customerRefSchema } from "@/features/trips/trip.validation";
 import {
   CHANNELS,
-  CONTACT_METHODS,
   INQUIRY_CLOSE_REASONS,
   INQUIRY_STATUSES,
   REGION_IDS,
+  TIMES_OF_DAY,
 } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
@@ -22,13 +22,14 @@ import * as inquiryUseCases from "./use-cases";
 import type { SubmitInquiryInput } from "./use-cases";
 
 /**
- * The inquiry inbox (admin /admin/trips/leads, broker /brokers/inquiries): the
- * list, one inquiry's page, and what staff do there (rule 5). A broker sees
- * their own inquiries and the unassigned ones, and edits only their own
+ * Leads (rule 5; PORTALS 9.2, 9.3): the lead face (admin
+ * /admin/trips/leads/[id], broker /brokers/trips/leads/[id]), Save lead, and
+ * what staff do on a lead. The list is Trips' (features/pipeline). A broker
+ * sees their own leads and the unassigned ones, and edits only their own
  * (assertInquiryAccess, section 9).
  */
 
-const id = z.string().uuid("That inquiry id isn't valid.");
+const id = z.string().uuid("That lead id isn't valid.");
 const text = (max: number) => z.string().trim().max(max);
 /** Optional text: blank or null becomes null. */
 const optional = (max: number) =>
@@ -56,39 +57,40 @@ const listSchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25),
 });
 
-/** Staff logging a call, a text, a DM or a walk-in (rule 5.1). */
-const logSchema = z
-  .object({
-    name: z.string().trim().min(1, "Enter their name.").max(200),
-    email: z
-      .string()
-      .trim()
-      .toLowerCase()
-      .max(320)
-      .nullish()
-      .transform((v) => v || null)
-      .refine((v) => v === null || z.string().email().safeParse(v).success, "That email isn't valid."),
-    phone: optional(40),
-    socialHandle: optional(100),
-    channel: z.enum(CHANNELS),
-    message: optional(5000),
-    regionId: z.enum(REGION_IDS).nullish(),
-    preferredDate: localDate.nullish().or(z.literal("").transform(() => null)),
-    guestCount: z.number().int().min(1, "At least one guest.").max(1000).nullish(),
-    occasion: optional(200),
-    budgetCents: z.number().int().min(0).max(1_000_000_000_00).nullish(),
-    staffUserId: z.string().uuid().nullish(),
-    alreadyReplied: z.boolean().optional(),
-  })
-  .refine((v) => v.email || v.phone || v.socialHandle, {
-    message: "Add an email, a phone or a handle, so we can reach them.",
-    path: ["email"],
-  });
+/**
+ * Save lead (PORTALS 6.1 a, 9.4): the New trip or lead door's guest, date and
+ * group, with no boat or price yet. The guest is a picked person or a new
+ * contact (the composer's customer). A call or a walk-in counts as answered.
+ */
+const saveLeadSchema = z.object({
+  customer: customerRefSchema,
+  channel: z.enum(CHANNELS),
+  preferredDate: localDate.nullish().or(z.literal("").transform(() => null)),
+  preferredTimeOfDay: z.enum(TIMES_OF_DAY).nullish(),
+  durationHours: z.number().int().min(1).max(23).nullish(),
+  durationDays: z.number().int().min(1).max(60).nullish(),
+  guestCount: z.number().int().min(1, "At least one guest.").max(1000).nullish(),
+  regionId: z.enum(REGION_IDS).nullish(),
+  boatId: z.string().uuid().nullish(),
+  occasion: optional(200),
+  message: optional(5000),
+  budgetCents: z.number().int().min(0).max(1_000_000_000_00).nullish(),
+  staffUserId: z.string().uuid().nullish(),
+  alreadyReplied: z.boolean().optional(),
+}).refine((v) => "customerId" in v.customer || v.customer.email || v.customer.phone || v.customer.socialHandle, {
+  message: "Add an email, a phone or a handle, so we can reach them.",
+  path: ["customer"],
+});
+
+/** Channels where staff were talking to the guest when they saved the lead. */
+const ANSWERED_CHANNELS: readonly string[] = ["PHONE", "WALK_IN"];
 
 const replySchema = z.object({
   inquiryId: id,
-  method: z.enum(CONTACT_METHODS),
-  summary: z.string().trim().min(1, "Say what you told them.").max(5000),
+  how: z.enum(["EMAIL", "SMS", "CALL"]),
+  text: z.string().trim().min(1, "Write your reply first.").max(5000),
+  /** The reply box's one-time key: a double submit sends once. */
+  replyKey: z.string().trim().min(8).max(80).optional(),
 });
 
 const noteSchema = z.object({
@@ -111,7 +113,7 @@ const convertSchema = z.object({
 /** A page read's id: one that can't be an inquiry is "not found", like one that isn't there. */
 function pageId(raw: string): string {
   const parsed = id.safeParse(raw);
-  if (!parsed.success) throw new AccessDenied("That inquiry doesn't exist.", 404);
+  if (!parsed.success) throw new AccessDenied("That lead doesn't exist.", 404);
   return parsed.data;
 }
 
@@ -121,41 +123,66 @@ export async function listInquiries(raw: unknown): Promise<{ rows: InquiryRow[];
   return inquiryReads.listInquiries(db, filters, inquiryScope(user), new Date());
 }
 
+/**
+ * The lead face (PORTALS 9.3): the lead, its timeline, and what the viewer
+ * may do. A broker answers their own or an unassigned one (answering claims
+ * it) and changes only their own.
+ */
 export async function getInquiryPage(inquiryId: string): Promise<InquiryPageVM> {
   const { user, inquiry } = await assertInquiryAccess(pageId(inquiryId), "view");
   const timeline = await listTimeline(db, { inquiryId: inquiry.id });
   const viewAll = inquiryScope(user).viewAll;
+  const mine = inquiry.staffUserId === user.id;
+  const edit = can(user, { inquiry: ["edit"] });
   return {
     ...inquiry,
     timeline,
-    canEdit: can(user, { inquiry: ["edit"] }) && (viewAll || inquiry.staffUserId === user.id),
+    canEdit: edit && (viewAll || mine),
+    canReply: edit && can(user, { inquiry: ["claim"] }) && (viewAll || mine || inquiry.staffUserId === null),
     canAssign: can(user, { inquiry: ["assign"] }),
+    viewerId: user.id,
+    portal: viewAll ? "admin" : "broker",
   };
 }
 
-/** Staff log an inquiry that came by phone, text, email or in person. */
-export async function logInquiry(raw: unknown): Promise<{ inquiryId: string; customerId: string }> {
+/**
+ * Save lead: the New trip or lead door with no boat yet (PORTALS 9.4). The
+ * lead is the saver's unless they give it to someone (inquiry:assign). It
+ * opens the lead face, in the saver's portal.
+ */
+export async function saveLead(raw: unknown): Promise<{ inquiryId: string; href: string }> {
   const user = await assertCan({ inquiry: ["create"] });
-  const v = parseOrThrow(logSchema, raw);
+  const v = parseOrThrow(saveLeadSchema, raw);
   const input: SubmitInquiryInput = {
-    contact: {
-      name: v.name,
-      email: v.email,
-      phone: v.phone,
-      socialHandle: v.socialHandle,
-      source: "staff",
-    },
+    ...("customerId" in v.customer
+      ? { customerId: v.customer.customerId }
+      : {
+          contact: {
+            name: v.customer.name,
+            email: v.customer.email ?? null,
+            phone: v.customer.phone ?? null,
+            socialHandle: v.customer.socialHandle ?? null,
+            company: v.customer.company ?? null,
+            source: "staff",
+          },
+        }),
     channel: v.channel,
     message: v.message,
     regionId: v.regionId ?? null,
+    boatId: v.boatId ?? null,
     preferredDate: v.preferredDate ?? null,
+    preferredTimeOfDay: v.preferredTimeOfDay ?? null,
+    durationHours: v.durationHours ?? null,
+    durationDays: v.durationDays ?? null,
     guestCount: v.guestCount ?? null,
     occasion: v.occasion,
     budgetCents: v.budgetCents ?? null,
     staffUserId: v.staffUserId ?? null,
-    alreadyReplied: v.alreadyReplied ?? false,
+    alreadyReplied: v.alreadyReplied ?? ANSWERED_CHANNELS.includes(v.channel),
   };
-  return runUseCase(inquiryUseCases.submitInquiry, input, staffActor(user));
+  const { inquiryId } = await runUseCase(inquiryUseCases.submitInquiry, input, staffActor(user));
+  const base = inquiryScope(user).viewAll ? "/admin/trips/leads" : "/brokers/trips/leads";
+  return { inquiryId, href: `${base}/${inquiryId}` };
 }
 
 export async function claimInquiry(inquiryId: string): Promise<void> {
@@ -174,10 +201,15 @@ export async function assignInquiry(inquiryId: string, userId: string | null): P
   await runUseCase(inquiryUseCases.assignInquiry, input, staffActor(user));
 }
 
-export async function recordInquiryReply(raw: unknown): Promise<void> {
+/**
+ * Reply (PORTALS 6.1 b): email or text the guest from the lead, or log a
+ * call. Replying claims an unassigned lead, so a broker may answer their own
+ * or an unassigned one ("claim" access); an admin any.
+ */
+export async function replyToLead(raw: unknown): Promise<void> {
   const input = parseOrThrow(replySchema, raw);
-  const { user } = await assertInquiryAccess(input.inquiryId, "edit");
-  await runUseCase(inquiryUseCases.recordInquiryReply, input, staffActor(user));
+  const { user } = await assertInquiryAccess(input.inquiryId, "claim");
+  await runUseCase(inquiryUseCases.replyToLead, input, staffActor(user));
 }
 
 export async function addInquiryNote(raw: unknown): Promise<void> {

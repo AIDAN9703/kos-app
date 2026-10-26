@@ -118,6 +118,14 @@ export type NeedsYouAction =
       phone: string | null;
       canText: boolean;
       holdHours: number;
+    }
+  | {
+      /** The balance link, sent at once: by email, and by text with consent. */
+      do: "send-balance-link";
+      label: string;
+      tripId: string;
+      email: boolean;
+      sms: boolean;
     };
 
 export interface NeedsYouRow {
@@ -445,6 +453,8 @@ function tripFlagRows(t: TripFlagFacts, o: NeedsYouOptions): NeedsYouRow[] {
     if (flag === "BALANCE_OVERDUE") {
       const due = t.dueDate ?? localDate(o.now, t.timezone);
       const late = Math.max(1, diffDays(localDate(o.now, t.timezone), due));
+      const c = t.contact;
+      const canSend = Boolean(c && (c.email || c.canText));
       out.push(
         row("BALANCE_OVERDUE", t.tripId, {
           title: `Balance ${formatCents(t.balanceCents)} overdue ${plural(late, "day")}`,
@@ -452,7 +462,16 @@ function tripFlagRows(t: TripFlagFacts, o: NeedsYouOptions): NeedsYouRow[] {
           href,
           at: startOfLocalDay(due, t.timezone),
           assignee: t.assignee,
-          action: openTrip,
+          action:
+            canSend && c
+              ? {
+                  do: "send-balance-link",
+                  label: `Send ${firstName(t.customerName)} the balance link`,
+                  tripId: t.tripId,
+                  email: Boolean(c.email),
+                  sms: c.canText,
+                }
+              : openTrip,
           tripId: t.tripId,
         })
       );
@@ -522,7 +541,7 @@ function tripFlagRows(t: TripFlagFacts, o: NeedsYouOptions): NeedsYouRow[] {
 
 function leadRow(l: LeadFacts, o: NeedsYouOptions): NeedsYouRow {
   const href =
-    o.base === "/admin" ? `/admin/trips/leads/${l.inquiryId}` : `/brokers/inquiries/${l.inquiryId}`;
+    o.base === "/admin" ? `/admin/trips/leads/${l.inquiryId}` : `/brokers/trips/leads/${l.inquiryId}`;
   const parts = [
     l.guestCount ? plural(l.guestCount, "guest") : null,
     l.preferredDate ? localDayLabel(l.preferredDate) : null,
@@ -535,7 +554,8 @@ function leadRow(l: LeadFacts, o: NeedsYouOptions): NeedsYouRow {
     href,
     at: l.replyDueAt,
     assignee: l.assignee,
-    action: open("Reply", href),
+    // Reply opens the lead with its reply box ready (PORTALS 6.1 b).
+    action: open("Reply", `${href}?reply=1`),
   });
 }
 
@@ -869,9 +889,12 @@ export function bellBadge(
   return { count, urgent };
 }
 
-/** The hero's "Waiting on owners": owner boats still without their owner's OK. */
+/** The hero's "Waiting on owners": trips with an owner's boat still without its OK. */
 export function waitingOnOwners(rows: readonly NeedsYouRow[]): number {
-  return rows.filter((r) => r.action.do === "answer-for-owner" && !r.action.fleet).length;
+  // One per trip, as Trips' Waiting-on Owner filter lists them.
+  return new Set(
+    rows.filter((r) => r.action.do === "answer-for-owner" && !r.action.fleet).map((r) => r.tripId ?? r.id)
+  ).size;
 }
 
 /** The hero's "Zelle to send": what's owed by hand, and on how many trips. */

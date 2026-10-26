@@ -34,7 +34,8 @@ export interface OutgoingMessage<T extends TemplateName = TemplateName> {
   template: T;
   data: TemplateData[T];
   to: { address: string; name?: string | null };
-  audience: "guest" | "owner" | "team" | "auth";
+  /** "crew": a KOS captain or crew member, sent like owner mail (resolveDelivery). */
+  audience: "guest" | "owner" | "crew" | "team" | "auth";
   links: { customerId?: string; tripId?: string; inquiryId?: string; ownerAccountId?: string };
   requireConsent?: "sms" | "marketing";
 }
@@ -60,6 +61,7 @@ function isStoredMessage(data: unknown): data is StoredMessage {
   return (
     (d.audience === "guest" ||
       d.audience === "owner" ||
+      d.audience === "crew" ||
       d.audience === "team" ||
       d.audience === "auth") &&
     "payload" in d &&
@@ -143,6 +145,7 @@ async function attempt(m: OutgoingMessage, stored: StoredMessage): Promise<SendR
         subject: email.subject,
         html: email.html,
         text: email.text,
+        ...(email.attachments ? { attachments: email.attachments } : {}),
         idempotencyKey: claim.id,
       });
       providerMessageId = sent.id;

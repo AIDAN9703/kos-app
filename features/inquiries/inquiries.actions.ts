@@ -6,32 +6,31 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 import * as inquiryDoor from "./inquiries.data";
 
 /**
- * The inbox's actions: thin wrappers over inquiries.data.ts, which checks
- * access and validates. Each refreshes the inbox and the inquiry's page in
- * both portals. Converting an inquiry is the trip composer's
+ * A lead's actions: thin wrappers over inquiries.data.ts, which checks
+ * access and validates. Each refreshes Trips and the lead's page in both
+ * portals. Converting an inquiry is the trip composer's
  * (convertInquiryAction in features/trips/trip.actions.ts).
  */
 
 function revalidateInquiry(inquiryId?: string) {
-  revalidatePath("/admin/trips/leads");
-  revalidatePath("/brokers/inquiries");
+  revalidatePath("/admin/trips");
+  revalidatePath("/brokers");
   if (inquiryId) {
     revalidatePath(`/admin/trips/leads/${inquiryId}`);
-    revalidatePath(`/brokers/inquiries/${inquiryId}`);
+    revalidatePath(`/brokers/trips/leads/${inquiryId}`);
   }
 }
 
 type Done = ActionResponse<null>;
 
-export async function logInquiryAction(
-  raw: unknown
-): Promise<ActionResponse<{ inquiryId: string; customerId: string }>> {
+/** Save lead (the New trip or lead door with no boat yet): where to go next, the lead face. */
+export async function saveLeadAction(raw: unknown): Promise<ActionResponse<{ inquiryId: string; href: string }>> {
   try {
-    const result = await inquiryDoor.logInquiry(raw);
+    const result = await inquiryDoor.saveLead(raw);
     revalidateInquiry(result.inquiryId);
-    return { success: true, data: result, message: "Lead logged." };
+    return { success: true, data: result, message: "Lead saved." };
   } catch (error) {
-    return actionError(error, "Couldn't log the lead.");
+    return actionError(error, "Couldn't save the lead.");
   }
 }
 
@@ -56,13 +55,19 @@ export async function assignInquiryAction(inquiryId: string, staffUserId: string
   }
 }
 
-export async function recordInquiryReplyAction(raw: unknown): Promise<Done> {
+/** Email or text the guest from the lead, or log a call. */
+export async function replyToLeadAction(raw: unknown): Promise<Done> {
+  const how = (raw as { how?: string } | null)?.how;
   try {
-    await inquiryDoor.recordInquiryReply(raw);
+    await inquiryDoor.replyToLead(raw);
     revalidateInquiry((raw as { inquiryId?: string } | null)?.inquiryId);
-    return { success: true, data: null, message: "Reply logged." };
+    return {
+      success: true,
+      data: null,
+      message: how === "CALL" ? "Call logged." : how === "SMS" ? "Text sent." : "Email sent.",
+    };
   } catch (error) {
-    return actionError(error, "Couldn't log the reply.");
+    return actionError(error, how === "CALL" ? "Couldn't log the call." : "Couldn't send the reply.");
   }
 }
 

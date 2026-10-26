@@ -14,7 +14,8 @@ export interface Receipt {
   lines: { label: string; amountCents: Cents }[];
 }
 
-const KIND_LABELS: Record<LineKind, string> = {
+/** A line's name for the guest when it has no label of its own (the receipt, the money card). */
+export const GUEST_LINE_LABELS: Record<LineKind, string> = {
   CHARTER: "Charter",
   CLEANING: "Cleaning",
   ADD_ON: "Add-on",
@@ -46,7 +47,7 @@ export function receipt(i: {
     dueDate: money.balanceCents > 0 ? money.dueDate : null,
     status: money.status,
     lines: i.facts.lines.map((l, index) => ({
-      label: i.lineLabels.get(index) ?? KIND_LABELS[l.kind],
+      label: i.lineLabels.get(index) ?? GUEST_LINE_LABELS[l.kind],
       amountCents: l.amountCents,
     })),
   };

@@ -46,7 +46,7 @@ import {
   monthStart,
   nextMonth,
   outstanding,
-  revenueByBoat,
+  kosKeepsByBoat,
   sailFigures,
   tripAttention,
   suggestedPayWords,
@@ -60,7 +60,7 @@ import {
  *   trip's time zone (15.1, 15.4). Regions and zones are the trip's own, as
  *   the board reads them (tripTimezoneSql).
  * - Booked = BOOKED_STAGES (Reserved, Confirmed, Completed). A Cancelled
- *   trip adds the revenue KOS kept (15.3), never to booked.
+ *   trip adds what KOS kept (15.3) to KOS keeps, never to booked.
  * - Hidden Instant Book trips (still in checkout) are in no list or figure.
  */
 
@@ -71,7 +71,7 @@ export interface DeskNumbers {
   /** Booked = BOOKED_STAGES, by the month the trip sails. */
   bookedCents: number;
   bookedTrips: number;
-  kosRevenueCents: number;
+  kosKeepsCents: number;
   owed: { trips: number; dueCents: number };
 }
 
@@ -266,18 +266,18 @@ export async function deskNumbers(
     month,
     bookedCents: sumCents(figures.map((f) => f.bookedCents)),
     bookedTrips: figures.filter((f) => f.booked).length,
-    kosRevenueCents: sumCents(figures.map((f) => f.revenueCents)),
+    kosKeepsCents: sumCents(figures.map((f) => f.kosKeepsCents)),
     owed: { trips: owed.length, dueCents: sumCents(owed.map((o) => o.balanceCents)) },
   };
 }
 
 /**
- * Booked value, KOS revenue and booked trips per sail month and region, for
+ * Booked value, KOS keeps and booked trips per sail month and region, for
  * the last `months` months up to this one, oldest first. Every month has a
  * row for each active region (or the filtered one), zeros included, so a
  * chart has no holes; trips with no region get their own rows (regionId null).
  */
-export async function revenueByMonth(
+export async function monthlyFigures(
   q: Queryable,
   months: number,
   now: Date,
@@ -287,7 +287,7 @@ export async function revenueByMonth(
     month: string;
     regionId: RegionId | null;
     bookedCents: number;
-    revenueCents: number;
+    kosKeepsCents: number;
     trips: number;
   }[]
 > {
@@ -309,7 +309,7 @@ export async function revenueByMonth(
     month: string;
     regionId: RegionId | null;
     booked: Cents[];
-    revenue: Cents[];
+    kosKeeps: Cents[];
     trips: number;
   };
   const buckets = new Map<string, Bucket>();
@@ -317,7 +317,7 @@ export async function revenueByMonth(
     const key = `${month}|${region ?? ""}`;
     let b = buckets.get(key);
     if (!b) {
-      b = { month, regionId: region, booked: [], revenue: [], trips: 0 };
+      b = { month, regionId: region, booked: [], kosKeeps: [], trips: 0 };
       buckets.set(key, b);
     }
     return b;
@@ -327,7 +327,7 @@ export async function revenueByMonth(
     const s = sailFigures(facts);
     const b = bucket(month, trip.regionId);
     b.booked.push(s.bookedCents);
-    b.revenue.push(s.revenueCents);
+    b.kosKeeps.push(s.kosKeepsCents);
     if (s.booked) b.trips += 1;
   }
 
@@ -343,7 +343,7 @@ export async function revenueByMonth(
       month: b.month,
       regionId: b.regionId,
       bookedCents: sumCents(b.booked),
-      revenueCents: sumCents(b.revenue),
+      kosKeepsCents: sumCents(b.kosKeeps),
       trips: b.trips,
     }));
 }
@@ -515,7 +515,7 @@ export async function needsAttention(
     items.push({
       flag: "INQUIRY_REPLY_DUE",
       label: `${due.getTime() <= now.getTime() ? "Reply overdue" : "Reply due"}: ${i.customerName}`,
-      href: scope.viewAll ? `/admin/trips/leads/${i.id}` : `/brokers/inquiries/${i.id}`,
+      href: scope.viewAll ? `/admin/trips/leads/${i.id}` : `/brokers/trips/leads/${i.id}`,
       at: due,
       inquiryId: i.id,
     });
@@ -565,17 +565,17 @@ export async function needsAttention(
 }
 
 /**
- * This sail month's boats by the KOS revenue they bring in, then by trips.
+ * This sail month's boats by what KOS keeps from them, then by trips.
  * Each boat gets what its own lines and costs bring in, plus a share of the
  * trip's fee, discount and shared costs by what its lines charge
- * (revenueByBoat). Trips counts the booked ones; a cancelled trip adds only
- * the revenue KOS kept.
+ * (kosKeepsByBoat). Trips counts the booked ones; a cancelled trip adds only
+ * what KOS kept.
  */
 export async function fleetLeaders(
   q: Queryable,
   now: Date,
   limit: number
-): Promise<{ boatId: string; boatName: string; trips: number; revenueCents: number }[]> {
+): Promise<{ boatId: string; boatName: string; trips: number; kosKeepsCents: number }[]> {
   const { trips: sailing } = await sailingThisMonth(q, now, undefined);
   if (sailing.length === 0) return [];
   const boatRows = await q
@@ -592,19 +592,19 @@ export async function fleetLeaders(
 
   const leaders = new Map<
     string,
-    { boatId: string; boatName: string; trips: Set<string>; revenue: Cents[] }
+    { boatId: string; boatName: string; trips: Set<string>; kosKeeps: Cents[] }
   >();
   for (const { trip, facts } of sailing) {
     const s = sailFigures(facts);
-    for (const share of revenueByBoat(facts)) {
+    for (const share of kosKeepsByBoat(facts)) {
       const boat = boatOf.get(share.tripBoatId);
       if (!boat) continue;
       let entry = leaders.get(boat.boatId);
       if (!entry) {
-        entry = { boatId: boat.boatId, boatName: boat.boatName, trips: new Set(), revenue: [] };
+        entry = { boatId: boat.boatId, boatName: boat.boatName, trips: new Set(), kosKeeps: [] };
         leaders.set(boat.boatId, entry);
       }
-      entry.revenue.push(share.cents);
+      entry.kosKeeps.push(share.cents);
       if (s.booked) entry.trips.add(trip.id);
     }
   }
@@ -613,11 +613,11 @@ export async function fleetLeaders(
       boatId: e.boatId,
       boatName: e.boatName,
       trips: e.trips.size,
-      revenueCents: sumCents(e.revenue),
+      kosKeepsCents: sumCents(e.kosKeeps),
     }))
     .sort(
       (a, b) =>
-        b.revenueCents - a.revenueCents || b.trips - a.trips || a.boatName.localeCompare(b.boatName)
+        b.kosKeepsCents - a.kosKeepsCents || b.trips - a.trips || a.boatName.localeCompare(b.boatName)
     )
     .slice(0, Math.max(0, Math.floor(limit)));
 }

@@ -1,0 +1,85 @@
+import { firstName } from "@/features/reports/domain/needs-you";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { diffDays } from "@/shared/domain/local-time";
+import { BOOKED_STAGES } from "@/shared/domain/values";
+import { RuleError, StageError, type RuleViolation } from "@/shared/lib/errors";
+import type { UseCase } from "@/shared/lib/use-case";
+import { formatCents } from "@/shared/money";
+import { lockTrip } from "../queries/trips.writes";
+import {
+  assertVisible,
+  emailData,
+  moneyNow,
+  queueGuestMessage,
+  requireStaff,
+  tripEvent,
+} from "./trip-helpers";
+
+/**
+ * Send the balance link (PORTALS 6.1 g, 9.3's gold button): the guest is
+ * sent their trip link to pay what's left, by email and, with their
+ * consent, by text. It's the balance reminder the job sends, sent now:
+ * guest.balance_reminder before the due date, guest.balance_due on it and
+ * after it (then "due today"). Each press is its own message
+ * (balance_link:<trip>:<event>) and a trip.balance_link_sent event.
+ *
+ * Needs trip:send. Only a booked trip with something left to pay that isn't
+ * already covered by a bank payment still clearing.
+ */
+export const sendBalanceLink: UseCase<
+  { tripId: string; email: boolean; sms: boolean },
+  { balanceCents: number }
+> = async (ctx, input) => {
+  requireStaff(ctx, { trip: ["send"] });
+  const trip = await lockTrip(ctx.tx, input.tripId);
+  assertVisible(trip);
+  if (!BOOKED_STAGES.includes(trip.stage)) {
+    throw new StageError(trip.stage, trip.stage, "Only a booked trip has a balance to pay: send the quote instead.");
+  }
+  const { money, today } = await moneyNow(ctx, trip.id);
+  const to = await emailData(ctx, trip.id);
+
+  const v: RuleViolation[] = [];
+  if (money.balanceCents <= 0) {
+    v.push({ code: "NO_BALANCE", message: "Nothing is left to pay.", hard: true });
+  } else if (money.clearingCents >= money.balanceCents) {
+    v.push({
+      code: "PAYMENT_CLEARING",
+      message: "A bank payment that covers the balance is still clearing.",
+      hard: true,
+    });
+  }
+  if (!input.email && !input.sms) {
+    v.push({ code: "NO_CHANNEL", message: "Pick email or text.", hard: true });
+  }
+  if (input.email && !to.customerEmail) {
+    v.push({ code: "NO_EMAIL", message: "The guest has no email address.", hard: true });
+  }
+  if (input.sms && !to.customerPhone) {
+    v.push({ code: "NO_PHONE", message: "The guest has no phone number.", hard: true });
+  }
+  if (v.length > 0) throw new RuleError(v);
+
+  const channels = [input.email ? "email" : null, input.sms ? "text" : null].filter(Boolean);
+  const eventId = await tripEvent(ctx, trip.id, {
+    type: EVENT_TYPES.BALANCE_LINK_SENT,
+    summary: `Balance link sent to ${firstName(to.customerName)} by ${channels.join(" and ")}: ${formatCents(money.balanceCents)}`,
+    data: { email: input.email, sms: input.sms, balanceCents: money.balanceCents, dueDate: money.dueDate },
+  });
+
+  const due = money.dueDate;
+  const common = {
+    dedupeKey: `balance_link:${trip.id}:${eventId}`,
+    trip: to,
+    customerId: trip.customerId,
+    email: input.email,
+    sms: input.sms,
+  };
+  if (due !== null && diffDays(due, today) > 0) {
+    queueGuestMessage(ctx, { ...common, template: "guest.balance_reminder", data: { trip: to, dueDate: due } });
+  } else {
+    // Due today, or already late: either way it's due now.
+    queueGuestMessage(ctx, { ...common, template: "guest.balance_due", data: { trip: to, dueDate: today } });
+  }
+  return { balanceCents: money.balanceCents };
+};

@@ -74,10 +74,10 @@ function AmountOn({ cents, trips }: { cents: number; trips: number }) {
  * The top of Today (PORTALS 9.1): this sail month's booked value (Reserved,
  * Confirmed and Completed trips) with its trend, over the fleet photo, and
  * four chips, each opening where it came from:
- * - KOS revenue this month (Money's Report comes in wave 5, so it opens nothing yet)
+ * - KOS keeps this month (Money's Report comes in wave 5, so it opens nothing yet)
  * - To collect: guests' balances still owed → Money, To collect
- * - Waiting on owners: owner boats without their owner's OK → Needs you
- *   (the Trips board gets a Waiting-on filter in wave 2)
+ * - Waiting on owners: owner boats without their owner's OK → Trips,
+ *   Waiting on: Owner
  * - Zelle to send: owner pay to send by hand → Money, To pay
  * No greeting and no New trip button: New trip is in the + menu.
  */
@@ -120,13 +120,13 @@ export function DeskHero({
 
         {/* Fixed-width chips from the left; the photo keeps the right. 2×2 on phones. */}
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-[repeat(4,minmax(0,200px))]">
-          <GlassStat size="lg" label={`KOS revenue, ${name}`} value={formatCentsCompact(numbers.kosRevenueCents)} />
+          <GlassStat size="lg" label={`KOS keeps, ${name}`} value={formatCentsCompact(numbers.kosKeepsCents)} />
           <StatLink
             href="/admin/money?tab=collect"
             label="To collect"
             value={<AmountOn cents={numbers.owed.dueCents} trips={numbers.owed.trips} />}
           />
-          <StatLink href="/admin#needs-you" label="Waiting on owners" value={waitingOnOwners ?? "—"} />
+          <StatLink href="/admin/trips?waiting=owner" label="Waiting on owners" value={waitingOnOwners ?? "—"} />
           <StatLink
             href="/admin/money?tab=pay"
             label="Zelle to send"

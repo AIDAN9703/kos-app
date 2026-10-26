@@ -42,7 +42,7 @@ Today is ${format(new Date(), "EEEE, MMMM d, yyyy")}.
 How the business works:
 - Someone who asks about a trip but has no trip yet is a lead (the tools call it an inquiry: New, Replied, Converted or Closed). A trip has a reference like KOS-1042 and moves through stages: Requested (asked, not priced) → Quoted (priced and sent; the dates are held for a while) → Reserved (booked: the deposit or more was received, or staff reserved it without payment) → Confirmed (every boat's owner confirmed and a captain assigned) → Completed. Lost closes a trip that received nothing; Cancelled closes one that received money.
 - A trip can have several boats. Each boat has its own times, captain and owner pay.
-- Booked = the price of Reserved, Confirmed and Completed trips, counted in the month the trip sails. KOS revenue = what KOS keeps after owner pay and trip costs. The guest pays a service fee on top of the charter.
+- Booked = the price of Reserved, Confirmed and Completed trips, counted in the month the trip sails. KOS keeps = what the guest pays, less owner pay, captain, add-on and trip costs, and tax. KOS net = KOS keeps, less broker commission and Stripe fees. The guest pays a service fee on top of the charter.
 - Regions: ${regionNames.join(", ") || "none active"}. Trip times are in the trip's own zone.
 
 Rules:

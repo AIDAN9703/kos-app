@@ -73,7 +73,7 @@ const facts = (f: Partial<TripMoneyFacts> = {}): TripMoneyFacts => ({
 });
 
 describe("tripEconomics", () => {
-  it("works out KOS revenue and what KOS keeps on a sailed trip", () => {
+  it("works out KOS keeps and KOS net on a sailed trip", () => {
     expect(tripEconomics(facts())).toEqual({
       grossCents: 257_576,
       taxCents: 8_000,
@@ -81,14 +81,15 @@ describe("tripEconomics", () => {
       captainCostCents: 30_000,
       addOnCostCents: 10_000,
       tripCostCents: 12_000,
-      kosRevenueCents: 47_576,
+      kosKeepsCents: 47_576,
       commissionCents: 7_000,
+      commissionEstimated: false,
       stripeFeesCents: 7_530,
-      kosKeepsCents: 33_046,
+      kosNetCents: 33_046,
     });
   });
 
-  it("counts what KOS kept as revenue on a cancelled trip (rule 15.3)", () => {
+  it("counts what KOS kept in KOS keeps on a cancelled trip (rule 15.3)", () => {
     const cancelled = facts({
       stage: "CANCELLED",
       closedAt: new Date("2026-07-01T00:00:00Z"),
@@ -115,10 +116,11 @@ describe("tripEconomics", () => {
       captainCostCents: 0,
       addOnCostCents: 10_000,
       tripCostCents: 0,
-      kosRevenueCents: 24_000,
+      kosKeepsCents: 24_000,
       commissionCents: 0,
+      commissionEstimated: false,
       stripeFeesCents: 3_765,
-      kosKeepsCents: 20_235,
+      kosNetCents: 20_235,
     });
   });
 
@@ -130,10 +132,11 @@ describe("tripEconomics", () => {
       captainCostCents: 0,
       addOnCostCents: 0,
       tripCostCents: 0,
-      kosRevenueCents: 0,
-      commissionCents: 0,
-      stripeFeesCents: 0,
       kosKeepsCents: 0,
+      commissionCents: 0,
+      commissionEstimated: false,
+      stripeFeesCents: 0,
+      kosNetCents: 0,
     });
   });
 
@@ -162,17 +165,66 @@ describe("tripEconomics", () => {
     const zelle = facts({
       payments: [payment("p1", 257_576, { method: "ZELLE", stripeFeeCents: null })],
     });
-    expect(tripEconomics(zelle)).toMatchObject({ stripeFeesCents: 0, kosKeepsCents: 40_576 });
+    expect(tripEconomics(zelle)).toMatchObject({ stripeFeesCents: 0, kosNetCents: 40_576 });
   });
 
   it("counts house boats and unset owner pay as 0", () => {
     const house = facts({ boats: [boat({ ownerIsHouse: true, ownerPayCents: null })] });
-    expect(tripEconomics(house)).toMatchObject({ ownerPayCents: 0, kosRevenueCents: 197_576 });
+    expect(tripEconomics(house)).toMatchObject({ ownerPayCents: 0, kosKeepsCents: 197_576 });
+  });
+
+  it("ignores a legacy owner pay stored on a KOS fleet boat, as the money card does", () => {
+    const legacy = facts({ boats: [boat({ ownerIsHouse: true, ownerPayCents: 450_000 })] });
+    expect(tripEconomics(legacy)).toMatchObject({ ownerPayCents: 0, kosKeepsCents: 197_576 });
+  });
+});
+
+describe("tripEconomics with the brought broker's rate", () => {
+  const noRows = (f: Partial<TripMoneyFacts> = {}) => facts({ commissions: [], ...f });
+
+  it("estimates the commission as the rate of KOS keeps when none is recorded (PORTALS 8.2)", () => {
+    // KOS keeps $475.76 × 20% = $95.152 → $95.15; net = 47,576 − 9,515 − 7,530
+    expect(tripEconomics(noRows(), { broughtRateBps: 2000 })).toMatchObject({
+      kosKeepsCents: 47_576,
+      commissionCents: 9_515,
+      commissionEstimated: true,
+      kosNetCents: 30_531,
+    });
+  });
+
+  it("uses the recorded commissions over the rate", () => {
+    expect(tripEconomics(facts(), { broughtRateBps: 2000 })).toMatchObject({
+      commissionCents: 7_000,
+      commissionEstimated: false,
+      kosNetCents: 33_046,
+    });
+  });
+
+  it("estimates nothing with no rate, on a loss, or on a lost trip", () => {
+    expect(tripEconomics(noRows(), { broughtRateBps: null })).toMatchObject({
+      commissionCents: 0,
+      commissionEstimated: false,
+    });
+    const loss = noRows({ boats: [boat({ ownerPayCents: 250_000 })] });
+    expect(tripEconomics(loss, { broughtRateBps: 2000 }).commissionCents).toBe(0);
+    const lost = noRows({ stage: "LOST", payments: [], closedAt: new Date() });
+    expect(tripEconomics(lost, { broughtRateBps: 2000 })).toMatchObject({
+      commissionCents: 0,
+      kosNetCents: 0,
+    });
+  });
+
+  it("counts a cancelled commission as none recorded", () => {
+    const cancelled = noRows({ commissions: [{ amountCents: 9_999, status: "CANCELLED" }] });
+    expect(tripEconomics(cancelled, { broughtRateBps: 1000 })).toMatchObject({
+      commissionCents: 4_758,
+      commissionEstimated: true,
+    });
   });
 });
 
 describe("commissionAmountCents", () => {
-  it("is a share of KOS's revenue", () => {
+  it("is a share of KOS keeps", () => {
     expect(commissionAmountCents(47_576, 1000)).toBe(4_758); // 4757.6
     expect(commissionAmountCents(47_576, 0)).toBe(0);
   });

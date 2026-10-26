@@ -1,7 +1,7 @@
-import { InquiryScreen } from "@/features/inquiries/components/InquiryScreen";
+import { redirect } from "next/navigation";
 
-/** Their own inquiry, or an unassigned one to claim; anyone else's is "not found". */
+/** An old broker lead link (emails, alerts): the lead under Trips (PORTALS 5.2). */
 export default async function BrokerInquiryPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <InquiryScreen portal="broker" inquiryId={id} />;
+  redirect(`/brokers/trips/leads/${encodeURIComponent(id)}`);
 }

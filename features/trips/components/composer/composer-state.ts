@@ -1,30 +1,58 @@
-import type { BoatForAdminSelect } from "@/features/boats/boat.types";
-import type { Channel } from "@/shared/domain/values";
-import type { ComposerVM } from "../../trip-page.types";
+import { draftEconomics, type DraftEconomics } from "@/features/availability/domain/draft-money";
+import type { OwnerApproval } from "@/features/availability/domain/free-boats";
+import {
+  DEFAULT_SLOT_LENGTH,
+  DEFAULT_START_MINUTE,
+  slotOf,
+  slotWindow,
+  type SlotLength,
+} from "@/features/availability/domain/slot";
+import type { FreeBoatCard } from "@/features/availability/fleet.types";
+import { localDate, minutesAfterLocalMidnight, type LocalDate } from "@/shared/domain/local-time";
+import type { Channel, RegionId } from "@/shared/domain/values";
+import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { inputToCents } from "../trip-page/money-input";
 
 /**
- * The composer's form state and how it becomes the createTrip input and the
- * previewPrice input. Pure: no React. Amounts are typed as dollars.
+ * The composer's form state (PORTALS 9.4) and how it becomes the createTrip
+ * and previewPrice inputs, a lead, and the money panel's "Where it goes".
+ * Pure: no React. Amounts are typed as dollars.
+ *
+ * One slot (date, start, length, group, region) is the trip's time on every
+ * boat's own clock; Free boats picks the boats for it.
  */
 
 export const FALLBACK_TIMEZONE = "America/New_York";
 
-export interface AddOnDraft {
-  key: string;
-  addOnId: string | null;
-  label: string;
-  quantity: string;
-  /** Typed price; blank uses the boat's (or the catalog's) price for a catalog add-on. */
-  unit: string;
+/** When and who: the slot Free boats looks for, and the trip's time. */
+export interface SlotDraft {
+  /** "" until a day is picked. */
+  date: LocalDate | "";
+  startMinute: number;
+  length: SlotLength;
+  /** The typed group size. */
+  guests: string;
+  regionId: RegionId | null;
+}
+
+/** A boat picked for the trip: what the form and the money panel show about it. */
+export interface PickedBoat {
+  id: string;
+  name: string;
+  timezone: string;
+  capacity: number;
+  model: string | null;
+  image: string | null;
+  /** Unknown (null) for a boat that came in by ?boatId= and isn't on the free list. */
+  ownerName: string | null;
+  ownerIsHouse: boolean | null;
+  approval: OwnerApproval | null;
 }
 
 export interface BoatDraft {
   key: string;
-  boatId: string;
-  boat: BoatForAdminSelect | null;
-  startsAt: string;
-  endsAt: string;
+  boat: PickedBoat;
+  /** Guests on this boat, when the trip has more than one; blank takes the slot's. */
   guests: string;
   pickup: string;
   priceMode: "rate" | "hand";
@@ -33,7 +61,15 @@ export interface BoatDraft {
   cleaning: string;
   /** Blank: from the rate's net (admins only). */
   ownerPay: string;
-  addOns: AddOnDraft[];
+}
+
+export interface AddOnDraft {
+  key: string;
+  addOnId: string | null;
+  label: string;
+  quantity: string;
+  /** Typed price; blank uses the boat's (or the catalog's) price for a catalog add-on. */
+  unit: string;
 }
 
 export interface OtherDraft {
@@ -46,7 +82,10 @@ export interface ComposerDraft {
   customer:
     | { kind: "known"; id: string; name: string; email: string | null; phone: string | null }
     | { kind: "new"; name: string; email: string; phone: string };
+  slot: SlotDraft;
   boats: BoatDraft[];
+  /** On the first boat (add-ons are priced for their boat). */
+  addOns: AddOnDraft[];
   other: OtherDraft[];
   discount: string;
   channel: Channel;
@@ -60,51 +99,71 @@ export interface ComposerDraft {
 let seq = 0;
 export const nextKey = (prefix: string) => `${prefix}-${seq++}`;
 
-export function emptyBoat(prefill?: Partial<BoatDraft>): BoatDraft {
+export function pickedFromCard(card: FreeBoatCard): PickedBoat {
+  return {
+    id: card.boatId,
+    name: card.name,
+    timezone: card.timezone,
+    capacity: card.capacity,
+    model: card.model,
+    image: card.image,
+    ownerName: card.ownerName,
+    ownerIsHouse: card.ownerIsHouse,
+    approval: card.approval,
+  };
+}
+
+export function newBoat(boat: PickedBoat, prefill?: Partial<BoatDraft>): BoatDraft {
   return {
     key: nextKey("boat"),
-    boatId: "",
-    boat: null,
-    startsAt: "",
-    endsAt: "",
-    guests: "2",
+    boat,
+    guests: "",
     pickup: "",
     priceMode: "rate",
     charter: "",
     cleaning: "",
     ownerPay: "",
-    addOns: [],
     ...prefill,
   };
 }
 
-/** The first boat, from the inquiry or the page's ?boatId= and ?date=. */
+/**
+ * The first draft: the guest (the lead's, or ?customerId=), the slot (the
+ * prefilled start and length on the boat's clock, else 10 AM for 4 hours on
+ * the lead's day), the prefilled boat, and the lead's region, channel,
+ * occasion and message.
+ */
 export function initialDraft(data: ComposerVM): ComposerDraft {
   const p = data.prefill;
-  const boat: BoatForAdminSelect | null = p.boat
-    ? {
-        id: p.boat.id,
-        name: p.boat.name,
-        mainImage: null,
-        capacity: p.boat.capacity,
-        locationLabel: null,
-        crewRequired: null,
-        timezone: p.boat.timezone,
-      }
-    : null;
+  const timezone = p.boat?.timezone ?? FALLBACK_TIMEZONE;
+  const fromStart = p.startsAt && p.endsAt ? slotOf(p.startsAt, p.endsAt, timezone) : null;
   return {
     customer: data.customer
       ? { kind: "known", ...data.customer }
       : { kind: "new", name: "", email: "", phone: "" },
-    boats: [
-      emptyBoat({
-        boatId: boat?.id ?? "",
-        boat,
-        startsAt: p.startsAt ? p.startsAt.toISOString() : "",
-        endsAt: p.endsAt ? p.endsAt.toISOString() : "",
-        guests: p.guestCount ? String(p.guestCount) : "2",
-      }),
-    ],
+    slot: {
+      date: fromStart?.date ?? data.inquiry?.preferredDate ?? "",
+      startMinute: fromStart?.startMinute ?? DEFAULT_START_MINUTE,
+      length: fromStart?.length ?? DEFAULT_SLOT_LENGTH,
+      guests: p.guestCount ? String(p.guestCount) : "2",
+      regionId: data.inquiry?.regionId ?? null,
+    },
+    boats: p.boat
+      ? [
+          newBoat({
+            id: p.boat.id,
+            name: p.boat.name,
+            timezone,
+            capacity: p.boat.capacity,
+            model: null,
+            image: null,
+            ownerName: null,
+            ownerIsHouse: null,
+            approval: null,
+          }),
+        ]
+      : [],
+    addOns: [],
     other: [],
     discount: "",
     channel: p.channel,
@@ -116,10 +175,28 @@ export function initialDraft(data: ComposerVM): ComposerDraft {
   };
 }
 
-/** A boat with a boat, both times and a guest count: it can be priced. */
-export function boatReady(b: BoatDraft): boolean {
-  const guests = Number.parseInt(b.guests, 10);
-  return Boolean(b.boatId && b.startsAt && b.endsAt) && guests >= 1;
+/** The group size typed for the slot, or null. */
+export function slotGuests(d: Pick<ComposerDraft, "slot">): number | null {
+  const n = Number.parseInt(d.slot.guests, 10);
+  return Number.isFinite(n) && n >= 1 ? n : null;
+}
+
+/** Guests on a boat: its own count with more than one boat, else the slot's. */
+function boatGuests(d: ComposerDraft, b: BoatDraft): number | null {
+  const own = Number.parseInt(b.guests, 10);
+  if (d.boats.length > 1 && Number.isFinite(own) && own >= 1) return own;
+  return slotGuests(d);
+}
+
+/** The boats that can be priced: a day and a group are set. */
+export function readyBoats(d: ComposerDraft): { boat: BoatDraft; startsAt: Date; endsAt: Date; guests: number }[] {
+  if (!d.slot.date) return [];
+  return d.boats.flatMap((b) => {
+    const guests = boatGuests(d, b);
+    if (guests === null) return [];
+    const w = slotWindow(d.slot.date as LocalDate, d.slot.startMinute, d.slot.length, b.boat.timezone);
+    return [{ boat: b, startsAt: w.startsAt, endsAt: w.endsAt, guests }];
+  });
 }
 
 const blankToUndefined = (text: string): number | undefined => {
@@ -139,49 +216,42 @@ function boatPrice(b: BoatDraft, canSetOwnerPay: boolean) {
     useRate: b.priceMode === "rate" ? true : charter === undefined ? false : undefined,
     cleaningCents: b.cleaning.trim() === "" ? undefined : (inputToCents(b.cleaning) ?? undefined),
     ownerPayCents:
-      canSetOwnerPay && b.ownerPay.trim() !== ""
-        ? (inputToCents(b.ownerPay) ?? undefined)
-        : undefined,
+      canSetOwnerPay && b.ownerPay.trim() !== "" ? (inputToCents(b.ownerPay) ?? undefined) : undefined,
   };
 }
 
-/** The boats' prices and the add-ons, as createTrip's `price` (boatIndex places them). */
-function priceSpec(d: ComposerDraft, readyBoats: BoatDraft[], canSetOwnerPay: boolean) {
-  return {
-    boats: readyBoats.map((b, boatIndex) => ({ boatIndex, ...boatPrice(b, canSetOwnerPay) })),
-    addOns: readyBoats.flatMap((b, boatIndex) =>
-      b.addOns.map((a) => ({
-        boatIndex,
-        tripBoatId: null,
-        addOnId: a.addOnId,
-        label: a.label.trim() || undefined,
-        quantity: Number.parseInt(a.quantity, 10) || 1,
-        unitCents: blankToUndefined(a.unit),
-      }))
-    ),
-    discountCents: blankToUndefined(d.discount),
-    other: d.other
-      .filter((o) => o.label.trim() !== "" || o.amount.trim() !== "")
-      .map((o) => ({ label: o.label.trim() || "Other", cents: inputToCents(o.amount) ?? 0 })),
-  };
+/** The add-ons, all on the first boat, as previewPrice and createTrip take them. */
+function addOnSpec(d: ComposerDraft) {
+  return d.addOns.map((a) => ({
+    boatIndex: 0,
+    addOnId: a.addOnId,
+    label: a.label.trim() || undefined,
+    quantity: Number.parseInt(a.quantity, 10) || 1,
+    unitCents: blankToUndefined(a.unit),
+  }));
+}
+
+function otherSpec(d: ComposerDraft) {
+  return d.other
+    .filter((o) => o.label.trim() !== "" || o.amount.trim() !== "")
+    .map((o) => ({ label: o.label.trim() || "Other", cents: inputToCents(o.amount) ?? 0 }));
 }
 
 /** What previewPrice reads: the boats that can be priced, and the price choices. */
 export function previewInput(d: ComposerDraft, canSetOwnerPay: boolean) {
-  const ready = d.boats.filter(boatReady);
-  const spec = priceSpec(d, ready, canSetOwnerPay);
+  const ready = readyBoats(d);
   return {
     channel: d.channel,
-    boats: ready.map((b) => ({
-      boatId: b.boatId,
-      startsAt: b.startsAt,
-      endsAt: b.endsAt,
-      guestCount: Number.parseInt(b.guests, 10),
-      ...boatPrice(b, canSetOwnerPay),
+    boats: ready.map((r) => ({
+      boatId: r.boat.boat.id,
+      startsAt: r.startsAt.toISOString(),
+      endsAt: r.endsAt.toISOString(),
+      guestCount: r.guests,
+      ...boatPrice(r.boat, canSetOwnerPay),
     })),
-    addOns: spec.addOns.map(({ tripBoatId: _t, ...a }) => a),
-    discountCents: spec.discountCents,
-    other: spec.other,
+    addOns: ready.length > 0 ? addOnSpec(d) : [],
+    discountCents: blankToUndefined(d.discount),
+    other: otherSpec(d),
   };
 }
 
@@ -196,14 +266,14 @@ export function tripInput(
     acknowledgeWarnings: boolean;
   }
 ) {
-  const ready = d.boats.filter(boatReady);
+  const ready = readyBoats(d);
   return {
-    boats: ready.map((b) => ({
-      boatId: b.boatId,
-      startsAt: b.startsAt,
-      endsAt: b.endsAt,
-      guestCount: Number.parseInt(b.guests, 10),
-      pickupLocation: b.pickup,
+    boats: ready.map((r) => ({
+      boatId: r.boat.boat.id,
+      startsAt: r.startsAt.toISOString(),
+      endsAt: r.endsAt.toISOString(),
+      guestCount: r.guests,
+      pickupLocation: r.boat.pickup,
     })),
     channel: d.channel,
     staffUserId: d.staffUserId,
@@ -212,7 +282,13 @@ export function tripInput(
     guestNotes: d.guestNotes,
     staffNotes: d.staffNotes,
     price: o.priced
-      ? { ...priceSpec(d, ready, o.canSetOwnerPay), acknowledgeWarnings: o.acknowledgeWarnings }
+      ? {
+          boats: ready.map((r, boatIndex) => ({ boatIndex, ...boatPrice(r.boat, o.canSetOwnerPay) })),
+          addOns: addOnSpec(d).map((a) => ({ ...a, tripBoatId: null })),
+          discountCents: blankToUndefined(d.discount),
+          other: otherSpec(d),
+          acknowledgeWarnings: o.acknowledgeWarnings,
+        }
       : undefined,
     send: o.send,
     acknowledgeWarnings: o.acknowledgeWarnings,
@@ -221,11 +297,7 @@ export function tripInput(
 
 /** Anything priced besides the charters: add-ons, other lines, a discount. */
 export function hasExtras(d: ComposerDraft): boolean {
-  return (
-    d.boats.some((b) => b.addOns.length > 0) ||
-    d.other.length > 0 ||
-    (inputToCents(d.discount) ?? 0) > 0
-  );
+  return d.addOns.length > 0 || d.other.length > 0 || (inputToCents(d.discount) ?? 0) > 0;
 }
 
 /** The customer as createTrip takes it: an existing one, or the details to find or create one. */
@@ -238,5 +310,146 @@ export function customerInput(d: ComposerDraft) {
     email: email || null,
     phone: phone || null,
     source: "staff",
+  };
+}
+
+/** The guest's name and an email or phone are there (or they're on file). */
+export function customerReady(d: ComposerDraft): boolean {
+  return (
+    d.customer.kind === "known" ||
+    (d.customer.name.trim() !== "" && (d.customer.email.trim() !== "" || d.customer.phone.trim() !== ""))
+  );
+}
+
+/** "Save lead" with no boat yet: saveLead's input (PORTALS 6.1 a, 9.4). */
+export function leadInput(d: ComposerDraft) {
+  return {
+    customer: customerInput(d),
+    channel: d.channel,
+    preferredDate: d.slot.date || null,
+    durationHours: d.slot.length === "day" ? null : d.slot.length,
+    durationDays: d.slot.length === "day" ? 1 : null,
+    guestCount: slotGuests(d),
+    regionId: d.slot.regionId,
+    occasion: d.occasion.trim() || null,
+    message: d.guestNotes.trim() || null,
+    staffUserId: d.staffUserId,
+  };
+}
+
+/** One line of "Where it goes". */
+export interface WhereLine {
+  key: string;
+  label: string;
+  detail: string | null;
+  amountCents: number | null;
+}
+
+export interface WhereItGoes {
+  /** Owner gets, per boat; null pay when it isn't known yet (no net, nothing typed). */
+  owners: WhereLine[];
+  captain: WhereLine | null;
+  costs: WhereLine[];
+  /** Null until every boat's owner pay is known. */
+  economics: DraftEconomics | null;
+}
+
+/**
+ * "Where it goes" for admins (PORTALS 9.4): owner pay per boat (typed, else
+ * the rate's net; none on a KOS fleet boat), the captain estimate per boat,
+ * add-on costs, then KOS keeps, its share, the amber line and the brought
+ * broker's commission, all from tripEconomics (draftEconomics).
+ */
+export function whereItGoes(
+  d: ComposerDraft,
+  preview: PricePreview,
+  o: { captainEstimateCents: number | null; broughtRateBps: number | null }
+): WhereItGoes {
+  const ready = readyBoats(d);
+  const owners: WhereLine[] = preview.boats.map((pb) => {
+    const draft = ready[pb.index]?.boat;
+    const typed = draft ? inputToCents(draft.ownerPay) : null;
+    const pay = pb.ownerIsHouse ? 0 : (typed ?? pb.rateOwnerPayCents);
+    const name = draft?.boat.ownerName ?? (pb.ownerIsHouse ? "KOS fleet" : null);
+    return {
+      key: `owner-${pb.index}`,
+      label: "Owner gets",
+      detail: [name, preview.boats.length > 1 ? pb.boatName : null].filter(Boolean).join(" · ") || null,
+      amountCents: pay,
+    };
+  });
+  const captainEach = o.captainEstimateCents;
+  const captain =
+    captainEach !== null && captainEach > 0
+      ? {
+          key: "captain",
+          label: "Captain (est.)",
+          detail: preview.boats.length > 1 ? `${preview.boats.length} boats` : null,
+          amountCents: captainEach * preview.boats.length,
+        }
+      : null;
+  const costs: WhereLine[] = preview.lines
+    .filter((l) => (l.kosCostCents ?? 0) > 0)
+    .map((l, i) => ({ key: `cost-${i}`, label: `${l.label} cost`, detail: null, amountCents: l.kosCostCents }));
+  const known = owners.every((line) => line.amountCents !== null);
+  const economics = known
+    ? draftEconomics({
+        lines: preview.lines.map((l) => ({
+          kind: l.kind,
+          amountCents: l.amountCents,
+          kosCostCents: l.kosCostCents,
+        })),
+        boats: preview.boats.map((pb, i) => ({
+          ownerIsHouse: pb.ownerIsHouse,
+          ownerPayCents: owners[i].amountCents,
+          captainCostCents: captainEach,
+        })),
+        serviceFeeBps: preview.serviceFeeBps,
+        broughtRateBps: o.broughtRateBps,
+      })
+    : null;
+  return { owners, captain, costs, economics };
+}
+
+export type SaveKind = "lead" | "quote" | "none";
+
+/**
+ * What the gold button does (PORTALS 9.4): "Save lead" with no boat yet
+ * (not when the trip comes from a lead already), else "Send the quote".
+ * Asking the owner first ("Ask Bayview and send") is wave 4.
+ */
+export function saveKind(d: ComposerDraft, converting: boolean): SaveKind {
+  if (d.boats.length > 0) return "quote";
+  return converting ? "none" : "lead";
+}
+
+/**
+ * The page's slot params over the door's prefill (PORTALS 3.4): ?start= (the
+ * moment the trip starts), with ?length= ("4" or "day") and ?guests=. With
+ * no ?length=, a lead's own length; a start with neither keeps four hours,
+ * and a length alone applies to the prefilled start.
+ */
+export function withSlotParams(
+  data: ComposerVM,
+  p: { start: Date | null; length: SlotLength | null; guests: number | null }
+): ComposerVM {
+  const timezone = data.prefill.boat?.timezone ?? FALLBACK_TIMEZONE;
+  // The lead's own length, when the page doesn't give one.
+  const leadHours = data.inquiry?.durationHours ?? null;
+  const length =
+    p.length ??
+    (leadHours !== null && Number.isInteger(leadHours) && leadHours >= 1 && leadHours <= 23 ? leadHours : null);
+  const start = p.start ?? (length !== null ? data.prefill.startsAt : null);
+  const window = start
+    ? slotWindow(
+        localDate(start, timezone),
+        minutesAfterLocalMidnight(start, timezone),
+        length ?? DEFAULT_SLOT_LENGTH,
+        timezone
+      )
+    : { startsAt: data.prefill.startsAt, endsAt: data.prefill.endsAt };
+  return {
+    ...data,
+    prefill: { ...data.prefill, ...window, guestCount: p.guests ?? data.prefill.guestCount },
   };
 }

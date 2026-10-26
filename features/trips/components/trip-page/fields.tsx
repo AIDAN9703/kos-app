@@ -7,34 +7,10 @@ import { inputToCents } from "./money-input";
 export { centsToInput, inputToCents } from "./money-input";
 
 /**
- * The small pieces the trip page's panels and forms share: a fact (label
- * over value), a form section, a dollar input and a money row. Amounts in
- * forms are typed as dollars and kept as cents everywhere else.
+ * The small pieces the trip page's forms share: a form section, a dollar
+ * input and a money row. Amounts in forms are typed as dollars and kept as
+ * cents everywhere else.
  */
-
-/** A label over a value, as the trip panels read. */
-export function Fact({
-  label,
-  children,
-  className,
-}: {
-  label: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn("min-w-0", className)}>
-      <dt className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-        {label}
-      </dt>
-      <dd className="mt-1 min-w-0 text-sm font-medium text-foreground">{children}</dd>
-    </div>
-  );
-}
-
-export function Dash() {
-  return <span className="text-muted-foreground/50">—</span>;
-}
 
 /** A titled block in a form, separated from the one above by a hairline. */
 export function FormSection({
@@ -146,45 +122,5 @@ export function MoneyRow({
         {value}
       </dd>
     </div>
-  );
-}
-
-/** A labelled group of money rows, with a hairline above. */
-export function MoneyGroup({ label, children }: { label?: string; children: ReactNode }) {
-  return (
-    <section className="border-t border-glass-border pt-4 first:border-t-0 first:pt-0">
-      {label ? (
-        <h3 className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-          {label}
-        </h3>
-      ) : null}
-      <dl className="space-y-1.5 text-sm">{children}</dl>
-    </section>
-  );
-}
-
-/** A quiet chip: neutral, no icon (admin chips are never gold). */
-export function Chip({
-  children,
-  tone = "neutral",
-  className,
-}: {
-  children: ReactNode;
-  tone?: "neutral" | "warning" | "destructive" | "success";
-  className?: string;
-}) {
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset",
-        tone === "neutral" && "bg-muted text-muted-foreground ring-border",
-        tone === "warning" && "bg-warning/15 text-warning ring-warning/30",
-        tone === "destructive" && "bg-destructive/15 text-destructive ring-destructive/30",
-        tone === "success" && "bg-success/15 text-success ring-success/30",
-        className
-      )}
-    >
-      {children}
-    </span>
   );
 }

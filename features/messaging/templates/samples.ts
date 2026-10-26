@@ -1,5 +1,6 @@
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { TripMoney } from "@/shared/money";
+import type { CaptainTripSheet } from "./captain";
 import type { TemplateData, TemplateName } from "./index";
 
 /**
@@ -53,6 +54,27 @@ export function sampleTrip(over: Partial<TripEmailData> = {}): TripEmailData {
     money: sampleMoney(),
     occasion: null,
     timezone: "America/New_York",
+    ...over,
+  };
+}
+
+/** A captain's sheet for one booked boat, with every optional line. */
+export function sampleSheet(over: Partial<CaptainTripSheet> = {}): CaptainTripSheet {
+  return {
+    tripRef: "KOS-1047",
+    tripBoatId: "tb-1",
+    captainName: "Dan Ortiz",
+    boatName: "Wavelength",
+    startsAt: "2026-11-08T18:00:00.000Z",
+    endsAt: "2026-11-09T00:00:00.000Z",
+    localWhen: "Sun, Nov 8 · 1:00 PM – 7:00 PM EST",
+    dock: "Miami Beach Marina, slip 12",
+    pickup: "Bayside Marketplace, gate B",
+    guestCount: 14,
+    guestName: "Maria Alvarez",
+    occasion: "Birthday",
+    guestNotes: "Two guests don't swim; please have kids' life jackets ready.",
+    booked: true,
     ...over,
   };
 }
@@ -157,6 +179,10 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     signInUrl: "https://kos.test/sign-in",
     tripRef: "KOS-1042",
   },
+  "guest.reply": {
+    text: "Hi Maria, Kismet and Sundance are both free on the 7th for 10 guests.\n\nKismet is $3,026 all in for 4 hours. Want me to hold it?",
+    tripRef: "KOS-1042",
+  },
   "auth.sign_in_code": { code: "482913", expiresInMinutes: 10 },
   "auth.verify_email": { name: "Maria", url: "https://kos.test/verify?token=abc" },
   "auth.reset_password": { name: "Maria", url: "https://kos.test/reset?token=abc" },
@@ -202,6 +228,8 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     ],
     earningsUrl: "https://kos.test/owner/earnings",
   },
+  "captain.trip_assigned": { sheet: sampleSheet(), issuedAt: "2026-10-22T15:04:00.000Z" },
+  "captain.trip_tomorrow": { sheet: sampleSheet() },
   "team.alert": {
     kind: "payment",
     subject: "Payment received: KOS-1042",
@@ -391,6 +419,10 @@ export const VARIANTS: TemplateSample[] = [
     signInUrl: "https://kos.test/sign-in",
     tripRef: null,
   }),
+  sample("guest.reply", "a lead, one line", {
+    text: "Three boats are free that Saturday. Call me when you have a minute?",
+    tripRef: null,
+  }),
   sample("auth.reset_password", "an account an admin created", {
     name: null,
     url: "https://kos.test/reset?token=abc",
@@ -444,6 +476,19 @@ export const VARIANTS: TemplateSample[] = [
       { tripRef: "KOS-1001", boatName: "Azimut 60", tripDate: "2026-08-30", amountCents: -50_000 },
     ],
   }),
+  sample("captain.trip_assigned", "not booked yet, no dock, pickup, occasion or notes", {
+    sheet: sampleSheet({
+      booked: false,
+      dock: null,
+      pickup: null,
+      occasion: null,
+      guestNotes: null,
+    }),
+    issuedAt: "2026-10-22T15:04:00.000Z",
+  }),
+  sample("captain.trip_tomorrow", "the dock only", {
+    sheet: sampleSheet({ pickup: null, guestNotes: null }),
+  }),
   sample("team.alert", "the not-confirmed job", {
     kind: "not_confirmed",
     subject: "KOS-1042 isn't confirmed yet",
@@ -462,9 +507,9 @@ export const VARIANTS: TemplateSample[] = [
   sample("team.alert", "the reply-due job, no note", {
     kind: "reply_due",
     subject: "Reply due: Maria Lopez",
-    heading: "An inquiry is waiting for a reply (promised within 24 hours)",
+    heading: "A lead is waiting for a reply (promised within 24 hours)",
     lines: [
-      { label: "Customer", value: "Maria Lopez" },
+      { label: "Guest", value: "Maria Lopez" },
       { label: "Came in", value: "21 hours ago" },
       { label: "Assigned", value: "Unassigned" },
     ],

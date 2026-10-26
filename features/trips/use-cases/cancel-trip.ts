@@ -25,7 +25,14 @@ import {
  * With notifyGuest the guest gets guest.trip_cancelled after commit.
  */
 export const cancelTrip: UseCase<
-  { tripId: string; reason: CancelReason; note?: string | null; notifyGuest: boolean },
+  {
+    tripId: string;
+    reason: CancelReason;
+    note?: string | null;
+    notifyGuest: boolean;
+    /** Said after the summary (Cancel and refund: what's still to send back by hand). */
+    alsoSay?: string | null;
+  },
   void
 > = async (ctx, input) => {
   requireStaff(ctx, { trip: ["cancel-paid"] });
@@ -44,7 +51,9 @@ export const cancelTrip: UseCase<
       closedByUserId: actorUserId(ctx),
       closeNote: note,
     },
-    summary: `Cancelled: ${CANCEL_REASON_LABELS[input.reason]} (${formatCents(money.paidCents)} paid)`,
+    summary:
+      `Cancelled: ${CANCEL_REASON_LABELS[input.reason]} (${formatCents(money.paidCents)} paid)` +
+      (input.alsoSay ? ` · ${input.alsoSay}` : ""),
     content: note,
     data: { reason: input.reason, paidCents: money.paidCents, notifyGuest: input.notifyGuest },
   });

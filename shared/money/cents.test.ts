@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   assertCents,
   ceilToStep,
+  formatBps,
   formatCents,
   mulBps,
   mulRatio,
+  percentOf,
   splitProportionally,
   sumCents,
 } from "./cents";
@@ -174,5 +176,36 @@ describe("formatCents", () => {
 
   it("refuses fractions", () => {
     expect(() => formatCents(1.5)).toThrow(RangeError);
+  });
+});
+
+describe("formatBps", () => {
+  it("drops zeros a percent doesn't need", () => {
+    expect(formatBps(5000)).toBe("50%");
+    expect(formatBps(399)).toBe("3.99%");
+    expect(formatBps(1250)).toBe("12.5%");
+    expect(formatBps(1205)).toBe("12.05%");
+    expect(formatBps(0)).toBe("0%");
+  });
+
+  it("refuses fractions of a basis point", () => {
+    expect(() => formatBps(12.5)).toThrow(RangeError);
+  });
+});
+
+describe("percentOf", () => {
+  it("is a share to a tenth of a percent, half up (PORTALS 8.1, 8.4, 8.5)", () => {
+    expect(percentOf(48_808, 333_808)).toBe("14.6%");
+    expect(percentOf(288_808, 333_808)).toBe("86.5%");
+    expect(percentOf(3_506, 143_506)).toBe("2.4%");
+    expect(percentOf(1_000, 10_000)).toBe("10%");
+    expect(percentOf(5, 1_000)).toBe("0.5%"); // 0.5% exactly
+    expect(percentOf(1, 2_000)).toBe("0.1%"); // 0.05% rounds half up
+  });
+
+  it("shows a loss below 0, and no share of nothing", () => {
+    expect(percentOf(-3_506, 143_506)).toBe("-2.4%");
+    expect(percentOf(100, 0)).toBeNull();
+    expect(percentOf(100, -5)).toBeNull();
   });
 });

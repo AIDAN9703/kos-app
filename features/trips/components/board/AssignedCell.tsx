@@ -1,7 +1,6 @@
 "use client";
 
-import type { ComponentProps } from "react";
-import { CheckCircle2, Plus } from "lucide-react";
+import { CheckCircle2, ChevronDown } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
   DropdownMenu,
@@ -11,7 +10,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { adminInitials } from "@/shared/lib/utils/people-display";
 
 export interface StaffOption {
@@ -19,28 +17,31 @@ export interface StaffOption {
   name: string;
 }
 
-/** The same 28px circle wherever a row offers one click (the old board's). Takes a Radix trigger's props. */
-function RowCircleButton({ className, ...props }: ComponentProps<"button">) {
+/** "Jane Ortiz" → "Jane". */
+const firstWord = (name: string) => name.trim().split(/\s+/)[0] || name;
+
+function Who({ name, you }: { name: string; you: boolean }) {
   return (
-    <button
-      type="button"
-      {...props}
-      className={cn(
-        "inline-flex size-7 items-center justify-center rounded-full bg-foreground/10 text-[10px] font-semibold text-muted-foreground transition-colors hover:bg-foreground/20 hover:text-foreground disabled:opacity-50",
-        className
-      )}
-    />
+    <span className="inline-flex min-w-0 items-center gap-2">
+      <span
+        aria-hidden
+        className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-glass-strong text-[11px] font-bold text-foreground ring-1 ring-inset ring-glass-border"
+      >
+        {adminInitials(name).slice(0, 1) || "?"}
+      </span>
+      <span className="truncate text-sm text-foreground">{you ? "You" : firstWord(name)}</span>
+    </span>
   );
 }
 
 /**
- * Who a trip or an inquiry is assigned to, in a list row (rule 5.2). Admins
- * get one click to assign (+) or reassign (the initials). Brokers claim an
- * unassigned one; their own reads "You". The click never opens the row.
+ * Who a lead or trip is assigned to, in a Trips row (PORTALS 9.2): their
+ * avatar and name, or Claim. Admins reassign from the name, or give an
+ * unassigned one to someone with the chevron beside Claim. The clicks never
+ * open the row.
  */
 export function AssignedCell({
-  assignedId,
-  assignedName,
+  assigned,
   viewerId,
   staff,
   canAssign,
@@ -48,8 +49,7 @@ export function AssignedCell({
   onClaim,
   onAssign,
 }: {
-  assignedId: string | null;
-  assignedName: string | null;
+  assigned: { userId: string; name: string } | null;
   viewerId: string;
   staff: StaffOption[];
   canAssign: boolean;
@@ -57,84 +57,88 @@ export function AssignedCell({
   onClaim: () => void;
   onAssign: (userId: string | null) => void;
 }) {
-  const name = assignedId ? (assignedName ?? "Staff") : null;
+  const menu = (
+    <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuLabel>{assigned ? "Reassign" : "Assign to"}</DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      {staff.length === 0 ? (
+        <DropdownMenuItem disabled>No admins or brokers</DropdownMenuItem>
+      ) : (
+        staff.map((s) => {
+          const current = s.userId === assigned?.userId;
+          return (
+            <DropdownMenuItem key={s.userId} disabled={busy || current} onClick={() => onAssign(s.userId)}>
+              <span className="truncate">
+                {s.name}
+                {s.userId === viewerId ? " (you)" : ""}
+              </span>
+              {current ? <CheckCircle2 className="ml-auto size-4 text-success" /> : null}
+            </DropdownMenuItem>
+          );
+        })
+      )}
+      {assigned ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={busy} onClick={() => onAssign(null)}>
+            Unassign
+          </DropdownMenuItem>
+        </>
+      ) : null}
+    </DropdownMenuContent>
+  );
 
-  if (canAssign) {
+  if (assigned) {
+    const who = <Who name={assigned.name} you={assigned.userId === viewerId} />;
+    if (!canAssign) return <span title={assigned.name}>{who}</span>;
     return (
-      <div onClick={(e) => e.stopPropagation()} className="flex justify-center">
+      <span onClick={(e) => e.stopPropagation()} className="relative z-10 inline-flex max-w-full">
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            {name ? (
-              <RowCircleButton
-                title={`${name} · reassign`}
-                aria-label={`${name}, reassign`}
-                disabled={busy}
-                className="bg-foreground/15 text-foreground"
-              >
-                {adminInitials(name) || "?"}
-              </RowCircleButton>
-            ) : (
-              <RowCircleButton title="Assign" aria-label="Assign" disabled={busy}>
-                <Plus className="size-3.5" />
-              </RowCircleButton>
-            )}
+            <button
+              type="button"
+              disabled={busy}
+              title={`${assigned.name} · reassign`}
+              aria-label={`Assigned to ${assigned.name}, reassign`}
+              className="-mx-1.5 inline-flex max-w-full items-center rounded-full px-1.5 py-0.5 transition-colors hover:bg-glass-inset disabled:opacity-60"
+            >
+              {who}
+            </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuLabel>{name ? "Reassign" : "Assign to"}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {staff.length === 0 ? (
-              <DropdownMenuItem disabled>No admins or brokers</DropdownMenuItem>
-            ) : (
-              staff.map((s) => {
-                const current = s.userId === assignedId;
-                return (
-                  <DropdownMenuItem
-                    key={s.userId}
-                    disabled={busy || current}
-                    onClick={() => onAssign(s.userId)}
-                  >
-                    <span className="truncate">
-                      {s.name}
-                      {s.userId === viewerId ? " (you)" : ""}
-                    </span>
-                    {current ? <CheckCircle2 className="ml-auto size-4 text-success" /> : null}
-                  </DropdownMenuItem>
-                );
-              })
-            )}
-            {assignedId ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={busy} onClick={() => onAssign(null)}>
-                  Unassign
-                </DropdownMenuItem>
-              </>
-            ) : null}
-          </DropdownMenuContent>
+          {menu}
         </DropdownMenu>
-      </div>
-    );
-  }
-
-  if (assignedId === null) {
-    return (
-      <div onClick={(e) => e.stopPropagation()} className="flex justify-center">
-        <Button
-          variant="glass"
-          size="sm"
-          className="h-7 border-0 px-3 text-xs"
-          disabled={busy}
-          onClick={onClaim}
-        >
-          {busy ? "Claiming…" : "Claim"}
-        </Button>
-      </div>
+      </span>
     );
   }
 
   return (
-    <p className="truncate text-center text-xs text-muted-foreground" title={name ?? undefined}>
-      {assignedId === viewerId ? "You" : name}
-    </p>
+    <span onClick={(e) => e.stopPropagation()} className="relative z-10 inline-flex items-center gap-1">
+      <Button
+        type="button"
+        variant="glass"
+        className="h-8 rounded-full border-0 px-4 text-[13px] font-semibold"
+        disabled={busy}
+        onClick={onClaim}
+      >
+        {busy ? "Claiming…" : "Claim"}
+      </Button>
+      {canAssign ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="glass"
+              size="icon"
+              className="size-8 rounded-full border-0"
+              disabled={busy}
+              aria-label="Assign to someone"
+            >
+              <ChevronDown className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          {menu}
+        </DropdownMenu>
+      ) : null}
+    </span>
   );
 }

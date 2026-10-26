@@ -20,7 +20,6 @@ import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 import {
   addTripBoatAction,
-  confirmTripBoatAction,
   dropTripBoatAction,
   swapTripBoatAction,
 } from "../../trip.actions";
@@ -57,62 +56,6 @@ function Footer({
         {busy ? <Loader2 className="size-4 animate-spin" /> : label}
       </Button>
     </DialogFooter>
-  );
-}
-
-/** Record the owner's yes for this boat, with how they said it (rule 6.3). */
-export function OwnerOkDialog({
-  tripId,
-  boat,
-  open,
-  onOpenChange,
-}: {
-  tripId: string;
-  boat: Boat;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const run = useTripRunner();
-  const [note, setNote] = useState(boat.ownerConfirmationNote ?? "");
-  const [busy, setBusy] = useState(false);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    const r = await run(() =>
-      confirmTripBoatAction(tripId, { tripBoatId: boat.tripBoatId, note })
-    );
-    setBusy(false);
-    if (r.ok) onOpenChange(false);
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
-          <DialogHeader>
-            <DialogTitle>The owner&apos;s OK for {boat.boatName}</DialogTitle>
-            <DialogDescription>
-              Note how {boat.ownerName} confirmed: a call, a text, an email. Once every boat has
-              its OK and a captain, the trip is confirmed and the guest is told.
-            </DialogDescription>
-          </DialogHeader>
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Called Mike, he's in for Saturday"
-            rows={3}
-            className="resize-none rounded-xl"
-          />
-          <Footer
-            onCancel={() => onOpenChange(false)}
-            busy={busy}
-            disabled={!note.trim()}
-            label="Record the OK"
-          />
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }
 

@@ -1,8 +1,7 @@
 import type { TrendMonth } from "@/features/admin/dashboard.types";
-import { getCrewOptions } from "@/features/profiles/profiles.data";
 import { waitingOnOwners, zelleToSend } from "@/features/reports/domain/needs-you";
 import { getNeedsYou } from "@/features/reports/needs-you.data";
-import { getDeskNumbers, getRevenueTrend } from "@/features/reports/reports.data";
+import { getDeskNumbers, getMonthlyTrend } from "@/features/reports/reports.data";
 import { getNextSevenDays, getRecentMoney } from "@/features/reports/today.data";
 import { DeskHero } from "./DeskHero";
 import { NeedsYou } from "./NeedsYou";
@@ -17,12 +16,12 @@ import { RecentMoney } from "./RecentMoney";
  */
 
 /** The trend per month, every region added together, oldest first. */
-function byMonth(rows: Awaited<ReturnType<typeof getRevenueTrend>>): TrendMonth[] {
+function byMonth(rows: Awaited<ReturnType<typeof getMonthlyTrend>>): TrendMonth[] {
   const months = new Map<string, TrendMonth>();
   for (const r of rows) {
-    const m = months.get(r.month) ?? { month: r.month, bookedCents: 0, revenueCents: 0, trips: 0 };
+    const m = months.get(r.month) ?? { month: r.month, bookedCents: 0, kosKeepsCents: 0, trips: 0 };
     m.bookedCents += r.bookedCents;
-    m.revenueCents += r.revenueCents;
+    m.kosKeepsCents += r.kosKeepsCents;
     m.trips += r.trips;
     months.set(r.month, m);
   }
@@ -32,7 +31,7 @@ function byMonth(rows: Awaited<ReturnType<typeof getRevenueTrend>>): TrendMonth[
 export async function HeroBlock() {
   const [numbers, trend, needs] = await Promise.all([
     getDeskNumbers({}),
-    getRevenueTrend({ months: 12 }),
+    getMonthlyTrend({ months: 12 }),
     // Two chips count Needs you; if it fails, they show a dash and the hero still shows.
     getNeedsYou().catch(() => null),
   ]);
@@ -47,19 +46,12 @@ export async function HeroBlock() {
 }
 
 export async function NeedsYouBlock() {
-  const [needs, week, crew] = await Promise.all([
+  const [needs, week] = await Promise.all([
     getNeedsYou(),
-    // The empty state's "Next departure" and the captain picker are extras: Needs you shows without them.
+    // The empty state's "Next departure" is an extra: Needs you shows without it.
     getNextSevenDays().catch(() => null),
-    getCrewOptions().catch(() => ({ captains: [], crew: [] })),
   ]);
-  return (
-    <NeedsYou
-      initial={needs}
-      captains={crew.captains}
-      nextDeparture={week?.nextDeparture ?? null}
-    />
-  );
+  return <NeedsYou initial={needs} nextDeparture={week?.nextDeparture ?? null} />;
 }
 
 export async function NextSevenDaysBlock() {

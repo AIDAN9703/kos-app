@@ -1,18 +1,11 @@
 import { redirect } from "next/navigation";
+import { leadsListTarget, type RawParams } from "@/features/pipeline/domain/legacy-params";
 
 /**
- * Inquiries are Leads now, under the Trips pill (PORTALS 3.4). Old links and
- * bookmarks keep their query string: filters, a page, ?log=true.
+ * Inquiries are Leads now, in Trips' New lane (PORTALS 9.2). Old links and
+ * bookmarks keep their query string, and ?log=true opens the New trip or lead
+ * door, in one hop.
  */
-export default async function InquiriesPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(await searchParams)) {
-    for (const v of Array.isArray(value) ? value : value === undefined ? [] : [value]) query.append(key, v);
-  }
-  const qs = query.toString();
-  redirect(qs ? `/admin/trips/leads?${qs}` : "/admin/trips/leads");
+export default async function InquiriesPage({ searchParams }: { searchParams: Promise<RawParams> }) {
+  redirect(leadsListTarget(await searchParams, "/admin/trips", "/admin/trips/new"));
 }

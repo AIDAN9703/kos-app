@@ -45,9 +45,9 @@ export async function alertRepliesDueFlow(now: Date): Promise<JobResult> {
       await alertTeam({
         kind: "reply_due",
         subject: `Reply due: ${i.customerName}`,
-        heading: `An inquiry is waiting for a reply (promised within ${RULES.inquiryReplyHours} hours)`,
+        heading: `A lead is waiting for a reply (promised within ${RULES.inquiryReplyHours} hours)`,
         lines: [
-          { label: "Customer", value: i.customerName },
+          { label: "Guest", value: i.customerName },
           { label: "Came in", value: hoursAgo(i.createdAt, now) },
           { label: "Reply due", value: dueIn(i.replyDueAt, now) },
           { label: "Channel", value: CHANNEL_LABELS[i.channel] },
@@ -74,7 +74,7 @@ export async function alertRepliesDueFlow(now: Date): Promise<JobResult> {
         heading: `A booking request is waiting for a reply (promised within ${RULES.inquiryReplyHours} hours)`,
         lines: [
           { label: "Trip", value: ref },
-          { label: "Customer", value: customer?.name ?? null },
+          { label: "Guest", value: customer?.name ?? null },
           { label: "Came in", value: hoursAgo(trip.createdAt, now) },
         ],
         tripId,

@@ -22,17 +22,3 @@ export function InquiryStatusChip({ status, className }: { status: InquiryStatus
     </span>
   );
 }
-
-/** A neutral chip for a value such as the channel. */
-export function NeutralChip({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "inline-flex max-w-full items-center truncate whitespace-nowrap rounded-full bg-glass-inset px-2 py-0.5 text-[11px] font-medium text-foreground/85 ring-1 ring-inset ring-glass-border",
-        className
-      )}
-    >
-      {children}
-    </span>
-  );
-}

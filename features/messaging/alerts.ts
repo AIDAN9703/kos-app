@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { db } from "@/database/client";
+import { leadsListTarget } from "@/features/pipeline/domain/legacy-params";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { brokerOnlyAddresses } from "./queries/messages.reads";
 import { teamRecipients } from "./recipients";
@@ -35,19 +36,30 @@ function alertLink(a: TeamAlert): string {
 }
 
 /**
- * The link for a broker who isn't an admin: a trip's or lead's admin page
- * becomes the same page in the broker portal (their own /admin is /403). A
- * lead is /admin/trips/leads/[id] (or an old /admin/inquiries/[id]) for staff
- * and /brokers/inquiries/[id] for a broker. Any other link is kept.
+ * The link for a broker who isn't an admin (their own /admin is /403): a
+ * team link as the broker portal has it (PORTALS 5.2). Any other link is kept.
+ * - a lead, /admin/trips/leads/[id] (or an old /admin/inquiries/[id]) →
+ *   /brokers/trips/leads/[id]
+ * - the old leads list → the New lane of /brokers (its search and filters
+ *   kept), and ?log=true → /brokers/trips/new (leadsListTarget)
+ * - Trips, /admin/trips?… → /brokers?…
+ * - a trip or the composer, /admin/trips/… → /brokers/trips/…
  */
-function brokerLink(link: string): string {
+export function brokerLink(link: string): string {
   const base = getBaseUrl();
   if (!link.startsWith(base)) return link;
-  const path = link.slice(base.length);
-  const lead = /^\/admin\/(?:trips\/leads|inquiries)([/?#].*)?$/.exec(path);
-  if (lead) return `${base}/brokers/inquiries${lead[1] ?? ""}`;
-  const trip = /^\/admin\/trips([/?#].*)?$/.exec(path);
-  return trip ? `${base}/brokers/trips${trip[1] ?? ""}` : link;
+  const [, path, query = "", hash = ""] = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(link.slice(base.length)) ?? [];
+  if (path === undefined) return link;
+  const lead = /^\/admin\/(?:trips\/leads|inquiries)\/([^/]+)\/?$/.exec(path);
+  if (lead) return `${base}/brokers/trips/leads/${lead[1]}${query}${hash}`;
+  if (/^\/admin\/(?:trips\/leads|inquiries)\/?$/.test(path)) {
+    const params = Object.fromEntries(new URLSearchParams(query));
+    return `${base}${leadsListTarget(params, "/brokers", "/brokers/trips/new")}${hash}`;
+  }
+  // Trips, and a bare /admin (an alert with no trip or lead): the broker's home.
+  if (/^\/admin(?:\/trips)?\/?$/.test(path)) return `${base}/brokers${query}${hash}`;
+  const trip = /^\/admin\/trips\/(.+)$/.exec(path);
+  return trip ? `${base}/brokers/trips/${trip[1]}${query}${hash}` : link;
 }
 
 /**

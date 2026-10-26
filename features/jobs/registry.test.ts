@@ -24,6 +24,7 @@ const m = vi.hoisted(() => {
     thankYouEmails: flow("thankYou"),
     insuranceReminders: flow("insurance"),
     monthlyStatements: flow("statements"),
+    captainTomorrowNotices: flow("captainTomorrow"),
   };
 });
 
@@ -59,6 +60,7 @@ vi.mock("@/features/trips/use-cases/lose-expired-trips", () => ({
   loseExpiredTrips: m.loseExpiredTrips,
 }));
 vi.mock("./jobs/balance-reminders", () => ({ balanceReminders: m.balanceReminders }));
+vi.mock("./jobs/captain-tomorrow", () => ({ captainTomorrowNotices: m.captainTomorrowNotices }));
 vi.mock("./jobs/insurance-reminders", () => ({ insuranceReminders: m.insuranceReminders }));
 vi.mock("./jobs/monthly-statements", () => ({ monthlyStatements: m.monthlyStatements }));
 vi.mock("./jobs/not-confirmed-alerts", () => ({ notConfirmedAlerts: m.notConfirmedAlerts }));
@@ -90,6 +92,7 @@ describe("JOBS", () => {
       "insurance-reminders",
       "stripe-reconcile",
       "monthly-statements",
+      "captain-tomorrow",
     ]);
     expect(names("calendar-sync")).toEqual(["calendar-sync"]);
     expect(names("marketing-sync")).toEqual(["marketing-sync"]);
@@ -148,6 +151,7 @@ describe("JOBS", () => {
       m.insuranceReminders,
       m.reconcileStripeFlow,
       m.monthlyStatements,
+      m.captainTomorrowNotices,
       m.syncAllExternalCalendarsFlow,
     ]) {
       expect(flow).toHaveBeenCalledWith(NOW);

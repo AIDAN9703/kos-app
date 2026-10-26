@@ -209,7 +209,7 @@ describe("buildNeedsYouRows: leads", () => {
       href: "/admin/trips/leads/i1",
       deadline: false,
       assignee: SOFIA,
-      action: { do: "open", label: "Reply", href: "/admin/trips/leads/i1" },
+      action: { do: "open", label: "Reply", href: "/admin/trips/leads/i1?reply=1" },
     });
     expect(needsYouGroup(r, NOW)).toBe("today");
   });
@@ -222,7 +222,7 @@ describe("buildNeedsYouRows: leads", () => {
         base: "/brokers",
       }
     );
-    expect(r.href).toBe("/brokers/inquiries/i1");
+    expect(r.href).toBe("/brokers/trips/leads/i1");
     expect(r.detail).toBe("asked 3h ago");
   });
 
@@ -357,21 +357,31 @@ describe("buildNeedsYouRows: the owner's OK and the captain", () => {
 });
 
 describe("buildNeedsYouRows: trip flags", () => {
-  it("says how overdue a balance is, and it's always Now", () => {
-    const [r] = buildNeedsYouRows(
-      facts({
-        trips: [trip({ flags: ["BALANCE_OVERDUE"], balanceCents: 180422, dueDate: "2026-11-03" })],
-      }),
-      OPTS
-    );
+  it("says how overdue a balance is, and it's always Now; the link goes out in place", () => {
+    const overdue = trip({
+      flags: ["BALANCE_OVERDUE"],
+      balanceCents: 180422,
+      dueDate: "2026-11-03",
+      contact: { email: "ben@example.com", phone: "+13055550100", canText: true },
+    });
+    const [r] = buildNeedsYouRows(facts({ trips: [overdue] }), OPTS);
     expect(r).toMatchObject({
       type: "BALANCE_OVERDUE",
       kind: "money",
       title: "Balance $1,804.22 overdue 2 days",
       detail: "KOS-1038 · Ben Carter",
-      action: { do: "open", label: "Open KOS-1038", href: "/admin/trips/t2" },
+      action: { do: "send-balance-link", label: "Send Ben the balance link", tripId: "t2", email: true, sms: true },
     });
     expect(needsYouGroup(r, NOW)).toBe("now");
+    // Email only, without text consent.
+    const emailOnly = { ...overdue, contact: { email: "ben@example.com", phone: "+13055550100", canText: false } };
+    expect(buildNeedsYouRows(facts({ trips: [emailOnly] }), OPTS)[0].action).toMatchObject({ email: true, sms: false });
+    // No way to reach them: open the trip.
+    expect(buildNeedsYouRows(facts({ trips: [{ ...overdue, contact: null }] }), OPTS)[0].action).toEqual({
+      do: "open",
+      label: "Open KOS-1038",
+      href: "/admin/trips/t2",
+    });
   });
 
   it("nudges a guest whose quote is ending, when they can be reached", () => {
@@ -570,6 +580,10 @@ describe("buildNeedsYouRows: money and system", () => {
     );
     expect(waitingOnOwners(rows)).toBe(1);
     expect(zelleToSend(rows)).toEqual({ cents: 235000, trips: 1 });
+    // Two owner boats on one trip: one trip waiting, as Trips lists it.
+    const two = buildNeedsYouRows(facts({ gaps: [gap(), gap({ tripBoatId: "tb6" })] }), OPTS);
+    expect(two.filter((r) => r.action.do === "answer-for-owner")).toHaveLength(2);
+    expect(waitingOnOwners(two)).toBe(1);
   });
 });
 

@@ -23,10 +23,10 @@ describe("assertInquiryMove", () => {
 
   it("explains each refusal", () => {
     expect(() => assertInquiryMove("CONVERTED", "CLOSED")).toThrow(
-      "This inquiry became a trip: it can't change."
+      "This lead became a trip: it can't change."
     );
     expect(() => assertInquiryMove("CLOSED", "REPLIED")).toThrow(
-      "This inquiry is Closed: reopen it first."
+      "This lead is Closed: reopen it first."
     );
     expect(() => assertInquiryMove("REPLIED", "NEW")).toThrow(
       "A Replied inquiry can't move to New."

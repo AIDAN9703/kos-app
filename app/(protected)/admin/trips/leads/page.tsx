@@ -1,11 +1,11 @@
-import type { SearchParams } from "nuqs/server";
-import { InquiriesScreen } from "@/features/inquiries/components/InquiriesScreen";
+import { redirect } from "next/navigation";
+import { leadsListTarget, type RawParams } from "@/features/pipeline/domain/legacy-params";
 
 /**
- * Leads: every question from the website, the marketplaces and the team
- * (rule 5), under the Trips pill with the Trips · Leads switch. ?log=true
- * opens Log a lead. Wave 2 makes leads the board's first lane.
+ * Leads are Trips' New lane now (PORTALS 9.2): wave 1's leads list goes there
+ * with its search and filters, and ?log=true (the old Log a lead) opens the
+ * New trip or lead door.
  */
-export default function LeadsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  return <InquiriesScreen portal="admin" searchParams={searchParams} />;
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
+  redirect(leadsListTarget(await searchParams, "/admin/trips", "/admin/trips/new"));
 }

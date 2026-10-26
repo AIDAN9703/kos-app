@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Loader2, Plus, X } from "lucide-react";
+import { CaptainPicker } from "@/features/crew/components/CaptainPicker";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -116,26 +117,26 @@ function PickPerson({
 }
 
 /**
- * The boat's captain (rule 12.2): pick from the active captains, or take
- * them off. A captain on another trip at the same time, or without a license
- * through the trip, is refused; one over their passenger limit is a warning.
+ * The boat's captain (rule 12.2): pick from who's free (CaptainPicker), or
+ * take them off. A captain on another trip at the same time, or without a
+ * license through the trip, is greyed there and refused by the server; one
+ * over their passenger limit is a warning. The captain is sent the trip
+ * sheet (assignCaptain).
  */
 export function CaptainControl({
   tripId,
   boat,
-  captains,
   editable,
 }: {
   tripId: string;
   boat: Boat;
-  captains: CrewOption[];
   editable: boolean;
 }) {
   const run = useTripRunner();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  async function assign(captainUserId: string | null) {
+  async function assign(captainUserId: string | null): Promise<boolean> {
     setBusy(true);
     const r = await run((ack) =>
       assignCaptainAction(tripId, {
@@ -146,6 +147,7 @@ export function CaptainControl({
     );
     setBusy(false);
     if (r.ok) setOpen(false);
+    return r.ok;
   }
 
   return (
@@ -166,16 +168,15 @@ export function CaptainControl({
           onClick={() => setOpen(true)}
         />
       ) : null}
-      <PickPerson
-        open={open}
-        onOpenChange={setOpen}
-        title={`Captain for ${boat.boatName}`}
-        description="Active captains with a license on file. A captain booked on another trip at the same time can't be picked."
-        options={captains.filter((c) => c.userId !== boat.captain?.userId)}
-        empty="No active captains yet. Promote someone from their user page."
-        busy={busy}
-        onPick={(id) => void assign(id)}
-      />
+      {editable ? (
+        <CaptainPicker
+          open={open}
+          onOpenChange={setOpen}
+          tripBoatId={boat.tripBoatId}
+          boatName={boat.boatName}
+          onPick={assign}
+        />
+      ) : null}
     </div>
   );
 }
@@ -233,7 +234,7 @@ export function CrewControl({
         title={`Crew for ${boat.boatName}`}
         description="People with an active crew profile. What they cost goes in the trip's costs."
         options={crew.filter((c) => !onBoat.has(c.userId))}
-        empty="No one else to add. Promote someone to crew from their user page."
+        empty="No one else to add. Make someone crew from their page in People."
         busy={busy}
         onPick={(id) => void save([...current, { userId: id, role: null }])}
       />

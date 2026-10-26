@@ -177,7 +177,7 @@ export async function getBrokerName(q: Queryable, brokerId: string): Promise<str
 }
 
 /** An active boat on the trip matches this condition (a correlated EXISTS on trip_boat). */
-function hasActiveBoat(q: Queryable, where: SQL | undefined): SQL {
+export function hasActiveBoat(q: Queryable, where: SQL | undefined): SQL {
   return exists(
     q
       .select({ one: sql`1` })
@@ -187,7 +187,7 @@ function hasActiveBoat(q: Queryable, where: SQL | undefined): SQL {
 }
 
 /** The WHERE of a trip list: never a hidden Instant Book trip (risk 16), and only what the scope may see. */
-function listConditions(q: Queryable, f: TripListFilters, scope: StaffScope): SQL[] {
+export function listConditions(q: Queryable, f: TripListFilters, scope: StaffScope): SQL[] {
   const conds: SQL[] = [eq(trips.hiddenUntilPaid, false)];
   if (!scope.viewAll) {
     conds.push(or(eq(trips.staffUserId, scope.userId), isNull(trips.staffUserId))!);

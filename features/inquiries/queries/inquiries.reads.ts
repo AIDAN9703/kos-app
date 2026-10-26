@@ -39,13 +39,21 @@ const rowColumns = {
   customerName: customers.name,
   customerEmail: customers.email,
   customerPhone: customers.phone,
+  smsConsentAt: customers.smsConsentAt,
+  smsOptedOutAt: customers.smsOptedOutAt,
   message: inquiries.message,
   boatId: inquiries.boatId,
   boatName: boats.name,
+  boatImage: boats.mainImage,
   regionId: inquiries.regionId,
   preferredDate: inquiries.preferredDate,
+  dateFlexible: inquiries.dateFlexible,
+  preferredTimeOfDay: inquiries.preferredTimeOfDay,
+  durationHours: inquiries.durationHours,
+  durationDays: inquiries.durationDays,
   guestCount: inquiries.guestCount,
   occasion: inquiries.occasion,
+  destination: inquiries.destination,
   budgetCents: inquiries.budgetCents,
   staffUserId: inquiries.staffUserId,
   staffName: staff.name,
@@ -77,9 +85,10 @@ export function isReplyOverdue(
 type RawRow = Awaited<ReturnType<typeof baseQuery>>[number];
 
 function toRow(raw: RawRow, now: Date | null): InquiryRow {
-  const { dbNow, ...rest } = raw;
+  const { dbNow, smsConsentAt, smsOptedOutAt, ...rest } = raw;
   return {
     ...rest,
+    customerCanText: smsConsentAt !== null && smsOptedOutAt === null,
     // The FK to region (whose id CHECK lists REGION_IDS) makes the column a RegionId.
     regionId: rest.regionId as RegionId | null,
     replyDueAt: replyDueAt(rest.createdAt),
@@ -94,21 +103,26 @@ export async function getInquiry(q: Queryable, id: string): Promise<InquiryRow |
   return raw ? toRow(raw, null) : null;
 }
 
+/** These inquiries, in the order asked. Unknown ids are left out. */
+export async function listInquiriesByIds(q: Queryable, ids: string[], now: Date): Promise<InquiryRow[]> {
+  const wanted = [...new Set(ids.filter(isUuid))];
+  if (wanted.length === 0) return [];
+  const raws = await baseQuery(q).where(inArray(inquiries.id, wanted));
+  const byId = new Map(raws.map((r) => [r.id, toRow(r, now)]));
+  return wanted.map((id) => byId.get(id)).filter((r): r is InquiryRow => r !== undefined);
+}
+
 /** `%text%` for ILIKE, with the user's own % and _ taken literally. */
 function likeContains(text: string): string {
   return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
 /**
- * The inbox. A broker sees their own and the unassigned ones; an admin all
- * (section 9). Newest first; `page` starts at 1.
+ * The WHERE of a lead list (over inquiry, joined to customer and a left-joined
+ * boat): what the scope may see, then the filters. A broker sees their own and
+ * the unassigned ones; an admin all (section 9).
  */
-export async function listInquiries(
-  q: Queryable,
-  f: InquiryFilters,
-  scope: StaffScope,
-  now: Date
-): Promise<{ rows: InquiryRow[]; total: number }> {
+export function leadListConditions(f: Omit<InquiryFilters, "page" | "pageSize">, scope: StaffScope): SQL[] {
   const where: (SQL | undefined)[] = [];
   if (!scope.viewAll) {
     where.push(or(eq(inquiries.staffUserId, scope.userId), isNull(inquiries.staffUserId)));
@@ -116,7 +130,7 @@ export async function listInquiries(
   if (f.status && f.status.length > 0) where.push(inArray(inquiries.status, f.status));
   if (f.staff === "me") where.push(eq(inquiries.staffUserId, scope.userId));
   else if (f.staff === "unassigned") where.push(isNull(inquiries.staffUserId));
-  else if (f.staff) where.push(eq(inquiries.staffUserId, f.staff));
+  else if (f.staff) where.push(isUuid(f.staff) ? eq(inquiries.staffUserId, f.staff) : sql`false`);
   if (f.channel) where.push(eq(inquiries.channel, f.channel));
   const text = f.text?.trim();
   if (text) {
@@ -135,7 +149,17 @@ export async function listInquiries(
       )
     );
   }
-  const condition = and(...where);
+  return where.filter((w): w is SQL => w !== undefined);
+}
+
+/** A page of leads (search, the assistant), newest first; `page` starts at 1. */
+export async function listInquiries(
+  q: Queryable,
+  f: InquiryFilters,
+  scope: StaffScope,
+  now: Date
+): Promise<{ rows: InquiryRow[]; total: number }> {
+  const condition = and(...leadListConditions(f, scope));
   const pageSize = Math.max(1, Math.min(f.pageSize, 200));
   const offset = (Math.max(1, f.page) - 1) * pageSize;
 

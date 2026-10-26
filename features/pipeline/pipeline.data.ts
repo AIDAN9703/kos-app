@@ -1,0 +1,208 @@
+import "server-only";
+
+import { db } from "@/database/client";
+import { getPolicy } from "@/features/app-settings/queries/policy.reads";
+import type { InquiryRow } from "@/features/inquiries/inquiry.types";
+import { listInquiriesByIds } from "@/features/inquiries/queries/inquiries.reads";
+import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
+import { attentionFlagsFor } from "@/features/trips/board.searchParams";
+import type { BoardRow } from "@/features/trips/board.types";
+import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
+import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
+import { localDate } from "@/shared/domain/local-time";
+import type { Policy } from "@/shared/domain/policy";
+import { parseOrThrow } from "@/shared/lib/errors";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import { tripEconomics, tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
+import { effectiveLane, inLane, isOpenLane, laneCounts } from "./domain/lanes";
+import { awaitsOwnerOk, nextFor, waitsOn, type Next, type NextOptions } from "./domain/next-move";
+import { orderItems, pageOf } from "./domain/order";
+import { leadRow, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
+import type { PipelineChoices, PipelineVM } from "./pipeline.types";
+import { pipelineQuerySchema } from "./pipeline.validation";
+import {
+  listPipelineChoices,
+  listPipelineItems,
+  loadTripNextExtras,
+  type PipelineItem,
+  type PipelineScope,
+  type TripNextExtras,
+} from "./queries/pipeline.reads";
+
+/**
+ * Trips (PORTALS 9.2): every lead and trip in one list, for the admin area
+ * (/admin/trips) and the broker portal (/brokers), with lanes, the Next
+ * column and the Waiting-on filter. Any staff member may ask (trip:view):
+ * - a broker sees their own leads and trips and the unassigned ones, never
+ *   owner pay and never the KOS keeps column (section 9)
+ * - the SQL finds what matches; the pure rules work out each row's Next,
+ *   which the Waiting-on filter and the Open lanes' order read, so only
+ *   the rows those need are loaded in full (risk 17: fine at KOS volume)
+ */
+
+interface TripFacts {
+  board: BoardRow;
+  money: TripMoney;
+  facts: TripMoneyFacts;
+  extras: TripNextExtras;
+}
+
+/** Leads and trips read in full, once each, as the list needs them. */
+class RowLoader {
+  readonly leads = new Map<string, InquiryRow>();
+  readonly trips = new Map<string, TripFacts>();
+
+  constructor(
+    private readonly now: Date,
+    private readonly policy: Policy
+  ) {}
+
+  async load(items: readonly PipelineItem[]): Promise<void> {
+    const leadIds = items.filter((i) => i.kind === "lead" && !this.leads.has(i.id)).map((i) => i.id);
+    const tripIds = items.filter((i) => i.kind === "trip" && !this.trips.has(i.id)).map((i) => i.id);
+    for (const l of await listInquiriesByIds(db, leadIds, this.now)) this.leads.set(l.id, l);
+    if (tripIds.length === 0) return;
+    // One query at a time: getBoardRows works out the flags and holds; the
+    // money facts give what the board row leaves out (refund due, clearing, KOS keeps).
+    const boards = await getBoardRows(db, tripIds, this.now, this.policy);
+    const facts = await loadTripMoneyFacts(db, tripIds);
+    const extras = await loadTripNextExtras(db, tripIds);
+    for (const board of boards) {
+      const f = facts.get(board.tripId);
+      const x = extras.get(board.tripId);
+      if (!f || !x) continue;
+      const money = tripMoney(f, localDate(this.now, board.timezone));
+      this.trips.set(board.tripId, { board, money, facts: f, extras: x });
+    }
+  }
+}
+
+const keyOf = (i: { kind: string; id: string }) => `${i.kind}:${i.id}`;
+
+/** One page of the list, with the lane counts. `raw` is the page's URL state (pipelineQuerySchema). */
+export async function getPipeline(raw: unknown, portal: "admin" | "broker"): Promise<PipelineVM> {
+  const user = await assertCan({ trip: ["view"] });
+  const query = parseOrThrow(pipelineQuerySchema, raw);
+  const now = new Date();
+  const seesEconomics = can(user, { trip: ["view-economics"] });
+  const allowedFlags = attentionFlagsFor(seesEconomics);
+  const scope: PipelineScope = {
+    trips: { userId: user.id, viewAll: can(user, { trip: ["view-all"] }) },
+    leads: can(user, { inquiry: ["view"] })
+      ? { userId: user.id, viewAll: can(user, { inquiry: ["view-all"] }) }
+      : null,
+  };
+  const paths = pathsFor(portal);
+  const searching = query.search.length > 0;
+  const lane = effectiveLane(query.lane ?? null, searching);
+
+  const items = await listPipelineItems(
+    db,
+    {
+      text: query.search || undefined,
+      staff: query.scope === "mine" ? "me" : query.scope === "unassigned" ? "unassigned" : (query.staff ?? undefined),
+      regionId: query.region ?? undefined,
+      channel: query.channel ?? undefined,
+      boatId: query.boat ?? undefined,
+      ownerAccountId: query.owner ?? undefined,
+      time: query.time ?? undefined,
+      now,
+    },
+    scope
+  );
+
+  const policy = await getPolicy(db);
+  // Team brokers see owners by name on their own trips; outside brokers never (5.1).
+  const teamBroker = !scope.trips.viewAll && (await getBrokerOfUser(db, user.id))?.isTeam === true;
+  const options: NextOptions = {
+    now,
+    notConfirmedAlertHours: policy.notConfirmedAlertHours,
+    balanceReminderDays: policy.balanceReminderDays,
+    seesOwnerPay: seesEconomics,
+  };
+  const loader = new RowLoader(now, policy);
+  const nexts = new Map<string, Next>();
+  /** Trips with an owner's OK still to come (the Waiting-on Owner filter). */
+  const ownerOkOpen = new Set<string>();
+  const work = async (list: readonly PipelineItem[]) => {
+    await loader.load(list);
+    for (const item of list) {
+      const key = keyOf(item);
+      if (nexts.has(key)) continue;
+      if (item.kind === "lead") {
+        const l = loader.leads.get(item.id);
+        if (l) nexts.set(key, nextFor({ kind: "lead", status: l.status, firstRepliedAt: l.firstRepliedAt, createdAt: l.createdAt }, options));
+      } else {
+        const t = loader.trips.get(item.id);
+        if (!t) continue;
+        const seesOwners = scope.trips.viewAll || (teamBroker && t.board.staffUserId === user.id);
+        const facts = tripNextFacts(t.board, t.money, t.extras, allowedFlags, seesOwners);
+        nexts.set(key, nextFor(facts, options));
+        if (awaitsOwnerOk(facts, options)) ownerOkOpen.add(key);
+      }
+    }
+  };
+
+  // The Waiting-on filter reads every row's Next; the open lanes sort by it.
+  // Done and Closed sort by date, so without the filter only their page is read.
+  // Only open trips wait on an owner or a guest (Done and Closed can still
+  // wait on us: a refund, owner pay), so those two read the open lanes alone.
+  const waiting = query.waiting;
+  const candidates = waiting && waiting !== "us" ? items.filter((i) => isOpenLane(i.lane)) : items;
+  await work(waiting ? candidates : items.filter((i) => isOpenLane(i.lane) && (lane === "all" || inLane(i.lane, lane))));
+  const pool = waiting
+    ? candidates.filter((i) => {
+        const next = nexts.get(keyOf(i));
+        // Owner: every trip still waiting on an owner's OK, as Today counts them.
+        if (waiting === "owner") return ownerOkOpen.has(keyOf(i));
+        return next !== undefined && waitsOn(next, waiting);
+      })
+    : items;
+  const inView = lane === "all" ? pool : pool.filter((i) => inLane(i.lane, lane));
+  const ordered = orderItems(inView, (i) => nexts.get(keyOf(i)));
+  const page = pageOf(ordered, query.page, query.limit);
+  await work(page);
+
+  const rowViewer = {
+    userId: user.id,
+    canAssign: can(user, { trip: ["assign"] }),
+    canRefund: can(user, { payment: ["refund"] }),
+    seesStripe: seesEconomics,
+    holdHours: policy.quoteHoldHours,
+  };
+  const rows = page.flatMap((item) => {
+    const next = nexts.get(keyOf(item)) ?? { kind: "none" as const };
+    if (item.kind === "lead") {
+      const l = loader.leads.get(item.id);
+      return l ? [leadRow(l, next, paths)] : [];
+    }
+    const t = loader.trips.get(item.id);
+    if (!t) return [];
+    const keeps = seesEconomics ? tripEconomics(t.facts).kosKeepsCents : null;
+    return [tripRow({ board: t.board, money: t.money, extras: t.extras }, next, paths, keeps, rowViewer)];
+  });
+
+  return {
+    rows,
+    total: inView.length,
+    page: query.page,
+    pageSize: query.limit,
+    counts: laneCounts(pool),
+    lane,
+    search: query.search,
+    viewerId: user.id,
+    showKosKeeps: seesEconomics,
+    canAssign: rowViewer.canAssign,
+    tripsBase: paths.tripsBase,
+  };
+}
+
+/**
+ * The boats and owners the Filters popover offers. Owners only for admins:
+ * an outside broker never learns who owns a boat (5.1).
+ */
+export async function getPipelineChoices(): Promise<PipelineChoices> {
+  const user = await assertCan({ trip: ["view"] });
+  const choices = await listPipelineChoices(db);
+  return can(user, { trip: ["view-all"] }) ? choices : { ...choices, owners: [] };
+}

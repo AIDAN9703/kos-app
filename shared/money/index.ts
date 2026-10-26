@@ -9,3 +9,5 @@ export * from "./owner";
 export * from "./revenue";
 export * from "./receipt";
 export * from "./trip-money";
+export * from "./margin";
+export * from "./money-card";

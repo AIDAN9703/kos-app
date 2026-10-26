@@ -18,6 +18,9 @@ export const dedupeKeys = {
   balanceDue: (tripId: string, dueDate: LocalDate) => `balance_due:${tripId}:${dueDate}`,
   overdue: (tripId: string, dueDate: LocalDate) => `team:overdue:${tripId}:${dueDate}`,
   thankYou: (tripId: string) => `thank_you:${tripId}`,
+  /** Per trip boat and captain; a reschedule changes the start, so the reminder goes again. */
+  captainTomorrow: (tripBoatId: string, captainUserId: string, startsAt: Date) =>
+    `captain_tomorrow:${tripBoatId}:${captainUserId}:${startsAt.toISOString()}`,
   insurance: (boatId: string, expiry: LocalDate, audience: "owner" | "team") =>
     `insurance:${boatId}:${expiry}:${audience}`,
   /** `month` is "YYYY-MM". */

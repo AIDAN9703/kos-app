@@ -93,7 +93,7 @@ function tripScope(scope: StaffScope): SQL | undefined {
   return or(eq(trips.staffUserId, scope.userId), isNull(trips.staffUserId));
 }
 
-/** Trips with board flags (owner pay flags only with `economics`), and how to reach the guest on a quote that's ending. */
+/** Trips with board flags (owner pay flags only with `economics`), and how to reach the guest on a quote that's ending or a balance that's overdue. */
 async function tripFlags(
   q: Queryable,
   scope: StaffScope,
@@ -103,7 +103,7 @@ async function tripFlags(
 ): Promise<TripFlagFacts[]> {
   const flagged = await flaggedTrips(q, scope, now, policy, economics);
   const nudgeable = flagged
-    .filter((f) => f.row.attention.includes("HOLD_EXPIRING"))
+    .filter((f) => f.row.attention.includes("HOLD_EXPIRING") || f.row.attention.includes("BALANCE_OVERDUE"))
     .map((f) => f.row.tripId);
   const contacts = new Map<string, GuestContact>();
   if (nudgeable.length > 0) {

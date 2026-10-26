@@ -26,7 +26,7 @@ export async function assertInquiryAccess(
 ): Promise<{ user: SessionUser; inquiry: InquiryRow }> {
   const user = await assertCan({ inquiry: [action] });
   const inquiry = await getInquiry(db, inquiryId);
-  const notFound = new AccessDenied("That inquiry doesn't exist.", 404);
+  const notFound = new AccessDenied("That lead doesn't exist.", 404);
   if (!inquiry) throw notFound;
   if (inquiryScope(user).viewAll) return { user, inquiry };
 
@@ -34,7 +34,7 @@ export async function assertInquiryAccess(
   const unassigned = inquiry.staffUserId === null;
   if (!mine && !unassigned) throw notFound;
   if (action === "edit" && !mine) {
-    throw new AccessDenied("Claim this inquiry first.", 403);
+    throw new AccessDenied("Claim this lead first.", 403);
   }
   return { user, inquiry };
 }

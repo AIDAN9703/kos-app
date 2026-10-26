@@ -12,7 +12,7 @@ import * as inquiryWrites from "../queries/inquiries.writes";
  */
 export const claimInquiry: UseCase<{ inquiryId: string }, void> = async (ctx, input) => {
   requireActorCan(ctx.actor, { inquiry: ["claim"] });
-  if (ctx.actor.kind !== "STAFF") throw new AccessDenied("Only staff can claim an inquiry.", 403);
+  if (ctx.actor.kind !== "STAFF") throw new AccessDenied("Only staff can claim a lead.", 403);
   const userId = ctx.actor.userId;
 
   const inquiry = await inquiryWrites.lockInquiry(ctx.tx, input.inquiryId);

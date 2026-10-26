@@ -5,7 +5,7 @@ export { ingestMarketplaceEmailFlow } from "./ingest-marketplace-email.flow";
 export { fetchReceivedEmailFlow } from "./fetch-received-email.flow";
 export { claimInquiry } from "./claim-inquiry";
 export { assignInquiry } from "./assign-inquiry";
-export { recordInquiryReply } from "./record-inquiry-reply";
+export { replyToLead, type LeadReplyHow } from "./reply-to-lead";
 export { addInquiryNote } from "./add-inquiry-note";
 export { closeInquiry } from "./close-inquiry";
 export { reopenInquiry } from "./reopen-inquiry";

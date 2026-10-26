@@ -42,6 +42,7 @@ vi.mock("@/features/customers/use-cases", () => ({
 }));
 
 const { retryFailedMessagesFlow, sendMessage, sendNow } = await import("./send");
+const { sampleSheet } = await import("./templates/samples");
 
 const trip: TripEmailData = {
   tripId: "trip-1",
@@ -280,6 +281,39 @@ describe("sendMessage", () => {
     mocks.getRecipientConsent.mockResolvedValue(null);
     expect(await sendMessage({ ...guestEmail, requireConsent: "marketing" })).toBe("skipped");
     expect(finished()).toMatchObject({ status: "SKIPPED", skippedReason: "no_customer" });
+  });
+
+  it("hands a template's file to the transport, and a captain's mail goes to the test inbox off production", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const captainEmail = {
+      dedupeKey: "captain_assigned:tb-1:dan:2026-10-22T15:04:00.000Z",
+      channel: "EMAIL" as const,
+      template: "captain.trip_assigned" as const,
+      data: { sheet: sampleSheet(), issuedAt: "2026-10-22T15:04:00.000Z" },
+      to: { address: "dan@kos.test", name: "Dan Ortiz" },
+      audience: "crew" as const,
+      links: { tripId: "trip-1" },
+    };
+    expect(await sendMessage(captainEmail)).toBe("redirected");
+    expect(mocks.getRecipientConsent).not.toHaveBeenCalled();
+    expect(mocks.deliverEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "delivered@resend.dev",
+        subject: "Trip sheet — KOS-1047, Wavelength",
+        attachments: [
+          expect.objectContaining({
+            filename: "KOS-1047.ics",
+            content: expect.stringContaining("BEGIN:VCALENDAR"),
+          }),
+        ],
+      })
+    );
+    expect(mocks.claimMessage.mock.calls[0]![1].data).toMatchObject({ audience: "crew" });
+  });
+
+  it("sends no attachments field for a template without a file", async () => {
+    await sendMessage(guestEmail);
+    expect(mocks.deliverEmail.mock.calls[0]![0]).not.toHaveProperty("attachments");
   });
 });
 

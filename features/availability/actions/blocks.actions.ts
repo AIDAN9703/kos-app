@@ -12,6 +12,7 @@ function revalidateBoatCalendar(boatId: string) {
   revalidatePath(`/admin/boats/${boatId}`);
   revalidatePath(`/admin/boats/${boatId}/calendar`);
   revalidatePath(`/boats/${boatId}`);
+  revalidatePath("/admin/calendar");
 }
 
 export async function addBoatBlockAction(raw: unknown): Promise<ActionResponse<{ blockId: string }>> {

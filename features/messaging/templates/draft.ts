@@ -66,6 +66,17 @@ export interface EmailDraft {
   signOff: string | null;
   /** Guest and owner mail end with how to reach KOS Yachts; team mail doesn't. */
   footer: "contact" | "none";
+  /** Files sent with it (a calendar invite). The bodies don't mention them unless a block does. */
+  attachments?: EmailAttachment[];
+}
+
+/** A file sent with an email: its text, which the transport encodes. */
+export interface EmailAttachment {
+  filename: string;
+  /** "text/calendar; charset=utf-8; method=PUBLISH". */
+  contentType: string;
+  /** The file's text (UTF-8). */
+  content: string;
 }
 
 /** The closing line of every guest, owner and account email. */

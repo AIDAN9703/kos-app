@@ -29,8 +29,8 @@ export function alertAddresses(raw: string | null | undefined): string[] {
  *   Any other team address (a staff owner's inbox) goes to the test inbox:
  *   off production a real staff member is never mailed, and nothing falls
  *   back to the company inbox.
- * - Guest, owner and account email outside production goes to the test inbox
- *   unless allowRealEmail. The sender records the swap in redirected_to.
+ * - Guest, owner, crew and account email outside production goes to the test
+ *   inbox unless allowRealEmail. The sender records the swap in redirected_to.
  */
 export function resolveDelivery(
   address: string,

@@ -6,7 +6,6 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import { userService } from "@/features/users/user.service";
-import { TRIP_STAGES, type TripStage } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
@@ -21,8 +20,9 @@ import { tripListFiltersSchema } from "./trip.validation";
 import { assignTrip, claimTrip } from "./use-cases";
 
 /**
- * The trips board (admin /admin/trips, broker /brokers): one page of trips in
- * a stage, with claim and assign. A broker's lists are their own trips plus
+ * Trips by stage for the assistant's tools, plus claim, assign and the staff
+ * who can be assigned (the Trips list's own door is features/pipeline). A
+ * broker's lists are their own trips plus
  * the unassigned ones (section 9); listTripIds applies that scope and never
  * returns a hidden Instant Book trip (risk 16).
  */
@@ -54,19 +54,6 @@ export async function getTripsBoard(raw: unknown): Promise<{ rows: BoardRow[]; t
   const { ids, total } = await listTripIds(db, filters, scope);
   const rows = await getBoardRows(db, ids, new Date(), await policy());
   return { rows: rows.map((r) => ({ ...r, attention: r.attention.filter((f) => allowed.includes(f)) })), total };
-}
-
-/** How many trips the viewer sees in each stage. */
-export async function getBoardCounts(): Promise<Record<TripStage, number>> {
-  const { scope } = await staffScope();
-  // One count per stage (listTripIds' total): seven small queries, fine at KOS volume.
-  const totals = await Promise.all(
-    TRIP_STAGES.map(
-      async (stage) =>
-        [stage, (await listTripIds(db, { stages: [stage], page: 1, pageSize: 1 }, scope)).total] as const
-    )
-  );
-  return Object.fromEntries(totals) as Record<TripStage, number>;
 }
 
 export async function claimTripFromBoard(id: string): Promise<void> {

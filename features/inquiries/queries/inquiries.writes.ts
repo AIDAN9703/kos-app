@@ -23,7 +23,7 @@ export async function lockInquiry(tx: Tx, id: string): Promise<InquiryRow> {
     .where(eq(inquiries.id, id))
     .for("update");
   const row = locked ? await getInquiry(tx, id) : null;
-  if (!row) throw new AccessDenied("That inquiry doesn't exist.", 404);
+  if (!row) throw new AccessDenied("That lead doesn't exist.", 404);
   return row;
 }
 

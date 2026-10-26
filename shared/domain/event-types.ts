@@ -9,6 +9,7 @@ export const EVENT_TYPES = {
   BOAT_DROPPED: "trip.boat_dropped",
   PRICED: "trip.priced",
   QUOTE_SENT: "trip.quote_sent",
+  BALANCE_LINK_SENT: "trip.balance_link_sent",
   HOLD_EXTENDED: "trip.hold_extended",
   HOLD_EXPIRED: "trip.hold_expired",
   PAY_LATER_SET: "trip.pay_later_set",
