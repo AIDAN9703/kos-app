@@ -1,0 +1,1628 @@
+# KOS admin, owner and broker portals
+
+_Status: **Proposal for review** (2026-10-25). Nothing is built yet._
+
+**How to read it**
+- Sections are numbered (7.4, 9.3) so you can point at one.
+- "Rule 11.2" means `docs/BUSINESS-RULES.md` rule 11.2. "Luke #16" means item 16 in its
+  section 16.
+- Sample names, boats and amounts are made up. Dates are late 2026.
+- It's written from three competing designs, the judges' scores, and the audits of the
+  `redesign` branch. Where this differs from a design you saw, this wins.
+
+---
+
+## 1. Why the new app feels "different, not better"
+
+- **Each idea has two to four homes.**
+  - People live in Customers, Users, Marketing > Contacts and a hidden Owners page.
+  - New leads come in through Inquiries and through Trips > Requested.
+  - A trip's money is spread over three panels (Breakdown, Payments, Economics).
+- **"Owner" means two things.** On the board and the inquiry pages it's the staff
+  member. Everywhere else it's the boat's owner.
+- **The pills hide their names.** Ten pills show only an icon until you hover, so Trips,
+  Inquiries, Customers and Users look alike.
+- **The owners aren't in the data yet.** 223 of 224 boats sit on the house account, and
+  544 of 548 rates have no owner net. So owner pay, owner confirmation, payouts and
+  commissions have almost nothing to act on.
+- **The app doesn't chase anyone.** Staff phone owners for their OK, retype every reply,
+  hunt for Zelle payouts owner by owner, and never see a commission.
+
+This proposal fixes all five:
+- one home per thing
+- one word per idea
+- six labelled pills
+- the real owners loaded before owner confirmation turns on
+- the app doing the asking, reminding and paying
+
+---
+
+## 2. Principles and words
+
+### 2.1 Principles
+1. **One home per thing.** A lead or trip lives in Trips, a person in People, a boat in
+   Boats, a dollar in Money. Other screens link to that home; they don't copy it.
+2. **The next step is a button, not a sentence.** It's gold, it's a verb, and it often
+   has a name in it ("Send Maria the balance link"). When nothing needs doing, there's no
+   gold button.
+3. **The app chases, staff decide.** Asking owners, reminders, expiries, payouts and
+   commissions run on their own. Staff hear only about what failed or needs a person,
+   in the bell.
+4. **Money reads top to bottom in one card:** guest pays, owner gets, captain and costs,
+   KOS keeps, broker commission, Stripe fees, KOS net. Every line says when the money
+   moves.
+5. **You edit where you read.** Each record has one page. Rows save on their own. No
+   separate edit pages, no review queues.
+6. **An owner can do everything from a text.** One tap opens the request, one tap
+   answers.
+7. **Every number has a reason.** No totals for the sake of it, no subtitles, no eyebrow
+   labels, no emojis, no tinted icon circles.
+
+### 2.2 The words
+One word per idea, on every screen, in every email, in the assistant and in the docs.
+
+| Today | New | Means |
+|---|---|---|
+| "Owner" for the staff member (board, inquiries, Log sheet) | **Assigned** | The staff member working the deal |
+| "Owner" for the boat's owner | **Owner** | Only ever the boat's owner (a person or a company) |
+| Customer, User | **Person** | Anyone KOS deals with. Their roles are chips: Guest, Owner, Captain, Crew, Broker, Staff. A login is a fact on their page. |
+| Inquiry | **Lead** | A question with no boat or price yet |
+| House account, "KOS Yachts" | **KOS fleet** | The owner record for boats KOS itself owns |
+| Economics + Breakdown + Payments | **Money** (one card) | |
+| "KOS revenue" (`kosRevenueCents`) | **KOS keeps** | Guest pays, less owner pay, captain, add-on and trip costs, tax |
+| "KOS keeps" (`kosKeepsCents`) | **KOS net** | KOS keeps, less broker commission and Stripe fees |
+| "Charter value" | (removed) | It was the guest total, mislabelled |
+| Markup | **Margin** | A rate's guest price minus the owner's net, set as a % per boat |
+| "Record the owner's OK" | **Answer for the owner** | Staff record a yes or no the owner gave by phone or text |
+| "On its way", "In your Stripe", "To be paid" | One set of payout words (8.7) | |
+
+**In code too.** In one change, rename `kosKeepsCents` to `kosNetCents`, then
+`kosRevenueCents` to `kosKeepsCents`. Do it in two steps so the type checker catches
+every use, and the code's words match the screen's.
+
+---
+
+## 3. Admin: what goes where
+
+### 3.1 The top bar
+```
+[logo  Admin · Thu Nov 5]   Today  Trips  Calendar  Boats  People  Money     (search) (+) (bell) (gear) (account)
+```
+- **Six pills, always labelled.** Drop the icon-only hover in `NavPill.tsx`. Six labels
+  fit at 1280px.
+- **Below `md`:** Today stays visible. The other five go into a sheet behind a round
+  menu button. Search, + and the bell stay visible.
+- **Brokers** get their own portal with three pills (section 5).
+
+### 3.2 The six pills
+
+| Pill | What it holds | What was merged in or removed |
+|---|---|---|
+| **Today** `/admin` | <ul><li>The hero over the fleet photo: "Booked in {month}" with its gold sparkline, and 4 chips that each open where they came from</li><li>**Needs you:** one row per job, one button per row (the bell's list)</li><li>**Next 7 days:** every departure with readiness chips</li><li>**Recent money:** payments in, refunds and payouts out (right rail, full height)</li></ul> | <ul><li>Removed: the greeting and its emoji, Total users, Total boats, the region pills</li><li>`DeskCalendar` moves to the Calendar pill</li><li>`NeedsAttention` becomes Needs you</li></ul> |
+| **Trips** `/admin/trips` | <ul><li>**Every lead and every trip in one list**, from the first message to Done</li><li>The trip page and its lead face</li><li>The composer</li></ul> | <ul><li>**Inquiries is merged in.** A lead is the first stage of this list.</li><li>"Log an inquiry" and "New trip" become one door</li><li>The staff "Owner" column becomes Assigned</li><li>The Trips calendar view moves to Calendar</li></ul> |
+| **Calendar** `/admin/calendar` | <ul><li>A boats × days grid</li><li>**Find a free boat:** date, time, length, guests</li><li>Click an empty cell to start a trip there</li></ul> | <ul><li>The Trips calendar view, `DeskCalendar`, the per-boat calendar page and the showcase heat map: four calendars become one component</li></ul> |
+| **Boats** `/admin/boats` | <ul><li>The fleet list with ops filters: region, owner, live, needs setup, no nets, insurance due</li><li>One boat page with calendar, rates and margin, rules, listing, trips and insurance</li></ul> | <ul><li>The showcase page, the edit page (3 separate saves), the calendar page and the create page become one page and a sheet</li><li>The public-search filters (price, year, sleeps…) are removed</li><li>The "Owners" header button is removed</li></ul> |
+| **People** `/admin/people` | <ul><li>**Everyone KOS deals with**, filtered by role chips</li><li>The person page, and the owner face for owner records</li></ul> | <ul><li>**Customers, Users, the hidden Owners page and Marketing > Contacts**</li><li>Broker records, which had no page</li></ul> |
+| **Money** `/admin/money` | Tabs: **To collect · To pay · Commissions · Report** | <ul><li>New</li><li>Takes in the Owners page's "Owed now" column, the desk's "Outstanding balances", Zelle payouts recorded one owner page at a time, and the monthly roll-ups</li></ul> |
+
+**Campaigns, Blog and Add-ons move behind the gear.** They're set up once or used
+weekly at most, so the six pills are all daily nouns. If the team sends broadcasts
+more often than that, Campaigns can come back as a seventh pill.
+
+### 3.3 Gear, +, search and the bell
+- **Gear → `/admin/settings`**, with tabs:
+  - **Business rules:**
+    - service fee, deposit, balance due, quote hold
+    - **owner answer window** (new)
+    - reminders, alerts, broker discount limit, rounding, mailing address
+  - **Add-ons:** the catalog.
+  - **Campaigns:** email broadcasts and the list import.
+  - **Blog.**
+  - **Regions:** turn Greece off (active, no boats).
+  - **Automations:** a read-only list of each job's last run. Nobody has to watch it;
+    failures go to the bell (10.3).
+- **+** opens a menu: **New trip or lead · New boat · New owner · New person**. "New blog
+  post" moves to Settings > Blog.
+- **Search** (the circle, or Cmd+K) finds:
+  - trips by number, guest or **amount** (to match a Zelle deposit)
+  - leads
+  - people, **one hit per person**
+  - owners and boats
+  - the + actions
+  - and, as the last row, **"Ask KOS: …"**, which opens the Assistant with the question.
+
+  The Assistant pill goes away; `/admin/assistant` stays as the full view.
+- **The bell** shows the Now and Today groups of Needs you. It reads the same source;
+  it isn't a second list. The badge turns red when something is in Now. Brokers see only
+  their own items.
+
+### 3.4 Admin URL map
+
+| Old | New |
+|---|---|
+| `/admin` | `/admin` (Today) |
+| `/admin/trips` | `/admin/trips` (leads included; default lane Open) |
+| `/admin/trips?view=calendar` | → `/admin/calendar` |
+| `/admin/trips/new` (`?inquiryId=`) | `/admin/trips/new` (`?leadId=`; `?inquiryId=` still works; also `?customerId=`, `?boatId=&start=`) |
+| `/admin/trips/[id]` | `/admin/trips/[id]` |
+| `/admin/inquiries` | → `/admin/trips?lane=new` |
+| `/admin/inquiries/[id]` | → `/admin/trips/leads/[id]` (a converted lead redirects on to its trip) |
+| `/admin/inquiries?log=true` | → `/admin/trips/new` |
+| `/admin/customers` | → `/admin/people?role=guest` |
+| `/admin/customers/[id]` | → `/admin/people/[id]` |
+| `/admin/users` | → `/admin/people` |
+| `/admin/users/[id]` | → `/admin/people/[id]` (resolves to the person's customer id when they have one) |
+| `/admin/owners` | → `/admin/people?role=owner` |
+| `/admin/owners/[id]` | → `/admin/people/owners/[id]` (the owner face) |
+| `/admin/boats` | `/admin/boats` (ops filters) |
+| `/admin/boats/create` | → `/admin/boats?new=1` (a sheet) |
+| `/admin/boats/[id]` | `/admin/boats/[id]` |
+| `/admin/boats/[id]/edit` | → `/admin/boats/[id]` |
+| `/admin/boats/[id]/calendar` | → `/admin/boats/[id]#calendar` |
+| `/admin/add-ons` | → `/admin/settings/add-ons` |
+| `/admin/blog/**` | → `/admin/settings/blog/**` |
+| `/admin/marketing` | → `/admin/settings/campaigns` |
+| `/admin/marketing/contacts` | → `/admin/people?list=email` |
+| `/admin/assistant` | Kept, opened from search; no pill |
+| `/admin/settings` | `/admin/settings` (Business rules tab) |
+| `/admin/two-factor` | Unchanged |
+| *(new)* | `/admin/calendar`, `/admin/money?tab=collect\|pay\|commissions\|report`, `/admin/people/owners/[id]`, `/admin/trips/leads/[id]` |
+| `/admin/bookings/**`, `/brokers/deals/[id]` | Legacy redirects stay, for old email links |
+
+**`/admin/people/[id]`** takes a customer, user or broker id and redirects to one canonical
+person: the customer id when there is one, otherwise the user id, otherwise the broker
+id. **Owner records have their own path**, `/admin/people/owners/[id]`, inside the same
+family. So an owner has one home, and no URL has to guess which table an id belongs to.
+
+---
+
+## 4. Owner portal
+
+### 4.1 Tabs
+The glass header, as today:
+- logo, "Owner portal" and the owner's name
+- **tabs on top: Overview · My boats · Charters · Earnings** (Earnings is for the Owner
+  role only)
+- an account menu with Team, Notifications, Contact details, the account switcher and
+  **Exit**
+
+Team leaves the tab row (it's rarely used).
+
+| Tab | What it holds | What changed |
+|---|---|---|
+| **Overview** `/owner` | <ol><li>**Waiting on you:** request cards with **Yes, I can** and **Can't do it**, shown only when there are any</li><li>**Coming up:** the next charter featured, then 3 rows; every row opens</li><li>**Needs attention:** problems only (no payout method, payout failed, insurance ending, a rate with no net, a calendar that stopped syncing)</li><li>**4-week outlook:** boats × 28 days, now counting blocks and holds; tap a day to block it</li></ol> | <ul><li>**No money stats.** Earned, Owed, Paid and Booked ahead live only on Earnings.</li><li>The only money is "You'd earn $2,400" on a request card, because you need it to decide.</li><li>Per-boat money leaves the boat rows.</li></ul> |
+| **My boats** `/owner/boats`, `/owner/boats/[id]` | Boat cards. The boat page has tabs (4.2). | <ul><li>**Owners of KOS-managed boats can now edit details, photos and insurance** (rule 3.4). Changes go live, the assigned staff member gets a notice on the boat's timeline, and there's no review queue.</li><li>"Request a change → /contact" is removed.</li><li>The cream listing flow is used only for a brand-new boat.</li></ul> |
+| **Charters** `/owner/charters`, `/owner/charters/[tripBoatId]` (new) | Pills: **Requests · Upcoming · Past · Cancelled**. Every row opens a charter page. | <ul><li>New: Requests (asks waiting on this owner)</li><li>New: the charter page: dock or pickup, time, guests, occasion, captain, earnings and how they're worked out</li></ul> |
+| **Earnings** `/owner/earnings` (Owner role) | <ul><li>"How you're paid", at the top until it's set up</li><li>Next payout, Paid this year, Booked ahead</li><li>Chart, by boat, and a statement by month</li></ul> | <ul><li>**One set of payout words** (8.7)</li><li>Help sits in a visible line under each state, not in `title` tooltips (they don't show on phones)</li></ul> |
+| **Answer link** `/o/[token]` (new, no login) | The charter page in answer mode | It's what every request text and email opens |
+
+### 4.2 The owner's boat page
+`/owner/boats/[id]`, over the boat photo, with tabs:
+- **Calendar**
+  - A month grid: trips gold, holds dashed, blocks hatched, imports outlined. Nothing
+    "looks open" by mistake.
+  - Tap or drag days to open the block sheet (Using it, Maintenance, Blocked).
+  - **Connect a calendar:** paste a Boatsetter or GetMyBoat iCal link. This moves from
+    admin-only to owners.
+- **Rates and rules** (Owner role)
+  - Net per length, row editing (works today).
+  - **"Ask me before each booking"**, on or off (4.3). Off means pre-approved.
+- **Listing**
+  - Photos, description, specs, features and insurance, in glass row editing.
+  - This works on every boat they own, KOS-managed ones included.
+
+### 4.3 Who sees what
+- **Owner role:** everything, including pay, rates and Team.
+- **Managers:** Overview, My boats (Calendar and Listing) and Charters.
+  - They **can answer requests**, because confirming involves no money.
+  - They see no pay anywhere, request cards and texts included.
+- **Owners never see** guest contact details or the guest's price (Luke #12).
+
+### 4.4 Owner URL map
+
+| Old | New |
+|---|---|
+| `/owner` | Unchanged |
+| `/owner/boats`, `/owner/boats/[id]` | Unchanged URLs; boat page gains tabs (`?tab=calendar\|rates\|listing`) |
+| `/owner/charters` | Unchanged; gains the Requests pill |
+| *(new)* | `/owner/charters/[tripBoatId]` |
+| `/owner/earnings` | Unchanged |
+| `/owner/team` | Unchanged URL, reached from the account menu |
+| *(new)* | `/o/[token]` (answer link, no login) |
+| `/owner-invite/[token]` | Unchanged flow, in the glass theme, with no eyebrow label |
+| `/list-your-boat/[id]/[step]` | Brand-new boats only. Editing a live boat → `/owner/boats/[id]?tab=listing` |
+
+---
+
+## 5. Broker portal
+
+### 5.1 What's in it
+Three pills: **Trips · Calendar · Earnings**, plus search (their own trips and guests),
+**+ New trip or lead**, and a bell with their own to-dos.
+
+| Item | What it is |
+|---|---|
+| **Trips** `/brokers` | <ul><li>The same list as admin Trips, leads included</li><li>Scope: Mine and Unassigned, with Claim on the row</li><li>No KOS keeps column</li></ul> |
+| **Calendar** `/brokers/calendar` | The same grid and Find a free boat, read-only (no blocking) |
+| **Trip page** | <ul><li>The same page. The money card shows the guest half and payments, then one line: **"Your commission $97.62 · estimate until the trip is done"**</li><li>No owner pay, no margin, no costs</li><li>The owner line shows the answer state ("Asked 40 min ago · answer by 6:00 PM") with **Ask again** and **Answer for the owner** (brokers keep `trip:confirm`)</li><li>**Owner contacts:** team brokers (`broker.is_team`) see the owner's name and phone on their own trips. Outside brokers see neither, so they can't go around KOS.</li></ul> |
+| **Earnings** `/brokers/earnings` | <ul><li>Owed to you, Paid this year</li><li>One row per trip: Estimate → Owed → Paid</li><li>Your rate, and how you're paid: team brokers "through payroll", outside brokers by Zelle</li><li>The first screen behind `commission:view-own`</li></ul> |
+
+### 5.2 Broker URL map
+
+| Old | New |
+|---|---|
+| `/brokers` (My trips) | `/brokers` (Trips, leads included) |
+| `/brokers/inquiries` | → `/brokers?lane=new` |
+| `/brokers/inquiries/[id]` | → `/brokers/trips/leads/[id]` |
+| `/brokers/trips/new`, `/brokers/trips/[id]` | Unchanged |
+| *(new)* | `/brokers/calendar`, `/brokers/earnings` |
+| `/brokers/deals/[id]` | Legacy redirect stays |
+
+---
+
+## 6. The flows, before and after
+
+Clicks are clicks or taps, not keystrokes. "Before" is the `redesign` branch today, as
+traced in the admin audit.
+
+### 6.1 Staff jobs
+
+| Job | Before | After | Clicks |
+|---|---|---|---|
+| **a. A new lead comes in** | <ul><li>Web and marketplace leads: automatic, but split across Inquiries and Trips > Requested</li><li>Phone: + → Log an inquiry → how → message → region → "Owner" → Save; or + → New trip, which skips the lead and loses conversion tracking</li></ul> | <ul><li>Every lead lands in **Trips > New** and on Today, with a reply timer from minute 0</li><li>A marketplace lead is assigned to whoever last worked that customer</li><li>Phone: + → New trip or lead → guest (type to find or create) → date and guests → **Save lead**, or **Build the trip** to go on to the boat</li><li>A trip with no lead counts as a lead converted on first contact, so reporting loses nothing</li></ul> | Phone: 7 → **5**, one door |
+| **b. Answer it** | Inquiries → row → Claim → reply in Gmail or by phone → back → Log a reply → how → text → Save | <ul><li>Today → **Reply** (opens the lead with the reply box focused) → type → **Send**</li><li>Sends by email, or text if the guest agreed. Sending claims the lead, marks it Replied, sets `first_replied_at`, stops the 20-hour alert and logs it.</li></ul> | 7 + another app → **3** |
+| **c. Build and send a quote** | <ul><li>About 14 composer clicks, with the boat picked blind; a clash shows only after you pick</li><li>Owner pay typed by hand, no margin shown</li><li>Then about 9 more to find the owner's phone and call</li></ul> | <ul><li>Lead → **Build the trip** (date and guests filled in) → pick from **Free boats** (only boats free and big enough, with price and KOS keeps) → length chip → add-on (if any) → **Ask Bayview and send**</li><li>The owner's yes sends the quote by itself</li><li>A second boat: Add a boat → pick (2 more)</li></ul> | About 23 → **6** |
+| **d. The guest pays the deposit** | 0. "Paid, but the dates were taken" is fixed by hand. | 0. Dates taken becomes a Needs you row with **Move or refund**. The hold while the owner decides (7.5) makes this rare. | 0 → 0 |
+| **e. Confirm with the owner** | Boats → Owners → search → owner → copy phone → back → trip → Record the owner's OK → note → Record, plus the call | <ul><li>**0 for staff.** The app asks by text and email; the owner taps twice.</li><li>Stuck: Needs you row → **Call** (phone shown) → **Answer for Bayview** → Yes · By phone → Save</li></ul> | About 11 + a call → **0** (3 when stuck) |
+| **f. Confirm the booking** | Automatic, but a dead end: an OK and a captain recorded before payment never confirm | Automatic every time: `reserveIfPaid` also runs `confirmIfReady` | Dead end → **0** |
+| **g. Collect the balance** | Reminders are automatic. To nudge: Copy the guest's trip link → open email → paste → send | Reminders as built, or the header's gold **Send Maria the balance link**, or the Needs you row | 3 + another app → **1** |
+| **h. Record a Zelle payment** | Cmd+K → type → trip → Record payment → amount chip → reference → Record | Money → To collect → **Record payment** (Zelle, today and the balance filled in) → reference → **Record**. Or search the amount. | 7 → **3** |
+| **i. Assign a captain** | Assign → all 24 captains → pick → maybe refused after picking. The captain isn't told. | Needs you "No captain" row, or the header button → **Assign a captain** → free, licensed captains first; busy ones greyed with the reason → pick. The captain is emailed (and texted) the trip sheet. | 3+ → **2** |
+| **j. Change a trip** | Edit trip → change → Done. The owner and captain are never told. | Edit trip → change → Done. The owner is **asked again** when the time, length, boat or owner pay moved; the guest gets the new-time notice; the captain is told. | 3 → 3, with 3 messages now automatic |
+| **j. Cancel with a refund** | ⋯ → Cancel → form; then per payment ⋯ → Refund → amount → why → "Lowers the price by" → note → Refund; then Economics → Use $X per boat | ⋯ → **Cancel and refund** → reason chip → **Cancel trip**. One dialog: the refund is filled in with everything paid and split across payments for you (card refunds go through Stripe; a Zelle refund lands in Money > To pay); the owner's share is filled in with the suggestion; "Tell the guest" and "Tell the owner" are on. | About 15 across 3 panels → **4** |
+| **k. See what KOS makes** | Admins scroll to Economics. Commission is never shown. | The money card at the top of the right rail; a KOS keeps column on Trips; Money → Report | 2 + scroll → **0** |
+| **l. What an owner is owed or was paid** | Boats → Owners → owner → Payouts. Nothing on the trip. | <ul><li>On the trip: "Owner gets $2,400 · direct deposit · releases Sun Nov 8"</li><li>All owners: Money → To pay</li><li>One owner: the owner's name on the trip → the owner face</li></ul> | 4 → **0** (1 across owners) |
+| **m. Add a boat and its rates** | Long create form → edit page with 3 separate saves → another page for the calendar | + → **New boat** sheet (name, owner (required), region, category, guests, first rate's net) → Create. You land on the boat page with a "To go live" checklist. Each rate is a row: tap → net → Save; the guest price fills in from the margin. | 15+ over 3 pages → **6**, then 2–3 per row |
+| **n. Invite an owner** | Boats → Owners → New owner → form → Save → Move boats here → pick → Team → invite → role → Send | Boat page → Owner row → **Change** → New owner (name, email, phone, how they're paid, **Ask or Pre-approved**, "Invite to the portal" on) → Save. One save moves the boat, suggests and sets the nets, and sends the invite. | About 12 → **5** |
+
+### 6.2 The owner's jobs
+
+| Job | Before | After |
+|---|---|---|
+| Answer a request | Not possible: staff phone them | Tap the link → **Yes, I can** (**2 taps**). Or Overview → Yes (1). |
+| See what's coming up | 0, but rows don't open | 0, and each row opens the charter page (dock, time, guests, occasion, captain) |
+| Block dates | Boat → Block dates → kind → from → to → Save (about 5). The calendar is read-only and hides holds. | Boat → tap or drag days → kind → **Block** (**3**). Holds and imports show. |
+| Change a rate | 3 | 3 (unchanged; it works) |
+| Edit details or photos (KOS-managed boat) | Impossible: "Request a change" → /contact | Boat → Listing → row → Save (**3**). Staff get a notice. |
+| Connect a Boatsetter calendar | Admin only | Boat → Calendar → Connect a calendar → paste → Save (**3**) |
+| Stop being asked each time | Not possible | Boat → Rates and rules → "Ask me before each booking" off (**2**) |
+| See earnings | 1, with different words for the same state | 1, one set of words, and each charter shows how its pay was worked out |
+| Set up payouts | Earnings → scroll → set up; never prompted | Overview "Set up payouts" row (**1**), then Stripe |
+| Invite a manager | Team tab → invite → send (3) | Account menu → Team → invite (3) |
+
+### 6.3 The broker's jobs
+
+| Job | Before | After |
+|---|---|---|
+| Claim a lead | Inquiries → row → Claim (3) | Trips → **Claim** on the row (1) |
+| Get the owner's OK | Find the owner's phone outside the app | 0: the app asks. Stuck: **Ask again** (1) |
+| See their commission | Not possible | Earnings (1), or the one line on the trip's money card (0) |
+
+---
+
+## 7. Owner confirmation, end to end
+
+**The rule in one sentence:** on a boat whose owner wants to be asked, the guest can pay
+only after the owner says yes, and the date is held while they decide.
+
+- This is "owner first" (model A in the rules audit). A no never needs a refund.
+- Instant Book and pre-approved boats keep "pay first" (model B). Both end in the same
+  Confirmed rule (paid, owner's OK, captain), so staff learn one system.
+- No card holds. No new hold kind: the existing `QUOTE_HOLD` holds the date.
+
+### 7.1 Which boats ask
+
+| Boat | Asked? | How the OK is recorded |
+|---|---|---|
+| **KOS fleet** | Never | `AUTO`, when the trip is Reserved. Nobody confirms with themselves. |
+| **Pre-approved** (`boat.owner_approval = PRE_APPROVED`; every Instant Book boat must be pre-approved) | Never asked; **told** when it's booked, with a "Can't do it" link | `AUTO`, when the trip is Reserved |
+| **Ask** (`owner_approval = ASK`) | On every trip | By the owner (link or portal), or by staff for them (phone or text) |
+
+- **Ask or Pre-approved is a required choice** on the New owner and Set owner sheets.
+  So it's decided owner by owner when Luke's list goes in, not defaulted for ~221 boats
+  at once (open question 3).
+- Owners can switch it themselves on the boat page (Owner role).
+- Turning Instant Book on requires Pre-approved (a check in the database).
+
+### 7.2 When the owner is asked
+1. **A website Request to book** on an Ask boat whose rate has a net: at once.
+   - The request is already priced from rates (built).
+   - With no net, it goes to staff as a Needs you row, "Set owner pay for Kismet".
+2. **A staff trip:** when staff press **Ask {owner} and send**.
+   - The quote is built once. The owner's yes sends it to the guest automatically.
+   - If staff already have the OK from a call, they tick **"I already have the owner's
+     OK"**, pick By phone or By text, and add a note if they like. The button becomes
+     **Send the quote**.
+3. **A booked trip changes** time, length, boat or owner pay.
+   - The OK is cleared. Time and boat already clear it (`update-trip-details.ts:204`,
+     `swap-trip-boat.ts:122`); length and owner pay are new.
+   - The owner is asked again with "Changed: was Sat 10 AM–2 PM, now Sat 1–5 PM".
+   - The trip stays Reserved. The guest isn't touched.
+4. **Staff press Ask again** on the trip: a fresh link; the old one stops working.
+
+### 7.3 How they're asked
+- **An email**, plus **a text** if the owner account agreed to texts
+  (`owner_account.sms_consent_at`) and hasn't replied STOP (`sms_opted_out_at`).
+- **To whom:** the account's Owner and Manager members, or, with no members, the
+  account's contact email and phone (the existing `ownerPayRecipients` fallback).
+- **The text:**
+  > KOS Yachts: can Kismet do Sat Nov 28, 11 AM–3 PM, 8 guests (anniversary)? You'd earn
+  > $2,400. Not booked yet. Answer by Fri 2:15 PM: kosyachts.com/o/x7Kq…
+
+  Managers get the same text without the pay.
+- **The link** opens `/o/[token]`, the charter page in answer mode, with no login.
+  - The token is an HMAC over (trip boat id, `owner_asked_at`). Asking again changes
+    `owner_asked_at`, so old links die. No token table.
+  - It works until the trip starts, so a late yes is possible (7.8).
+- **The same request** sits in the portal: Overview > Waiting on you, and Charters >
+  Requests.
+- **Text consent** is recorded three ways:
+  - the "Text me future requests" box on the answer page
+  - the owner's Notifications setting
+  - staff ticking "Agreed to texts" on the owner face after a call (with the date)
+
+  Until then, asks go by email only. Rule 14.1 covers guests, so owners need their own.
+
+### 7.4 The deadline and the reminder
+The window shrinks as the trip gets closer. The base is a setting Luke can change
+(`app_setting.owner_answer_hours`, default 24). The shorter tiers are code rules.
+
+| Trip starts in | Owner has | Reminder (email and text) |
+|---|---|---|
+| More than 7 days | 24 hours (the setting) | At 12 hours |
+| 2 to 7 days | 8 hours | At 4 hours |
+| Under 48 hours | 2 hours | At 1 hour |
+
+- **The cap:** the deadline is never later than 3 hours before the start.
+- **Quiet hours:** texts go only from 8 AM to 9 PM, boat-local time. Email goes at once.
+  - An ask made in quiet hours sends the email at once and the text at 8 AM, and its
+    window starts at 8 AM.
+- **Short notice overrides quiet hours.** If starting the window at 8 AM would push the
+  deadline past the cap, the ask is urgent:
+  - the email and the text go at once, quiet hours or not
+  - the deadline is the cap
+  - the assigned person and the admins get a bell row and an alert at once, with the
+    owner's phone: "Short notice: call Bayview, trip at 10 AM"
+
+  *Example:* a request at 10 PM for a 10 AM trip tomorrow. Email and text go at 10 PM,
+  staff are alerted at 10 PM, and the deadline is 7 AM.
+- **Under 3 hours to the start,** nothing is sent by link. Staff get a row: "Call Bayview
+  now". The boat's advance notice (rule 3.6) normally stops this from happening.
+
+### 7.5 The date is held while the owner decides
+- A `QUOTE_HOLD` on the Requested trip boat, expiring at the deadline **plus 2 hours**
+  (time for staff to call). The database guard means nobody else can sell that slot.
+- `busy_time`'s checks already allow a `QUOTE_HOLD` on any trip boat. Only app logic
+  changes:
+  - The ask creates the hold.
+  - On a yes, the hold becomes the normal quote hold (48 hours from the yes, never past
+    the start).
+  - The sweeper, on a Requested trip's hold, logs "No answer from Bayview; date
+    released" instead of "quote hold expired".
+  - `lose-expired` is unchanged: a Requested trip with nothing paid is Lost once its
+    start passes.
+
+### 7.6 On a yes
+1. The yes is recorded: `owner_confirmed_at`, `owner_answered_via` (`LINK`, `PORTAL`,
+   `PHONE` or `TEXT`), and who answered.
+2. The trip moves Requested → Quoted, and the quote hold starts.
+3. **The guest gets the trip link** by email (and text if they agreed). For a website
+   request, the Pay button unlocks.
+4. The timeline reads: "Owner · Bayview said yes by link" and "Auto · Quote sent to
+   Maria by email".
+5. The owner's charter shows "You said yes · waiting on the guest to pay". If the quote
+   hold runs out unpaid, the owner gets `owner.date_released` (email only).
+6. Once the guest pays and a captain is assigned, the trip is **Confirmed
+   automatically** (built). The 48-hour "not confirmed" alert now mostly flags missing
+   captains.
+
+### 7.7 On a no
+1. The owner picks a reason: **Booked elsewhere · Using it myself · Maintenance · Not at
+   this price · Other**.
+2. For the first three, **"Block these dates on my calendar"** is ticked by default. It
+   adds a `BLOCK`, `OWNER_USE` or `MAINTENANCE` row for that slot, so the boat isn't
+   offered again. The owner can untick it.
+3. The hold is released.
+4. The assigned person gets an email and a red Needs you row: **"Bayview can't do
+   KOS-1055 · Sat Nov 28 · Booked elsewhere"**, with:
+   - **Offer another boat:** Free boats for the same slot and group. Picking one asks
+     that boat's owner.
+   - **Mark lost** (reason: date not available).
+   - For "Not at this price" (admins): **Change owner pay and ask again**.
+5. **The guest, on a website request,** gets `guest.request_declined`: "Kismet can't make
+   it on Nov 28. Our team is finding you options and will be in touch today." Staff-built
+   trips send the guest nothing automatically; staff are already talking to them.
+6. If nobody acts within 4 working hours, the row goes to all admins.
+
+### 7.8 On no answer
+1. The reminder goes at the halfway point.
+2. At the deadline the timeline logs "No answer from Bayview". The assigned person and
+   the admins get a red row: **"Bayview didn't answer · KOS-1055 · Sat Nov 28"**, with:
+   - **Call** (the phone, for admins and team brokers)
+   - **Answer for Bayview**
+   - **Ask again**
+   - **Offer another boat**
+3. The hold stays 2 more hours, then the sweeper releases it. Nothing is cancelled: KOS
+   is a concierge, and finding another boat is the job.
+4. **A late yes** through the link tries to take the date again.
+   - Still free: it goes through as a normal yes.
+   - Taken: the page says "That date was taken in the meantime. KOS will be in touch",
+     and staff are alerted.
+
+### 7.9 What the guest sees meanwhile
+- **Website request:**
+  - The `guest.request_received` email says: "We're checking with the boat. You'll hear
+    by 6:00 PM."
+  - Their trip page shows the price they already saw, with **Pay locked**: "Confirming
+    your date with the boat."
+- **Staff-built trip:** nothing until the quote goes out.
+
+### 7.10 What staff see meanwhile
+- **Trips list:** the Next column shows **"Owner · 18h left"**. The Waiting on filter has
+  Us, Owner and Guest.
+- **Trip page:** the owner line says "Asked by text and email 40 min ago · answer by
+  6:00 PM", with **Ask again** and **Answer for Bayview**.
+- **Today:** the hero chip "Waiting on owners 2". **Nothing in Needs you or the bell
+  while the clock runs.** The bell flags only no-answers, declines, short-notice asks and
+  failed sends.
+- **Timeline:** every ask, reminder and answer is a line marked **Auto** or **Owner**.
+
+### 7.11 After payment
+- **Pre-approved and Instant Book:**
+  - The OK is recorded `AUTO` at payment.
+  - The owner gets `owner.new_booking` with a **"Can't do it"** link.
+- **A "Can't do it" after payment** becomes an urgent row for admins: "Bayview can't do
+  KOS-1042 · paid $1,669.04", with **Offer another boat** and **Cancel and refund**. The
+  trip never cancels itself (rule 9.2).
+- **Owners are told:** `owner.new_booking` when a guest pays, `owner.trip_changed` on
+  edits, and `owner.trip_cancelled` on a cancel or a dropped boat.
+
+### 7.12 Turning it on
+- Owner confirmation ships in wave 4, and its `AUTO` rule for KOS fleet boats is **turned
+  on only after the owner move** (wave 3). Until boats leave the house account, AUTO
+  would skip ~221 real owners.
+- The asks themselves are safe earlier: the migration sets every house boat to
+  Pre-approved, so a boat is asked only once it's moved with the Set owner sheet and set
+  to Ask.
+
+---
+
+## 8. Money
+
+### 8.1 The money card, worked example
+**KOS-1042.** Kismet (Azimut 55), Miami, Sat Nov 7 2026, 10:00 AM–2:00 PM EST, 10
+guests, a birthday.
+- **Owner:** Bayview Marine LLC, paid by direct deposit. Kismet's 4-hour net is $2,400,
+  and its margin is 15%. The cleaning fee is $150.
+- **Add-on:** a Seabob, $300 to the guest, $200 to the vendor.
+- **Captain:** Dan Ortiz, a $250 cost.
+- **Broker:** Coastline Concierge (an outside broker) brought it, at 20% (open question 4).
+- **The guest** paid the 50% deposit by card on Oct 19 and the balance by Zelle on
+  Oct 30.
+
+| | Amount | Detail |
+|---|---:|---|
+| **Guest pays** | | |
+| Charter · Kismet · 4 hours | $2,760.00 | |
+| Cleaning | 150.00 | |
+| Seabob | 300.00 | |
+| Service fee 3.99% | 128.08 | |
+| **Total** | **$3,338.08** | |
+| Deposit · card · Oct 19 | −1,669.04 | 50% |
+| Balance · Zelle · Oct 30 · ref 8841 | −1,669.04 | Was due Sat Oct 31 |
+| **Left to pay** | **$0.00** | Paid in full |
+| **Where it goes** (admins) | | |
+| Guest pays | $3,338.08 | |
+| Owner gets · Bayview Marine LLC | −2,400.00 | 4-hour net · direct deposit · part held in their Stripe since the card deposit Oct 19, the rest topped up from KOS's balance at release · releases Sun Nov 8 |
+| Captain and costs | −450.00 | Captain Dan Ortiz $250 · Seabob vendor $200 |
+| **KOS keeps** | **$488.08** | 14.6% of what the guest pays |
+| Broker commission · Coastline Concierge | −97.62 | Brought it · 20% of KOS keeps · owed, payable Sun Nov 8 by Zelle |
+| Stripe fees | −48.70 | On the card deposit |
+| **KOS net** | **$341.76** | |
+
+### 8.2 How the numbers are worked out
+- **Charter:** $2,400 net + 15% = $2,760, rounded up to $5 (already a multiple of $5).
+  Rule 3.2.
+- **Service fee:** 3.99% of charter, cleaning and add-ons: 3.99% × $3,210 = $128.079,
+  rounded half up to $128.08. Rule 4 and Luke #4.
+- **Deposit:** 50% of $3,338.08 = $1,669.04. **Balance due:** 7 days before the trip,
+  Sat Oct 31. Rule 8.1.
+- **KOS keeps:** $3,338.08 − $2,400 − $250 − $200 = $488.08. This is today's
+  `kosRevenueCents` in `shared/money/revenue.ts`.
+- **Commission:** `commissionAmountCents(48,808, 2000)` = $97.62. The service fee is
+  inside the base, as the code does today.
+- **Stripe fees** are read from Stripe on each payment. Here, an illustrative 2.9% + 30¢
+  on the card deposit ($48.70). The Zelle balance has none.
+- **KOS net:** $488.08 − $97.62 − $48.70 = $341.76. This is today's `kosKeepsCents`.
+- **Cleaning stays with KOS.** Owner pay is the net only, so the $150 sits inside KOS
+  keeps (open question 6).
+
+### 8.3 Who sees what
+- **Admins** see the whole card.
+- **Brokers** see Guest pays, the payments and Send, then one line in place of "Where it
+  goes": "Your commission $97.62 · estimate until the trip is done".
+- **Owners** never see this card. Their charter page shows "You earn $2,400 = 4 hours at
+  your $2,400 net".
+- **Editing:**
+  - Guest price lines change only in Edit trip, as today.
+  - Clicking **Owner gets** or the **commission** opens a small dialog for admins (the
+    amount, or the rate on this trip).
+- **Brought by** lives on the commission line. With no broker: "Brought by KOS · Add a
+  broker".
+
+### 8.4 The KOS fleet variant, and why fleet share matters
+The same trip on a KOS fleet boat:
+
+| | No fleet share (today) | With a fleet share net of $2,400 |
+|---|---:|---:|
+| Owner gets | KOS fleet · kept · $0.00 | KOS fleet share · kept · −$2,400.00 |
+| KOS keeps | $2,888.08 (86.5%) | $488.08 (14.6%) |
+| Commission at 20% | **$577.62** | **$97.62** |
+
+- Without a fleet share net, a broker earns about **6 times more** on a KOS boat than on
+  an owner's boat at the same price.
+- With one, the fleet share is never paid out. It's counted as fleet income in Money >
+  Report, and every boat's margin compares like for like (open question 5).
+
+### 8.5 The low-margin warning
+When KOS keeps is under 8% of what the guest pays, the composer and the money card show
+an amber line.
+
+- *Example:* a 4-hour trip on a $1,200-net boat at 15%.
+  - The guest pays $1,380 + $55.06 fee = $1,435.06.
+  - With a $200 captain, KOS keeps **$35.06, 2.4%**.
+- On a 15% margin, the captain eats most of KOS's share. Today the app hides that; now
+  you see it before the quote goes out.
+
+### 8.6 Payout dates
+- **Today's code is wrong for afternoon trips.** `autoPayoutDate`
+  (`features/owner-accounts/owner-accounts.constants.ts:35`) adds 24 hours to the trip's
+  end, then waits for the 15:00 UTC run. So a trip ending 2:00 PM EST Sat Nov 7 is paid
+  **Mon Nov 9**. Rule 11.2 says the day after.
+- **The fix (wave 0):**
+  - A trip boat is due on the first daily run on the **local day after the trip's local
+    end date**. That's 10:00 AM EST / 11:00 AM EDT in Miami and Connecticut, an hour
+    earlier in Chicago.
+  - `run-daily-payouts.flow.ts` selects by that local date instead of "now − 24 hours".
+- **The screens never write "the day after the trip".** They print the date
+  `autoPayoutDate` returns. Before the fix, KOS-1042's card says "releases Mon Nov 9";
+  after it, "releases Sun Nov 8".
+- "Releases" means the money leaves Stripe for the owner's bank. Banks take 1–2
+  business days.
+
+### 8.7 Payout words
+One set of words, in admin and the owner portal alike. It replaces `PAY_NOTES`,
+`PAY_STATE_HELP` and `PayoutsList`'s `statusChip`. Each state has one sentence, shown
+under the chip (not in a tooltip), and the sentence depends on how the owner is paid.
+
+| Data | Owner sees (chip · sentence) | Admin sees |
+|---|---|---|
+| Pay set, trip ahead | **Upcoming** · Direct deposit: "Paid to your bank Sun Nov 8." Zelle: "KOS sends it by Zelle Sun Nov 8." | Owner pay set |
+| `HELD` after the trip | **Scheduled** · "Releases to your bank •••4421 Sun Nov 8." | Held in their Stripe · releases Sun Nov 8 |
+| Zelle, trip over, not sent | **Scheduled** · "KOS sends it by Zelle Sun Nov 8." | Zelle due Sun Nov 8 · **Mark sent** |
+| `PENDING` | **Sending** · "On its way to your bank. Banks take 1–2 business days." | Payout in flight |
+| `PAID` | **Paid** · "Nov 9 · direct deposit •••4421" or "Nov 8 · Zelle" | Paid Nov 9 |
+| Paid to a previous owner | **Paid to the previous owner** · "Ask KOS if that's not right." | Paid to the previous owner |
+| Awaiting a decision | **On hold** · "The charter was cancelled. KOS is settling your share and will email you." | Decide owner pay · **Use $480** |
+| Dispute open | **On hold** · "A card dispute is open on this charter." | Held: dispute |
+| `FAILED` | **Problem** · "Your bank returned it. Update your bank." | Payout failed · **Open owner** |
+| `REVERSED` | **Taken back** · "Returned after a cancellation." | Reversed |
+
+- **Never** "set aside in your Stripe" for a Zelle owner.
+- **Never** "within a day or two" (nothing automates Zelle).
+
+---
+
+## 9. Screen specs
+
+These are the 12 screens to mock up, plus notes for the rest.
+- **Theme:** dark glass with gold as the action color, using `GlassPage`, `GlassPanel`
+  and `GlassStat`. Lists use `GlassPage fill compact`; detail pages use the roomy
+  default.
+- **Controls:** round, fat pill controls. Glass secondary buttons, never outline.
+- **Chips:** coloured text chips with no icon circles. Role chips: Staff gold, Broker
+  violet, Owner pink, Captain cyan, Crew emerald, Guest sky, Deactivated red.
+- **No eyebrows, no subtitles.**
+- **Mock dates:** "today" is Thu Nov 5, 2026 unless a screen says otherwise.
+
+### 9.1 Admin Today, `/admin`
+**Purpose:** what needs a person now, and what's on the water this week.
+
+**Regions**
+- The hero, full width over the fleet photo.
+- Below it, two columns at `xl` (8/4): Needs you, then Next 7 days on the left; Recent
+  money on the right, full height.
+
+**Blocks, in order**
+1. **Hero**
+   - "Booked in November" **$41,280**, with the gold sparkline.
+   - Four 200px chips, each a link:
+     - **KOS keeps, November** $5,960 → Money > Report
+     - **To collect** $9,804 · 4 trips → Money > To collect
+     - **Waiting on owners** 2 → Trips, Waiting on: Owner
+     - **Zelle to send** $1,850 · 1 → Money > To pay
+   - No greeting and no New trip button (it's in +).
+2. **Needs you**
+   - A **Mine / Everyone** pill (Everyone by default for admins), remembered per viewer.
+   - Groups **Now · Today · This week**, each shown only with rows. At most 5 rows per
+     group, then "+3 more".
+   - **Each row:** a kind chip (Guest sky, Owner pink, Crew cyan, Money emerald, System
+     violet), one sentence, a timer when there's a deadline, the assignee's avatar, and
+     **one gold button** (plus at most one glass button). The whole row opens the
+     record.
+
+   | Group | Kind | Sentence | Buttons |
+   |---|---|---|---|
+   | Now | Owner | Harbor Line didn't answer · KOS-1051 · Lady Grey · Sat Nov 14 | **Answer for Harbor Line** · glass Call |
+   | Now | Money | Balance $1,804.22 overdue 2 days · KOS-1038 · Ben Carter | **Send Ben the balance link** |
+   | Now | System | Stripe balance $1,200 short for Sunday's direct deposits | **Open To pay** |
+   | Today | Guest | Reply to Priya Shah · 12 guests, Sat Nov 21, sandbar · asked 3h ago | **Reply** |
+   | Today | Money | Pay Harbor Line $1,850 by Zelle · KOS-1036 ended yesterday | **Mark sent** |
+   | Today | Guest | Tom Reyes's quote ends 9:00 PM, not paid · KOS-1049 | **Nudge Tom** |
+   | This week | Crew | No captain · KOS-1047 · Wavelength · Sun Nov 8, 1:00 PM | **Assign a captain** |
+
+3. **Next 7 days**
+   - Day headers ("Fri Nov 6").
+   - **Each row:** time · boat · guest · guest count, then readiness chips in words.
+     Missing items are amber. Rows have no buttons; a tap opens the trip.
+
+   | Day | Row | Chips |
+   |---|---|---|
+   | Fri Nov 6 | 6:00 PM · Bluefin · Lena Novak · 6 | KOS fleet · Capt. Luis · Paid |
+   | Sat Nov 7 | 10:00 AM · Kismet · Maria Alvarez · 10 | Owner OK · Capt. Dan · Paid |
+   | Sun Nov 8 | 1:00 PM · Wavelength · Chris Lee · 14 | Owner OK · **No captain** · Paid |
+   | Tue Nov 10 | 11:00 AM · Lady Grey · Ben Carter · 8 | Owner OK · Capt. Dan · **$1,804 overdue** |
+
+4. **Recent money** (right rail): signed amounts, no icons, newest first.
+   - Nov 5 · +$2,140.00 · Deposit · KOS-1053 · card
+   - Nov 4 · −$2,950.00 · Direct deposit · Palm Key Yachts · KOS-1033
+   - Nov 4 · −$320.00 · Refund · KOS-1029 · goodwill
+   - Nov 3 · +$2,875.00 · Paid in full · KOS-1050 · card
+
+**Actions:** only the row buttons. Each does the job inline, with a dialog only where a
+form is needed (Answer for, Mark sent, Assign). The row then leaves with a toast, and
+Undo where possible.
+
+**States**
+- Empty Needs you: "Nothing needs you. Next departure Fri 6:00 PM."
+- Empty week: "No trips in the next 7 days."
+- Loading: each block has its own skeleton.
+- Error: a "Couldn't load this · Retry" pill inside the block; the other blocks still
+  render.
+
+**Mobile**
+- The hero shrinks to the number and sparkline, with the chips 2×2.
+- Then Needs you: each row is a sentence with a full-width button under it.
+- Then Next 7 days as cards, then Recent money (last 5).
+- Single-column grids get `grid-cols-1`.
+
+### 9.2 Trips, the one place leads and trips live, `/admin/trips`
+**Purpose:** every lead and trip, and who has the ball.
+
+**Regions:** `GlassPage fill compact` with `AdminListShell`. One toolbar row:
+- "Trips" and a round gold **+** (the New trip or lead sheet)
+- the search pill
+- lane pills, scope pills, Filters
+
+Then the table.
+
+**Lane pills, with counts**
+
+| Pill | What's in it |
+|---|---|
+| **Open** (default) | Everything not Done or Closed, sorted by the next deadline |
+| **New** | Leads (NEW, REPLIED) and Requested trips |
+| **Quoted** | Quoted trips, sorted by when the hold ends |
+| **Booked** | Reserved and Confirmed |
+| **Done** | Completed |
+| **Closed** | Lost, Cancelled, and closed leads |
+
+- Search looks across every lane, so there's no All pill.
+- "Waiting on owner" is not a stage. It's the **Waiting on** filter (Us · Owner ·
+  Guest) and the Next column's chip.
+- **Scope:** Mine · Unassigned · Everyone.
+- **Filters:** region, channel, boat, owner (only ever the boat's owner), assigned,
+  dates, waiting on.
+
+**Columns**
+1. **Trip:** "KOS-1042", or "Lead". Under it, muted: Request, Staff or Instant Book.
+2. **Guest**
+3. **Boat and when:** "Kismet · Sat Nov 7 · 10 AM–2 PM". A lead shows what they asked:
+   "Wants Sat Nov 21 · 12 guests · sandbar".
+4. **Next:** one gold verb button when the ball is with us, otherwise a countdown chip:
+   **Owner · 18h left** (pink), **Guest · hold ends 9 PM** (sky), **Ready** (green).
+5. **Total**
+6. **Paid:** Unpaid · Deposit · Paid · Overdue
+7. **KOS keeps** (admins, can be hidden)
+8. **Assigned:** avatar, or **Claim**
+
+**Sample rows**
+
+| Trip | Guest | Boat and when | Next | Total | Paid | KOS keeps | Assigned |
+|---|---|---|---|---|---|---:|---|
+| Lead | Priya Shah | Wants Sat Nov 21 · 12 guests · sandbar | **Reply** | Budget $3,000 | — | — | Claim |
+| KOS-1055 · Request | Omar Haddad | Kismet · Sat Nov 28 · 11 AM–3 PM | Owner · 21h left | $3,338.08 | Unpaid | $488.08 | Jane |
+| KOS-1051 · Staff | Sofia Grant | Lady Grey · Sat Nov 14 · 10 AM–2 PM | **Answer for Harbor Line** | $2,610.45 | Unpaid | $312.40 | Ana |
+| KOS-1049 · Staff | Tom Reyes | Sundance · Sun Nov 15 · 12–4 PM | Guest · hold ends 9 PM | $4,150.62 | Unpaid | $596.10 | Jane |
+| KOS-1047 · Request | Chris Lee | Wavelength · Sun Nov 8 · 1–7 PM | **Assign a captain** | $6,208.33 | Paid | $702.85 | Jane |
+| KOS-1042 · Staff | Maria Alvarez | Kismet · Sat Nov 7 · 10 AM–2 PM | Ready | $3,338.08 | Paid | $488.08 | Jane |
+| KOS-1038 · Staff | Ben Carter | Lady Grey · Tue Nov 10 · 11 AM–3 PM | **Send Ben the balance link** | $3,608.45 | Overdue | $402.09 | Ana |
+
+**Actions**
+- A row opens the trip page or the lead face.
+- The Next button works in place, opening its own dialog.
+- Claim and Assign work from the row.
+
+**States**
+- Empty lane: one sentence per lane ("Nothing quoted.").
+- No search match: "Nothing matches 'smith'".
+- Loading: `AdminListLoading`.
+- Error: a glass row with Retry.
+
+**Mobile**
+- Each row becomes a card: guest and ref on top, boat and when in the middle, the Next
+  button or chip full width at the bottom.
+- Pills scroll sideways; filters open in a sheet.
+
+### 9.3 The trip page, `/admin/trips/[id]`, with its lead face at `/admin/trips/leads/[id]`
+**Purpose:** one booking in one reading order, the money in one card, the next step on
+the gold button.
+
+**Mock state:** KOS-1042 as of Thu Oct 29. The deposit is paid, the owner said yes,
+Captain Dan is assigned (so it's Confirmed), and the balance is due Sat Oct 31.
+
+**Regions**
+- The header, full width.
+- Below it, 8 columns on the left (Trip details, then the Timeline) and a 4-column money
+  rail on the right that stays in place as you scroll.
+
+**Header**
+- The boat's photo.
+- **"KOS-1042" above "Maria Alvarez"** (the name links to her person page). Under the
+  name, only "Created 11 days ago". No stage chip, no source.
+- **Right side:**
+  - the stage-aware headline number: **Balance due $1,669.04 · Sat Oct 31**
+  - the gold **Send Maria the balance link**
+  - glass **Edit trip**
+  - ⋯: Assign to, Mark lost, Reserve with pay later (admins), No-show, Reopen, **Cancel
+    and refund**
+- **Contact band,** one line lined up with the name: maria.alvarez@example.com · (305)
+  555-0118 (both copy) · **Assigned to Jane** (inline picker).
+
+**The gold button, by state**
+
+| State | Button |
+|---|---|
+| Lead, not replied | **Reply** |
+| Lead, replied | **Build the trip** |
+| Staff draft on an Ask boat | **Ask Bayview and send** |
+| Staff draft on a fleet or pre-approved boat | **Send the quote** |
+| Asked, waiting on the owner | none (the owner line has the countdown) |
+| Owner said no | **Offer another boat** |
+| Quoted, owner said yes, hold ends within 12 hours | **Nudge Maria** |
+| Paid, but the dates were taken | **Move or refund** |
+| Reserved, a boat has no captain | **Assign a captain** |
+| Balance due within the reminder window, or overdue | **Send Maria the balance link** |
+| Cancelled, owner pay not decided | **Decide Bayview's pay** |
+| Confirmed and paid in full | none; the headline reads "Paid" |
+
+**Left: Trip details** (one panel, with Boat, Captain and Crew together on the first
+row, as in the September round 3 layout)
+- **Row 1:** Boat **Kismet** (link; ⋯ Change or Drop) | Captain **Dan Ortiz** (Change) |
+  Crew (Add).
+- **The owner line,** under the boat: **Bayview Marine LLC** (link to the owner face) ·
+  (305) 555-0172 (tap to call; admins and team brokers) · "Said yes by link · Oct 18,
+  4:10 PM". The other states it can show:
+  - "Asked by text and email 40 min ago · answer by 6:00 PM" [Ask again] [Answer for
+    Bayview]
+  - "No answer by 6:00 PM · date held until 8:00 PM" [Answer for Bayview] [Ask again]
+  - "Said no: not at this price" [Change pay and ask again] [Offer another boat]
+  - "KOS fleet · no OK needed", or "Pre-approved · told Oct 19"
+- **Row 2:** From Sat Nov 7, 10:00 AM | To 2:00 PM.
+- **Row 3:** Guests 10 | Pickup Miami Beach Marina | Occasion Birthday.
+- Then guest notes and staff notes.
+- **A second boat** turns this into one compact block per boat. "Add a boat" is a
+  full-width glass button at the bottom of Edit trip.
+- **Edit trip** turns this panel into the editor (`TripEditor`), and the money card
+  previews live.
+
+**Left, below: Timeline**
+- The reply box on top: **Email · Text · Log a call · Note**.
+- Entries newest first. Automatic lines carry an **Auto** chip and the owner's an
+  **Owner** chip:
+  - "Auto · Balance reminder sent to Maria by email · Oct 28, 9:00 AM"
+  - "Jane assigned Captain Dan Ortiz · Oct 22 · Trip confirmed"
+  - "Auto · Deposit $1,669.04 received by card · Oct 19"
+  - "Auto · Quote sent to Maria by email · Oct 18, 4:10 PM"
+  - "Owner · Bayview said yes by link · Oct 18, 4:10 PM"
+  - "Auto · Asked Bayview by text and email · answer by Oct 19, 2:15 PM"
+- A failed message shows in red with Retry.
+
+**Right: the money card** (8.1), with a green **Record payment** in its header.
+- For this mock: Deposit · card · Oct 19 −$1,669.04, and **Balance due $1,669.04 · Sat
+  Oct 31**.
+- Then "Where it goes" (admins), as in 8.1.
+- At the bottom: **Send to Maria**, with Email and Text ticks, **Send the link** and Copy
+  link.
+- Each payment row has ⋯ Refund / Correct.
+- It replaces `BreakdownPanel`, `EconomicsPanel`, `PaymentsPanel` and `SendToGuest`.
+
+**The lead face,** `/admin/trips/leads/[id]`
+- The same header, with **"Lead"** where the number goes. The gold button is **Reply**,
+  then **Build the trip**. ⋯ holds Close (with a reason) and Reopen.
+- **Left: What they asked:** date (flexible?), guests, boat, region, occasion, budget,
+  and their message.
+- **Below it: Free boats** for their date and group, up to 6. Each shows its price,
+  KOS keeps (admins), an "Asks owner" or "Pre-approved" chip, and **Use**, which opens the
+  composer prefilled.
+- **Right:** the money card shows only "Budget $3,000".
+- There's no owner line until a boat is picked.
+
+**States**
+- Loading: skeletons for the header and the panels.
+- Not found: "This trip doesn't exist or was merged" with Back.
+- Lost or Cancelled: no gold button; the money card shows what was kept and what was
+  refunded.
+- A failed action shows its error in plain words under the button ("Kismet is already
+  busy 1–3 PM. Pick another time.").
+
+**Mobile**
+1. The header stacks: photo, number, name, headline number, then the full-width gold
+   button.
+2. The money card, collapsed to "Balance due $1,669.04 · Sat Oct 31"; tap to expand.
+3. Trip details.
+4. The timeline, with the reply box docked at the bottom.
+
+### 9.4 The composer, `/admin/trips/new`
+**Purpose:** from a lead or a phone call to a quote, without picking a boat blind.
+
+**Regions:** the form on the left; a sticky **Price and money** panel with Save on the
+right.
+
+**Left, in order**
+1. **Guest:** prefilled from the lead, or search or create. It warns when that email or
+   phone already exists.
+2. **When and who:** date, start, length chips (2, 3, 4, 6, 8 hours, Day), guests,
+   region.
+3. **Free boats:** the shared Find a free boat component.
+   - Only boats that are free, big enough, inside operating hours and notice, and with no
+     import clash.
+   - Each card shows the photo, name, seats, the all-in price for that length, **KOS
+     keeps** (admins) and an "Asks owner" or "Pre-approved" chip.
+   - Sample for 12 guests, Sat Nov 21, 10 AM, 4 hours:
+
+     | Boat | Seats | All-in price | KOS keeps | Chip |
+     |---|---|---:|---:|---|
+     | Kismet · Azimut 55 | 12 | $3,026.11 | $376.11 · 12.4% | Asks owner |
+     | Sundance · Pershing 62 | 13 | $3,795.64 | $545.64 · 14.4% | Pre-approved |
+     | Sea Major · Azimut 60 | 12 | $3,327.68 | $3,077.68 · fleet | KOS fleet |
+
+   - "Show busy boats" at the bottom greys them in with the reason ("Wavelength · busy
+     9 AM–3 PM").
+   - "Add a boat" adds a second picker.
+4. **Add-ons and discount.**
+5. **About:** channel, occasion, assigned to (you by default), **brought by**.
+
+**Right: Price and money**
+- The guest lines and total, then the deposit and when the balance is due.
+- Admins also see: Owner gets → Captain (estimate) → Costs → **KOS keeps $ and %** →
+  Commission.
+- The amber line when KOS keeps is under 8%.
+- For KOS-1042: Charter $2,760.00 · Cleaning $150.00 · Seabob $300.00 · Service fee
+  $128.08 · **Total $3,338.08** · Deposit $1,669.04 to book, balance by Sat Oct 31.
+  Admins: Owner gets $2,400.00 · Captain $250.00 · Seabob cost $200.00 · **KOS keeps
+  $488.08 (14.6%)** · Coastline Concierge 20% $97.62.
+
+**Save area**
+- Email and Text ticks, and the hold length.
+- **One gold button whose words change:**
+  - "Save lead" when there's no boat yet
+  - "Ask Bayview and send" when a boat asks its owner
+  - "Send the quote" for fleet and pre-approved boats, or when **"I already have the
+    owner's OK"** is ticked (By phone / By text, with an optional note)
+- Glass **Save draft** beside it.
+
+**States**
+- A boat with no rates: "No rates yet. Set them on the boat" (link).
+- An owner's boat with no net: admins type owner pay; brokers see "Ask an admin to set
+  owner pay", and the button is disabled with that reason.
+- Nothing free: "Nothing free for 12 guests at 10 AM. 3 boats are free at 2 PM."
+- The price preview fails: an inline Retry, and Save is disabled.
+
+**Mobile:** one column. The price panel is a bottom bar showing the total and the gold
+button; it expands into the full panel.
+
+### 9.5 Calendar, `/admin/calendar`
+**Purpose:** is a boat free, and what's booked.
+
+**Regions**
+- The **Find a free boat** bar: date, start, length chips, guests.
+- Filters: region, size, owner.
+- The boats × days grid: 14 days by default, or Week and Month.
+
+**Content**
+- Boat rows (thumbnail and name) by days.
+- Cells show trips (gold pills, "10a–2p Maria"), holds (dashed, "Held for Omar · owner
+  asked"), blocks (hatched, "Owner using it") and imports (striped, "Boatsetter").
+- With Find filled in, the rows narrow to boats free for that slot, sorted by fit, each
+  showing the all-in price for that length. **This is the same query and component as
+  the composer's Free boats.**
+- Sample: Find = Sat Nov 21 · 10 AM · 4 hours · 12 guests gives "3 boats free": Kismet,
+  Sundance, Sea Major.
+
+**Actions**
+- Click an empty cell → New trip, prefilled with that boat and slot.
+- Click a trip → the trip page. Click a boat name → the boat page.
+- Admins can drag across a boat's row to block days.
+
+**States**
+- Nothing free: "No boat is free for 12 guests on Sat 10 AM–2 PM. Try 2–6 PM." (the next
+  free slot).
+- Loading: a grid skeleton.
+
+**Mobile:** a day list ("Sat Nov 21 · 9 boats free"), with Find on top.
+
+### 9.6 People, `/admin/people`
+**Purpose:** one directory of everyone KOS deals with. It ends "Customers vs Users".
+
+**Regions:** a toolbar, then the table. The toolbar holds:
+- "People" and a round gold **+**. The sheet asks for name, email, phone and "What are
+  they?" (Guest · Owner · Captain · Crew · Broker · Staff). Owner opens the owner sheet;
+  Broker can skip the login.
+- the search pill
+- pills: **Everyone · Guests · Owners · Crew · Brokers · Staff**
+- filters: Email list OK, Texts OK, Has a login, Deactivated
+
+**Rows**
+- One per person: a customer joined to its login; a login with no customer (staff,
+  captains); a broker with no login.
+- One per **owner record**, named by the business ("Bayview Marine LLC").
+- Owner-portal logins get no row of their own unless they hold another role. They show
+  on the owner face's Team block.
+- **KOS fleet** is pinned first under Owners, with a "Kept by KOS" chip.
+- Sorted by last activity, so the 107 imported logins that never booked sink.
+
+**Columns by pill**
+
+| Pill | Columns |
+|---|---|
+| Everyone | Person + role chips · Email · Phone · Last activity |
+| Guests | Person · Email · Phone · Trips · Booked value · Last trip |
+| Owners | Owner · Boats · Paid by (Direct deposit / Zelle / **Not set** in red) · Owed now · Asks (Ask / Pre-approved) · Portal (Using / Invited / —) |
+| Crew | Person · Captain or Crew · Next trip · Trips this month · License expires |
+| Brokers | Broker · Team or Outside · Commission % · Owed · Paid this year |
+| Staff | Person · Admin or Broker · Open leads and trips · 2FA |
+
+**Sample rows (Everyone)**
+- Maria Alvarez · Guest · maria.alvarez@example.com · (305) 555-0118 · Nov 5
+- Bayview Marine LLC · Owner · ops@bayview-marine.example · (305) 555-0172 · Nov 5
+- Dan Ortiz · Captain · Nov 4
+- Coastline Concierge · Broker · No login · Oct 18
+- Jane Park · Staff · Nov 5
+- Ana Ruiz · Staff · Broker · Nov 5
+
+**Actions:** a row opens the person page or the owner face. ⋯ in the header has "Import a
+list" (moved from Marketing).
+
+**States:** "No one matches." for search; "No brokers yet." for an empty pill; standard
+loading and error.
+
+**Mobile:** cards with name, chips, a tap-to-call phone, and one key number per pill
+(Owed now, Next trip, Trips).
+
+### 9.7 The owner face, `/admin/people/owners/[id]`
+**Purpose:** an owner's whole relationship with KOS on one page. It's the owner console
+plus what only admins can do.
+
+**Header**
+- "Bayview Marine LLC", an Owner chip, and one line: "Paid by direct deposit •••4421 ·
+  Portal: 2 people · Agreed to texts Oct 2". For Zelle, "Paid by Zelle (305) 555-0172";
+  with nothing set, "**Not set up**" in amber.
+- Contact band: ops@bayview-marine.example · (305) 555-0172.
+- Actions: glass **Open as owner** (their portal, read-only, as they see it), and ⋯
+  (Invite to the portal, Edit).
+
+**Blocks, in order** (each only when it has something)
+1. **Waiting on them:** KOS-1055 · Kismet · Sat Nov 28 · 11 AM–3 PM · "answer by Fri
+   2:15 PM" [Ask again] [Answer for Bayview].
+2. **Boats:** cards. "Kismet · Azimut 55 · Live · Asks owner · nets 5 of 5 · next Sat
+   Nov 7". "Move boats here" at the bottom.
+3. **Money:** the same statement component the owner sees on Earnings: "Next payout
+   $2,400 · Sun Nov 8", then rows with the payout words (8.7). Admins also get **Mark
+   Zelle sent** and **Void** on Zelle rows.
+4. **Team:** Rob Hale (Owner), Kim Hale (Manager); Invite, Resend, Remove.
+5. **Details:** row editing for kind, contact email and phone, how they're paid, Zelle
+   contact, **Agreed to texts** (with the date), admin notes.
+6. **Timeline:** asks, answers, payouts, listing edits ("Rob updated Kismet's photos ·
+   Nov 2").
+
+**KOS fleet variant:** Money becomes "Kept by KOS", showing KOS keeps on fleet boats this
+month. No Team, no payout setup, no invite.
+
+**States**
+- An owner with no email or phone: a red row "Add an email or phone so the app can ask
+  for OKs".
+- A new owner: "No boats yet · Move a boat here".
+
+**Mobile:** one column, in the order above.
+
+**The person page,** `/admin/people/[id]`, follows the same pattern:
+- **Header:** initials, name, role chips, and a contact band with "Has a login" or "No
+  login".
+- **Gold button by role:** Guest → **New trip for Maria**; otherwise none.
+- **Blocks, each only when it applies:**
+  - Details (row editing; "Signs in with x@…" only when it differs)
+  - Trips and leads
+  - Work (staff: open assigned; captain: next 30 days and license)
+  - **Commission** (broker: rate %, team or outside, how they're paid, owed and paid)
+  - Owner of (a link to the owner face)
+  - Consent (read-only)
+  - Access (admins: roles, 2FA, password email, deactivate)
+  - Timeline
+
+### 9.8 The boat page, `/admin/boats/[id]`
+**Purpose:** the whole boat (owner, money, calendar, listing) on one page, each row saving
+itself. Its calendar, rates and listing blocks are the same components the owner portal
+uses.
+
+**Header** (over the boat photo)
+- "Kismet", with chips Live, Asks owner.
+- One line: "Owner **Bayview Marine LLC** (Change) · Paid by direct deposit · Listing run
+  by KOS".
+- Two chips: **Booked this year $31,400** · **KOS keeps this year $4,620**.
+- Actions: gold **New trip on this boat**, glass **Public page**, ⋯ (Hide, Delete).
+
+**Blocks, in order**
+1. **To go live** (only while the boat isn't live): at least 5 photos, a rate with a net,
+   a region, insurance. Each item is an inline action.
+2. **Calendar:** the month grid for November. The Sat Nov 7 trip is gold, the Sat Nov 28
+   hold dashed ("Owner asked"), Fri Nov 20 hatched ("Owner using it"). Click or drag days
+   to block them. Under it: Connected calendars and the export feed link.
+3. **Rates and money**
+   - "Margin 15% (on the owner's net)", editable. Changing it previews the new guest
+     prices before you save.
+   - Rows:
+
+     | Length | Owner's net | Guest price | Margin | Bookable |
+     |---|---:|---:|---:|---|
+     | 2 hours | $1,300 | $1,495 | $195 | Yes |
+     | 3 hours | $1,800 | $2,070 | $270 | Yes |
+     | 4 hours | $2,400 | $2,760 | $360 | Yes |
+     | 6 hours | $3,300 | $3,795 | $495 | Yes |
+     | 8 hours | $4,200 | $4,830 | $630 | Yes |
+
+   - A guest price set by hand shows "Set by hand".
+   - Cleaning fee row: $150.
+   - For a boat with no nets: **Fill nets from guest prices**. It suggests guest price ÷
+     (1 + margin), rounded down to $5, for every rate, in one confirm. 544 of 548 rates
+     need this.
+4. **Booking rules** (rows): region Miami · up to 12 guests · minimum 2 hours · notice 24
+   hours · turnaround 1 hour · hours 8 AM–9 PM · Instant Book Off · **Owner approval: Ask
+   before each booking**.
+5. **Listing:** photo strip, specs, features, description, in glass row editing.
+6. **Trips:** the next 5, with "All trips" linking to Trips filtered by this boat.
+7. **Insurance:** ends Dec 1, 2026 (amber within 45 days), with the document.
+
+**The Set owner sheet** (from Change, or + → New owner): pick an existing owner, or
+create one. It asks for:
+- name, email and phone
+- how they're paid (direct deposit or Zelle)
+- **Ask before each booking / Pre-approved** (required, no default)
+- "Invite to the portal" (on)
+- the suggested nets for each rate
+
+One save moves the boat with `correctBoatOwner` or `changeBoatOwner`, sets the nets and
+sends the invite.
+
+**States**
+- An owner's boat with a rate that has no net: an amber "Can't be quoted" chip on the
+  row.
+- A calendar not syncing: "Boatsetter calendar hasn't synced since Tue" with Retry.
+- Each block saves on its own and shows its error on the row.
+
+**Mobile:** the calendar becomes a week strip with tap-to-block; the rates become one
+card per length.
+
+### 9.9 Money, `/admin/money`
+**Purpose:** every dollar coming in or going out that someone has to act on, and the
+month's picture.
+
+**Regions:** a list page with pill tabs that carry their totals: **To collect $9,804 · To
+pay $1,850 · Commissions $311.92 · Report**.
+
+**To collect**
+- Groups: Overdue (red), Due this week, Later, Bank payments clearing, Paid but the dates
+  were taken.
+- Rows: trip · guest · due · amount left · last reminder, with **Send link** and **Record
+  payment**.
+- Sample: "KOS-1038 · Ben Carter · overdue 2 days · $1,804.22 · reminder sent Nov 3".
+
+**To pay** (admins), each group only when it has rows:
+1. **Send by Zelle** (no API, so a person sends it): "Harbor Line Charters · KOS-1036
+   ended Wed Nov 4 · $1,850.00 · Zelle (305) 555-0142 (copy)" → **Mark sent** (date and
+   reference; it sends `owner.paid`). Zelle refunds to guests land here too.
+2. **Going automatically:** "Bayview Marine LLC · KOS-1042 · $2,400.00 · releases Sun
+   Nov 8 · •••4421". No button.
+3. **Waiting on a decision:** "Northshore Boat Co. · KOS-1031 cancelled Nov 2 ·
+   suggested $480.00" → **Use $480** or **Set**.
+4. **Problems:**
+   - "Stripe balance is $1,200 short for Sunday's direct deposits ($5,500 due, $4,300
+     available)" → **Open Stripe**
+   - "Payout to Palm Key Yachts failed: the bank returned it" → **Open owner**
+
+**Commissions**
+- Grouped by broker:
+  - "Coastline Concierge · Outside · 20% · owed $97.62 (KOS-1042, payable Sun Nov 8) ·
+    paid this year $1,140" → **Mark paid** (Zelle).
+  - "Ana Ruiz · Team · 10% · owed $214.30 · paid through payroll" → **Mark October
+    paid**.
+- Each trip line shows Estimate, Owed or Paid.
+
+**Report**
+- A month picker, then lines for trips sailing that month: Guest pays $38,400 → Owner
+  share −$27,150 → Captains and costs −$5,290 → **KOS keeps $5,960** → Commissions −$420 →
+  Stripe fees −$610 → **KOS net $4,930**.
+- Two columns: **Owners' boats** (KOS keeps $2,140) | **KOS fleet** (KOS keeps $3,820).
+  By region only when more than one is active.
+- **Export CSV** for the accountant.
+
+**States:** "Nothing to collect." · "Nothing to send by Zelle today. Direct deposits run
+each morning on their own." Loading and errors per tab.
+
+**Mobile:** one card per row with the amount on the right and the button full width
+underneath. The Report becomes a stacked list.
+
+### 9.10 Owner Overview, `/owner`, with requests to confirm
+**Purpose:** what's waiting on me, and what's next. Time first, no money stats.
+
+**Regions:** the glass `OwnerHeader` with the tabs on top. Then the hero over the owner's
+boat photo, then one column (max width 3xl).
+
+**Blocks, in order**
+1. **Hero:** "Next charter · **Sat Nov 7 · 10:00 AM · Kismet**", with two chips:
+   **Charters, next 90 days 6** · **Open weekend days, next 4 weeks 3**.
+2. **Waiting on you** (only when there are requests). One card each:
+   - the boat photo, "Sat Nov 28 · 11:00 AM–3:00 PM", 8 guests, Anniversary, Miami Beach
+     Marina
+   - "Not booked yet: the guest pays after you say yes"
+   - "**You'd earn $2,400**" (Owner role only)
+   - "**Answer by tomorrow 2:15 PM**", red in the last hour
+   - a gold **Yes, I can** and a glass **Can't do it** (which opens the reason chips and
+     the "Block these dates" tick)
+3. **Coming up:** "Sat Nov 7 · 10:00 AM–2:00 PM · Kismet · 10 guests · Birthday ·
+   Confirmed · Capt. Dan", then 3 rows. Each opens the charter page.
+4. **Needs attention** (only with items): "Kismet's insurance ends Dec 1 · Upload the new
+   policy".
+5. **4-week outlook:** boats × 28 days. Booked days gold, held dashed, blocked hatched.
+   Tap an open day to block it.
+
+**States**
+- A request answered by KOS meanwhile: the card collapses to "KOS confirmed this for
+  you", then leaves.
+- A brand-new owner: "Your first charter will show here", plus the Set up payouts row.
+
+**Mobile:** the primary target. The request cards come first, full width, with Yes and
+Can't do it as fat pill buttons side by side. The outlook scrolls sideways. The tabs stay
+on top.
+
+### 9.11 Owner charter page, `/owner/charters/[tripBoatId]`, and the answer link, `/o/[token]`
+**Purpose:** everything an owner needs about one charter, and the place they answer. One
+component, two frames.
+
+**Header**
+- The boat photo, then "KOS-1055" above "Sat Nov 28 · 11:00 AM–3:00 PM".
+- "Add to calendar" (.ics).
+
+**Blocks, in order**
+1. **Status line,** one sentence:
+   - "Waiting on your answer · by Fri 2:15 PM", with **Yes, I can** / **Can't do it**
+   - "Booked: the guest paid the deposit"
+   - "Confirmed: guest paid, captain assigned"
+   - "Done"
+   - "Cancelled Nov 2 · KOS is settling your share"
+2. **The charter:** boat, time, dock or pickup, guests, occasion, the KOS captain's first
+   name, notes for the boat. No guest contact, no guest price.
+3. **Your earnings** (Owner role): "**You earn $2,400** = 4 hours at your $2,400 net, set
+   when booked on Nov 5", plus the payout word and its sentence (8.7).
+4. **What happened:** owner-safe lines only, for example "KOS asked you · Nov 5", "You
+   said yes · Nov 5", "Booked · Nov 6", "Time changed to 12–4 PM", "Paid".
+5. **Problem with this charter? Tell KOS:** logs an event and alerts the assigned person.
+
+**Answer mode** (`/o/[token]`, no login)
+- The same page without the tabs, mobile first, with big buttons.
+- Can't do it shows the reason chips (Booked elsewhere · Using it myself · Maintenance ·
+  Not at this price · Other). "Block these dates on my calendar" is ticked for the first
+  three.
+- After answering:
+  - "Thanks. KOS will take it from here."
+  - **"Text me future requests"**, a checkbox that sets `sms_consent_at`
+  - "See all your charters" (sign in, or set up a login)
+- **States:**
+  - Already answered: "Ana at KOS recorded your yes at 3:10 PM."
+  - Past the deadline: "The answer window has passed." A yes is still allowed while the
+    date is free.
+  - Changed: "This charter changed. Here's the new request."
+  - Bad link: a 404 with KOS's phone number.
+
+### 9.12 Owner Earnings, `/owner/earnings`
+**Purpose:** what I've been paid, what's coming, and why each amount is what it is.
+
+**Blocks, in order**
+1. **How you're paid:** at the top until it's set up ("Set up direct deposit", or "Use
+   Zelle"); then at the bottom, showing "Direct deposit •••4421 · Open Stripe".
+2. **One big number:** "Next payout **$2,400** · Sun Nov 8". Then chips: **Paid in 2026
+   $18,600** · **Booked ahead $9,600**.
+3. **Chart:** 11 months back and 3 ahead, with future months in the info color.
+4. **By boat.**
+5. **Statement by month.** Rows: date · boat · ref · amount · one payout-word chip with
+   its sentence under it.
+
+   | Date | Boat | Ref | Amount | State |
+   |---|---|---|---:|---|
+   | Nov 7 | Kismet | KOS-1042 | $2,400 | Upcoming · "Paid to your bank Sun Nov 8." |
+   | Oct 24 | Kismet | KOS-1031 | $2,400 | Paid · "Oct 25 · direct deposit •••4421" |
+   | Oct 10 | Kismet | KOS-1024 | $1,800 | On hold · "The charter was cancelled. KOS is settling your share and will email you." |
+
+6. **Download a monthly statement:** the same content as the email on the 1st.
+
+**States:** "No charters yet. Your first earnings will show here."
+
+**Mobile:** the chips stack, the chart becomes a 6-month bar strip, and statement rows
+become cards.
+
+### 9.13 Not mocked, but specified
+- **Broker portal:** the same Trips, Calendar and trip page components (section 5).
+- **Settings:** pill tabs (3.3), each a list of rows edited in place.
+- **New boat sheet:** name, owner (required, no default), region, category, guests, and
+  the first rate's net. It lands on the boat page.
+
+---
+
+## 10. Automation
+
+### 10.1 What runs, and what's new
+
+| # | Trigger | Action | Who's told | Status |
+|---|---|---|---|---|
+| 1 | Website, contact or term-charter form | Lead and customer; "we got your question" | Guest; team alert | Built |
+| 2 | Marketplace email | Parsed into a lead; **assigned to whoever last worked that customer** | Assignee | Built + **New** (assign) |
+| 3 | Lead or request unanswered 20 hours | Reply-due alert and a Needs you row | Assigned person or admins | Built |
+| 4 | Staff press Reply | Email or text sent; lead claimed, marked Replied, `first_replied_at` set; the alert stops | Guest | **New** |
+| 5 | Lead with no activity for 21 days, or its date passed | Closed, reason "no answer" | Timeline | **New** |
+| 6 | Request to book | Requested trip priced from rates; guest page with Pay locked; **owner asked** on an Ask boat with a net | Guest, owner, team | Request built; **ask New** |
+| 7 | Staff press "Ask {owner} and send" | Owner asked by email and text; date held (`QUOTE_HOLD` to the deadline + 2 hours) | Owner | **New** |
+| 8 | Halfway through the owner's window | `owner.confirm_reminder` (texts only 8 AM–9 PM) | Owner | **New** |
+| 9 | A short-notice ask (7.4) | Email and text at once; bell row and alert with the phone | Owner; assigned person and admins | **New** |
+| 10 | Owner says yes (link, portal, or staff for them) | Requested → Quoted; quote hold; **trip link sent to the guest**; Pay unlocks | Guest; timeline | **New** |
+| 11 | Owner says no | Hold released; block added (by reason, untickable); Needs you row and email; `guest.request_declined` on website requests; after 4 working hours, to all admins | Assigned person; guest | **New** |
+| 12 | The owner's deadline passes | Needs you and bell row with Call, Answer for, Ask again, Offer another boat; hold kept 2 more hours | Assigned person and admins | **New** |
+| 13 | A Requested trip's hold expires | Released by the sweeper; "No answer from Bayview; date released" | Timeline | Sweep built; **wording New** |
+| 14 | A late yes by link | Retakes the date if it's free; otherwise "date taken" and a staff alert | Owner; assigned person | **New** |
+| 15 | A KOS fleet or pre-approved boat is Reserved | OK recorded `AUTO`; `owner.new_booking` with "Can't do it" (not for the fleet) | Owner | **New** (fleet AUTO turned on after the owner move) |
+| 16 | A booked trip's time, length, boat or owner pay changes | OK cleared; **owner asked again**; `guest.trip_rescheduled`; captain told | Owner, guest, captain | Clear built (time, boat); **rest New** |
+| 17 | Trip cancelled or a boat dropped | `owner.trip_cancelled`; owner pay waits for a decision, with the suggestion | Owner; admins | Decision built; **notice New** |
+| 18 | Quote hold ends in 12 hours, unpaid | `guest.hold_ending`; a Needs you row with **Nudge** | Guest; assigned person | **New** |
+| 19 | Quote hold runs out after the owner said yes | `owner.date_released` (email) | Owner | **New** |
+| 20 | Every 15 minutes | Expired holds and past busy rows swept | — | Built |
+| 21 | Stale checkout | Asked of Stripe; fulfilled or expired | — | Built |
+| 22 | Guest pays by card or bank | Reserved, receipt, team alert, owner share set aside, **then `confirmIfReady`** | Guest, team | Built; **Fix** (the confirm call) |
+| 23 | Staff record Zelle, cash or check | Reserved, receipt, account invite | Guest | Built |
+| 24 | Paid, owner's OK and a captain on every boat | Confirmed; `guest.trip_confirmed` | Guest | Built (fires from payment after the fix) |
+| 25 | Captain assigned or changed; the day before | `captain.trip_assigned` with the trip sheet and .ics; `captain.trip_tomorrow` | Captain | **New** |
+| 26 | Reserved, 48 hours out, not confirmed | Alert (now mostly a missing captain) | Assigned person | Built |
+| 27 | Balance due in 3 days, on the day, overdue | Reminders with the link; overdue → a Needs you row with **Send the balance link** | Guest; assigned person | Built + **New** (button) |
+| 28 | 48 hours before; 1–3 days after | Trip details; thank-you and review | Guest | Built |
+| 29 | Every boat on the trip has ended | Completed | — | Built |
+| 30 | Requested or Quoted, start passed, nothing paid | Lost ("no answer"); a paid one is flagged | Team | Built |
+| 31 | The local day after the trip | Direct deposit released; `owner.paid` | Owner | Built; **Fix** (local date, 8.6) |
+| 32 | The local day after the trip, Zelle owner | A Money > To pay row and one rolled-up Needs you row | Admins | **New** |
+| 33 | Daily, before the payout run | "Stripe balance short for tomorrow's releases" | Admins (bell) | **New** |
+| 34 | Trip Reserved; price, refund or cost changes until Completed | Commission row (`BROUGHT`) at the broker's %, recomputed; locked at Completed | Broker (Earnings) | **New** |
+| 35 | The day after a Completed trip | Commission payable: outside brokers in Money > Commissions (Zelle); team brokers on the monthly payroll list | Admins; broker | **New** |
+| 36 | An owner with a charter ahead and no payout method | Nudge email and an Overview item | Owner | **New** |
+| 37 | Days 1–3 of the month | Owner statements | Owner | Built |
+| 38 | Daily | Stripe reconcile; insurance reminders 30 days ahead | Team; owner | Built |
+| 39 | Hourly | iCal import and clash alerts; **owners connect their own** | Team; owner | Built + **New** |
+| 40 | Hourly; webhooks | Marketing consent sync; STOP and unsubscribe, **owners included** (`sms_opted_out_at`) | — | Built + **New** |
+| 41 | A message fails 5 times | Bell item: "Text to Bayview failed: call them" | Assigned person | Retries built; **bell New** |
+| 42 | A job step fails, or hasn't logged a `job_run` in twice its interval | Bell item for admins: "Owner payouts didn't run yesterday" | Admins | **New** |
+
+### 10.2 How staff see that it ran
+- Every automatic step writes an `event` row with actor `CRON`, `SYSTEM`, `STRIPE` or
+  `OWNER`. It shows on the trip's timeline with an **Auto** or **Owner** chip:
+  - "Auto · Asked Bayview by text and email · answer by 6:00 PM"
+  - "Owner · Bayview said yes by link"
+  - "Auto · Quote sent to Maria by email"
+- Messages show their delivery state.
+
+### 10.3 How staff see that it failed
+- In the bell (the Now group), and nowhere else:
+  - a message that has used up its retries
+  - a failed or reversed payout
+  - an owner who didn't answer or said no
+  - a job step that errored or didn't run
+- Settings > Automations lists each job's last run, for when you're curious. Nobody has
+  to watch it.
+
+### 10.4 Left manual on purpose
+- **Refunds and the cancellation policy:** staff decide (rule 9.1; you chose this on Oct
+  22).
+- **Cancelling for non-payment:** staff decide (rule 8.1).
+- **Sending Zelle:** there's no API. The app lists what to send and records it in one
+  click.
+- **Matching a Zelle deposit to its trip:** search by amount helps.
+
+### 10.5 Later
+- Guest replies threaded back into the timeline.
+- Round-robin lead assignment.
+- Charging a saved card on the due date (needs `setup_future_usage`).
+- A captain view with check-in.
+- The QuickBooks export.
+- Stripe payouts for outside brokers.
+- Card holds on requests.
+
+### 10.6 Prove it before calling it done
+`job_run` and `stripe_event` are both 0 on the `redesign` database, so **no automation
+has ever run against this data**. Vercel runs crons only on production deployments.
+- Call each `/api/cron/[job]` by hand with the secret: tick, daily, calendar-sync,
+  marketing-sync, owner-payouts.
+- Send Stripe test events to the webhook.
+- Check that `job_run`, `stripe_event`, `message` and the trip timelines fill in.
+- **The live test:** trip 1005, Wed Oct 28, the one trip on a real owner's boat. It has
+  no owner OK, so the not-confirmed alert (#26) and the payout run (#31) should both
+  fire. After Oct 28, use a test trip set up the same way.
+
+---
+
+## 11. KOS on its own platform
+
+### 11.1 The recommendation
+**Don't run KOS as another owner paid through Stripe Connect.** Run KOS's boats on one
+owner record, the **KOS fleet**, with the same screens as every owner, and keep its share
+in KOS's own balance.
+
+- **KOS isn't a tenant on its own marketplace.** It's the seller of every trip (rule
+  1.2). It sets the prices, supplies the captains and decides the refunds. The guest's
+  contract and card charge are with KOS either way.
+- **Paying itself through Connect would add, for money that never changes hands:**
+  - $2 per account per month, and 0.25% + 25¢ per payout (about $450 a year at
+    illustrative volume)
+  - KOS's own cash held until the day after each trip
+  - a transfer and a reversal on every refund or cancel (the most bug-prone part of the
+    payout engine)
+  - possibly a 1099 issued to itself
+- **It isn't "just a listing platform".** The platform is concierge first (rule 1.3).
+  Splitting it from KOS operations would mean two apps for the same staff. Revisit that
+  only if other charter companies will sell directly on it.
+
+**The real problem isn't KOS's 2 boats. It's the data.** 223 of 224 boats sit on the
+house account. That record means two things: "KOS owns this boat" (2 boats) and "the
+owner isn't set up yet" (~221). Splitting those is what makes owner pay, owner
+confirmation, payouts and commissions real.
+
+### 11.2 What to do
+1. **Find out who holds title to the 2 boats.**
+   - Kings of the Sea Management LLC: they go on the KOS fleet record.
+   - Luke personally, or another LLC: that's a related owner. Give it a normal owner
+     record, paid by direct deposit like anyone else. No code change.
+2. **Rename the house account "KOS fleet"** and keep only those boats on it.
+3. **Move every other boat to its real owner** with the Set owner sheet (9.8), filling in
+   the nets and choosing Ask or Pre-approved as you go. Owner records need no login.
+4. **Make the owner a required choice on New boat.** Remove the KOS Yachts default
+   (`admin-create-edit-boat-form/index.tsx:77`).
+5. **Decide the fleet share** (open question 5). It decides how broker commission works
+   on KOS boats (8.4).
+
+### 11.3 What it means on screen
+| Where | What it shows |
+|---|---|
+| People > Owners | "KOS fleet" pinned first, with a **Kept by KOS** chip. No payout setup, no invite. |
+| Boat header | "Owner KOS fleet · Kept by KOS · Listing run by KOS" |
+| Money card | The same rows as every trip: "Owner gets · KOS fleet · kept", or "KOS fleet share $2,400 · kept" |
+| Owner confirmation | `AUTO` on fleet boats (after the owner move) |
+| Money > To pay | Fleet trips never appear |
+| Money > Report | Owners' boats and KOS fleet side by side |
+| Owner face | **Open as owner** works on KOS fleet too, so Luke sees the fleet's Overview and Earnings as an owner would. That's the useful part of "running KOS as its own organization", without a second app or a second money flow. |
+
+Staff run KOS boats from admin, not by logging into the owner portal. The admin boat page
+uses the same calendar, rates and listing components as the portal.
+
+### 11.4 Questions for the accountant
+1. For owners' boats, is KOS's revenue gross (KOS as principal) or net of the owner's
+   share (KOS as agent)? What should "Bookings", "KOS keeps" and "KOS net" mean in
+   reports and the QuickBooks export?
+2. Are payments to owners rent (1099-MISC, $2,000 threshold for 2026) or payments KOS
+   settles for them (1099-K over $20,000 and 200 transactions)? Owners paid by Zelle need
+   a W-9, which the app doesn't collect yet.
+3. If the fleet goes in a separate LLC: is it a disregarded entity or a separate
+   taxpayer, how should the operating company pay it, and is a 1099 needed?
+4. Florida sales tax: are crewed charters exempt for KOS? Is KOS's deal with each owner
+   (KOS supplies the captain) a taxable lease to KOS? What about a lease from a fleet
+   LLC? The same for Illinois, Connecticut and Greece (VAT).
+5. Where do the fleet's fixed costs go (slip, insurance, upkeep, loans)? QuickBooks
+   classes per boat, outside the app?
+
+### 11.5 Questions for the lawyer
+1. Should KOS's boats be titled to the operating company or to a separate LLC (one per
+   boat, or one for all), for liability and insurance?
+2. The owner agreement: KOS operates every trip with its own captains. Is that consistent
+   with passengers-for-hire rules (a Certificate of Inspection above six paying
+   passengers)?
+3. Owners' trust: should the agreement say KOS sells its own boats alongside theirs, with
+   a rule against steering guests to KOS boats?
+4. If there's a fleet LLC, what agreement does it need with the operating company?
+5. KOS stays the seller of record on every trip's terms. Confirm that's the intent, and
+   that texting owners needs the same consent and STOP handling as guests.
+
+---
+
+## 12. Data model impact
+
+### 12.1 One migration, `0090_owner_answer`, nine columns
+
+| Column | Type and values | Why |
+|---|---|---|
+| `trip_boat.owner_asked_at` | timestamptz, null | When the latest ask went out. It seeds the link's HMAC, so asking again kills old links, and it's part of the message dedupe key. |
+| `trip_boat.owner_answer_due_at` | timestamptz, null; check `> owner_asked_at` | The deadline (7.4). It drives the reminder, the no-answer row and the hold's expiry. |
+| `trip_boat.owner_declined_at` | timestamptz, null; check: never set together with `owner_confirmed_at` | A no is a state staff must act on |
+| `trip_boat.owner_decline_reason` | text, null: `BOOKED_ELSEWHERE \| OWNER_USE \| MAINTENANCE \| PRICE \| OTHER`; paired with `owner_declined_at` | Picks the block kind, and "Offer another boat" vs "Change pay and ask again" |
+| `trip_boat.owner_answered_via` | text, null: `LINK \| PORTAL \| PHONE \| TEXT \| AUTO`; set exactly when there's a yes or a no; `AUTO` only with a yes. Backfill the 2 existing OKs as `PHONE`. | The timeline line ("said yes by link", "Ana recorded it by phone", "KOS fleet"). It replaces the required note; `owner_confirmation_note` becomes optional. |
+| `boat.owner_approval` | text, not null, default `ASK`: `ASK \| PRE_APPROVED`; check `NOT instant_book OR owner_approval = 'PRE_APPROVED'`. The migration sets every house boat and every Instant Book boat to `PRE_APPROVED`. | Lets owners stop being asked, gives Instant Book its meaning, and means nobody is asked until a boat is moved and set to Ask |
+| `app_setting.owner_answer_hours` | integer, not null, default 24, check 2–72 | Luke's knob. The 8-hour and 2-hour tiers, the 3-hour cap and quiet hours are code rules in `RULES`. |
+| `owner_account.sms_consent_at` | timestamptz, null | Owners must agree to texts; rule 14.1 covers guests only |
+| `owner_account.sms_opted_out_at` | timestamptz, null | STOP for owners. The Twilio webhook also looks up owner phones. |
+
+### 12.2 Kept as is
+- `owner_confirmed_at` means yes. `owner_confirmed_by_user_id` is whoever answered: an
+  owner member (portal), staff (phone or text), or null (link with no login, or AUTO).
+- **The answer state is derived, never stored:** Not asked · Asked · No answer (asked,
+  not answered, past due) · Yes · No · Auto. So `confirmationGaps` and `confirmIfReady`
+  don't change.
+- **Commissions** use the existing `commission` and `broker` tables. `BROUGHT` =
+  `trip.brought_by_broker_id`. Team brokers are `broker.is_team`, paid through payroll;
+  no new payout method. `broker.default_commission_bps` gets a UI. Brokers without a
+  login already fit (`broker.user_id` is nullable).
+- **People** is a UI union over `customer` joined to `user`, `owner_account` and `broker`. **The
+  pipeline** is a union over `inquiry` and `trip`. No new tables.
+
+### 12.3 Code only, no schema
+- **The hold while asking:** a `QUOTE_HOLD` on a Requested trip boat. The `busy_time`
+  checks already allow it; the sweeper's log line changes (7.5).
+- **`OWNER_STAGES`** in `owner-charters.reads.ts` and `trip-views.reads.ts` widens to
+  Requested and Quoted trip boats **that this owner has been asked about**
+  (`owner_asked_at` set, and the trip boat's owner is this account).
+- **The fleet share** (only if open question 5 is yes):
+  - Allow `owner_pay_cents` on house boats. Lift the `HOUSE_OWNER_PAY` refusal in
+    `price-boats.ts`, and change the schema comment "house boats: always null".
+  - `suggestedOwnerPayCents` stops returning null for house boats with a net.
+  - Statements, payout reads and Money > To pay must still skip the house account.
+    `takesTransfers` already does.
+- **Payout date:** `autoPayoutDate` and the run's cutoff use the trip's local end date
+  (8.6).
+- **New events:** `trip.owner_asked`, `trip.owner_reminded`, `trip.owner_declined`,
+  `trip.owner_no_answer`, `trip.owner_auto_ok`, `trip.captain_notified`,
+  `commission.computed`, `commission.paid`.
+- **New messages:** `owner.confirm_request`, `owner.confirm_reminder`,
+  `owner.new_booking`, `owner.trip_changed`, `owner.trip_cancelled`,
+  `owner.date_released`, `owner.payout_setup`, `guest.request_declined`,
+  `guest.hold_ending`, `guest.trip_rescheduled`, `captain.trip_assigned`,
+  `captain.trip_tomorrow`. `message.owner_account_id` already exists.
+- **New team alert kinds:** `owner_declined`, `owner_no_answer`, `owner_short_notice`,
+  `zelle_payout_due`, `stripe_balance_short`, `job_missed`.
+
+### 12.4 Deliberately not added
+- **No `OWNER_HOLD` busy kind.** `QUOTE_HOLD` does the job without rewriting the 0085
+  checks, `HOLD_KINDS` and the sweeper.
+- **No `PAYROLL` broker payout method.** `broker.is_team` already says it.
+- No token table (HMAC links), no ask-history table (the history is in `event`), no
+  people or lead tables.
+- No `AUTHORIZED` payment state and no card holds.
+- No messaging-thread tables yet.
+
+### 12.5 Data fixes (no schema)
+- Rename the house account to **KOS fleet**.
+- Apply Luke's owner list with the Set owner sheet, nets included.
+- Trip 1003's $4,500 "paid outside the app" payout sits on a house boat: move the boat
+  back to its real owner first, or void it.
+- Hide Greece (active, no boats).
+- Give the 7 live boats with no rate a rate, or hide them.
+
+### 12.6 Rules to rewrite in BUSINESS-RULES
+- **§5, the Request to book row:** the owner is asked automatically; the guest pays after
+  the yes.
+- **§6, the Requested row:** it holds the date while the owner is asked.
+- **6.3:** the owner answers by link or portal, staff can answer for them, and fleet and
+  pre-approved boats are AUTO.
+- **6.7:** an owner's no closes as "date not available".
+- **10.1:** add "a hold while the owner decides".
+- **11.2:** "the local day after the trip", by date.
+- **11.4:** owners confirm by link or portal (built).
+- **11.5:** Managers can answer requests.
+- **§14:** add the owner and captain messages.
+- **2.6 and 15.2:** commissions are built, BROUGHT only; KOS revenue is renamed **KOS
+  keeps**, and what KOS keeps today is renamed **KOS net**.
+- **§16:** add the answer window, Ask vs Pre-approved, the fleet share and the cleaning
+  fee.
+
+---
+
+## 13. Build waves
+
+Sizes are rough, for one developer working with Claude. Waves 1 and 2 don't wait on
+Luke's owner list. Wave 4's owner confirmation is switched on only after wave 3's owner
+move. The move itself waits for wave 3's Set owner sheet, so each owner gets their nets
+and an Ask or Pre-approved choice in one save, instead of ~221 boats defaulting either
+way.
+
+| Wave | Delivers | Deletes | Size |
+|---|---|---|---|
+| **0. Quick fixes and proof** | <ul><li>`reserveIfPaid` calls `confirmIfReady` (the dead end)</li><li>`autoPayoutDate` and the payout cutoff use the local day after the trip (8.6)</li><li>Staff "Owner" becomes **Assigned** on the board, inquiries, the Log sheet and the filters</li><li>Pills always labelled</li><li>New boat requires an owner</li><li>The data fixes in 12.5 (except the owner list)</li><li>Every cron step and the Stripe webhook run against the redesign database; trip 1005 as the live test (10.6)</li></ul> | <ul><li>The greeting emoji, Total users and Total boats</li><li>The KOS Yachts default in `admin-create-edit-boat-form`</li><li>The `'booking'` leftovers: kbar `SearchResult.type`, `/api/admin/calendar-events` `extendedProps.type` and `bookingId`, BoatShowcase `proposed`</li><li>The stale `DeskCalendar` comment</li></ul> | 2–3 days |
+| **1. Shell, Today, People** | <ul><li>Six labelled pills, the gear's Settings tabs, the + menu, search with one hit per person and Ask KOS, the bell</li><li>Today: the hero kept, Needs you, Next 7 days, Recent money</li><li>People list, person page, owner face at `/admin/people/owners/[id]`</li><li>Brokers without a login; the broker % row</li><li>All the redirects in 3.4</li></ul> | <ul><li>`/admin/customers/**`, `/admin/users/**`, `/admin/owners/**` pages (redirects stay); the Boats "Owners" button</li><li>The Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills</li><li>Marketing > Contacts</li><li>`CustomerDetailsCard` / `UserDetailsCard` and `CustomerTrips` / `UserRecords` duplicates</li><li>`DeskCalendar`, the hero's region pills, `NeedsAttention`</li><li>The Owners page paragraph about the Stripe balance</li><li>Filler eyebrows ("Customer", "Boats", "House account", "Inquiry")</li></ul> | About 1 week |
+| **2. Trips, the trip page, the money card, Calendar** | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
+| **3. Boats on one page, and the owner move** | <ul><li>Migration 0090</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** rename to KOS fleet; Luke's list applied with the sheet; invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
+| **4. Owner confirmation and the owner portal** | <ul><li>Ask, remind, deadline, quiet hours and short notice in `tick`; the hold on Requested trips; late yes; decline with blocks</li><li>`/o/[token]`; the owner, guest and captain templates</li><li>AUTO for fleet (turned on now) and pre-approved boats; asking again on changes; owner notices</li><li>Overview with Waiting on you; Charters with Requests and the charter page</li><li>The owner boat page tabs: calendar with holds and imports and Connect a calendar; Rates and rules with "Ask me"; Listing in glass for every boat, insurance upload</li><li>Earnings with one set of payout words; Team in the account menu; the glass invite page; the payout nudge</li><li>`OWNER_STAGES` widened to asks</li></ul> | <ul><li>`OwnerOkDialog` as the only path (it becomes Answer for the owner, note optional)</li><li>"Request a change" → /contact</li><li>The Team tab</li><li>Money stats on Overview and per-boat money in `FleetRows`</li><li>`PAY_NOTES`, `PAY_STATE_HELP` and `statusChip` drift, and help in `title` tooltips</li><li>The cream theme for editing live boats</li><li>The Team page's "Invite a captain" subtitle</li></ul> | About 1.5 weeks |
+| **5. Money, commission payouts, broker portal** | <ul><li>`/admin/money`: To collect, To pay (Zelle list, Stripe-balance-short), Commissions, Report with CSV</li><li>Commission locking and payouts (Zelle Mark paid, monthly payroll list)</li><li>Broker portal: Trips, Calendar, Earnings, bell, search, +</li><li>Automation health in the bell; Settings > Automations</li></ul> | <ul><li>The "Owed now" column and the due-now list in `OwnerPayoutsPanel` (they move to Money)</li><li>"Commissions only when above 0"</li><li>`/brokers/inquiries` (redirect)</li></ul> | About 1 week |
+| **Later** | Everything in 10.5 | — | — |
+
+---
+
+## 14. Open questions
+
+Each has a default the build uses until you or Luke say otherwise.
+
+1. **Owner first on Ask boats.** Should the guest be able to pay only after the owner
+   says yes, with the yes sending the quote by itself (no staff look) and no card hold?
+   *Default: yes to all three. Staff can still tick "I already have the owner's OK".*
+2. **The owner's answer window.** 24 hours for trips more than 7 days out, 8 hours for 2
+   to 7 days, 2 hours inside 48 hours. One reminder halfway, texts only 8 AM–9 PM, the
+   deadline at least 3 hours before the start, and the date held 2 hours past the
+   deadline.
+   *Default: as written. Luke can change the 24 in Settings.*
+3. **Which owners get asked before each booking?**
+   *Default: staff choose Ask or Pre-approved for each owner on the Set owner sheet as
+   Luke's list goes in. Pre-approved for owners who leave the calendar to KOS; Ask for
+   owners who use the boat themselves or take other bookings.*
+4. **Broker commissions: who, on what, how much, and when?**
+   *Default:*
+   - *only the broker who brought the trip earns, for now (worked commissions wait for
+     Luke #16)*
+   - *a % of KOS keeps, service fee included, as the code does today*
+   - *a rate set per broker (the examples use 20%)*
+   - *owed once the trip is booked, payable the day after it's done*
+   - *outside brokers by Zelle; team brokers through payroll*
+5. **KOS's own boats.** Who holds title to the 2 boats? And should fleet boats carry a
+   fleet share net, so a broker earns on the margin as on any boat, instead of about 6
+   times more (8.4)?
+   *Default: Kings of the Sea Management LLC holds them, on the KOS fleet record; yes to
+   a fleet share.*
+6. **The cleaning fee.** Owner pay is the net only, so today KOS keeps the cleaning fee.
+   *Default: KOS keeps it. Staff raise owner pay on a trip when the owner's crew cleans
+   the boat.*
+
+---
+
+**Grounding** (all under `/Users/aidan/kos-app-redesign`)
+- `shared/lib/constants/navigation-data.ts`
+- `shared/admin/components/top-nav/NavPill.tsx`
+- `shared/money/revenue.ts`, `shared/money/rates.ts`, `shared/money/lines.ts`,
+  `shared/money/schedule.ts`
+- `features/owner-accounts/owner-accounts.constants.ts` (`autoPayoutDate`)
+- `features/owner-payouts/use-cases/run-daily-payouts.flow.ts`
+- `features/trips/use-cases/reserve-if-paid.ts`, `features/trips/use-cases/trip-helpers.ts`
+  (`confirmIfReady`)
+- `features/trips/domain/confirmation.ts`
+- `features/owner-dashboard/owner-presentation.ts`,
+  `features/owner-dashboard/queries/owner-charters.reads.ts`
+- `database/schema/tables/{tripBoats,busyTimes,boats,ownerAccounts,brokers,commissions,appSettings}.table.ts`
+- `shared/domain/values.ts`, `shared/domain/policy.ts`
+- `features/jobs/registry.ts`
