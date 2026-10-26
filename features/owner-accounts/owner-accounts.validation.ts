@@ -69,7 +69,7 @@ export const inviteSchema = z.object({
 /**
  * Boats moving to another owner (rule 11.8). A sale moves the boats' upcoming
  * trips; past ones stay with the old owner. A correction (the boats were
- * filed under the wrong owner, as with boats KOS Yachts was only holding)
+ * filed under the wrong owner, as with boats KOS fleet was only holding)
  * moves every trip.
  */
 export const moveBoatsSchema = z.object({

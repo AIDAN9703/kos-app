@@ -170,7 +170,7 @@ export interface BoatDetail extends Omit<BoatRow, "regionId" | "timezone">, Boat
     lat: number;
     lng: number;
   } | null;
-  /** The owner account it belongs to (KOS Yachts until its owner is set up). */
+  /** The owner account it belongs to (KOS fleet until its owner is set up). */
   ownerAccountName: string | null;
   ownerIsHouse: boolean;
 }

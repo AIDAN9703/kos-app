@@ -10,7 +10,7 @@ import type { OwnerMembership } from "../owner-accounts.types";
 
 /**
  * The owners a person belongs to: owner roles first, then A to Z. The house
- * account (KOS Yachts) is flagged: it has no owner portal.
+ * account (KOS fleet) is flagged: it has no owner portal.
  */
 export async function membershipsForUser(q: Queryable, userId: string): Promise<OwnerMembership[]> {
   return q

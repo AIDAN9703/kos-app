@@ -23,7 +23,7 @@ export async function startDirectDepositFlow(
 ): Promise<string> {
   const owner = await getPayoutAccount(db, ownerAccountId);
   if (!owner) throw new AccessDenied("Owner not found", 404);
-  if (owner.isHouse) throw new UserFacingError("KOS Yachts' own account isn't paid out.");
+  if (owner.isHouse) throw new UserFacingError("The KOS fleet account isn't paid out.");
   let stripeAccountId = owner.stripeAccountId;
   if (!stripeAccountId) {
     const created = await createConnectedAccount({

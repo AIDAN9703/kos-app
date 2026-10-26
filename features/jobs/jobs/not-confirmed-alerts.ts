@@ -22,7 +22,7 @@ function missingLabel(missing: ConfirmationGap["missing"]): string {
  * window and the key are tripsNeedingWork's; this re-checks the trip.
  */
 export async function notConfirmedAlerts(now: Date): Promise<JobResult> {
-  const tally = new JobTally("not-confirmed-alerts", ["candidates", "alerted", "notDue"]);
+  const tally = new JobTally("not-confirmed-alerts", ["candidates", "notDue", "noTeamRecipient"]);
   const policy = await getPolicy(db);
   const work = uniqueWork(await tripsNeedingWork(db, "not_confirmed", now, policy));
   tally.add("candidates", work.length);
@@ -57,25 +57,26 @@ export async function notConfirmedAlerts(now: Date): Promise<JobResult> {
           captainUserId: b.captainUserId,
         }))
       );
-      await alertTeam({
-        kind: "not_confirmed",
-        subject: `${email.tripRef} isn't confirmed yet`,
-        heading: "Trip not confirmed",
-        lines: [
-          { label: "Trip", value: email.tripRef },
-          { label: "Guest", value: email.customerName },
-          ...email.boats.map((b) => ({ label: b.name, value: b.localWhen })),
-          ...gaps.map((g) => ({
-            label: names.get(g.tripBoatId) ?? "Boat",
-            value: missingLabel(g.missing),
-          })),
-        ],
-        note: "Every boat needs the owner's OK and a captain before the trip is confirmed.",
-        link: `${getBaseUrl()}/admin/trips/${tripId}`,
-        tripId,
-        dedupeKey: dueKey,
-      });
-      tally.add("alerted");
+      tally.alerted(
+        await alertTeam({
+          kind: "not_confirmed",
+          subject: `${email.tripRef} isn't confirmed yet`,
+          heading: "Trip not confirmed",
+          lines: [
+            { label: "Trip", value: email.tripRef },
+            { label: "Guest", value: email.customerName },
+            ...email.boats.map((b) => ({ label: b.name, value: b.localWhen })),
+            ...gaps.map((g) => ({
+              label: names.get(g.tripBoatId) ?? "Boat",
+              value: missingLabel(g.missing),
+            })),
+          ],
+          note: "Every boat needs the owner's OK and a captain before the trip is confirmed.",
+          link: `${getBaseUrl()}/admin/trips/${tripId}`,
+          tripId,
+          dedupeKey: dueKey,
+        })
+      );
     }
   );
   return tally.result();

@@ -199,7 +199,7 @@ export function RatesEditor({ editor }: { editor: BoatRatesEditorVM }) {
       <p className="text-xs leading-relaxed text-muted-foreground">
         Leave the guest price empty to follow the owner&apos;s net: net plus {editor.markupPercent}% markup, rounded up to{" "}
         {formatCents(editor.priceRoundingCents, { showZeroCents: false })}.
-        {editor.ownerIsHouse ? " This is a KOS Yachts boat, so it has no owner net: set the guest price." : null}
+        {editor.ownerIsHouse ? " This is a KOS fleet boat, so it has no owner net: set the guest price." : null}
       </p>
 
       {rows.length === 0 ? (

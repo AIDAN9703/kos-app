@@ -80,8 +80,17 @@ export interface GuestTripInput {
   smsConsent?: boolean;
 }
 
-/** What reserveIfPaid did (ARCHITECTURE 4.2). */
-export type ReserveOutcome = "reserved" | "unchanged" | "slot_taken" | "not_enough" | "not_open";
+/**
+ * What reserveIfPaid did (ARCHITECTURE 4.2). "confirmed": it reserved the trip,
+ * and every boat already had its owner's OK and a captain, so it's Confirmed too.
+ */
+export type ReserveOutcome =
+  | "reserved"
+  | "confirmed"
+  | "unchanged"
+  | "slot_taken"
+  | "not_enough"
+  | "not_open";
 
 export interface TripListFilters {
   stages?: TripStage[];

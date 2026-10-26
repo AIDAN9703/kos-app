@@ -26,6 +26,7 @@ import { syncRefundsFlow } from "./sync-refunds.flow";
 
 const RESERVE_WORDS: Record<ReserveOutcome, string> = {
   reserved: "Reserved",
+  confirmed: "Confirmed (every boat had its owner's OK and a captain)",
   unchanged: "Already reserved",
   slot_taken: "Not reserved: the dates were taken first",
   not_enough: "Not reserved yet: less than the amount needed",

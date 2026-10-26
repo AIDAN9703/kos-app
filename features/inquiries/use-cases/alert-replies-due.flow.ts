@@ -2,6 +2,7 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { getCustomer } from "@/features/customers/queries/customers.reads";
 import type { JobResult } from "@/features/jobs/job.types";
+import { JobTally } from "@/features/jobs/jobs/tally";
 import { alertTeam } from "@/features/messaging/alerts";
 import { getTrip, tripsNeedingWork } from "@/features/trips/queries/trips.reads";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
@@ -29,29 +30,33 @@ function dueIn(at: Date, now: Date): string {
  * the team is alerted about NEW inquiries and REQUEST trips still REQUESTED
  * once they are 20 hours old, up to 48 hours (the lookback, so a first run
  * never mails out history). Each is alerted once (`team:reply_due:<id>`).
- * Reads only; alertTeam never throws.
+ * Reads only; alertTeam never throws. The counts are what each run found,
+ * then what each send did: a repeat run within the window is all "duplicate".
  */
 export async function alertRepliesDueFlow(now: Date): Promise<JobResult> {
   const from = new Date(now.getTime() - RULES.alertLookbackHours * HOUR_MS);
   const to = new Date(now.getTime() - RULES.inquiryAlertHours * HOUR_MS);
-  const notes: string[] = [];
+  const tally = new JobTally("reply-alerts", ["inquiries", "requests", "noTeamRecipient"]);
 
   const inquiries = await listInquiriesAwaitingReply(db, from, to);
+  tally.add("inquiries", inquiries.length);
   for (const i of inquiries) {
-    await alertTeam({
-      kind: "reply_due",
-      subject: `Reply due: ${i.customerName}`,
-      heading: `An inquiry is waiting for a reply (promised within ${RULES.inquiryReplyHours} hours)`,
-      lines: [
-        { label: "Customer", value: i.customerName },
-        { label: "Came in", value: hoursAgo(i.createdAt, now) },
-        { label: "Reply due", value: dueIn(i.replyDueAt, now) },
-        { label: "Channel", value: CHANNEL_LABELS[i.channel] },
-        { label: "Owner", value: i.staffName ?? "Unassigned" },
-      ],
-      inquiryId: i.id,
-      dedupeKey: `team:reply_due:${i.id}`,
-    });
+    tally.alerted(
+      await alertTeam({
+        kind: "reply_due",
+        subject: `Reply due: ${i.customerName}`,
+        heading: `An inquiry is waiting for a reply (promised within ${RULES.inquiryReplyHours} hours)`,
+        lines: [
+          { label: "Customer", value: i.customerName },
+          { label: "Came in", value: hoursAgo(i.createdAt, now) },
+          { label: "Reply due", value: dueIn(i.replyDueAt, now) },
+          { label: "Channel", value: CHANNEL_LABELS[i.channel] },
+          { label: "Assigned", value: i.staffName ?? "Unassigned" },
+        ],
+        inquiryId: i.id,
+        dedupeKey: `team:reply_due:${i.id}`,
+      })
+    );
   }
 
   let requests = 0;
@@ -62,26 +67,25 @@ export async function alertRepliesDueFlow(now: Date): Promise<JobResult> {
     if (!trip) continue;
     const customer = await getCustomer(db, trip.customerId);
     const ref = formatTripRef(trip.number);
-    await alertTeam({
-      kind: "reply_due",
-      subject: `Reply due: request ${ref}`,
-      heading: `A booking request is waiting for a reply (promised within ${RULES.inquiryReplyHours} hours)`,
-      lines: [
-        { label: "Trip", value: ref },
-        { label: "Customer", value: customer?.name ?? null },
-        { label: "Came in", value: hoursAgo(trip.createdAt, now) },
-      ],
-      tripId,
-      dedupeKey: `team:reply_due:${tripId}`,
-    });
+    tally.alerted(
+      await alertTeam({
+        kind: "reply_due",
+        subject: `Reply due: request ${ref}`,
+        heading: `A booking request is waiting for a reply (promised within ${RULES.inquiryReplyHours} hours)`,
+        lines: [
+          { label: "Trip", value: ref },
+          { label: "Customer", value: customer?.name ?? null },
+          { label: "Came in", value: hoursAgo(trip.createdAt, now) },
+        ],
+        tripId,
+        dedupeKey: `team:reply_due:${tripId}`,
+      })
+    );
     requests += 1;
   }
+  tally.add("requests", requests);
   if (due.length !== requests)
-    notes.push(`${due.length - requests} request(s) vanished before alerting`);
+    tally.note(`${due.length - requests} request(s) vanished before alerting`);
 
-  return {
-    ok: true,
-    counts: { inquiries: inquiries.length, requests },
-    ...(notes.length ? { notes } : {}),
-  };
+  return tally.result();
 }

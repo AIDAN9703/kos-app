@@ -136,7 +136,7 @@ beforeEach(() => {
     emailData(trips.get(id)!)
   );
   m.sendMessage.mockResolvedValue("sent");
-  m.alertTeam.mockResolvedValue(undefined);
+  m.alertTeam.mockResolvedValue(["sent"]);
 });
 
 describe("notConfirmedAlerts", () => {
@@ -187,8 +187,52 @@ describe("notConfirmedAlerts", () => {
     );
     expect(result).toEqual({
       ok: true,
-      counts: { errors: 0, candidates: 1, alerted: 1, notDue: 0 },
+      counts: { errors: 0, candidates: 1, notDue: 0, noTeamRecipient: 0, sent: 1 },
     });
+  });
+
+  it("counts what each recipient's alert did, not that an alert was attempted", async () => {
+    addTrip({
+      id: "t1",
+      stage: "RESERVED",
+      boats: [{ id: "b1", startsAt: "2026-10-23T14:00:00Z", endsAt: "2026-10-23T18:00:00Z" }],
+    });
+    m.tripsNeedingWork.mockResolvedValue([
+      { tripId: "t1", dueKey: "team:not_confirmed:t1:2026-10-23T14:00:00.000Z" },
+    ]);
+
+    // The first tick in the window, to two staff, off production.
+    m.alertTeam.mockResolvedValueOnce(["redirected", "redirected"]);
+    expect((await notConfirmedAlerts(now)).counts).toEqual({
+      errors: 0,
+      candidates: 1,
+      notDue: 0,
+      noTeamRecipient: 0,
+      redirected: 2,
+    });
+
+    // Every later tick in the window: the dedupe key holds, nothing goes out.
+    m.alertTeam.mockResolvedValueOnce(["duplicate", "duplicate"]);
+    const repeat = await notConfirmedAlerts(now);
+    expect(repeat).toEqual({
+      ok: true,
+      counts: { errors: 0, candidates: 1, notDue: 0, noTeamRecipient: 0, duplicate: 2 },
+    });
+
+    // Nobody to alert (no staff owner, ADMIN_ALERT_EMAIL unset off production).
+    m.alertTeam.mockResolvedValueOnce([]);
+    expect((await notConfirmedAlerts(now)).counts).toEqual({
+      errors: 0,
+      candidates: 1,
+      notDue: 0,
+      noTeamRecipient: 1,
+    });
+
+    // An alert that couldn't go out makes the run not ok.
+    m.alertTeam.mockResolvedValueOnce(["failed"]);
+    const failed = await notConfirmedAlerts(now);
+    expect(failed.ok).toBe(false);
+    expect(failed.counts).toMatchObject({ failed: 1 });
   });
 
   it("skips trips confirmed or rescheduled since the read, and keeps going past a failing trip", async () => {
@@ -225,7 +269,7 @@ describe("notConfirmedAlerts", () => {
     expect(m.alertTeam).toHaveBeenCalledTimes(1);
     expect(m.alertTeam.mock.calls[0][0].tripId).toBe("t4");
     expect(result.ok).toBe(false);
-    expect(result.counts).toMatchObject({ candidates: 4, alerted: 1, notDue: 2, errors: 1 });
+    expect(result.counts).toMatchObject({ candidates: 4, notDue: 2, errors: 1, sent: 1 });
     expect(result.notes).toEqual(["trip t3: read failed"]);
   });
 });
@@ -397,7 +441,21 @@ describe("balanceReminders", () => {
         ]),
       })
     );
-    expect(result.counts).toMatchObject({ overdueAlerts: 1 });
+    expect(result.counts).toMatchObject({ overdueAlerts: 1, sent: 1 });
+  });
+
+  it("counts an overdue alert already sent as a duplicate, and nobody to alert", async () => {
+    work("team:overdue:t1:2026-11-10");
+    m.alertTeam.mockResolvedValueOnce(["duplicate"]);
+    const repeat = await balanceReminders(tenAm("2026-11-12"));
+    expect(repeat.ok).toBe(true);
+    expect(repeat.counts).toMatchObject({ overdueAlerts: 1, duplicate: 1, noTeamRecipient: 0 });
+    expect(repeat.counts).not.toHaveProperty("sent");
+
+    m.alertTeam.mockResolvedValueOnce([]);
+    const nobody = await balanceReminders(tenAm("2026-11-12"));
+    expect(nobody.counts).toMatchObject({ overdueAlerts: 1, noTeamRecipient: 1 });
+    expect(nobody.counts).not.toHaveProperty("sent");
   });
 
   it("leaves alone a balance that a bank debit still clearing covers", async () => {

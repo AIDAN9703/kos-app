@@ -7,6 +7,7 @@ import {
 } from "@/features/payments/queries/payments.reads";
 import { getTripEmailData } from "@/features/trips/queries/trip-views.reads";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
+import type { TripStage } from "@/shared/domain/values";
 
 /**
  * The guest's payment emails other than the receipt: clearing, failed and
@@ -14,10 +15,10 @@ import type { TripEmailData } from "@/features/trips/trip-email.types";
  * sent once (its dedupe key, section 7).
  */
 
-/** The trip's email data and who to send it to, or null when the guest has no email. */
+/** The trip's email data, its stage, and who to send it to, or null when the guest has no email. */
 export async function guestTripEmail(
   tripId: string
-): Promise<{ trip: TripEmailData; customerId: string; email: string } | null> {
+): Promise<{ trip: TripEmailData; stage: TripStage; customerId: string; email: string } | null> {
   const context = await getPaymentTripContext(db, tripId);
   if (!context) return null;
   const trip = await getTripEmailData(db, tripId);
@@ -26,7 +27,7 @@ export async function guestTripEmail(
     console.warn(`[Payments] ${context.tripRef} has no guest email; nothing sent.`);
     return null;
   }
-  return { trip, customerId: context.customer.id, email };
+  return { trip, stage: context.stage, customerId: context.customer.id, email };
 }
 
 /** guest.payment_clearing: the bank debit was submitted and takes a few days. */

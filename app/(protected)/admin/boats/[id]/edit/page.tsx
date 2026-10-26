@@ -91,7 +91,7 @@ export default async function AdminBoatEditPage({ params }: { params: Promise<{ 
             </span>
             <span>{region ?? "No region yet"}</span>
             <span>·</span>
-            <span>{boat.ownerAccountName ?? "KOS Yachts"}</span>
+            <span>{boat.ownerAccountName}</span>
           </>
         }
       />

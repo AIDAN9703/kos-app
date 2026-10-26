@@ -6,6 +6,7 @@ import {
   ownerCharterStatus,
   ownerPayState,
   payoutSummary,
+  payStateHelp,
   rateLength,
   tripLength,
   tripTimeRange,
@@ -102,6 +103,33 @@ describe("ownerPayState", () => {
     expect(
       ownerPayState({ ...base, position: position({ owedCents: 100_00, paidCents: 30_00 }) }, NOW)
     ).toBe("TO_BE_PAID");
+  });
+});
+
+describe("payStateHelp", () => {
+  // KOS-1042: Sat Nov 7, 10:00 AM–2:00 PM EST in Miami (PORTALS 8.6).
+  const kismet = { endsAt: new Date("2026-11-07T19:00:00Z"), timezone: "America/New_York" };
+  const booking = new Date("2026-10-19T14:00:00Z");
+
+  it("prints the date the run pays booked and held pay, never 'the day after'", () => {
+    expect(payStateHelp("BOOKED", kismet, booking)).toBe(
+      "The trip is ahead. KOS pays you Sun, Nov 8."
+    );
+    expect(payStateHelp("HELD", kismet, new Date("2026-11-07T22:00:00Z"))).toBe(
+      "Set aside in your Stripe account. It goes to your bank Sun, Nov 8."
+    );
+    // Held past its run (Stripe said not yet): the next run's date, not a past one.
+    expect(payStateHelp("HELD", kismet, new Date("2026-11-09T16:00:00Z"))).toBe(
+      "Set aside in your Stripe account. It goes to your bank Tue, Nov 10."
+    );
+  });
+
+  it("keeps the undated words for the other states", () => {
+    expect(payStateHelp("PAID", kismet, booking)).toBe("In your bank.");
+    expect(payStateHelp("NONE", kismet, booking)).toBe("Nothing is owed for this trip.");
+    for (const state of ["TO_BE_PAID", "PAID_TO_PREVIOUS", "DECIDING", "ON_HOLD"] as const) {
+      expect(payStateHelp(state, kismet, booking)).not.toMatch(/day after/);
+    }
   });
 });
 

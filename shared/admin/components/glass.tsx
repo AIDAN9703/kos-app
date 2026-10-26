@@ -110,7 +110,7 @@ export function GlassHeader({
   meta,
   actions,
 }: {
-  /** The page above (e.g. "/admin/bookings"); see BackButton. */
+  /** The page above (e.g. "/admin/trips"); see BackButton. */
   back?: string;
   leading?: ReactNode;
   eyebrow?: ReactNode;

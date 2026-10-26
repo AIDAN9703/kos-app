@@ -22,6 +22,8 @@ const boatAddOnAssignmentSchema = z.object({
 
 export type BoatAddOnAssignmentInput = z.infer<typeof boatAddOnAssignmentSchema>;
 
+const OWNER_REQUIRED = "Choose the boat's owner.";
+
 const imageUrl = z.string().refine((v) => !v || v.startsWith("http"), "Must be a valid URL");
 
 const boatBaseSchema = z.object({
@@ -33,8 +35,10 @@ const boatBaseSchema = z.object({
   featured: z.boolean().default(false),
   featuredOrder: z.number().int().nonnegative().optional().nullable(),
 
-  // Owner
-  ownerAccountId: z.string().uuid("Choose the owner"),
+  // Owner: required, with no default (a new boat never falls back to the KOS fleet).
+  ownerAccountId: z
+    .string({ required_error: OWNER_REQUIRED, invalid_type_error: OWNER_REQUIRED })
+    .uuid(OWNER_REQUIRED),
   ownerNotes: z.string().optional().nullable(),
 
   // Specs. Make and model are names, matched to the boat_make / boat_model catalog on save.

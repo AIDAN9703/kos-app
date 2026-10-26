@@ -9,7 +9,7 @@ import { NewOwnerButton } from "@/features/owner-accounts/components/admin/NewOw
 import { OwnersList } from "@/features/owner-accounts/components/admin/OwnersList";
 
 /**
- * Owners: who each boat belongs to and who KOS pays. KOS Yachts holds the
+ * Owners: who each boat belongs to and who KOS pays. KOS fleet holds the
  * boats whose owner isn't set up yet; set one up, move their boats over
  * ("filed under the wrong owner" moves their trips too), then invite them.
  */

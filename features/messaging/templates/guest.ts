@@ -255,7 +255,11 @@ export const guestTemplates = {
     };
   },
 
-  "guest.payment_receipt": ({ trip, receipt }: TemplateData["guest.payment_receipt"]): Built => {
+  "guest.payment_receipt": ({
+    trip,
+    receipt,
+    confirmed = false,
+  }: TemplateData["guest.payment_receipt"]): Built => {
     const left = receipt.leftCents;
     const rows = [
       { label: "Paid today", value: money(receipt.paidTodayCents), strong: true },
@@ -270,7 +274,8 @@ export const guestTemplates = {
     // trip Quoted: the date isn't reserved and the hold can still run out (rule 8.1).
     const toReserve = toReserveCents(trip);
     const reserveLine = toReserve ? `Pay ${money(toReserve)} more to reserve your date.` : null;
-    // The first payment reserves the date; staff then confirm it with the boat (rule 6.3).
+    // The first payment reserves the date; staff then confirm it with the boat (rule 6.3),
+    // unless the owner's OK and the captain came first and this payment confirmed it too.
     const firstPayment = receipt.paidTotalCents === receipt.paidTodayCents;
     return {
       email: guestEmail(
@@ -302,7 +307,9 @@ export const guestTemplates = {
             ? nextSteps([reserveLine, QUESTIONS, NEED_US_SOONER])
             : firstPayment &&
               nextSteps([
-                "We check your date with the boat and email your confirmation, usually the same day.",
+                confirmed
+                  ? "Your trip is confirmed."
+                  : "We check your date with the boat and email your confirmation, usually the same day.",
                 QUESTIONS,
                 NEED_US_SOONER,
               ]),

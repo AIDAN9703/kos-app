@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useFormContext } from "react-hook-form";
 import { User } from "lucide-react";
@@ -7,17 +8,24 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./Gla
 import { FormField, FormItem, FormLabel, FormControl, FormMessage, FormDescription } from "@/shared/components/ui/form";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { OwnerAccountPicker } from "@/features/owner-accounts/components/OwnerAccountPicker";
+import { NewOwnerDialog } from "@/features/owner-accounts/components/admin/NewOwnerButton";
 import type { OwnerAccountOption } from "@/features/owner-accounts/owner-accounts.types";
 
 /**
- * Who the boat belongs to. A new boat picks its owner here; after that the
- * owner moves on the owner's page (change or correct the owner), which keeps
- * the payouts and history right.
+ * Who the boat belongs to. A new boat must pick its owner here (there's no
+ * default); one that isn't set up yet is added from the picker's New owner,
+ * without leaving the form, and chosen. After that the owner moves on the
+ * owner's page (change or correct the owner), which keeps the payouts and
+ * history right.
  */
 export function OwnerSection({ owners, editable = true }: { owners: OwnerAccountOption[]; editable?: boolean }) {
   const form = useFormContext();
+  // Owners added here, until the page is loaded again.
+  const [added, setAdded] = useState<OwnerAccountOption[]>([]);
+  const [adding, setAdding] = useState<{ name: string } | null>(null);
+  const options = [...owners, ...added.filter((a) => !owners.some((o) => o.id === a.id))];
   const ownerId = form.getValues("ownerAccountId") as string | undefined;
-  const current = owners.find((o) => o.id === ownerId);
+  const current = options.find((o) => o.id === ownerId);
   return (
     <Card>
       <CardHeader>
@@ -31,7 +39,7 @@ export function OwnerSection({ owners, editable = true }: { owners: OwnerAccount
         {!editable ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-glass-inset px-4 py-3">
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-foreground">{current?.name ?? "KOS Yachts"}</p>
+              <p className="truncate text-sm font-medium text-foreground">{current?.name}</p>
               <p className="text-xs text-muted-foreground">To move the boat to another owner, use the owner&apos;s page.</p>
             </div>
             {ownerId ? (
@@ -52,24 +60,31 @@ export function OwnerSection({ owners, editable = true }: { owners: OwnerAccount
                 </FormLabel>
                 <FormControl>
                   <OwnerAccountPicker
-                    owners={owners}
+                    owners={options}
                     value={field.value || ""}
                     onChange={field.onChange}
+                    onNewOwner={(name) => setAdding({ name })}
                     invalid={Boolean(fieldState.error)}
                     className="h-11 rounded-lg"
                   />
                 </FormControl>
-                <FormDescription className="text-xs text-muted-foreground">
-                  KOS Yachts until the real owner is set up.{" "}
-                  <Link href="/admin/owners" className="underline underline-offset-2">
-                    Manage owners
-                  </Link>
-                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
           />
         </div>
+
+        <NewOwnerDialog
+          open={adding !== null}
+          onOpenChange={(open) => {
+            if (!open) setAdding(null);
+          }}
+          initialName={adding?.name ?? ""}
+          onCreated={(owner) => {
+            setAdded((list) => [...list, owner]);
+            form.setValue("ownerAccountId", owner.id, { shouldDirty: true, shouldValidate: true });
+          }}
+        />
 
         <FormField control={form.control} name="ownerNotes" render={({ field }) => (
           <FormItem>

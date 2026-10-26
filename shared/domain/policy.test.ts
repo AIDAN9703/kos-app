@@ -35,7 +35,6 @@ describe("RULES", () => {
       inquiryAlertHours: 20,
       alertLookbackHours: 48,
       insuranceReminderDays: 30,
-      ownerPayoutDelayHours: 24,
       defaultMarkupPercent: 15,
       marketplaceServiceFeeBps: 0,
       messageRetryLimit: 5,

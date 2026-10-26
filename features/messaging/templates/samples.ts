@@ -303,6 +303,22 @@ export const VARIANTS: TemplateSample[] = [
       ],
     },
   }),
+  sample("guest.payment_receipt", "the deposit that confirmed the trip", {
+    // The owner's OK and the captain came first: guest.trip_confirmed went just before this.
+    trip: sampleTrip(),
+    receipt: {
+      paidTodayCents: 104_000,
+      paidTotalCents: 104_000,
+      leftCents: 104_000,
+      dueDate: "2026-10-30",
+      status: "DEPOSIT_PAID",
+      lines: [
+        { label: "Charter, 4 hours", amountCents: 200_000 },
+        { label: "Service fee", amountCents: 8_000 },
+      ],
+    },
+    confirmed: true,
+  }),
   sample("guest.payment_receipt", "a migrated price adjustment", {
     trip: sampleTrip({ money: PAID_IN_FULL }),
     receipt: {
@@ -450,7 +466,7 @@ export const VARIANTS: TemplateSample[] = [
     lines: [
       { label: "Customer", value: "Maria Lopez" },
       { label: "Came in", value: "21 hours ago" },
-      { label: "Owner", value: "Unassigned" },
+      { label: "Assigned", value: "Unassigned" },
     ],
     link: "https://kos.test/admin/inquiries/inq-1",
     inquiryId: "inq-1",

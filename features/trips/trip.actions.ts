@@ -225,6 +225,7 @@ export async function extendQuoteHoldAction(
 
 const RESERVE_MESSAGES: Record<ReserveOutcome, string> = {
   reserved: "Reserved: the guest pays later.",
+  confirmed: "Confirmed: every boat had its owner's OK and a captain. The guest pays later.",
   unchanged: "Pay later saved.",
   slot_taken: "Pay later saved, but the dates were taken: move the trip.",
   not_enough: "Pay later saved.",

@@ -80,7 +80,7 @@ export async function InquiryScreen({ portal, inquiryId }: { portal: "admin" | "
             <span aria-hidden>·</span>
             <span>
               {inquiry.staffUserId
-                ? `Owner: ${inquiry.staffUserId === viewerId ? "you" : (inquiry.staffName ?? "Staff")}`
+                ? `Assigned to ${inquiry.staffUserId === viewerId ? "you" : (inquiry.staffName ?? "Staff")}`
                 : "Unassigned"}
             </span>
           </>
@@ -89,8 +89,8 @@ export async function InquiryScreen({ portal, inquiryId }: { portal: "admin" | "
           <InquiryActions
             inquiryId={inquiry.id}
             status={inquiry.status}
-            ownerId={inquiry.staffUserId}
-            ownerName={inquiry.staffName}
+            assignedId={inquiry.staffUserId}
+            assignedName={inquiry.staffName}
             viewerId={viewerId}
             canEdit={inquiry.canEdit}
             canAssign={inquiry.canAssign}

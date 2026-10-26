@@ -27,7 +27,7 @@ const BOAT_LINE_KINDS = new Set(["CHARTER", "CLEANING", "ADD_ON", "OTHER"]);
 
 const KIND: Record<CalendarItem["kind"], ShowcaseKind> = {
   TRIP: "booked",
-  HOLD: "proposed",
+  HOLD: "held",
   BLOCK: "block",
   IMPORTED: "external",
 };
@@ -84,7 +84,7 @@ export async function getBoatShowcase(
   const todayKey = formatInTimeZone(now, tz, "yyyy-MM-dd");
   const days = Array.from({ length: 7 * 18 }, (_, n) => {
     const key = format(addDays(gridStart, n), "yyyy-MM-dd");
-    return { key, hours: Math.round((hoursByDay.get(key) ?? 0) * 10) / 10, proposed: heldDays.has(key), future: key > todayKey };
+    return { key, hours: Math.round((hoursByDay.get(key) ?? 0) * 10) / 10, held: heldDays.has(key), future: key > todayKey };
   });
 
   const monthOf = (d: Date) => formatInTimeZone(d, tz, "yyyy-MM");

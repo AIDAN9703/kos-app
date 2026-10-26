@@ -163,7 +163,7 @@ function ComposerForm({
   const canSend =
     canSave && !unpriced && (shown?.totalCents ?? 0) > 0 && ((send.email && hasEmail) || send.sms);
 
-  // "Assigned to: Me" means the viewer: converting, a null would go to the inquiry's owner.
+  // "Assigned to: Me" means the viewer: converting, a null would go to the inquiry's assignee.
   const assignPicker = v.canAssign && staff.length > 0;
   async function save(andSend: boolean) {
     setBusy(andSend ? "send" : "save");

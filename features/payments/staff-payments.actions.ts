@@ -54,6 +54,8 @@ async function run<T>(
 
 const RESERVE_WORDS: Record<ReserveOutcome, string> = {
   reserved: "Payment recorded. The trip is reserved.",
+  confirmed:
+    "Payment recorded. Every boat had its owner's OK and a captain, so the trip is confirmed.",
   unchanged: "Payment recorded.",
   slot_taken: "Payment recorded, but the dates were taken: move the trip or refund it.",
   not_enough: "Payment recorded. It isn't enough to reserve the trip yet.",

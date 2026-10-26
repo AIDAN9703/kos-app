@@ -34,13 +34,13 @@ function RowCircleButton({ className, ...props }: ComponentProps<"button">) {
 }
 
 /**
- * Who owns a trip or an inquiry, in a list row (rule 5.2). Admins get one
- * click to assign (+) or reassign (the initials). Brokers claim an
+ * Who a trip or an inquiry is assigned to, in a list row (rule 5.2). Admins
+ * get one click to assign (+) or reassign (the initials). Brokers claim an
  * unassigned one; their own reads "You". The click never opens the row.
  */
-export function StaffOwnerCell({
-  ownerId,
-  ownerName,
+export function AssignedCell({
+  assignedId,
+  assignedName,
   viewerId,
   staff,
   canAssign,
@@ -48,8 +48,8 @@ export function StaffOwnerCell({
   onClaim,
   onAssign,
 }: {
-  ownerId: string | null;
-  ownerName: string | null;
+  assignedId: string | null;
+  assignedName: string | null;
   viewerId: string;
   staff: StaffOption[];
   canAssign: boolean;
@@ -57,7 +57,7 @@ export function StaffOwnerCell({
   onClaim: () => void;
   onAssign: (userId: string | null) => void;
 }) {
-  const name = ownerId ? (ownerName ?? "Staff") : null;
+  const name = assignedId ? (assignedName ?? "Staff") : null;
 
   if (canAssign) {
     return (
@@ -86,7 +86,7 @@ export function StaffOwnerCell({
               <DropdownMenuItem disabled>No admins or brokers</DropdownMenuItem>
             ) : (
               staff.map((s) => {
-                const current = s.userId === ownerId;
+                const current = s.userId === assignedId;
                 return (
                   <DropdownMenuItem
                     key={s.userId}
@@ -102,7 +102,7 @@ export function StaffOwnerCell({
                 );
               })
             )}
-            {ownerId ? (
+            {assignedId ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem disabled={busy} onClick={() => onAssign(null)}>
@@ -116,7 +116,7 @@ export function StaffOwnerCell({
     );
   }
 
-  if (ownerId === null) {
+  if (assignedId === null) {
     return (
       <div onClick={(e) => e.stopPropagation()} className="flex justify-center">
         <Button
@@ -134,7 +134,7 @@ export function StaffOwnerCell({
 
   return (
     <p className="truncate text-center text-xs text-muted-foreground" title={name ?? undefined}>
-      {ownerId === viewerId ? "You" : name}
+      {assignedId === viewerId ? "You" : name}
     </p>
   );
 }

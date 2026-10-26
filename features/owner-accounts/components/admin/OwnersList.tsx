@@ -21,7 +21,7 @@ const STATUS: Record<OwnerAccountStatus, { label: string; className: string }> =
 const chip =
   "rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset whitespace-nowrap";
 
-/** Every owner, searchable, with what KOS owes them now. KOS Yachts first. */
+/** Every owner, searchable, with what KOS owes them now. KOS fleet first. */
 export function OwnersList({
   owners,
   owedNow,
@@ -89,7 +89,7 @@ export function OwnersList({
                   {owner.memberCount}
                 </td>
                 <td className="py-3 text-right tabular-nums">
-                  {/* KOS Yachts isn't paid out, so it never owes itself anything. */}
+                  {/* KOS fleet isn't paid out, so it never owes itself anything. */}
                   {owedNow[owner.id] && !owner.isHouse ? (
                     <span className="font-medium text-foreground">
                       {formatCentsAsCurrency(owedNow[owner.id], { showCents: false })}

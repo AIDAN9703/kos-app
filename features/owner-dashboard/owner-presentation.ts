@@ -1,4 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
+import { autoPayoutDate } from "@/features/owner-accounts/owner-accounts.constants";
 import type { BlockKind, RateUnit, TripStage } from "@/shared/domain/values";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import type { PayoutHold, PayoutPosition } from "@/shared/money";
@@ -74,11 +75,9 @@ const PAY_NOTES: Record<OwnerPayState, string> = {
   NONE: "—",
 };
 
-/** What each pay state means, for a tooltip or a line under the table. */
-export const PAY_STATE_HELP: Record<OwnerPayState, string> = {
-  BOOKED: "The trip is ahead. KOS pays you the day after it.",
+/** What the undated pay states mean. BOOKED and HELD carry the payout date (payStateHelp). */
+const PAY_STATE_HELP: Record<Exclude<OwnerPayState, "BOOKED" | "HELD">, string> = {
   TO_BE_PAID: "The trip is over. KOS pays you within a day or two.",
-  HELD: "Set aside in your Stripe account. It goes to your bank the day after the trip.",
   PAID: "In your bank.",
   PAID_TO_PREVIOUS:
     "KOS paid this trip to the boat's previous owner. Ask the KOS team if that's not right.",
@@ -87,6 +86,23 @@ export const PAY_STATE_HELP: Record<OwnerPayState, string> = {
   ON_HOLD: "A payment problem on this trip is being sorted out. KOS will be in touch.",
   NONE: "Nothing is owed for this trip.",
 };
+
+/**
+ * What a charter's pay state means, for a tooltip or a line under the table.
+ * Booked and held pay print the date the run pays it (autoPayoutDate, in the
+ * trip's zone), never "the day after".
+ */
+export function payStateHelp(
+  state: OwnerPayState,
+  c: Pick<OwnerCharter, "endsAt" | "timezone">,
+  now: Date = new Date()
+): string {
+  if (state !== "BOOKED" && state !== "HELD") return PAY_STATE_HELP[state];
+  const on = formatInTimeZone(autoPayoutDate(c.endsAt, c.timezone, now), c.timezone, "EEE, MMM d");
+  return state === "BOOKED"
+    ? `The trip is ahead. KOS pays you ${on}.`
+    : `Set aside in your Stripe account. It goes to your bank ${on}.`;
+}
 
 export const PAY_STATE_TONES: Record<OwnerPayState, ChipTone> = {
   BOOKED: "info",

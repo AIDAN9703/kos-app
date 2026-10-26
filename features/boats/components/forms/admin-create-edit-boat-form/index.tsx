@@ -35,7 +35,7 @@ interface AdminBoatFormProps {
   availableAddOns?: AddOnListItem[];
   /** Makes and models for the make and model pickers. */
   catalog: CatalogMake[];
-  /** Owners for the owner picker; a new boat starts with KOS Yachts. */
+  /** Owners for the owner picker; a new boat starts with none, and staff must pick one. */
   owners: OwnerAccountOption[];
 }
 
@@ -74,7 +74,7 @@ export default function AdminAddUpdateBoatForm({
       dayCharter: true,
       termCharter: false,
       fuelIncluded: false,
-      ownerAccountId: owners.find((o) => o.isHouse)?.id ?? "",
+      ownerAccountId: "",
       ownerNotes: null,
     },
   });
@@ -86,12 +86,20 @@ export default function AdminAddUpdateBoatForm({
     galleryImages: boat?.galleryImages,
   });
 
+  // The server's per-field refusals (a missing owner, say) shown under their fields.
+  function showFieldErrors(fieldErrors: Record<string, string[]> | undefined) {
+    for (const [name, messages] of Object.entries(fieldErrors ?? {})) {
+      methods.setError(name as keyof CreateBoatInput, { message: messages[0] });
+    }
+  }
+
   async function onSubmit(data: CreateBoatInput | UpdateBoatInput) {
     setError(null);
     updateFormImages(images);
     if (!boatId) {
       const result = await createBoat(data);
       if (!result.success || !result.data) {
+        showFieldErrors(result.fieldErrors);
         setError(result.error ?? "Couldn't create the boat.");
         return;
       }
@@ -101,6 +109,7 @@ export default function AdminAddUpdateBoatForm({
     }
     const result = await updateBoat(boatId, data);
     if (!result.success) {
+      showFieldErrors(result.fieldErrors);
       setError(result.error ?? "Couldn't save the boat.");
       return;
     }

@@ -14,19 +14,44 @@ import {
 } from "@/shared/components/ui/dialog";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { createOwnerAccountAction } from "../../owner-accounts.actions";
+import type { OwnerAccountOption } from "../../owner-accounts.types";
 import { EMPTY_OWNER, OwnerForm, ownerInput, type OwnerFormValues } from "./OwnerForm";
 
-/** Sets up a new owner; their page opens next, to move boats and invite them. */
-export function NewOwnerButton() {
-  const router = useRouter();
+/**
+ * The New owner sheet, wherever staff need one: the Owners page, or the New
+ * boat form's owner picker (so a missing owner is added without leaving the
+ * form). `onCreated` gets the new account.
+ */
+export function NewOwnerDialog({
+  open,
+  onOpenChange,
+  onCreated,
+  initialName = "",
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated: (owner: OwnerAccountOption) => void;
+  initialName?: string;
+}) {
   const { toast } = useToast();
-  const [open, setOpen] = useState(false);
   const [values, setValues] = useState<OwnerFormValues>(EMPTY_OWNER);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const [pending, startTransition] = useTransition();
+  const [wasOpen, setWasOpen] = useState(open);
+
+  // Each opening starts from a blank form (with the name typed into a search, if any).
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setValues({ ...EMPTY_OWNER, name: initialName });
+      setErrors({});
+    }
+  }
 
   function create(e: React.FormEvent) {
     e.preventDefault();
+    // The sheet renders in a portal, but React bubbles its submit to a form it sits in (the boat form).
+    e.stopPropagation();
     startTransition(async () => {
       const result = await createOwnerAccountAction(ownerInput(values));
       if (!result.success || !result.data) {
@@ -37,53 +62,60 @@ export function NewOwnerButton() {
         return;
       }
       toast({ title: result.message ?? "Owner created" });
-      setOpen(false);
-      router.push(`/admin/owners/${result.data}`);
+      onOpenChange(false);
+      onCreated({ id: result.data, name: values.name.trim(), isHouse: false });
     });
   }
 
   return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-xl">
+        <form onSubmit={create} className="grid gap-5">
+          <DialogHeader>
+            <DialogTitle>New owner</DialogTitle>
+            <DialogDescription>
+              Someone (or a business) whose boats KOS manages. Nobody needs a login yet: invite them
+              once their boats are moved over.
+            </DialogDescription>
+          </DialogHeader>
+          <OwnerForm values={values} onChange={setValues} errors={errors} />
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="glass"
+              className="border-0"
+              onClick={() => onOpenChange(false)}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" className="rounded-full" disabled={pending}>
+              {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+              Create owner
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Sets up a new owner; their page opens next, to move boats and invite them. */
+export function NewOwnerButton() {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+
+  return (
     <>
-      <Button
-        className="h-9 gap-1.5 rounded-full px-4 font-semibold"
-        onClick={() => {
-          setValues(EMPTY_OWNER);
-          setErrors({});
-          setOpen(true);
-        }}
-      >
+      <Button className="h-9 gap-1.5 rounded-full px-4 font-semibold" onClick={() => setOpen(true)}>
         <Plus className="size-3.5" />
         New owner
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-xl">
-          <form onSubmit={create} className="grid gap-5">
-            <DialogHeader>
-              <DialogTitle>New owner</DialogTitle>
-              <DialogDescription>
-                Someone (or a business) whose boats KOS manages. Nobody needs a login yet: invite
-                them once their boats are moved over.
-              </DialogDescription>
-            </DialogHeader>
-            <OwnerForm values={values} onChange={setValues} errors={errors} />
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="glass"
-                className="border-0"
-                onClick={() => setOpen(false)}
-                disabled={pending}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" className="rounded-full" disabled={pending}>
-                {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-                Create owner
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <NewOwnerDialog
+        open={open}
+        onOpenChange={setOpen}
+        onCreated={(owner) => router.push(`/admin/owners/${owner.id}`)}
+      />
     </>
   );
 }

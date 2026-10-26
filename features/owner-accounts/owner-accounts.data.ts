@@ -72,10 +72,10 @@ async function sendInvite(params: {
 }): Promise<boolean> {
   const account = await getPayoutAccount(db, params.accountId);
   if (!account) throw new UserFacingError("Owner not found", 404);
-  // KOS Yachts has no owner portal: its boats are run from the admin.
+  // KOS fleet has no owner portal: its boats are run from the admin.
   if (account.isHouse) {
     throw new UserFacingError(
-      "KOS Yachts has no owner portal. Set up the boat's real owner, move the boat to them, then invite them there."
+      "KOS fleet has no owner portal. Set up the boat's real owner, move the boat to them, then invite them there."
     );
   }
   const { token, expiresAt } = await accountsService.createInvite({

@@ -1,7 +1,6 @@
 import {
   and,
   asc,
-  count,
   eq,
   gte,
   inArray,
@@ -21,7 +20,6 @@ import {
   regions,
   tripBoats,
   trips,
-  users,
 } from "@/database/schema";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
@@ -76,8 +74,6 @@ export interface DeskNumbers {
   bookedTrips: number;
   kosRevenueCents: number;
   owed: { trips: number; dueCents: number };
-  totalUsers: number;
-  totalBoats: number;
 }
 
 /** One line of Needs attention. */
@@ -268,19 +264,12 @@ export async function deskNumbers(
   const { month, trips: sailing } = await sailingThisMonth(q, now, regionId);
   const figures = sailing.map((t) => sailFigures(t.facts));
   const owed = await balancesOwed(q, now, regionId);
-  const [userCount] = await q.select({ n: count() }).from(users);
-  const [boatCount] = await q
-    .select({ n: count() })
-    .from(boats)
-    .where(and(eq(boats.active, true), regionId ? eq(boats.regionId, regionId) : undefined));
   return {
     month,
     bookedCents: sumCents(figures.map((f) => f.bookedCents)),
     bookedTrips: figures.filter((f) => f.booked).length,
     kosRevenueCents: sumCents(figures.map((f) => f.revenueCents)),
     owed: { trips: owed.length, dueCents: sumCents(owed.map((o) => o.balanceCents)) },
-    totalUsers: userCount?.n ?? 0,
-    totalBoats: boatCount?.n ?? 0,
   };
 }
 

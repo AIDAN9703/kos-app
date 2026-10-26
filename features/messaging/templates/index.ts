@@ -68,7 +68,12 @@ export interface TemplateData {
     holdExpiresAt: string | null;
     tripUrl: string;
   };
-  "guest.payment_receipt": { trip: TripEmailData; receipt: Receipt };
+  "guest.payment_receipt": {
+    trip: TripEmailData;
+    receipt: Receipt;
+    /** The trip was Confirmed when it was sent: no "we check your date with the boat". */
+    confirmed?: boolean;
+  };
   "guest.payment_clearing": { trip: TripEmailData; amountCents: number };
   "guest.payment_failed": { trip: TripEmailData; amountCents: number };
   "guest.trip_confirmed": { trip: TripEmailData };

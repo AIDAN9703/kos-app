@@ -1,3 +1,4 @@
+import { nextPayoutRun, payoutRunAt } from "@/features/owner-payouts/domain/payout-date";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import type { OwnerAccountKind, OwnerAccountRole, OwnerPayoutMethod } from "./owner-accounts.types";
 
@@ -23,21 +24,15 @@ export const zelleLabel = (contact: string) =>
   contact.includes("@") ? contact : formatPhoneNumberForDisplay(contact);
 
 /**
- * Direct deposit owners are paid automatically this long after a trip ends
- * (a day to catch a problem first). The run is daily: see vercel.json.
+ * When the daily run pays a charter that ends at `tripEnd`, in the trip's
+ * `timezone`: the first run on the local day after the trip (rule 11.2,
+ * PORTALS 8.6), or the next run once that one has passed (never in the
+ * past). Screens print this date in the trip's zone, never "the day after".
  */
-export const AUTO_PAYOUT_DELAY_HOURS = 24;
-
-/** The daily run's hour (UTC), matching the cron schedule in vercel.json. */
-export const AUTO_PAYOUT_RUN_HOUR_UTC = 15;
-
-/** When the daily run pays a charter that ended at `tripEnd` (never in the past). */
-export function autoPayoutDate(tripEnd: Date, now = new Date()): Date {
-  const earliest = Math.max(tripEnd.getTime() + AUTO_PAYOUT_DELAY_HOURS * 36e5, now.getTime());
-  const run = new Date(earliest);
-  run.setUTCHours(AUTO_PAYOUT_RUN_HOUR_UTC, 0, 0, 0);
-  if (run.getTime() < earliest) run.setUTCDate(run.getUTCDate() + 1);
-  return run;
+export function autoPayoutDate(tripEnd: Date, timezone: string, now = new Date()): Date {
+  const due = payoutRunAt(tripEnd, timezone);
+  const next = nextPayoutRun(now);
+  return due.getTime() >= next.getTime() ? due : next;
 }
 
 /** Invites stay open for two weeks. */

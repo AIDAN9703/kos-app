@@ -33,7 +33,8 @@ beforeEach(() => {
 describe("alertTeam", () => {
   it("sends one message per recipient, each keyed :to:<address>, linking the trip's admin page", async () => {
     mocks.teamRecipients.mockResolvedValue(["broker@kos.test", "ops@kos.test"]);
-    await alertTeam(alert);
+    mocks.sendMessage.mockResolvedValue("sent");
+    await expect(alertTeam(alert)).resolves.toEqual(["sent", "sent"]);
 
     expect(mocks.teamRecipients).toHaveBeenCalledWith(
       { name: "db" },
@@ -95,14 +96,25 @@ describe("alertTeam", () => {
     expect(a).not.toBe(b);
   });
 
-  it("sends nothing when there's nobody to alert", async () => {
+  it("returns what each recipient's send did, so a repeat run reads as duplicates", async () => {
+    mocks.teamRecipients.mockResolvedValue(["broker@kos.test", "ops@kos.test"]);
+    mocks.sendMessage.mockResolvedValueOnce("redirected").mockResolvedValueOnce("duplicate");
+    await expect(alertTeam(alert)).resolves.toEqual(["redirected", "duplicate"]);
+    mocks.sendMessage.mockResolvedValue("duplicate");
+    await expect(alertTeam(alert)).resolves.toEqual(["duplicate", "duplicate"]);
+  });
+
+  it("sends nothing, and returns no outcomes, when there's nobody to alert", async () => {
     mocks.teamRecipients.mockResolvedValue([]);
-    await alertTeam(alert);
+    await expect(alertTeam(alert)).resolves.toEqual([]);
     expect(mocks.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("never throws", async () => {
+  it("never throws: a failure on the way is a failed outcome", async () => {
     mocks.teamRecipients.mockRejectedValue(new Error("db down"));
-    await expect(alertTeam(alert)).resolves.toBeUndefined();
+    await expect(alertTeam(alert)).resolves.toEqual(["failed"]);
+    mocks.teamRecipients.mockResolvedValue(["broker@kos.test", "ops@kos.test"]);
+    mocks.sendMessage.mockResolvedValueOnce("sent").mockRejectedValueOnce(new Error("boom"));
+    await expect(alertTeam(alert)).resolves.toEqual(["sent", "failed"]);
   });
 });

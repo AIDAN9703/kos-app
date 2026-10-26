@@ -28,7 +28,7 @@ export interface OwnerContext {
 }
 
 /**
- * The owners a person may open in the portal. The house account (KOS Yachts)
+ * The owners a person may open in the portal. The house account (KOS fleet)
  * is never one: its boats are KOS's, run from the admin.
  */
 async function portalMemberships(userId: string): Promise<OwnerMembership[]> {

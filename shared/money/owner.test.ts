@@ -415,22 +415,13 @@ describe("payoutHold", () => {
 describe("payoutReleasable", () => {
   const ends = new Date("2026-07-10T22:00:00Z");
 
-  it("waits until the delay after the boat's end has passed", () => {
-    expect(
-      payoutReleasable({ boatEndsAt: ends, now: new Date("2026-07-11T21:59:59Z"), delayHours: 24 })
-    ).toBe(false);
-    expect(
-      payoutReleasable({ boatEndsAt: ends, now: new Date("2026-07-11T22:00:00Z"), delayHours: 24 })
-    ).toBe(true);
-    expect(
-      payoutReleasable({ boatEndsAt: ends, now: new Date("2026-07-20T00:00:00Z"), delayHours: 24 })
-    ).toBe(true);
-  });
-
-  it("is never before the trip ends", () => {
-    expect(
-      payoutReleasable({ boatEndsAt: ends, now: new Date("2026-07-10T12:00:00Z"), delayHours: 0 })
-    ).toBe(false);
-    expect(payoutReleasable({ boatEndsAt: ends, now: ends, delayHours: 0 })).toBe(true);
+  it("is never before the trip ends, and from its end on", () => {
+    expect(payoutReleasable({ boatEndsAt: ends, now: new Date("2026-07-10T12:00:00Z") })).toBe(
+      false
+    );
+    expect(payoutReleasable({ boatEndsAt: ends, now: ends })).toBe(true);
+    expect(payoutReleasable({ boatEndsAt: ends, now: new Date("2026-07-20T00:00:00Z") })).toBe(
+      true
+    );
   });
 });

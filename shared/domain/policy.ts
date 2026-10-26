@@ -45,8 +45,6 @@ export const RULES = Object.freeze({
   inquiryAlertHours: 20,
   alertLookbackHours: 48,
   insuranceReminderDays: 30,
-  /** Owners are paid the day after the trip (rule 11.2). */
-  ownerPayoutDelayHours: 24,
   defaultMarkupPercent: 15,
   /** Boatsetter and GetMyBoat trips carry no KOS service fee (Luke #11). */
   marketplaceServiceFeeBps: 0,

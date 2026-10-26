@@ -3,8 +3,8 @@ import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import {
   charterStatus,
   guestsLabel,
-  PAY_STATE_HELP,
   payoutSummary,
+  payStateHelp,
   tripTimeRange,
   type ChipTone,
 } from "../owner-presentation";
@@ -83,7 +83,7 @@ export function CharterList({ charters, hideBoat = false, empty, showMoney }: Ch
             {showMoney ? (
               <div
                 className="w-24 shrink-0 text-right"
-                title={c.payState ? PAY_STATE_HELP[c.payState] : undefined}
+                title={c.payState ? payStateHelp(c.payState, c, now) : undefined}
               >
                 {payout.amount ? (
                   <p className="font-semibold text-foreground tabular-nums">{payout.amount}</p>

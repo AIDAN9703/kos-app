@@ -19,7 +19,7 @@ import { cn } from "@/shared/lib/utils/general-utils";
 // Chips are neutral: gold is for the page's main action.
 const KIND: Record<ShowcaseKind, { label: string; chip: string }> = {
   booked: { label: "Booked", chip: "bg-glass-strong text-foreground" },
-  proposed: { label: "On hold", chip: "bg-glass-strong text-foreground/80" },
+  held: { label: "On hold", chip: "bg-glass-strong text-foreground/80" },
   external: { label: "Imported", chip: "bg-glass-inset text-foreground/70" },
   block: { label: "Blocked", chip: "bg-glass-inset text-foreground/70" },
 };
@@ -297,12 +297,12 @@ export function BoatShowcase({ boat, data }: { boat: BoatDetail; data: BoatShowc
                 {week.map((d) => (
                   <span
                     key={d.key}
-                    title={`${d.key}: ${d.hours ? `${d.hours} h booked` : d.proposed ? "on hold" : "free"}`}
+                    title={`${d.key}: ${d.hours ? `${d.hours} h booked` : d.held ? "on hold" : "free"}`}
                     className={cn(
                       "aspect-square w-full rounded-full",
                       dot(d.hours),
-                      d.proposed && d.hours === 0 && "bg-transparent ring-1 ring-inset ring-info/70",
-                      d.future && d.hours === 0 && !d.proposed && "bg-glass-inset",
+                      d.held && d.hours === 0 && "bg-transparent ring-1 ring-inset ring-info/70",
+                      d.future && d.hours === 0 && !d.held && "bg-glass-inset",
                       d.key === todayKey && "ring-2 ring-foreground/80"
                     )}
                   />

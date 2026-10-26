@@ -23,14 +23,14 @@ import { Money } from "../shared/Money";
 import { PaymentStatusBadge } from "../shared/PaymentStatusBadge";
 import { StageBadge } from "../shared/StageBadge";
 import { TripRef } from "../shared/TripRef";
-import { StaffOwnerCell, type StaffOption } from "./StaffOwnerCell";
+import { AssignedCell, type StaffOption } from "./AssignedCell";
 
 /**
  * The trips table. Fixed column widths (table-fixed + colgroup), so
  * proportions hold at every viewport and zoom; spare width goes to the
  * customer, boat and date columns. A row opens the trip. The Trip column
  * carries the stage and what needs a person; the money reads total, then
- * paid; the owner sits on the right edge.
+ * paid; who it's assigned to sits on the right edge.
  */
 
 const COLUMNS: { key: string; width: string }[] = [
@@ -40,7 +40,7 @@ const COLUMNS: { key: string; width: string }[] = [
   { key: "when", width: "19%" },
   { key: "total", width: "9%" },
   { key: "paid", width: "14%" },
-  { key: "owner", width: "8%" },
+  { key: "assigned", width: "8%" },
 ];
 
 /** Header cells as on every admin table: opaque, with a 1px overlap so fractional widths show no seams. */
@@ -139,7 +139,7 @@ export function TripsBoard({
               <TableHead className={HEAD_CLASS}>Date and time</TableHead>
               <TableHead className={cn(HEAD_CLASS, "text-right")}>Total</TableHead>
               <TableHead className={cn(HEAD_CLASS, "pl-6")}>Paid</TableHead>
-              <TableHead className={cn(HEAD_CLASS, "pr-5 text-center")}>Owner</TableHead>
+              <TableHead className={cn(HEAD_CLASS, "pr-5 text-center")}>Assigned</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -264,9 +264,9 @@ export function TripsBoard({
                   </TableCell>
 
                   <TableCell className="py-3 pr-5 align-top">
-                    <StaffOwnerCell
-                      ownerId={row.staffUserId}
-                      ownerName={row.staffName}
+                    <AssignedCell
+                      assignedId={row.staffUserId}
+                      assignedName={row.staffName}
                       viewerId={viewerId}
                       staff={staff}
                       canAssign={canAssign}

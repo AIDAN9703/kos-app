@@ -40,8 +40,10 @@ export default defineConfig({
           include: ["test/db/**/*.test.ts"],
           setupFiles: ["test/db/setup.ts"],
           fileParallelism: false,
-          testTimeout: 30_000,
-          hookTimeout: 30_000,
+          // Each test makes hundreds of round trips to Neon, about 160 ms apiece from a
+          // laptop, so a test can take a minute or more.
+          testTimeout: 300_000,
+          hookTimeout: 300_000,
         },
       },
     ],

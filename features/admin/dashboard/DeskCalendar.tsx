@@ -12,9 +12,7 @@ import { Panel } from "./Panel";
 /**
  * This week and next as a calendar: every trip, hold, block and imported
  * event on its boat's day, with past days faded. Anything clashing with an
- * imported calendar is red. "All trips" opens the trips board. The board's
- * month calendar (/admin/trips?view=calendar) isn't mounted on the admin
- * trips page yet; once it is, this link becomes "Open calendar" there.
+ * imported calendar is red. "All trips" opens the trips board.
  */
 export function DeskCalendar({ days, data }: { days: string[]; data: CalendarData }) {
   const today = useToday("yyyy-MM-dd");

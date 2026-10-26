@@ -119,14 +119,14 @@ export const submitInquiry: UseCase<
         { inquiry: ["assign"] },
         "Only an admin can give an inquiry to someone else."
       );
-      // The owner gets the team alert and the inquiry: an admin or a broker, as assignInquiry checks.
+      // The assignee gets the team alert and the inquiry: an admin or a broker, as assignInquiry checks.
       if (!(await findStaffMember(ctx.tx, staffUserId))) {
         throw new InvalidFields({ staffUserId: ["Pick an admin or a broker."] });
       }
     }
   } else if (staffUserId !== null) {
-    // A form or an email arrives unassigned; only staff choose an owner.
-    throw new AccessDenied("Only staff can give an inquiry an owner.", 403);
+    // A form or an email arrives unassigned; only staff assign it.
+    throw new AccessDenied("Only staff can assign an inquiry.", 403);
   }
   const preferredDate = blankToNull(input.preferredDate);
   if (preferredDate !== null && !isLocalDate(preferredDate)) {

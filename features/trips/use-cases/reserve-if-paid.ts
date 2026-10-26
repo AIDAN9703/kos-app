@@ -11,6 +11,7 @@ import type { ReserveOutcome } from "../trip.types";
 import { captainClashesOnTrip } from "./captain-checks";
 import {
   adminTripUrl,
+  confirmIfReady,
   moneyNow,
   moveStage,
   queueTeamAlert,
@@ -44,6 +45,11 @@ const VIA_LABELS = {
  *   checked; a clash is logged and alerted, never refused (5.3). From
  *   Requested, each captain's other trips are checked too (5.5): a clash is
  *   recorded on the stage change and alerted, never refused.
+ * - Then confirmIfReady, under the same lock: when staff recorded every
+ *   boat's owner OK and captain before the money landed, the trip is
+ *   Confirmed now (rule 6.3), guest.trip_confirmed goes after commit, and
+ *   the outcome is "confirmed". Not with a captain clash flagged above: the
+ *   trip stays Reserved (rule 12.2), and assigning another captain confirms it.
  */
 export const reserveIfPaid: UseCase<
   { tripId: string; via: "payment" | "manual_payment" | "pay_later"; asOf?: Date },
@@ -131,7 +137,7 @@ export const reserveIfPaid: UseCase<
         { label: "Captain", value: c.captainName },
         { label: "Also on", value: c.clashes.map((x) => formatTripRef(x.number)).join(", ") },
       ],
-      note: "The trip is reserved: nothing was refused. Assign another captain to one of them.",
+      note: "The trip is reserved, not confirmed. Assign another captain to one of them; a captain assigned on this trip confirms it.",
       link: adminTripUrl(trip.id),
       tripId: trip.id,
       dedupeKey: `team:captain_clash:${c.tripBoatId}:${c.captainUserId}`,
@@ -168,5 +174,9 @@ export const reserveIfPaid: UseCase<
       dedupeKey: `team:import_clash:${importClashKey(c)}:${c.tripBoatId}`,
     });
   }
+
+  // The owner's OK and the captains may have come first: reserving completes the
+  // confirmation, unless a captain is double-booked.
+  if (captainClashes.length === 0 && (await confirmIfReady(ctx, trip.id))) return "confirmed";
   return "reserved";
 };

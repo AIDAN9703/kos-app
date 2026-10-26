@@ -28,7 +28,7 @@ import {
 } from "../../board.searchParams";
 import type { AttentionFlag } from "../../domain/attention";
 import { ATTENTION_FLAG_LABELS, STAGE_LABELS } from "../../trip-presentation";
-import type { StaffOption } from "./StaffOwnerCell";
+import type { StaffOption } from "./AssignedCell";
 
 const REGION_LABELS: Record<RegionId, string> = {
   miami: "Miami",
@@ -142,7 +142,7 @@ export function TripsBoardToolbar({
   if (filters.staff) {
     chips.push({
       key: "staff",
-      label: `Owner: ${staffName(filters.staff)}`,
+      label: `Assigned: ${staffName(filters.staff)}`,
       onRemove: () => update({ staff: null }),
     });
   }
@@ -210,7 +210,7 @@ export function TripsBoardToolbar({
             />
           </FilterField>
           {staff.length > 0 ? (
-            <FilterField icon={User} label="Owner">
+            <FilterField icon={User} label="Assigned">
               <FilterSelect
                 value={filters.staff}
                 onChange={(id) => update({ staff: id, scope: null })}

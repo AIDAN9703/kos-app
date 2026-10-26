@@ -92,7 +92,7 @@ export function DeskHero({
       <div className="flex flex-col gap-8 p-6 md:p-8">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
-            Welcome back{firstName ? `, ${firstName}` : ""} 👋
+            Welcome back{firstName ? `, ${firstName}` : ""}
           </h1>
           <div className="flex flex-wrap items-center gap-2">
             <SegmentedNav
@@ -141,8 +141,6 @@ export function DeskHero({
               </>
             }
           />
-          <GlassStat size="lg" label="Total users" value={numbers.totalUsers.toLocaleString()} />
-          <GlassStat size="lg" label="Total boats" value={numbers.totalBoats.toLocaleString()} />
         </div>
       </div>
     </section>

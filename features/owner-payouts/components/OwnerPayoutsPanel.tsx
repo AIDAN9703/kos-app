@@ -93,7 +93,7 @@ function TripLabel({ ref_, fallback }: { ref_: TripBoatRef | undefined; fallback
  * Direct deposit owners are paid by the daily run (each row says when); for
  * everyone else the team sends Zelle and records it here. A payout recorded
  * by mistake is voided with a correcting row: the history keeps both.
- * KOS Yachts (the house account) isn't paid out: its panel shows the
+ * KOS fleet (the house account) isn't paid out: its panel shows the
  * history only, and says how to pay a boat's real owner.
  */
 export function OwnerPayoutsPanel({
@@ -129,7 +129,7 @@ export function OwnerPayoutsPanel({
   const now = new Date();
   const refs = payouts.tripBoats;
   const ended = (l: PayoutLine) => l.endsAt.getTime() <= now.getTime();
-  // KOS Yachts isn't paid out (recordOwnerPayout refuses it), so its boats' lines aren't listed.
+  // KOS fleet isn't paid out (recordOwnerPayout refuses it), so its boats' lines aren't listed.
   const lines = isHouse ? [] : payouts.lines;
   const due = lines.filter(
     (l) => ended(l) && l.hold === null && (l.position.unpaidCents > 0 || l.position.heldCents > 0)
@@ -141,7 +141,7 @@ export function OwnerPayoutsPanel({
   const paidAutomatically = !isHouse && setup.payoutMethod === "STRIPE" && setup.stripeReady;
   const fromBefore = paidAutomatically && due.some((l) => !l.autoPaid);
   const note = isHouse
-    ? "KOS Yachts isn't paid out. To pay a boat's real owner, set them up and move the boat to them (filed under the wrong owner), then record it on their page."
+    ? "KOS fleet isn't paid out. To pay a boat's real owner, set them up and move the boat to them (filed under the wrong owner), then record it on their page."
     : paidAutomatically
       ? `Paid by direct deposit: when the guest pays, the owner's share moves to their Stripe account and is held; it goes to their bank the day after the trip.${
           fromBefore
@@ -238,7 +238,7 @@ export function OwnerPayoutsPanel({
                     {line.position.pendingCents > 0
                       ? "Sending now"
                       : `Direct deposit ${formatBoatLocal(
-                          autoPayoutDate(line.endsAt),
+                          autoPayoutDate(line.endsAt, line.timezone, now),
                           line.timezone,
                           "EEE, MMM d"
                         )}`}

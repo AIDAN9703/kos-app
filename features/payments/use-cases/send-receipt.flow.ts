@@ -28,7 +28,11 @@ export async function loadPaymentReceipt(paymentId: string, now: Date): Promise<
   return { ...figures, lines: trip.lines };
 }
 
-/** guest.payment_receipt for one payment (rule 8.6), sent once. Never throws. */
+/**
+ * guest.payment_receipt for one payment (rule 8.6), sent once. Never throws.
+ * It reads the trip after commit: a payment that confirmed the trip
+ * (reserveIfPaid) sent guest.trip_confirmed first, so the receipt says so.
+ */
 export async function sendReceiptFlow(i: { paymentId: string }): Promise<void> {
   try {
     const payment = await getPayment(db, i.paymentId);
@@ -40,7 +44,7 @@ export async function sendReceiptFlow(i: { paymentId: string }): Promise<void> {
       dedupeKey: `receipt:${payment.id}`,
       channel: "EMAIL",
       template: "guest.payment_receipt",
-      data: { trip: guest.trip, receipt: figures },
+      data: { trip: guest.trip, receipt: figures, confirmed: guest.stage === "CONFIRMED" },
       to: { address: guest.email, name: guest.trip.customerName },
       audience: "guest",
       links: { customerId: guest.customerId, tripId: payment.tripId },

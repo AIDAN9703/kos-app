@@ -2,8 +2,6 @@ import type { TripStage } from "@/shared/domain/values";
 import { assertCents, mulRatio, splitProportionally, sumCents } from "./cents";
 import type { Cents, PayoutFact } from "./types";
 
-const HOUR_MS = 3_600_000;
-
 /**
  * Where one trip boat's owner pay stands.
  * - owed: the owner pay (0 when not set)
@@ -140,7 +138,11 @@ export function payoutHold(f: PayoutHoldFacts): PayoutHold | null {
   return null;
 }
 
-/** Owners are paid once the boat's trip has ended and the delay has passed (the day after, rule 11.2). */
-export function payoutReleasable(i: { boatEndsAt: Date; now: Date; delayHours: number }): boolean {
-  return i.now.getTime() >= i.boatEndsAt.getTime() + i.delayHours * HOUR_MS;
+/**
+ * The owner can be paid once the boat's trip has ended (staff record Zelle
+ * from then). The daily direct-deposit run also waits for the payout date:
+ * payoutDue in features/owner-payouts/domain (rule 11.2, PORTALS 8.6).
+ */
+export function payoutReleasable(i: { boatEndsAt: Date; now: Date }): boolean {
+  return i.now.getTime() >= i.boatEndsAt.getTime();
 }

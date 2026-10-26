@@ -37,7 +37,7 @@ function MoveModeChoice({
     {
       mode: "correction",
       title: "It was filed under the wrong owner",
-      detail: "Every trip moves, past ones too. Right for boats KOS Yachts was only holding.",
+      detail: "Every trip moves, past ones too. Right for boats KOS fleet was only holding.",
     },
     {
       mode: "sale",
@@ -163,7 +163,7 @@ export function OwnerBoatsPanel({
     >
       {boats.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No boats yet. Move their boats here from KOS Yachts.
+          No boats yet. Move their boats here from KOS fleet.
         </p>
       ) : (
         <ul className="-mx-5 -mb-5 divide-y divide-glass-border border-t border-glass-border">

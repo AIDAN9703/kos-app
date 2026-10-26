@@ -27,6 +27,7 @@ export async function balanceReminders(now: Date): Promise<JobResult> {
     "overdueAlerts",
     "notDue",
     "noEmail",
+    "noTeamRecipient",
   ]);
   const policy = await getPolicy(db);
   const work = uniqueWork(await tripsNeedingWork(db, "balance", now, policy));
@@ -58,27 +59,30 @@ export async function balanceReminders(now: Date): Promise<JobResult> {
       }
 
       if (notice.kind === "overdue") {
-        await alertTeam({
-          kind: "overdue",
-          subject: `${email.tripRef}: balance overdue`,
-          heading: "Balance overdue",
-          lines: [
-            { label: "Trip", value: email.tripRef },
-            { label: "Guest", value: email.customerName },
-            { label: "Balance", value: formatCents(email.money.balanceCents) },
-            {
-              label: "Clearing",
-              value: email.money.clearingCents > 0 ? formatCents(email.money.clearingCents) : null,
-            },
-            { label: "Was due", value: longDate(notice.dueDate) },
-            ...email.boats.map((b) => ({ label: b.name, value: b.localWhen })),
-          ],
-          note: "Decide whether to remind the guest, move the due date or cancel.",
-          link: `${getBaseUrl()}/admin/trips/${tripId}`,
-          tripId,
-          dedupeKey: dueKey,
-        });
         tally.add("overdueAlerts");
+        tally.alerted(
+          await alertTeam({
+            kind: "overdue",
+            subject: `${email.tripRef}: balance overdue`,
+            heading: "Balance overdue",
+            lines: [
+              { label: "Trip", value: email.tripRef },
+              { label: "Guest", value: email.customerName },
+              { label: "Balance", value: formatCents(email.money.balanceCents) },
+              {
+                label: "Clearing",
+                value:
+                  email.money.clearingCents > 0 ? formatCents(email.money.clearingCents) : null,
+              },
+              { label: "Was due", value: longDate(notice.dueDate) },
+              ...email.boats.map((b) => ({ label: b.name, value: b.localWhen })),
+            ],
+            note: "Decide whether to remind the guest, move the due date or cancel.",
+            link: `${getBaseUrl()}/admin/trips/${tripId}`,
+            tripId,
+            dedupeKey: dueKey,
+          })
+        );
         return;
       }
 

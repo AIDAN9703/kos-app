@@ -22,7 +22,7 @@ export const boats = pgTable("boat",{
     featuredOrder: integer("featured_order"), // Order for featured fleet display (lower = higher priority)
     
     // Owner Information
-    /** Who the boat belongs to and who KOS pays (owner_account; KOS Yachts until its owner is set up). */
+    /** Who the boat belongs to and who KOS pays (owner_account; KOS fleet until its owner is set up). */
     ownerAccountId: uuid("owner_account_id")
       .notNull()
       .references(() => ownerAccounts.id, { onDelete: "restrict" }),

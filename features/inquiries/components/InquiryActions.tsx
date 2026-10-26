@@ -39,7 +39,7 @@ import {
 } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
-import type { StaffOption } from "@/features/trips/components/board/StaffOwnerCell";
+import type { StaffOption } from "@/features/trips/components/board/AssignedCell";
 import {
   addInquiryNoteAction,
   assignInquiryAction,
@@ -78,8 +78,8 @@ const GLASS = "h-9 rounded-full border-0 px-4";
 export function InquiryActions({
   inquiryId,
   status,
-  ownerId,
-  ownerName,
+  assignedId,
+  assignedName,
   viewerId,
   canEdit,
   canAssign,
@@ -89,8 +89,8 @@ export function InquiryActions({
 }: {
   inquiryId: string;
   status: InquiryStatus;
-  ownerId: string | null;
-  ownerName: string | null;
+  assignedId: string | null;
+  assignedName: string | null;
   viewerId: string;
   canEdit: boolean;
   canAssign: boolean;
@@ -108,7 +108,7 @@ export function InquiryActions({
 
   return (
     <>
-      {ownerId === null ? (
+      {assignedId === null ? (
         <Button
           variant={canEdit ? "glass" : "default"}
           className={canEdit ? GLASS : "h-9 rounded-full px-4 font-semibold"}
@@ -123,27 +123,27 @@ export function InquiryActions({
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="glass" className={`${GLASS} gap-1.5`} disabled={pending}>
-              {ownerId ? `Owner: ${ownerId === viewerId ? "you" : (ownerName ?? "Staff")}` : "Assign"}
+              {assignedId ? `Assigned to ${assignedId === viewerId ? "you" : (assignedName ?? "Staff")}` : "Assign"}
               <ChevronDown className="size-3.5 text-muted-foreground" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>{ownerId ? "Reassign" : "Assign to"}</DropdownMenuLabel>
+            <DropdownMenuLabel>{assignedId ? "Reassign" : "Assign to"}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             {staff.map((s) => (
               <DropdownMenuItem
                 key={s.userId}
-                disabled={s.userId === ownerId}
+                disabled={s.userId === assignedId}
                 onClick={() => run(() => assignInquiryAction(inquiryId, s.userId))}
               >
                 <span className="truncate">
                   {s.name}
                   {s.userId === viewerId ? " (you)" : ""}
                 </span>
-                {s.userId === ownerId ? <CheckCircle2 className="ml-auto size-4 text-success" /> : null}
+                {s.userId === assignedId ? <CheckCircle2 className="ml-auto size-4 text-success" /> : null}
               </DropdownMenuItem>
             ))}
-            {ownerId ? (
+            {assignedId ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => run(() => assignInquiryAction(inquiryId, null))}>

@@ -14,7 +14,7 @@ import {
 } from "@/shared/admin/filters";
 import { AdminListPagination } from "@/shared/admin/components/AdminListPagination";
 import { CHANNELS } from "@/shared/domain/values";
-import type { StaffOption } from "@/features/trips/components/board/StaffOwnerCell";
+import type { StaffOption } from "@/features/trips/components/board/AssignedCell";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { inboxSearchParams, type InboxView } from "./inbox-search-params";
 import { INQUIRY_STATUS_LABELS } from "./inquiry-presentation";
@@ -34,7 +34,7 @@ const SCOPES: SegmentedOption<"mine" | "unassigned" | null>[] = [
   { value: "unassigned", label: "Unassigned" },
 ];
 
-/** The inbox toolbar: which ones (to do, by status), search, whose, and the channel and owner filters. */
+/** The inbox toolbar: which ones (to do, by status), search, whose, and the channel and assigned filters. */
 export function InquiriesToolbar({ staff }: { staff: StaffOption[] }) {
   const [filters, setFilters] = useQueryStates(inboxSearchParams, { clearOnDefault: true, shallow: false });
   const update = (patch: { [K in keyof typeof filters]?: (typeof filters)[K] | null }) =>
@@ -53,7 +53,7 @@ export function InquiriesToolbar({ staff }: { staff: StaffOption[] }) {
     });
   }
   if (filters.staff) {
-    chips.push({ key: "staff", label: `Owner: ${staffName(filters.staff)}`, onRemove: () => update({ staff: null }) });
+    chips.push({ key: "staff", label: `Assigned: ${staffName(filters.staff)}`, onRemove: () => update({ staff: null }) });
   }
 
   return (
@@ -86,7 +86,7 @@ export function InquiriesToolbar({ staff }: { staff: StaffOption[] }) {
             />
           </FilterField>
           {staff.length > 0 ? (
-            <FilterField icon={User} label="Owner">
+            <FilterField icon={User} label="Assigned">
               <FilterSelect
                 value={filters.staff}
                 onChange={(id) => update({ staff: id, scope: null })}

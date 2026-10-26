@@ -407,7 +407,7 @@ async function loadLines(q: Queryable, where: SQL | undefined, now: Date): Promi
         rows: facts.get(r.tripBoatId) ?? [],
       }),
       hold,
-      payable: hold === null && payoutReleasable({ boatEndsAt: r.endsAt, now, delayHours: 0 }),
+      payable: hold === null && payoutReleasable({ boatEndsAt: r.endsAt, now }),
       autoPaid: autoPaidFor(r),
       isHouse: r.isHouse,
       suggestedAfterCancelCents: suggestionFor(hold, r.ownerPayCents, money.get(r.tripId)),

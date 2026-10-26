@@ -15,7 +15,7 @@ import {
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
-import { StaffOwnerCell, type StaffOption } from "@/features/trips/components/board/StaffOwnerCell";
+import { AssignedCell, type StaffOption } from "@/features/trips/components/board/AssignedCell";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { assignInquiryAction, claimInquiryAction } from "../inquiries.actions";
 import type { InquiryRow } from "../inquiry.types";
@@ -24,8 +24,8 @@ import { InquiryStatusChip, NeutralChip } from "./InquiryStatusChip";
 
 /**
  * The inbox table, in the trips board's look: fixed column widths, a row
- * opens the inquiry, and the owner sits on the right edge with one click to
- * claim or assign.
+ * opens the inquiry, and who it's assigned to sits on the right edge with
+ * one click to claim or assign.
  */
 
 const COLUMNS: { key: string; width: string }[] = [
@@ -34,7 +34,7 @@ const COLUMNS: { key: string; width: string }[] = [
   { key: "trip", width: "17%" },
   { key: "received", width: "15%" },
   { key: "status", width: "10%" },
-  { key: "owner", width: "8%" },
+  { key: "assigned", width: "8%" },
 ];
 
 const HEAD_CLASS =
@@ -102,7 +102,7 @@ export function InquiriesInbox({
               <TableHead className={HEAD_CLASS}>Trip they want</TableHead>
               <TableHead className={HEAD_CLASS}>Received</TableHead>
               <TableHead className={HEAD_CLASS}>Status</TableHead>
-              <TableHead className={cn(HEAD_CLASS, "pr-5 text-center")}>Owner</TableHead>
+              <TableHead className={cn(HEAD_CLASS, "pr-5 text-center")}>Assigned</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -181,9 +181,9 @@ export function InquiriesInbox({
                   </TableCell>
 
                   <TableCell className="py-3 pr-5 align-top">
-                    <StaffOwnerCell
-                      ownerId={row.staffUserId}
-                      ownerName={row.staffName}
+                    <AssignedCell
+                      assignedId={row.staffUserId}
+                      assignedName={row.staffName}
                       viewerId={viewerId}
                       staff={staff}
                       canAssign={canAssign}

@@ -11,7 +11,7 @@ import { useTripRunner } from "./TripRunner";
 
 /**
  * Who the trip is for and who runs it, on one line under the header:
- * email and phone (copy on click), the staff owner (or Claim), who brought
+ * email and phone (copy on click), who it's assigned to (or Claim), who brought
  * it, and where it came from. The customer's own page holds their details.
  */
 export function ContactBand({ trip }: { trip: TripPageVM }) {

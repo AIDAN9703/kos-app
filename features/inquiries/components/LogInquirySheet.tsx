@@ -26,7 +26,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { CHANNELS, REGION_IDS, type Channel, type RegionId } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
-import type { StaffOption } from "@/features/trips/components/board/StaffOwnerCell";
+import type { StaffOption } from "@/features/trips/components/board/AssignedCell";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { logInquiryAction } from "../inquiries.actions";
 import { inboxSearchParams } from "./inbox-search-params";
@@ -84,7 +84,7 @@ export function LogInquirySheet({
   const [values, setValues] = useState(EMPTY);
   const [channel, setChannel] = useState<Channel>("PHONE");
   const [regionId, setRegionId] = useState<RegionId | null>(null);
-  const [owner, setOwner] = useState<string>(viewerId);
+  const [assigned, setAssigned] = useState<string>(viewerId);
   const [alreadyReplied, setAlreadyReplied] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +94,7 @@ export function LogInquirySheet({
     setValues(EMPTY);
     setChannel("PHONE");
     setRegionId(null);
-    setOwner(viewerId);
+    setAssigned(viewerId);
     setAlreadyReplied(false);
     setError(null);
     setFieldErrors({});
@@ -131,7 +131,7 @@ export function LogInquirySheet({
       guestCount: guests ? Number(guests) : null,
       occasion: values.occasion,
       budgetCents: budget ? Math.round(Number(budget) * 100) : null,
-      staffUserId: staff.length > 0 ? owner : null,
+      staffUserId: staff.length > 0 ? assigned : null,
       alreadyReplied,
     });
     setSaving(false);
@@ -252,8 +252,8 @@ export function LogInquirySheet({
 
           {staff.length > 0 ? (
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium text-muted-foreground">Owner</Label>
-              <Select value={owner} onValueChange={setOwner} disabled={saving}>
+              <Label className="text-xs font-medium text-muted-foreground">Assigned to</Label>
+              <Select value={assigned} onValueChange={setAssigned} disabled={saving}>
                 <SelectTrigger className="h-10 rounded-xl">
                   <SelectValue />
                 </SelectTrigger>

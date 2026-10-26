@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronsUpDown, Plus } from "lucide-react";
 import {
   Command,
   CommandEmpty,
@@ -14,26 +14,39 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/
 import { cn } from "@/shared/lib/utils/general-utils";
 import type { OwnerAccountOption } from "../owner-accounts.types";
 
-/** Pick which owner a boat belongs to. KOS Yachts is listed first. */
+/**
+ * Pick which owner a boat belongs to. KOS fleet is listed first. With
+ * `onNewOwner`, the list ends in New owner, which hands over what was typed
+ * in the search (the caller opens the New owner sheet).
+ */
 export function OwnerAccountPicker({
   owners,
   value,
   onChange,
+  onNewOwner,
   invalid,
   className,
 }: {
   owners: OwnerAccountOption[];
   value: string;
   onChange: (accountId: string) => void;
+  onNewOwner?: (search: string) => void;
   invalid?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
   const listId = useId();
   const selected = owners.find((o) => o.id === value);
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setSearch("");
+      }}
+    >
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -59,10 +72,12 @@ export function OwnerAccountPicker({
         className="w-(--radix-popover-trigger-width) min-w-64 p-0"
       >
         <Command>
-          <CommandInput placeholder="Search owners…" />
+          <CommandInput placeholder="Search owners…" value={search} onValueChange={setSearch} />
           <CommandList className="max-h-72">
             <CommandEmpty className="px-3 py-2 text-sm text-muted-foreground">
-              No owner by that name. Add one on the Owners page.
+              {onNewOwner
+                ? "No owner by that name."
+                : "No owner by that name. Add one on the Owners page."}
             </CommandEmpty>
             <CommandGroup>
               {owners.map((owner) => (
@@ -86,6 +101,20 @@ export function OwnerAccountPicker({
               ))}
             </CommandGroup>
           </CommandList>
+          {onNewOwner ? (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 border-t border-border px-3 py-2.5 text-left text-sm font-medium text-foreground outline-none hover:bg-accent focus-visible:bg-accent"
+              onClick={() => {
+                setOpen(false);
+                onNewOwner(search.trim());
+                setSearch("");
+              }}
+            >
+              <Plus aria-hidden className="size-4 text-muted-foreground" />
+              New owner
+            </button>
+          ) : null}
         </Command>
       </PopoverContent>
     </Popover>

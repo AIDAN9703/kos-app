@@ -11,7 +11,7 @@ export interface OwnerMembership {
   accountId: string;
   accountName: string;
   role: OwnerAccountRole;
-  /** KOS Yachts' own account: it has no owner portal. */
+  /** KOS fleet, KOS's own account: it has no owner portal. */
   isHouse: boolean;
 }
 

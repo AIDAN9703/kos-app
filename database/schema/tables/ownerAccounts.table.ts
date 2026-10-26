@@ -12,7 +12,7 @@ import { users } from "./users.table";
  * Smith") or a business. It isn't a login; people's logins join it as
  * members. KOS creates it (an admin, or the List your boat flow), and it can
  * exist before anyone has signed in to claim it. The house account (KOS
- * Yachts) holds boats whose real owner isn't set up yet.
+ * fleet) holds KOS's own boats, and boats whose real owner isn't set up yet.
  *
  * Payouts go by direct deposit (a Stripe Connect Express account the owner
  * sets up on Stripe's site, so KOS never sees bank details) or by Zelle.
@@ -23,7 +23,7 @@ export const ownerAccounts = pgTable(
     id: uuid("id").defaultRandom().notNull().primaryKey(),
     name: text("name").notNull(),
     kind: ownerAccountKindEnum("kind").default("INDIVIDUAL").notNull(),
-    /** KOS Yachts, the one house account. */
+    /** KOS fleet, the one house account. */
     isHouse: boolean("is_house").default(false).notNull(),
     /** Who KOS talks to about these boats; prefills the first invite. */
     contactEmail: text("contact_email"),

@@ -82,7 +82,7 @@ export async function membershipsForUser(userId: string): Promise<OwnerMembershi
   return membershipsRead(db, userId);
 }
 
-/** In an owner the portal opens (the house account, KOS Yachts, has no portal). */
+/** In an owner the portal opens (the house account, KOS fleet, has no portal). */
 export async function hasMembership(userId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: ownerAccountMembers.id })
@@ -156,7 +156,7 @@ export async function listAccountOptions(): Promise<OwnerAccountOption[]> {
     .orderBy(desc(ownerAccounts.isHouse), asc(sql`lower(${ownerAccounts.name})`));
 }
 
-/** Every owner with its boat and people counts: KOS Yachts first, then A to Z. */
+/** Every owner with its boat and people counts: KOS fleet first, then A to Z. */
 export async function listAccountsForAdmin(): Promise<OwnerAccountRow[]> {
   const [accounts, boatCounts, memberCounts, inviteCounts] = await Promise.all([
     db
@@ -308,7 +308,7 @@ export async function updateAccount(id: string, patch: OwnerAccountPatch): Promi
 
 /**
  * Only an owner with no boats and no trips or payouts on record can go
- * (those keep who was paid for what); KOS Yachts never does.
+ * (those keep who was paid for what); KOS fleet never does.
  */
 export async function deleteAccount(id: string): Promise<void> {
   const [account] = await db
@@ -316,7 +316,7 @@ export async function deleteAccount(id: string): Promise<void> {
     .from(ownerAccounts)
     .where(eq(ownerAccounts.id, id));
   if (!account) throw new UserFacingError("Owner not found", 404);
-  if (account.isHouse) throw new UserFacingError("KOS Yachts can't be deleted.");
+  if (account.isHouse) throw new UserFacingError("KOS fleet can't be deleted.");
   const [{ n }] = await db.select({ n: count() }).from(boats).where(eq(boats.ownerAccountId, id));
   if (n > 0) throw new UserFacingError("Move this owner's boats to another owner first.", 409);
   const [trips] = await db

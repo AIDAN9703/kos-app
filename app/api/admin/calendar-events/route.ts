@@ -8,9 +8,9 @@ import { apiErrorFrom } from "@/shared/lib/utils/api-helpers";
  * GET /api/admin/calendar-events?start=…&end=…&boatId=…
  * FullCalendar's event feed for an admin boat calendar: the boat's trips
  * (completed ones too), holds, blocks and imported events, from the admin
- * calendar door. `extendedProps.type` is "booking" for a trip or hold (with
- * `tripId`; `bookingId` carries the same id for the old dialog), "block",
- * or "external" for an imported event (`clash` when it overlaps a trip).
+ * calendar door. `extendedProps.type` is "trip" for a trip or hold (with
+ * `tripId` and `statusLabel`), "block", or "external" for an imported event
+ * (`clash` when it overlaps a trip).
  * Clashes follow the desk grid's rule (clashingItemIds): a trip's time with
  * its turnaround, and never a completed trip.
  */
@@ -62,16 +62,15 @@ export async function GET(request: NextRequest) {
             backgroundColor: color,
             borderColor: clash ? COLORS.clash : color,
             extendedProps: {
-              type: "booking",
+              type: "trip",
               kind: item.kind,
               tripId: item.tripId,
-              bookingId: item.tripId,
               tripRef: item.tripRef,
               boatId: item.boatId,
               boatName: item.boatName,
               customerName: item.label,
               stage: item.stage,
-              bookingStatus: item.stage
+              statusLabel: item.stage
                 ? STAGE_LABELS[item.stage]
                 : item.busyKind
                   ? BUSY_KIND_LABELS[item.busyKind]

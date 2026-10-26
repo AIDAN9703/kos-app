@@ -20,8 +20,8 @@ function previousPath(): string | null {
 /**
  * The back arrow on a page you click into. It goes back to where you came
  * from: the list with its filters, page and scroll as you left them, the
- * dashboard, another deal. It's a link to the page above (`href`, e.g. the
- * bookings list), which it follows when there's nothing in this portal to
+ * dashboard, another trip. It's a link to the page above (`href`, e.g. the
+ * trips board), which it follows when there's nothing in this portal to
  * go back to: the page opened in a new tab, from an email, or right after
  * signing in.
  */

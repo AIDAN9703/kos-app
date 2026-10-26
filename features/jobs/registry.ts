@@ -72,7 +72,10 @@ export const JOBS: Record<JobName, JobStep[]> = {
   "calendar-sync": [flowStep("calendar-sync", syncAllExternalCalendarsFlow)],
   /** Hourly: consent changes to Resend. Nothing is added automatically. */
   "marketing-sync": [flowStep("marketing-sync", () => syncCustomersToResendFlow())],
-  /** Daily: release owners' held pay the day after the trip (route maxDuration = 300). */
+  /**
+   * Daily: owners' held pay goes out on its payout date (payoutDue, PORTALS 8.6).
+   * The route's maxDuration is 300.
+   */
   "owner-payouts": [
     flowStep("owner-payouts", async (now) => {
       const run = await runDailyPayoutsFlow(now);

@@ -13,9 +13,9 @@ import {
   buildStatement,
 } from "@/features/owner-dashboard/owner-analytics";
 import {
-  PAY_STATE_HELP,
   PAY_STATE_TONES,
   payoutSummary,
+  payStateHelp,
   tripLength,
 } from "@/features/owner-dashboard/owner-presentation";
 import { getMyBoats, getMyCharters, getMyOwnerView } from "@/features/owner-dashboard/owner.data";
@@ -180,7 +180,7 @@ export default async function OwnerEarningsPage({
                           </td>
                           <td className="px-5 py-3 text-right">
                             <span
-                              title={PAY_STATE_HELP[state]}
+                              title={payStateHelp(state, c, now)}
                               className={cn(
                                 "rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset",
                                 CHIP_TONE_CLASSES[PAY_STATE_TONES[state]]

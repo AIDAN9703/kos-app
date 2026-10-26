@@ -29,7 +29,7 @@ type CalendarView = "dayGridMonth" | "timeGridWeek" | "listWeek";
 
 /** What a clicked event is, from the admin calendar feed's extendedProps. */
 type Picked =
-  | { type: "booking"; title: string; start: Date; end: Date; tripId: string | null; status: string | null }
+  | { type: "trip"; title: string; start: Date; end: Date; tripId: string | null; status: string | null }
   | { type: "block"; title: string; start: Date; end: Date; blockId: string; kind: string | null }
   | { type: "external"; title: string; start: Date; end: Date };
 
@@ -130,14 +130,14 @@ export function BoatCalendarView({
     const title = info.event.title;
     if (props.type === "block" && typeof props.blockId === "string") {
       setPicked({ type: "block", title, start, end, blockId: props.blockId, kind: (props.busyKind as string) ?? null });
-    } else if (props.type === "booking") {
+    } else if (props.type === "trip") {
       setPicked({
-        type: "booking",
+        type: "trip",
         title,
         start,
         end,
         tripId: typeof props.tripId === "string" ? props.tripId : null,
-        status: typeof props.bookingStatus === "string" ? props.bookingStatus : null,
+        status: typeof props.statusLabel === "string" ? props.statusLabel : null,
       });
     } else {
       setPicked({ type: "external", title, start, end });
@@ -290,7 +290,7 @@ export function BoatCalendarView({
                 </p>
               ) : null}
 
-              {picked.type === "booking" ? (
+              {picked.type === "trip" ? (
                 <div className="flex items-center justify-between gap-3">
                   {picked.status ? (
                     <span className="rounded-full bg-glass-strong px-2.5 py-0.5 text-xs font-medium text-foreground/80">

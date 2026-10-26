@@ -29,6 +29,12 @@ export class JobTally {
     this.add(result);
   }
 
+  /** What alertTeam did, recipient by recipient; nobody to alert is noTeamRecipient. */
+  alerted(results: readonly SendResult[]): void {
+    if (results.length === 0) this.add("noTeamRecipient");
+    for (const result of results) this.sent(result);
+  }
+
   note(text: string): void {
     if (this.notes.length < MAX_NOTES) this.notes.push(text);
   }

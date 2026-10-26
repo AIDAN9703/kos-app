@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { db } from "@/database/client";
 import { alertTeam } from "@/features/messaging/alerts";
-import { RULES } from "@/shared/domain/policy";
 import { cronActor } from "@/shared/lib/auth/actor";
 import { runUseCase } from "@/shared/lib/use-case";
 import { formatCents } from "@/shared/money";
+import { payoutDue } from "../domain/payout-date";
 import type { PayoutLine, PayoutRun } from "../payout.types";
 import {
   getPayoutAccount,
@@ -45,8 +45,9 @@ interface Problem {
 }
 
 /**
- * The daily owner-payouts job, for trip boats whose trip ended at least
- * RULES.ownerPayoutDelayHours ago, for owners Stripe can pay:
+ * The daily owner-payouts job, for trip boats due by the payout date rule
+ * (payoutDue: the local day after the trip has begun in its zone, 8.6), for
+ * owners Stripe can pay:
  * 1. settles transfers cut off mid-way, and pulls back money held that isn't
  *    owed any more (a previous owner's, or above a lowered owner pay);
  * 2. makes up what guest payments didn't cover, from KOS's available balance,
@@ -74,25 +75,28 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
 
   const owners = await stripeReadyOwners(db);
   const byId = new Map(owners.map((a) => [a.id, a]));
-  const cutoff = new Date(now.getTime() - RULES.ownerPayoutDelayHours * HOUR_MS);
 
-  const paused = await heldForPausedOwners(db, cutoff, [...byId.keys()]);
+  // Trips that are over, then only those whose payout day has begun where they were.
+  const paused = await heldForPausedOwners(db, now, [...byId.keys()]);
   const pausedLabels = await tripBoatLabels(
     db,
     paused.map((p) => p.tripBoatId)
   );
   for (const p of paused) {
+    const label = pausedLabels.get(p.tripBoatId) ?? null;
+    if (label && !payoutDue(label.endsAt, label.timezone, now)) continue;
     problems.push({
       owner: p.ownerName,
-      line: pausedLabels.get(p.tripBoatId) ?? null,
+      line: label,
       why: `${formatCents(p.cents)} is held in their Stripe account, but Stripe can't pay it out to them (their payouts are paused or direct deposit was disconnected). Ask them to open their Stripe dashboard (Earnings → Stripe dashboard); it goes to their bank on the next run after that.`,
     });
   }
 
   const lines = (
-    await unsettledLines(db, { ownerAccountIds: [...byId.keys()], endedBy: cutoff }, now)
+    await unsettledLines(db, { ownerAccountIds: [...byId.keys()], endedBy: now }, now)
   ).filter(
     (l) =>
+      payoutDue(l.endsAt, l.timezone, now) &&
       l.position.pendingCents === 0 &&
       // Still owed, or more is held for the owner than they're owed now.
       (l.position.unpaidCents > 0 || (l.position.heldCents > 0 && l.position.uncoveredCents < 0))

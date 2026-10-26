@@ -143,6 +143,17 @@ describe("what the guest templates must say", () => {
     );
   });
 
+  it("a receipt on a trip the payment confirmed doesn't promise the confirmation again", () => {
+    const confirmed = VARIANTS.find(
+      (v) => v.name === "guest.payment_receipt" && v.label === "the deposit that confirmed the trip"
+    )!;
+    const { text } = run(confirmed).email;
+    expect(text).toContain("What happens next\n- Your trip is confirmed.");
+    expect(text).not.toContain("We check your date with the boat");
+    // Rule 8.6 still holds.
+    expect(text).toContain("Left to pay: $1,040.00\nDue by: Friday, October 30");
+  });
+
   it("a receipt below the deposit says what's left to reserve, and promises no confirmation", () => {
     const below = VARIANTS.find(
       (v) => v.name === "guest.payment_receipt" && v.label === "below the deposit"

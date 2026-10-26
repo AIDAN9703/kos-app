@@ -56,7 +56,7 @@ export const recordOwnerPayout: UseCase<
   }
   const [line] = await payoutLines(ctx.tx, { tripBoatIds: [tripBoat.id] }, ctx.now);
   if (!line || line.isHouse) {
-    throw new UserFacingError("KOS Yachts' own boats have no owner to pay.");
+    throw new UserFacingError("KOS fleet boats have no owner to pay.");
   }
   if (line.position.owedCents <= 0) {
     throw new UserFacingError("Set the owner's pay on the trip first.");

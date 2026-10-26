@@ -1,5 +1,6 @@
 'use client';
 
+import type { AdminSearchResult } from '@/features/admin/admin-search.data';
 import { ADMIN_NAV_ITEMS } from '@/shared/lib/constants/navigation-data';
 import {
   KBarAnimator,
@@ -62,14 +63,6 @@ const KBarComponent = ({ children }: { children: React.ReactNode }) => {
   );
 };
 
-type SearchResult = {
-  id: string;
-  title: string;
-  subtitle?: string;
-  type: 'user' | 'boat' | 'booking';
-  url: string;
-};
-
 type KBarAction = {
   id: string;
   name: string;
@@ -106,7 +99,7 @@ function useGlobalSearchActions() {
           setResults({ query, actions: [] });
           return;
         }
-        const data: { results: SearchResult[] } = await response.json();
+        const data: { results: AdminSearchResult[] } = await response.json();
         setResults({
           query,
           actions: data.results.map((result) => ({
