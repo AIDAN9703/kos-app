@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, count, desc, eq, gt, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { db } from "@/database/client";
 import {
   boats,
@@ -22,7 +22,6 @@ import type {
   OwnerAccountMember,
   OwnerAccountOption,
   OwnerAccountRole,
-  OwnerAccountRow,
   OwnerInvitePreview,
   OwnerMembership,
   OwnerPayoutSetup,
@@ -104,11 +103,6 @@ export function boatOfMember(userId: string): SQL {
   );
 }
 
-/** WHERE clause on users: they belong to at least one owner. */
-export function isOwnerMemberSql(): SQL {
-  return sql`EXISTS (SELECT 1 FROM "owner_account_member" m WHERE m.user_id = "user"."id")`;
-}
-
 /**
  * The owner a person lists boats under: one they're an Owner of, or a new
  * one in their own name (the List your boat flow).
@@ -154,47 +148,6 @@ export async function listAccountOptions(): Promise<OwnerAccountOption[]> {
     .select({ id: ownerAccounts.id, name: ownerAccounts.name, isHouse: ownerAccounts.isHouse })
     .from(ownerAccounts)
     .orderBy(desc(ownerAccounts.isHouse), asc(sql`lower(${ownerAccounts.name})`));
-}
-
-/** Every owner with its boat and people counts: KOS fleet first, then A to Z. */
-export async function listAccountsForAdmin(): Promise<OwnerAccountRow[]> {
-  const [accounts, boatCounts, memberCounts, inviteCounts] = await Promise.all([
-    db
-      .select({
-        id: ownerAccounts.id,
-        name: ownerAccounts.name,
-        kind: ownerAccounts.kind,
-        isHouse: ownerAccounts.isHouse,
-      })
-      .from(ownerAccounts)
-      .orderBy(desc(ownerAccounts.isHouse), asc(sql`lower(${ownerAccounts.name})`)),
-    db.select({ id: boats.ownerAccountId, n: count() }).from(boats).groupBy(boats.ownerAccountId),
-    db
-      .select({ id: ownerAccountMembers.ownerAccountId, n: count() })
-      .from(ownerAccountMembers)
-      .groupBy(ownerAccountMembers.ownerAccountId),
-    db
-      .select({ id: ownerAccountInvites.ownerAccountId, n: count() })
-      .from(ownerAccountInvites)
-      .where(
-        and(isNull(ownerAccountInvites.acceptedAt), gt(ownerAccountInvites.expiresAt, new Date()))
-      )
-      .groupBy(ownerAccountInvites.ownerAccountId),
-  ]);
-  const toMap = (rows: { id: string | null; n: number }[]) => new Map(rows.map((r) => [r.id, r.n]));
-  const boatsBy = toMap(boatCounts);
-  const membersBy = toMap(memberCounts);
-  const invitesBy = toMap(inviteCounts);
-  return accounts.map((a) => {
-    const memberCount = membersBy.get(a.id) ?? 0;
-    return {
-      ...a,
-      boatCount: boatsBy.get(a.id) ?? 0,
-      memberCount,
-      status:
-        memberCount > 0 ? "ACTIVE" : (invitesBy.get(a.id) ?? 0) > 0 ? "INVITED" : "NOT_INVITED",
-    };
-  });
 }
 
 async function teamFor(accountId: string): Promise<OwnerTeam> {

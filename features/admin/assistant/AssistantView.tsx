@@ -25,11 +25,11 @@ import { cn } from "@/shared/lib/utils/general-utils";
 
 /* ── Quick prompts — the questions the desk asks every day ─────────── */
 const QUICK_PROMPTS = [
-  { icon: Radar, label: "What's going on today?", prompt: "What's going on today? Give me the desk briefing: departures, anything that needs attention, new inquiries, money owed.", tone: "from-fuchsia-500/25 to-fuchsia-500/5 text-fuchsia-300 group-hover:from-fuchsia-500/40" },
+  { icon: Radar, label: "What's going on today?", prompt: "What's going on today? Give me the desk briefing: departures, anything that needs attention, new leads, money owed.", tone: "from-fuchsia-500/25 to-fuchsia-500/5 text-fuchsia-300 group-hover:from-fuchsia-500/40" },
   { icon: CircleDollarSign, label: "Who still owes money?", prompt: "Which booked trips still owe money, how much, and when do they sail?", tone: "from-emerald-500/25 to-emerald-500/5 text-emerald-300 group-hover:from-emerald-500/40" },
   { icon: TrendingUp, label: "How did last month do?", prompt: "How did last month do versus the month before: booked value, KOS revenue and trip count?", tone: "from-amber-400/25 to-amber-400/5 text-amber-300 group-hover:from-amber-400/40" },
   { icon: Anchor, label: "Trips missing a captain", prompt: "Which trips in the next 14 days are still missing a captain, an owner confirmation or money?", tone: "from-rose-500/25 to-rose-500/5 text-rose-300 group-hover:from-rose-500/40" },
-  { icon: Users, label: "New inquiries this week", prompt: "Show me the inquiries that came in this week: who they are, where from, and whether anyone has claimed them.", tone: "from-cyan-400/25 to-cyan-400/5 text-cyan-300 group-hover:from-cyan-400/40" },
+  { icon: Users, label: "New leads this week", prompt: "Show me the leads that came in this week: who they are, where from, and whether anyone has claimed them.", tone: "from-cyan-400/25 to-cyan-400/5 text-cyan-300 group-hover:from-cyan-400/40" },
   { icon: Sparkles, label: "Top boats this month", prompt: "Which boats are earning the most this month?", tone: "from-violet-500/25 to-violet-500/5 text-violet-300 group-hover:from-violet-500/40" },
 ] as const;
 
@@ -37,7 +37,7 @@ const QUICK_PROMPTS = [
 const TOOL_LABELS: Record<string, { running: string; done: string; tone: string }> = {
   search_trips: { running: "Searching trips", done: "Searched trips", tone: "bg-cyan-400/15 text-cyan-300" },
   get_trip: { running: "Opening trip", done: "Read trip", tone: "bg-sky-400/15 text-sky-300" },
-  search_inquiries: { running: "Searching inquiries", done: "Searched inquiries", tone: "bg-emerald-500/15 text-emerald-300" },
+  search_inquiries: { running: "Searching leads", done: "Searched leads", tone: "bg-emerald-500/15 text-emerald-300" },
   revenue_summary: { running: "Pulling revenue", done: "Pulled revenue", tone: "bg-amber-400/15 text-amber-300" },
   upcoming_departures: { running: "Checking departures", done: "Checked departures", tone: "bg-fuchsia-500/15 text-fuchsia-300" },
   action_queue: { running: "Scanning the queue", done: "Scanned the queue", tone: "bg-rose-500/15 text-rose-300" },
@@ -47,18 +47,36 @@ const TOOL_LABELS: Record<string, { running: string; done: string; tone: string 
 export function AssistantView({
   firstName,
   configured,
+  question = "",
 }: {
   firstName: string | null;
   configured: boolean;
+  /** A question to start from (search's "Ask KOS"): typed in, not sent. */
+  question?: string;
 }) {
   const transport = useMemo(
     () => new DefaultChatTransport({ api: "/api/admin/assistant" }),
     []
   );
   const { messages, sendMessage, setMessages, status, stop, error } = useChat({ transport });
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(question);
+  const [askedFor, setAskedFor] = useState(question);
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // Asked again from search while the page is open: the new question replaces what's typed.
+  if (question !== askedFor) {
+    setAskedFor(question);
+    if (question) setInput(question);
+  }
+
+  // A question from search is ready to send: put the cursor at its end.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el || !askedFor) return;
+    el.focus();
+    el.setSelectionRange(el.value.length, el.value.length);
+  }, [askedFor]);
 
   // Grow with the text, up to the max-h the class sets.
   useEffect(() => {
@@ -244,7 +262,7 @@ function Hero({ firstName, onPick }: { firstName: string | null; onPick: (p: str
         transition={{ delay: 0.25, duration: 0.5 }}
         className="mt-3 max-w-md text-sm text-muted-foreground sm:text-base"
       >
-        Ask anything about the desk: trips, inquiries, money, who&apos;s sailing, who&apos;s waiting.
+        Ask anything about the desk: trips, leads, money, who&apos;s sailing, who&apos;s waiting.
         Answers come straight from today&apos;s data.
       </motion.p>
 

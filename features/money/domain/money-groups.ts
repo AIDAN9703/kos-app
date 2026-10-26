@@ -1,0 +1,310 @@
+import {
+  lastLocalDay,
+  nextPayoutRun,
+  payoutDay,
+  payoutRunAt,
+} from "@/features/owner-payouts/domain/payout-date";
+import { zelleToSendCents } from "@/features/owner-payouts/domain/zelle";
+import { diffDays, localDate, type LocalDate } from "@/shared/domain/local-time";
+import type { PayoutMethod } from "@/shared/domain/values";
+import type { PayoutHold } from "@/shared/money";
+import type {
+  AutoRow,
+  CollectGroup,
+  CollectGroupKey,
+  CollectRow,
+  DecisionRow,
+  PayGroup,
+  ProblemRow,
+  ToCollect,
+  ToPay,
+  ZelleRow,
+} from "../money.types";
+
+/**
+ * Money's lists (PORTALS 9.9), worked out from the reads that exist today:
+ * what guests still owe (reports' outstandingBalances) and where each owner's
+ * pay stands (owner-payouts' payout lines and failed payouts). Pure: the door
+ * loads the facts, this sorts them into the screen's groups by urgency.
+ */
+
+/** "Due this week": due within the next 7 days, today included. */
+export const DUE_SOON_DAYS = 7;
+/** Going automatically lists trips that end within this many days (as the direct deposit outlook does). */
+export const AUTO_HORIZON_DAYS = 14;
+
+const DAY_MS = 86_400_000;
+
+const sum = (cents: number[]) => cents.reduce((total, c) => total + c, 0);
+
+// ── To collect ──────────────────────────────────────────────────────────────
+
+/** A booked trip that still owes money (reports' outstandingBalances). */
+export interface BalanceFact {
+  tripId: string;
+  tripRef: string;
+  customerName: string;
+  balanceCents: number;
+  dueDate: LocalDate | null;
+  /** Worked out in the trip's own zone, as `timezone` here. */
+  overdue: boolean;
+  timezone: string;
+}
+
+const COLLECT_ORDER: CollectGroupKey[] = ["OVERDUE", "THIS_WEEK", "LATER"];
+
+function collectGroupOf(row: CollectRow): CollectGroupKey {
+  if (row.overdue) return "OVERDUE";
+  if (row.days !== null && row.days < DUE_SOON_DAYS) return "THIS_WEEK";
+  return "LATER";
+}
+
+/** Overdue first (most overdue first), then the earliest due date (none last), then the biggest balance. */
+function byCollectUrgency(a: CollectRow, b: CollectRow): number {
+  if (a.overdue !== b.overdue) return a.overdue ? -1 : 1;
+  if (a.dueDate !== b.dueDate) {
+    if (a.dueDate === null) return 1;
+    if (b.dueDate === null) return -1;
+    return a.dueDate < b.dueDate ? -1 : 1;
+  }
+  return b.balanceCents - a.balanceCents;
+}
+
+/**
+ * Guest balances in three groups: Overdue, Due this week, Later (a later due
+ * date, or none). Each row's days late or to go count from today where the
+ * trip is, the same zone its overdue flag was worked out in, so the two
+ * never disagree near midnight.
+ */
+export function groupToCollect(balances: readonly BalanceFact[], now: Date): ToCollect {
+  const rows: CollectRow[] = balances
+    .filter((b) => b.balanceCents > 0)
+    .map((b) => {
+      const today = localDate(now, b.timezone);
+      const days =
+        b.dueDate === null
+          ? null
+          : b.overdue
+            ? Math.max(0, diffDays(today, b.dueDate))
+            : Math.max(0, diffDays(b.dueDate, today));
+      return {
+        tripId: b.tripId,
+        tripRef: b.tripRef,
+        guestName: b.customerName,
+        balanceCents: b.balanceCents,
+        dueDate: b.dueDate,
+        overdue: b.overdue,
+        days,
+      };
+    })
+    .sort(byCollectUrgency);
+
+  const groups: CollectGroup[] = COLLECT_ORDER.map((key) => {
+    const inGroup = rows.filter((r) => collectGroupOf(r) === key);
+    return { key, rows: inGroup, totalCents: sum(inGroup.map((r) => r.balanceCents)) };
+  }).filter((g) => g.rows.length > 0);
+
+  return {
+    groups,
+    totalCents: sum(rows.map((r) => r.balanceCents)),
+    trips: new Set(rows.map((r) => r.tripId)).size,
+  };
+}
+
+// ── To pay ──────────────────────────────────────────────────────────────────
+
+/** One trip boat's owner pay (owner-payouts' PayoutLine has this shape). */
+export interface PayLineFact {
+  tripBoatId: string;
+  tripId: string;
+  tripRef: string;
+  ownerAccountId: string;
+  boatName: string;
+  startsAt: Date;
+  endsAt: Date;
+  timezone: string;
+  position: { unpaidCents: number; uncoveredCents: number; pendingCents: number };
+  hold: PayoutHold | null;
+  /** The trip is over and nothing holds it. */
+  payable: boolean;
+  /** The daily run pays it (direct deposit, set up before the trip ended). */
+  autoPaid: boolean;
+  isHouse: boolean;
+  suggestedAfterCancelCents: number | null;
+}
+
+/** How an owner is paid, as the rows show it. */
+export interface OwnerPayFact {
+  name: string;
+  zelleContact: string | null;
+  bankLast4: string | null;
+}
+
+/** An owner payout that failed, with nothing sent for its trip boat since. */
+export interface FailedPayoutFact {
+  payoutId: string;
+  ownerAccountId: string;
+  tripBoatId: string;
+  tripId: string;
+  tripRef: string;
+  boatName: string;
+  startsAt: Date;
+  timezone: string;
+  method: PayoutMethod;
+  amountCents: number;
+  failureReason: string | null;
+  sentAt: Date;
+}
+
+const DECISION_WHY: Partial<Record<PayoutHold, DecisionRow["why"]>> = {
+  CANCELLED_AWAITING_DECISION: "CANCELLED",
+  DROPPED_AWAITING_DECISION: "DROPPED",
+  REFUNDED_BEFORE_TRIP: "REFUNDED",
+};
+
+/** When the daily run releases it: its run, or the next one once that has passed (as autoPayoutDate). */
+function releaseRun(endsAt: Date, timezone: string, now: Date): Date {
+  const due = payoutRunAt(endsAt, timezone);
+  const next = nextPayoutRun(now);
+  return due.getTime() >= next.getTime() ? due : next;
+}
+
+/**
+ * Owner pay in four groups, each only with rows:
+ * 1. Send by Zelle: trips over, nothing holding them, that the daily run
+ *    doesn't pay (Zelle, or no direct deposit yet), with money left to send.
+ *    Soonest due first.
+ * 2. Going automatically: direct deposit still to reach the owner, for trips
+ *    ending within AUTO_HORIZON_DAYS. Soonest release first.
+ * 3. Waiting on a decision: owner pay held after a cancellation, a dropped
+ *    boat or a refund before the trip. Soonest trip first.
+ * 4. Problems: failed payouts, newest first. Their trip boats aren't also
+ *    listed as going automatically: the payout has to be looked at first.
+ * KOS fleet is never paid out, so its lines are left out.
+ */
+export function groupToPay(input: {
+  lines: readonly PayLineFact[];
+  owners: ReadonlyMap<string, OwnerPayFact>;
+  failed: readonly FailedPayoutFact[];
+  now: Date;
+}): ToPay {
+  const { lines, owners, failed, now } = input;
+  const horizon = now.getTime() + AUTO_HORIZON_DAYS * DAY_MS;
+  const owner = (id: string): OwnerPayFact =>
+    owners.get(id) ?? { name: "Owner", zelleContact: null, bankLast4: null };
+  const base = (l: PayLineFact) => ({
+    ownerAccountId: l.ownerAccountId,
+    ownerName: owner(l.ownerAccountId).name,
+    tripId: l.tripId,
+    tripRef: l.tripRef,
+    boatName: l.boatName,
+    tripOn: localDate(l.startsAt, l.timezone),
+  });
+
+  const failedTripBoats = new Set(failed.map((f) => f.tripBoatId));
+  const zelle: ZelleRow[] = [];
+  const auto: { row: AutoRow; releasesAt: number }[] = [];
+  const decisions: { row: DecisionRow; startsAt: number }[] = [];
+
+  for (const l of lines) {
+    if (l.isHouse) continue;
+    const why = l.hold ? DECISION_WHY[l.hold] : undefined;
+    if (why) {
+      decisions.push({
+        row: {
+          ...base(l),
+          key: `decision-${l.tripBoatId}`,
+          kind: "DECISION",
+          why,
+          suggestedCents: l.suggestedAfterCancelCents,
+        },
+        startsAt: l.startsAt.getTime(),
+      });
+      continue;
+    }
+    if (l.hold !== null) continue;
+
+    if (!l.autoPaid) {
+      const left = zelleToSendCents(l);
+      if (left <= 0) continue;
+      const dueOn = payoutDay(l.endsAt, l.timezone);
+      zelle.push({
+        ...base(l),
+        key: `zelle-${l.tripBoatId}`,
+        kind: "ZELLE",
+        tripBoatId: l.tripBoatId,
+        endedOn: lastLocalDay(l.endsAt, l.timezone),
+        dueOn,
+        daysLate: diffDays(localDate(now, l.timezone), dueOn),
+        zelleContact: owner(l.ownerAccountId).zelleContact,
+        amountCents: left,
+      });
+      continue;
+    }
+
+    if (l.position.unpaidCents <= 0 || l.endsAt.getTime() > horizon) continue;
+    if (failedTripBoats.has(l.tripBoatId)) continue;
+    const releasesAt = releaseRun(l.endsAt, l.timezone, now);
+    auto.push({
+      row: {
+        ...base(l),
+        key: `auto-${l.tripBoatId}`,
+        kind: "AUTO",
+        amountCents: l.position.unpaidCents,
+        releasesOn: localDate(releasesAt, l.timezone),
+        bankLast4: owner(l.ownerAccountId).bankLast4,
+        sending: l.position.pendingCents > 0,
+      },
+      releasesAt: releasesAt.getTime(),
+    });
+  }
+
+  // Soonest due first: the most days late.
+  zelle.sort(
+    (a, b) =>
+      b.daysLate - a.daysLate || b.amountCents - a.amountCents || a.tripRef.localeCompare(b.tripRef)
+  );
+  const autoRows = auto
+    .sort((a, b) => a.releasesAt - b.releasesAt || a.row.ownerName.localeCompare(b.row.ownerName))
+    .map((a) => a.row);
+  const decisionRows = decisions
+    .sort((a, b) => a.startsAt - b.startsAt || a.row.tripRef.localeCompare(b.row.tripRef))
+    .map((d) => d.row);
+
+  const problems: ProblemRow[] = [...failed]
+    .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
+    .map((f) => ({
+      key: `failed-${f.payoutId}`,
+      kind: "FAILED",
+      payoutId: f.payoutId,
+      ownerAccountId: f.ownerAccountId,
+      ownerName: owner(f.ownerAccountId).name,
+      tripId: f.tripId,
+      tripRef: f.tripRef,
+      boatName: f.boatName,
+      tripOn: localDate(f.startsAt, f.timezone),
+      method: f.method,
+      amountCents: f.amountCents,
+      bankLast4: owner(f.ownerAccountId).bankLast4,
+      failureReason: f.failureReason,
+      sentOn: localDate(f.sentAt, f.timezone),
+    }));
+
+  const all: PayGroup[] = [
+    { key: "ZELLE", rows: zelle, totalCents: sum(zelle.map((r) => r.amountCents)) },
+    { key: "AUTO", rows: autoRows, totalCents: sum(autoRows.map((r) => r.amountCents)) },
+    {
+      key: "DECISION",
+      rows: decisionRows,
+      totalCents: sum(decisionRows.map((r) => r.suggestedCents ?? 0)),
+    },
+    { key: "PROBLEMS", rows: problems, totalCents: sum(problems.map((r) => r.amountCents)) },
+  ];
+  const groups = all.filter((g) => g.rows.length > 0);
+
+  return {
+    groups,
+    zelleCents: sum(zelle.map((r) => r.amountCents)),
+    zelleCount: zelle.length,
+  };
+}

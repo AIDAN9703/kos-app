@@ -49,21 +49,12 @@ export default async function BoatsPage({
             <GlassHeader
               title="Boats"
               actions={
-                <>
-                  <Button
-                    asChild
-                    variant="glass"
-                    className="h-9 gap-2 rounded-full border-0 px-4 font-semibold"
-                  >
-                    <Link href="/admin/owners">Owners</Link>
-                  </Button>
-                  <Button asChild className="h-9 gap-1.5 rounded-full px-4 font-semibold">
-                    <Link href="/admin/boats/create">
-                      <Plus className="size-3.5" />
-                      New boat
-                    </Link>
-                  </Button>
-                </>
+                <Button asChild className="h-9 gap-1.5 rounded-full px-4 font-semibold">
+                  <Link href="/admin/boats/create">
+                    <Plus className="size-3.5" />
+                    New boat
+                  </Link>
+                </Button>
               }
             />
             <AdminBoatFilter />

@@ -98,16 +98,16 @@ export async function convertInquiryAction(
 ): Promise<TripActionResult<{ tripId: string; number: number }>> {
   const result = await run(() => inquiryDoor.convertInquiry(raw), {
     fallback: "Couldn't create the trip.",
-    message: "Trip created from the inquiry.",
+    message: "Trip created from the lead.",
   });
   if (result.success) {
     revalidateTrip(result.data.tripId);
     const inquiryId = (raw as { inquiryId?: unknown } | null)?.inquiryId;
     if (typeof inquiryId === "string") {
-      revalidatePath(`/admin/inquiries/${inquiryId}`);
+      revalidatePath(`/admin/trips/leads/${inquiryId}`);
       revalidatePath(`/brokers/inquiries/${inquiryId}`);
     }
-    revalidatePath("/admin/inquiries");
+    revalidatePath("/admin/trips/leads");
     revalidatePath("/brokers/inquiries");
   }
   return result;

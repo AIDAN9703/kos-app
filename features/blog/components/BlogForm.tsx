@@ -202,7 +202,7 @@ export default function BlogForm({ mode, initialData }: BlogFormProps) {
           title: "Success",
           description: `Blog post ${mode === "create" ? "created" : "updated"} successfully`,
         });
-        router.replace("/admin/blog");
+        router.replace("/admin/settings/blog");
       } else {
         throw new Error(result.error);
       }
@@ -342,7 +342,8 @@ export default function BlogForm({ mode, initialData }: BlogFormProps) {
                     <label htmlFor="image-upload">
                       <Button
                         type="button"
-                        variant="outline"
+                        variant="glass"
+                        className="cursor-pointer border-0"
                         disabled={imageUploading}
                         asChild
                       >
@@ -591,7 +592,7 @@ export default function BlogForm({ mode, initialData }: BlogFormProps) {
             <Button
               type="button"
               variant="destructive"
-              onClick={() => router.replace("/admin/blog")}
+              onClick={() => router.replace("/admin/settings/blog")}
             >
               Cancel
             </Button>

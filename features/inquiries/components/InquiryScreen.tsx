@@ -7,6 +7,7 @@ import { AccessDenied } from "@/shared/lib/errors";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { getSession } from "@/shared/lib/utils/auth-utils";
 import { formatCents } from "@/shared/money/cents";
+import { TripsLeadsSwitch } from "@/features/trips/components/board/TripsLeadsSwitch";
 import { getAssignableStaff } from "@/features/trips/trips-board.data";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { getInquiryPage } from "../inquiries.data";
@@ -40,9 +41,11 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 const notSaid = <span className="text-muted-foreground">Not said</span>;
 
 /**
- * One inquiry (rule 5), for the admin area and the broker portal: what they
- * asked, who they are, and the activity, with claim, assign, reply, note,
- * close and "Start a trip" (the trip composer, which converts it).
+ * One lead (rule 5), for the admin area (/admin/trips/leads/[id], under the
+ * Trips · Leads switch) and the broker portal (/brokers/inquiries/[id]):
+ * what they asked, who they are, and the activity, with claim, assign,
+ * reply, note, close and "Start a trip" (the trip composer, which converts
+ * it).
  */
 export async function InquiryScreen({ portal, inquiryId }: { portal: "admin" | "broker"; inquiryId: string }) {
   const inquiry = await getInquiryPage(inquiryId).catch((error: unknown) => {
@@ -54,8 +57,8 @@ export async function InquiryScreen({ portal, inquiryId }: { portal: "admin" | "
   const staff = inquiry.canAssign ? await getAssignableStaff() : [];
   const now = new Date();
 
-  const base = portal === "admin" ? "/admin" : "/brokers";
-  const tripsBase = `${base}/trips`;
+  const tripsBase = portal === "admin" ? "/admin/trips" : "/brokers/trips";
+  const listPath = portal === "admin" ? "/admin/trips/leads" : "/brokers/inquiries";
   const reply = replyLabel(inquiry, now);
   const phone = formatPhoneNumberForDisplay(inquiry.customerPhone);
   const source = inquiry.websiteForm
@@ -64,9 +67,13 @@ export async function InquiryScreen({ portal, inquiryId }: { portal: "admin" | "
 
   return (
     <GlassPage>
+      {portal === "admin" ? (
+        <div className="mb-4">
+          <TripsLeadsSwitch active="leads" />
+        </div>
+      ) : null}
       <GlassHeader
-        back={`${base}/inquiries`}
-        eyebrow="Inquiry"
+        back={listPath}
         title={inquiry.customerName}
         meta={
           <>
@@ -103,11 +110,11 @@ export async function InquiryScreen({ portal, inquiryId }: { portal: "admin" | "
 
       {!inquiry.canEdit && inquiry.staffUserId === null ? (
         <p className="glass-panel mb-4 px-5 py-3 text-sm text-muted-foreground">
-          Nobody has this inquiry yet. Claim it to reply, add notes or start a trip.
+          Nobody has this lead yet. Claim it to reply, add notes or start a trip.
         </p>
       ) : null}
 
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <GlassPanel title="What they asked">
             {inquiry.message ? (
@@ -128,11 +135,11 @@ export async function InquiryScreen({ portal, inquiryId }: { portal: "admin" | "
           </GlassPanel>
 
           <GlassPanel
-            title="Customer"
+            title="Guest"
             aside={
               portal === "admin" ? (
                 <Link
-                  href={`/admin/customers/${inquiry.customerId}`}
+                  href={`/admin/people/${inquiry.customerId}`}
                   className="text-xs font-semibold text-primary underline-offset-4 hover:underline"
                 >
                   Open

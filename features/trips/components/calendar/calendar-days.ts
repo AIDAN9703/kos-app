@@ -11,13 +11,12 @@ import {
 import { formatInTimeZone } from "date-fns-tz";
 
 /**
- * Calendar math for the admin calendar (a month on the trips board, two
- * weeks on the desk), shared by the server (what to load) and the grid
- * (which days to draw). Months are "YYYY-MM"; days are "yyyy-MM-dd" calendar
- * dates.
+ * Calendar math for the admin calendar (a month on the Calendar pill),
+ * shared by the server (what to load) and the grid (which days to draw).
+ * Months are "YYYY-MM"; days are "yyyy-MM-dd" calendar dates.
  */
 
-/** The company's own clock (Miami): which month and week "now" is in. */
+/** The company's own clock (Miami): which month "now" is in. */
 export const COMPANY_TIMEZONE = "America/New_York";
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -48,17 +47,6 @@ export function monthGridDays(month: string): string[] {
     days.push(format(day, "yyyy-MM-dd"));
   }
   return days;
-}
-
-/** Whole weeks from the start of this week (company time), Sunday first. */
-export function weekGridDays(now: Date, weeks: number): string[] {
-  const today = parse(
-    formatInTimeZone(now, COMPANY_TIMEZONE, "yyyy-MM-dd"),
-    "yyyy-MM-dd",
-    new Date()
-  );
-  const first = startOfWeek(today);
-  return Array.from({ length: weeks * 7 }, (_, i) => format(addDays(first, i), "yyyy-MM-dd"));
 }
 
 /**

@@ -37,6 +37,8 @@ interface UserActionsMenuProps {
   isSelf: boolean;
   captainStatus: CaptainStatus | null;
   crewStatus: CrewStatus | null;
+  /** Opens the captain or crew profile on arrival (Add person, ?promote=). */
+  openPromote?: "captain" | "crew" | null;
 }
 
 type Confirming = "deactivate" | "delete" | null;
@@ -51,12 +53,25 @@ export function UserActionsMenu({
   isSelf,
   captainStatus,
   crewStatus,
+  openPromote = null,
 }: UserActionsMenuProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState<Confirming>(null);
-  const [promoting, setPromoting] = useState<"captain" | "crew" | null>(null);
+  const [promoting, setPromoting] = useState<"captain" | "crew" | null>(() =>
+    openPromote === "captain" && canPromoteToCaptain(captainStatus)
+      ? "captain"
+      : openPromote === "crew" && canPromoteToCrew(crewStatus)
+        ? "crew"
+        : null
+  );
+
+  /** Closes the profile; one opened from the link drops ?promote= so a refresh doesn't reopen it. */
+  const stopPromoting = () => {
+    setPromoting(null);
+    if (openPromote) router.replace(window.location.pathname, { scroll: false });
+  };
 
   const run = async (work: () => Promise<ActionResponse<null>>, after?: () => void) => {
     setBusy(true);
@@ -136,7 +151,7 @@ export function UserActionsMenu({
               disabled={busy}
               onClick={() =>
                 confirming === "delete"
-                  ? void run(() => deleteUser(userId), () => router.replace("/admin/users"))
+                  ? void run(() => deleteUser(userId), () => router.replace("/admin/people"))
                   : void run(() => setUserDeactivated(userId, true))
               }
             >
@@ -151,13 +166,13 @@ export function UserActionsMenu({
         userId={promoting === "captain" ? userId : null}
         displayName={name}
         open={promoting === "captain"}
-        onOpenChange={(open) => !open && setPromoting(null)}
+        onOpenChange={(open) => !open && stopPromoting()}
       />
       <PromoteToCrewModal
         userId={promoting === "crew" ? userId : null}
         displayName={name}
         open={promoting === "crew"}
-        onOpenChange={(open) => !open && setPromoting(null)}
+        onOpenChange={(open) => !open && stopPromoting()}
       />
     </>
   );

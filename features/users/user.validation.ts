@@ -31,18 +31,6 @@ export const updateUserDetailsSchema = z
   })
   .partial();
 
-/** Who appears in the people list. */
-export const USER_LIST_VIEWS = ["admin", "broker", "owner", "captain", "crew", "customer", "deactivated"] as const;
-export type UserListView = (typeof USER_LIST_VIEWS)[number];
-
-/** User list filters. */
-export interface UserFilterInput {
-  page?: number;
-  limit?: number;
-  search?: string;
-  view?: UserListView;
-}
-
 export type CreateUserInput = z.input<typeof createUserSchema>;
 export type CreateUserData = z.output<typeof createUserSchema>;
 export type UpdateUserDetailsInput = z.infer<typeof updateUserDetailsSchema>;

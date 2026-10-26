@@ -2,7 +2,6 @@ import {
   and,
   asc,
   eq,
-  gte,
   inArray,
   isNotNull,
   isNull,
@@ -16,13 +15,13 @@ import {
   boats,
   customers,
   inquiries,
-  ownerPayouts,
   regions,
   tripBoats,
   trips,
 } from "@/database/schema";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
+import { failedOwnerPayouts } from "@/features/owner-payouts/queries/payouts.reads";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "@/features/trips/queries/trip-money.reads";
@@ -50,7 +49,7 @@ import {
   revenueByBoat,
   sailFigures,
   tripAttention,
-  withSuggestedPay,
+  suggestedPayWords,
 } from "./report-figures";
 
 /**
@@ -90,8 +89,6 @@ export interface AttentionItem {
 const DAY_MS = 86_400_000;
 /** Stages that sail into a month's figures: booked, and cancelled for what KOS kept. */
 const SAIL_STAGES: readonly TripStage[] = [...BOOKED_STAGES, "CANCELLED"];
-/** A failed owner payout stays a problem this long, unless a later one went through. */
-const PAYOUT_PROBLEM_DAYS = 30;
 
 const daysFrom = (at: Date, days: number) => new Date(at.getTime() + days * DAY_MS);
 
@@ -247,6 +244,7 @@ async function balancesOwed(q: Queryable, now: Date, regionId: RegionId | undefi
             tripId: trip.id,
             tripRef: formatTripRef(trip.number),
             customerName: trip.customerName,
+            timezone: trip.timezone,
             ...o,
           },
         ]
@@ -361,7 +359,9 @@ export async function outstandingBalances(
     customerName: string;
     balanceCents: number;
     dueDate: LocalDate | null;
+    /** In the trip's zone (`timezone`). */
     overdue: boolean;
+    timezone: string;
   }[]
 > {
   return balancesOwed(q, now, undefined);
@@ -406,14 +406,71 @@ async function suggestedOwnerPay(
   return out;
 }
 
+/** Trips that can carry a board flag, at any age (see needsAttention). */
+const flaggable = sql`(${inArray(trips.stage, [...OPEN_STAGES, "COMPLETED", "CANCELLED"])}
+  or exists (select 1 from payment p where p.trip_id = ${trips.id} and p.state = 'SUCCEEDED')
+  or exists (select 1 from trip_boat tb where tb.trip_id = ${trips.id} and tb.removed_at is not null)
+  or exists (select 1 from payment p join dispute d on d.payment_id = p.id
+             where p.trip_id = ${trips.id} and d.status = 'OPEN')
+  or exists (select 1 from payment p join refund r on r.payment_id = p.id
+             where p.trip_id = ${trips.id} and r.needs_review))`;
+
+/**
+ * The board rows of every trip in scope with at least one attention flag
+ * (attentionFlags, read through getBoardRows, so the board and Needs you
+ * agree). With `economics`, an owner pay decision after a cancellation gets
+ * the suggested owner pay ("suggested $450.00").
+ */
+export async function flaggedTrips(
+  q: Queryable,
+  scope: StaffScope,
+  now: Date,
+  policy: Policy,
+  economics: boolean
+): Promise<{ row: BoardRow; ownerPaySuggestion: string | null }[]> {
+  const candidates = await q
+    .select({ id: trips.id })
+    .from(trips)
+    .where(and(eq(trips.hiddenUntilPaid, false), tripScope(scope), flaggable));
+  if (candidates.length === 0) return [];
+  const rows = await getBoardRows(
+    q,
+    candidates.map((c) => c.id),
+    now,
+    policy
+  );
+  const flagged = rows.filter((r) => r.attention.length > 0);
+  const suggested = await suggestedOwnerPay(q, economics ? flagged : []);
+  return flagged.map((row) => {
+    const pay = suggested.get(row.tripId);
+    return { row, ownerPaySuggestion: pay ? suggestedPayWords(pay) : null };
+  });
+}
+
+/** Live boats whose insurance runs out within 30 days, or has (3.7). */
+export async function insuranceExpiring(
+  q: Queryable,
+  now: Date
+): Promise<{ boatId: string; boatName: string; expiresAt: Date }[]> {
+  const rows = await q
+    .select({ id: boats.id, name: boats.name, expiry: boats.insuranceExpiry })
+    .from(boats)
+    .where(
+      and(
+        eq(boats.active, true),
+        isNotNull(boats.insuranceExpiry),
+        lt(boats.insuranceExpiry, daysFrom(now, RULES.insuranceReminderDays))
+      )
+    );
+  return rows.map((b) => ({ boatId: b.id, boatName: b.name, expiresAt: b.expiry as Date }));
+}
+
 /**
  * Everything that needs a person, soonest first (`at` is the moment each is
- * about: a deadline, a start, an expiry).
- * - Trip flags: attentionFlags, read through getBoardRows, so Needs attention
- *   and the board agree. Every trip that can carry a flag, at any age: open,
- *   completed and cancelled ones, and Lost ones with money that landed, a
- *   dropped boat, an open dispute or a refund to review. For admins, an
- *   owner pay decision after a cancellation shows the suggested owner pay.
+ * about: a deadline, a start, an expiry). The assistant's list; Today and
+ * the bell read Needs you (needs-you.reads.ts), built from the same pieces.
+ * - Trip flags: flaggedTrips. For admins, an owner pay decision after a
+ *   cancellation shows the suggested owner pay.
  * - INQUIRY_REPLY_DUE: new inquiries nobody has replied to, and guest
  *   requests to book still Requested (the reply promised in 24 hours, 5.3).
  * - Admins only (scope.viewAll): INSURANCE_EXPIRING (live boats, within 30
@@ -430,37 +487,13 @@ export async function needsAttention(
   const base = scope.viewAll ? "/admin" : "/brokers";
   const items: AttentionItem[] = [];
 
-  const candidates = await q
-    .select({ id: trips.id })
-    .from(trips)
-    .where(
-      and(
-        eq(trips.hiddenUntilPaid, false),
-        tripScope(scope),
-        or(
-          inArray(trips.stage, [...OPEN_STAGES, "COMPLETED", "CANCELLED"]),
-          sql`exists (select 1 from payment p where p.trip_id = ${trips.id} and p.state = 'SUCCEEDED')`,
-          sql`exists (select 1 from trip_boat tb where tb.trip_id = ${trips.id} and tb.removed_at is not null)`,
-          sql`exists (select 1 from payment p join dispute d on d.payment_id = p.id
-                      where p.trip_id = ${trips.id} and d.status = 'OPEN')`,
-          sql`exists (select 1 from payment p join refund r on r.payment_id = p.id
-                      where p.trip_id = ${trips.id} and r.needs_review)`
-        )
-      )
-    );
-  if (candidates.length > 0) {
-    const rows = await getBoardRows(
-      q,
-      candidates.map((c) => c.id),
-      now,
-      policy
-    );
-    const suggested = await suggestedOwnerPay(q, scope.viewAll ? rows : []);
-    for (const row of rows) {
-      for (const item of tripAttention(row, base)) {
-        const pay = item.flag === "OWNER_PAY_DECISION" ? suggested.get(row.tripId) : undefined;
-        items.push(pay ? { ...item, label: withSuggestedPay(item.label, pay) } : item);
-      }
+  for (const { row, ownerPaySuggestion } of await flaggedTrips(q, scope, now, policy, scope.viewAll)) {
+    for (const item of tripAttention(row, base)) {
+      const label =
+        item.flag === "OWNER_PAY_DECISION" && ownerPaySuggestion
+          ? `${item.label} (${ownerPaySuggestion})`
+          : item.label;
+      items.push({ ...item, label });
     }
   }
 
@@ -482,7 +515,7 @@ export async function needsAttention(
     items.push({
       flag: "INQUIRY_REPLY_DUE",
       label: `${due.getTime() <= now.getTime() ? "Reply overdue" : "Reply due"}: ${i.customerName}`,
-      href: `${base}/inquiries/${i.id}`,
+      href: scope.viewAll ? `/admin/trips/leads/${i.id}` : `/brokers/inquiries/${i.id}`,
       at: due,
       inquiryId: i.id,
     });
@@ -505,59 +538,23 @@ export async function needsAttention(
   }
 
   if (scope.viewAll) {
-    const insurance = await q
-      .select({ id: boats.id, name: boats.name, expiry: boats.insuranceExpiry })
-      .from(boats)
-      .where(
-        and(
-          eq(boats.active, true),
-          isNotNull(boats.insuranceExpiry),
-          lt(boats.insuranceExpiry, daysFrom(now, RULES.insuranceReminderDays))
-        )
-      );
-    for (const b of insurance) {
-      const expiry = b.expiry as Date;
+    for (const b of await insuranceExpiring(q, now)) {
       items.push({
         flag: "INSURANCE_EXPIRING",
-        label: `${expiry.getTime() <= now.getTime() ? "Insurance expired" : "Insurance expiring"}: ${b.name}`,
-        href: `/admin/boats/${b.id}`,
-        at: expiry,
-        boatId: b.id,
+        label: `${b.expiresAt.getTime() <= now.getTime() ? "Insurance expired" : "Insurance expiring"}: ${b.boatName}`,
+        href: `/admin/boats/${b.boatId}`,
+        at: b.expiresAt,
+        boatId: b.boatId,
       });
     }
 
-    const failed = await q
-      .select({
-        ownerAccountId: ownerPayouts.ownerAccountId,
-        failureReason: ownerPayouts.failureReason,
-        updatedAt: ownerPayouts.updatedAt,
-        tripId: trips.id,
-        number: trips.number,
-        boatId: boats.id,
-        boatName: boats.name,
-      })
-      .from(ownerPayouts)
-      .innerJoin(tripBoats, eq(tripBoats.id, ownerPayouts.tripBoatId))
-      .innerJoin(trips, eq(trips.id, tripBoats.tripId))
-      .innerJoin(boats, eq(boats.id, tripBoats.boatId))
-      .where(
-        and(
-          eq(ownerPayouts.status, "FAILED"),
-          eq(trips.hiddenUntilPaid, false),
-          gte(ownerPayouts.updatedAt, daysFrom(now, -PAYOUT_PROBLEM_DAYS)),
-          sql`not exists (select 1 from owner_payout later
-                          where later.trip_boat_id = ${ownerPayouts.tripBoatId}
-                            and later.created_at > ${ownerPayouts.createdAt}
-                            and later.status in ('PENDING', 'HELD', 'PAID'))`
-        )
-      );
-    for (const p of failed) {
+    for (const p of await failedOwnerPayouts(q, now)) {
       const why = p.failureReason ? ` (${p.failureReason})` : "";
       items.push({
         flag: "PAYOUT_PROBLEM",
         label: `Owner payout failed: ${p.boatName}, ${formatTripRef(p.number)}${why}`,
-        href: `/admin/owners/${p.ownerAccountId}`,
-        at: p.updatedAt,
+        href: `/admin/people/owners/${p.ownerAccountId}`,
+        at: p.at,
         tripId: p.tripId,
         boatId: p.boatId,
       });

@@ -3,41 +3,37 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
- * One page in the top bar: its icon and name in a pill, always labelled.
- * The current page is gold.
+ * One page in the top bar, always labelled: flat until hovered, gold when
+ * it's the current page. Its icon shows from xl, where six fit beside the
+ * logo and the controls with room to spare; between lg and xl the labels
+ * alone keep them on one row.
  */
 export function NavPill({
   href,
   label,
   icon: Icon,
   active,
-  featured = false,
-  compact = false,
+  className,
 }: {
   href: string;
   label: string;
   icon: LucideIcon;
   active: boolean;
-  /** The spotlight treatment (the Assistant): violet, with a slow sweep. */
-  featured?: boolean;
-  /** Narrower padding, for a row of more pills than fit comfortably. */
-  compact?: boolean;
+  className?: string;
 }) {
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-11 shrink-0 items-center gap-2 overflow-hidden rounded-full border text-sm font-medium whitespace-nowrap outline-none transition-[filter,box-shadow] duration-300 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-        compact ? "px-2.5" : "px-3",
+        "flex h-10 shrink-0 items-center gap-2 rounded-full px-3 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring xl:px-4",
         active
-          ? "border-transparent bg-primary text-primary-foreground shadow-[0_8px_24px_-10px_var(--primary)]"
-          : featured
-            ? "kos-featured-nav border-violet-400/40 bg-linear-to-r from-violet-500/20 to-cyan-400/15 text-violet-100 hover:shadow-[0_0_24px_-8px_rgb(167_139_250)]"
-            : "border-glass-border bg-glass-strong text-foreground/85 hover:text-foreground hover:brightness-125"
+          ? "bg-primary font-semibold text-primary-foreground shadow-[0_10px_28px_-14px_var(--primary)]"
+          : "font-medium text-foreground/80 hover:bg-glass-strong hover:text-foreground",
+        className
       )}
     >
-      <Icon aria-hidden className={cn("size-[18px] shrink-0", featured && !active && "kos-featured-icon text-fuchsia-300")} />
+      <Icon aria-hidden className="hidden size-4 shrink-0 xl:block" />
       {label}
     </Link>
   );

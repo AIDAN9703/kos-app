@@ -1,0 +1,122 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Tx } from "@/database/client";
+import type { Actor } from "@/shared/lib/auth/actor";
+import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
+import type { Ctx } from "@/shared/lib/use-case";
+
+const mocks = vi.hoisted(() => ({
+  insertBroker: vi.fn(),
+  updateBroker: vi.fn(),
+  getBroker: vi.fn(),
+}));
+vi.mock("../queries/brokers.writes", () => ({
+  insertBroker: mocks.insertBroker,
+  updateBroker: mocks.updateBroker,
+}));
+vi.mock("../queries/brokers.reads", () => ({ getBroker: mocks.getBroker }));
+
+const { createBroker } = await import("./create-broker");
+const { updateBroker } = await import("./update-broker");
+
+const tx = { name: "tx" } as unknown as Tx;
+const now = new Date("2026-11-05T15:00:00Z");
+const ctx = (actor: Actor): Ctx => ({ tx, actor, now, after: () => {} });
+const admin: Actor = { kind: "STAFF", userId: "admin-1", roles: ["admin"] };
+const broker: Actor = { kind: "STAFF", userId: "broker-1", roles: ["broker"] };
+
+const record = (over: Record<string, unknown> = {}) => ({
+  id: "b-1",
+  userId: null,
+  name: "Coastline Concierge",
+  email: null,
+  phone: null,
+  isTeam: false,
+  defaultCommissionBps: null,
+  payoutMethod: null,
+  zelleContact: null,
+  isActive: true,
+  notes: null,
+  createdAt: now,
+  ...over,
+});
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.insertBroker.mockResolvedValue({ id: "b-new" });
+});
+
+describe("createBroker (a broker with no login)", () => {
+  it("stores the record with a tidy email and phone and the rate", async () => {
+    const out = await createBroker(ctx(admin), {
+      name: "  Coastline Concierge ",
+      email: " Bookings@Coastline.Example ",
+      phone: "(954) 555-0185",
+      isTeam: false,
+      defaultCommissionBps: 1250,
+      notes: "  ",
+    });
+    expect(out).toEqual({ brokerId: "b-new" });
+    expect(mocks.insertBroker).toHaveBeenCalledWith(tx, {
+      name: "Coastline Concierge",
+      email: "bookings@coastline.example",
+      phone: "+19545550185",
+      isTeam: false,
+      defaultCommissionBps: 1250,
+      notes: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  it("needs a name and a phone that parses", async () => {
+    const base = { email: null, phone: null, isTeam: false, defaultCommissionBps: null, notes: null };
+    await expect(createBroker(ctx(admin), { ...base, name: " " })).rejects.toBeInstanceOf(InvalidFields);
+    await expect(createBroker(ctx(admin), { ...base, name: "Dana", phone: "123" })).rejects.toBeInstanceOf(
+      InvalidFields
+    );
+    expect(mocks.insertBroker).not.toHaveBeenCalled();
+  });
+
+  it("is for staff who manage commissions only", async () => {
+    await expect(
+      createBroker(ctx(broker), {
+        name: "Dana",
+        email: null,
+        phone: null,
+        isTeam: false,
+        defaultCommissionBps: null,
+        notes: null,
+      })
+    ).rejects.toBeInstanceOf(AccessDenied);
+  });
+});
+
+describe("updateBroker", () => {
+  it("changes only the fields given", async () => {
+    mocks.getBroker.mockResolvedValue(record());
+    await updateBroker(ctx(admin), { brokerId: "b-1", patch: { defaultCommissionBps: 1000, isTeam: true } });
+    expect(mocks.updateBroker).toHaveBeenCalledWith(tx, "b-1", { isTeam: true, defaultCommissionBps: 1000 });
+  });
+
+  it("clears the rate with null", async () => {
+    mocks.getBroker.mockResolvedValue(record({ defaultCommissionBps: 1000 }));
+    await updateBroker(ctx(admin), { brokerId: "b-1", patch: { defaultCommissionBps: null } });
+    expect(mocks.updateBroker).toHaveBeenCalledWith(tx, "b-1", { defaultCommissionBps: null });
+  });
+
+  it("keeps the login's name and contact for a broker who signs in", async () => {
+    mocks.getBroker.mockResolvedValue(record({ userId: "u-1" }));
+    await expect(updateBroker(ctx(admin), { brokerId: "b-1", patch: { name: "New" } })).rejects.toBeInstanceOf(
+      InvalidFields
+    );
+    await updateBroker(ctx(admin), { brokerId: "b-1", patch: { defaultCommissionBps: 800 } });
+    expect(mocks.updateBroker).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a 404 for a broker that isn't there", async () => {
+    mocks.getBroker.mockResolvedValue(null);
+    await expect(updateBroker(ctx(admin), { brokerId: "b-x", patch: { isTeam: true } })).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+});

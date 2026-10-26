@@ -13,10 +13,10 @@ import * as inquiryDoor from "./inquiries.data";
  */
 
 function revalidateInquiry(inquiryId?: string) {
-  revalidatePath("/admin/inquiries");
+  revalidatePath("/admin/trips/leads");
   revalidatePath("/brokers/inquiries");
   if (inquiryId) {
-    revalidatePath(`/admin/inquiries/${inquiryId}`);
+    revalidatePath(`/admin/trips/leads/${inquiryId}`);
     revalidatePath(`/brokers/inquiries/${inquiryId}`);
   }
 }
@@ -29,9 +29,9 @@ export async function logInquiryAction(
   try {
     const result = await inquiryDoor.logInquiry(raw);
     revalidateInquiry(result.inquiryId);
-    return { success: true, data: result, message: "Inquiry logged." };
+    return { success: true, data: result, message: "Lead logged." };
   } catch (error) {
-    return actionError(error, "Couldn't log the inquiry.");
+    return actionError(error, "Couldn't log the lead.");
   }
 }
 
@@ -39,9 +39,9 @@ export async function claimInquiryAction(inquiryId: string): Promise<Done> {
   try {
     await inquiryDoor.claimInquiry(inquiryId);
     revalidateInquiry(inquiryId);
-    return { success: true, data: null, message: "The inquiry is yours." };
+    return { success: true, data: null, message: "The lead is yours." };
   } catch (error) {
-    return actionError(error, "Couldn't claim the inquiry.");
+    return actionError(error, "Couldn't claim the lead.");
   }
 }
 
@@ -50,9 +50,9 @@ export async function assignInquiryAction(inquiryId: string, staffUserId: string
   try {
     await inquiryDoor.assignInquiry(inquiryId, staffUserId);
     revalidateInquiry(inquiryId);
-    return { success: true, data: null, message: staffUserId ? "Inquiry assigned." : "Inquiry unassigned." };
+    return { success: true, data: null, message: staffUserId ? "Lead assigned." : "Lead unassigned." };
   } catch (error) {
-    return actionError(error, "Couldn't assign the inquiry.");
+    return actionError(error, "Couldn't assign the lead.");
   }
 }
 
@@ -80,9 +80,9 @@ export async function closeInquiryAction(raw: unknown): Promise<Done> {
   try {
     await inquiryDoor.closeInquiry(raw);
     revalidateInquiry((raw as { inquiryId?: string } | null)?.inquiryId);
-    return { success: true, data: null, message: "Inquiry closed." };
+    return { success: true, data: null, message: "Lead closed." };
   } catch (error) {
-    return actionError(error, "Couldn't close the inquiry.");
+    return actionError(error, "Couldn't close the lead.");
   }
 }
 
@@ -90,8 +90,8 @@ export async function reopenInquiryAction(inquiryId: string): Promise<Done> {
   try {
     await inquiryDoor.reopenInquiry(inquiryId);
     revalidateInquiry(inquiryId);
-    return { success: true, data: null, message: "Inquiry reopened." };
+    return { success: true, data: null, message: "Lead reopened." };
   } catch (error) {
-    return actionError(error, "Couldn't reopen the inquiry.");
+    return actionError(error, "Couldn't reopen the lead.");
   }
 }

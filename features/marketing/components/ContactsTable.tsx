@@ -56,7 +56,7 @@ function consentLine(c: MarketingContactRow): string {
 
 /**
  * The marketing list: customers who agreed, or unsubscribed. A row opens the
- * customer. Unsubscribing someone here (they asked) is recorded as the team's,
+ * person. Unsubscribing someone here (they asked) is recorded as the team's,
  * and reaches Resend with the next sync.
  */
 export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] }) {
@@ -162,7 +162,7 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
     <AdminDataTable
       data={contacts}
       columns={columns}
-      onRowClick={(c) => router.push(`/admin/customers/${c.customerId}`)}
+      onRowClick={(c) => router.push(`/admin/people/${c.customerId}`)}
       emptyIcon={Users}
       emptyTitle="No contacts match"
       emptyDescription="People join the list when they agree to marketing email, or when you import a list they agreed to."

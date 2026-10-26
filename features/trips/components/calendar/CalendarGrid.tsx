@@ -58,7 +58,7 @@ function Chip({ chip }: { chip: DayChip }) {
 /**
  * Days as a calendar: weekday headings, then a cell per day with its items
  * as chips (each in its boat's local time), "+N more" for a busy day, and a
- * hover + that starts a trip on that day. The trips board's month and the
+ * hover + that starts a trip on that day. The Calendar pill's month and the
  * desk's two weeks both draw with it.
  */
 export function CalendarGrid({

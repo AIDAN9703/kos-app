@@ -12,7 +12,7 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 export async function createAddOn(raw: unknown): Promise<ActionResponse<AddOn>> {
   try {
     const addOn = await addOns.createAddOn(raw);
-    revalidatePath("/admin/add-ons");
+    revalidatePath("/admin/settings/add-ons");
     return { success: true, data: addOn };
   } catch (error) {
     return actionError(error, "Failed to create add-on");
@@ -22,7 +22,7 @@ export async function createAddOn(raw: unknown): Promise<ActionResponse<AddOn>> 
 export async function updateAddOn(id: string, raw: unknown): Promise<ActionResponse<AddOn>> {
   try {
     const addOn = await addOns.updateAddOn(id, raw);
-    revalidatePath("/admin/add-ons");
+    revalidatePath("/admin/settings/add-ons");
     return { success: true, data: addOn };
   } catch (error) {
     return actionError(error, "Failed to update add-on");
@@ -32,7 +32,7 @@ export async function updateAddOn(id: string, raw: unknown): Promise<ActionRespo
 export async function deleteAddOn(id: string): Promise<ActionResponse<null>> {
   try {
     await addOns.deleteAddOn(id);
-    revalidatePath("/admin/add-ons");
+    revalidatePath("/admin/settings/add-ons");
     return { success: true, data: null, message: "Add-on deleted" };
   } catch (error) {
     return actionError(error, "Failed to delete add-on");

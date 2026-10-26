@@ -14,15 +14,20 @@ import {
 import { campaignProblem, pendingProblem, scheduleProblem } from "./campaign-rules";
 
 describe("listLabel and segmentName", () => {
-  it("names lists as the old sync named their Resend segments", () => {
+  it("names lists on screen in the app's words", () => {
     expect(listLabel("import:QuickBooks")).toBe("QuickBooks");
     expect(listLabel("account")).toBe("Accounts");
     expect(listLabel("booking")).toBe("Bookings");
     expect(listLabel(AUDIENCE_ALL)).toBe("Everyone");
-    expect(listLabel("inquiry")).toBe("Inquiries");
+    expect(listLabel("inquiry")).toBe("Leads");
     expect(listLabel("something-new")).toBe("something-new");
+  });
+
+  it("keeps the Resend segment names the old sync created", () => {
     expect(segmentName("import:QuickBooks", true)).toBe("KOS · QuickBooks");
     expect(segmentName(AUDIENCE_ALL, true)).toBe("KOS · Everyone");
+    expect(segmentName("inquiry", true)).toBe("KOS · Inquiries");
+    expect(segmentName("import:", true)).toBe("KOS · Import");
   });
 
   it("keeps test segments apart outside production", () => {
@@ -44,6 +49,7 @@ describe("checkImportListName", () => {
       "Accounts",
       "bookings",
       "Inquiries",
+      "leads",
       "Added by staff",
     ]) {
       expect(checkImportListName(reserved).ok).toBe(false);

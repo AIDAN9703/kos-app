@@ -12,13 +12,13 @@ import { useTripRunner } from "./TripRunner";
 /**
  * Who the trip is for and who runs it, on one line under the header:
  * email and phone (copy on click), who it's assigned to (or Claim), who brought
- * it, and where it came from. The customer's own page holds their details.
+ * it, and where it came from. Their person page holds their details.
  */
 export function ContactBand({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();
   const { customer, staff, viewer } = trip;
   const customerHref =
-    viewer.basePath === "/admin/trips" ? `/admin/customers/${customer.id}` : null;
+    viewer.basePath === "/admin/trips" ? `/admin/people/${customer.id}` : null;
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm sm:pl-20">

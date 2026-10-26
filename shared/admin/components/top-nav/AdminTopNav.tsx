@@ -1,45 +1,53 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ADMIN_NAV_ITEMS, BROKER_NAV_ITEMS } from "@/shared/lib/constants/navigation-data";
+import {
+  ADMIN_NAV_ITEMS,
+  ADMIN_SETTINGS_HREF,
+  BROKER_NAV_ITEMS,
+  type AdminNavItem,
+} from "@/shared/lib/constants/navigation-data";
 import { useToday } from "@/shared/lib/hooks/use-today";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { AccountMenu, type TopNavUser } from "./AccountMenu";
 import { NavPill } from "./NavPill";
+import { PagesSheet } from "./PagesSheet";
 
-const PORTALS = {
-  // Settings is the gear among the admin's controls, not a pill.
-  admin: { title: "Admin", home: "/admin", pages: ADMIN_NAV_ITEMS.filter((p) => p.href !== "/admin/settings") },
-  broker: { title: "Brokers", home: "/brokers", pages: BROKER_NAV_ITEMS },
+const PORTALS: Record<
+  "admin" | "broker",
+  { title: string; home: string; pages: AdminNavItem[]; settings: string | null }
+> = {
+  admin: { title: "Admin", home: "/admin", pages: ADMIN_NAV_ITEMS, settings: ADMIN_SETTINGS_HREF },
+  broker: { title: "Brokers", home: "/brokers", pages: BROKER_NAV_ITEMS, settings: null },
 };
 
 export type TopNavPortal = keyof typeof PORTALS;
 
 const within = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
-/**
- * Six labelled pills (620px) fit between the logo and the controls from lg.
- * More than that (the admin's ten until wave 1 cuts them to six) keep the
- * pills on their own row at every width, tightened (about 1125px) so the
- * ten fit at 1280 even beside a classic 15px scrollbar.
- */
-const ONE_ROW_MAX_PILLS = 6;
+/** Up to this many pages sit inline on a phone; more go in the menu sheet. */
+const INLINE_PAGES = 3;
 
-function isCurrent(pathname: string, page: { href: string; alsoActiveFor?: string[] }, home: string) {
+function isCurrent(pathname: string, page: AdminNavItem, home: string) {
   if (page.alsoActiveFor?.some((path) => within(pathname, path))) return true;
   if (page.href === home) return pathname === home;
   return within(pathname, page.href);
 }
 
 /**
- * The top bar: the logo and portal name (with today's date) on the left,
- * every page as a pill in the middle, and `actions` (search, create,
- * notifications, settings) plus the account on the right. Below lg, or when
- * there are too many pills for one row, the pills move to their own row,
- * which scrolls sideways when it runs out of room.
+ * The top bar (PORTALS 3.1), a glass band over the page:
+ * - lg and up: the logo, "Admin" and today's date, then every page as a
+ *   labelled pill, then `actions` (search, +, the bell, the gear) and the
+ *   account, all on one row.
+ * - md to lg: the pills drop to a second row.
+ * - below md: the first page (Today) stays, the others open from a round
+ *   menu button, and the controls stay. Below sm the logo gives way too:
+ *   Today is the way home. A portal with only a few pages and no gear (the
+ *   broker portal's two) keeps every pill inline instead: a sheet would
+ *   only add a tap.
  */
 export function AdminTopNav({
   portal,
@@ -50,29 +58,20 @@ export function AdminTopNav({
   user: TopNavUser;
   actions?: ReactNode;
 }) {
-  const { title, home, pages } = PORTALS[portal];
+  const { title, home, pages, settings } = PORTALS[portal];
   const pathname = usePathname();
-  const today = useToday("EEEE, MMMM d");
-  const nav = useRef<HTMLElement>(null);
-  const oneRow = pages.length <= ONE_ROW_MAX_PILLS;
+  const today = useToday("EEE, MMM d");
+  const [pinned, ...rest] = pages.map((page) => ({ ...page, active: isCurrent(pathname, page, home) }));
+  // The gear hides below md in the admin layout, so a portal with Settings always has the sheet.
+  const sheet = pages.length > INLINE_PAGES || settings !== null;
 
-  // On narrow screens the pill row scrolls: keep the current page in view.
-  useEffect(() => {
-    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [pathname]);
-
-  // Same side padding and max width as the page area (AdminShell).
+  // Same side padding and max width as the page area (AdminShell, GlassPage compact).
   return (
-    <header className="shrink-0 px-4 md:px-6 xl:px-12">
-      <div
-        className={cn(
-          "mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-3 py-3",
-          oneRow && "lg:grid lg:h-20 lg:grid-cols-[1fr_auto_1fr] lg:gap-4 lg:py-0"
-        )}
-      >
+    <header className="shrink-0 border-b border-glass-border px-4 shadow-[0_18px_50px_-36px_rgb(0_0_0/0.85)] [background-image:linear-gradient(180deg,var(--glass),var(--glass-fade))] md:px-6 xl:px-12">
+      <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-x-2 gap-y-3 py-3 sm:gap-x-3 lg:h-[72px] lg:flex-nowrap lg:gap-x-6 lg:py-0">
         <Link
           href={home}
-          className="flex min-w-0 items-center gap-3 justify-self-start rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="hidden min-w-0 shrink-0 items-center gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex"
         >
           <Image
             src="/icons/logo.png"
@@ -82,19 +81,35 @@ export function AdminTopNav({
             priority
             className="size-10 shrink-0 object-contain"
           />
-          {/* On one row, the name and date give way to the pills between lg and xl. */}
-          <span className={cn("hidden min-w-0 leading-tight sm:block", oneRow && "lg:hidden xl:block")}>
-            <span className="block text-lg font-semibold tracking-tight text-foreground">{title}</span>
+          <span className="min-w-0 leading-tight">
+            <span className="block text-[15px] font-semibold tracking-tight text-foreground">{title}</span>
             <span className="block h-4 truncate text-xs text-muted-foreground">{today}</span>
           </span>
         </Link>
 
+        {sheet && rest.length > 0 ? (
+          <PagesSheet
+            title={`${title} pages`}
+            pages={rest}
+            settings={settings ? { href: settings, active: within(pathname, settings) } : null}
+            className="md:hidden"
+          />
+        ) : null}
+        {sheet && pinned ? (
+          <NavPill
+            href={pinned.href}
+            label={pinned.label}
+            icon={pinned.icon}
+            active={pinned.active}
+            className="md:hidden"
+          />
+        ) : null}
+
         <nav
-          ref={nav}
           aria-label="Pages"
           className={cn(
-            "order-last -mx-4 flex w-[calc(100%+2rem)] items-center overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-mx-6 md:w-[calc(100%+3rem)] md:px-6",
-            oneRow ? "gap-1.5 lg:order-none lg:mx-0 lg:w-auto lg:overflow-visible lg:px-0" : "gap-1"
+            "order-last w-full min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] lg:order-none lg:w-auto lg:overflow-visible",
+            sheet ? "hidden md:flex" : "flex"
           )}
         >
           {pages.map((page) => (
@@ -104,13 +119,11 @@ export function AdminTopNav({
               label={page.label}
               icon={page.icon}
               active={isCurrent(pathname, page, home)}
-              featured={page.featured}
-              compact={!oneRow}
             />
           ))}
         </nav>
 
-        <div className={cn("ml-auto flex items-center gap-2", oneRow && "lg:ml-0 lg:justify-self-end")}>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {actions}
           <AccountMenu user={user} showTwoFactor={portal === "admin"} />
         </div>

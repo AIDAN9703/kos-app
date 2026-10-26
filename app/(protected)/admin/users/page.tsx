@@ -1,38 +1,31 @@
-import type { SearchParams } from "nuqs/server";
-import { listUsers } from "@/features/users/user.data";
-import { userSearchParamsCache } from "@/features/users/searchParams";
-import { AddUserButton, AdminUserFilter } from "@/features/users/components/AdminUserFilter";
-import { AdminUserTablePagination } from "@/features/users/components/AdminUserTablePagination";
-import { AdminUsersTable } from "@/features/users/components/AdminUsersTable";
-import { NewUserSheet } from "@/features/users/components/NewUserSheet";
-import { AdminListShell } from "@/shared/admin/components/AdminListShell";
-import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { redirect } from "next/navigation";
 
-export default async function UsersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
-  const { search, view, page, limit } = await userSearchParamsCache.parse(searchParams);
-  const result = await listUsers({ search: search || undefined, view: view ?? undefined, page, limit });
+/** The old Users views, as People pills. */
+const VIEW_TO_PEOPLE: Record<string, [string, string]> = {
+  admin: ["role", "staff"],
+  broker: ["role", "broker"],
+  owner: ["role", "owner"],
+  captain: ["role", "crew"],
+  crew: ["role", "crew"],
+  customer: ["role", "guest"],
+  deactivated: ["deactivated", "true"],
+};
 
-  return (
-    <GlassPage fill compact>
-      <AdminListShell
-        toolbar={
-          <>
-            <GlassHeader title="Users" actions={<AddUserButton />} />
-            <AdminUserFilter />
-          </>
-        }
-        pagination={
-          <AdminUserTablePagination
-            totalCount={result.totalCount}
-            totalPages={result.totalPages}
-            page={result.page}
-            limit={result.limit}
-          />
-        }
-      >
-        <AdminUsersTable users={result.users} />
-      </AdminListShell>
-      <NewUserSheet />
-    </GlassPage>
-  );
+/**
+ * Users are People now (PORTALS 3.4). The search and the view are kept, and
+ * "?newUser=true" (the old Add user) opens Add person.
+ */
+export default async function UsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { search, view, newUser } = await searchParams;
+  const query = new URLSearchParams();
+  if (typeof search === "string" && search.trim()) query.set("search", search.trim());
+  const pill = typeof view === "string" ? VIEW_TO_PEOPLE[view] : undefined;
+  if (pill) query.set(pill[0], pill[1]);
+  if (newUser === "true") query.set("new", "1");
+  const qs = query.toString();
+  redirect(qs ? `/admin/people?${qs}` : "/admin/people");
 }

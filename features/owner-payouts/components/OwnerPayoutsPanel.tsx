@@ -88,8 +88,9 @@ function TripLabel({ ref_, fallback }: { ref_: TripBoatRef | undefined; fallback
 }
 
 /**
- * Paying an owner, per trip boat: what's due now that the trips are over,
- * what waits on a decision, what's ahead, then every payout so far.
+ * The owner face's Money (PORTALS 9.7). Paying an owner, per trip boat:
+ * what's due now that the trips are over, what waits on a decision, what's
+ * ahead, then every payout so far.
  * Direct deposit owners are paid by the daily run (each row says when); for
  * everyone else the team sends Zelle and records it here. A payout recorded
  * by mistake is voided with a correcting row: the history keeps both.
@@ -193,20 +194,8 @@ export function OwnerPayoutsPanel({
     p.voidedBy === null;
 
   return (
-    <GlassPanel
-      title="Payouts"
-      aside={
-        isHouse ? null : (
-          <span className="text-xs text-muted-foreground">
-            {setup.payoutMethod
-              ? setup.payoutMethod === "ZELLE"
-                ? "Paid by Zelle"
-                : "Paid by direct deposit"
-              : "No payout method yet"}
-          </span>
-        )
-      }
-    >
+    // How they're paid is in the face's header and Details, so it isn't repeated here.
+    <GlassPanel title="Money">
       {isHouse ? null : due.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing to pay right now.</p>
       ) : (

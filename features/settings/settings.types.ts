@@ -1,0 +1,57 @@
+import type { RegionId } from "@/shared/domain/values";
+
+/**
+ * View models for the Settings tabs this module serves (client-safe):
+ * Regions and Automations.
+ */
+
+/** One region on Settings > Regions. */
+export interface RegionRow {
+  id: RegionId;
+  name: string;
+  /** IANA, e.g. America/New_York. */
+  timezone: string;
+  isActive: boolean;
+  /** Every boat in the region, live or not. */
+  boatCount: number;
+  /** The live ones: a region with any can't be turned off. */
+  liveBoatCount: number;
+}
+
+/**
+ * A region as the pickers see it (the region table, in its order). Off
+ * regions come too, so a record already in one still shows it; what a
+ * picker offers is pickableRegions (domain/regions.ts).
+ */
+export interface RegionChoice {
+  id: RegionId;
+  name: string;
+  /** IANA, e.g. America/New_York. */
+  timezone: string;
+  isActive: boolean;
+}
+
+/** How one step of a job's last run went. */
+export interface AutomationStep {
+  name: string;
+  label: string;
+  /** `waiting` when the run hasn't reached it (still going, or it died first). */
+  state: "ok" | "failed" | "waiting";
+  error: string | null;
+  /** What it did, in words: "3 sent", "$3,913.00 released". Empty when it had nothing to do. */
+  counts: string[];
+}
+
+/** One scheduled job on Settings > Automations, with its last run. */
+export interface AutomationJob {
+  job: string;
+  title: string;
+  schedule: string;
+  lastRun: {
+    /** "Mon, Oct 26, 12:44 AM ET" */
+    startedLabel: string;
+    state: "ok" | "failed" | "running";
+    error: string | null;
+  } | null;
+  steps: AutomationStep[];
+}

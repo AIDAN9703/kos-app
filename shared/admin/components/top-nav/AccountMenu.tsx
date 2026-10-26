@@ -39,7 +39,7 @@ export function AccountMenu({
           aria-label="Account"
           className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Avatar className="size-11 ring-1 ring-glass-border">
+          <Avatar className="size-10 ring-1 ring-glass-border">
             <AvatarImage src={user.image || undefined} alt={user.name} />
             <DefaultUserAvatarFallback size="sm" />
           </Avatar>

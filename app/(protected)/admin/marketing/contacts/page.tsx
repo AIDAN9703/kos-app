@@ -1,67 +1,19 @@
-import type { SearchParams } from "nuqs/server";
-import { getContactSummary, listMarketingContacts } from "@/features/marketing/marketing.data";
-import { contactSearchParamsCache } from "@/features/marketing/searchParams";
-import { MarketingTabs } from "@/features/marketing/components/MarketingTabs";
-import { MarketingNumbers } from "@/features/marketing/components/MarketingNumbers";
-import { ContactsToolbar } from "@/features/marketing/components/ContactsToolbar";
-import { ContactsTable } from "@/features/marketing/components/ContactsTable";
-import { ContactsPagination } from "@/features/marketing/components/ContactsPagination";
-import { ImportContactsSheet } from "@/features/marketing/components/ImportContactsSheet";
-import { SyncContactsButton } from "@/features/marketing/components/SyncContactsButton";
-import { AdminListShell } from "@/shared/admin/components/AdminListShell";
-import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { redirect } from "next/navigation";
 
-/** The marketing list: customers who agreed to marketing email, or unsubscribed (rule 14.2). */
+/**
+ * Marketing > Contacts is the People email list now (PORTALS 3.4). Its
+ * search, list and status filters are kept ("?list=" was the list's name; it
+ * is "?source=" there, since "?list=email" picks the view).
+ */
 export default async function MarketingContactsPage({
   searchParams,
 }: {
-  searchParams: Promise<SearchParams>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { search, list, filter, page, limit } = await contactSearchParamsCache.parse(searchParams);
-  const pageSize = Math.min(200, Math.max(1, limit));
-  const [summary, result] = await Promise.all([
-    getContactSummary(),
-    // A longer ?search= or ?list= is cut rather than failing the page.
-    listMarketingContacts({
-      search: search.trim().slice(0, 200) || undefined,
-      list: list?.slice(0, 120) || null,
-      filter,
-      page: Math.max(1, page),
-      limit: pageSize,
-    }),
-  ]);
-  return (
-    <GlassPage fill compact>
-      <AdminListShell
-        toolbar={
-          <>
-            <GlassHeader
-              title="Marketing"
-              actions={
-                <>
-                  <ImportContactsSheet />
-                  <SyncContactsButton pending={summary.pending} />
-                </>
-              }
-            />
-            <div className="flex flex-col gap-4 pb-4">
-              <MarketingTabs />
-              <MarketingNumbers summary={summary} />
-            </div>
-            <ContactsToolbar lists={summary.lists.map((l) => l.source)} />
-          </>
-        }
-        pagination={
-          <ContactsPagination
-            totalCount={result.totalCount}
-            totalPages={Math.max(1, Math.ceil(result.totalCount / pageSize))}
-            page={Math.max(1, page)}
-            limit={pageSize}
-          />
-        }
-      >
-        <ContactsTable contacts={result.contacts} />
-      </AdminListShell>
-    </GlassPage>
-  );
+  const { search, list, filter } = await searchParams;
+  const query = new URLSearchParams({ list: "email" });
+  if (typeof search === "string" && search.trim()) query.set("search", search.trim());
+  if (typeof list === "string" && list.trim()) query.set("source", list.trim());
+  if (typeof filter === "string" && filter) query.set("filter", filter);
+  redirect(`/admin/people?${query.toString()}`);
 }

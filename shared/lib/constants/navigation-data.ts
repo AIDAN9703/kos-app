@@ -1,18 +1,15 @@
 import {
+  Banknote,
   Calendar,
-  Contact,
+  CalendarDays,
   Inbox,
-  PenLine,
+  KeyRound,
+  Route,
   Sailboat,
+  Sun,
   User,
-  LayoutDashboard,
+  UserPlus,
   Users,
-  Ship,
-  Newspaper,
-  Megaphone,
-  PackagePlus,
-  Settings,
-  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 
@@ -214,43 +211,75 @@ export const navigationData: NavigationData = {
 // ADMIN NAVIGATION
 // ============================================
 
-interface AdminNavItem {
+export interface AdminNavItem {
   label: string;
   href: string;
   icon: LucideIcon;
-  /** The spotlight treatment in the top bar (the Assistant). */
-  featured?: boolean;
   /** Other paths that light this pill: the broker's trip pages sit under /brokers/trips. */
   alsoActiveFor?: string[];
+  /** More words the command bar finds it by. */
+  keywords?: string;
 }
 
-/** The + menu in the admin top bar. */
-export const ADMIN_QUICK_ACTIONS: AdminNavItem[] = [
-  { label: "New trip", href: "/admin/trips/new", icon: Sailboat },
-  // nuqs parseAsBoolean only accepts true/false — "=1" silently no-ops.
-  { label: "Log an inquiry", href: "/admin/inquiries?log=true", icon: Inbox },
-  { label: "New boat", href: "/admin/boats/create", icon: Ship },
-  { label: "New user", href: "/admin/users?newUser=true", icon: User },
-  { label: "New blog post", href: "/admin/blog/create", icon: PenLine },
-];
-
-/** Admin pages: the top bar's pills (Settings is its gear) and the command bar. */
+/**
+ * The admin's six pills (PORTALS 3.2): the daily nouns, always labelled.
+ * Settings is the gear, and the Assistant is opened from search.
+ */
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
-  { label: "Dashboard", href: "/admin", icon: LayoutDashboard },
-  { label: "Trips", href: "/admin/trips", icon: Calendar },
-  { label: "Inquiries", href: "/admin/inquiries", icon: Inbox },
-  { label: "Customers", href: "/admin/customers", icon: Contact },
-  { label: "Boats", href: "/admin/boats", icon: Ship },
-  { label: "Users", href: "/admin/users", icon: Users },
-  { label: "Add-ons", href: "/admin/add-ons", icon: PackagePlus },
-  { label: "Blog Posts", href: "/admin/blog", icon: Newspaper },
-  { label: "Marketing", href: "/admin/marketing", icon: Megaphone },
-  { label: "Assistant", href: "/admin/assistant", icon: Sparkles, featured: true },
-  { label: "Settings", href: "/admin/settings", icon: Settings },
+  { label: "Today", href: "/admin", icon: Sun, keywords: "dashboard home desk needs you" },
+  {
+    label: "Trips",
+    href: "/admin/trips",
+    icon: Route,
+    // Leads live under Trips (/admin/trips/leads); the old Inquiries and Bookings links redirect there.
+    keywords: "leads inquiries bookings deals quotes",
+  },
+  { label: "Calendar", href: "/admin/calendar", icon: CalendarDays, keywords: "schedule availability month" },
+  { label: "Boats", href: "/admin/boats", icon: Sailboat, keywords: "fleet yachts" },
+  {
+    label: "People",
+    href: "/admin/people",
+    icon: Users,
+    // The old Customers, Users and Owners pages redirect here.
+    keywords: "customers guests users owners brokers captains crew staff contacts",
+  },
+  { label: "Money", href: "/admin/money", icon: Banknote, keywords: "payments balances payouts zelle collect pay" },
 ];
 
-/** The broker portal (/brokers): their trips and inquiries, and nothing of the company's. */
+/** The gear's page, and its tabs (PORTALS 3.3). */
+export const ADMIN_SETTINGS_HREF = "/admin/settings";
+
+export const ADMIN_SETTINGS_TABS: { label: string; href: string; keywords?: string }[] = [
+  {
+    label: "Business rules",
+    href: ADMIN_SETTINGS_HREF,
+    keywords: "settings service fee deposit balance quote hold reminders broker discount rounding",
+  },
+  { label: "Add-ons", href: "/admin/settings/add-ons", keywords: "extras catalog" },
+  { label: "Campaigns", href: "/admin/settings/campaigns", keywords: "marketing email broadcasts import list" },
+  { label: "Blog", href: "/admin/settings/blog", keywords: "news posts" },
+  { label: "Regions", href: "/admin/settings/regions", keywords: "miami chicago connecticut greece" },
+  { label: "Automations", href: "/admin/settings/automations", keywords: "jobs cron runs" },
+];
+
+/** What the + menu (and search) can start. "New owner" opens the New owner sheet in place. */
+export type AdminQuickAction = { label: string; icon: LucideIcon; keywords?: string } & (
+  | { href: string; opens?: never }
+  | { opens: "new-owner"; href?: never }
+);
+
+/** The + menu in the admin top bar (PORTALS 3.3). Wave 2 merges New trip and Log a lead. */
+export const ADMIN_QUICK_ACTIONS: AdminQuickAction[] = [
+  { label: "New trip", href: "/admin/trips/new", icon: Route, keywords: "booking quote charter" },
+  // nuqs parseAsBoolean only accepts true/false: "=1" silently no-ops.
+  { label: "Log a lead", href: "/admin/trips/leads?log=true", icon: Inbox, keywords: "inquiry question" },
+  { label: "New boat", href: "/admin/boats/create", icon: Sailboat, keywords: "yacht listing fleet" },
+  { label: "New owner", opens: "new-owner", icon: KeyRound, keywords: "owner account" },
+  { label: "New person", href: "/admin/people?new=1", icon: UserPlus, keywords: "customer guest user broker captain crew staff" },
+];
+
+/** The broker portal (/brokers): their trips and leads, and nothing of the company's. */
 export const BROKER_NAV_ITEMS: AdminNavItem[] = [
   { label: "My trips", href: "/brokers", icon: Calendar, alsoActiveFor: ["/brokers/trips"] },
-  { label: "Inquiries", href: "/brokers/inquiries", icon: Inbox },
+  { label: "Leads", href: "/brokers/inquiries", icon: Inbox },
 ];

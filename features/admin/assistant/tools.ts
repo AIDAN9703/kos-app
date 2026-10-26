@@ -208,7 +208,7 @@ export const assistantTools = {
 
   search_inquiries: tool({
     description:
-      "Search inquiries (people who asked about a trip but have no trip yet): new ones, ones replied to, converted or closed. Shows who they are, where they came from, what they asked for, who has them and whether the reply is overdue.",
+      "Search leads, stored as inquiries (people who asked about a trip but have no trip yet): new ones, ones replied to, converted or closed. Shows who they are, where they came from, what they asked for, who has them and whether the reply is overdue.",
     inputSchema: z.object({
       query: z.string().max(200).optional().describe("Free text: name, email, phone or message"),
       status: z
@@ -230,7 +230,7 @@ export const assistantTools = {
         totalMatching: result.total,
         inquiries: result.rows.map((i) => ({
           id: i.id,
-          link: `/admin/inquiries/${i.id}`,
+          link: `/admin/trips/leads/${i.id}`,
           name: i.customerName,
           email: i.customerEmail,
           phone: i.customerPhone,

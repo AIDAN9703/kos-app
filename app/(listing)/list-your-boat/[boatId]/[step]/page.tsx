@@ -19,6 +19,7 @@ import { getBoatCatalog } from "@/features/boat-catalog/boat-catalog.data";
 import { isListingStep } from "@/features/owner-listing/listing.constants";
 import { getMyListing } from "@/features/owner-listing/listing.data";
 import type { ListingDraft } from "@/features/owner-listing/listing.types";
+import { getRegionChoices } from "@/features/settings/regions.data";
 
 /** What owners of comparable KOS boats earn per trip (one trip a month's estimate). */
 async function priceHints(draft: ListingDraft): Promise<PriceHints> {
@@ -56,7 +57,7 @@ export default async function ListingStepPage({
       form = <EditBasics draft={draft} advance={advance} catalog={await getBoatCatalog()} />;
       break;
     case "location":
-      form = <LocationForm draft={draft} advance={advance} />;
+      form = <LocationForm draft={draft} advance={advance} regions={await getRegionChoices()} />;
       break;
     case "photos":
       form = <PhotosForm draft={draft} advance={advance} />;

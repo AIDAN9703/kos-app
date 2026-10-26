@@ -49,7 +49,7 @@ export function InquiriesInbox({
   now,
 }: {
   rows: InquiryRow[];
-  /** Where an inquiry opens: "/admin/inquiries" or "/brokers/inquiries". */
+  /** Where a lead opens: "/admin/trips/leads" or "/brokers/inquiries". */
   basePath: string;
   viewerId: string;
   staff: StaffOption[];
@@ -80,7 +80,7 @@ export function InquiriesInbox({
     return (
       <AdminEmptyState
         icon={Inbox}
-        title="Nothing in the inbox"
+        title="No leads here"
         description="New questions from the website, marketplaces and the team show up here."
       />
     );
@@ -97,7 +97,7 @@ export function InquiriesInbox({
           </colgroup>
           <TableHeader className="sticky top-0 z-20 bg-glass-solid">
             <TableRow className="border-glass-border hover:bg-transparent">
-              <TableHead className={cn(HEAD_CLASS, "pl-5")}>Customer</TableHead>
+              <TableHead className={cn(HEAD_CLASS, "pl-5")}>Guest</TableHead>
               <TableHead className={HEAD_CLASS}>Question</TableHead>
               <TableHead className={HEAD_CLASS}>Trip they want</TableHead>
               <TableHead className={HEAD_CLASS}>Received</TableHead>

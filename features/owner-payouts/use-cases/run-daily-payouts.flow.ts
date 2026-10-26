@@ -201,7 +201,7 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
         value: line ? `${tripDay(line)}\n${why}` : why,
       })),
       note: "Everything is tried again on tomorrow's run. Details are on the owner's page under Payouts.",
-      link: "/admin/owners",
+      link: "/admin/people?role=owner",
       dedupeKey: `team:owner_payouts:run:${now.toISOString().slice(0, 10)}`,
     });
   }

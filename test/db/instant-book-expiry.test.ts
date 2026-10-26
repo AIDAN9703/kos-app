@@ -3,7 +3,6 @@ import { eq } from "drizzle-orm";
 import { db } from "@/database/client";
 import { customers, events, tripBoats, tripLines, trips } from "@/database/schema";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
-import { listRecentActivity } from "@/features/history/queries/events.reads";
 import { statementTripBoats } from "@/features/jobs/queries/jobs.reads";
 import { expireStaleCheckoutsFlow } from "@/features/payments/use-cases/expire-stale-checkouts.flow";
 import { handleStripeEventFlow } from "@/features/payments/use-cases/handle-stripe-event.flow";
@@ -154,13 +153,6 @@ describe("Instant Book expiry", () => {
     expect((await needsAttention(db, scope, now, policy)).map((i) => i.tripId)).not.toContain(
       started.tripId
     );
-    const ownEvents = new Set(
-      (
-        await db.select({ id: events.id }).from(events).where(eq(events.tripId, started.tripId))
-      ).map((e) => e.id)
-    );
-    expect(ownEvents.size).toBeGreaterThan(0);
-    expect((await listRecentActivity(db, 100)).filter((i) => ownEvents.has(i.id))).toEqual([]);
     // "lose" takes every Quoted trip whose start has passed, as this one's has an hour after it ends.
     for (const at of [now, new Date(window.endsAt.getTime() + HOUR_MS)]) {
       for (const kind of WORK_KINDS) {

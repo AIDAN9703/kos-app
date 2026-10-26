@@ -43,7 +43,7 @@ export function OwnerSection({ owners, editable = true }: { owners: OwnerAccount
               <p className="text-xs text-muted-foreground">To move the boat to another owner, use the owner&apos;s page.</p>
             </div>
             {ownerId ? (
-              <Link href={`/admin/owners/${ownerId}`} className="text-sm font-medium text-foreground underline-offset-4 hover:underline">
+              <Link href={`/admin/people/owners/${ownerId}`} className="text-sm font-medium text-foreground underline-offset-4 hover:underline">
                 Open owner
               </Link>
             ) : null}

@@ -134,7 +134,7 @@ export function TripsBoard({
           <TableHeader className="sticky top-0 z-20 bg-glass-solid">
             <TableRow className="border-glass-border hover:bg-transparent">
               <TableHead className={cn(HEAD_CLASS, "pl-5")}>Trip</TableHead>
-              <TableHead className={HEAD_CLASS}>Customer</TableHead>
+              <TableHead className={HEAD_CLASS}>Guest</TableHead>
               <TableHead className={HEAD_CLASS}>Boat</TableHead>
               <TableHead className={HEAD_CLASS}>Date and time</TableHead>
               <TableHead className={cn(HEAD_CLASS, "text-right")}>Total</TableHead>

@@ -6,12 +6,13 @@ import { Loader2 } from "lucide-react";
 
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
 import {
-  REGION_OPTIONS,
   centsToDollarsInput,
   dollarsToCentsInput,
   minuteToTime,
   timeToMinute,
 } from "@/features/boats/boat-presentation";
+import { pickableRegions } from "@/features/settings/domain/regions";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
@@ -103,12 +104,15 @@ export function BookingSettingsForm({
   values,
   timezone,
   awaitingSetup,
+  regions,
 }: {
   boatId: string;
   values: BookingSettingsValues;
   timezone: string;
   /** An owner's listing staff haven't turned on yet. */
   awaitingSetup: boolean;
+  /** The region list: the active ones are offered, and the boat's own even when it's off. */
+  regions: RegionChoice[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -225,7 +229,7 @@ export function BookingSettingsForm({
               <SelectValue placeholder="Pick a region" />
             </SelectTrigger>
             <SelectContent>
-              {REGION_OPTIONS.map((r) => (
+              {pickableRegions(regions, values.regionId).map((r) => (
                 <SelectItem key={r.id} value={r.id}>
                   {r.name}
                 </SelectItem>

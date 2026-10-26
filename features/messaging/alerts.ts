@@ -29,22 +29,25 @@ function alertLink(a: TeamAlert): string {
     (a.tripId
       ? `/admin/trips/${a.tripId}`
       : a.inquiryId
-        ? `/admin/inquiries/${a.inquiryId}`
+        ? `/admin/trips/leads/${a.inquiryId}`
         : "/admin");
   return link.startsWith("/") ? `${getBaseUrl()}${link}` : link;
 }
 
 /**
- * The link for a broker who isn't an admin: a trip's or inquiry's admin page
- * becomes the same page in the broker portal (their own /admin is /403).
- * Any other link is kept.
+ * The link for a broker who isn't an admin: a trip's or lead's admin page
+ * becomes the same page in the broker portal (their own /admin is /403). A
+ * lead is /admin/trips/leads/[id] (or an old /admin/inquiries/[id]) for staff
+ * and /brokers/inquiries/[id] for a broker. Any other link is kept.
  */
 function brokerLink(link: string): string {
   const base = getBaseUrl();
-  const match = link.startsWith(base)
-    ? /^\/admin\/(trips|inquiries)(\/.*)?$/.exec(link.slice(base.length))
-    : null;
-  return match ? `${base}/brokers/${match[1]}${match[2] ?? ""}` : link;
+  if (!link.startsWith(base)) return link;
+  const path = link.slice(base.length);
+  const lead = /^\/admin\/(?:trips\/leads|inquiries)([/?#].*)?$/.exec(path);
+  if (lead) return `${base}/brokers/inquiries${lead[1] ?? ""}`;
+  const trip = /^\/admin\/trips([/?#].*)?$/.exec(path);
+  return trip ? `${base}/brokers/trips${trip[1] ?? ""}` : link;
 }
 
 /**

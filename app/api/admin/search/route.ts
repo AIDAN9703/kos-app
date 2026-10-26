@@ -6,7 +6,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/admin/search?q=...
- * The command bar: trips, inquiries, customers, people and boats matching the query.
+ * The command bar: trips (by number, guest or amount), leads, people (one hit
+ * per person), owners and boats matching the query.
  */
 export async function GET(request: NextRequest) {
   try {

@@ -130,13 +130,17 @@ export const AMENITIES = [
   "Tender / jet ski",
 ] as const;
 
-/** Where KOS runs boats: the region sets the boat's clock and market. */
-export const LISTING_REGIONS: readonly { value: RegionId; label: string; hint: string }[] = [
-  { value: "miami", label: "Miami and South Florida", hint: "Eastern time" },
-  { value: "connecticut", label: "Connecticut", hint: "Eastern time" },
-  { value: "chicago", label: "Chicago", hint: "Central time" },
-  { value: "greece", label: "Greece", hint: "Athens time" },
-];
+/**
+ * How the listing names each region (the region sets the boat's clock and
+ * market). Which ones it offers, and in what order, is the region table's:
+ * the active regions (pickableRegions).
+ */
+export const LISTING_REGION_WORDS: Record<RegionId, { label: string; hint: string }> = {
+  miami: { label: "Miami and South Florida", hint: "Eastern time" },
+  connecticut: { label: "Connecticut", hint: "Eastern time" },
+  chicago: { label: "Chicago", hint: "Central time" },
+  greece: { label: "Greece", hint: "Athens time" },
+};
 
 /** Build years for the year picker, newest first (next model year down to 1960). */
 export const BUILD_YEARS = Array.from(

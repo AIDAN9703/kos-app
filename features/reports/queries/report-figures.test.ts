@@ -11,8 +11,8 @@ import {
   outstanding,
   revenueByBoat,
   sailFigures,
+  suggestedPayWords,
   tripAttention,
-  withSuggestedPay,
 } from "./report-figures";
 
 const NY = "America/New_York";
@@ -306,18 +306,15 @@ describe("owner pay suggestions", () => {
     ]);
   });
 
-  it("adds the suggestion to the line", () => {
-    const label = "Owner pay to decide: Maria Lopez, KOS-1042";
-    expect(withSuggestedPay(label, [])).toBe(label);
-    expect(withSuggestedPay(label, [{ boatName: "Azimut 55", cents: 45_000 }])).toBe(
-      `${label} (suggested $450.00)`
-    );
+  it("words the suggestion", () => {
+    expect(suggestedPayWords([])).toBeNull();
+    expect(suggestedPayWords([{ boatName: "Azimut 55", cents: 45_000 }])).toBe("suggested $450.00");
     expect(
-      withSuggestedPay(label, [
+      suggestedPayWords([
         { boatName: "Azimut 55", cents: 45_000 },
         { boatName: "Sea Ray", cents: 0 },
       ])
-    ).toBe(`${label} (suggested $450.00 for Azimut 55, $0.00 for Sea Ray)`);
+    ).toBe("suggested $450.00 for Azimut 55, $0.00 for Sea Ray");
   });
 });
 

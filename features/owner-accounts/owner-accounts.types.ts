@@ -22,19 +22,6 @@ export interface OwnerAccountOption {
   isHouse: boolean;
 }
 
-/** Not invited yet, invited, or someone has joined. */
-export type OwnerAccountStatus = "ACTIVE" | "INVITED" | "NOT_INVITED";
-
-export interface OwnerAccountRow {
-  id: string;
-  name: string;
-  kind: OwnerAccountKind;
-  isHouse: boolean;
-  boatCount: number;
-  memberCount: number;
-  status: OwnerAccountStatus;
-}
-
 export interface OwnerAccountMember {
   /** The membership row. */
   id: string;

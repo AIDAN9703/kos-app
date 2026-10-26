@@ -29,6 +29,7 @@ import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { normalizeEmail } from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { formatTripRef } from "@/shared/domain/trip-ref";
+import type { PayoutMethod } from "@/shared/domain/values";
 import { AccessDenied } from "@/shared/lib/errors";
 import {
   cancellationOwnerShareCents,
@@ -498,6 +499,77 @@ export async function directDepositOutlook(
     else comingCents += gap;
   }
   return { dueNowCents, comingCents };
+}
+
+// ── Problems ────────────────────────────────────────────────────────────────
+
+/** A failed owner payout stays a problem this long, unless a later one went through (rule 14.5). */
+export const PAYOUT_PROBLEM_DAYS = 30;
+
+/** An owner payout that failed, with nothing sent, held or paid for its trip boat since. */
+export interface FailedPayoutRow {
+  payoutId: string;
+  ownerAccountId: string;
+  ownerName: string;
+  tripBoatId: string;
+  tripId: string;
+  number: number;
+  boatId: string;
+  /** The boat's name, and its listing title when it has one. */
+  boatName: string;
+  boatTitle: string | null;
+  startsAt: Date;
+  timezone: string;
+  method: PayoutMethod;
+  amountCents: number;
+  failureReason: string | null;
+  /** When it was sent (the row was made). */
+  sentAt: Date;
+  /** When it failed (the row last changed). */
+  at: Date;
+}
+
+/**
+ * Owner payouts that failed in the last PAYOUT_PROBLEM_DAYS days with
+ * nothing sent, held or paid for that trip boat since. The one read behind
+ * Money's Problems, Needs you's PAYOUT_FAILED and the assistant's list.
+ */
+export async function failedOwnerPayouts(q: Queryable, now: Date): Promise<FailedPayoutRow[]> {
+  return q
+    .select({
+      payoutId: ownerPayouts.id,
+      ownerAccountId: ownerPayouts.ownerAccountId,
+      ownerName: ownerAccounts.name,
+      tripBoatId: ownerPayouts.tripBoatId,
+      tripId: trips.id,
+      number: trips.number,
+      boatId: boats.id,
+      boatName: boats.name,
+      boatTitle: boats.displayTitle,
+      startsAt: tripBoats.startsAt,
+      timezone: tripTimezoneSql,
+      method: ownerPayouts.method,
+      amountCents: ownerPayouts.amountCents,
+      failureReason: ownerPayouts.failureReason,
+      sentAt: ownerPayouts.createdAt,
+      at: ownerPayouts.updatedAt,
+    })
+    .from(ownerPayouts)
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, ownerPayouts.ownerAccountId))
+    .innerJoin(tripBoats, eq(tripBoats.id, ownerPayouts.tripBoatId))
+    .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
+    .where(
+      and(
+        eq(ownerPayouts.status, "FAILED"),
+        eq(trips.hiddenUntilPaid, false),
+        gte(ownerPayouts.updatedAt, new Date(now.getTime() - PAYOUT_PROBLEM_DAYS * 86_400_000)),
+        sql`not exists (select 1 from owner_payout later
+                        where later.trip_boat_id = ${ownerPayouts.tripBoatId}
+                          and later.created_at > ${ownerPayouts.createdAt}
+                          and later.status in ('PENDING', 'HELD', 'PAID'))`
+      )
+    );
 }
 
 // ── History ─────────────────────────────────────────────────────────────────

@@ -1,4 +1,4 @@
-import { count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { customers, users } from "@/database/schema";
 import { normalizeEmail, phoneDigits } from "@/shared/domain/contact";
@@ -125,23 +125,4 @@ export async function searchCustomers(
     .where(where)
     .orderBy(desc(customers.updatedAt))
     .limit(Math.max(1, Math.min(limit, 50)));
-}
-
-/** The customers list, most recently changed first. `page` starts at 1. */
-export async function listCustomers(
-  q: Queryable,
-  f: { text?: string; page: number; pageSize: number }
-): Promise<{ rows: CustomerRow[]; total: number }> {
-  const where = textFilter(f.text);
-  const pageSize = Math.max(1, Math.min(f.pageSize, 200));
-  const offset = (Math.max(1, f.page) - 1) * pageSize;
-  const rows = await q
-    .select()
-    .from(customers)
-    .where(where)
-    .orderBy(desc(customers.updatedAt), desc(customers.id))
-    .limit(pageSize)
-    .offset(offset);
-  const [{ total }] = await q.select({ total: count() }).from(customers).where(where);
-  return { rows, total };
 }

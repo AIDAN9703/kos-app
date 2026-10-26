@@ -60,3 +60,45 @@ export async function getUserContact(
     .where(eq(users.id, userId));
   return row ?? null;
 }
+
+export interface BrokerRecord {
+  id: string;
+  userId: string | null;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  isTeam: boolean;
+  defaultCommissionBps: number | null;
+  payoutMethod: "STRIPE" | "ZELLE" | null;
+  zelleContact: string | null;
+  isActive: boolean;
+  notes: string | null;
+  createdAt: Date;
+}
+
+const brokerColumns = {
+  id: brokers.id,
+  userId: brokers.userId,
+  name: brokers.name,
+  email: brokers.email,
+  phone: brokers.phone,
+  isTeam: brokers.isTeam,
+  defaultCommissionBps: brokers.defaultCommissionBps,
+  payoutMethod: brokers.payoutMethod,
+  zelleContact: brokers.zelleContact,
+  isActive: brokers.isActive,
+  notes: brokers.notes,
+  createdAt: brokers.createdAt,
+};
+
+/** One broker record, by its id. */
+export async function getBroker(q: Queryable, id: string): Promise<BrokerRecord | null> {
+  const [row] = await q.select(brokerColumns).from(brokers).where(eq(brokers.id, id));
+  return row ?? null;
+}
+
+/** The broker record linked to a login, active or not. */
+export async function getBrokerOfUser(q: Queryable, userId: string): Promise<BrokerRecord | null> {
+  const [row] = await q.select(brokerColumns).from(brokers).where(eq(brokers.userId, userId));
+  return row ?? null;
+}

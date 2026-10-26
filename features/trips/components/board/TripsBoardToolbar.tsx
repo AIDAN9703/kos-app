@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryStates } from "nuqs";
-import { ArrowUpDown, CalendarDays, Flag, LayoutList, MapPin, User } from "lucide-react";
+import { ArrowUpDown, Flag, MapPin, User } from "lucide-react";
 import {
   FilterChips,
   FilterField,
@@ -12,30 +12,18 @@ import {
   type FilterChipItem,
   type SegmentedOption,
 } from "@/shared/admin/filters";
-import {
-  OPEN_STAGES,
-  REGION_IDS,
-  TRIP_STAGES,
-  type RegionId,
-  type TripStage,
-} from "@/shared/domain/values";
+import { pickableRegions, regionNameIn } from "@/features/settings/domain/regions";
+import type { RegionChoice } from "@/features/settings/settings.types";
+import { OPEN_STAGES, TRIP_STAGES, type TripStage } from "@/shared/domain/values";
 import {
   BOARD_SORTS,
   boardSearchParams,
   type BoardSort,
   type BoardStageView,
-  type BoardView,
 } from "../../board.searchParams";
 import type { AttentionFlag } from "../../domain/attention";
 import { ATTENTION_FLAG_LABELS, STAGE_LABELS } from "../../trip-presentation";
 import type { StaffOption } from "./AssignedCell";
-
-const REGION_LABELS: Record<RegionId, string> = {
-  miami: "Miami",
-  chicago: "Chicago",
-  connecticut: "Connecticut",
-  greece: "Greece",
-};
 
 const SORT_LABELS: Record<BoardSort, string> = {
   start: "Trip date",
@@ -47,11 +35,6 @@ const SCOPES: SegmentedOption<"mine" | "unassigned" | null>[] = [
   { value: null, label: "All" },
   { value: "mine", label: "Mine" },
   { value: "unassigned", label: "Unassigned" },
-];
-
-const VIEWS: SegmentedOption<BoardView>[] = [
-  { value: "table", label: "Table", icon: LayoutList },
-  { value: "calendar", label: "Calendar", icon: CalendarDays },
 ];
 
 const TIMES: SegmentedOption<"upcoming" | "past" | null>[] = [
@@ -78,22 +61,21 @@ function stageOptions(counts: Record<TripStage, number>): SegmentedOption<BoardS
 /**
  * The board's toolbar: the stage pills on top, then search, whose trips,
  * which dates and the Filters popover (region, what needs attention, a staff
- * member, the order), and on the admin board the Table/Calendar pills. The
- * calendar picks its dates by month, so it has no date pills.
+ * member, the order). The month calendar is the Calendar pill's.
  */
 export function TripsBoardToolbar({
   counts,
   staff,
   attentionFlags,
-  showViews = false,
+  regions,
 }: {
   counts: Record<TripStage, number>;
+  /** The region list; the filter offers the active ones (and the one in the URL). */
+  regions: RegionChoice[];
   /** Admins can filter by staff member; brokers see only their own and the unassigned. */
   staff: StaffOption[];
   /** The flags this viewer may filter by (no owner pay for brokers). */
   attentionFlags: AttentionFlag[];
-  /** The Table/Calendar pills (the admin board, when it has a calendar). */
-  showViews?: boolean;
 }) {
   const [filters, setFilters] = useQueryStates(boardSearchParams, {
     clearOnDefault: true,
@@ -102,7 +84,6 @@ export function TripsBoardToolbar({
   const update = (patch: { [K in keyof typeof filters]?: (typeof filters)[K] | null }) =>
     setFilters({ ...patch, page: 1 });
 
-  const calendarView = showViews && filters.view === "calendar";
   // A flag this viewer may not filter by (an owner-pay one in an old link) is ignored, as the door does.
   const attention =
     filters.attention && attentionFlags.includes(filters.attention) ? filters.attention : null;
@@ -128,7 +109,7 @@ export function TripsBoardToolbar({
   if (filters.region) {
     chips.push({
       key: "region",
-      label: `Region: ${REGION_LABELS[filters.region]}`,
+      label: `Region: ${regionNameIn(regions, filters.region)}`,
       onRemove: () => update({ region: null }),
     });
   }
@@ -177,25 +158,23 @@ export function TripsBoardToolbar({
           value={filters.scope}
           onChange={(scope) => update({ scope, staff: null })}
         />
-        {calendarView ? null : (
-          <SegmentedPills
-            label="Trip dates"
-            options={TIMES}
-            value={filters.time}
-            onChange={(time) => update({ time })}
-          />
-        )}
+        <SegmentedPills
+          label="Trip dates"
+          options={TIMES}
+          value={filters.time}
+          onChange={(time) => update({ time })}
+        />
 
         <FilterPopover activeCount={activeCount} onClearAll={clearAll}>
           <FilterField icon={MapPin} label="Region">
             <FilterSelect
               value={filters.region}
               onChange={(region) => update({ region })}
-              options={REGION_IDS}
+              options={pickableRegions(regions, filters.region).map((r) => r.id)}
               placeholder="Any region"
               allLabel="Any region"
               width="w-full"
-              renderLabel={(r) => REGION_LABELS[r]}
+              renderLabel={(r) => regionNameIn(regions, r)}
             />
           </FilterField>
           <FilterField icon={Flag} label="Needs attention">
@@ -234,16 +213,6 @@ export function TripsBoardToolbar({
             />
           </FilterField>
         </FilterPopover>
-
-        {showViews ? (
-          <SegmentedPills
-            label="Trips view"
-            options={VIEWS}
-            value={filters.view}
-            onChange={(view) => update({ view })}
-            className="ml-auto"
-          />
-        ) : null}
       </div>
 
       <FilterChips chips={chips} onClearAll={clearAll} />

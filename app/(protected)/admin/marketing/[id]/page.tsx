@@ -1,22 +1,7 @@
-import { notFound } from "next/navigation";
-import { getCampaignEditor } from "@/features/marketing/marketing.data";
-import { CampaignEditor } from "@/features/marketing/components/CampaignEditor";
-import { GlassPage } from "@/shared/admin/components/glass";
-import { getSession } from "@/shared/lib/utils/auth-utils";
-import { isUuid } from "@/shared/lib/utils/general-utils";
+import { redirect } from "next/navigation";
 
-export default async function CampaignPage({ params }: { params: Promise<{ id: string }> }) {
+/** A campaign moved behind the gear: Settings > Campaigns (PORTALS 3.4). */
+export default async function OldCampaignPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!isUuid(id)) notFound();
-  const [editor, session] = await Promise.all([getCampaignEditor(id), getSession()]);
-  if (!editor) notFound();
-  return (
-    <GlassPage>
-      <CampaignEditor
-        {...editor}
-        myEmail={session?.user.email ?? ""}
-        myFirstName={session?.user.name?.split(/\s+/)[0] || "there"}
-      />
-    </GlassPage>
-  );
+  redirect(`/admin/settings/campaigns/${encodeURIComponent(id)}`);
 }

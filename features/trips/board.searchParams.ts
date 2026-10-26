@@ -12,7 +12,8 @@ import { ATTENTION_FLAG_LABELS } from "./trip-presentation";
 /**
  * The trips board's URL state, shared by the page (createSearchParamsCache)
  * and the toolbar, stage pills and pagination (useQueryStates). The admin
- * board and the broker portal use the same parameters.
+ * board and the broker portal use the same parameters. The month calendar
+ * is the Calendar pill's (calendar-search-params.ts).
  */
 
 /** The stage pills: every open stage at once (the default), one stage, or everything. */
@@ -37,14 +38,7 @@ export const BOARD_SORTS = ["start", "created", "updated"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type BoardSort = (typeof BOARD_SORTS)[number];
 
-export const BOARD_VIEWS = ["table", "calendar"] as const;
-export type BoardView = (typeof BOARD_VIEWS)[number];
-
 export const boardSearchParams = {
-  /** The table, or the month calendar (admins, when the page mounts one). */
-  view: parseAsStringLiteral(BOARD_VIEWS).withDefault("table"),
-  /** The calendar's month, "YYYY-MM"; null = this month. The calendar checks it. */
-  month: parseAsString,
   stage: parseAsStringLiteral(BOARD_STAGE_VIEWS).withDefault("open"),
   search: parseAsString.withDefault(""),
   /** Whose trips: null = everyone the viewer sees. */

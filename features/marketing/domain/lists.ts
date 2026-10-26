@@ -11,34 +11,52 @@ export const AUDIENCE_ALL = "ALL";
 /** customer.source for an imported list: "import:QuickBooks". */
 export const IMPORT_PREFIX = "import:";
 
-/** The lists customers join without an import, and what they're called. */
-const BUILT_IN_LISTS: Readonly<Record<string, string>> = {
+/**
+ * The lists customers join without an import, as the Resend segments the
+ * old sync created are named ("KOS · Inquiries"). Kept as they are, so the
+ * segments that already exist keep matching.
+ */
+const BUILT_IN_SEGMENTS: Readonly<Record<string, string>> = {
   account: "Accounts",
   booking: "Bookings",
   inquiry: "Inquiries",
   staff: "Added by staff",
 };
 
-/**
- * A customer source (or ALL) as a list name: "import:QuickBooks" →
- * "QuickBooks", "account" → "Accounts", ALL → "Everyone". These are also the
- * Resend segment names the old sync created ("KOS · QuickBooks"), so the
- * segments that already exist keep matching.
- */
-export function listLabel(source: string): string {
-  if (source === AUDIENCE_ALL) return "Everyone";
-  if (source.startsWith(IMPORT_PREFIX))
-    return source.slice(IMPORT_PREFIX.length).trim() || "Import";
-  return BUILT_IN_LISTS[source] ?? source;
+/** What the screens call a built-in list, in the PORTALS 2.2 words: a lead, not an inquiry. */
+const BUILT_IN_LABELS: Readonly<Record<string, string>> = {
+  ...BUILT_IN_SEGMENTS,
+  inquiry: "Leads",
+};
+
+/** An import's own name ("import:QuickBooks" → "QuickBooks"), or null for any other source. */
+function importName(source: string): string | null {
+  if (!source.startsWith(IMPORT_PREFIX)) return null;
+  return source.slice(IMPORT_PREFIX.length).trim() || "Import";
 }
 
 /**
- * The Resend segment for an audience. Contacts are shared across the whole
- * Resend team, so anything but production uses its own "[test]" segments.
- * ("[dev]" segments hold real addresses from an early sync: never reused.)
+ * A customer source (or ALL) as the screens name it: "import:QuickBooks" →
+ * "QuickBooks", "account" → "Accounts", "inquiry" → "Leads", ALL →
+ * "Everyone".
+ */
+export function listLabel(source: string): string {
+  if (source === AUDIENCE_ALL) return "Everyone";
+  return importName(source) ?? BUILT_IN_LABELS[source] ?? source;
+}
+
+/**
+ * The Resend segment for an audience: "KOS · QuickBooks", "KOS · Inquiries"
+ * (the old sync's names, kept). Contacts are shared across the whole Resend
+ * team, so anything but production uses its own "[test]" segments. ("[dev]"
+ * segments hold real addresses from an early sync: never reused.)
  */
 export function segmentName(audience: string, production: boolean): string {
-  const name = `KOS · ${listLabel(audience)}`;
+  const list =
+    audience === AUDIENCE_ALL
+      ? "Everyone"
+      : (importName(audience) ?? BUILT_IN_SEGMENTS[audience] ?? audience);
+  const name = `KOS · ${list}`;
   return production ? name : `[test] ${name}`;
 }
 
@@ -46,9 +64,11 @@ export const MAX_LIST_NAME = 60;
 export const MAX_CONSENT_HOW = 200;
 export const MAX_CONSENT_WHEN = 60;
 
-/** Names an import can't take: they would share a built-in list's segment. */
+/** Names an import can't take: they would share a built-in list's segment, or its name on screen. */
 const RESERVED_LIST_NAMES = new Set(
-  ["ALL", "Everyone", ...Object.values(BUILT_IN_LISTS)].map((n) => n.toLowerCase())
+  ["ALL", "Everyone", ...Object.values(BUILT_IN_SEGMENTS), ...Object.values(BUILT_IN_LABELS)].map((n) =>
+    n.toLowerCase()
+  )
 );
 
 /** An import's list name, trimmed and checked, or why it can't be used. */

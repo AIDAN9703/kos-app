@@ -63,7 +63,7 @@ export const recordBankRelease: UseCase<
           { label: "Stripe payout", value: input.stripePayoutId },
         ],
         note: "A held share was pulled back or released while this deposit was being made, so the owner's bank got a different amount than the app shows as paid. Check their Stripe account and settle the difference with the owner.",
-        link: `/admin/owners/${input.ownerAccountId}`,
+        link: `/admin/people/owners/${input.ownerAccountId}`,
         tripId: firstTripId,
         dedupeKey: `team:payout_release_gap:${input.stripePayoutId}`,
       })

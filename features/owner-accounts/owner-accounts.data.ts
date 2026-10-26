@@ -19,7 +19,6 @@ import type {
   OwnerAccountDetail,
   OwnerAccountOption,
   OwnerAccountRole,
-  OwnerAccountRow,
   OwnerInvitePreview,
   OwnerTeam,
 } from "./owner-accounts.types";
@@ -118,11 +117,6 @@ async function saveZelleIfChanged(
 }
 
 // ── Admin ───────────────────────────────────────────────────────────────────
-
-export async function listOwnerAccounts(): Promise<OwnerAccountRow[]> {
-  await assertCan({ owner: ["view"] });
-  return accountsService.listAccountsForAdmin();
-}
 
 /** For pickers (the boat form's owner field too). */
 export async function listOwnerAccountOptions(): Promise<OwnerAccountOption[]> {

@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -18,8 +17,8 @@ import type { OwnerAccountOption } from "../../owner-accounts.types";
 import { EMPTY_OWNER, OwnerForm, ownerInput, type OwnerFormValues } from "./OwnerForm";
 
 /**
- * The New owner sheet, wherever staff need one: the Owners page, or the New
- * boat form's owner picker (so a missing owner is added without leaving the
+ * The New owner sheet, wherever staff need one: Add person, the top bar's +
+ * menu, or the New boat form's owner picker (so a missing owner is added without leaving the
  * form). `onCreated` gets the new account.
  */
 export function NewOwnerDialog({
@@ -97,25 +96,5 @@ export function NewOwnerDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** Sets up a new owner; their page opens next, to move boats and invite them. */
-export function NewOwnerButton() {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-
-  return (
-    <>
-      <Button className="h-9 gap-1.5 rounded-full px-4 font-semibold" onClick={() => setOpen(true)}>
-        <Plus className="size-3.5" />
-        New owner
-      </Button>
-      <NewOwnerDialog
-        open={open}
-        onOpenChange={setOpen}
-        onCreated={(owner) => router.push(`/admin/owners/${owner.id}`)}
-      />
-    </>
   );
 }

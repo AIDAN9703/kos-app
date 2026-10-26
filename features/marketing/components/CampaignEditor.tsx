@@ -199,7 +199,7 @@ export function CampaignEditor({
     <div className="space-y-4">
       {/* Header */}
       <header className="flex flex-wrap items-center gap-3">
-        <BackButton href="/admin/marketing" />
+        <BackButton href="/admin/settings/campaigns" />
         <div className="min-w-0 flex-1">
           {editable ? (
             <input
@@ -252,7 +252,7 @@ export function CampaignEditor({
                   onSelect={async () => {
                     if (!window.confirm(`Delete "${fields.name}"?`)) return;
                     const result = await deleteCampaignDraft(campaign.id);
-                    if (result.success) router.replace("/admin/marketing");
+                    if (result.success) router.replace("/admin/settings/campaigns");
                     else toast({ title: "That didn't work", description: result.error, variant: "destructive" });
                   }}
                 >
@@ -446,7 +446,7 @@ export function CampaignEditor({
                 <li key={b}>{b}</li>
               ))}
               <li className="pt-1">
-                <Link href={pendingUnsubscribes > 0 ? "/admin/marketing/contacts" : "/admin/marketing"} className="font-medium underline">
+                <Link href={pendingUnsubscribes > 0 ? "/admin/people?list=email" : "/admin/settings/campaigns"} className="font-medium underline">
                   Go there
                 </Link>
               </li>

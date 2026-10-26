@@ -192,7 +192,7 @@ function ComposerForm({
   }
 
   const back = converting
-    ? `${v.basePath === "/admin/trips" ? "/admin" : "/brokers"}/inquiries/${data.inquiry!.id}`
+    ? `${v.basePath === "/admin/trips" ? "/admin/trips/leads" : "/brokers/inquiries"}/${data.inquiry!.id}`
     : v.basePath === "/admin/trips"
       ? "/admin/trips"
       : "/brokers";
@@ -201,7 +201,6 @@ function ComposerForm({
     <GlassPage>
       <GlassHeader
         back={back}
-        eyebrow={converting ? "From an inquiry" : "New trip"}
         title={converting ? `A trip for ${data.inquiry!.customerName}` : "New trip"}
         meta={
           <span>

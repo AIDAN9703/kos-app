@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 
 import { updatePolicyAction } from "@/features/app-settings/app-settings.actions";
+import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
 import { EditableField } from "@/shared/components/EditableField";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import type { Policy } from "@/shared/domain/policy";
@@ -134,17 +135,12 @@ export function AdminSettingsClient({ policy }: { policy: Policy }) {
   }
 
   return (
-    <GlassPage>
-      <GlassHeader
-        title="Settings"
-        meta={
-          <span>
-            New numbers apply to trips priced from now on. Each trip keeps the numbers it was priced with.
-          </span>
-        }
-      />
+    // Compact like the other Settings tabs, so the title and tabs stay put between them.
+    <GlassPage compact>
+      <GlassHeader title="Settings" />
+      <SettingsTabs />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {GROUPS.map((group) => (
           <GlassPanel key={group.title} title={group.title} className="gap-0">
             {group.rows.map((row) => (
@@ -177,9 +173,10 @@ export function AdminSettingsClient({ policy }: { policy: Policy }) {
       </div>
 
       <p className="mt-4 text-xs text-muted-foreground">
+        New numbers apply to trips priced from now on; each trip keeps the numbers it was priced with.{" "}
         {policy.updatedAt
           ? `Last changed ${policy.updatedAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.`
-          : "These are the starting numbers. Nothing has been changed yet."}
+          : "Nothing has been changed yet."}
       </p>
     </GlassPage>
   );

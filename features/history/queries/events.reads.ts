@@ -1,6 +1,6 @@
-import { desc, eq, or, sql, type SQL } from "drizzle-orm";
+import { desc, eq, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { events, messages, trips, users } from "@/database/schema";
+import { events, messages, users } from "@/database/schema";
 import type { ActorKind, MessageStatus } from "@/shared/domain/values";
 
 /** One line of a timeline: an event row or a message row (rule 14.4). */
@@ -171,20 +171,4 @@ export async function listTimeline(
     ),
   ];
   return items.sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
-}
-
-/**
- * The newest events across the business, for the dashboard. Events of a
- * hidden Instant Book trip (still in checkout) are left out (risk 16).
- */
-export async function listRecentActivity(q: Queryable, limit: number): Promise<TimelineItem[]> {
-  const rows = await q
-    .select(eventColumns)
-    .from(events)
-    .leftJoin(users, eq(users.id, events.actorUserId))
-    .leftJoin(trips, eq(trips.id, events.tripId))
-    .where(or(sql`${events.tripId} IS NULL`, eq(trips.hiddenUntilPaid, false)))
-    .orderBy(desc(events.createdAt), desc(events.id))
-    .limit(limit);
-  return rows.map(toEventItem);
 }

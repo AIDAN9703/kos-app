@@ -432,7 +432,8 @@ export async function resolveLegacyAdminLink(id: string): Promise<string | null>
   if (found.kind === "trip") return `${base}/trips/${found.id}`;
   // An old inquiry that has since become a trip opens the trip.
   const tripId = await findTripIdByInquiry(db, found.id);
-  return tripId ? `${base}/trips/${tripId}` : `${base}/inquiries/${found.id}`;
+  if (tripId) return `${base}/trips/${tripId}`;
+  return user.isAdmin ? `/admin/trips/leads/${found.id}` : `/brokers/inquiries/${found.id}`;
 }
 
 const uuid = z.string().uuid("That id isn't valid.");

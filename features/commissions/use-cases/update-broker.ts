@@ -1,0 +1,47 @@
+import { normalizeEmail, normalizePhone } from "@/shared/domain/contact";
+import { requireActorCan } from "@/shared/lib/auth/actor";
+import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
+import type { UseCase } from "@/shared/lib/use-case";
+import { getBroker } from "../queries/brokers.reads";
+import { updateBroker as writeBroker } from "../queries/brokers.writes";
+
+/** A field left out stays as it is. */
+export interface UpdateBrokerInput {
+  brokerId: string;
+  patch: {
+    name?: string;
+    email?: string | null;
+    phone?: string | null;
+    isTeam?: boolean;
+    defaultCommissionBps?: number | null;
+    notes?: string | null;
+  };
+}
+
+/**
+ * One row of a broker's person page: their rate, team or outside, notes, and
+ * for a broker with no login their name, email and phone. A broker with a
+ * login keeps the login's name and contact, which are edited on the login.
+ */
+export const updateBroker: UseCase<UpdateBrokerInput, void> = async (ctx, input) => {
+  requireActorCan(ctx.actor, { commission: ["manage"] });
+  const broker = await getBroker(ctx.tx, input.brokerId);
+  if (!broker) throw new AccessDenied("That broker doesn't exist.", 404);
+  const p = input.patch;
+  const contact = p.name !== undefined || p.email !== undefined || p.phone !== undefined;
+  if (contact && broker.userId !== null) {
+    throw new InvalidFields({ name: ["This broker signs in: change their name and contact on their login."] });
+  }
+  const name = p.name?.trim();
+  if (p.name !== undefined && !name) throw new InvalidFields({ name: ["Give the broker a name."] });
+  const phone = p.phone === undefined ? undefined : normalizePhone(p.phone);
+  if (p.phone?.trim() && !phone) throw new InvalidFields({ phone: ["That phone number looks too short."] });
+  await writeBroker(ctx.tx, broker.id, {
+    ...(name !== undefined ? { name } : {}),
+    ...(p.email !== undefined ? { email: normalizeEmail(p.email) } : {}),
+    ...(phone !== undefined ? { phone } : {}),
+    ...(p.isTeam !== undefined ? { isTeam: p.isTeam } : {}),
+    ...(p.defaultCommissionBps !== undefined ? { defaultCommissionBps: p.defaultCommissionBps } : {}),
+    ...(p.notes !== undefined ? { notes: p.notes?.trim() || null } : {}),
+  });
+};

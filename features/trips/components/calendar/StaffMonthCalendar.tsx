@@ -4,13 +4,12 @@ import { gridQueryRange, monthGridDays, resolveMonth } from "./calendar-days";
 import { MonthCalendarView } from "./MonthCalendarView";
 
 /**
- * The trips board's month calendar (admins): the board page mounts it as
- * its `calendar`, at ?view=calendar&month=, with the board's region filter.
- * Completed trips are on it; Lost and Cancelled ones aren't (their dates are
- * free).
+ * The admin month calendar, on the Calendar pill (/admin/calendar, with
+ * ?month= and ?region=). Completed trips are on it; Lost and Cancelled ones
+ * aren't (their dates are free). Wave 2 replaces it with the boats × days
+ * grid (PORTALS 9.5).
  *
- *   <TripsBoardScreen portal="admin" searchParams={searchParams}
- *     calendar={(p) => <StaffMonthCalendar month={p.month} regionId={p.region} />} />
+ *   <StaffMonthCalendar month={params.month} regionId={params.region} />
  */
 export async function StaffMonthCalendar({
   month: monthParam,

@@ -23,7 +23,7 @@ export default async function LegacyCreateBookingPage({
     const target = await resolveLegacyAdminLink(dealId).catch(
       pageError(`/admin/bookings/create?dealId=${encodeURIComponent(dealId)}`)
     );
-    if (target?.startsWith("/admin/inquiries/")) {
+    if (target?.startsWith("/admin/trips/leads/")) {
       redirect(`/admin/trips/new?inquiryId=${encodeURIComponent(target.split("/").pop() ?? "")}`);
     }
     if (target) redirect(target);

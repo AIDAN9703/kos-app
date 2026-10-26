@@ -3,8 +3,18 @@ import { getSession } from "@/shared/lib/utils/auth-utils";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminAssistantPage() {
-  const session = await getSession();
+/** The longest question search passes in (?q=, from "Ask KOS"). */
+const MAX_QUESTION = 2000;
+
+export default async function AdminAssistantPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [session, { q }] = await Promise.all([getSession(), searchParams]);
   const firstName = session?.user?.name?.split(/\s+/)[0] ?? null;
-  return <AssistantView firstName={firstName} configured={Boolean(process.env.ANTHROPIC_API_KEY)} />;
+  const question = typeof q === "string" ? q.trim().slice(0, MAX_QUESTION) : "";
+  return (
+    <AssistantView firstName={firstName} configured={Boolean(process.env.ANTHROPIC_API_KEY)} question={question} />
+  );
 }

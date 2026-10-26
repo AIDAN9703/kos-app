@@ -10,6 +10,7 @@ import AdminAddUpdateBoatForm from "@/features/boats/components/forms/admin-crea
 import { BookingSettingsForm } from "@/features/boats/components/forms/BookingSettingsForm";
 import { RatesEditor } from "@/features/boats/components/forms/RatesEditor";
 import { listOwnerAccountOptions } from "@/features/owner-accounts/owner-accounts.data";
+import { getRegionChoices } from "@/features/settings/regions.data";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 
 /**
@@ -21,11 +22,12 @@ export default async function AdminBoatEditPage({ params }: { params: Promise<{ 
   const { id: boatId } = await params;
   const boat = await getBoatDetail(boatId);
   if (!boat) notFound();
-  const [ratesEditor, availableAddOns, catalog, owners] = await Promise.all([
+  const [ratesEditor, availableAddOns, catalog, owners, regions] = await Promise.all([
     getBoatRatesEditor(boatId),
     listActiveAddOns(),
     getBoatCatalog(),
     listOwnerAccountOptions(),
+    getRegionChoices(),
   ]);
 
   const listing: UpdateBoatInput = {
@@ -102,6 +104,7 @@ export default async function AdminBoatEditPage({ params }: { params: Promise<{ 
             boatId={boatId}
             timezone={boat.timezone}
             awaitingSetup={awaitingSetup}
+            regions={regions}
             values={{
               active: boat.active,
               instantBook: boat.instantBook,

@@ -57,17 +57,17 @@ describe("alertTeam", () => {
 
   it("makes a path absolute and keeps a full link", async () => {
     mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
-    await alertTeam({ ...alert, link: "/admin/owners/o-1" });
-    expect(mocks.sendMessage.mock.calls[0][0].data.link).toBe("https://kos.test/admin/owners/o-1");
+    await alertTeam({ ...alert, link: "/admin/people/owners/o-1" });
+    expect(mocks.sendMessage.mock.calls[0][0].data.link).toBe("https://kos.test/admin/people/owners/o-1");
     await alertTeam({ ...alert, link: "https://dashboard.stripe.com/x" });
     expect(mocks.sendMessage.mock.calls[1][0].data.link).toBe("https://dashboard.stripe.com/x");
     await alertTeam({ ...alert, tripId: undefined, inquiryId: "inq-1" });
     expect(mocks.sendMessage.mock.calls[2][0].data.link).toBe(
-      "https://kos.test/admin/inquiries/inq-1"
+      "https://kos.test/admin/trips/leads/inq-1"
     );
   });
 
-  it("links a broker who isn't an admin to the broker portal's trip or inquiry", async () => {
+  it("links a broker who isn't an admin to the broker portal's trip or lead", async () => {
     mocks.teamRecipients.mockResolvedValue(["broker@kos.test", "ops@kos.test"]);
     mocks.brokerOnlyAddresses.mockResolvedValue(new Set(["broker@kos.test"]));
     await alertTeam(alert);
@@ -83,8 +83,17 @@ describe("alertTeam", () => {
     expect(mocks.sendMessage.mock.calls[2][0].data.link).toBe(
       "https://kos.test/brokers/inquiries/inq-1"
     );
+    expect(mocks.sendMessage.mock.calls[3][0].data.link).toBe(
+      "https://kos.test/admin/trips/leads/inq-1"
+    );
     await alertTeam({ ...alert, link: "https://kos.test/admin/boats/b-1" });
     expect(mocks.sendMessage.mock.calls[4][0].data.link).toBe("https://kos.test/admin/boats/b-1");
+    // An old lead link, and the leads list, open the broker's inquiries.
+    await alertTeam({ ...alert, link: "/admin/inquiries/inq-2" });
+    expect(mocks.sendMessage.mock.calls[6][0].data.link).toBe("https://kos.test/brokers/inquiries/inq-2");
+    await alertTeam({ ...alert, link: "/admin/trips/leads?log=true" });
+    expect(mocks.sendMessage.mock.calls[8][0].data.link).toBe("https://kos.test/brokers/inquiries?log=true");
+    expect(mocks.sendMessage.mock.calls[9][0].data.link).toBe("https://kos.test/admin/trips/leads?log=true");
   });
 
   it("sends every time without a dedupe key", async () => {

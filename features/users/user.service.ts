@@ -1,15 +1,12 @@
 import "server-only";
 
 import { APIError } from "better-auth/api";
-import { and, count, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 
 import { db } from "@/database/client";
 import { captainProfiles, crewProfiles, customers, users } from "@/database/schema";
-import {
-  isOwnerMemberSql,
-  membershipsWithBoats,
-} from "@/features/owner-accounts/owner-accounts.service";
+import { membershipsWithBoats } from "@/features/owner-accounts/owner-accounts.service";
 import {
   getSignInMethods,
   hasRoleSql,
@@ -18,22 +15,12 @@ import {
   setUserRoles,
 } from "@/features/users/user-access.service";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
-import type {
-  AdminUserAccount,
-  PaginatedUsersResponse,
-  UserOption,
-} from "@/features/users/user.types";
-import type {
-  CreateUserData,
-  UpdateUserDetailsInput,
-  UserFilterInput,
-  UserListView,
-} from "@/features/users/user.validation";
+import type { AdminUserAccount, UserOption } from "@/features/users/user.types";
+import type { CreateUserData, UpdateUserDetailsInput } from "@/features/users/user.validation";
 import { auth } from "@/shared/lib/auth/auth";
-import { DEFAULT_ROLE, formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
+import { formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { displayName } from "@/shared/lib/auth/session-user";
 import { pgErrorCode, UserFacingError } from "@/shared/lib/errors";
-import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 
 /**
@@ -53,58 +40,7 @@ const userOptionColumns = {
   username: users.username,
 };
 
-function searchSql(term: string): SQL {
-  return or(
-    ilike(users.firstName, `%${term}%`),
-    ilike(users.lastName, `%${term}%`),
-    ilike(users.email, `%${term}%`),
-    ilike(users.phoneNumber, `%${term}%`)
-  )!;
-}
-
-function viewSql(view: UserListView): SQL {
-  if (view === "deactivated") return sql`${users.banned} IS TRUE`;
-  if (view === "owner") return isOwnerMemberSql();
-  if (view === "customer") return sql`(${users.role} IS NULL OR ${users.role} = ${DEFAULT_ROLE})`;
-  return hasRoleSql(view);
-}
-
 class UserService {
-  /** The people list: search, one view (a role, customers, or deactivated), newest first. */
-  async getAllUsers(filters?: UserFilterInput): Promise<PaginatedUsersResponse> {
-    const { page, limit, offset } = resolveAdminListPagination(filters);
-    const term = filters?.search?.trim();
-    const conditions = [
-      term ? searchSql(term) : undefined,
-      filters?.view ? viewSql(filters.view) : undefined,
-    ].filter((c): c is SQL => c != null);
-    const where = conditions.length > 0 ? and(...conditions) : undefined;
-
-    const [rows, [{ total }]] = await Promise.all([
-      db
-        .select({
-          id: users.id,
-          email: users.email,
-          firstName: users.firstName,
-          lastName: users.lastName,
-          profileImage: users.profileImage,
-          role: users.role,
-          phoneNumber: users.phoneNumber,
-          emailVerified: users.emailVerified,
-          banned: users.banned,
-          createdAt: users.createdAt,
-        })
-        .from(users)
-        .where(where)
-        .orderBy(desc(users.createdAt))
-        .limit(limit)
-        .offset(offset),
-      db.select({ total: count() }).from(users).where(where),
-    ]);
-
-    return { users: rows, totalCount: total, page, limit, totalPages: Math.ceil(total / limit) };
-  }
-
   /**
    * The person page's account part, or null: who they are, how they sign in,
    * their roles and the owner accounts they're in. Their trips come from the
@@ -124,6 +60,7 @@ class UserService {
         profileImage: users.profileImage,
         role: users.role,
         banned: users.banned,
+        twoFactorEnabled: users.twoFactorEnabled,
         createdAt: users.createdAt,
         // The Stripe customer is the person's customer record's (one per account).
         stripeCustomerId: customers.stripeCustomerId,
@@ -153,6 +90,7 @@ class UserService {
       profileImage: row.profileImage,
       roles: parseRoles(row.role),
       deactivated: Boolean(row.banned),
+      twoFactorEnabled: row.twoFactorEnabled,
       createdAt: row.createdAt,
       stripeCustomerId: row.stripeCustomerId,
       signInMethods,

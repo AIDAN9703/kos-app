@@ -11,9 +11,11 @@ import * as payoutsDoor from "./owner-payouts.data";
  * over owner-payouts.data.ts, which checks who's asking.
  */
 
-/** Payout changes show on the owner pages, the trip pages and the owner portal. */
+/** Payout changes show on the owner faces, Money, Today, the trip pages and the owner portal. */
 function refresh() {
-  revalidatePath("/admin/owners", "layout");
+  revalidatePath("/admin/people", "layout");
+  revalidatePath("/admin/money");
+  revalidatePath("/admin");
   revalidatePath("/admin/trips", "layout");
   revalidatePath("/owner", "layout");
 }

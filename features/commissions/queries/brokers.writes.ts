@@ -22,6 +22,25 @@ export async function insertBroker(
   }
 }
 
+/** The broker's own details (a broker with no login), their rate, team or outside, and notes. */
+export async function updateBroker(
+  tx: Tx,
+  id: string,
+  patch: Partial<
+    Pick<
+      typeof brokers.$inferInsert,
+      "name" | "email" | "phone" | "isTeam" | "defaultCommissionBps" | "notes" | "isActive"
+    >
+  >
+): Promise<boolean> {
+  const rows = await tx
+    .update(brokers)
+    .set({ ...patch, updatedAt: sql`now()` })
+    .where(eq(brokers.id, id))
+    .returning({ id: brokers.id });
+  return rows.length > 0;
+}
+
 /** A broker who left the pickers comes back (their role was granted again). */
 export async function reactivateBroker(tx: Tx, id: string): Promise<void> {
   await tx

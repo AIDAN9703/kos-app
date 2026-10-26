@@ -14,7 +14,7 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 /** Marketing actions (admins). Thin wrappers over marketing.data.ts. */
 
 function revalidateMarketing() {
-  revalidatePath("/admin/marketing", "layout");
+  revalidatePath("/admin/settings/campaigns", "layout");
 }
 
 export async function previewImport(emails: string[]): Promise<ActionResponse<ImportPreview>> {

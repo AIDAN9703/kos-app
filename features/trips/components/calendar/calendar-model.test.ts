@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CalendarItem } from "@/features/trips/board.types";
-import { gridQueryRange, monthGridDays, resolveMonth, shiftMonth, weekGridDays } from "./calendar-days";
+import { gridQueryRange, monthGridDays, resolveMonth, shiftMonth } from "./calendar-days";
 import { chipsByDay, clashingItemIds, type CalendarData } from "./calendar-model";
 
 const MIAMI = "America/New_York";
@@ -37,12 +37,6 @@ describe("calendar days", () => {
     expect(resolveMonth("2026-13", now)).toBe("2026-10");
     expect(resolveMonth("2027-02", now)).toBe("2027-02");
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
-  });
-
-  it("starts two weeks at this week's Sunday, company time", () => {
-    const days = weekGridDays(new Date("2026-10-22T15:00:00Z"), 2);
-    expect(days).toHaveLength(14);
-    expect(days[0]).toBe("2026-10-18");
   });
 
   it("loads a day of slack either side", () => {

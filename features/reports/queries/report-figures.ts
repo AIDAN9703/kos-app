@@ -175,17 +175,16 @@ export function cancellationSuggestions(
   );
 }
 
-/** "… (suggested $450.00)", or "… (suggested $450.00 for Azimut 55, $0.00 for Sea Ray)". */
-export function withSuggestedPay(
-  label: string,
+/** "suggested $450.00", or "suggested $450.00 for Azimut 55, $0.00 for Sea Ray"; null for none. */
+export function suggestedPayWords(
   suggestions: readonly { boatName: string; cents: Cents }[]
-): string {
-  if (suggestions.length === 0) return label;
+): string | null {
+  if (suggestions.length === 0) return null;
   const amounts =
     suggestions.length === 1
       ? formatCents(suggestions[0].cents)
       : suggestions.map((s) => `${formatCents(s.cents)} for ${s.boatName}`).join(", ");
-  return `${label} (suggested ${amounts})`;
+  return `suggested ${amounts}`;
 }
 
 /** One line of Needs attention, built from a board row's flags. */

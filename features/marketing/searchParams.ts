@@ -3,11 +3,15 @@ import { ADMIN_LIST_DEFAULT_PAGE_SIZE } from "@/shared/admin/list-pagination";
 
 export const CONTACT_FILTERS = ["subscribed", "unsubscribed", "pending"] as const;
 
-/** The contacts list's URL state, shared by the page and its toolbar. */
+/**
+ * The email list's URL state (People, ?list=email), shared by the page and
+ * its toolbar. "list" picks the People view, so the contact's list (its
+ * customer.source) is "source".
+ */
 export const contactSearchParams = {
   search: parseAsString.withDefault(""),
   /** A list (the contact's source); none = every list. */
-  list: parseAsString,
+  source: parseAsString,
   filter: parseAsStringLiteral(CONTACT_FILTERS),
   page: parseAsInteger.withDefault(1),
   limit: parseAsInteger.withDefault(ADMIN_LIST_DEFAULT_PAGE_SIZE),

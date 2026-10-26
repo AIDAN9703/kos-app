@@ -26,8 +26,8 @@ export function ContactsToolbar({ lists }: { lists: string[] }) {
         placeholder="Search by email or name…"
       />
       <FilterSelect
-        value={filters.list}
-        onChange={(list) => setFilters({ list, page: 1 })}
+        value={filters.source}
+        onChange={(source) => setFilters({ source, page: 1 })}
         options={lists}
         placeholder="List"
         allLabel="Every list"

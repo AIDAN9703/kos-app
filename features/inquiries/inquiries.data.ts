@@ -22,7 +22,7 @@ import * as inquiryUseCases from "./use-cases";
 import type { SubmitInquiryInput } from "./use-cases";
 
 /**
- * The inquiry inbox (admin /admin/inquiries, broker /brokers/inquiries): the
+ * The inquiry inbox (admin /admin/trips/leads, broker /brokers/inquiries): the
  * list, one inquiry's page, and what staff do there (rule 5). A broker sees
  * their own inquiries and the unassigned ones, and edits only their own
  * (assertInquiryAccess, section 9).

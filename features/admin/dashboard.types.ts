@@ -1,21 +1,14 @@
 /**
- * Shapes the admin desk shows, from features/reports/reports.data.ts (the
- * desk's doors) and features/trips/calendar.data.ts. Client-safe: types only.
+ * Shapes the admin desk's hero shows, from features/reports/reports.data.ts.
+ * Today's Needs you, Next 7 days and Recent money are in
+ * features/reports/today.types.ts. Client-safe: types only.
  */
 
-import type { TimelineItem } from "@/features/history/queries/events.reads";
-import type { AttentionItem, DeskNumbers } from "@/features/reports/queries/dashboard.reads";
+import type { DeskNumbers } from "@/features/reports/queries/dashboard.reads";
 
-export type { AttentionItem, DeskNumbers, TimelineItem };
+export type { DeskNumbers };
 
-/** The top bar's bell: how much needs a person, how much of it is due now, and the most urgent lines. */
-export interface Notifications {
-  total: number;
-  urgent: number;
-  items: AttentionItem[];
-}
-
-/** One month of the hero's sparkline: every region on the desk (or the filtered one) together. */
+/** One month of the hero's sparkline: every region on the desk together. */
 export interface TrendMonth {
   /** "YYYY-MM". */
   month: string;

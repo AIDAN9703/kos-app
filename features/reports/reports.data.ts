@@ -3,11 +3,8 @@ import "server-only";
 import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/database/client";
-import { attentionSeverity } from "@/features/admin/attention";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
-import { listRecentActivity, type TimelineItem } from "@/features/history/queries/events.reads";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
-import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { REGION_IDS, type RegionId } from "@/shared/domain/values";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
@@ -24,11 +21,12 @@ import {
 } from "./queries/dashboard.reads";
 
 /**
- * The desk dashboard's doors (rules 6.8 and 15): headline numbers, the revenue trend, Needs
- * attention, activity and the fleet's leaders. Company-wide figures and money need every trip and
- * the company's economics (trip:view-all + trip:view-economics), so they're admins'. Needs
- * attention and the bell work for any staff member: a broker gets their own trips and inquiries
- * plus the unassigned ones, without owner pay (section 9).
+ * The desk's doors (rules 6.8 and 15): headline numbers, the revenue trend, Needs attention (the
+ * assistant's list), outstanding balances and the fleet's leaders. Company-wide figures and money
+ * need every trip and the company's economics (trip:view-all + trip:view-economics), so they're
+ * admins'. Needs attention works for any staff member: a broker gets their own trips and
+ * inquiries plus the unassigned ones, without owner pay (section 9). Today's Needs you, Next 7
+ * days and Recent money, and the bell, are in needs-you.data.ts and today.data.ts.
  */
 
 /** The policy once per request: Needs attention reads it. */
@@ -58,32 +56,6 @@ const ECONOMICS_FLAGS: readonly AttentionItem["flag"][] = [
   "OWNER_PAY_MISSING",
   "OWNER_PAY_DECISION",
 ];
-
-/** Guest money that moved: what the desk's Activity lists (the user asked for money only). */
-const MONEY_EVENTS = new Set<string>([
-  EVENT_TYPES.PAYMENT_RECEIVED,
-  EVENT_TYPES.PAYMENT_CLEARING,
-  EVENT_TYPES.PAYMENT_FAILED,
-  EVENT_TYPES.PAYMENT_RECORDED,
-  EVENT_TYPES.PAYMENT_CORRECTED,
-  EVENT_TYPES.PAYMENT_ON_CLOSED_TRIP,
-  EVENT_TYPES.REFUND_ISSUED,
-  EVENT_TYPES.REFUND_FAILED,
-  EVENT_TYPES.DISPUTE_OPENED,
-  EVENT_TYPES.DISPUTE_UPDATED,
-  EVENT_TYPES.DISPUTE_CLOSED,
-]);
-
-/**
- * How Activity finds its money lines among every other event: it reads the
- * newest ACTIVITY_SCAN events, then four times as many, and so on, until it
- * has enough money lines, there are no older events, ACTIVITY_SCAN_MAX were
- * read, or the oldest one read is ACTIVITY_DAYS old. (Filtering by type in
- * SQL needs a `types` filter on listRecentActivity: asked of its owner.)
- */
-const ACTIVITY_SCAN = 400;
-const ACTIVITY_SCAN_MAX = 6_400;
-const ACTIVITY_DAYS = 90;
 
 async function assertCompanyFigures(): Promise<SessionUser> {
   return assertCan({ trip: ["view-all", "view-economics"] });
@@ -134,28 +106,6 @@ export async function getNeedsAttention(): Promise<AttentionItem[]> {
   return attentionFor(user, scope, new Date());
 }
 
-/**
- * Money that moved across the business, newest first (raw: `{ limit? }`, 60
- * by default): payments, refunds, failed charges and disputes. Hidden
- * Instant Book trips are left out by the read.
- */
-export async function getRecentActivity(raw?: unknown): Promise<TimelineItem[]> {
-  await assertCompanyFigures();
-  const limit = parseOrThrow(limitInput(60, 200), raw);
-  const since = Date.now() - ACTIVITY_DAYS * 86_400_000;
-  for (let scan = ACTIVITY_SCAN; ; scan *= 4) {
-    const events = await listRecentActivity(db, scan);
-    const money = events.filter((e) => MONEY_EVENTS.has(e.type));
-    const oldest = events[events.length - 1];
-    const done =
-      money.length >= limit ||
-      events.length < scan ||
-      scan >= ACTIVITY_SCAN_MAX ||
-      (oldest !== undefined && oldest.at.getTime() < since);
-    if (done) return money.slice(0, limit);
-  }
-}
-
 /** This sail month's boats by the KOS revenue they bring in (raw: `{ limit? }`, 5 by default). */
 export async function getFleetLeaders(
   raw?: unknown
@@ -163,32 +113,6 @@ export async function getFleetLeaders(
   await assertCompanyFigures();
   const limit = parseOrThrow(limitInput(5, 50), raw);
   return fleetLeaders(db, new Date(), limit);
-}
-
-/** Lines the bell lists; the badge counts all of them. */
-const BELL_ITEMS = 12;
-
-/**
- * The nav bell: Needs attention, counted. `urgent` counts the lines that
- * are due now (attentionSeverity 3), for the badge's red; `items` are the
- * most urgent few, then the soonest.
- */
-export async function getNotifications(): Promise<{
-  total: number;
-  urgent: number;
-  items: AttentionItem[];
-}> {
-  const { user, scope } = await staffScope();
-  const now = new Date();
-  const items = await attentionFor(user, scope, now);
-  const ranked = items
-    .map((item, index) => ({ item, index, severity: attentionSeverity(item, now) }))
-    .sort((a, b) => b.severity - a.severity || a.index - b.index);
-  return {
-    total: items.length,
-    urgent: ranked.filter((r) => r.severity === 3).length,
-    items: ranked.slice(0, BELL_ITEMS).map((r) => r.item),
-  };
 }
 
 /** Booked trips that still owe money, overdue first, then by due date. */

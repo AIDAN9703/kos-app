@@ -16,11 +16,15 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 
 type Done = ActionResponse<null>;
 
-async function run(userId: string, work: () => Promise<void>, message: string, fallback: string): Promise<Done> {
+/** A person's page may sit at their customer id, so every People page is refreshed. */
+function refreshPeople() {
+  revalidatePath("/admin/people", "layout");
+}
+
+async function run(work: () => Promise<void>, message: string, fallback: string): Promise<Done> {
   try {
     await work();
-    revalidatePath("/admin/users");
-    revalidatePath(`/admin/users/${userId}`);
+    refreshPeople();
     return { success: true, data: null, message };
   } catch (error) {
     return actionError(error, fallback);
@@ -30,22 +34,21 @@ async function run(userId: string, work: () => Promise<void>, message: string, f
 export async function createUser(input: CreateUserInput): Promise<ActionResponse<{ id: string }>> {
   try {
     const { id, accessIncomplete } = await users.createUser(input);
-    revalidatePath("/admin/users");
+    refreshPeople();
     return {
       success: true,
       data: { id },
       message: accessIncomplete
-        ? "User created and emailed a link to choose a password, but their access didn't finish saving. Open their page and save their access again."
-        : "User created. We emailed them a link to choose a password.",
+        ? "Added and emailed a link to choose a password, but their access didn't finish saving. Open their page and save their access again."
+        : "Added. We emailed them a link to choose a password.",
     };
   } catch (error) {
-    return actionError(error, "Couldn't create the user.");
+    return actionError(error, "Couldn't add them.");
   }
 }
 
 export async function updateUserDetails(userId: string, input: UpdateUserDetailsInput): Promise<Done> {
   return run(
-    userId,
     () => users.updateUserDetails(userId, input),
     input.email ? "Saved. We emailed the new address a confirmation link." : "Saved.",
     "Couldn't save that change."
@@ -53,16 +56,15 @@ export async function updateUserDetails(userId: string, input: UpdateUserDetails
 }
 
 export async function setUserAccess(userId: string, roles: AssignableRole[]): Promise<Done> {
-  return run(userId, () => users.setUserAccess(userId, roles), "Access updated.", "Couldn't change their access.");
+  return run(() => users.setUserAccess(userId, roles), "Access updated.", "Couldn't change their access.");
 }
 
 export async function sendUserPasswordEmail(userId: string): Promise<Done> {
-  return run(userId, () => users.sendUserPasswordEmail(userId), "Password email sent.", "Couldn't send the email.");
+  return run(() => users.sendUserPasswordEmail(userId), "Password email sent.", "Couldn't send the email.");
 }
 
 export async function setUserDeactivated(userId: string, deactivated: boolean): Promise<Done> {
   return run(
-    userId,
     () => users.setUserDeactivated(userId, deactivated),
     deactivated ? "Deactivated. They've been signed out." : "Reactivated.",
     deactivated ? "Couldn't deactivate them." : "Couldn't reactivate them."
@@ -72,9 +74,9 @@ export async function setUserDeactivated(userId: string, deactivated: boolean): 
 export async function deleteUser(userId: string): Promise<Done> {
   try {
     await users.deleteUser(userId);
-    revalidatePath("/admin/users");
-    return { success: true, data: null, message: "User deleted." };
+    refreshPeople();
+    return { success: true, data: null, message: "Deleted." };
   } catch (error) {
-    return actionError(error, "Couldn't delete the user.");
+    return actionError(error, "Couldn't delete them.");
   }
 }

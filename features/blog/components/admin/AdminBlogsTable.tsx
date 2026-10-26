@@ -85,7 +85,7 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
     <AdminDataTable
       data={posts}
       columns={columns}
-      onRowClick={(post) => router.push(`/admin/blog/${post.id}/edit`)}
+      onRowClick={(post) => router.push(`/admin/settings/blog/${post.id}/edit`)}
       emptyIcon={FileText}
       emptyTitle="No posts match"
       emptyDescription="Try a different search or view, or write a new post."

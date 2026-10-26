@@ -468,7 +468,7 @@ export const VARIANTS: TemplateSample[] = [
       { label: "Came in", value: "21 hours ago" },
       { label: "Assigned", value: "Unassigned" },
     ],
-    link: "https://kos.test/admin/inquiries/inq-1",
+    link: "https://kos.test/admin/trips/leads/inq-1",
     inquiryId: "inq-1",
   }),
 ];

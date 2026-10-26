@@ -10,7 +10,7 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 /** News post actions (admins). Thin wrappers over blog.data.ts. */
 
 function revalidateNews() {
-  revalidatePath("/admin/blog");
+  revalidatePath("/admin/settings/blog");
   revalidatePath("/news");
 }
 

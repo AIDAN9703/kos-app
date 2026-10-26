@@ -19,7 +19,7 @@ export function NewCampaignButton() {
       onClick={async () => {
         setBusy(true);
         const result = await createCampaign();
-        if (result.success && result.data) router.push(`/admin/marketing/${result.data.id}`);
+        if (result.success && result.data) router.push(`/admin/settings/campaigns/${result.data.id}`);
         else {
           setBusy(false);
           toast({ title: "That didn't work", description: result.error, variant: "destructive" });

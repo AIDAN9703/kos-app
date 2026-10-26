@@ -1,0 +1,81 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { setRegionActiveAction } from "@/features/settings/regions.actions";
+import type { RegionRow } from "@/features/settings/settings.types";
+import { GlassPanel } from "@/shared/admin/components/glass";
+import { Switch } from "@/shared/components/ui/switch";
+import { useToast } from "@/shared/lib/hooks/use-toast";
+import type { RegionId } from "@/shared/domain/values";
+
+function boatsLine(region: RegionRow): string {
+  if (region.boatCount === 0) return "No boats";
+  const live = `${region.liveBoatCount} live boat${region.liveBoatCount === 1 ? "" : "s"}`;
+  const hidden = region.boatCount - region.liveBoatCount;
+  return hidden > 0 ? `${live} · ${hidden} hidden` : live;
+}
+
+/**
+ * Settings > Regions: one row per region with an On/Off switch, saved as
+ * it's flipped. A region with live boats stays on (the server says so too).
+ */
+export function RegionsList({ regions }: { regions: RegionRow[] }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [pending, startTransition] = useTransition();
+  // What each switch shows while its save is on the way.
+  const [flipped, setFlipped] = useState<Partial<Record<RegionId, boolean>>>({});
+
+  function flip(region: RegionRow, active: boolean) {
+    setFlipped((f) => ({ ...f, [region.id]: active }));
+    startTransition(async () => {
+      const result = await setRegionActiveAction({ regionId: region.id, active });
+      if (result.success) {
+        toast({ title: `${region.name} is ${active ? "on" : "off"}` });
+        router.refresh();
+      } else {
+        toast({ title: "That didn't work", description: result.error, variant: "destructive" });
+      }
+      setFlipped((f) => {
+        const next = { ...f };
+        delete next[region.id];
+        return next;
+      });
+    });
+  }
+
+  return (
+    <GlassPanel>
+      <ul className="flex flex-col gap-2">
+        {regions.map((region) => {
+          const on = flipped[region.id] ?? region.isActive;
+          const locked = region.isActive && region.liveBoatCount > 0;
+          return (
+            <li
+              key={region.id}
+              className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-glass-inset px-4 py-3"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-foreground">{region.name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {region.timezone} · {boatsLine(region)}
+                  {locked ? ", so it stays on" : null}
+                </p>
+              </div>
+              <label className="flex items-center gap-3 text-sm text-muted-foreground">
+                <span className="w-7 text-right">{on ? "On" : "Off"}</span>
+                <Switch
+                  checked={on}
+                  disabled={locked || (pending && flipped[region.id] !== undefined)}
+                  onCheckedChange={(checked) => flip(region, checked)}
+                  aria-label={`${region.name} on`}
+                />
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </GlassPanel>
+  );
+}

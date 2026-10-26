@@ -81,7 +81,7 @@ export function TripHeaderActions({
   const received = trip.money.receivedCents > 0;
   const notBooked = trip.stage === "REQUESTED" || trip.stage === "QUOTED";
   const inquiryHref = trip.inquiryId
-    ? `${v.basePath === "/admin/trips" ? "/admin" : "/brokers"}/inquiries/${trip.inquiryId}`
+    ? `${v.basePath === "/admin/trips" ? "/admin/trips/leads" : "/brokers/inquiries"}/${trip.inquiryId}`
     : null;
 
   const items = {
@@ -150,7 +150,7 @@ export function TripHeaderActions({
             ) : null}
             {inquiryHref ? (
               <DropdownMenuItem asChild>
-                <Link href={inquiryHref}>Open the inquiry</Link>
+                <Link href={inquiryHref}>Open the lead</Link>
               </DropdownMenuItem>
             ) : null}
             {items.payLater ? (

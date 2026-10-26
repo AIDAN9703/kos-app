@@ -10,7 +10,7 @@ import { CHANNELS, INQUIRY_STATUSES, type InquiryStatus } from "@/shared/domain/
 
 /**
  * The inbox's URL state, shared by the page (createSearchParamsCache) and the
- * toolbar, pagination and "Log an inquiry" sheet (useQueryStates).
+ * toolbar, pagination and "Log a lead" sheet (useQueryStates).
  */
 
 /** The status pills: still to work on (the default), one status, or everything. */
@@ -32,7 +32,7 @@ export const inboxSearchParams = {
   channel: parseAsStringLiteral(CHANNELS),
   page: parseAsInteger.withDefault(1),
   limit: parseAsInteger.withDefault(ADMIN_LIST_DEFAULT_PAGE_SIZE),
-  /** Opens the "Log an inquiry" sheet (the header button, the top bar's + menu). */
+  /** Opens the "Log a lead" sheet (the header button, the top bar's + menu). */
   log: parseAsBoolean,
 };
 

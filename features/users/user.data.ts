@@ -1,30 +1,16 @@
 import "server-only";
 
-import { db } from "@/database/client";
-import { getPolicy } from "@/features/app-settings/queries/policy.reads";
-import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
-import type { BoardRow } from "@/features/trips/board.types";
-import { getBoardRows, listGuestTrips } from "@/features/trips/queries/trip-views.reads";
-import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { recordRoleChange } from "@/features/users/use-cases";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
-import type {
-  AdminUserProfile,
-  BookedSummary,
-  PaginatedUsersResponse,
-  UserTripRow,
-} from "@/features/users/user.types";
 import {
   assignableRolesSchema,
   createUserSchema,
   updateUserDetailsSchema,
   type CreateUserInput,
   type UpdateUserDetailsInput,
-  type UserFilterInput,
 } from "@/features/users/user.validation";
-import { BOOKED_STAGES, OPEN_STAGES } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
@@ -32,50 +18,18 @@ import { invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
-import { sumCents } from "@/shared/money";
 
 /**
- * Users data layer (admins): the people list, a person's page, and changes to
- * their account. Each function checks Better Auth's user permissions (list,
- * get, create, update, set-role, ban, delete). People manage their own
- * accounts through profile.data.ts instead.
+ * Logins (admins): a person's account on their People page, and changes to
+ * it. Each function checks Better Auth's user permissions (get, create,
+ * update, set-role, ban, delete). People manage their own accounts through
+ * profile.data.ts instead. The People list and the person page read through
+ * features/people/people.data.ts.
  *
- * A person's page lists their trips from the trip reads: the ones they booked
- * (through the customer their verified email linked) and the open ones they
- * work. Every role change is logged, and granting the broker role gives them
- * a broker row (recordRoleChange). A new account is linked to its customer
+ * Every role change is logged, and granting the broker role gives them a
+ * broker row (recordRoleChange). A new account is linked to its customer
  * (linkCustomerToUser), which happens only once the email is verified.
  */
-
-/** Trips listed per section of a person's page. */
-const TRIPS_LISTED = 50;
-
-function tripRow(r: BoardRow): UserTripRow {
-  const first = [...r.boats].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0];
-  return {
-    tripId: r.tripId,
-    tripRef: r.tripRef,
-    stage: r.stage,
-    customerName: r.customerName,
-    boatName: first?.name ?? null,
-    startsAt: first?.startsAt ?? null,
-    endsAt: first?.endsAt ?? null,
-    timezone: r.timezone,
-    totalCents: r.totalCents,
-    balanceCents: r.balanceCents,
-  };
-}
-
-/** Board rows for these trip ids, in the ids' order. */
-async function tripRows(ids: string[]): Promise<UserTripRow[]> {
-  if (ids.length === 0) return [];
-  const rows = await getBoardRows(db, ids, new Date(), await getPolicy(db));
-  const byId = new Map(rows.map((r) => [r.tripId, r]));
-  return ids.flatMap((id) => {
-    const row = byId.get(id);
-    return row ? [tripRow(row)] : [];
-  });
-}
 
 /**
  * After their roles were saved: the change in the log, and their broker row
@@ -90,71 +44,8 @@ async function recordRoles(
   await runUseCase(recordRoleChange, { userId, before, after }, staffActor(me));
 }
 
-/**
- * Their booked trips (Reserved, Confirmed, Completed), every one of them, not
- * only the ones listed: how many, their value, and the next and last start.
- */
-async function bookedSummary(customerId: string | null, now: Date): Promise<BookedSummary> {
-  const all = customerId ? await listGuestTrips(db, customerId) : [];
-  const booked = all.filter((t) => BOOKED_STAGES.includes(t.stage));
-  const starts = booked.flatMap((t) => (t.startsAt ? [t.startsAt.getTime()] : []));
-  const ahead = starts.filter((at) => at > now.getTime());
-  const behind = starts.filter((at) => at <= now.getTime());
-  return {
-    trips: booked.length,
-    valueCents: sumCents(booked.map((t) => t.totalCents)),
-    nextAt: ahead.length > 0 ? new Date(Math.min(...ahead)) : null,
-    lastAt: behind.length > 0 ? new Date(Math.max(...behind)) : null,
-  };
-}
-
 function requireUserId(id: string): void {
   if (!isUuid(id)) throw new UserFacingError("User not found", 404);
-}
-
-// ============================================================================
-// READS
-// ============================================================================
-
-export async function listUsers(filters?: UserFilterInput): Promise<PaginatedUsersResponse> {
-  await assertCan({ user: ["list"] });
-  return userService.getAllUsers(filters);
-}
-
-/** Everything the admin person page shows: the account, and their trips (every trip: admins). */
-export async function getUserProfile(id: string): Promise<AdminUserProfile | null> {
-  const me = await assertCan({ user: ["get"], trip: ["view-all"] });
-  if (!isUuid(id)) return null;
-  const account = await userService.getAdminAccount(id);
-  if (!account) return null;
-
-  const scope = { userId: me.id, viewAll: true };
-  const customer = await findCustomerByUser(db, id);
-  const theirs = customer
-    ? await listTripIds(
-        db,
-        { customerId: customer.id, sort: "created", page: 1, pageSize: TRIPS_LISTED },
-        scope
-      )
-    : { ids: [], total: 0 };
-  const isStaff = account.roles.includes("admin") || account.roles.includes("broker");
-  const assigned = isStaff
-    ? await listTripIds(
-        db,
-        { staff: id, stages: [...OPEN_STAGES], sort: "start", page: 1, pageSize: TRIPS_LISTED },
-        scope
-      )
-    : { ids: [], total: 0 };
-
-  return {
-    ...account,
-    customerId: customer?.id ?? null,
-    booked: await bookedSummary(customer?.id ?? null, new Date()),
-    trips: await tripRows(theirs.ids),
-    tripsTotal: theirs.total,
-    assignedTrips: await tripRows(assigned.ids),
-    assignedTotal: assigned.total,
-  };
 }
 
 // ============================================================================

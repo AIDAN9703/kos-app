@@ -1,93 +1,146 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, Check } from "lucide-react";
-import { attentionSeverity, relativeTo, splitAttentionLabel } from "@/features/admin/attention";
-import { useNotifications } from "@/features/admin/hooks/useNotifications";
+import { Bell, Check, Clock } from "lucide-react";
+import { useNeedsYou } from "@/features/admin/hooks/useNeedsYou";
+import { useNeedsYouScope } from "@/features/admin/hooks/useNeedsYouScope";
+import { useNow } from "@/features/admin/hooks/useNow";
+import { bellBadge, forViewer, groupNeedsYou, timeLeft } from "@/features/reports/domain/needs-you";
+import type { NeedsYouRow } from "@/features/reports/today.types";
 import { circleClass } from "@/shared/admin/components/top-nav/controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { Led } from "./attention-line";
+import { GroupDot, KindChip } from "./needs-you-parts";
+
+/** Rows the bell lists per group; the rest are on Today. */
+const PER_GROUP = 6;
+
+function BellRow({ row, now }: { row: NeedsYouRow; now: Date }) {
+  const left = row.deadline ? timeLeft(row.at, now) : null;
+  const external = row.href.startsWith("http");
+  const body = (
+    <>
+      <KindChip kind={row.kind} className="mt-0.5" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-semibold text-foreground">{row.title}</span>
+        {row.detail ? <span className="block truncate text-xs text-muted-foreground">{row.detail}</span> : null}
+      </span>
+      {left ? (
+        <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold tabular-nums text-warning">
+          <Clock className="size-3.5" aria-hidden />
+          {left}
+        </span>
+      ) : null}
+    </>
+  );
+  const className = "flex items-start gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-muted";
+  return (
+    <li>
+      {external ? (
+        <a href={row.href} target="_blank" rel="noopener noreferrer" className={className}>
+          {body}
+        </a>
+      ) : (
+        <Link href={row.href} className={className}>
+          {body}
+        </Link>
+      )}
+    </li>
+  );
+}
 
 /**
- * The bell in the top bar: the desk's Needs attention. The badge counts it
- * (red when anything is due now); opening it refreshes the list.
+ * The bell in the top bar: the Now and Today groups of Needs you, from the
+ * same list as Today (one cache), with Today's Mine or Everyone. The badge
+ * counts them, red when anything is in Now. Opening it reads the list again.
+ * Its rows open the record; the buttons that do the job are on Today.
  */
 export function NotificationsBell() {
-  const { data, isPending, isError, refetch } = useNotifications();
-  const now = new Date();
+  const { data, isPending, isError, refetch } = useNeedsYou();
+  const now = useNow(data?.generatedAt ?? null);
+  const [scope] = useNeedsYouScope(data?.viewerUserId);
+  const rows = data && now ? forViewer(data.rows, scope, data.viewerUserId) : [];
+  const badge = now ? bellBadge(rows, now) : { count: 0, urgent: false };
+  const groups = now ? groupNeedsYou(rows, now, PER_GROUP, ["now", "today"]) : [];
+  const more = groups.reduce((n, g) => n + g.more.length, 0);
+  const later = rows.length - badge.count;
 
   return (
     <Popover onOpenChange={(open) => open && void refetch()}>
       <PopoverTrigger asChild>
-        <button type="button" className={circleClass} aria-label="Notifications" title="Notifications">
+        <button
+          type="button"
+          className={circleClass}
+          aria-label={badge.count > 0 ? `Needs you, ${badge.count} ${badge.count === 1 ? "item" : "items"}` : "Needs you"}
+          title="Needs you"
+        >
           <Bell />
-          {data && data.total > 0 && (
+          {badge.count > 0 ? (
             <span
+              aria-hidden
               className={cn(
                 "absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums ring-2 ring-background",
-                data.urgent > 0 ? "bg-destructive text-white" : "bg-primary text-primary-foreground"
+                badge.urgent ? "bg-destructive text-white" : "bg-foreground text-background"
               )}
             >
-              {data.total > 9 ? "9+" : data.total}
+              {badge.count > 9 ? "9+" : badge.count}
             </span>
-          )}
+          ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={10} className="w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl p-0">
+      <PopoverContent
+        align="end"
+        sideOffset={10}
+        className="w-[400px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl p-0"
+      >
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          <p className="text-sm font-semibold text-foreground">Needs attention</p>
-          {data && (
+          <p className="text-sm font-semibold text-foreground">Needs you</p>
+          {badge.count > 0 ? (
             <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
-              {data.total}
+              {badge.count}
             </span>
-          )}
-          {data && data.urgent > 0 && (
-            <span className="ml-auto rounded-full bg-destructive/15 px-2 py-0.5 text-[11px] font-medium text-destructive">
-              {data.urgent} due now
-            </span>
-          )}
+          ) : null}
+          {scope === "mine" ? <span className="ml-auto text-xs text-muted-foreground">Mine</span> : null}
         </div>
 
         {isPending ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">Loading…</p>
         ) : isError || !data ? (
-          <p className="px-4 py-6 text-sm text-muted-foreground">Couldn&apos;t load this. Try again in a moment.</p>
-        ) : data.items.length === 0 ? (
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="m-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-muted px-4 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Couldn&apos;t load this ·<span className="font-semibold text-foreground">Retry</span>
+          </button>
+        ) : groups.length === 0 ? (
           <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Check className="size-4 text-success" />
-            Nothing waiting.
+            <Check className="size-4 text-success" aria-hidden />
+            Nothing needs you right now.
           </p>
         ) : (
-          <ul className="max-h-[420px] overflow-y-auto p-1.5">
-            {data.items.map((item) => {
-              const { kind, subject } = splitAttentionLabel(item.label);
-              return (
-                <li key={`${item.flag}-${item.href}-${item.at.getTime()}`}>
-                  <Link
-                    href={item.href}
-                    className="grid grid-cols-[8px_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-2.5 py-2 transition-colors hover:bg-muted"
-                  >
-                    <Led severity={attentionSeverity(item, now)} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-medium text-foreground">{subject || kind}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{kind}</span>
-                    </span>
-                    <span className="whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
-                      {relativeTo(item.at, now)}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="max-h-[440px] overflow-y-auto p-1.5">
+            {groups.map((g) => (
+              <section key={g.group} aria-label={g.label} className="py-1">
+                <h3 className="flex items-center gap-2 px-2.5 py-1.5 text-xs font-semibold text-foreground/85">
+                  <GroupDot group={g.group} />
+                  {g.label}
+                </h3>
+                <ul>
+                  {g.rows.map((r) => (
+                    <BellRow key={r.id} row={r} now={now ?? data.generatedAt} />
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
         )}
 
         <Link
-          href="/admin"
-          className="block border-t border-border px-4 py-2.5 text-center text-xs font-medium text-primary-strong transition-colors hover:bg-muted"
+          href="/admin#needs-you"
+          className="block border-t border-border px-4 py-2.5 text-center text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
-          Open the dashboard
+          {more + later > 0 ? `Open Today · ${more + later} more` : "Open Today"}
         </Link>
       </PopoverContent>
     </Popover>

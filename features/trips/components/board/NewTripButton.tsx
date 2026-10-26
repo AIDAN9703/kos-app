@@ -4,7 +4,7 @@ import { Button } from "@/shared/components/ui/button";
 
 /**
  * The board's one way in: the trip composer. A call or a DM that isn't a
- * booking yet is logged as an inquiry instead.
+ * booking yet is logged as a lead instead.
  */
 export function NewTripButton({ basePath }: { basePath: "/admin/trips" | "/brokers/trips" }) {
   return (

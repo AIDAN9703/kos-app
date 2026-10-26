@@ -2,20 +2,27 @@ import { ReactNode } from "react";
 import { Settings } from "lucide-react";
 import { requireAdmin } from "@/shared/lib/utils/auth-utils";
 import { QueryProvider } from "@/shared/lib/providers/QueryProvider";
-import KBar from "@/shared/admin/components/kbar";
 import { AdminShell } from "@/shared/admin/components/AdminShell";
-import { CircleLink, SearchButton } from "@/shared/admin/components/top-nav/controls";
+import { CommandBarProvider } from "@/shared/admin/components/command-bar/CommandBarProvider";
+import { CircleLink, ControlsDivider } from "@/shared/admin/components/top-nav/controls";
+import { SearchButton } from "@/shared/admin/components/top-nav/SearchButton";
 import { QuickActions } from "@/shared/admin/components/top-nav/QuickActions";
 import { NotificationsBell } from "@/features/admin/dashboard/NotificationsBell";
+import { ADMIN_SETTINGS_HREF } from "@/shared/lib/constants/navigation-data";
 import "@/shared/admin/admin-fullcalendar.css";
 
+/**
+ * The admin area: the top bar (search, +, the bell, then the gear and the
+ * account; PORTALS 3.1) over every admin page. Search (⌘K) and the New
+ * owner sheet live in CommandBarProvider.
+ */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   // Defense-in-depth: middleware checks admin too, but never rely on it alone.
   const { user } = await requireAdmin();
 
   return (
-    <KBar>
-      <QueryProvider>
+    <QueryProvider>
+      <CommandBarProvider>
         <AdminShell
           portal="admin"
           user={{ name: user.name, email: user.email, image: user.profileImage }}
@@ -24,7 +31,9 @@ export default async function AdminLayout({ children }: { children: ReactNode })
               <SearchButton />
               <QuickActions />
               <NotificationsBell />
-              <CircleLink href="/admin/settings" label="Settings">
+              <ControlsDivider />
+              {/* Below md the gear is in the menu sheet. */}
+              <CircleLink href={ADMIN_SETTINGS_HREF} label="Settings" className="hidden md:flex">
                 <Settings />
               </CircleLink>
             </>
@@ -32,7 +41,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         >
           {children}
         </AdminShell>
-      </QueryProvider>
-    </KBar>
+      </CommandBarProvider>
+    </QueryProvider>
   );
 }

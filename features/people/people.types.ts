@@ -1,0 +1,169 @@
+import type { TimelineItem } from "@/features/history/queries/events.reads";
+import type { BoardRow } from "@/features/trips/board.types";
+import type { AdminUserAccount } from "@/features/users/user.types";
+import type { InquiryStatus, TripStage } from "@/shared/domain/values";
+import type { PeoplePill, PersonListRow, PersonRole } from "./domain/people";
+
+/** View models for the People pages (client-safe). */
+
+/** How an owner is paid, as the Owners pill says it. */
+export type PaidBy = "DIRECT_DEPOSIT" | "ZELLE" | "NOT_SET";
+
+/** Whether anyone uses the owner portal: joined, invited, or nobody yet. */
+export type PortalUse = "USING" | "INVITED" | "NONE";
+
+/** A row of the list, with the numbers its pill shows. */
+export interface PeopleListItem extends PersonListRow {
+  guest?: { trips: number; bookedCents: number; lastTripAt: Date | null };
+  ownerInfo?: { boats: number; paidBy: PaidBy; owedNowCents: number; portal: PortalUse };
+  crewInfo?: {
+    captain: boolean;
+    crew: boolean;
+    nextTripAt: Date | null;
+    tripsThisMonth: number;
+    licenseExpiresAt: Date | null;
+  };
+  brokerInfo?: {
+    isTeam: boolean;
+    commissionBps: number | null;
+    owedCents: number;
+    paidThisYearCents: number;
+  };
+  staffInfo?: { admin: boolean; broker: boolean; openLeads: number; openTrips: number; twoFactor: boolean };
+}
+
+export interface PeopleListVM {
+  pill: PeoplePill | null;
+  rows: PeopleListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  now: Date;
+}
+
+/** The customer side of a person: their contact details, consent and where they came from. */
+export interface PersonCustomer {
+  id: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  relayEmail: string | null;
+  company: string | null;
+  socialHandle: string | null;
+  notes: string | null;
+  source: string;
+  stripeCustomerId: string | null;
+  marketingConsentAt: Date | null;
+  marketingConsentSource: string | null;
+  marketingUnsubscribedAt: Date | null;
+  smsConsentAt: Date | null;
+  smsConsentSource: string | null;
+  smsOptedOutAt: Date | null;
+  createdAt: Date;
+}
+
+/** A broker's record and their commissions. */
+export interface PersonBroker {
+  id: string;
+  /** No login: the record's own name and contact are edited here. */
+  recordOnly: boolean;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  isTeam: boolean;
+  commissionBps: number | null;
+  payoutMethod: "STRIPE" | "ZELLE" | null;
+  zelleContact: string | null;
+  isActive: boolean;
+  notes: string | null;
+  owedCents: number;
+  paidThisYearCents: number;
+  createdAt: Date;
+}
+
+/** A lead on a person's page. */
+export interface PersonLeadRow {
+  id: string;
+  status: InquiryStatus;
+  channel: string;
+  message: string | null;
+  preferredDate: string | null;
+  boatName: string | null;
+  createdAt: Date;
+}
+
+/** A trip a captain or crew member is on. */
+export interface PersonCrewTrip {
+  tripId: string;
+  tripRef: string;
+  stage: TripStage;
+  boatName: string;
+  startsAt: Date;
+  endsAt: Date;
+  timezone: string;
+  as: "captain" | "crew";
+}
+
+/** Everything the person page shows; each block only when it applies. */
+export interface PersonPageVM {
+  /** The canonical id: the customer's, else the user's, else the broker's. */
+  id: string;
+  kind: "customer" | "user" | "broker";
+  name: string;
+  firstName: string;
+  initials: string;
+  image: string | null;
+  roles: PersonRole[];
+  deactivated: boolean;
+  email: string | null;
+  phone: string | null;
+  hasLogin: boolean;
+  customer: PersonCustomer | null;
+  account: AdminUserAccount | null;
+  broker: PersonBroker | null;
+  /** Their trips as the guest, newest first, and how many there are in all. */
+  trips: BoardRow[];
+  tripsTotal: number;
+  leads: PersonLeadRow[];
+  /** Staff: open trips assigned to them, soonest first. */
+  assigned: { rows: BoardRow[]; total: number } | null;
+  /** Captains and crew: the next 30 days, and the captain's license. */
+  crewWork: {
+    trips: PersonCrewTrip[];
+    license: { type: string | null; number: string | null; expiresAt: Date | null; uscg: boolean } | null;
+  } | null;
+  owners: AdminUserAccount["owners"];
+  timeline: TimelineItem[];
+  stripeHref: string | null;
+  can: {
+    editCustomer: boolean;
+    editLogin: boolean;
+    setRoles: boolean;
+    editCommission: boolean;
+    /** It's the viewer's own login: no deactivate or delete. */
+    isSelf: boolean;
+  };
+}
+
+/** What a person page request comes to: a page, or the person's one home. */
+export type PersonPageResult = { redirect: string } | { page: PersonPageVM };
+
+/** An owner's boat on an upcoming trip that waits for their OK (PORTALS 9.7, Waiting on them). */
+export interface OwnerWaitingRow {
+  tripId: string;
+  tripRef: string;
+  tripBoatId: string;
+  stage: TripStage;
+  boatName: string;
+  startsAt: Date;
+  endsAt: Date;
+  timezone: string;
+  guestCount: number;
+  occasion: string | null;
+}
+
+/** What the owner face adds to the owner's record: who's waiting on them, and their timeline. */
+export interface OwnerFaceExtras {
+  waiting: OwnerWaitingRow[];
+  timeline: TimelineItem[];
+}

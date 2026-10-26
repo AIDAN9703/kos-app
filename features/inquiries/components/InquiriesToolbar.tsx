@@ -34,7 +34,7 @@ const SCOPES: SegmentedOption<"mine" | "unassigned" | null>[] = [
   { value: "unassigned", label: "Unassigned" },
 ];
 
-/** The inbox toolbar: which ones (to do, by status), search, whose, and the channel and assigned filters. */
+/** The leads toolbar: which ones (to do, by status), search, whose, and the channel and assigned filters. */
 export function InquiriesToolbar({ staff }: { staff: StaffOption[] }) {
   const [filters, setFilters] = useQueryStates(inboxSearchParams, { clearOnDefault: true, shallow: false });
   const update = (patch: { [K in keyof typeof filters]?: (typeof filters)[K] | null }) =>
@@ -68,7 +68,7 @@ export function InquiriesToolbar({ staff }: { staff: StaffOption[] }) {
           placeholder="Search by name, email, phone, boat or message…"
         />
         <SegmentedPills
-          label="Whose inquiries"
+          label="Whose leads"
           options={SCOPES}
           value={filters.scope}
           onChange={(scope) => update({ scope, staff: null })}
@@ -114,7 +114,7 @@ export function InquiriesPagination({ total, page, limit }: { total: number; pag
       totalPages={Math.max(1, Math.ceil(total / limit))}
       page={page}
       limit={limit}
-      entityLabel="inquiries"
+      entityLabel="leads"
       onPageChange={(next) => setFilters({ page: next })}
       onLimitChange={(next) => setFilters({ limit: next, page: 1 })}
     />

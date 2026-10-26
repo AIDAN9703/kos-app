@@ -1,0 +1,67 @@
+import type { AutomationJob, AutomationStep } from "@/features/settings/settings.types";
+import { GlassPanel } from "@/shared/admin/components/glass";
+import { cn } from "@/shared/lib/utils/general-utils";
+
+const STATE_CHIP: Record<"ok" | "failed" | "running" | "waiting", { label: string; className: string }> = {
+  ok: { label: "OK", className: "bg-success-soft text-success ring-success/40" },
+  failed: { label: "Failed", className: "bg-destructive-soft text-destructive ring-destructive/40" },
+  running: { label: "Running", className: "bg-info-soft text-info ring-info/40" },
+  waiting: { label: "Not run", className: "bg-glass-strong text-muted-foreground ring-glass-border" },
+};
+
+function StateChip({ state }: { state: keyof typeof STATE_CHIP }) {
+  const chip = STATE_CHIP[state];
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset",
+        chip.className
+      )}
+    >
+      {chip.label}
+    </span>
+  );
+}
+
+function StepRow({ step }: { step: AutomationStep }) {
+  return (
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-1 rounded-2xl bg-glass-inset px-4 py-2.5">
+      <p className="min-w-40 flex-1 text-sm text-foreground">{step.label}</p>
+      <p className="min-w-0 flex-[2] basis-48 text-xs leading-5 text-muted-foreground">
+        {step.error ?? (step.counts.length > 0 ? step.counts.join(" · ") : step.state === "waiting" ? "" : "Nothing to do")}
+      </p>
+      <StateChip state={step.state} />
+    </li>
+  );
+}
+
+/**
+ * Settings > Automations (PORTALS 10.3): each scheduled job's last run and
+ * what every step did. Nobody has to watch it: failures go to the bell.
+ */
+export function AutomationsList({ jobs }: { jobs: AutomationJob[] }) {
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      {jobs.map((job) => (
+        <GlassPanel
+          key={job.job}
+          title={job.title}
+          aside={job.lastRun ? <StateChip state={job.lastRun.state} /> : null}
+        >
+          <p className="text-xs text-muted-foreground">
+            {job.schedule}
+            {job.schedule ? " · " : ""}
+            {job.lastRun ? `Last ran ${job.lastRun.startedLabel}` : "Hasn't run yet"}
+          </p>
+          {job.lastRun ? (
+            <ul className="flex flex-col gap-1.5">
+              {job.steps.map((step) => (
+                <StepRow key={step.name} step={step} />
+              ))}
+            </ul>
+          ) : null}
+        </GlassPanel>
+      ))}
+    </div>
+  );
+}

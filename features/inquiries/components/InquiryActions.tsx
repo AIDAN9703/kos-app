@@ -179,7 +179,7 @@ export function InquiryActions({
       <Dialog open={closing} onOpenChange={setClosing}>
         <DialogContent className="rounded-2xl">
           <DialogHeader>
-            <DialogTitle>Close this inquiry</DialogTitle>
+            <DialogTitle>Close this lead</DialogTitle>
             <DialogDescription>It leaves the to-do list. You can reopen it later.</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
@@ -226,7 +226,7 @@ export function InquiryActions({
                 )
               }
             >
-              {pending ? "Closing…" : "Close inquiry"}
+              {pending ? "Closing…" : "Close lead"}
             </Button>
           </DialogFooter>
         </DialogContent>

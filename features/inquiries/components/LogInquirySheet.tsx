@@ -23,14 +23,15 @@ import {
   SheetTitle,
 } from "@/shared/components/ui/sheet";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { CHANNELS, REGION_IDS, type Channel, type RegionId } from "@/shared/domain/values";
+import { CHANNELS, type Channel, type RegionId } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { pickableRegions } from "@/features/settings/domain/regions";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import type { StaffOption } from "@/features/trips/components/board/AssignedCell";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { logInquiryAction } from "../inquiries.actions";
 import { inboxSearchParams } from "./inbox-search-params";
-import { REGION_LABELS } from "./inquiry-presentation";
 
 /** The ways staff hear from someone: a form or a marketplace email arrives on its own. */
 const LOGGED_CHANNELS = CHANNELS.filter((c) => c !== "WEBSITE");
@@ -48,7 +49,7 @@ const EMPTY = {
 };
 type TextField = keyof typeof EMPTY;
 
-/** Opens the "Log an inquiry" sheet (?log=true). */
+/** Opens the "Log a lead" sheet (?log=true). */
 export function LogInquiryButton() {
   const [, setFilters] = useQueryStates(inboxSearchParams);
   return (
@@ -57,26 +58,29 @@ export function LogInquiryButton() {
       onClick={() => setFilters({ log: true }, { shallow: true })}
     >
       <Plus className="h-3.5 w-3.5" />
-      Log an inquiry
+      Log a lead
     </Button>
   );
 }
 
 /**
- * Log a call, a text, a DM or a walk-in as an inquiry (rule 5.1), from the
+ * Log a call, a text, a DM or a walk-in as a lead (rule 5.1), from the
  * right-hand sheet. It's yours unless an admin picks someone else. The guest
  * gets the usual "we got your question" email unless you say you've already
- * replied. Opens the new inquiry when saved.
+ * replied. Opens the new lead when saved.
  */
 export function LogInquirySheet({
   basePath,
   staff,
   viewerId,
+  regions,
 }: {
   basePath: string;
   /** Admins may log it for someone else; empty for brokers. */
   staff: StaffOption[];
   viewerId: string;
+  /** The region list; the sheet offers the active ones. */
+  regions: RegionChoice[];
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -136,11 +140,11 @@ export function LogInquirySheet({
     });
     setSaving(false);
     if (!result.success || !result.data) {
-      setError(result.error ?? "Couldn't log the inquiry.");
+      setError(result.error ?? "Couldn't log the lead.");
       setFieldErrors(result.fieldErrors ?? {});
       return;
     }
-    toast({ title: "Inquiry logged" });
+    toast({ title: "Lead logged" });
     const { inquiryId } = result.data;
     reset();
     router.push(`${basePath}/${inquiryId}`);
@@ -177,7 +181,7 @@ export function LogInquirySheet({
     <Sheet open={log === true} onOpenChange={(next) => (next ? void setFilters({ log: true }) : close())}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 bg-card p-0 sm:max-w-md">
         <SheetHeader className="border-b border-border px-6 py-5 text-left">
-          <SheetTitle>Log an inquiry</SheetTitle>
+          <SheetTitle>Log a lead</SheetTitle>
           <SheetDescription>A call, a text, a DM or a walk-in. Website forms and marketplace emails arrive on their own.</SheetDescription>
         </SheetHeader>
 
@@ -241,9 +245,9 @@ export function LogInquirySheet({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">Not sure yet</SelectItem>
-                {REGION_IDS.map((r) => (
-                  <SelectItem key={r} value={r}>
-                    {REGION_LABELS[r]}
+                {pickableRegions(regions, regionId).map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -293,7 +297,7 @@ export function LogInquirySheet({
           </Button>
           <Button type="submit" form="log-inquiry-form" disabled={saving}>
             {saving ? <Loader2 className="animate-spin" /> : null}
-            {saving ? "Saving…" : "Log inquiry"}
+            {saving ? "Saving…" : "Log lead"}
           </Button>
         </div>
       </SheetContent>
