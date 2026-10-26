@@ -1,8 +1,9 @@
 # KOS Yachts: how the business works (questions to settle first)
 
-_Status: **DRAFT** (2026-10-21), for Aidan and Luke. The code redesign waits on this.
-Once the answers are in, they become the business rules, then the data model, then the
-code plan (`docs/ARCHITECTURE.md`, which is on hold until then)._
+_Status: **Background** (updated 2026-10-25), for Aidan and Luke. These are the
+questions behind the business rules, with Aidan's answers from 2026-10-21. The answers
+became `BUSINESS-RULES.md`, and the new app is built on them (being tested, not live
+yet). Read `BUSINESS-RULES.md` first; this file explains the thinking behind it._
 
 ## Decisions so far (Aidan, 2026-10-21)
 

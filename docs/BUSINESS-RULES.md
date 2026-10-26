@@ -1,9 +1,9 @@
 # KOS Yachts business rules
 
-_Status: **DRAFT for sign-off** (2026-10-21). Written from Aidan's answers in
-`docs/BUSINESS-MODEL.md`. Once Aidan and Luke sign off, this is what the app has to do.
-The data model (`docs/DATA-MODEL.md`) follows from it, then the code plan
-(`docs/ARCHITECTURE.md`)._
+_Status: **For Luke's sign-off** (updated 2026-10-25). Written from Aidan's answers in
+`BUSINESS-MODEL.md`. The new app is built on these rules and is being tested; it isn't
+live yet. Where a rule is still open, the app uses the default shown, and section 16
+lists every one for Luke to confirm or change._
 
 **How to read it**
 - Rules are numbered (3.2, 8.1) so you can point at one.
