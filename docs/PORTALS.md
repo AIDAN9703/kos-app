@@ -1,8 +1,8 @@
 # KOS admin, owner and broker portals
 
 _Status: **Approved** (Aidan, 2026-10-25), with the default for each question in section
-14. **Wave 0 is built** on `redesign` (2026-10-26, see 13.1). It isn't live: prod moves
-over at the cutover. Waves 1 to 5 aren't built yet._
+14. **Waves 0 and 1 are built** on `redesign` (2026-10-26, see 13.1 and 13.3). They
+aren't live: prod moves over at the cutover. Waves 2 to 5 aren't built yet._
 
 **How to read it**
 - Sections are numbered (7.4, 9.3) so you can point at one.
@@ -1550,7 +1550,7 @@ Wave 0 took 0090 (`0090_kos-fleet`, 12.5), so this one is 0091 or later.
 - Trip 1003's $4,500 "paid outside the app" payout sits on a house boat: move the boat
   back to its real owner first, or void it. _Waits for the owner list (13.1)._
 - **Done in the data, wave 0:** hide Greece (active, no boats). 0090 turns the region
-  off, but the pickers still list it from code; wave 1 builds them from active regions.
+  off. Since wave 1 the pickers offer only active regions (13.3).
 - Give the 7 live boats with no rate a rate, or hide them. _Luke's call (13.1)._
 
 ### 12.6 Rules to rewrite in BUSINESS-RULES
@@ -1583,7 +1583,7 @@ way.
 | Wave | Delivers | Deletes | Size |
 |---|---|---|---|
 | **0. Quick fixes and proof** (built 2026-10-26, 13.1) | <ul><li>`reserveIfPaid` calls `confirmIfReady` (the dead end)</li><li>`autoPayoutDate` and the payout cutoff use the local day after the trip (8.6)</li><li>Staff "Owner" becomes **Assigned** on the board, inquiries, the Log sheet and the filters</li><li>Pills always labelled</li><li>New boat requires an owner</li><li>The data fixes in 12.5 (except the owner list)</li><li>Every cron step and the Stripe webhook run against the redesign database; trip 1005 as the live test (10.6)</li></ul> | <ul><li>The greeting emoji, Total users and Total boats</li><li>The KOS Yachts default in `admin-create-edit-boat-form`</li><li>The `'booking'` leftovers: kbar `SearchResult.type`, `/api/admin/calendar-events` `extendedProps.type` and `bookingId`, BoatShowcase `proposed`</li><li>The stale `DeskCalendar` comment</li></ul> | 2–3 days |
-| **1. Shell, Today, People** | <ul><li>Six labelled pills, the gear's Settings tabs, the + menu, search with one hit per person and Ask KOS, the bell</li><li>Today: the hero kept, Needs you, Next 7 days, Recent money</li><li>People list, person page, owner face at `/admin/people/owners/[id]`</li><li>Brokers without a login; the broker % row</li><li>All the redirects in 3.4</li></ul> | <ul><li>`/admin/customers/**`, `/admin/users/**`, `/admin/owners/**` pages (redirects stay); the Boats "Owners" button</li><li>The Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills</li><li>Marketing > Contacts</li><li>`CustomerDetailsCard` / `UserDetailsCard` and `CustomerTrips` / `UserRecords` duplicates</li><li>`DeskCalendar`, the hero's region pills, `NeedsAttention`</li><li>The Owners page paragraph about the Stripe balance</li><li>Filler eyebrows ("Customer", "Boats", "House account", "Inquiry")</li></ul> | About 1 week |
+| **1. Shell, Today, People** (built 2026-10-26, 13.3) | <ul><li>Six labelled pills, the gear's Settings tabs, the + menu, search with one hit per person and Ask KOS, the bell</li><li>Today: the hero kept, Needs you, Next 7 days, Recent money</li><li>People list, person page, owner face at `/admin/people/owners/[id]`</li><li>Brokers without a login; the broker % row</li><li>All the redirects in 3.4</li></ul> | <ul><li>`/admin/customers/**`, `/admin/users/**`, `/admin/owners/**` pages (redirects stay); the Boats "Owners" button</li><li>The Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills</li><li>Marketing > Contacts</li><li>`CustomerDetailsCard` / `UserDetailsCard` and `CustomerTrips` / `UserRecords` duplicates</li><li>`DeskCalendar`, the hero's region pills, `NeedsAttention`</li><li>The Owners page paragraph about the Stripe balance</li><li>Filler eyebrows ("Customer", "Boats", "House account", "Inquiry")</li></ul> | About 1 week |
 | **2. Trips, the trip page, the money card, Calendar** | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
 | **3. Boats on one page, and the owner move** | <ul><li>First: how its migration reaches prod (13.2)</li><li>Migration 0091 (12.1)</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** Luke's list applied with the sheet (the rename to KOS fleet was done in wave 0); invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
 | **4. Owner confirmation and the owner portal** | <ul><li>Ask, remind, deadline, quiet hours and short notice in `tick`; the hold on Requested trips; late yes; decline with blocks</li><li>`/o/[token]`; the owner, guest and captain templates</li><li>AUTO for fleet (turned on now) and pre-approved boats; asking again on changes; owner notices</li><li>Overview with Waiting on you; Charters with Requests and the charter page</li><li>The owner boat page tabs: calendar with holds and imports and Connect a calendar; Rates and rules with "Ask me"; Listing in glass for every boat, insurance upload</li><li>Earnings with one set of payout words; Team in the account menu; the glass invite page; the payout nudge</li><li>`OWNER_STAGES` widened to asks</li></ul> | <ul><li>`OwnerOkDialog` as the only path (it becomes Answer for the owner, note optional)</li><li>"Request a change" → /contact</li><li>The Team tab</li><li>Money stats on Overview and per-boat money in `FleetRows`</li><li>`PAY_NOTES`, `PAY_STATE_HELP` and `statusChip` drift, and help in `title` tooltips</li><li>The cream theme for editing live boats</li><li>The Team page's "Invite a captain" subtitle</li></ul> | About 1.5 weeks |
@@ -1695,6 +1695,215 @@ run that applies 0088 and drops the old tables (APP-STATE section 16).
   so release B's 0090 then changes nothing.
 
 Decide between A and B before wave 3 starts.
+
+### 13.3 Wave 1, built (2026-10-26)
+On `redesign`, not live. The gate is green: typecheck, lint with no errors (the same 3
+warnings), 1,401 unit tests in 101 files, and all 16 database tests. One thing hasn't happened yet,
+and BACKLOG section 1 lists it:
+- Nobody has opened the new screens in a browser. There was no admin session.
+
+**What was done**
+- **The top bar (3.1).** Six labelled pills: Today, Trips, Calendar, Boats, People and
+  Money. Then search, +, the bell, the gear and the account.
+  - From `lg` it's one row. From `md` to `lg`, the pills take a second row.
+  - Below `md`, Today stays. The other five pills and Settings open from a round menu
+    button. Search, + and the bell stay. Below `sm` the logo and the date go too.
+  - The broker portal keeps its two pills inline on phones. "Inquiries" is now "Leads".
+- **Search (3.3).** A new command bar (cmdk) replaces kbar. kbar's own filter dropped
+  amount hits and reordered the ranking. The new bar finds:
+  - trips by number, guest or amount: what's owed, the deposit while nothing is paid,
+    the total, or a payment of exactly that much
+  - leads, people, owners and boats, 5 of each. A person is one hit, and it opens their
+    canonical page.
+  - the pages and the + actions
+  - last, "Ask KOS: …". It opens `/admin/assistant?q=` with the question typed in but not
+    sent, so no assistant credits are spent by accident.
+- **The + menu:** New trip · Log a lead · New boat · New owner (the New owner sheet, in
+  place) · New person. "New blog post" is now the New post button on Settings > Blog.
+- **Settings (3.3)** at `/admin/settings`. Tabs: Business rules · Add-ons · Campaigns ·
+  Blog · Regions · Automations. Add-ons, Campaigns and Blog are the old pages, moved.
+  Campaigns also has Import CSV.
+  - **Regions:** an On/Off switch per region. It saves at once and is logged as a
+    settings change.
+  - **Automations:** each job's last run, in Eastern time: OK or failed, and what each
+    step did. Read-only.
+  - **The region pickers** offer the active regions, plus the one a record already has.
+    That covers the board, Calendar, Log a lead, a boat's booking settings and List your
+    boat. Wave 0's Greece leftover (13.1) is done.
+- **Today (9.1).**
+  - The hero over the fleet photo: "Booked in {month}" with its line, and four chips:
+    KOS revenue, To collect, Waiting on owners and Zelle to send.
+  - No greeting (wave 0's leftover), no New trip button, no region pills.
+  - Then Needs you and Next 7 days, with Recent money on the right from `xl`.
+  - Each block loads on its own. If one fails, it shows a Retry and the others still
+    render.
+- **Needs you** is one read (`getNeedsYou`). Today's block, the hero's two counts and the
+  bell all use it.
+  - **Rows from today's signals** (interim decision 8), each with its button:
+
+    | Row | Button |
+    |---|---|
+    | A lead or a request to book waiting for a reply | Reply |
+    | A boat without its owner's OK | Answer for {owner}, and a glass Call when there's a phone |
+    | No captain on a booked trip within 7 days | Assign a captain |
+    | A balance overdue | Opens the trip |
+    | A quote whose hold ends soon | Nudge {guest}: the quote again, by email or text |
+    | Zelle owner pay due | Mark sent |
+    | A failed message, Stripe event or job run (System, for 7 days) | Opens what it's about, the event in Stripe, or Settings > Automations |
+
+  - **Nothing the old list showed is lost.** Every other Needs attention flag is a row
+    that opens its record: paid not reserved, refund due or to review, dispute, payment
+    on a closed trip, owner pay missing or to decide, calendar clash, failed payout and
+    insurance.
+  - **The groups:**
+    - Now: overdue balances, disputes, refunds due, failed payouts, System rows, and
+      anything past due.
+    - Today: due within 24 hours.
+    - This week: the rest.
+
+    Five rows a group, then "+n more". Mine or Everyone is remembered for each viewer.
+  - **The kinds are a registry** (`NEEDS_YOU_TYPES`). Wave 4's "didn't answer" and wave
+    5's "Stripe balance short" each need one entry, their facts and a row builder.
+  - **The bell** shows Now and Today. Its badge is red when Now has rows.
+  - **Brokers** see only their own rows. They never see owner pay, System rows or an
+    owner's phone.
+- **People (9.6)** at `/admin/people`.
+  - **The rows:** one per person (a customer with its login, a login with no customer,
+    a broker with no login), and one per owner record. KOS fleet comes first, with "Kept
+    by KOS". Sorted by last activity.
+  - **Pills:** Everyone · Guests · Owners · Crew · Brokers · Staff, with the 9.6 columns.
+    Then **Mailing list**, the old Marketing > Contacts.
+  - **Filters:** Email list OK, Texts OK, Has a login, Deactivated.
+  - **Add person** (+, or `?new=1`) asks what they are:
+    - Guest
+    - Owner: the owner sheet
+    - Captain or Crew: a login, then their profile
+    - Broker: a record with no login
+    - Staff
+  - **The person page,** `/admin/people/[id]`, takes a customer, user or broker id and
+    redirects to the canonical one (3.4).
+    - Blocks: Details (row editing, as on the old Users page), Trips and leads, Work,
+      Commission (rate % and team or outside), Owner of, Consent and Timeline.
+    - A guest's gold button is New trip for {name}.
+  - **The owner face,** `/admin/people/owners/[id]`.
+    - The header says how they're paid and who uses the portal.
+    - Blocks: Waiting on them (Answer for {owner}), Boats (Move boats here, Move to…),
+      Money, Team, Details and Timeline.
+    - Money is what's due, waiting on a decision, coming and paid, with record and void.
+    - Details is row editing, with Check with Stripe.
+- **Money (9.9)** at `/admin/money`, with two tabs this wave:
+  - **To collect:** guests' balances, grouped Overdue · Due this week · Later. Each row
+    has Copy pay link, and the row opens the trip.
+  - **To pay** (admins), in four groups:
+    - Send by Zelle, with Mark sent
+    - Going automatically: direct deposit for trips ending in the next 14 days, with the
+      release day
+    - Waiting on a decision: Set owner pay opens the trip
+    - Problems: failed payouts, with Open owner
+- **Leads under Trips:** the existing leads list at `/admin/trips/leads`, and the lead
+  page at `/admin/trips/leads/[id]`. A Trips · Leads switch sits on the board, the list
+  and the lead page.
+- **Calendar** at `/admin/calendar`: the board's old calendar view, with its region
+  filter.
+- **Redirects** for every old page in the Deletes column, keeping the search and filters.
+  APP-STATE section 11 has the table. Links, alerts and page refreshes use the new URLs.
+- **Words (2.2):** Lead, Guest, Person, Assigned and KOS fleet on every screen touched,
+  in the assistant's prompt and in the team's alerts. The money labels wait for wave 2.
+- **Deleted:**
+  - the Customers, Users and Owners pages (the redirects stay), with their tables and
+    cards, including `CustomerDetailsCard`, `UserDetailsCard`, `CustomerRecords` and
+    `UserRecords`
+  - the Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills
+  - Marketing > Contacts and its tabs
+  - `DeskCalendar`, `NeedsAttention` and the activity feed
+  - the hero's region pills
+  - the Owners page's paragraph about the Stripe balance
+  - the Boats "Owners" button
+  - the four filler eyebrows
+  - kbar, components and package.
+
+**The interim decisions** (the lead's, for this wave)
+
+| The spec | Wave 1 | Until |
+|---|---|---|
+| Leads are the first lane of Trips; `/admin/inquiries` → `/admin/trips?lane=new` | Leads under the Trips pill at `/admin/trips/leads`, with a Trips · Leads switch. `/admin/inquiries/**` redirects there. | Wave 2 |
+| One New door for trips and leads | + has New trip, and Log a lead (`/admin/trips/leads?log=true`) | Wave 2 |
+| Calendar is a boats × days grid with Find a free boat | `/admin/calendar` is the month calendar. `?view=calendar` redirects there. | Wave 2 |
+| Waiting on owners opens Trips, Waiting on: Owner | It opens Today's Needs you | Wave 2 |
+| Money: To collect · To pay · Commissions · Report | To collect and To pay only, with no placeholders | Wave 5 |
+| Needs you with every kind in 9.1 | Today's signals only, with the kinds in a registry | Waves 4 and 5 |
+| New boat is a sheet, `/admin/boats?new=1` | + opens `/admin/boats/create` | Wave 3 |
+
+**Where it differs from the spec**
+- **KOS fleet boats** get "Answer for KOS fleet" only on booked trips inside the 48-hour
+  not-confirmed window. They don't count in Waiting on owners. Otherwise 223 boats would
+  fill Needs you.
+  - One rule, `ownerOkDue`, decides it for Needs you, the hero, Next 7 days ("KOS fleet,
+    no OK") and the owner face.
+- **An overdue balance's button opens the trip** ("Open KOS-1038"). To collect has Copy
+  pay link instead of Send link and Record payment. There's no "send the balance link"
+  action until wave 2.
+- **The KOS revenue chip doesn't link** until Money > Report (wave 5). "Booked in" stays
+  short ($41.3K).
+- **No Undo** after a row's action. None exists yet.
+- **Brokers' Needs you** has only the rows assigned to them. The old list also gave them
+  the unassigned ones.
+- **Regions:** a region with live boats can't be turned off. The switch says why.
+- **The lead page** has the switch above its header and keeps its back arrow.
+  - The admin leads list is titled Trips.
+  - The switch reads "Leads · 3 open", the "Label · n" style of the owner's Charters tab.
+- **People**
+  - Import is on the Mailing list view (Import CSV and Sync), not a ⋯ on every view.
+  - The Mailing list's own list filter is now `?source=`, since `?list=email` picks the
+    view.
+  - On a phone it's the same table, with the secondary columns hidden.
+- **The owner face**
+  - No Open as owner: there's no read-only view as the owner yet.
+  - No Ask again (wave 4), and no Agreed to texts (0091's `owner_account.sms_consent_at`).
+  - No hero photo.
+  - Boats is the list with Move, not cards with nets.
+  - KOS fleet's Money isn't "Kept by KOS" yet. It needs wave 2's KOS keeps figure.
+- **Money**
+  - To pay also has Waiting on a decision. 9.9 has it, but interim decision 4 didn't
+    list it.
+  - The tabs sit right of the title.
+  - Mark sent is a new Zelle dialog. The owner face's own Record a payout dialog stays,
+    so two dialogs do the same job (BACKLOG).
+- **Search by amount** runs only for a query written as money ($, a comma or cents), or
+  3 or more digits that aren't an existing trip's number. It reads the 400 most recently
+  changed trips from the last 365 days, then payments of exactly that amount.
+- **Settings:** every tab is titled "Settings", in the compact layout, with the tab's
+  action on the right. Business rules' subtitle became a note at the bottom.
+
+**What moved**
+- **To wave 2:**
+  - leads into the board's lanes, with one New door and the composer's `?leadId=`
+  - the Calendar grid and Find a free boat
+  - Send the balance link. It then becomes the overdue row's button and To collect's.
+  - the board's Waiting-on filter. The hero chip then opens it.
+  - the KOS revenue → KOS keeps rename
+  - "Kept by KOS" on KOS fleet's face
+- **To wave 3:**
+  - New boat as a sheet
+  - the Owners pill's Asks column, and the owner face's Agreed to texts (0091)
+  - the owner face's boat cards
+- **To wave 4:**
+  - Ask again, and the "didn't answer" row
+  - the trip page's `OwnerOkDialog`. Needs you and the owner face already share
+    `AnswerForOwnerDialog`.
+- **To wave 5:**
+  - Money's Commissions and Report. The KOS revenue chip then links to Report.
+  - Stripe balance short, as a System row and a To pay problem
+  - Use $480 in place
+  - Zelle refunds to guests on To pay
+  - Last reminder, Bank payments clearing, and Paid but the dates were taken, on To
+    collect
+  - the broker portal's bell, search and +
+- **Done early:** most of wave 5's "automation health in the bell; Settings >
+  Automations". Failed job runs, messages and Stripe events are System rows, and
+  Automations lists each job's last run. Left for wave 5: a job that didn't run at all
+  (`job_missed`).
+- **In no wave yet:** Open as owner (BACKLOG).
 
 ---
 

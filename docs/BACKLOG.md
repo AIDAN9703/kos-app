@@ -1,8 +1,9 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-10-26, after wave 0
-of the portal redesign (`docs/PORTALS.md` 13.1) on branch `redesign`. Items the rebuild
+work; this file is what we've decided to do later. Last updated 2026-10-26, after waves 0 and 1
+of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3) on branch `redesign`. The
+redesign's own later waves are planned in PORTALS section 13, not here. Items the rebuild
 finished are listed at the end.
 
 ---
@@ -20,8 +21,9 @@ section 13.
   1. a quote from creation to paid and confirmed
   2. one Instant Book
   3. one Zelle payment
-- Then try the rest: the inquiry inbox, the trip page, the guest's trips, the owner
-  portal, refunds.
+- Then try the rest: Today and the bell, search, People and the owner face, Money,
+  Settings, the leads, the trip page, the guest's trips, the owner portal, refunds.
+  Wave 1's list of what to look at closely is below.
 
 ### Before the cutover
 - **Build the maintenance switch.** A small commit on `clean-branch`: `MAINTENANCE=1`
@@ -56,7 +58,9 @@ section 13.
 
 ### After the cutover
 - **Boats to their real owners.** 223 of 224 dev boats sit under KOS's own record. With
-  Luke's list, staff move each one with "correct owner" on `/admin/owners`.
+  Luke's list, staff move each one on the owner's face (`/admin/people/owners/[id]`):
+  "Move boats here", then "It was filed under the wrong owner". PORTALS wave 3's Set owner
+  sheet does it with the nets in one save.
 - **Regions.** Boats with no region are off the site (43 on dev). Staff set each one in
   the boat form.
 - **Owner nets.** Only 4 of 548 dev rates have one. Without a net, a boat KOS manages for
@@ -119,6 +123,42 @@ section 13.
   GROUP BY t.id, t.number
   HAVING bool_and(tb.owner_confirmed_at IS NOT NULL AND tb.captain_user_id IS NOT NULL);
   ```
+
+### Left open by wave 1 (2026-10-26)
+- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
+  yet: there was no admin session. Look closely at:
+  - the top bar: one row at `lg`, two rows from `md` to `lg`, and the menu sheet on a
+    phone; the broker's bar on a phone
+  - Today's Next 7 days rows at 1280, whose chips may wrap
+  - People's filter pills
+  - the Trips · Leads switch on the lead page
+  - the search bar's Searching row
+  - the admin error page
+  - Money's rows on a phone
+  - the Settings tabs, which scroll sideways on a phone
+  - turning a region off and on: the pickers should change at once
+- **Turning a region off doesn't refuse new records there.** The pickers offer only
+  active regions. But the server still accepts any of the four for a boat's booking
+  settings, a listing, Log a lead, trips and the assistant's tools. Decide whether off
+  should also refuse.
+- **Two Zelle dialogs.** Mark sent (Money and Today) and the owner face's Record a payout
+  do the same job. Make the face use Mark sent, or move both into owner payouts. PORTALS
+  wave 5 moves the face's due list to Money anyway.
+- **Broker edits aren't in the history.** Changes to a broker's rate, team or contact
+  aren't logged. Events have no broker subject, and there's no event type for it
+  (`shared/domain/event-types.ts`).
+- **Search by amount misses older trips.** It reads the 400 most recently changed trips
+  from the last 365 days, then payments of exactly that amount. Lifting the limit needs
+  money in SQL (section 10).
+- **No Undo** after a Needs you action. No undo action exists.
+- **Open as owner,** on the owner face (PORTALS 9.7): the owner's portal, read-only, as
+  they see it. No wave builds it yet.
+- **ARCHITECTURE isn't updated for wave 1:**
+  - the new folders `features/people`, `features/money` and `features/settings`
+  - the `region` table's writes, now in `features/settings/queries/regions.writes.ts`
+  - `getRegionChoices` and its cache tag, `pickableRegions` and `LISTING_REGION_WORDS`
+- **Unused, from before wave 1:** `shared/components/ui/{alert,separator,skeleton}.tsx`
+  and `userService.isAssignableStaff`.
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand
@@ -293,7 +333,7 @@ variables.
 
 ## 8. Safety nets
 - **CI:** typecheck, lint and the unit tests on every push, as a GitHub Action. The tests
-  exist now (1,236 unit tests in 86 files, and 14 database tests); nothing runs them on
+  exist now (1,401 unit tests in 101 files, and 16 database tests); nothing runs them on
   push.
 - **Automated access tests:** every role against every door.
 - **Error monitoring (Sentry)**, so a failed payment or checkout alerts us.

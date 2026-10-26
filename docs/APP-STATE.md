@@ -1,6 +1,6 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-10-26** for what wave 0 of `docs/PORTALS.md` changed, and
+_Last checked: **2026-10-26** for what waves 0 and 1 of `docs/PORTALS.md` changed, and
 **2026-10-23** for the rest, against the code on branch `redesign` (the worktree
 `/Users/aidan/kos-app-redesign`) and the Neon `redesign` database. Claims here were
 checked in the code, not assumed. Update the date when you check again._
@@ -49,6 +49,17 @@ checked in the code, not assumed. Update the date when you check again._
     9).
   - The gate: typecheck passes, lint has no errors (3 warnings), and 1,236 unit tests in
     86 files pass. The 14 database tests passed on a throwaway copy.
+- **Wave 1 is built too** (`docs/PORTALS.md` 13.3, 2026-10-26). It's the admin's new
+  shape (section 11):
+  - six pills (Today, Trips, Calendar, Boats, People, Money), with search, +, the bell
+    and the gear (Settings)
+  - Today with Needs you
+  - People in place of Customers, Users and Owners
+  - Money with To collect and To pay
+  - Every old admin URL redirects.
+  - The gate: typecheck passes, lint has no errors (3 warnings), and 1,401 unit tests in
+    101 files pass, and all 16 database tests pass. Nobody has opened the new screens in a
+    browser yet.
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -75,6 +86,10 @@ checked in the code, not assumed. Update the date when you check again._
   trip's history. Every email and text is a message row, shown there too (rules 13.1,
   14.4).
 
+**On screen** (PORTALS 2.2, since wave 1), an inquiry is a **lead**. Customers, logins
+and brokers are **people**, each with role chips (Guest, Owner, Captain, Crew, Broker,
+Staff). The tables keep their names.
+
 **Trip stages** (rule 6)
 
 | Stage | How a trip gets there | Holds the date? |
@@ -92,32 +107,34 @@ reconfirmed (6.4). A Lost trip can be reopened.
 
 ---
 
-## 3. Sales: inquiries, customers and trips
+## 3. Sales: leads, guests and trips
 
-**Inquiries** (`/admin/inquiries`; brokers at `/brokers/inquiries`)
+**Leads** (inquiries in the data). Admins have them at `/admin/trips/leads`, under the
+Trips pill, with a Trips · Leads switch. Brokers have them at `/brokers/inquiries`.
 - **Where they come from**
   - the home, contact, term-charter and boat-question forms (no account needed)
   - marketplace emails from Boatsetter and GetMyBoat, read by a parser with an AI
     fallback
-  - staff, with "Log an inquiry", for phone calls, Instagram, WhatsApp and the like
+  - staff, with "Log a lead", for phone calls, Instagram, WhatsApp and the like
 - The team gets an alert. The guest gets "we got your question" when they gave an email,
   except for marketplace leads and ones staff logged as already answered.
 - Staff claim or assign it, record each reply and how it was made, add notes, close it
   with a reason, reopen it, or convert it to a trip. Converting marks it Converted, so
   conversion can be reported.
 - **The 24-hour promise** (5.3). From 20 hours on, the assigned staff member is alerted
-  about an inquiry nobody has answered. The same goes for a guest's request to book
-  that's still Requested.
+  about a lead nobody has answered. The same goes for a guest's request to book that's
+  still Requested. Both are Needs you rows too (section 11).
 
-**Customers** (`/admin/customers`)
-- A list, and a page per customer with their trips, inquiries and history.
-- Staff edit the name, email, phone, company and notes.
+**Guests** are people with the Guest chip, in People (section 11).
+- Each has a page with their trips, leads and history.
+- Staff edit the name, email, phone, company, handle and notes in place.
 
 **The trips board** (`/admin/trips`; brokers see theirs at `/brokers`)
-- Trips by stage, with search, filters, attention flags, claim and assign, and a
-  calendar view.
+- Trips by stage, with search, filters, attention flags, and claim and assign.
+- The Trips · Leads switch at the top goes to the leads. The calendar view moved to the
+  Calendar pill.
 - An Instant Book trip whose checkout isn't finished appears in no list.
-- Old `/admin/bookings` links redirect to the trip or the inquiry.
+- Old `/admin/bookings` links redirect to the trip or the lead.
 
 **The composer** (`/admin/trips/new`)
 - It creates a trip or converts an inquiry: one or several boats, prices from each
@@ -262,20 +279,24 @@ disputes, and settles stuck owner transfers.
 **When pay waits**
 - A dispute is open.
 - The trip was cancelled, or the boat dropped, and owner pay hasn't been decided again
-  since. Needs attention shows the decision, with the suggested amount: the owner's
-  share of what KOS keeps (9.3).
+  since. Needs you and Money > To pay show the decision, with the suggested amount: the
+  owner's share of what KOS keeps (9.3).
 - Everything was refunded before the trip.
 - The trip isn't booked.
 
 Saving owner pay again lifts the hold, even at the same amount. If owner pay drops below
 what's held, the extra is pulled back at once.
 
-**Owner records** (`/admin/owners`)
-- Each owner's boats, people, invites, payout method and payouts. Staff record and void
-  Zelle payments there.
-- **A boat changes owner** (11.8). "Change owner" is a sale: upcoming open trips move to
-  the new owner. "Correct owner" fixes a mistake: every trip moves. Either way, held pay
-  is pulled back from the previous owner.
+**Owner records** are People's Owners pill. Each opens on its owner face,
+`/admin/people/owners/[id]` (section 11).
+- The face has the owner's boats, who's waiting on their OK, their payouts, their team
+  and invites, and their details, with how they're paid.
+- Staff record and void Zelle payments there. Money > To pay's Mark sent records one
+  too.
+- **A boat changes owner** (11.8), with "Move boats here" or "Move to…" on the face.
+  - "The boat changed hands" is a sale: upcoming open trips move to the new owner.
+  - "It was filed under the wrong owner" fixes a mistake: every trip moves.
+  - Either way, held pay is pulled back from the previous owner.
 
 **The owner portal** (`/owner`)
 - Tabs: Overview, My boats and Charters, plus Earnings and Team for the Owner role.
@@ -304,12 +325,16 @@ staff set its margin and turn it on in the boat form. There's no review queue (3
   with a KOS trip is alerted once (10.4).
 - **The export feed** shows busy times only, labelled "Busy", each ending after the
   turnaround (10.5). Staff can revoke a boat's feed links.
-- **The admin calendar** shows trips, holds, blocks and imported events, with completed
-  trips included.
+- **The Calendar pill** (`/admin/calendar`) shows a month of trips, holds, blocks and
+  imported events, completed trips included, for one region or all. It's the board's old
+  calendar view, until wave 2 builds the boats × days grid (PORTALS 9.5).
 - **Regions.** Every boat is in Miami, Chicago, Connecticut or Greece, and its trips show
   in that region's time. A boat with no region is off the site until staff give it one.
-  Greece has no boats, and 0090 turns it off in the data. The pickers still list it,
-  until wave 1 builds them from active regions.
+  - Greece has no boats, and it's off (0090).
+  - Admins turn a region on or off in Settings > Regions. A region with live boats stays
+    on.
+  - Every region picker offers the active regions, plus the one a record already has.
+    The server still accepts any of the four (section 14).
 
 ---
 
@@ -332,8 +357,11 @@ staff set its margin and turn it on in the boat form. There's no review queue (3
   error counts as STOP too.
 - **Marketing email** goes only to customers with recorded consent (14.2). Unsubscribing
   in Resend turns it off.
-- **Team alerts** go to the trip's or inquiry's assigned staff member, plus
+- **Team alerts** go to the trip's or lead's assigned staff member, plus
   `ADMIN_ALERT_EMAIL`.
+- **A message that failed for good** (5 tries, or still failing after 48 hours) is a
+  System row in Needs you for a week, when it was about a trip, a lead, an owner or a
+  guest.
 - **Outside production**
   - Guest and owner email goes to `delivered@resend.dev`, unless `ALLOW_REAL_EMAIL=1`.
   - Team email goes to `ADMIN_ALERT_EMAIL`'s addresses as they are. The assigned staff
@@ -361,6 +389,13 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 Vercel runs these only on production deployments. Locally and on `redesign`, someone has
 to call them.
 
+**Seeing that they ran** (since wave 1)
+- Settings > Automations lists each job's last run: when, OK or failed, and what each
+  step did. A run skipped because the last one was still going is passed over.
+- A job whose last run failed is a System row in Needs you for a week, until a later run
+  succeeds. So is a Stripe event that failed and hasn't gone through since.
+- A job that didn't run at all isn't flagged yet (PORTALS wave 5, `job_missed`).
+
 **The first runs (2026-10-26, wave 0's proof).** Until then `job_run` and `stripe_event`
 were empty: nothing automatic had ever run on the new data.
 - **By hand, through the dev server, in Stripe test mode.** All five jobs answered 200
@@ -376,7 +411,8 @@ were empty: nothing automatic had ever run on the new data.
   - Events about unknown sessions, payments or accounts were recorded and ignored.
   - A live-mode event was logged and ignored, as it should be on a test deployment.
   - A refund for a made-up payment failed on purpose: 500 twice, kept with its error
-    for a retry. That row is still on `redesign`, unprocessed. It's harmless.
+    for a retry. That row is still on `redesign`, unprocessed. It's harmless, but Needs
+    you shows it as a System row until a week after it arrived.
 - **With the clock moved forward**, on a throwaway copy, for trip 1005 (Wed Oct 28, no
   owner OK, no captain):
   - Mon 9:05 AM Eastern, once its 48-hour window opened: the "not confirmed" alert and
@@ -415,7 +451,7 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 
 | Action | Broker | Admin |
 |---|---|---|
-| Inquiries, customers, trips and quotes | ✓ (their own, and unassigned ones they claim) | ✓ (all) |
+| Leads, guests, trips and quotes | ✓ (their own, and unassigned ones they claim) | ✓ (all) |
 | Record a Zelle, cash or check payment | ✓ | ✓ |
 | Confirm a boat, assign a captain, mark lost | ✓ | ✓ |
 | A discount up to 10% | ✓ | ✓ |
@@ -428,32 +464,124 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   way (Google, a texted code) is asked for a code before admin pages or actions. A lost
   phone is fixed with `database/scripts/reset-admin-2fa.ts`.
 - **Every money action is logged** with who, when, and what changed (13.1).
-- **Users** (`/admin/users`): add, edit in place, make captain or crew, deactivate.
-  Granting the broker role creates their broker record, for "brought by" and later
-  commissions.
+- **People** (`/admin/people`, section 11): add, edit in place, make captain or crew,
+  deactivate. Granting the broker role creates their broker record, for "brought by" and
+  later commissions.
+  - A broker who doesn't sign in is a broker record with no login.
+  - A broker's commission rate (a %), and whether they're on the team or outside, are rows
+    on their page. Changes to them aren't in the history yet.
 - **Captains** are checked when assigned: active, licensed on the trip date, and not on
   another trip at the same time (12.2). They have a simple page in their profile listing
   their charters.
 
 ---
 
-## 11. Reports and the dashboard
+## 11. The admin: pages, Today, People, Money and Settings
 
-- **The desk** (`/admin`): booked this month, KOS revenue, outstanding balances, trips in
-  the next 7 days, a 12-month trend, upcoming departures, fleet leaders and recent
-  activity, with a region filter.
+Since wave 1 (PORTALS 13.3). The parts PORTALS plans for later waves are marked.
+
+**The top bar** (PORTALS 3.1)
+- **Six labelled pills:** Today, Trips, Calendar, Boats, People and Money. Then search,
+  +, the bell, the gear (Settings) and the account.
+- From `lg` it's one row. From `md` to `lg`, the pills take a second row. Below `md`,
+  Today stays, and the other pills and Settings open from a round menu button.
+- **Search** (Cmd+K) finds trips by number, guest or amount, leads, people (one hit per
+  person), owners, boats, the pages and the + actions. Its last row, "Ask KOS", opens the
+  assistant with the question typed in, not sent.
+- **+** has New trip, Log a lead, New boat, New owner and New person.
+- **The bell** shows Needs you's Now and Today rows. Its badge is red when something is
+  in Now.
+- **The broker portal** has two pills, My trips and Leads, and no search, + or bell yet
+  (PORTALS wave 5).
+
+**Where things are.** Old links redirect, keeping their search and filters.
+
+| Was | Now |
+|---|---|
+| `/admin`, the desk | `/admin`, **Today** |
+| `/admin/inquiries` | `/admin/trips/leads` (the + menu's Log a lead is `?log=true`) |
+| `/admin/inquiries/[id]` | `/admin/trips/leads/[id]`, or the trip once the lead became one |
+| `/admin/trips?view=calendar`, `/admin/bookings?view=calendar` | `/admin/calendar` |
+| `/admin/customers` | `/admin/people?role=guest` |
+| `/admin/users` | `/admin/people`, with the old view as a pill (`?newUser=true` opens Add person) |
+| `/admin/owners` | `/admin/people?role=owner` |
+| `/admin/customers/[id]`, `/admin/users/[id]` | `/admin/people/[id]` |
+| `/admin/owners/[id]` | `/admin/people/owners/[id]`, the owner face |
+| `/admin/marketing/contacts` | `/admin/people?list=email`, the Mailing list |
+| `/admin/marketing/**`, `/admin/blog/**`, `/admin/add-ons` | `/admin/settings/campaigns/**`, `/admin/settings/blog/**`, `/admin/settings/add-ons` |
+| *(new)* | `/admin/money`, `/admin/settings/regions`, `/admin/settings/automations` |
+
+`/admin/boats/**` and `/admin/assistant` haven't moved. The assistant has no pill.
+
+**Today** (`/admin`)
+- **The hero:** booked this month with its 12-month line, and four chips:
+  - KOS revenue this month. It doesn't link until Money > Report (PORTALS wave 5).
+  - To collect → Money > To collect
+  - Waiting on owners: owners' boats still waiting for their OK. It opens Needs you
+    until the board can filter by it (wave 2).
+  - Zelle to send → Money > To pay
+- **Needs you:** one row per job, with one button that does it or opens the record.
+  - The jobs: a lead or request to reply to, a missing owner OK (Answer for {owner}), no
+    captain within 7 days, an overdue balance, a quote whose hold ends soon (Nudge), Zelle
+    owner pay due (Mark sent), and what failed (messages, Stripe events, job runs).
+  - Every flag of the old Needs attention list is a row too: paid but not reserved, a
+    refund due or to review, an open dispute, a payment on a closed trip, owner pay
+    missing or to decide, a calendar clash, a payout problem and insurance expiring.
+  - Grouped Now, Today and This week, with Mine or Everyone.
+  - A broker sees only the rows assigned to them, and nothing about owner pay or the
+    system.
+- **KOS fleet's boats** need their OK only on booked trips within 48 hours, so they
+  don't fill the list. They don't count in Waiting on owners.
+- **Next 7 days:** every departure, with chips in words:
+  - Owner OK or Waiting on owner ("KOS fleet" for fleet boats)
+  - the captain, or No captain
+  - Paid, or what's due or overdue
+- **Recent money:** payments in, and refunds and owner payouts out, newest first.
+
+**People** (`/admin/people`)
+- Everyone KOS deals with, in one list:
+  - a guest with their login
+  - a login with no guest record (staff, captains)
+  - a broker with no login
+  - each owner record, with KOS fleet first ("Kept by KOS")
+- **Pills:** Everyone, Guests, Owners, Crew, Brokers, Staff and Mailing list. **Filters:**
+  Email list OK, Texts OK, Has a login, Deactivated.
+- **Add person** asks whether they're a Guest, Owner, Captain, Crew, Broker or Staff.
+- **A person's page** (`/admin/people/[id]`) opens whichever of their ids a link used:
+  details edited in place, trips and leads, work, commission, the owners they belong to,
+  consent and history.
+- **The owner face** (`/admin/people/owners/[id]`): who's waiting on their OK, boats,
+  money, team, details and history (section 6).
+
+**Money** (`/admin/money`). Two tabs for now; Commissions and Report come in PORTALS
+wave 5.
+- **To collect:** guests' balances, Overdue, Due this week and Later. Copy pay link
+  copies the guest's trip link. Sending the balance link comes in wave 2.
+- **To pay** (admins):
+  - **Send by Zelle,** with Mark sent: the amount, the day and an optional confirmation
+    number, and an email to the owner.
+  - **Going automatically:** direct deposit for trips ending in the next 14 days, with the
+    day it's released.
+  - **Waiting on a decision:** owner pay to set after a cancellation or a dropped boat,
+    with the suggestion.
+  - **Problems:** payouts that failed.
+
+**Settings** (the gear, `/admin/settings`)
+- **Business rules:** the settings in section 5.
+- **Add-ons, Campaigns and Blog:** the old pages, moved. Campaigns has Import CSV.
+- **Regions:** On or Off for each region (section 7).
+- **Automations:** each job's last run (section 9).
+
+**Reports**
 - **Booked** means Reserved, Confirmed and Completed (6.8), counted by the month the
   trip sails, in its region's time (15.1, 15.4).
-- **Needs attention** (also the bell): paid but not reserved, a refund due, an overdue
-  balance, not confirmed soon, a hold about to end, owner pay missing or to decide, a
-  refund to review, an open dispute, a calendar clash, a payment on a closed trip, an
-  inquiry reply due, insurance expiring, a payout problem.
 - **KOS revenue** (15.2) is what the guest pays, minus tax, owner pay, captain cost,
   add-on costs and other costs. Commissions and Stripe's fees then come out of what KOS
-  keeps. A cancelled trip counts what KOS kept (15.3).
-- **The assistant** (`/admin/assistant`) answers questions with read-only tools: search
-  trips, a trip's details, search inquiries, revenue, upcoming departures, the action
-  queue and fleet leaders.
+  keeps. A cancelled trip counts what KOS kept (15.3). PORTALS wave 2 renames it KOS
+  keeps.
+- **The assistant** (`/admin/assistant`, opened from search) answers questions with
+  read-only tools: search trips, a trip's details, search leads, revenue, upcoming
+  departures, the action queue and fleet leaders.
 
 ---
 
@@ -465,8 +593,9 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 - Boat makes and models (an "Add" for staff, "Other" for owners), media uploads, add-ons.
 - Better Auth accounts and sessions, the cookie banner (analytics only after Accept),
   and owner accounts with invites.
-- Marketing email on Resend, now reading and writing customers (`/admin/marketing`).
-  Imports record where each contact came from and their consent.
+- Marketing email on Resend, now reading and writing customers. Campaigns are in
+  Settings > Campaigns, and the list is People's Mailing list. Imports record where each
+  contact came from and their consent.
 
 **Look and feel**
 - `app/globals.css` holds two themes: the site (light, navy) and admin (dark, gold, under
@@ -475,10 +604,8 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 - To add a color: a `--x` in both theme blocks, plus `--color-x: var(--x)` in
   `@theme inline`. Never put `var()` inside the plain `@theme`.
 - Admin and the broker portal share one top bar (`shared/admin/components/AdminShell.tsx`).
-  Admin pills: Dashboard, Trips, Inquiries, Customers, Boats, Users, Add-ons, Blog
-  Posts, Marketing, Assistant, and Settings. Brokers: My trips and Inquiries.
-  Since wave 0 every pill shows its name. The admin's ten don't fit beside the logo, so
-  they have their own row until wave 1 cuts them to six.
+  Since wave 1 the admin has six pills and the gear (section 11). Brokers have My trips
+  and Leads. Every pill shows its name.
 - Admin pages use the glass kit (`shared/admin/components/glass.tsx`: `GlassPage`,
   `GlassHeader`, `GlassPanel`, `GlassStat`). The owner portal uses the admin theme.
 
@@ -548,6 +675,10 @@ Other things that aren't there yet:
   confirmed if staff record an owner's OK again before swapping the captain. The confirm
   step itself doesn't check for clashes.
 - Closing a stale checkout writes no event, so the trip's history doesn't show it.
+- Turning a region off takes it out of the pickers, but the server still accepts it for
+  new boats, listings, leads and trips.
+- Search by amount reads only the 400 most recently changed trips from the last year,
+  then payments of exactly that amount. Money is worked out in code.
 
 ---
 
@@ -669,7 +800,7 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
    land on the new code, which handles each one once.
 8. Run `npx tsx database/scripts/after-rebuild.ts --live`. It re-syncs disputes from
    Stripe and fills in Stripe's facts on each payment.
-9. Check one trip page, one owner page and the dashboard. No live test payments.
+9. Check one trip page, one owner face and Today. No live test payments.
 10. Look for trips stuck at Reserved that a payment would have confirmed since wave 0:
     every live boat has its owner's OK and a captain. Re-save one owner OK on each
     (BACKLOG section 1 has the query).
