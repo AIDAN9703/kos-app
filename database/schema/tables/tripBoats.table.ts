@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { check, index, integer, pgTable, smallint, text, unique, uuid } from "drizzle-orm/pg-core";
-import { cents, createdAt, pk, ts, updatedAt } from "../columns";
+import { OWNER_ANSWER_VIAS, OWNER_DECLINE_REASONS } from "@/shared/domain/values";
+import { cents, createdAt, oneOf, pk, ts, updatedAt } from "../columns";
 import { boatRates } from "./boatRates.table";
 import { boats } from "./boats.table";
 import { ownerAccounts } from "./ownerAccounts.table";
@@ -25,7 +26,12 @@ export const tripBoats = pgTable("trip_boat", {
   captainCostCents: cents("captain_cost_cents"),
   ownerConfirmedAt: ts("owner_confirmed_at"),
   ownerConfirmedByUserId: uuid("owner_confirmed_by_user_id").references(() => users.id, { onDelete: "set null" }),
-  ownerConfirmationNote: text("owner_confirmation_note"),
+  ownerConfirmationNote: text("owner_confirmation_note"),    // optional since 0091: owner_answered_via says how
+  ownerAskedAt: ts("owner_asked_at"),                         // the latest ask; seeds the answer link (PORTALS 12.1)
+  ownerAnswerDueAt: ts("owner_answer_due_at"),                // the deadline (7.4)
+  ownerDeclinedAt: ts("owner_declined_at"),                   // a no, for staff to act on
+  ownerDeclineReason: text("owner_decline_reason").$type<(typeof OWNER_DECLINE_REASONS)[number]>(),
+  ownerAnsweredVia: text("owner_answered_via").$type<(typeof OWNER_ANSWER_VIAS)[number]>(), // set exactly when there's a yes or a no
   removedAt: ts("removed_at"),                                // dropped from the trip (rule 7.5)
   removedByUserId: uuid("removed_by_user_id").references(() => users.id, { onDelete: "set null" }),
   removedReason: text("removed_reason"),
@@ -44,4 +50,12 @@ export const tripBoats = pgTable("trip_boat", {
   check("trip_boat_money", sql`coalesce(${t.ownerPayCents}, 0) >= 0 AND coalesce(${t.captainCostCents}, 0) >= 0`),
   check("trip_boat_owner_pay_set", sql`${t.ownerPayCents} IS NULL OR ${t.ownerPaySetAt} IS NOT NULL`),
   check("trip_boat_removed_pair", sql`(${t.removedAt} IS NULL) = (${t.removedReason} IS NULL)`),
+  // The owner's answer (0091, PORTALS 12.1).
+  check("trip_boat_answer_due", sql`${t.ownerAnswerDueAt} > ${t.ownerAskedAt}`),
+  check("trip_boat_yes_or_no", sql`${t.ownerConfirmedAt} IS NULL OR ${t.ownerDeclinedAt} IS NULL`),
+  check("trip_boat_decline_reason_valid", oneOf(t.ownerDeclineReason, OWNER_DECLINE_REASONS)),
+  check("trip_boat_decline_pair", sql`(${t.ownerDeclinedAt} IS NULL) = (${t.ownerDeclineReason} IS NULL)`),
+  check("trip_boat_answered_via_valid", oneOf(t.ownerAnsweredVia, OWNER_ANSWER_VIAS)),
+  check("trip_boat_answered_via_set", sql`(${t.ownerAnsweredVia} IS NULL) = (${t.ownerConfirmedAt} IS NULL AND ${t.ownerDeclinedAt} IS NULL)`),
+  check("trip_boat_auto_is_yes", sql`${t.ownerAnsweredVia} <> 'AUTO' OR ${t.ownerConfirmedAt} IS NOT NULL`),
 ]);

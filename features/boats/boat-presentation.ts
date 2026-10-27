@@ -71,3 +71,8 @@ export function centsToDollarsInput(cents: number | null | undefined): string {
   if (cents == null) return "";
   return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
 }
+
+/** "Yacht", "Jet ski": a boat_category value as words. */
+export function categoryLabel(category: string): string {
+  return category.charAt(0) + category.slice(1).toLowerCase().replace(/_/g, " ");
+}

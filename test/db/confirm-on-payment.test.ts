@@ -79,6 +79,7 @@ async function readyQuotedTrip(staff: StaffActor) {
   expect((await tripRow(trip.tripId))?.stage).toBe("QUOTED");
   const [tripBoat] = await tripBoatsOf(trip.tripId);
   expect(tripBoat.ownerConfirmedAt).toBeInstanceOf(Date);
+  expect(tripBoat.ownerAnsweredVia).toBe("PHONE");
   expect(tripBoat.captainUserId).toBe(captainUserId);
   return trip;
 }

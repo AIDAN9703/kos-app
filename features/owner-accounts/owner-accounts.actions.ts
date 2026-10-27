@@ -78,6 +78,21 @@ export async function moveBoatsToOwnerAction(accountId: string, input: unknown) 
   );
 }
 
+/** The Set owner sheet (PORTALS 9.8). */
+export async function setBoatOwnerAction(input: unknown) {
+  return run(
+    () => ownersData.setBoatOwner(input),
+    "Couldn't set the owner.",
+    ({ movedTrips, invited }) =>
+      [
+        movedTrips === 0 ? "Owner set." : `Owner set, with ${movedTrips} ${movedTrips === 1 ? "trip" : "trips"}.`,
+        invited === null ? null : inviteMessage(invited),
+      ]
+        .filter(Boolean)
+        .join(" ")
+  );
+}
+
 export async function inviteToOwnerAction(accountId: string, input: unknown) {
   return run(
     () => ownersData.inviteToOwner(accountId, input),

@@ -17,7 +17,6 @@ function revalidateBoat(id?: string) {
   revalidatePath("/boats/search");
   if (id) {
     revalidatePath(`/admin/boats/${id}`);
-    revalidatePath(`/admin/boats/${id}/edit`);
     revalidatePath(`/boats/${id}`);
   }
 }

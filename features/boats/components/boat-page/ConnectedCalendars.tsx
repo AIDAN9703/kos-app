@@ -1,0 +1,280 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { format, formatDistanceToNowStrict } from "date-fns";
+import { Check, Copy, Loader2, RefreshCw, X } from "lucide-react";
+import {
+  addExternalCalendar,
+  removeExternalCalendar,
+  setExternalCalendarEnabled,
+  syncExternalCalendarNow,
+} from "@/features/availability/actions/external-calendar.actions";
+import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
+import type { BoatFeedLink, ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
+import { Button } from "@/shared/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
+import { Input } from "@/shared/components/ui/input";
+import { Switch } from "@/shared/components/ui/switch";
+import { useToast } from "@/shared/lib/hooks/use-toast";
+import type { ActionResponse } from "@/shared/lib/types/types";
+import { cn } from "@/shared/lib/utils/general-utils";
+import { RowField, saveError } from "./EditRow";
+
+/** "synced 8 min ago", "hasn't synced since Tue", "paused", "waiting for the first sync". */
+function syncWords(cal: ExternalCalendarRow): { text: string; problem: boolean } {
+  if (!cal.enabled) return { text: "paused", problem: false };
+  if (cal.lastError) {
+    return {
+      text: cal.lastSyncedAt ? `hasn't synced since ${format(cal.lastSyncedAt, "EEE")}` : "hasn't synced yet",
+      problem: true,
+    };
+  }
+  if (cal.lastSyncedAt) return { text: `synced ${formatDistanceToNowStrict(cal.lastSyncedAt)} ago`, problem: false };
+  return { text: "waiting for the first sync", problem: false };
+}
+
+const row = "flex min-h-12 items-center gap-2.5 rounded-2xl bg-glass-inset py-1.5 pl-3.5 pr-2";
+
+/**
+ * Connected calendars (PORTALS 9.8, under the boat's calendar): the iCal
+ * feeds it imports busy times from, each with its sync state, Retry, a
+ * switch and remove; Connect adds one. Then the boat's export feed (busy
+ * times only), to copy or replace.
+ */
+export function ConnectedCalendars({
+  boatId,
+  calendars,
+  feed,
+}: {
+  boatId: string;
+  calendars: ExternalCalendarRow[];
+  feed: BoatFeedLink;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(false);
+
+  async function run(id: string, action: () => Promise<ActionResponse<unknown>>, done: string) {
+    setBusyId(id);
+    try {
+      const result = await action();
+      if (result.success) {
+        toast({ title: done, description: result.message });
+        router.refresh();
+      } else {
+        toast({ title: "Something went wrong", description: saveError(result), variant: "destructive" });
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 border-t border-glass-border pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[13px] font-semibold text-foreground">Connected calendars</h3>
+        <Button type="button" variant="glass" size="sm" className="h-8 rounded-full px-3.5" onClick={() => setConnecting(true)}>
+          Connect
+        </Button>
+      </div>
+      {calendars.map((cal) => {
+        const words = syncWords(cal);
+        const busy = busyId === cal.id;
+        return (
+          <div key={cal.id} className={row}>
+            <span className="min-w-0 flex-1 truncate text-[13px]" title={cal.lastError ?? cal.icalUrl}>
+              <span className="font-semibold text-foreground">{cal.name}</span>{" "}
+              <span className={cn(words.problem ? "font-medium text-destructive" : "text-muted-foreground")}>{words.text}</span>
+            </span>
+            {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" /> : null}
+            {words.problem ? (
+              <Button
+                type="button"
+                variant="glass"
+                size="sm"
+                className="h-8 shrink-0 gap-1.5 rounded-full px-3"
+                disabled={busy}
+                onClick={() => run(cal.id, () => syncExternalCalendarNow(cal.id), "Synced")}
+              >
+                <RefreshCw className="size-3.5" />
+                Retry
+              </Button>
+            ) : null}
+            <Switch
+              checked={cal.enabled}
+              disabled={busy}
+              aria-label={`Sync ${cal.name}`}
+              onCheckedChange={(on) =>
+                run(cal.id, () => setExternalCalendarEnabled(cal.id, on), on ? "Sync resumed" : "Sync paused")
+              }
+            />
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={`Remove ${cal.name}`}
+              onClick={() => {
+                if (window.confirm(`Remove "${cal.name}"? Its imported busy times go with it.`)) {
+                  void run(cal.id, () => removeExternalCalendar(cal.id), "Calendar removed");
+                }
+              }}
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-glass-strong hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+        );
+      })}
+      <ExportFeed boatId={boatId} feed={feed} />
+      <ConnectDialog boatId={boatId} open={connecting} onOpenChange={setConnecting} />
+    </div>
+  );
+}
+
+/** The boat's export link: busy times only. A new link retires every one handed out before. */
+function ExportFeed({ boatId, feed }: { boatId: string; feed: BoatFeedLink }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, start] = useTransition();
+
+  if (feed.error) return <p className="text-sm text-warning">{feed.error}</p>;
+  if (!feed.url) return null;
+  const url = feed.url;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* the clipboard is blocked: the link is still there to select */
+    }
+  }
+
+  function replace() {
+    if (!confirming) {
+      setConfirming(true);
+      return;
+    }
+    start(async () => {
+      const result = await saveBoatBookingSettingsAction({ boatId, patch: { feedTokenVersion: feed.version + 1 } });
+      setConfirming(false);
+      if (result.success) {
+        toast({ title: "New link made", description: "The old link stops working. Share this one instead." });
+        router.refresh();
+      } else {
+        toast({ title: "Couldn't make a new link", description: result.error, variant: "destructive" });
+      }
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      <div className={row}>
+        <span className="min-w-0 flex-1 truncate text-[13px]">
+          <span className="font-semibold text-foreground">Export feed</span>{" "}
+          <span className="font-mono text-xs text-muted-foreground">{url.replace(/^https?:\/\//, "")}</span>
+        </span>
+        <Button type="button" variant="glass" size="sm" className="h-8 shrink-0 gap-1.5 rounded-full px-3" onClick={copy}>
+          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+          {copied ? "Copied" : "Copy link"}
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2 px-1">
+        {confirming ? <span className="text-xs text-muted-foreground">Everyone using the current link loses it.</span> : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-7 rounded-full px-3 text-xs"
+          onClick={replace}
+          onBlur={() => !pending && setConfirming(false)}
+          disabled={pending}
+        >
+          {pending ? <Loader2 className="size-3.5 animate-spin" /> : confirming ? "Make a new link" : "Replace link"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Connect: an iCal link whose events block the boat, checked again every hour. */
+function ConnectDialog({ boatId, open, onOpenChange }: { boatId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  function connect() {
+    if (!name.trim() || !url.trim()) {
+      setError("Add a name and the iCal link.");
+      return;
+    }
+    start(async () => {
+      setError(null);
+      const result = await addExternalCalendar(boatId, { name, icalUrl: url });
+      if (!result.success) {
+        setError(saveError(result));
+        return;
+      }
+      const failed = result.message?.startsWith("Calendar added, but");
+      toast({
+        title: failed ? "Calendar added" : "Calendar connected",
+        description: failed ? result.message : undefined,
+        variant: failed ? "destructive" : undefined,
+      });
+      setName("");
+      setUrl("");
+      onOpenChange(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+        <DialogHeader>
+          <DialogTitle>Connect a calendar</DialogTitle>
+          <DialogDescription>
+            Its events block the boat, checked every hour. In Google Calendar: Settings, the calendar, Secret address in
+            iCal format.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3">
+          <RowField label="Name">
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Boatsetter" className="h-10 rounded-xl" />
+          </RowField>
+          <RowField label="iCal link">
+            <Input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
+              className="h-10 rounded-xl font-mono text-xs"
+            />
+          </RowField>
+          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" className="rounded-full" onClick={() => onOpenChange(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button className="rounded-full px-5" onClick={connect} disabled={pending}>
+            {pending ? <Loader2 className="size-4 animate-spin" /> : "Connect"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

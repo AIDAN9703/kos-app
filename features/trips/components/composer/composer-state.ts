@@ -1,5 +1,5 @@
 import { draftEconomics, type DraftEconomics } from "@/features/availability/domain/draft-money";
-import type { OwnerApproval } from "@/features/availability/domain/free-boats";
+import type { ApprovalKind } from "@/features/availability/domain/free-boats";
 import {
   DEFAULT_SLOT_LENGTH,
   DEFAULT_START_MINUTE,
@@ -46,7 +46,7 @@ export interface PickedBoat {
   /** Unknown (null) for a boat that came in by ?boatId= and isn't on the free list. */
   ownerName: string | null;
   ownerIsHouse: boolean | null;
-  approval: OwnerApproval | null;
+  approval: ApprovalKind | null;
 }
 
 export interface BoatDraft {

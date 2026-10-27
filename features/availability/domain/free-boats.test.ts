@@ -24,6 +24,8 @@ function rate(p: Partial<RateFact> & Pick<RateFact, "guestPriceCents">): RateFac
 
 function boat(p: Partial<FleetBoatFacts> & Pick<FleetBoatFacts, "boatId" | "name">): FleetBoatFacts {
   return {
+    // As 0091 set them: an Instant Book boat is pre-approved, every other boat asks.
+    ownerApproval: p.instantBook ? "PRE_APPROVED" : "ASK",
     active: true,
     regionId: "miami",
     timezone: MIAMI,
@@ -276,9 +278,10 @@ describe("nextFreeStart", () => {
 
 describe("ownerApproval and unavailableReason", () => {
   it("reads KOS fleet first, then Instant Book as pre-approved", () => {
-    expect(ownerApproval({ ownerIsHouse: true, instantBook: true })).toBe("fleet");
-    expect(ownerApproval({ ownerIsHouse: false, instantBook: true })).toBe("pre-approved");
-    expect(ownerApproval({ ownerIsHouse: false, instantBook: false })).toBe("asks");
+    expect(ownerApproval({ ownerIsHouse: true, ownerApproval: "ASK" })).toBe("fleet");
+    expect(ownerApproval({ ownerIsHouse: true, ownerApproval: "PRE_APPROVED" })).toBe("fleet");
+    expect(ownerApproval({ ownerIsHouse: false, ownerApproval: "PRE_APPROVED" })).toBe("pre-approved");
+    expect(ownerApproval({ ownerIsHouse: false, ownerApproval: "ASK" })).toBe("asks");
   });
 
   it("is null for a free boat", () => {

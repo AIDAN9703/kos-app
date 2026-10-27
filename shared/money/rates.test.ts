@@ -3,6 +3,7 @@ import {
   allInFromCents,
   charterFromRates,
   guestPriceFromNet,
+  suggestedNetFromPrice,
   suggestedOwnerPayCents,
   tripLength,
 } from "./rates";
@@ -258,5 +259,33 @@ describe("allInFromCents", () => {
       allInFromCents({ rates: [rates[2]], cleaningFeeCents: 15_000, serviceFeeBps: 399 })
     ).toBeNull();
     expect(allInFromCents({ rates: [], cleaningFeeCents: null, serviceFeeBps: 399 })).toBeNull();
+  });
+});
+
+describe("suggestedNetFromPrice (PORTALS 9.8)", () => {
+  it("is the guest price ÷ (1 + margin), rounded down to $5", () => {
+    expect(suggestedNetFromPrice(149_500, 15, 500)).toBe(130_000);
+    expect(suggestedNetFromPrice(575_000, 15, 500)).toBe(500_000);
+    expect(suggestedNetFromPrice(149_900, 15, 500)).toBe(130_000); // 1303.47 → 1300
+    expect(suggestedNetFromPrice(100_000, 0, 500)).toBe(100_000);
+    expect(suggestedNetFromPrice(0, 15, 500)).toBe(0);
+  });
+
+  it("never gives a net whose own guest price is above today's price", () => {
+    for (const price of [99_500, 123_400, 276_000, 345_000, 482_995]) {
+      for (const markup of [0, 10, 15, 20, 33, 50]) {
+        const net = suggestedNetFromPrice(price, markup, 500);
+        expect(net % 500).toBe(0);
+        expect(guestPriceFromNet(net, markup, 500)).toBeLessThanOrEqual(Math.ceil(price / 500) * 500);
+        expect(net * (100 + markup)).toBeLessThanOrEqual(price * 100);
+      }
+    }
+  });
+
+  it("refuses money that isn't whole cents, a negative price or markup, and a step under 1", () => {
+    expect(() => suggestedNetFromPrice(1.5, 15, 500)).toThrow();
+    expect(() => suggestedNetFromPrice(-100, 15, 500)).toThrow(RangeError);
+    expect(() => suggestedNetFromPrice(100, -1, 500)).toThrow(RangeError);
+    expect(() => suggestedNetFromPrice(100, 15, 0)).toThrow(RangeError);
   });
 });

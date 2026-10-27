@@ -8,7 +8,7 @@ import { Button } from "@/shared/components/ui/button";
 import { formatCents } from "@/shared/money/cents";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { findFreeBoatsAction } from "../actions/free-boats.actions";
-import { OWNER_APPROVAL_LABELS, type OwnerApproval } from "../domain/free-boats";
+import { OWNER_APPROVAL_LABELS, type ApprovalKind } from "../domain/free-boats";
 import {
   dateLabel,
   formatSlotLength,
@@ -83,13 +83,13 @@ export function useFreeBoats(query: SlotQuery | null): { state: FreeBoatsState; 
   return { state, retry: () => setAttempt((n) => n + 1) };
 }
 
-const APPROVAL_TONES: Record<OwnerApproval, string> = {
+const APPROVAL_TONES: Record<ApprovalKind, string> = {
   asks: "bg-info-soft text-info ring-info/40",
   "pre-approved": "bg-success-soft text-success ring-success/40",
   fleet: "bg-glass-strong text-foreground/85 ring-glass-border",
 };
 
-export function ApprovalChip({ approval, className }: { approval: OwnerApproval; className?: string }) {
+export function ApprovalChip({ approval, className }: { approval: ApprovalKind; className?: string }) {
   return (
     <span
       className={cn(

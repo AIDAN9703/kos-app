@@ -275,7 +275,7 @@ export const ADMIN_QUICK_ACTIONS: AdminQuickAction[] = [
     icon: Route,
     keywords: "booking quote charter lead inquiry question log",
   },
-  { label: "New boat", href: "/admin/boats/create", icon: Sailboat, keywords: "yacht listing fleet" },
+  { label: "New boat", href: "/admin/boats?new=1", icon: Sailboat, keywords: "yacht listing fleet" },
   { label: "New owner", opens: "new-owner", icon: KeyRound, keywords: "owner account" },
   { label: "New person", href: "/admin/people?new=1", icon: UserPlus, keywords: "customer guest user broker captain crew staff" },
 ];

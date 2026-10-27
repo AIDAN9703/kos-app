@@ -1,3 +1,5 @@
+import type { StaffAnswerVia } from "@/shared/domain/values";
+
 /** What one boat still needs before the trip is Confirmed (rule 6.3). */
 export interface ConfirmationGap {
   tripBoatId: string;
@@ -30,4 +32,38 @@ export function confirmationGaps(
 /** Every boat has its owner's OK and a captain. */
 export function readyToConfirm(gaps: readonly ConfirmationGap[]): boolean {
   return gaps.length === 0;
+}
+
+/**
+ * A trip boat's owner answer wiped: a new time, another boat or a reopened
+ * trip needs the owner's yes again (rule 6.4). The ask itself (owner_asked_at,
+ * owner_answer_due_at) is wave 4's to reset when it asks again.
+ */
+export const NO_OWNER_ANSWER = {
+  ownerConfirmedAt: null,
+  ownerConfirmedByUserId: null,
+  ownerConfirmationNote: null,
+  ownerDeclinedAt: null,
+  ownerDeclineReason: null,
+  ownerAnsweredVia: null,
+} as const;
+
+/**
+ * Staff answering yes for the owner (Answer for the owner, PORTALS 2.2): how
+ * the owner said it, and the note, now optional (0091). A yes clears any no.
+ */
+export function staffOwnerYes(i: {
+  at: Date;
+  userId: string;
+  via: StaffAnswerVia;
+  note: string | null | undefined;
+}) {
+  return {
+    ownerConfirmedAt: i.at,
+    ownerConfirmedByUserId: i.userId,
+    ownerConfirmationNote: i.note?.trim() || null,
+    ownerDeclinedAt: null,
+    ownerDeclineReason: null,
+    ownerAnsweredVia: i.via,
+  };
 }

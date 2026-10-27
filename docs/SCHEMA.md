@@ -795,6 +795,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0088_drop-legacy.sql` | `--custom` | W4-2 | `-- kos:tx-group drop-legacy` | Drops (§12) |
 | `0089_boat-location-srid.sql` | `--custom` | after W4 | (none) | `boat.location` becomes `geometry(Point,4326)` |
 | `0090_kos-fleet.sql` | `--custom` | portals wave 0 | (none) | Data only: the house owner record becomes "KOS fleet"; Greece is switched off if it has no boats |
+| `0091_owner_answer.sql` | generated, backfills added by hand | portals wave 3 | (none) | The owner's answer (PORTALS 12.1), nine columns: `trip_boat.owner_asked_at`, `owner_answer_due_at`, `owner_declined_at`, `owner_decline_reason`, `owner_answered_via`; `boat.owner_approval` (`ASK` default, or `PRE_APPROVED`); `app_setting.owner_answer_hours` (24, 2–72); `owner_account.sms_consent_at`, `sms_opted_out_at`. The OKs already recorded become `PHONE`, and every KOS fleet and Instant Book boat `PRE_APPROVED`, between the columns and their CHECKs. `owner_confirmation_note` stays nullable and is now optional in code. Snapshot rebaselined with `schema-sync rebaseline 0091`. |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it

@@ -10,6 +10,7 @@ import {
   nextMonth,
   outstanding,
   kosKeepsByBoat,
+  boatFigures,
   sailFigures,
   suggestedPayWords,
   tripAttention,
@@ -384,5 +385,38 @@ describe("tripAttention", () => {
     const [item] = tripAttention({ ...row, boats: [], attention: ["REFUND_DUE"] }, "/admin");
     expect(item.at).toEqual(row.updatedAt);
     expect(item.href).toBe("/admin/trips/t1");
+  });
+});
+
+describe("boatFigures (the boat page's year)", () => {
+  const mine = new Set(["tb1"]);
+
+  it("counts a booked trip's own lines as booked, and its KOS keeps", () => {
+    expect(boatFigures([facts()], mine)).toEqual({ trips: 1, bookedCents: 100_000, kosKeepsCents: 33_990 });
+  });
+
+  it("takes only this boat's lines and share on a two-boat trip", () => {
+    const two = facts({
+      lines: [line("CHARTER", 100_000, "tb1"), line("CLEANING", 15_000, "tb1"), line("CHARTER", 100_000, "tb2"), line("SERVICE_FEE", 8_579)],
+      boats: [boat({ ownerPayCents: 90_000, captainCostCents: null }), boat({ tripBoatId: "tb2", ownerPayCents: 80_000, captainCostCents: null })],
+    });
+    const shares = kosKeepsByBoat(two);
+    const result = boatFigures([two], mine);
+    expect(result.bookedCents).toBe(115_000);
+    expect(result.kosKeepsCents).toBe(shares.find((s) => s.tripBoatId === "tb1")?.cents);
+  });
+
+  it("keeps what a cancelled trip kept, without booking it", () => {
+    const cancelled = facts({ stage: "CANCELLED", boats: [boat({ ownerPayCents: 0, captainCostCents: null })] });
+    expect(boatFigures([cancelled], mine)).toEqual({ trips: 0, bookedCents: 0, kosKeepsCents: 51_995 });
+  });
+
+  it("adds nothing for an open or lost trip, or another boat's", () => {
+    expect(boatFigures([facts({ stage: "QUOTED" }), facts({ stage: "LOST" })], mine)).toEqual({
+      trips: 0,
+      bookedCents: 0,
+      kosKeepsCents: 0,
+    });
+    expect(boatFigures([facts()], new Set(["other"]))).toEqual({ trips: 0, bookedCents: 0, kosKeepsCents: 0 });
   });
 });

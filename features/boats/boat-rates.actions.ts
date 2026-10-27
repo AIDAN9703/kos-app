@@ -13,8 +13,6 @@ function revalidateBoat(boatId: string) {
   updateTag(PUBLIC_BOATS_TAG);
   revalidatePath("/admin/boats");
   revalidatePath(`/admin/boats/${boatId}`);
-  revalidatePath(`/admin/boats/${boatId}/edit`);
-  revalidatePath(`/admin/boats/${boatId}/calendar`);
   revalidatePath(`/boats/${boatId}`);
   revalidatePath("/boats/search");
 }

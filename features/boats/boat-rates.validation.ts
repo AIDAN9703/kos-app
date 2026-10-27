@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { RATE_UNITS, REGION_IDS } from "@/shared/domain/values";
+import { OWNER_APPROVALS, RATE_UNITS, REGION_IDS } from "@/shared/domain/values";
+import { OWNER_APPROVAL_REQUIRED } from "./domain/owner-approval";
 
 const cents = (what: string) =>
   z
@@ -74,6 +75,9 @@ export const bookingSettingsPatchSchema = z
       .nullable(),
     insuranceExpiry: localDateField.nullable(),
     instantBook: z.boolean(),
+    ownerApproval: z.enum(OWNER_APPROVALS, {
+      errorMap: () => ({ message: OWNER_APPROVAL_REQUIRED }),
+    }),
     active: z.boolean(),
     capacity: z
       .number({ invalid_type_error: "Enter the passenger limit as a number." })

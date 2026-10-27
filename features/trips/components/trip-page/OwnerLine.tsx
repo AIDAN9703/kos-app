@@ -65,6 +65,9 @@ export function OwnerLine({ trip, boat, editable }: { trip: TripPageVM; boat: Bo
             Said yes
             <span className="font-medium text-muted-foreground">
               · {formatInTimeZone(boat.ownerConfirmedAt, trip.timezone, "MMM d, h:mm a")}
+              {boat.ownerAnsweredVia === "PHONE" || boat.ownerAnsweredVia === "TEXT"
+                ? ` · by ${boat.ownerAnsweredVia === "PHONE" ? "phone" : "text"}`
+                : ""}
               {boat.ownerConfirmedBy ? ` · ${boat.ownerConfirmedBy} answered for them` : ""}
             </span>
           </span>

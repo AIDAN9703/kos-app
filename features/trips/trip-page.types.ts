@@ -1,3 +1,4 @@
+import type { OwnerAnswerVia } from "@/shared/domain/values";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { Next } from "@/features/pipeline/domain/next-move";
 import type { LocalDate } from "@/shared/domain/local-time";
@@ -113,6 +114,8 @@ export interface TripPageVM {
     crew: { userId: string; name: string; role: string | null }[];
     ownerConfirmedAt: Date | null;
     ownerConfirmedBy: string | null;
+    /** How the owner answered (0091): link, portal, phone, text, or AUTO for KOS fleet and pre-approved boats. */
+    ownerAnsweredVia: OwnerAnswerVia | null;
     ownerConfirmationNote: string | null;
     /** The owner's OK is a job now (Trips' Next rule): a KOS fleet boat only once booked and close. */
     ownerOkDue: boolean;

@@ -14,6 +14,7 @@ import {
 } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { checkBoatWindow } from "../domain/boat-rules";
+import { NO_OWNER_ANSWER } from "../domain/confirmation";
 import { draftLines } from "../domain/pricing";
 import { holdsDates } from "../domain/stages";
 import { getBoatRuleFacts } from "../queries/trip-boats.reads";
@@ -200,9 +201,7 @@ export const updateTripDetails: UseCase<
       guestCount: p.guestCount,
       ...(pickup !== undefined ? { pickupLocation: pickup } : {}),
       // The owner agreed to the old time (rule 6.4: reconfirm).
-      ...(p.moved
-        ? { ownerConfirmedAt: null, ownerConfirmedByUserId: null, ownerConfirmationNote: null }
-        : {}),
+      ...(p.moved ? NO_OWNER_ANSWER : {}),
     });
     if (p.moved) {
       anyMoved = true;

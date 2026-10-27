@@ -1,5 +1,7 @@
 import * as z from "zod";
 import { boatCategoryEnum } from "@/database/schema";
+import { OWNER_APPROVALS, REGION_IDS } from "@/shared/domain/values";
+import { OWNER_APPROVAL_REQUIRED } from "./domain/owner-approval";
 
 /**
  * The boat form's listing details: what the boat is and how it's shown.
@@ -95,8 +97,31 @@ const boatBaseSchema = z.object({
   insuranceInfo: z.string().optional().nullable(),
 });
 
-/** A new boat. It starts hidden: staff set its region, rates and margin, then turn it on. */
-export const createBoatSchema = boatBaseSchema;
+/**
+ * A new boat, from the New boat sheet (PORTALS 9.8, wave 3): only what starts
+ * it. It starts hidden; rates, photos and the rest are set on its boat page.
+ * The owner and Ask or Pre-approved have no default (7.1); a KOS fleet boat is
+ * saved as pre-approved whatever is sent (approvalToSave).
+ */
+export const createBoatSchema = z.object({
+  name: z.string().trim().min(2, "Give the boat a name").max(120, "Keep the name under 120 characters"),
+  make: boatBaseSchema.shape.make,
+  model: boatBaseSchema.shape.model,
+  category: z.enum(boatCategoryEnum.enumValues, { errorMap: () => ({ message: "Pick the type" }) }),
+  lengthFt: z
+    .number({ required_error: "Enter the length", invalid_type_error: "Enter the length" })
+    .int("Length is in whole feet")
+    .min(1, "Length must be at least 1 ft")
+    .max(1000, "Check the length"),
+  capacity: z
+    .number({ required_error: "Enter the guest limit", invalid_type_error: "Enter the guest limit" })
+    .int("The guest limit is a whole number")
+    .min(1, "The guest limit is at least 1")
+    .max(1000, "Check the guest limit"),
+  regionId: z.enum(REGION_IDS, { errorMap: () => ({ message: "Pick the region" }) }),
+  ownerAccountId: boatBaseSchema.shape.ownerAccountId,
+  ownerApproval: z.enum(OWNER_APPROVALS, { errorMap: () => ({ message: OWNER_APPROVAL_REQUIRED }) }),
+});
 
 /**
  * Listing details of an existing boat. The passenger limit moves to the
@@ -105,30 +130,17 @@ export const createBoatSchema = boatBaseSchema;
  */
 export const updateBoatSchema = boatBaseSchema.omit({ capacity: true, ownerAccountId: true }).partial();
 
-/** Boat list filters — the admin boat list. Prices are dollars. */
+/** The Boats list's ops filters (searchParams.ts). */
 export interface BoatFilterInput {
   page?: number;
   limit?: number;
   search?: string;
-  category?: (typeof boatCategoryEnum.enumValues)[number];
-  featured?: boolean;
   active?: boolean;
+  regionId?: (typeof REGION_IDS)[number];
   ownerAccountId?: string;
-  minPrice?: number;
-  maxPrice?: number;
-  minLength?: number;
-  maxLength?: number;
-  minCapacity?: number;
-  maxCapacity?: number;
-  minYear?: number;
-  maxYear?: number;
-  minSleeps?: number;
-  minBathrooms?: number;
-  locationLabel?: string;
-  crewRequired?: boolean;
-  instantBook?: boolean;
-  dayCharter?: boolean;
-  termCharter?: boolean;
+  ownerApproval?: (typeof OWNER_APPROVALS)[number];
+  /** Only boats with no active, priced rate: they can't be quoted. */
+  noRate?: boolean;
 }
 
 export type CreateBoatInput = z.infer<typeof createBoatSchema>;

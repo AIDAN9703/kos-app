@@ -105,17 +105,17 @@ export async function getBoatDetail(id: string): Promise<BoatDetail | null> {
   return isUuid(id) ? boatService.getBoatDetail(id) : null;
 }
 
-/** A new boat, hidden until staff set its region and rates and turn it on. */
+/** A new boat from the New boat sheet, hidden until staff finish it on its boat page and turn it on. */
 export async function createBoat(raw: unknown): Promise<{ id: string }> {
-  const input = parseOrThrow(createBoatSchema, raw);
   await assertCan({ boat: ["edit"] });
+  const input = parseOrThrow(createBoatSchema, raw);
   return boatService.createBoat(input);
 }
 
 /** The boat's listing details and add-ons. */
 export async function updateBoat(id: string, raw: unknown): Promise<void> {
-  const input = parseOrThrow(updateBoatSchema, raw);
   await assertCan({ boat: ["edit"] });
+  const input = parseOrThrow(updateBoatSchema, raw);
   if (!isUuid(id)) throw new AccessDenied("That boat doesn't exist.", 404);
   await boatService.updateBoat(id, input);
 }

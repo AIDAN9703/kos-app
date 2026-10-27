@@ -47,7 +47,7 @@ export const submitListing: UseCase<{ boatId: string }, void> = async (ctx, inpu
         : `The owner of ${boat.name} sent their listing to KOS`,
       lines: [{ label: "Boat", value: boat.name }],
       note: "Check the details, set the margin and turn it on in the boat form. It stays off the site until then.",
-      link: `/admin/boats/${boat.id}/edit`,
+      link: `/admin/boats/${boat.id}`,
       dedupeKey: `team:listing_submitted:${boat.id}:${eventId}`,
     })
   );

@@ -6,6 +6,7 @@ import {
   CONTACT_METHODS,
   LOST_REASONS,
   REGION_IDS,
+  STAFF_ANSWER_VIAS,
   TRIP_COST_KINDS,
   TRIP_STAGES,
 } from "@/shared/domain/values";
@@ -230,7 +231,8 @@ export const reserveWithoutPaymentSchema = z.object({
 
 export const confirmTripBoatSchema = z.object({
   tripBoatId: id,
-  note: required(1000, "Note how the owner confirmed."),
+  via: z.enum(STAFF_ANSWER_VIAS).default("PHONE"),
+  note: z.string().trim().max(1000).nullish(),
 });
 
 export const assignCaptainSchema = z.object({

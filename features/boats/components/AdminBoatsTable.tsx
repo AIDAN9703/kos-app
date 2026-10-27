@@ -5,6 +5,8 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
 import { Anchor } from "lucide-react";
+import { ApprovalChip } from "@/features/availability/components/FreeBoats";
+import { ownerApproval } from "@/features/availability/domain/free-boats";
 import type { BoatListItem } from "@/features/boats/boat.types";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { regionName } from "@/features/boats/boat-presentation";
@@ -46,17 +48,13 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
           );
         },
       }),
-      columnHelper.accessor("category", {
-        header: "Category",
-        cell: (info) => (
-          <span className="text-sm capitalize text-muted-foreground">
-            {info.getValue()?.toLowerCase().replace(/_/g, " ") || "—"}
-          </span>
-        ),
-      }),
       columnHelper.accessor("ownerName", {
         header: "Owner",
         cell: (info) => <span className="text-sm text-muted-foreground">{info.getValue() || "—"}</span>,
+      }),
+      columnHelper.accessor("ownerApproval", {
+        header: "Owner approval",
+        cell: ({ row }) => <ApprovalChip approval={ownerApproval(row.original)} />,
       }),
       columnHelper.accessor("regionId", {
         header: "Region",
@@ -67,9 +65,13 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
         cell: (info) => {
           const cents = info.getValue();
           return (
-            <span className="text-sm font-medium tabular-nums">
-              {cents != null ? formatCents(cents, { showZeroCents: false }) : "—"}
-            </span>
+            cents != null ? (
+              <span className="text-sm font-medium tabular-nums">
+                {formatCents(cents, { showZeroCents: false })}
+              </span>
+            ) : (
+              <span className={`${chip} bg-warning-soft text-warning ring-warning/40`}>No rate</span>
+            )
           );
         },
       }),
@@ -79,7 +81,9 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
           <div className="flex flex-wrap gap-1">
             <span
               className={`${chip} ${
-                row.original.active ? "bg-glass-strong text-foreground" : "bg-glass-inset text-muted-foreground"
+                row.original.active
+                  ? "bg-success-soft text-success ring-success/40"
+                  : "bg-glass-inset text-muted-foreground"
               }`}
             >
               {row.original.active ? "Live" : row.original.awaitingSetup ? "Owner listing" : "Hidden"}

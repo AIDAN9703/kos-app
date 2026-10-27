@@ -32,6 +32,33 @@ export function guestPriceFromNet(
 }
 
 /**
+ * The owner's net suggested from a guest price (PORTALS 9.8, Fill nets and
+ * the Set owner sheet): price ÷ (1 + markup), rounded down to a multiple of
+ * roundToCents, so the net's own guest price (guestPriceFromNet) never comes
+ * out above the price the guest sees now. Integers only:
+ * floor(price × 100 / ((100 + m) × r)) × r.
+ */
+export function suggestedNetFromPrice(
+  guestPriceCents: Cents,
+  markupPercent: number,
+  roundToCents: Cents
+): Cents {
+  assertCents(guestPriceCents, "guestPriceCents");
+  if (guestPriceCents < 0) {
+    throw new RangeError(`guestPriceCents must be 0 or more, got ${guestPriceCents}`);
+  }
+  if (!Number.isSafeInteger(markupPercent) || markupPercent < 0) {
+    throw new RangeError(`markupPercent must be a whole percent, 0 or more, got ${markupPercent}`);
+  }
+  assertCents(roundToCents, "roundToCents");
+  if (roundToCents < 1)
+    throw new RangeError(`roundToCents must be at least 1, got ${roundToCents}`);
+  const step = BigInt(roundToCents);
+  const units = (BigInt(guestPriceCents) * HUNDRED) / ((HUNDRED + BigInt(markupPercent)) * step);
+  return assertCents(Number(units * step), "result");
+}
+
+/**
  * The trip's length. hours can be fractional. A length counts as whole days
  * when it is a whole number of 24-hour days, give or take the one hour a DST
  * change adds or removes; whole weeks are whole days in sevens.

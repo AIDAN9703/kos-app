@@ -50,6 +50,11 @@ export const MESSAGE_CHANNELS = ["EMAIL", "SMS"] as const;
 export const MESSAGE_STATUSES = ["SENDING", "SENT", "SKIPPED", "FAILED"] as const;
 export const COMMISSION_ROLES = ["BROUGHT", "WORKED"] as const;
 export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
+// The owner's answer (PORTALS 7, 12.1).
+export const OWNER_APPROVALS = ["ASK", "PRE_APPROVED"] as const;                            // boat.owner_approval
+export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO only with a yes
+export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
+export const OWNER_DECLINE_REASONS = ["BOOKED_ELSEWHERE", "OWNER_USE", "MAINTENANCE", "PRICE", "OTHER"] as const;
 
 // One type per list, named in the singular: TripStage, Channel, LineKind, BusyKind, PaymentState, …
 export type RegionId = (typeof REGION_IDS)[number];
@@ -85,3 +90,7 @@ export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 export type CommissionRole = (typeof COMMISSION_ROLES)[number];
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
+export type OwnerApproval = (typeof OWNER_APPROVALS)[number];
+export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
+export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];
+export type OwnerDeclineReason = (typeof OWNER_DECLINE_REASONS)[number];

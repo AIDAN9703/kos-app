@@ -28,6 +28,10 @@ export const ownerAccounts = pgTable(
     /** Who KOS talks to about these boats; prefills the first invite. */
     contactEmail: text("contact_email"),
     contactPhone: text("contact_phone"),
+    /** When they agreed to texts (owners must; rule 14.1 covers guests only). 0091. */
+    smsConsentAt: timestamp("sms_consent_at", { mode: "date", withTimezone: true }),
+    /** When they texted STOP. 0091. */
+    smsOptedOutAt: timestamp("sms_opted_out_at", { mode: "date", withTimezone: true }),
     /** How they'd like to be paid (never OUTSIDE_APP, which only marks past payouts). */
     payoutMethod: ownerPayoutMethodEnum("payout_method").$type<"STRIPE" | "ZELLE">(),
     /** The email or phone their Zelle uses. */

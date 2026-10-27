@@ -1,7 +1,7 @@
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { RegionId } from "@/shared/domain/values";
 import type { GridItem, GridRange } from "./domain/fleet-calendar";
-import type { OwnerApproval, SlotQuote } from "./domain/free-boats";
+import type { ApprovalKind, SlotQuote } from "./domain/free-boats";
 import type { SlotLength } from "./domain/slot";
 
 /**
@@ -41,7 +41,7 @@ export interface FindBoat {
   ownerName: string;
   ownerIsHouse: boolean;
   timezone: string;
-  approval: OwnerApproval;
+  approval: ApprovalKind;
   /** The slot on this boat's clock. */
   startsAt: Date;
   endsAt: Date;

@@ -14,7 +14,7 @@ import {
 import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
 import { boatTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { addDays, type LocalDate } from "@/shared/domain/local-time";
-import type { RegionId } from "@/shared/domain/values";
+import type { OwnerApproval, RegionId } from "@/shared/domain/values";
 import type { BusyStretch, FleetBoatFacts, ImportedStretch } from "../domain/free-boats";
 import type { BoatSize } from "../fleet.types";
 import { listBusy } from "./busy-time.reads";
@@ -42,6 +42,7 @@ export interface FleetBoatRow {
   ownerAccountId: string;
   ownerName: string;
   ownerIsHouse: boolean;
+  ownerApproval: OwnerApproval;
 }
 
 const SIZE_SEATS: Record<BoatSize, { min: number; max: number | null }> = {
@@ -97,6 +98,7 @@ export async function listFleetBoats(
       ownerAccountId: boats.ownerAccountId,
       ownerName: ownerAccounts.name,
       ownerIsHouse: ownerAccounts.isHouse,
+      ownerApproval: boats.ownerApproval,
     })
     .from(boats)
     .innerJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
@@ -190,7 +192,9 @@ export async function loadFindFacts(
   );
   const boats = rows.flatMap((r) => {
     const fact = facts.get(r.id);
-    return fact ? [{ ...fact, image: r.image, model: r.model, ownerName: r.ownerName }] : [];
+    return fact
+      ? [{ ...fact, ownerApproval: r.ownerApproval, image: r.image, model: r.model, ownerName: r.ownerName }]
+      : [];
   });
   const ids = boats.map((b) => b.boatId);
   const range = {

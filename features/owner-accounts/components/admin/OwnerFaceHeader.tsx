@@ -13,8 +13,11 @@ function Dot() {
   );
 }
 
-/** "Paid by direct deposit •••4421", "Paid by Zelle (305) 555-0172", or "Not set up" in amber. */
-function paidBy(a: OwnerAccountDetail): ReactNode {
+/**
+ * "Paid by direct deposit •••4421", "Paid by Zelle (305) 555-0172", or "Not set up" in amber.
+ * The owner face's header and the boat page's owner line.
+ */
+export function paidBy(a: Pick<OwnerAccountDetail, "payoutMethod" | "zelleContact" | "stripeReady" | "stripeBankLast4">): ReactNode {
   if (a.payoutMethod === "ZELLE") {
     return (
       <span>

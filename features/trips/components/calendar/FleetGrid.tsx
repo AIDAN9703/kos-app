@@ -16,6 +16,7 @@ import { DEFAULT_START_MINUTE, type SlotLength } from "@/features/availability/d
 import type { FleetCalendarRow, FleetCalendarVM } from "@/features/availability/fleet.types";
 import { atLocalMinutes, type LocalDate } from "@/shared/domain/local-time";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { boatCalendarHref } from "@/features/boats/domain/boat-page";
 import { newTripHref } from "../composer/composer-href";
 
 /**
@@ -44,16 +45,19 @@ const TITLE_TONES: Record<GridItemKind, string> = {
   import: "text-info",
 };
 
-/** Where an item opens: a trip or hold its trip; a block or an import the boat's calendar. */
-function itemHref(p: PlacedItem): string | null {
+/**
+ * Where an item opens: a trip or hold its trip; a block or an import the
+ * boat page's calendar, at the month of `day` (its first day on the grid).
+ */
+export function itemHref(p: PlacedItem, day: LocalDate): string | null {
   if (p.item.kind === "trip" || p.item.kind === "hold") {
     return p.item.tripId ? `/admin/trips/${p.item.tripId}` : null;
   }
-  return `/admin/boats/${p.item.boatId}/calendar`;
+  return boatCalendarHref(p.item.boatId, day);
 }
 
-function GridItemPill({ placed }: { placed: PlacedItem }) {
-  const href = itemHref(placed);
+function GridItemPill({ placed, day }: { placed: PlacedItem; day: LocalDate }) {
+  const href = itemHref(placed, day);
   const style: CSSProperties = {
     gridColumn: `${placed.first + 2} / span ${placed.span}`,
     gridRow: placed.lane + 1,
@@ -157,7 +161,7 @@ function BoatRow({
         );
       })}
       {placed.map((p) => (
-        <GridItemPill key={`${p.item.kind}-${p.item.id}`} placed={p} />
+        <GridItemPill key={`${p.item.kind}-${p.item.id}`} placed={p} day={days[p.first]} />
       ))}
     </div>
   );

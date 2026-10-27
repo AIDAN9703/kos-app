@@ -15,6 +15,7 @@ import {
 import type { UseCase } from "@/shared/lib/use-case";
 import { charterFromRates, suggestedOwnerPayCents } from "@/shared/money";
 import { checkBoatWindow } from "../domain/boat-rules";
+import { NO_OWNER_ANSWER } from "../domain/confirmation";
 import { getBoatRuleFacts, getTripBoats } from "../queries/trip-boats.reads";
 import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getLines } from "../queries/trip-lines.reads";
@@ -119,9 +120,7 @@ export const swapTripBoat: UseCase<
   await updateTripBoat(ctx.tx, boat.id, {
     boatId: facts.boatId,
     ownerAccountId: facts.ownerAccountId,
-    ownerConfirmedAt: null,
-    ownerConfirmedByUserId: null,
-    ownerConfirmationNote: null,
+    ...NO_OWNER_ANSWER,
   });
   if (hold !== null) await moveTripBoatBusy(ctx, { tripBoatId: boat.id });
   await tripEvent(ctx, trip.id, {

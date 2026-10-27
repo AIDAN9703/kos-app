@@ -27,6 +27,7 @@ import {
   moveBoatsSchema,
   ownerAccountSchema,
   ownerRoleSchema,
+  setBoatOwnerSchema,
 } from "./owner-accounts.validation";
 import * as accountUseCases from "./use-cases";
 
@@ -176,6 +177,51 @@ export async function moveBoatsToOwner(
     staffActor(me)
   );
   return { movedTrips: movedTripBoatIds.length };
+}
+
+/**
+ * The Set owner sheet's save (PORTALS 9.8): the owner picked or created, the
+ * boat moved, Ask or Pre-approved, and the nets, in one transaction
+ * (setBoatOwner). Then, for a new owner with "Invite to the portal" on, the
+ * invite email. `invited` is null when none was asked for.
+ */
+export async function setBoatOwner(
+  raw: unknown
+): Promise<{ ownerAccountId: string; movedTrips: number; invited: boolean | null }> {
+  const me = await assertCan({ owner: ["edit"], boat: ["edit"] });
+  const v = parseOrThrow(setBoatOwnerSchema, raw);
+  const isNew = v.ownerAccountId === null;
+  const out = await runUseCase(
+    accountUseCases.setBoatOwner,
+    {
+      boatId: v.boatId,
+      ownerAccountId: v.ownerAccountId,
+      newOwner: isNew
+        ? {
+            name: v.name ?? "",
+            kind: v.kind,
+            contactEmail: v.contactEmail ?? null,
+            contactPhone: v.contactPhone ?? null,
+            zelleContact: v.paidBy === "ZELLE" ? (v.zelleContact ?? null) : null,
+          }
+        : null,
+      mode: v.mode,
+      ownerApproval: v.ownerApproval,
+      nets: v.nets,
+    },
+    staffActor(me)
+  );
+  const invited =
+    isNew && v.invite && v.contactEmail
+      ? await sendInvite({
+          accountId: out.ownerAccountId,
+          email: v.contactEmail,
+          role: "OWNER",
+          inviter: me,
+          fromKos: true,
+        })
+      : null;
+  return { ownerAccountId: out.ownerAccountId, movedTrips: out.movedTripBoatIds.length, invited };
 }
 
 export async function inviteToOwner(accountId: string, input: unknown): Promise<boolean> {

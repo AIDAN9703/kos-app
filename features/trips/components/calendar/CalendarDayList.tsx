@@ -6,7 +6,7 @@ import { layoutRow, type PlacedItem } from "@/features/availability/domain/fleet
 import { dateLabel } from "@/features/availability/domain/slot";
 import type { FleetCalendarVM } from "@/features/availability/fleet.types";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { ITEM_TONES } from "./FleetGrid";
+import { ITEM_TONES, itemHref } from "./FleetGrid";
 
 /**
  * The Calendar on a phone (PORTALS 9.5): a day list. Each day says how many
@@ -39,12 +39,7 @@ export function CalendarDayList({ vm, dim }: { vm: FleetCalendarVM; dim: boolean
           {items.length > 0 ? (
             <ul className="flex flex-col gap-1.5">
               {items.map(({ placed, boatName }) => {
-                const href =
-                  placed.item.kind === "trip" || placed.item.kind === "hold"
-                    ? placed.item.tripId
-                      ? `/admin/trips/${placed.item.tripId}`
-                      : null
-                    : `/admin/boats/${placed.item.boatId}/calendar`;
+                const href = itemHref(placed, day);
                 const body = (
                   <>
                     <span className="min-w-0 flex-1 truncate">

@@ -423,6 +423,7 @@ function buildTripPage(
         crew: b.crew,
         ownerConfirmedAt: b.ownerConfirmedAt,
         ownerConfirmedBy: b.ownerConfirmedByName,
+        ownerAnsweredVia: b.ownerAnsweredVia,
         ownerConfirmationNote: b.ownerConfirmationNote,
         ...ownerAnswer(b, trip.stage, now, policy.notConfirmedAlertHours, data.timezone),
         removedAt: b.removedAt,

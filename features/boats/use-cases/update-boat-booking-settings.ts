@@ -3,10 +3,11 @@ import { moveTripBoatBusy } from "@/features/availability/use-cases/move-trip-bo
 import { logEvent } from "@/features/history/log";
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { REGION_IDS } from "@/shared/domain/values";
+import { OWNER_APPROVALS, REGION_IDS } from "@/shared/domain/values";
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
+import { approvalToSave, instantBookApprovalError, OWNER_APPROVAL_REQUIRED } from "../domain/owner-approval";
 import { getTurnaroundMinutes, tripBusyToRepad } from "../queries/boat-busy.reads";
 import { getRates } from "../queries/boat-rates.reads";
 import {
@@ -32,6 +33,7 @@ const FIELD_LABELS: Record<keyof BoatBookingPatch, string> = {
   minRentalHours: "minimum hours",
   insuranceExpiry: "insurance expiry",
   instantBook: "Instant Book",
+  ownerApproval: "Owner approval",
   active: "live on the site",
   capacity: "passenger limit",
   feedTokenVersion: "calendar feed links",
@@ -96,6 +98,18 @@ function checkPatch(boat: LockedBoat, patch: BoatBookingPatch): void {
   if (next.active && next.regionId === null) {
     throw new InvalidFields({ regionId: ["Set the boat's region before it goes live."] });
   }
+  if (patch.ownerApproval !== undefined && !(OWNER_APPROVALS as readonly string[]).includes(patch.ownerApproval)) {
+    throw new InvalidFields({ ownerApproval: [OWNER_APPROVAL_REQUIRED] });
+  }
+  if (patch.ownerApproval !== undefined && approvalToSave(boat.ownerIsHouse, patch.ownerApproval) !== patch.ownerApproval) {
+    throw new InvalidFields({ ownerApproval: ["A KOS fleet boat is never asked: it stays pre-approved."] });
+  }
+  if (patch.instantBook !== undefined || patch.ownerApproval !== undefined) {
+    const clash = instantBookApprovalError(next);
+    if (clash) {
+      throw new InvalidFields({ [patch.ownerApproval !== undefined ? "ownerApproval" : "instantBook"]: [clash] });
+    }
+  }
 }
 
 function definedOnly(patch: BoatBookingPatch): BoatBookingPatch {
@@ -104,7 +118,9 @@ function definedOnly(patch: BoatBookingPatch): BoatBookingPatch {
 
 /**
  * STAFF with boat:edit. The boat's booking settings: region, markup,
- * cleaning fee, hours, notice, turnaround, insurance, Instant Book, live.
+ * cleaning fee, hours, notice, turnaround, insurance, Instant Book, owner
+ * approval, live.
+ * - Instant Book needs a pre-approved owner (PORTALS 7.1, a CHECK).
  * - A live boat needs a region (the boat_live_requires_region CHECK).
  * - Turning on a listing an owner made approves it in the same step: there
  *   is no review queue (rule 3.4), and the CHECK needs it approved to be live.

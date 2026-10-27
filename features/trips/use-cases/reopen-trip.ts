@@ -1,4 +1,5 @@
 import type { UseCase } from "@/shared/lib/use-case";
+import { NO_OWNER_ANSWER } from "../domain/confirmation";
 import { lockTripBoats, updateTripBoat } from "../queries/trip-boats.writes";
 import { lockTrip } from "../queries/trips.writes";
 import { retryReserve } from "./retry-reserve";
@@ -32,11 +33,7 @@ export const reopenTrip: UseCase<{ tripId: string }, void> = async (ctx, input) 
         : undefined,
   });
   for (const b of withOk) {
-    await updateTripBoat(ctx.tx, b.id, {
-      ownerConfirmedAt: null,
-      ownerConfirmedByUserId: null,
-      ownerConfirmationNote: null,
-    });
+    await updateTripBoat(ctx.tx, b.id, NO_OWNER_ANSWER);
   }
   await retryReserve(ctx, trip.id);
 };

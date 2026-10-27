@@ -8,7 +8,8 @@ const newBoat = {
   category: "YACHT",
   lengthFt: 52,
   capacity: 12,
-  features: ["Bluetooth sound"],
+  regionId: "miami",
+  ownerApproval: "ASK",
 };
 
 function ownerErrors(raw: unknown) {
@@ -25,6 +26,23 @@ describe("createBoatSchema", () => {
 
   it("takes a new boat with an owner", () => {
     expect(createBoatSchema.safeParse({ ...newBoat, ownerAccountId: OWNER }).success).toBe(true);
+  });
+
+  it("needs Ask or Pre-approved, with no default (PORTALS 7.1)", () => {
+    const { ownerApproval: _, ...noChoice } = { ...newBoat, ownerAccountId: OWNER };
+    const result = createBoatSchema.safeParse(noChoice);
+    expect(result.success).toBe(false);
+    expect(!result.success && result.error.flatten().fieldErrors.ownerApproval).toEqual([
+      "Pick Ask before each booking or Pre-approved.",
+    ]);
+    expect(
+      createBoatSchema.safeParse({ ...newBoat, ownerAccountId: OWNER, ownerApproval: "MAYBE" }).success
+    ).toBe(false);
+  });
+
+  it("needs one of KOS's regions", () => {
+    const result = createBoatSchema.safeParse({ ...newBoat, ownerAccountId: OWNER, regionId: "paris" });
+    expect(!result.success && result.error.flatten().fieldErrors.regionId).toEqual(["Pick the region"]);
   });
 });
 

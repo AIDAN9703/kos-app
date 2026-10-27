@@ -1,18 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
 import { useQueryStates } from "nuqs";
-import {
-  Anchor,
-  Calendar,
-  DollarSign,
-  Home,
-  MapPin,
-  Ruler,
-  Ship,
-  Users,
-  Waves,
-} from "lucide-react";
+import { BadgeCheck, CircleDollarSign, MapPin, UserRound } from "lucide-react";
+import { OWNER_APPROVAL_CHOICES } from "@/features/boats/domain/owner-approval";
+import type { RegionChoice } from "@/features/settings/settings.types";
 import {
   AdminToolbar,
   FilterChips,
@@ -23,359 +14,122 @@ import {
   SegmentedPills,
   type FilterChipItem,
 } from "@/shared/admin/filters";
+import type { OwnerApproval, RegionId } from "@/shared/domain/values";
 import { boatSearchParams } from "../searchParams";
-import { boatCategoryEnum } from "@/database/schema";
-import { Input } from "@/shared/components/ui/input";
 
-const categoryLabel = (v: string) =>
-  v
-    .toLowerCase()
-    .replace(/_/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-
-/** Which boats to show: every boat, listed or hidden on the site, or featured. */
-type BoatView = "all" | "listed" | "hidden" | "featured";
+/** Live on the site or hidden. */
+type BoatView = "all" | "live" | "hidden";
 
 const VIEWS: { value: BoatView; label: string }[] = [
   { value: "all", label: "All" },
-  { value: "listed", label: "Listed" },
+  { value: "live", label: "Live" },
   { value: "hidden", label: "Hidden" },
-  { value: "featured", label: "Featured" },
 ];
 
-const rangeLabel = (
-  min: number | null | undefined,
-  max: number | null | undefined,
-  prefix = ""
-) =>
-  `${prefix}${min ?? 0}${max != null ? ` – ${prefix}${max}` : "+"}`;
+const APPROVAL_LABELS = Object.fromEntries(
+  OWNER_APPROVAL_CHOICES.map((c) => [c.value, c.label])
+) as Record<OwnerApproval, string>;
 
-/** Boats toolbar: search, which boats to show, and the Filters popover. */
-export function AdminBoatFilter() {
+/**
+ * The Boats toolbar's ops filters (PORTALS 9.8): search, Live or Hidden, and
+ * in Filters the region, the owner (KOS fleet first), Ask or Pre-approved,
+ * and boats with no rate.
+ */
+export function AdminBoatFilter({
+  owners,
+  regions,
+}: {
+  owners: { id: string; name: string; isHouse: boolean }[];
+  regions: RegionChoice[];
+}) {
   const [filters, setFilters] = useQueryStates(boatSearchParams, {
     clearOnDefault: true,
     shallow: false,
   });
+  const update = (updates: Partial<typeof filters>) => setFilters({ ...updates, page: 1 });
 
-  const updateFilter = (updates: Partial<typeof filters>) => {
-    setFilters({ ...updates, page: 1 });
-  };
-
-  const view: BoatView =
-    filters.featured === true ? "featured" : filters.active === true ? "listed" : filters.active === false ? "hidden" : "all";
-  const setView = (next: BoatView) =>
-    updateFilter({
-      active: next === "listed" ? true : next === "hidden" ? false : null,
-      featured: next === "featured" ? true : null,
-    });
-
-  const activeCount = useMemo(
-    () =>
-      [
-        filters.category,
-        filters.minPrice ?? filters.maxPrice,
-        filters.minLength ?? filters.maxLength,
-        filters.minCapacity ?? filters.maxCapacity,
-        filters.minYear ?? filters.maxYear,
-        filters.minSleeps,
-        filters.minBathrooms,
-        filters.locationLabel,
-        filters.crewRequired,
-        filters.instantBook,
-        filters.dayCharter,
-        filters.termCharter,
-      ].filter((v) => v !== undefined && v !== null).length,
-    [filters]
-  );
-
-  const clearAll = () => {
-    setFilters({
-      search: "",
-      category: null,
-      minPrice: null,
-      maxPrice: null,
-      minLength: null,
-      maxLength: null,
-      minCapacity: null,
-      maxCapacity: null,
-      minYear: null,
-      maxYear: null,
-      minSleeps: null,
-      minBathrooms: null,
-      locationLabel: null,
-      crewRequired: null,
-      instantBook: null,
-      dayCharter: null,
-      termCharter: null,
-      page: 1,
-    });
-  };
+  const view: BoatView = filters.active === true ? "live" : filters.active === false ? "hidden" : "all";
+  const regionLabel = (id: RegionId) => regions.find((r) => r.id === id)?.name ?? id;
+  const ownerLabel = (id: string) => owners.find((o) => o.id === id)?.name ?? "That owner";
 
   const chips: FilterChipItem[] = [];
-  if (filters.category)
+  if (filters.region)
+    chips.push({ key: "region", label: regionLabel(filters.region), onRemove: () => update({ region: null }) });
+  if (filters.owner)
+    chips.push({ key: "owner", label: ownerLabel(filters.owner), onRemove: () => update({ owner: null }) });
+  if (filters.approval)
     chips.push({
-      key: "category",
-      label: `Category: ${categoryLabel(filters.category)}`,
-      onRemove: () => updateFilter({ category: null }),
+      key: "approval",
+      label: APPROVAL_LABELS[filters.approval],
+      onRemove: () => update({ approval: null }),
     });
-  if (filters.minPrice != null || filters.maxPrice != null)
-    chips.push({
-      key: "price",
-      label: `Price: ${rangeLabel(filters.minPrice, filters.maxPrice, "$")}`,
-      onRemove: () => updateFilter({ minPrice: null, maxPrice: null }),
-    });
-  if (filters.minLength != null || filters.maxLength != null)
-    chips.push({
-      key: "length",
-      label: `Length: ${rangeLabel(filters.minLength, filters.maxLength)} ft`,
-      onRemove: () => updateFilter({ minLength: null, maxLength: null }),
-    });
-  if (filters.minCapacity != null || filters.maxCapacity != null)
-    chips.push({
-      key: "capacity",
-      label: `Capacity: ${rangeLabel(filters.minCapacity, filters.maxCapacity)}`,
-      onRemove: () => updateFilter({ minCapacity: null, maxCapacity: null }),
-    });
-  if (filters.minYear != null || filters.maxYear != null)
-    chips.push({
-      key: "year",
-      label: `Year: ${rangeLabel(filters.minYear, filters.maxYear)}`,
-      onRemove: () => updateFilter({ minYear: null, maxYear: null }),
-    });
-  if (filters.minSleeps != null)
-    chips.push({
-      key: "sleeps",
-      label: `Sleeps ${filters.minSleeps}+`,
-      onRemove: () => updateFilter({ minSleeps: null }),
-    });
-  if (filters.minBathrooms != null)
-    chips.push({
-      key: "bathrooms",
-      label: `Bathrooms ${filters.minBathrooms}+`,
-      onRemove: () => updateFilter({ minBathrooms: null }),
-    });
-  if (filters.locationLabel)
-    chips.push({
-      key: "location",
-      label: `Location: ${filters.locationLabel}`,
-      onRemove: () => updateFilter({ locationLabel: null }),
-    });
-  if (filters.crewRequired !== null)
-    chips.push({
-      key: "crew",
-      label: `Crew: ${filters.crewRequired ? "Required" : "Not required"}`,
-      onRemove: () => updateFilter({ crewRequired: null }),
-    });
-  if (filters.instantBook !== null)
-    chips.push({
-      key: "instantBook",
-      label: `Instant book: ${filters.instantBook ? "Yes" : "No"}`,
-      onRemove: () => updateFilter({ instantBook: null }),
-    });
-  if (filters.dayCharter !== null)
-    chips.push({
-      key: "dayCharter",
-      label: `Day charter: ${filters.dayCharter ? "Yes" : "No"}`,
-      onRemove: () => updateFilter({ dayCharter: null }),
-    });
-  if (filters.termCharter !== null)
-    chips.push({
-      key: "termCharter",
-      label: `Term charter: ${filters.termCharter ? "Yes" : "No"}`,
-      onRemove: () => updateFilter({ termCharter: null }),
-    });
+  if (filters.noRate)
+    chips.push({ key: "noRate", label: "No rate", onRemove: () => update({ noRate: null }) });
+
+  const clearAll = () => update({ search: "", region: null, owner: null, approval: null, noRate: null });
 
   return (
     <div className="space-y-3 pb-4">
       <AdminToolbar className="gap-3">
         <FilterSearch
           value={filters.search}
-          onChange={(v) => updateFilter({ search: v })}
-          placeholder="Search by name, make, model, location, owner..."
+          onChange={(v) => update({ search: v })}
+          placeholder="Search by name, make, model, location..."
         />
-        <SegmentedPills label="Show" options={VIEWS} value={view} onChange={setView} />
-        <FilterPopover activeCount={activeCount} onClearAll={clearAll}>
-          <FilterField icon={Ship} label="Category">
+        <SegmentedPills
+          label="Show"
+          options={VIEWS}
+          value={view}
+          onChange={(next) => update({ active: next === "live" ? true : next === "hidden" ? false : null })}
+        />
+        <FilterPopover activeCount={chips.length} onClearAll={clearAll}>
+          <FilterField icon={MapPin} label="Region">
             <FilterSelect
-              value={filters.category ?? null}
-              onChange={(v) => updateFilter({ category: v })}
-              options={boatCategoryEnum.enumValues}
-              placeholder="Category"
-              allLabel="Any category"
+              value={filters.region ?? null}
+              onChange={(v) => update({ region: v })}
+              options={regions.map((r) => r.id)}
+              placeholder="Region"
+              allLabel="Every region"
               width="w-full"
-              renderLabel={categoryLabel}
+              renderLabel={regionLabel}
             />
           </FilterField>
-          <FilterField icon={MapPin} label="Location">
-            <Input
-              placeholder="City or region..."
-              value={filters.locationLabel ?? ""}
-              onChange={(e) => updateFilter({ locationLabel: e.target.value || null })}
-              className="h-9 text-sm"
+          <FilterField icon={UserRound} label="Owner">
+            <FilterSelect
+              value={filters.owner ?? null}
+              onChange={(v) => update({ owner: v })}
+              options={owners.map((o) => o.id)}
+              placeholder="Owner"
+              allLabel="Every owner"
+              width="w-full"
+              renderLabel={ownerLabel}
             />
           </FilterField>
-          <FilterField icon={DollarSign} label="Price range">
-            <RangeInputs
-              min={filters.minPrice}
-              max={filters.maxPrice}
-              onMin={(v) => updateFilter({ minPrice: v })}
-              onMax={(v) => updateFilter({ maxPrice: v })}
+          <FilterField icon={BadgeCheck} label="Owner approval">
+            <FilterSelect
+              value={filters.approval ?? null}
+              onChange={(v) => update({ approval: v })}
+              options={OWNER_APPROVAL_CHOICES.map((c) => c.value)}
+              placeholder="Owner approval"
+              allLabel="Either"
+              width="w-full"
+              renderLabel={(v) => APPROVAL_LABELS[v]}
             />
           </FilterField>
-          <FilterField icon={Ruler} label="Length (ft)">
-            <RangeInputs
-              min={filters.minLength}
-              max={filters.maxLength}
-              onMin={(v) => updateFilter({ minLength: v })}
-              onMax={(v) => updateFilter({ maxLength: v })}
+          <FilterField icon={CircleDollarSign} label="Rates">
+            <FilterSelect
+              value={filters.noRate ? "none" : null}
+              onChange={(v) => update({ noRate: v === "none" ? true : null })}
+              options={["none"]}
+              placeholder="Rates"
+              allLabel="Any"
+              width="w-full"
+              renderLabel={() => "No rate"}
             />
-          </FilterField>
-          <FilterField icon={Users} label="Capacity">
-            <RangeInputs
-              min={filters.minCapacity}
-              max={filters.maxCapacity}
-              onMin={(v) => updateFilter({ minCapacity: v })}
-              onMax={(v) => updateFilter({ maxCapacity: v })}
-            />
-          </FilterField>
-          <FilterField icon={Calendar} label="Year built">
-            <RangeInputs
-              min={filters.minYear}
-              max={filters.maxYear}
-              minPlaceholder="From"
-              maxPlaceholder="To"
-              onMin={(v) => updateFilter({ minYear: v })}
-              onMax={(v) => updateFilter({ maxYear: v })}
-            />
-          </FilterField>
-          <FilterField icon={Home} label="Sleeps (min)">
-            <Input
-              type="number"
-              min={0}
-              placeholder="Minimum"
-              value={filters.minSleeps ?? ""}
-              onChange={(e) =>
-                updateFilter({
-                  minSleeps: e.target.value ? parseInt(e.target.value, 10) : null,
-                })
-              }
-              className="h-9 text-sm"
-            />
-          </FilterField>
-          <FilterField icon={Waves} label="Bathrooms (min)">
-            <Input
-              type="number"
-              min={0}
-              placeholder="Minimum"
-              value={filters.minBathrooms ?? ""}
-              onChange={(e) =>
-                updateFilter({
-                  minBathrooms: e.target.value ? parseInt(e.target.value, 10) : null,
-                })
-              }
-              className="h-9 text-sm"
-            />
-          </FilterField>
-          <FilterField icon={Anchor} label="Charter options" className="sm:col-span-2">
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <BoolSelect
-                label="Crew"
-                value={filters.crewRequired}
-                yesLabel="Required"
-                noLabel="Not required"
-                onChange={(v) => updateFilter({ crewRequired: v })}
-              />
-              <BoolSelect
-                label="Instant book"
-                value={filters.instantBook}
-                onChange={(v) => updateFilter({ instantBook: v })}
-              />
-              <BoolSelect
-                label="Day charter"
-                value={filters.dayCharter}
-                yesLabel="Available"
-                noLabel="Not available"
-                onChange={(v) => updateFilter({ dayCharter: v })}
-              />
-              <BoolSelect
-                label="Term charter"
-                value={filters.termCharter}
-                yesLabel="Available"
-                noLabel="Not available"
-                onChange={(v) => updateFilter({ termCharter: v })}
-              />
-            </div>
           </FilterField>
         </FilterPopover>
       </AdminToolbar>
-
       <FilterChips chips={chips} onClearAll={clearAll} />
-    </div>
-  );
-}
-
-function RangeInputs({
-  min,
-  max,
-  onMin,
-  onMax,
-  minPlaceholder = "Min",
-  maxPlaceholder = "Max",
-}: {
-  min: number | null | undefined;
-  max: number | null | undefined;
-  onMin: (v: number | null) => void;
-  onMax: (v: number | null) => void;
-  minPlaceholder?: string;
-  maxPlaceholder?: string;
-}) {
-  return (
-    <div className="grid grid-cols-2 gap-2">
-      <Input
-        type="number"
-        min={0}
-        placeholder={minPlaceholder}
-        value={min ?? ""}
-        onChange={(e) => onMin(e.target.value ? parseInt(e.target.value, 10) : null)}
-        className="h-9 text-sm"
-      />
-      <Input
-        type="number"
-        min={0}
-        placeholder={maxPlaceholder}
-        value={max ?? ""}
-        onChange={(e) => onMax(e.target.value ? parseInt(e.target.value, 10) : null)}
-        className="h-9 text-sm"
-      />
-    </div>
-  );
-}
-
-function BoolSelect({
-  label,
-  value,
-  onChange,
-  yesLabel = "Yes",
-  noLabel = "No",
-}: {
-  label: string;
-  value: boolean | null;
-  onChange: (v: boolean | null) => void;
-  yesLabel?: string;
-  noLabel?: string;
-}) {
-  return (
-    <div className="space-y-1">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <FilterSelect
-        value={value === true ? "yes" : value === false ? "no" : null}
-        onChange={(v) => onChange(v === "yes" ? true : v === "no" ? false : null)}
-        options={["yes", "no"]}
-        placeholder={label}
-        allLabel="Any"
-        width="w-full"
-        renderLabel={(v) => (v === "yes" ? yesLabel : noLabel)}
-      />
     </div>
   );
 }

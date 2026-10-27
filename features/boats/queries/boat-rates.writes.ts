@@ -1,7 +1,7 @@
 import { and, asc, eq, exists, inArray, or, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { boatRates, boats, ownerAccounts, tripBoats, tripLines } from "@/database/schema";
-import type { RateUnit, RegionId } from "@/shared/domain/values";
+import type { OwnerApproval, RateUnit, RegionId } from "@/shared/domain/values";
 import { AccessDenied, ConflictError, InvalidFields, isUniqueViolation } from "@/shared/lib/errors";
 
 /** The boat columns the booking rules read. */
@@ -16,6 +16,8 @@ export interface BoatBookingPatch {
   minRentalHours?: number | null;
   insuranceExpiry?: Date | null;
   instantBook?: boolean;
+  /** Ask the owner before each booking, or pre-approved (0091). */
+  ownerApproval?: OwnerApproval;
   active?: boolean;
   capacity?: number;
   feedTokenVersion?: number;
@@ -35,6 +37,7 @@ const BOOKING_COLUMNS = {
   minRentalHours: boats.minRentalHours,
   insuranceExpiry: boats.insuranceExpiry,
   instantBook: boats.instantBook,
+  ownerApproval: boats.ownerApproval,
   active: boats.active,
   capacity: boats.capacity,
   feedTokenVersion: boats.feedTokenVersion,

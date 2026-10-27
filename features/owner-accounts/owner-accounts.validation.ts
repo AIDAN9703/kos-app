@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { OWNER_APPROVALS } from "@/shared/domain/values";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
+import { OWNER_APPROVAL_REQUIRED } from "@/features/boats/domain/owner-approval";
 
 const optionalText = (max: number) =>
   z
@@ -109,3 +111,45 @@ export const voidPayoutSchema = z.object({
   payoutId: z.string().uuid("That payout isn't there"),
   reason: z.string().trim().min(3, "Say why it's being voided").max(500),
 });
+
+/**
+ * The Set owner sheet (PORTALS 9.8): an existing owner, or a new one with how
+ * they're paid; Ask or Pre-approved with no default (7.1); sale or correction
+ * when the boat changes owner (the use case asks for it then); the nets; and
+ * whether a new owner is invited to the portal.
+ */
+export const setBoatOwnerSchema = z
+  .object({
+    boatId: z.string().uuid("That boat isn't there"),
+    ownerAccountId: z.string().uuid("Pick the owner, or add a new one").nullable(),
+    name: z.string().trim().max(120).optional(),
+    kind: z.enum(["INDIVIDUAL", "BUSINESS"]).default("INDIVIDUAL"),
+    contactEmail: ownerAccountSchema.shape.contactEmail,
+    contactPhone: optionalText(40),
+    paidBy: z.enum(["DIRECT_DEPOSIT", "ZELLE"]).nullable().optional(),
+    zelleContact: zelleContactSchema,
+    mode: z.enum(["sale", "correction"]).nullable().default(null),
+    ownerApproval: z.enum(OWNER_APPROVALS, {
+      errorMap: () => ({ message: OWNER_APPROVAL_REQUIRED }),
+    }),
+    nets: z
+      .array(
+        z.object({
+          rateId: z.string().uuid(),
+          ownerNetCents: z.number().int("Nets are whole cents").min(0, "A net can't be negative").max(100_000_000).nullable(),
+        })
+      )
+      .max(50)
+      .default([]),
+    invite: z.boolean().default(false),
+  })
+  .superRefine((v, ctx) => {
+    if (v.ownerAccountId !== null) return;
+    const add = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    if (!v.name || v.name.length < 2) add("name", "Give the owner a name");
+    if (!v.paidBy) add("paidBy", "Say how they're paid");
+    if (v.paidBy === "ZELLE" && !v.zelleContact) add("zelleContact", "Enter the email or phone their Zelle uses");
+    if (v.invite && !v.contactEmail) add("contactEmail", "The invite goes to this email");
+  });
+
+export type SetBoatOwnerValues = z.infer<typeof setBoatOwnerSchema>;

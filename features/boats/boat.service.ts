@@ -36,7 +36,8 @@ import {
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import type { RegionId } from "@/shared/domain/values";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
-import { pgErrorCode, UserFacingError } from "@/shared/lib/errors";
+import { InvalidFields, pgErrorCode, UserFacingError } from "@/shared/lib/errors";
+import { approvalToSave } from "./domain/owner-approval";
 import { inTransaction } from "@/shared/lib/use-case";
 import { allInFromCents, type RateFact } from "@/shared/money";
 
@@ -346,25 +347,11 @@ class BoatService {
         or(ilike(boats.name, term), makeOrModelLike(term), ilike(boats.locationLabel, term), ilike(boats.description, term))
       );
     }
-    if (filters?.category) where.push(eq(boats.category, filters.category));
-    if (filters?.featured !== undefined) where.push(eq(boats.featured, filters.featured));
     if (filters?.active !== undefined) where.push(eq(boats.active, filters.active));
+    if (filters?.regionId) where.push(eq(boats.regionId, filters.regionId));
     if (filters?.ownerAccountId) where.push(eq(boats.ownerAccountId, filters.ownerAccountId));
-    if (filters?.minLength) where.push(sql`${boats.lengthFt} >= ${filters.minLength}`);
-    if (filters?.maxLength) where.push(sql`${boats.lengthFt} <= ${filters.maxLength}`);
-    if (filters?.minCapacity) where.push(sql`${boats.capacity} >= ${filters.minCapacity}`);
-    if (filters?.maxCapacity) where.push(sql`${boats.capacity} <= ${filters.maxCapacity}`);
-    if (filters?.minYear) where.push(sql`${boats.yearBuilt} >= ${filters.minYear}`);
-    if (filters?.maxYear) where.push(sql`${boats.yearBuilt} <= ${filters.maxYear}`);
-    if (filters?.minSleeps) where.push(sql`${boats.sleeps} >= ${filters.minSleeps}`);
-    if (filters?.minBathrooms) where.push(sql`${boats.bathrooms} >= ${filters.minBathrooms}`);
-    if (filters?.locationLabel) where.push(ilike(boats.locationLabel, `%${filters.locationLabel}%`));
-    if (filters?.crewRequired !== undefined) where.push(eq(boats.crewRequired, filters.crewRequired));
-    if (filters?.instantBook !== undefined) where.push(eq(boats.instantBook, filters.instantBook));
-    if (filters?.dayCharter !== undefined) where.push(eq(boats.dayCharter, filters.dayCharter));
-    if (filters?.termCharter !== undefined) where.push(eq(boats.termCharter, filters.termCharter));
-    if (filters?.minPrice) where.push(sql`${cheapestRateSql} >= ${Math.round(filters.minPrice * 100)}`);
-    if (filters?.maxPrice) where.push(sql`${cheapestRateSql} <= ${Math.round(filters.maxPrice * 100)}`);
+    if (filters?.ownerApproval) where.push(eq(boats.ownerApproval, filters.ownerApproval));
+    if (filters?.noRate) where.push(sql`${cheapestRateSql} IS NULL`);
 
     const whereClause = and(...where);
     const [rows, [{ value: totalCount }]] = await Promise.all([
@@ -382,6 +369,8 @@ class BoatService {
           ownerAccountId: boats.ownerAccountId,
           regionId: boats.regionId,
           ownerName: ownerAccounts.name,
+          ownerIsHouse: ownerAccounts.isHouse,
+          ownerApproval: boats.ownerApproval,
           listingStatus: boats.listingStatus,
           fromCents: sql<number | null>`${cheapestRateSql}`.mapWith((v: unknown) => (v == null ? null : Number(v))),
         })
@@ -398,6 +387,7 @@ class BoatService {
       boats: rows.map(({ listingStatus, ...r }) => ({
         ...r,
         regionId: r.regionId as RegionId | null,
+        ownerIsHouse: r.ownerIsHouse ?? false,
         awaitingSetup: !r.active && listingStatus !== "APPROVED",
       })),
       totalCount,
@@ -444,28 +434,32 @@ class BoatService {
   }
 
   /**
-   * A new boat with its add-ons (one transaction). It starts hidden, at the
-   * default markup and turnaround: staff set its region, rates and margin in
-   * the boat form, then turn it on.
+   * A new boat from the New boat sheet. It starts hidden, at the default
+   * markup and turnaround, with no rates: staff finish it on its boat page,
+   * then turn it on. A KOS fleet boat is saved as pre-approved (7.1).
    */
   async createBoat(input: CreateBoatInput): Promise<{ id: string }> {
-    const { boatAddOns: addOnAssignments, locationCoordinates, make, model, ...values } = input;
+    const { make, model, ownerApproval, ...values } = input;
     // Admins pick or type names; new makes and models they add count as checked.
     const { makeId, modelId } = await resolveMakeAndModel({ make, model }, { canAdd: true });
     return inTransaction(async (tx) => {
+      const [owner] = await tx
+        .select({ isHouse: ownerAccounts.isHouse })
+        .from(ownerAccounts)
+        .where(eq(ownerAccounts.id, values.ownerAccountId))
+        .limit(1);
+      if (!owner) throw new InvalidFields({ ownerAccountId: ["Choose the boat's owner."] });
       const [row] = await tx
         .insert(boats)
         .values({
           ...values,
           makeId,
           modelId,
+          features: [],
           active: false,
-          location: locationSql(locationCoordinates),
+          ownerApproval: approvalToSave(owner.isHouse, ownerApproval),
         })
         .returning({ id: boats.id });
-      if (addOnAssignments && addOnAssignments.length > 0) {
-        await this.updateBoatAddOns(tx, row.id, addOnAssignments);
-      }
       return row;
     });
   }

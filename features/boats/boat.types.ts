@@ -140,10 +140,11 @@ export interface BoatForAdminSelect {
 /** A row in the admin boats table. */
 export type BoatListItem = Pick<
   BoatRow,
-  "id" | "name" | "category" | "capacity" | "lengthFt" | "active" | "featured" | "mainImage" | "createdAt" | "ownerAccountId"
+  "id" | "name" | "category" | "capacity" | "lengthFt" | "active" | "featured" | "mainImage" | "createdAt" | "ownerAccountId" | "ownerApproval"
 > & {
   regionId: RegionId | null;
   ownerName: string | null;
+  ownerIsHouse: boolean;
   /** The cheapest active rate's guest price, in cents. */
   fromCents: number | null;
   /** An owner listing staff haven't turned on yet. */

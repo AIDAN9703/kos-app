@@ -1,45 +1,36 @@
+import type { SearchParams } from "nuqs/server";
+import { getBoatCatalog } from "@/features/boat-catalog/boat-catalog.data";
 import { listBoats } from "@/features/boats/boat.data";
-import { boatSearchParamsCache } from "@/features/boats/searchParams";
 import { AdminBoatFilter } from "@/features/boats/components/AdminBoatFilter";
 import { AdminBoatTablePagination } from "@/features/boats/components/AdminBoatTablePagination";
 import { AdminBoatsTable } from "@/features/boats/components/AdminBoatsTable";
-import Link from "next/link";
-import { Plus } from "lucide-react";
-import type { SearchParams } from "nuqs/server";
+import { NewBoatButton, NewBoatSheet } from "@/features/boats/components/NewBoatSheet";
+import { boatSearchParamsCache } from "@/features/boats/searchParams";
+import { listOwnerAccountOptions } from "@/features/owner-accounts/owner-accounts.data";
+import { getRegionChoices } from "@/features/settings/regions.data";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
-import { Button } from "@/shared/components/ui/button";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 
-export default async function BoatsPage({
-  searchParams,
-}: {
-  searchParams: Promise<SearchParams>;
-}) {
+/** The fleet, with the ops filters and the New boat sheet (PORTALS 9.8, wave 3). */
+export default async function BoatsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await boatSearchParamsCache.parse(searchParams);
 
-  const result = await listBoats({
-    search: params.search || undefined,
-    category: params.category ?? undefined,
-    featured: params.featured ?? undefined,
-    active: params.active ?? undefined,
-    minPrice: params.minPrice ?? undefined,
-    maxPrice: params.maxPrice ?? undefined,
-    minLength: params.minLength ?? undefined,
-    maxLength: params.maxLength ?? undefined,
-    minCapacity: params.minCapacity ?? undefined,
-    maxCapacity: params.maxCapacity ?? undefined,
-    minYear: params.minYear ?? undefined,
-    maxYear: params.maxYear ?? undefined,
-    minSleeps: params.minSleeps ?? undefined,
-    minBathrooms: params.minBathrooms ?? undefined,
-    locationLabel: params.locationLabel ?? undefined,
-    crewRequired: params.crewRequired ?? undefined,
-    instantBook: params.instantBook ?? undefined,
-    dayCharter: params.dayCharter ?? undefined,
-    termCharter: params.termCharter ?? undefined,
-    page: params.page,
-    limit: params.limit,
-  });
+  const [result, owners, regions, catalog] = await Promise.all([
+    listBoats({
+      search: params.search || undefined,
+      active: params.active ?? undefined,
+      regionId: params.region ?? undefined,
+      ownerAccountId: params.owner && isUuid(params.owner) ? params.owner : undefined,
+      ownerApproval: params.approval ?? undefined,
+      noRate: params.noRate ?? undefined,
+      page: params.page,
+      limit: params.limit,
+    }),
+    listOwnerAccountOptions(),
+    getRegionChoices(),
+    getBoatCatalog(),
+  ]);
 
   return (
     <GlassPage fill compact>
@@ -48,16 +39,9 @@ export default async function BoatsPage({
           <>
             <GlassHeader
               title="Boats"
-              actions={
-                <Button asChild className="h-9 gap-1.5 rounded-full px-4 font-semibold">
-                  <Link href="/admin/boats/create">
-                    <Plus className="size-3.5" />
-                    New boat
-                  </Link>
-                </Button>
-              }
+              actions={<NewBoatButton />}
             />
-            <AdminBoatFilter />
+            <AdminBoatFilter owners={owners} regions={regions} />
           </>
         }
         pagination={
@@ -71,6 +55,7 @@ export default async function BoatsPage({
       >
         <AdminBoatsTable boats={result.boats} />
       </AdminListShell>
+      <NewBoatSheet catalog={catalog} owners={owners} regions={regions} />
     </GlassPage>
   );
 }

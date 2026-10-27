@@ -41,6 +41,8 @@ export const appSettings = pgTable(
     brokerMaxDiscountBps: integer("broker_max_discount_bps").default(1000).notNull(),
     /** Guest prices are rounded up to a multiple of this (500 = $5). */
     priceRoundingCents: integer("price_rounding_cents").default(500).notNull(),
+    /** How long an owner has to answer an ask, in hours (PORTALS 7.4, Luke's knob). */
+    ownerAnswerHours: integer("owner_answer_hours").default(24).notNull(),
     /** The company's postal address, printed in every marketing email (US law requires one). */
     mailingAddress: text("mailing_address"),
     updatedBy: uuid("updated_by").references(() => users.id, {
@@ -60,5 +62,6 @@ export const appSettings = pgTable(
     check("app_setting_not_confirmed_alert_range", sql`${table.notConfirmedAlertHours} BETWEEN 1 AND 336`),
     check("app_setting_broker_max_discount_range", sql`${table.brokerMaxDiscountBps} BETWEEN 0 AND 10000`),
     check("app_setting_price_rounding_range", sql`${table.priceRoundingCents} BETWEEN 1 AND 10000`),
+    check("app_setting_owner_answer_hours_range", sql`${table.ownerAnswerHours} BETWEEN 2 AND 72`),
   ]
 );

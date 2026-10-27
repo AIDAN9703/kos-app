@@ -10,7 +10,6 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
 
 function revalidateBoatCalendar(boatId: string) {
   revalidatePath(`/admin/boats/${boatId}`);
-  revalidatePath(`/admin/boats/${boatId}/calendar`);
   revalidatePath(`/boats/${boatId}`);
   revalidatePath("/admin/calendar");
 }
