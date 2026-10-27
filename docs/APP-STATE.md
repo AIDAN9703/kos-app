@@ -1,7 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-10-26** for what waves 0, 1 and 2 of `docs/PORTALS.md` changed, and
-**2026-10-23** for the rest, against the code on branch `redesign` (the worktree
+_Last checked: **2026-10-27** for what wave 3 of `docs/PORTALS.md` changed, **2026-10-26**
+for waves 0, 1 and 2, and **2026-10-23** for the rest, against the code on branch `redesign` (the worktree
 `/Users/aidan/kos-app-redesign`) and the Neon `redesign` database. Claims here were
 checked in the code, not assumed. Update the date when you check again._
 
@@ -24,14 +24,16 @@ checked in the code, not assumed. Update the date when you check again._
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
-    files pass. The build last ran at the end of wave 3.
-  - The database tests (36 in 15 files, last run 2026-10-26 for wave 2) cover the money
+    files pass. The build last ran on 2026-10-27, for PORTALS wave 3.
+  - The database tests (43 in 16 files, last run 2026-10-27 for wave 3) cover the money
     and messaging paths:
     - a payment recorded twice, two guests on one slot, an Instant Book that expires, a
       refund that fails, a Zelle payment below the deposit, owner pay after a
       cancellation, and a payment that confirms the trip
     - since wave 2: Cancel and refund, sending the balance link, free boats, Reply,
       captain notices, and what a broker sees on a trip page
+    - since wave 3: the Set owner sheet's save (a new owner, a sale, a correction, the
+      approval and the nets)
   - The data move was rehearsed on throwaway copies, with made-up hard cases and without.
     On the `redesign` database, money per month matches before and after.
 - **What hasn't**
@@ -74,6 +76,17 @@ checked in the code, not assumed. Update the date when you check again._
   - The gate: typecheck passes, lint has no errors (3 warnings), 1,638 unit tests in 123
     files pass, and all 36 database tests pass. No migration was added. Nobody has opened
     the new screens in a browser yet.
+- **Wave 3 is built too** (`docs/PORTALS.md` 13.5, 2026-10-27):
+  - one boat page with every block on it, and the old edit, calendar and create pages
+    redirect (section 11)
+  - the New boat and Set owner sheets, and ops filters on the Boats list
+  - Migration 0091 stores each boat's Ask or Pre-approved, and how an owner answered
+    (sections 6 and 13).
+  - **Not done:** the owner move. Luke's list isn't in, so no boat moved and no invite went
+    out.
+  - The gate: typecheck passes, lint has no errors (3 warnings), 1,667 unit tests in 125
+    files pass, the build passes, and all 43 database tests pass. Nobody has opened the
+    new screens in a browser yet.
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -374,6 +387,24 @@ what's held, the extra is pulled back at once.
   - "The boat changed hands" is a sale: upcoming open trips move to the new owner.
   - "It was filed under the wrong owner" fixes a mistake: every trip moves.
   - Either way, held pay is pulled back from the previous owner.
+  - **The Set owner sheet** (since wave 3) does it from the boat page's Change, in one save:
+    - an existing owner or a new one (with how they're paid)
+    - why it moves, Ask or Pre-approved (required, no default), and a net for each rate
+      (suggested from its guest price)
+    - Invite to the portal, for a new owner
+
+    A guest price set by hand, or one with no net before, stays as it is. Move boats on
+    the face doesn't change Ask or Pre-approved.
+
+**Ask or Pre-approved** (`boat.owner_approval`, since 0091). Each boat says whether its
+owner is asked before a booking.
+- KOS fleet boats are always Pre-approved. So is every Instant Book boat: the database
+  checks it, and the boat page refuses Ask while Instant Book is on.
+- It's a booking rule on the boat page, and a required choice on the New boat and Set
+  owner sheets.
+- Nothing asks owners yet (PORTALS wave 4). Staff still record each owner's OK with
+  Answer for {owner}, now saying whether it came by phone or by text. The note is
+  optional.
 
 **The owner portal** (`/owner`)
 - Tabs: Overview, My boats and Charters, plus Earnings and Team for the Owner role.
@@ -385,7 +416,8 @@ what's held, the extra is pulled back at once.
   reminders 30 days ahead.
 
 **List your boat.** An owner lists a boat with its net rates. It stays off the site until
-staff set its margin and turn it on in the boat form. There's no review queue (3.4).
+staff set its margin and press Put it live in its boat page's To go live. There's no
+review queue (3.4).
 
 ---
 
@@ -394,8 +426,8 @@ staff set its margin and turn it on in the boat form. There's no review queue (3
 - **One calendar per boat, guarded by the database.** Trips, holds and blocks can never
   overlap, turnaround included, even if two guests pay at the same moment (10.1, 10.2).
 - **Holds end on their own** (10.3). A sweeper runs every 15 minutes.
-- **Blocks:** owner use, maintenance, weather, or other. Staff add them on the boat's
-  calendar, and owners in the portal. Changing a boat's turnaround re-pads its future
+- **Blocks:** owner use, maintenance, weather, or other. Staff add them on the boat
+  page's calendar (click or drag days) or from the Calendar pill, and owners in the portal. Changing a boat's turnaround re-pads its future
   blocks.
 - **Imported calendars** (iCal, every hour). Guests can't book over an imported event.
   Staff get a warning. A payment that lands on one is flagged. After each sync, a clash
@@ -415,8 +447,8 @@ staff set its margin and turn it on in the boat form. There's no review queue (3
   - The composer and the lead face use the same free-boat rule. For a broker, a busy
     boat's reason reads "Busy" or the kind of block, never a block's note or an imported
     event's summary.
-  - **Owner asked first** is worked out until wave 3 stores it: KOS fleet never, an
-    Instant Book boat is Pre-approved, and every other owner's boat asks.
+  - **Owner asked first** reads the boat's Ask or Pre-approved (section 6).
+  - A block or an imported event opens the boat page's calendar at that month.
 - **Regions.** Every boat is in Miami, Chicago, Connecticut or Greece, and its trips show
   in that region's time. A boat with no region is off the site until staff give it one.
   - Greece has no boats, and it's off (0090).
@@ -609,9 +641,12 @@ later waves are marked.
 | `/admin/owners/[id]` | `/admin/people/owners/[id]`, the owner face |
 | `/admin/marketing/contacts` | `/admin/people?list=email`, the Mailing list |
 | `/admin/marketing/**`, `/admin/blog/**`, `/admin/add-ons` | `/admin/settings/campaigns/**`, `/admin/settings/blog/**`, `/admin/settings/add-ons` |
+| `/admin/boats/[id]/edit` (since wave 3) | `/admin/boats/[id]`, the boat page |
+| `/admin/boats/[id]/calendar` (since wave 3) | `/admin/boats/[id]#calendar`, keeping `?month=` |
+| `/admin/boats/create` (since wave 3) | `/admin/boats?new=1`, the New boat sheet, keeping `?owner=` |
 | *(new)* | `/admin/money`, `/admin/settings/regions`, `/admin/settings/automations` |
 
-`/admin/boats/**` and `/admin/assistant` haven't moved. The assistant has no pill.
+`/admin/assistant` hasn't moved, and has no pill.
 
 **Today** (`/admin`)
 - **The hero:** booked this month with its 12-month line, and four chips:
@@ -654,6 +689,36 @@ later waves are marked.
   consent and history.
 - **The owner face** (`/admin/people/owners/[id]`): who's waiting on their OK, boats,
   money, team, details and history (section 6).
+
+**Boats** (`/admin/boats`, since wave 3, PORTALS 13.5)
+- **The list's filters:** search, Live or Hidden, region, owner (KOS fleet is one), Ask or
+  Pre-approved, and No rate. Each row shows its owner, Ask or Pre-approved, the cheapest
+  rate (an amber No rate chip when there's none) and its status.
+- **New boat** (+, or `?new=1`) is a sheet: name, owner, Ask or Pre-approved (not for
+  KOS fleet), region, type, make and model, length and guests. It opens the new boat's
+  page, where its rates, photos and rules are added.
+- **The boat page** (`/admin/boats/[id]`) has the whole boat, each row saving itself:
+  - **The header:** Live or Hidden, Ask or Pre-approved, Instant Book, the owner with
+    Change (the Set owner sheet, section 6), how they're paid, and who runs the listing.
+    It shows Booked this year and KOS keeps this year, New trip on this boat, Public
+    page, and ⋯ with Hide and Delete.
+  - **To go live,** while it's hidden: 5 photos, a rate with the owner's net, a region
+    and current insurance, each linking to its block, and Put it live.
+  - **Calendar:** a month (`?month=2026-11`). Click or drag days to block them, and click
+    a block to lift it. Under it are the connected calendars (sync state, Retry) and the
+    export feed link.
+  - **Rates and money:** the margin with a preview, each length's net, guest price and
+    margin, "Set by hand" and "Can't be quoted" chips, and the cleaning fee. Fill nets
+    from guest prices sets every missing net in one confirm (price ÷ (1 + margin),
+    rounded down to the business rules' price rounding).
+  - **Booking rules:** region, guests, minimum hours, notice, turnaround, hours, Instant
+    Book and Owner approval.
+  - **Listing:** photos, specs, features, description and add-ons.
+  - **Trips:** the next 5, and All trips (Trips filtered by the boat).
+  - **Insurance:** the end date (amber within 45 days) and the policy details. There's no
+    document upload.
+  - From 1280px it's in columns; narrower, one column. On a phone the calendar is a
+    compact month grid.
 
 **Money** (`/admin/money`). Two tabs for now; Commissions and Report come in PORTALS
 wave 5.
@@ -726,13 +791,15 @@ This is the dev data after the move. It's small. Prod has never been read.
 | Users | 287 |
 | Boats | 224: 173 active (156 Miami, 10 Connecticut, 7 Chicago) and 43 with no region, all off the site |
 | Boats under KOS's own record (named KOS fleet since 0090) | 223 of 224 |
+| Ask or Pre-approved (since 0091) | 223 Pre-approved (KOS fleet and Instant Book), 1 asks |
+| Owner OKs recorded | 3, all saved as by phone (0091) |
 | Rates | 548, of which 4 have an owner net |
 | Payments | 4 succeeded, 2 cancelled (the pending one was a stale checkout, closed on 2026-10-26) |
 | Owner payouts | 2 (1 held, 1 paid) |
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0090 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0091 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.
@@ -740,6 +807,10 @@ mismatch with the old spreadsheet's paid figure.
 Since 2026-10-26: 0090 renamed the house record KOS fleet and turned Greece off. Wave
 0's proof left 6 `job_run` rows and 10 test `stripe_event` rows (one unprocessed on
 purpose), and closed trip 1002's stale checkout.
+
+Since 2026-10-27: 0091 added the owner's answer columns (PORTALS 12.1). Its backfills
+made the 3 recorded OKs by phone, and KOS fleet and Instant Book boats Pre-approved. No
+boat has changed owner: Luke's list isn't in.
 
 The journal's 0088 row holds the hash of an earlier draft of the file. The schema
 matches the final file, and nothing reads the hash.

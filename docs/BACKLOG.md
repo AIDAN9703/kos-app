@@ -1,8 +1,9 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-10-26, after waves 0 and 1
-of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3) on branch `redesign`. The
+work; this file is what we've decided to do later. Last updated 2026-10-27, after waves 0
+to 3 of the portal redesign (`docs/PORTALS.md` 13.1, 13.3, 13.4 and 13.5) on branch
+`redesign`. The
 redesign's own later waves are planned in PORTALS section 13, not here. Items the rebuild
 finished are listed at the end.
 
@@ -23,8 +24,9 @@ section 13.
   3. one Zelle payment
 - Then try the rest: Today and the bell, search, People and the owner face, Money,
   Settings, Trips and the lead face, Reply, the trip page and its money card, Cancel and
-  refund, Calendar and Find a free boat, the captain picker, the guest's trips, the owner
-  portal. Waves 1 and 2's lists of what to look at closely are below.
+  refund, Calendar and Find a free boat, the captain picker, the Boats list and the boat
+  page, New boat and Set owner, the guest's trips, the owner portal. Waves 1 to 3's lists
+  of what to look at closely are below.
 
 ### Before the cutover
 - **Build the maintenance switch.** A small commit on `clean-branch`: `MAINTENANCE=1`
@@ -217,6 +219,44 @@ section 13.
     made-up test data. It's harmless.
   - Two vitest runs in the same tree at once can fail with ENOENT, since each removes
     `coverage/.tmp`. Run `npm test` on its own.
+
+### Left open by wave 3 (2026-10-27)
+- **Owner contact: should it follow the main owner once they sign in? Waiting on
+  Aidan.** `owner_account.contact_email` and `contact_phone` are unchanged until then.
+- **Luke's list: apply it with the Set owner sheet.** No boat has moved and no invite
+  has gone out. KOS fleet still holds 223 of 224 boats.
+  - Staff do it from each boat page's Change: the owner, why it moves, Ask or
+    Pre-approved, the nets, and the invite for a new owner.
+  - Trip 1003's "paid outside the app" payout waits on the same list (PORTALS 12.5).
+- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
+  yet: there was no admin session. Look closely at:
+  - the boat page's columns at 1280, and one column below
+  - drag-to-block on the calendar, and the phone's compact month grid
+  - the photos dialog with drag to reorder
+  - Fill nets
+  - the New boat sheet, and the Set owner sheet opened from Change
+  - the Boats list's filters
+- **+ → New owner** still opens the old New owner sheet, with no boat and no Ask or
+  Pre-approved choice. PORTALS 9.8 says it should be the Set owner sheet, but the choice
+  is per boat. It needs a decision.
+- **Move boats on the owner face** doesn't touch `owner_approval`. A boat moved to KOS
+  fleet that way can keep Ask. It's harmless until wave 4 asks owners. The Set owner
+  sheet does set it.
+- **Fill nets marks every rate it fills "Set by hand",** since it keeps today's guest
+  price. Later margin changes won't move those prices. Is that what you want?
+- **The insurance document.** The boat page edits the end date and the policy details,
+  but there's no column for a file. Wave 4's owner insurance upload needs one.
+- **Small leftovers:**
+  - The To go live checklist marks done items with a small green tinted circle holding
+    a check. That's borderline against the "no tinted icon circles" rule.
+  - The connected calendars' "synced 8 min ago" is relative to the clock, so it can
+    cause a hydration warning near a minute boundary, as the old component's could.
+  - The boat page's two reads (`listBoatTripBoatsIn`, `getBoatPageExtras`) have no
+    database test.
+- **Docs still to update:** BUSINESS-RULES doesn't describe Ask or Pre-approved, or how an
+  owner answered (PORTALS 12.6, §16 and 6.3).
+- **How 0091 would reach prod** (PORTALS 13.2) wasn't worked out: the redesign is a
+  trial. It matters only if a cutover is planned.
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand

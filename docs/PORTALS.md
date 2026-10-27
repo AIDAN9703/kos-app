@@ -1585,7 +1585,7 @@ way.
 | **0. Quick fixes and proof** (built 2026-10-26, 13.1) | <ul><li>`reserveIfPaid` calls `confirmIfReady` (the dead end)</li><li>`autoPayoutDate` and the payout cutoff use the local day after the trip (8.6)</li><li>Staff "Owner" becomes **Assigned** on the board, inquiries, the Log sheet and the filters</li><li>Pills always labelled</li><li>New boat requires an owner</li><li>The data fixes in 12.5 (except the owner list)</li><li>Every cron step and the Stripe webhook run against the redesign database; trip 1005 as the live test (10.6)</li></ul> | <ul><li>The greeting emoji, Total users and Total boats</li><li>The KOS Yachts default in `admin-create-edit-boat-form`</li><li>The `'booking'` leftovers: kbar `SearchResult.type`, `/api/admin/calendar-events` `extendedProps.type` and `bookingId`, BoatShowcase `proposed`</li><li>The stale `DeskCalendar` comment</li></ul> | 2–3 days |
 | **1. Shell, Today, People** (built 2026-10-26, 13.3) | <ul><li>Six labelled pills, the gear's Settings tabs, the + menu, search with one hit per person and Ask KOS, the bell</li><li>Today: the hero kept, Needs you, Next 7 days, Recent money</li><li>People list, person page, owner face at `/admin/people/owners/[id]`</li><li>Brokers without a login; the broker % row</li><li>All the redirects in 3.4</li></ul> | <ul><li>`/admin/customers/**`, `/admin/users/**`, `/admin/owners/**` pages (redirects stay); the Boats "Owners" button</li><li>The Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills</li><li>Marketing > Contacts</li><li>`CustomerDetailsCard` / `UserDetailsCard` and `CustomerTrips` / `UserRecords` duplicates</li><li>`DeskCalendar`, the hero's region pills, `NeedsAttention`</li><li>The Owners page paragraph about the Stripe balance</li><li>Filler eyebrows ("Customer", "Boats", "House account", "Inquiry")</li></ul> | About 1 week |
 | **2. Trips, the trip page, the money card, Calendar** (built 2026-10-26, 13.4) | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
-| **3. Boats on one page, and the owner move** | <ul><li>First: how its migration reaches prod (13.2)</li><li>Migration 0091 (12.1)</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** Luke's list applied with the sheet (the rename to KOS fleet was done in wave 0); invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
+| **3. Boats on one page, and the owner move** (built 2026-10-27 except the data move, 13.5) | <ul><li>First: how its migration reaches prod (13.2)</li><li>Migration 0091 (12.1)</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** Luke's list applied with the sheet (the rename to KOS fleet was done in wave 0); invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
 | **4. Owner confirmation and the owner portal** | <ul><li>Ask, remind, deadline, quiet hours and short notice in `tick`; the hold on Requested trips; late yes; decline with blocks</li><li>`/o/[token]`; the owner, guest and captain templates</li><li>AUTO for fleet (turned on now) and pre-approved boats; asking again on changes; owner notices</li><li>Overview with Waiting on you; Charters with Requests and the charter page</li><li>The owner boat page tabs: calendar with holds and imports and Connect a calendar; Rates and rules with "Ask me"; Listing in glass for every boat, insurance upload</li><li>Earnings with one set of payout words; Team in the account menu; the glass invite page; the payout nudge</li><li>`OWNER_STAGES` widened to asks</li></ul> | <ul><li>`OwnerOkDialog` as the only path (it becomes Answer for the owner, note optional)</li><li>"Request a change" → /contact</li><li>The Team tab</li><li>Money stats on Overview and per-boat money in `FleetRows`</li><li>`PAY_NOTES`, `PAY_STATE_HELP` and `statusChip` drift, and help in `title` tooltips</li><li>The cream theme for editing live boats</li><li>The Team page's "Invite a captain" subtitle</li></ul> | About 1.5 weeks |
 | **5. Money, commission payouts, broker portal** | <ul><li>`/admin/money`: To collect, To pay (Zelle list, Stripe-balance-short), Commissions, Report with CSV</li><li>Commission locking and payouts (Zelle Mark paid, monthly payroll list)</li><li>Broker portal: Trips, Calendar, Earnings, bell, search, +</li><li>Automation health in the bell; Settings > Automations</li></ul> | <ul><li>The "Owed now" column and the due-now list in `OwnerPayoutsPanel` (they move to Money)</li><li>"Commissions only when above 0"</li><li>`/brokers/inquiries` (redirect)</li></ul> | About 1 week |
 | **Later** | Everything in 10.5 | — | — |
@@ -2154,6 +2154,160 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
   - "Kept by KOS" on KOS fleet's owner face Money (13.3).
   - 10.1 row 2 (a marketplace lead assigned to whoever last worked the guest) and row 5
     (a lead closed after 21 days with no activity).
+
+### 13.5 Wave 3, built (2026-10-27)
+On `redesign`, not live. The gate is green: typecheck, lint with no errors (the same 3
+warnings), 1,667 unit tests in 125 files, the build, and all 43 database tests in 16
+files on a throwaway copy. 0091 is applied to the `redesign` database, and the fixture
+rehearsal runs through it. Two things haven't happened yet, and BACKLOG section 1 lists
+them:
+- Nobody has opened the new screens in a browser. There was no admin session.
+- **The data move.** Luke's owner list isn't in, so no boat has moved and no invite has
+  gone out.
+
+**What was done**
+- **Migration `0091_owner_answer` (12.1)** adds the nine columns and their checks.
+  - Two backfills run between the new columns and their checks:
+    - the OKs already recorded become `PHONE`
+    - KOS fleet and Instant Book boats become `PRE_APPROVED`
+  - Every other boat asks, the column's default.
+  - On `redesign` there were 3 recorded OKs, not 2, and all 3 are `PHONE` now. Of 224
+    boats, 223 are Pre-approved and 1 asks.
+- **Answer for the owner records how they answered.** By phone and By text pills save
+  `owner_answered_via`, and the note is optional. The owner line reads "by phone" or "by
+  text".
+  - Reopening a trip, swapping a boat or changing the time clears the yes. The way they
+    answered and any no are cleared with it (`NO_OWNER_ANSWER`).
+- **Ask or Pre-approved is stored** in `boat.owner_approval`, replacing wave 2's
+  worked-out rule in Free boats, Find a free boat and the composer. It saves through the
+  booking settings:
+  - A KOS fleet boat is always saved Pre-approved, and the server refuses Ask on one.
+  - Ask with Instant Book on is refused with the reason, and the database checks it too.
+- **The boat page (9.8)** at `/admin/boats/[id]`, in the mockup's order. Each row saves
+  itself and shows its own error.
+  - **The header** sits over the photo:
+    - chips: Live, Hidden or Owner listing; Asks owner or Pre-approved; Instant Book
+    - "Owner {name} (Change) · Paid by … · Listing run by KOS"
+    - Booked this year and KOS keeps this year
+    - the actions: the gold New trip on this boat, Public page, and ⋯ (Hide while it's
+      live, and Delete)
+  - **To go live** shows while the boat is hidden. The items are at least 5 photos, a rate
+    with the owner's net (for KOS fleet, a rate guests can book), a region, and insurance
+    that hasn't ended. Each item links to its block. Put it live is always there.
+  - **Calendar:** the month grid, with `?month=2026-11`.
+    - Trips show gold, holds dashed and blocks hatched.
+    - Click or drag days to block them, and click a block to lift it.
+    - Under it: the Connected calendars with their sync state and Retry, and the export
+      feed link.
+  - **Rates and money:**
+    - Margin, with the new guest prices previewed before you save.
+    - Each length shows its net, guest price, margin and whether it's bookable.
+    - Chips: "Set by hand", and an amber "Can't be quoted" on an owner's rate with no
+      net.
+    - The cleaning fee.
+    - Fill nets from guest prices, in one confirm. It uses `suggestedNetFromPrice` in
+      `shared/money/rates.ts`.
+  - **Booking rules:** region, guests, minimum hours, notice, turnaround, hours, Instant
+    Book, and Owner approval.
+  - **Listing:** photos (a dialog with drag to reorder), specs, features, description and
+    add-ons.
+  - **Trips:** the next 5, and All trips (`/admin/trips?boat=…`).
+  - **Insurance:** the end date, amber within 45 days and red once it has ended, and the
+    policy details.
+  - **The layout:** from 1280px, the calendar (5 of 12 columns) sits beside rates (7 of
+    12). Then three columns: rules, listing, and trips over insurance. Below 1280px it's
+    one column.
+  - **Anchors:** `#calendar`, `#rates`, `#rules`, `#listing` and `#insurance`.
+  - **The year's figures** (`boatFigures` in `report-figures.ts`):
+    - Booked: the boat's own lines on booked trips.
+    - KOS keeps: its `kosKeepsByBoat` share.
+- **The New boat sheet** on the Boats list (+ → New boat, or `?new=1`). It asks for:
+  - name, and the owner (required)
+  - Owner approval (required; hidden for KOS fleet, which never asks)
+  - region, type, make and model, length and guests
+
+  It lands on the boat page.
+- **The Set owner sheet** opens from Change in the header. It takes an existing owner or
+  a new one.
+  - A new owner: name, person or business, email, phone, and how they're paid (direct
+    deposit, or Zelle with their Zelle). Invite to the portal is offered for a new owner
+    only.
+  - Why it moves: a sale or a correction.
+  - Owner approval, required with no default.
+  - A net for each rate, suggested from its guest price.
+
+  One save (`setBoatOwner`) creates the owner when it's new and moves the boat with
+  `changeBoatOwner` or `correctBoatOwner`. It also sets the approval and the nets. The
+  door sends the invite after the commit.
+- **The Boats list's ops filters:** search, Live or Hidden, region, owner (KOS fleet is
+  one), Ask or Pre-approved, and No rate. The table has Owner and Owner approval columns
+  and an amber No rate chip.
+- **The Calendar pill** opens a block or an imported event on the boat page's calendar,
+  at that month. A submitted owner listing's notice links to the boat page.
+
+**The interim decisions** (the lead's, for this wave)
+
+| The spec | Wave 3 | Until |
+|---|---|---|
+| First: how 0091 reaches prod (13.2) | Skipped. The redesign is a trial, so no prod or cutover work | A cutover, if one is planned |
+| The owner contact (`owner_account.contact_email`, `contact_phone`) | Unchanged. Whether it should follow the main owner once they sign in is still open. | Aidan decides |
+| The data move: Luke's list applied with the Set owner sheet, and invites | Not done: the list isn't in. Staff can apply it themselves with the sheet. No boat moved, no invite sent. | Luke's list |
+| Old boat URLs | `/admin/boats/[id]/edit` → the boat page. `/admin/boats/[id]/calendar` → `?month=…#calendar`, keeping `month`. `/admin/boats/create` → `/admin/boats?new=1`, keeping `owner`. | Kept |
+
+**Where it differs from the spec**
+- **Blocks, not tabs.** The boat page is one page of blocks, as 9.8 and the mockup show.
+  `?month=` picks the calendar's month, and the anchors jump to a block.
+- **On a phone** the calendar is the mockup's compact month grid (tap a day to block
+  it), not 9.8's week strip. The rates become one card per length, as specified.
+- **Holds read their reason** ("Quote sent"), not "Owner asked", since owners aren't
+  asked until wave 4. Owner-use blocks are hatched with their block words.
+- **The Trips block** chips each row with its stage, and puts the payment state on the
+  second line. It has no guest count: the list's rows don't carry one.
+- **Insurance has no document.** There's no column for a file, and 0091 was the only
+  migration allowed. The block edits the end date and the policy details.
+- **The year's figures** count the calendar year on the boat's clock.
+  - Booked this year is the boat's charter, cleaning, add-on and other lines on booked
+    trips, before fees and tax (as BoatShowcase counted).
+  - KOS keeps this year includes what KOS kept on cancelled trips.
+- **KOS fleet boats** show the margin field too, so nothing that was editable is lost.
+  Their Owner approval row is read-only ("Never asked").
+- **Rows** use a compact row editor (label left, value right, a pencil, an inline
+  "Saved"), as in the mockup. It works like the person page's rows.
+- **Hide** is in ⋯ only while the boat is live. **Put it live** stays allowed while
+  checklist items are open; the server still requires a region.
+- **The New boat sheet** also asks for type, length and guests, because those columns are
+  NOT NULL. Type starts at Yacht. It doesn't ask for the first rate's net (9.13): rates
+  are set on the boat page.
+- **The Set owner sheet**
+  - It offers Invite to the portal only for a new owner. An existing owner is invited
+    from the Team block on their owner face.
+  - Why it moves is required whenever the boat changes owner. It starts on "Filed under
+    the wrong owner" for a boat with KOS fleet now, and has no default otherwise.
+- **Setting nets keeps a guest price set by hand, or one that had no net before.** So no
+  live guest price moves when nets go in. A price that followed a net moves with the new
+  net (rule 3.2).
+  - Fill nets works the same way. So every rate it fills shows "Set by hand", and later
+    margin changes won't move those prices.
+- **Events:** Owner approval saves through the booking settings, so it's logged as
+  `boat.settings_changed`. Creating an owner from the sheet logs no event of its own, as
+  New owner never did.
+- **Done early:** the By phone and By text pills (planned with wave 4), so `via` records
+  how the owner answered.
+- **Gone from the Boats list:** the Featured view and the Category column, as
+  public-site filters.
+- **Gone from the boat:** BoatShowcase (its heat map, charts and KPIs), the FullCalendar
+  month, week and list views, and the separate Blocked dates list.
+
+**What moved**
+- **To wave 4:** holds that read "Owner asked"; the insurance document (it needs a
+  column).
+- **Waits on Luke's list:** the data move. KOS fleet still holds 223 boats.
+- **Not done, and in no wave yet:**
+  - + → New owner still opens the old New owner sheet, with no boat and no Ask or
+    Pre-approved choice. 9.8 says it should be the Set owner sheet, but the approval is
+    per boat, so this needs a decision.
+  - The owner face's Move boats doesn't touch `owner_approval`. A boat moved to KOS
+    fleet that way can keep Ask. It's harmless until wave 4 asks owners.
 
 ---
 

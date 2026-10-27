@@ -1323,6 +1323,9 @@ export function checkBoatWindow(i: { boat: BoatRuleFacts; tripRegionId: RegionId
 // features/trips/domain/confirmation.ts
 export interface ConfirmationGap { tripBoatId: string; missing: ("OWNER_OK" | "CAPTAIN")[] }
 export function confirmationGaps(boats: readonly { tripBoatId: string; removedAt: Date | null; ownerConfirmedAt: Date | null; captainUserId: string | null }[]): ConfirmationGap[];
+export const NO_OWNER_ANSWER: { ownerConfirmedAt: null; ownerConfirmedByUserId: null; ownerConfirmationNote: null; ownerDeclinedAt: null; ownerDeclineReason: null; ownerAnsweredVia: null };
+  // spread wherever an owner's answer is cleared (reopen, swap, a changed time), so the yes, the no and how it came all go (0091)
+export function staffOwnerYes(i: { at: Date; userId: string; via: StaffAnswerVia /* PHONE | TEXT */; note: string | null | undefined }): { /* the six columns above, set to a yes */ };
 export function readyToConfirm(gaps: readonly ConfirmationGap[]): boolean;
 
 // features/trips/domain/pricing.ts
@@ -1541,7 +1544,7 @@ export const extendQuoteHold: UseCase<{ tripId: string; hours: number }, { expir
 export const reserveIfPaid: UseCase<{ tripId: string; via: "payment" | "manual_payment" | "pay_later"; asOf?: Date }, ReserveOutcome>;   // internal (4.2)
   // asOf: when "needed to reserve" is judged (default ctx.now); recordCheckoutPayment passes the payment's createdAt
 export const reserveWithoutPayment: UseCase<{ tripId: string; reason: string }, ReserveOutcome>;                    // trip:pay-later (6.2)
-export const confirmTripBoat: UseCase<{ tripBoatId: string; note: string }, { tripConfirmed: boolean }>;            // after confirm: guest.trip_confirmed
+export const confirmTripBoat: UseCase<{ tripBoatId: string; via?: StaffAnswerVia; note?: string | null }, { tripConfirmed: boolean }>;   // via defaults to PHONE; after confirm: guest.trip_confirmed
 export const assignCaptain: UseCase<{ tripBoatId: string; captainUserId: string | null; costCents?: number | null; acknowledgeWarnings?: boolean }, { tripConfirmed: boolean }>;
 export const setCrew: UseCase<{ tripBoatId: string; crew: { userId: string; role: string | null }[] }, void>;
 export const markTripLost: UseCase<{ tripId: string; reason: LostReason; note?: string | null }, void>;              // nothing received; releases dates; expires checkouts
@@ -1761,6 +1764,11 @@ export function listOwnerPayouts(q: Queryable, ownerAccountId: string, now: Date
 // features/owner-accounts/use-cases/move-boats.ts (11.8)
 export const changeBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;   // upcoming open trip boats; after: reclaim
 export const correctBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: string }, { movedTripBoatIds: string[] }>;  // every trip boat; after: reclaim
+// features/owner-accounts/use-cases/set-boat-owner.ts (PORTALS 9.8, wave 3): the Set owner sheet's one save
+export const setBoatOwner: UseCase<{ boatId: string; ownerAccountId: string | null; newOwner: { name: string; kind: "INDIVIDUAL" | "BUSINESS";
+  contactEmail: string | null; contactPhone: string | null; zelleContact: string | null } | null; mode: "sale" | "correction" | null;
+  ownerApproval: OwnerApproval; nets: { rateId: string; ownerNetCents: number | null }[] },
+  { ownerAccountId: string; created: boolean; movedTripBoatIds: string[] }>;   // owner:edit + boat:edit; the invite is the door's, after commit
 ```
 
 ### 11.11 History (`features/history`)
@@ -1850,7 +1858,8 @@ export function replaceRates(tx: Tx, boatId: string, rates: (typeof boatRates.$i
 export function updateBoatBookingColumns(tx: Tx, boatId: string, patch: BoatBookingPatch): Promise<{ before: BoatBookingPatch; after: BoatBookingPatch }>;
 export interface BoatBookingPatch { regionId?: RegionId | null; markupPercent?: number; cleaningFeeCents?: number | null; operatingStartMinute?: number | null;
   operatingEndMinute?: number | null; advanceNoticeHours?: number | null; turnaroundMinutes?: number; minRentalHours?: number | null;
-  insuranceExpiry?: Date | null; instantBook?: boolean; active?: boolean; capacity?: number; feedTokenVersion?: number }
+  insuranceExpiry?: Date | null; instantBook?: boolean; active?: boolean; capacity?: number; feedTokenVersion?: number;
+  ownerApproval?: OwnerApproval /* 0091; the use case saves PRE_APPROVED on KOS fleet and refuses ASK with Instant Book */ }
 // features/boats/use-cases
 export const setBoatRates: UseCase<{ boatId: string; rates: { id?: string; unit: RateUnit; quantity: number; ownerNetCents: number | null;
   guestPriceCents: number | null /* null = from net */; label?: string | null; isActive: boolean }[] }, void>;      // STAFF boat:edit
@@ -1931,7 +1940,8 @@ export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage;
   hold: { kind: BusyKind; expiresAt: Date | null } | null;
   boats: { tripBoatId: string; boatId: string; boatName: string; image: string | null; ownerName: string; ownerIsHouse: boolean; startsAt: Date; endsAt: Date;
     guestCount: number; pickupLocation: string | null; captain: { userId: string; name: string } | null; crew: { userId: string; name: string; role: string | null }[];
-    ownerConfirmedAt: Date | null; ownerConfirmedBy: string | null; ownerConfirmationNote: string | null; removedAt: Date | null; removedReason: string | null;
+    ownerConfirmedAt: Date | null; ownerConfirmedBy: string | null; ownerConfirmationNote: string | null; ownerAnsweredVia: OwnerAnswerVia | null;
+    removedAt: Date | null; removedReason: string | null;
     ownerPayCents: number | null /* null without trip:view-economics */; captainCostCents: number | null; payoutHold: PayoutHold | null;
     suggestedOwnerPayCents: number | null; importClash: boolean }[];
   lines: { id: string; kind: LineKind; label: string; quantity: number; unitCents: number; amountCents: number; tripBoatId: string | null; refundId: string | null }[];
