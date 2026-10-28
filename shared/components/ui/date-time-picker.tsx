@@ -22,9 +22,11 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 
-const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
-  const h = Math.floor(i / 2);
-  const m = (i % 2) * 30;
+const STEP_MINUTES = 15;
+
+const TIME_OPTIONS = Array.from({ length: (24 * 60) / STEP_MINUTES }, (_, i) => {
+  const h = Math.floor((i * STEP_MINUTES) / 60);
+  const m = (i * STEP_MINUTES) % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 });
 
@@ -75,7 +77,7 @@ export function DateTimePicker({
   React.useEffect(() => {
     if (!boatTimeStr) return;
     const [hh, mm] = boatTimeStr.split(":").map(Number);
-    const snapped = Math.round(mm / 30) * 30;
+    const snapped = Math.round(mm / STEP_MINUTES) * STEP_MINUTES;
     const h = snapped === 60 ? hh + 1 : hh;
     const m = snapped === 60 ? 0 : snapped;
     setTime(`${String(h % 24).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
