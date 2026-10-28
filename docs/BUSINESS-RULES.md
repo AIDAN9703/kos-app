@@ -55,6 +55,14 @@ lists every one for Luke to confirm or change._
   - How much ❓: by default, a % of KOS's revenue on the trip, set per broker.
   - It's worked out after any refund and paid after the trip, by Zelle or direct
     deposit ❓. Every commission payment is recorded, like owner payouts.
+  - **When it's fixed.** The broker's rate is frozen on the trip when it's booked, so a
+    later change to their rate doesn't touch it. Until the trip is over, the commission
+    is an estimate: the frozen rate times KOS's revenue on the trip as it stands. It's
+    locked when the trip is completed, and payable the day after the trip. After that,
+    a refund or a cost change doesn't move it.
+  - **A cancelled trip** ❓: by default, the broker earns their frozen rate on what KOS
+    kept after the refunds. It's locked at the cancel and payable the day after, and a
+    refund that settles later still lowers it until it's paid. A lost trip pays none.
   - From the start, every trip records who brought the deal (a broker, or KOS itself)
     and who's working it, so commissions can be worked out later.
 
@@ -368,6 +376,7 @@ Nothing here blocks the data model, and each item has a default.
 | 17 | Broker commissions: how much, and when they're paid | A % of KOS's revenue on the trip, set per broker; paid after the trip |
 | 18 | Boats listed outside the four regions (August's data had boats in Nassau, Santo Domingo and Singapore, and some with no time zone) | Hidden from the site until each is given a region |
 | 19 | Rounding guest prices worked out from the margin | Up to the nearest $5, as owner-listed boats do today |
+| 20 | Broker commission on a cancelled trip (2.6) | The broker's frozen rate on what KOS kept after refunds, payable the day after the cancel |
 
 **For the accountant**
 - Taxes on charters in each region: sales tax in Florida, Illinois and Connecticut

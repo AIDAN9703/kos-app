@@ -1587,7 +1587,7 @@ way.
 | **2. Trips, the trip page, the money card, Calendar** (built 2026-10-26, 13.4) | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
 | **3. Boats on one page, and the owner move** (built 2026-10-27 except the data move, 13.5) | <ul><li>First: how its migration reaches prod (13.2)</li><li>Migration 0091 (12.1)</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** Luke's list applied with the sheet (the rename to KOS fleet was done in wave 0); invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
 | **4. Owner confirmation and the owner portal** (built 2026-10-27 except the 4-hour escalation and the statement download, 13.6) | <ul><li>Ask, remind, deadline, quiet hours and short notice in `tick`; the hold on Requested trips; late yes; decline with blocks</li><li>`/o/[token]`; the owner, guest and captain templates</li><li>AUTO for fleet (turned on now) and pre-approved boats; asking again on changes; owner notices</li><li>Overview with Waiting on you; Charters with Requests and the charter page</li><li>The owner boat page tabs: calendar with holds and imports and Connect a calendar; Rates and rules with "Ask me"; Listing in glass for every boat, insurance upload</li><li>Earnings with one set of payout words; Team in the account menu; the glass invite page; the payout nudge</li><li>`OWNER_STAGES` widened to asks</li></ul> | <ul><li>`OwnerOkDialog` as the only path (it becomes Answer for the owner, note optional)</li><li>"Request a change" → /contact</li><li>The Team tab</li><li>Money stats on Overview and per-boat money in `FleetRows`</li><li>`PAY_NOTES`, `PAY_STATE_HELP` and `statusChip` drift, and help in `title` tooltips</li><li>The cream theme for editing live boats</li><li>The Team page's "Invite a captain" subtitle</li></ul> | About 1.5 weeks |
-| **5. Money, commission payouts, broker portal** | <ul><li>`/admin/money`: To collect, To pay (Zelle list, Stripe-balance-short), Commissions, Report with CSV</li><li>Commission locking and payouts (Zelle Mark paid, monthly payroll list)</li><li>Broker portal: Trips, Calendar, Earnings, bell, search, +</li><li>Automation health in the bell; Settings > Automations</li></ul> | <ul><li>The "Owed now" column and the due-now list in `OwnerPayoutsPanel` (they move to Money)</li><li>"Commissions only when above 0"</li><li>`/brokers/inquiries` (redirect)</li></ul> | About 1 week |
+| **5. Money, commission payouts, broker portal** (built 2026-10-27, with most of waves 0–4's leftovers, 13.7) | <ul><li>`/admin/money`: To collect, To pay (Zelle list, Stripe-balance-short), Commissions, Report with CSV</li><li>Commission locking and payouts (Zelle Mark paid, monthly payroll list)</li><li>Broker portal: Trips, Calendar, Earnings, bell, search, +</li><li>Automation health in the bell; Settings > Automations</li></ul> | <ul><li>The "Owed now" column and the due-now list in `OwnerPayoutsPanel` (they move to Money)</li><li>"Commissions only when above 0"</li><li>`/brokers/inquiries` (redirect)</li></ul> | About 1 week |
 | **Later** | Everything in 10.5 | — | — |
 
 ### 13.1 Wave 0, built (2026-10-26)
@@ -2509,6 +2509,239 @@ lists them:
   - Holds that read "Owner asked": the calendars still read "Quote sent"
 - **Waits on Aidan:** the contact. Until then, whoever ticks "Text me future requests" on
   a shared link turns texts on for the account's contact phone.
+
+### 13.7 Wave 5, built (2026-10-27)
+On `redesign`, not live. Wave 5 also closed most of what waves 0 to 4 left. What's still
+open, and every decision Aidan owes, is in BACKLOG. The gate is green: typecheck, lint
+with no errors (the same 3 warnings), 1,917 unit tests in 150 files, the build, and all
+124 database tests in 28 files on a throwaway copy. Migration 0093 is applied to the
+`redesign` database, and the fixture rehearsal runs through it. As before:
+- Nobody has opened the new screens in a browser. There was no admin, broker or owner
+  session.
+- **Nobody real was messaged.** `ALLOW_REAL_SMS` was never set and no cron endpoint was
+  called. The new jobs, messages and money paths were proved by database tests on
+  throwaway copies.
+
+The walk-through for Aidan and Luke is `docs/TRIAL-GUIDE.md`.
+
+**What was done: Money (9.9)**
+- **Four pills, each with its total:** To collect, To pay, Commissions and Report.
+- **To collect:** each balance has **Send link** (email, and text when the guest agreed)
+  beside Copy pay link. With no email or texts on file, only Copy pay link.
+- **To pay:**
+  - **Send by Zelle** lists owners' Zelle pay (late ones first), then guests' hand
+    refunds not sent yet.
+  - **Mark sent** is one dialog for both
+    (`features/owner-payouts/components/MarkSentButton.tsx`). The owner face's Record a
+    payout dialog is gone.
+  - **Waiting on a decision** has **Use $X** (the suggestion, saved in place) and Set.
+  - **Problems** starts with **Stripe balance short** when the next run tops up more than
+    KOS has in Stripe, with Open Stripe.
+- **Hand refunds not sent yet** (13.4) are a `PENDING` refund. Cancel and refund saves an
+  unticked Zelle, cash or check part that way, with its credit, and emails the guest
+  nothing yet. Mark sent settles it and sends `guest.refund_issued`. Kept, KOS keeps and
+  the owner-share suggestions leave a pending refund out (`keptCents`).
+- **Report:** one month, by when its trips sail, as three statements side by side from
+  `lg`: All trips, Owners' boats and KOS fleet, each from Guest pays down to KOS net. By
+  region shows when more than one region is on. Then the month's trips, and **Export
+  CSV** (`/admin/money/export?month=YYYY-MM`). It all comes from `tripEconomics`.
+- **Today's KOS keeps chip** opens Report.
+- **The owner face's Money** (`OwnerPayoutsPanel`): Next payout, a row per trip boat in
+  the admin payout words (8.7, `features/owner-payouts/domain/admin-payout-words.ts`),
+  Mark sent, Use $X or Set, and the payout history. KOS fleet's face reads **Kept by KOS**
+  with this month's fleet figures and a link to Report.
+- **The money card's Owner gets line** uses the same words after the trip, and "Decide
+  owner pay" replaces "Waiting on a decision".
+
+**What was done: commissions (8.3, 10.1 rows 34 and 35, open question 4)**
+- **Migration `0093_commission_lock`** adds `commission.locked_at`, `payable_on` and
+  `paid_via`.
+- **One pure rule** keeps a trip's BROUGHT commission in step
+  (`features/commissions/domain/commission-sync.ts`). `syncTripCommission` runs it on
+  every stage move and every change of Brought by:
+  - **Booked:** a row with the broker's rate frozen on it. Its amount is an estimate,
+    worked out again from KOS keeps on every read.
+  - **Completed:** locked at KOS keeps then, payable the day after the trip.
+  - **Cancelled:** locked at the cancel, payable the day after it (the default below).
+  - **Lost, or back before booking:** an unpaid row is cancelled.
+  - **A new Brought by** cancels the old broker's unpaid row and writes the new
+    broker's at their own rate.
+  - A paid row is never touched. A broker with no rate gets no row, and the card reads
+    "No rate set".
+- **Money > Commissions:**
+  - **Payroll** for a month first, with month arrows, a total, and **Mark {month} paid**
+    for each team broker.
+  - Then a panel per broker: Team or Outside, their rate, Owed and Paid this year,
+    **Mark paid** for an outside broker (Zelle), and a row per trip reading Estimate,
+    Owed or Paid.
+  - Only a locked commission on or after its payable day can be paid, and the paid-on
+    day can't be in the future.
+- **Events:** `commission.computed` when a rate is frozen, or a commission locks, is
+  cancelled or goes back to an estimate (not when an estimate moves with the price), and
+  `commission.paid` per trip.
+- **The money card** reads "owed, payable Sun Nov 8" or "paid" once locked. The admin's
+  line no longer says "estimate" then.
+
+**What was done: the broker portal (section 5)**
+- **Pills:** Trips, Calendar and Earnings, then search, + and the bell.
+- **Trips:** the scope pills read Mine · Unassigned · All.
+- **Calendar** (`/brokers/calendar`) is the admin's grid. Someone else's trip or hold
+  reads "Booked" or "Held", with no guest, number or link. Block notes and imported
+  summaries are hidden, boat names don't link, and drag-to-block is off.
+- **Earnings** (`/brokers/earnings`): Owed to you, Paid this year, and Your rate (Paid
+  through payroll, or Paid by Zelle), then a row per trip.
+- **Search** finds their own and the unassigned trips (by number, guest or boat) and
+  leads. **+** is a round link to New trip or lead. **The bell** lists every row in Now,
+  Today and This week.
+- The money, commission and owner-payout doors refuse a broker (database tests).
+
+**What was done: automation (section 10)**
+- **A no is escalated (7.7.6).** After 4 working hours with nothing done, the tick's new
+  `owner-declines` step emails every admin, once per no, and the Needs you row joins
+  every admin's Mine.
+- **10.1 row 2:** a marketplace lead is assigned to the staff member who last worked that
+  guest.
+- **10.1 row 5:** the daily job's new `close-stale-leads` step closes a New or Replied
+  lead as No answer after 21 days with no activity, or once its fixed date has passed.
+- **A late job** (`job_missed`, built as `JOB_LATE`) is a System row. Settings >
+  Automations shows each job's next run, with a Late chip.
+- **The timeline's Auto and Owner chips (9.3),** on the trip page and every
+  `ActivityTimeline` (the lead face, the person page, the owner face).
+- **Holds read "Owner asked"** on Calendar, the boat page, and the owner's calendar and
+  outlook. A Requested trip's hold wasn't on any calendar before.
+- **A captain replaced or removed** in the picker gets `captain.trip_cancelled`, as when
+  their boat is dropped.
+- **The owner's Needs attention** also flags a live rate with no net ("Set what you
+  earn", Owner role only) and a calendar whose last sync failed.
+
+**What was done: wave 4's owner portal leftovers**
+- **Open as owner** on the owner face (not KOS fleet): the owner's portal as its Owner
+  sees it, for 2 hours, under a Read-only banner with Back to admin. The server refuses
+  every write.
+- **Download a monthly statement** on Earnings: the 1st's statement email as an `.html`
+  file, for a month that's over.
+- **Tell KOS** on the charter page and the answer link: the owner's words go on the trip's
+  timeline (`trip.owner_reported_problem`), and the assigned person and
+  `ADMIN_ALERT_EMAIL` are emailed.
+- **The insurance policy is private:** a private ImageKit file, opened through
+  `/api/boats/[id]/insurance`, which signs a 5-minute link for admins and the boat's
+  owner people only.
+
+**What was done: the other leftovers**
+- **A region that's off refuses** new trips, leads and boats, and a boat moving into it
+  or going live (`assertRegionTakesNew`).
+- **Broker edits are in the history** (`broker.changed`), on the broker's person page.
+- **Search by amount** reads every trip that can owe, 500 at a time, with no 400-trip or
+  one-year limit.
+- **The assistant** reads Trips' lanes and Next (`getPipeline`), Today's Next 7 days and
+  Needs you.
+- **Small ones:**
+  - `attentionFlagsFor` lives in `features/trips/domain/attention.ts`.
+  - The To go live checklist has a Done chip, not a tinted check circle.
+  - The connected calendars' sync times wait for hydration.
+  - The command-bar test uses the real + labels.
+- **Database tests** for the owner portal's doors and the boat page's two reads.
+- **ARCHITECTURE:** the folders of waves 1 to 5 (11.18), the region writer, the broker
+  timeline, and commission rows in the lock order (section 2).
+
+**Gone**
+- `OwnerPayoutsPanel`'s due-now list and Record a payout dialog, and Money's own
+  `MarkSentButton`
+- `getTripsBoard`, `tripListFiltersSchema`, `features/trips/board.searchParams.ts` and
+  `splitAttentionLabel`
+- `shared/components/ui/{alert,separator,skeleton}.tsx` and `userService.isAssignableStaff`
+- **Nothing to delete:** "Commissions only when above 0" isn't in the redesign's code.
+  Commissions and Earnings show every commission, $0 included. The `/brokers/inquiries`
+  redirect was done in wave 2.
+
+**The interim decisions** (the lead's, for this wave)
+
+| The spec | Wave 5 | Until |
+|---|---|---|
+| A cancelled trip's commission (open question 4) | The frozen rate on what KOS kept after refunds, locked at the cancel and payable the day after, worked out again until it's paid. A Lost trip pays none. | Aidan and Luke confirm (BUSINESS-RULES 2.6, Luke #20) |
+| 4 working hours (7.7.6) | 9 AM to 6 PM in the team's zone (Eastern), every day, weekends included, since charters run on weekends | Aidan |
+| Prove it (10.6) | Database tests on throwaway copies only. No real message, no cron call. | A smoke pass |
+| Migrations | One, 0093, for commission locking | — |
+| Out of scope | The owner contact and the owner's Contact details and Notifications; + → New owner; Fill nets' "Set by hand"; the extra code renames; Luke's list, moving boats, trip 1003's payout and the 7 boats with no rate; Undo after a Needs you action | Aidan, Luke |
+
+**Where it differs from the spec**
+- **Commissions**
+  - The rate is frozen when the trip first reaches Reserved or Confirmed. Before
+    Completed, the stored amount is only a snapshot: every read works it out again.
+  - A Completed trip's commission is final: a later refund or cost change doesn't move
+    it.
+  - If another broker was already paid for bringing the trip, nothing new is written and
+    staff settle it by hand.
+  - Paying sends the broker no message. They see it in Earnings.
+  - Mark paid takes no amount: it pays the listed commissions at what each comes to. Paid
+    via comes from the broker (team brokers through payroll, the rest by Zelle).
+  - A team broker's trips show as a total on the payroll row and as rows in their panel.
+    That may count as duplication.
+  - Changing one trip's rate from the commission dialog (8.3) isn't built. The dialog says
+    the booked rate is kept.
+- **Money**
+  - Report's All trips column repeats the sum of the other two, which may count as
+    duplication. A trip counts as KOS fleet only when every boat on it is KOS's.
+  - The "Owed now" column on People > Owners stays, since 9.6 has it there. Only the
+    owner face's due-now list moved.
+  - A guest refund's Mark sent settles the whole refund; the amount can't change. Its
+    confirmation number goes only on the timeline, since the refund table has no column
+    for it.
+  - A pending hand refund lowers the price at the cancel, as a pending card refund does.
+    Paid still counts it until it's marked sent.
+  - An owner payout's hold now dates a refund from the earlier of when it was made and
+    when it went out, so marking a hand refund sent doesn't reopen Decide owner pay.
+  - Before the trip, the money card keeps 8.1's words ("direct deposit · releases Sun
+    Nov 8"). The admin payout words apply after it.
+  - To pay asks Stripe for the balance only while that tab is open and the next run tops
+    something up. A failure or a 4-second timeout means no warning, not a wrong one.
+- **The broker portal**
+  - Search has no amounts, people, owners or boats, and no Ask KOS: those read the whole
+    company.
+  - + is one link, since a broker has one action. The bell has no Mine or Everyone and no
+    "Open Today".
+  - Team brokers keep Calendar's owner filter. For outside brokers it's hidden.
+  - On Earnings, a trip the broker brought that someone else is assigned to is listed
+    but doesn't open.
+  - Earnings has no mockup. Its layout is the item's own.
+- **Automation**
+  - The escalation goes to every admin who isn't banned, not to `ADMIN_ALERT_EMAIL`, and
+    adds no line to the timeline.
+  - A late job shows only where crons run (Vercel production). Off production every job
+    reads "Not scheduled here", so the trial never shows a late job.
+  - A flexible date never closes a lead by date.
+  - "Stopped syncing" means the last sync failed. There's no check on how long ago it
+    ran.
+  - A message's Auto chip comes from a fixed list of templates only automation sends,
+    since messages have no actor.
+  - Owners see their own asks read "Owner asked" too.
+- **The owner portal**
+  - The statement is the email's HTML, saved as `kos-yachts-statement-YYYY-MM.html`, to
+    print as a PDF. The app has no PDF library. The panel has no subtitle.
+  - Tell KOS also works from `/o/[token]`. Its alert leaves out the owner's phone, which
+    stays admins-only.
+  - Open as owner keeps every control showing, as the owner sees them. Each save says
+    "Open as owner is read-only. Nothing was saved."
+  - The policy's column still holds the file's URL; the file itself is private.
+- **The rest**
+  - A broker edit is logged on the broker's login, or on the admin's when the broker has
+    no login, with `data.brokerId`. Events have no broker column.
+  - Search by amount still adds money up in code, and stops at 5 hits.
+  - The assistant's `upcoming_departures` reads Next 7 days and takes no days; later
+    dates go through `search_trips`.
+  - The lead face already showed the budget once, in the money card. Only a comment said
+    otherwise.
+
+**What moved**
+- **Not built, in no wave yet:**
+  - To collect's Last reminder, Bank payments clearing, and Paid but the dates were taken
+    (13.3)
+  - Stripe balance short as a daily bell row (10.1 row 33). It's only To pay's problem
+    row.
+  - Download statement on the admin's owner face
+  - Tell KOS as a Needs you row, and the charter page's "Time changed" lines
+- **Waits on Aidan and Luke:** BACKLOG's "Waiting on Aidan" lists every decision,
+  including the cancelled-trip commission.
 
 ---
 

@@ -97,6 +97,7 @@ shared/
 features/
   customers/  inquiries/  trips/  payments/  availability/  owner-payouts/  history/
   messaging/  reports/    commissions/  jobs/                                        (new or rebuilt)
+  people/  money/  settings/  pipeline/  crew/                                       (new in PORTALS waves 1–2; see 11.18)
   boats/  app-settings/  owner-accounts/                                             (kept, plus new queries/ and use-cases/)
   admin/  profile/  owner-dashboard/  owner-listing/  search/  listing/  marketing/
   users/  profiles/  auth/  blog/  add-ons/  boat-catalog/  media/  _marketing/  _validation/   (kept, rewired)
@@ -143,6 +144,7 @@ features/<area>/
 | jobs | `job_run`, written only by `runJob` (section 8) |
 | boats | `boat` (other columns), `boat_rate`, `boat_add_on` |
 | app-settings | `app_setting` |
+| settings | `region.is_active`, only through `features/settings/queries/regions.writes.ts` (Settings > Regions) |
 | commissions | `broker`, `commission` |
 | shared/lib/auth (Better Auth) | `user`, `session`, `account`, `auth_verification`, `rate_limit`, `two_factor` |
 
@@ -354,8 +356,11 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
    2. The trip's `trip_boat` rows, in id order.
    3. Payments.
    4. Owner payouts.
-   5. `busy_time` rows are written in `boat_id` order.
-   6. Captain checks take `pg_advisory_xact_lock(hashtext('captain:' || user_id))` after the
+   5. The trip's commission rows (`lockTripCommissions`, in id order), after their trip.
+      `payCommissions` pays across trips, so it locks those trips first, in id order
+      (PORTALS wave 5).
+   6. `busy_time` rows are written in `boat_id` order.
+   7. Captain checks take `pg_advisory_xact_lock(hashtext('captain:' || user_id))` after the
       trip lock.
 
    This is what serializes every money event on a trip.
@@ -758,7 +763,10 @@ it can safely re-run.
 - **Type names.** They live in `shared/domain/event-types.ts`. Migrated `booking.*`
   types render through their `summary`.
 - **The timeline.** `listTimeline` merges `event` and `message` rows for a trip, an
-  inquiry, a customer or an owner, by time (rule 14.4).
+  inquiry, a customer or an owner, by time (rule 14.4). A broker has no subject column:
+  their edits are `broker.changed` events carrying `data.brokerId` (on their login, or on
+  the admin who made them), and `listTimeline({ brokerId })` reads those. The person page
+  merges them into its timeline.
 
 ---
 
@@ -1793,7 +1801,8 @@ export function insertEvent(tx: Tx, e: EventInput & { actorKind: ActorKind; acto
 // queries/events.reads.ts
 export interface TimelineItem { id: string; at: Date; kind: "event" | "message"; type: string; summary: string; content: string | null;
   actorName: string | null; data: unknown; messageStatus?: MessageStatus }
-export function listTimeline(q: Queryable, s: { tripId: string } | { inquiryId: string } | { customerId: string } | { ownerAccountId: string }, limit?: number): Promise<TimelineItem[]>;
+export function listTimeline(q: Queryable, s: { tripId: string } | { inquiryId: string } | { customerId: string } | { ownerAccountId: string }
+  | { brokerId: string } /* broker.changed events only */, limit?: number): Promise<TimelineItem[]>;
 export function listRecentActivity(q: Queryable, limit: number): Promise<TimelineItem[]>;
 ```
 
@@ -1910,8 +1919,8 @@ Each door has a matching `*.actions.ts`.
 
 | Door | Exports |
 |---|---|
-| `features/trips/trips-board.data.ts` (W3-1) | `getTripsBoard(raw)`, `getBoardCounts()`, `claimTripFromBoard(id)`, `assignTripFromBoard(id, userId)`, `getAssignableStaff()` |
-| `features/inquiries/inquiries.data.ts` (W3-1) | `listInquiries(raw)`, `getInquiryPage(id)`, `logInquiry(raw)`, `claimInquiry(id)`, `assignInquiry(id, userId)`, `recordInquiryReply(raw)`, `addInquiryNote(raw)`, `closeInquiry(raw)`, `reopenInquiry(id)`, `convertInquiry(raw)` |
+| `features/trips/trips-board.data.ts` (W3-1) | `claimTripFromBoard(id)`, `assignTripFromBoard(id, userId)`, `getAssignableStaff()`. The board by stage (`getTripsBoard`, `getBoardCounts`) is gone: the Trips list is `features/pipeline` (11.18), and wave 5 moved the assistant onto it. |
+| `features/inquiries/inquiries.data.ts` (W3-1) | `listInquiries(raw)`, `getInquiryPage(id)`, `saveLead(raw)`, `claimInquiry(id)`, `assignInquiry(id, userId)`, `replyToLead(raw)`, `addInquiryNote(raw)`, `closeInquiry(raw)`, `reopenInquiry(id)`, `convertInquiry(raw)` |
 | `features/customers/customers.data.ts` (W3-1) | `listCustomers(raw)`, `getCustomerPage(id)`, `updateCustomer(raw)`, `searchCustomersForComposer(text)` |
 | `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `setBroughtBy(raw)`, `addTripNote(raw)`, `logTripContact(raw)` |
 | `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
@@ -1921,7 +1930,7 @@ Each door has a matching `*.actions.ts`.
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |
 | `features/trips/owner-answer.data.ts` (PORTALS wave 4) | `getOwnerAnswerPage(token)`, `answerByLink(token, raw)`, `agreeToTextsByLink(token)`: the `/o/[token]` door, no session; a bad or old token is a 404 |
-| `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getMonthlyTrend(raw)`, `getNeedsAttention()`, `getRecentActivity()`, `getFleetLeaders()`, `getNotifications()`, `getOutstandingBalances()` |
+| `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getMonthlyTrend(raw)`, `getNeedsAttention()`, `getFleetLeaders()`, `getOutstandingBalances()`. Today and the bell read `needs-you.data.ts` and `today.data.ts` instead (11.18); since wave 5 nothing calls `getNeedsAttention` or `getOutstandingBalances`. |
 | `features/trips/calendar.data.ts` (W3-5) | `getStaffCalendar(raw)` → `{ trips: CalendarItem[]; busy: BusyRow[]; imports: ImportClash[] }` |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
 | `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)` |
@@ -2007,6 +2016,116 @@ export function openBillingPortalFlow(userId: string): Promise<string>;
 export function uploadImageFlow(i: { file: File; fileName: string; folder: string; tags: string[] }):
   Promise<{ url: string; fileId: string; thumbnailUrl: string; tags?: string[]; metadata?: FileMetadataResponse }>;
   // ImageKit, with a unique file name; the return type is inferred from ImageKit's upload response
+```
+
+### 11.18 PORTALS waves 1–4: the new folders
+
+The portals redesign (`docs/PORTALS.md` §13) added these folders and files. They follow
+1.3: pure rules in `domain/`, SQL in `queries/`, events in `use-cases/`, then a door.
+
+```ts
+// ── features/settings (wave 1): Settings > Regions and Automations ──────────────────
+// domain/regions.ts (pure)
+export function pickableRegions<R extends { id: string; isActive: boolean }>(regions: readonly R[], current?: string | null): R[];
+  // what a picker offers: the active regions, plus the one already chosen
+export function regionNameIn(regions: readonly { id: string; name: string }[], id: string): string;
+export function regionOffBlocker(region: { name: string; liveBoatCount: number }): string | null;   // live boats keep a region on
+export type RegionNewRecord = "trips" | "leads" | "boats";
+export function regionClosedMessage(region: { name: string; isActive: boolean } | null, what: RegionNewRecord, audience: "staff" | "public"): string | null;
+// domain/automations.ts, domain/redirects.ts (pure): the Automations list's words; the 3.4 redirect map
+// queries/regions.reads.ts
+export function listRegions(q: Queryable): Promise<RegionRow[]>;                 // with boat and live-boat counts
+export function listRegionChoices(q: Queryable): Promise<RegionChoice[]>;        // on and off, in their order
+export function countLiveBoats(q: Queryable, regionId: RegionId): Promise<number>;
+export function getRegionStates(q: Queryable, ids: readonly RegionId[]): Promise<Map<RegionId, { name: string; isActive: boolean }>>;
+// queries/regions.writes.ts: the only writer of region.is_active (1.4)
+export function lockRegion(tx: Tx, regionId: RegionId): Promise<{ id: RegionId; name: string; isActive: boolean } | null>;
+export function setRegionActiveRow(tx: Tx, regionId: RegionId, active: boolean): Promise<void>;
+// use-cases
+export const setRegionActive: UseCase<{ regionId: RegionId; active: boolean }, { changed: boolean }>;   // settings:edit; settings.changed
+export function assertRegionTakesNew(q: Queryable, regionIds: RegionId | null | undefined | readonly (RegionId | null)[],
+  what: RegionNewRecord, audience: "staff" | "public"): Promise<void>;
+  // wave 5: an off region refuses new trips (boatsForNewTrip: RuleError REGION_OFF), leads (submitInquiry), and boats
+  // (the New boat door, the owner's listing, a boat moving in or going live): InvalidFields on regionId.
+  // Records already there are untouched.
+// regions.data.ts
+export const REGIONS_CACHE_TAG = "regions";                                      // the switch expires it (updateTag)
+export function getRegionChoices(): Promise<RegionChoice[]>;                     // public, cached an hour
+export function listRegionsForAdmin(): Promise<RegionRow[]>;
+export function setRegionActive(raw: unknown): Promise<{ changed: boolean }>;
+// automations.data.ts
+export function listAutomations(): Promise<AutomationJob[]>;                    // each job's last run, read-only
+// The owner's listing words per region: LISTING_REGION_WORDS in features/owner-listing/listing.constants.ts.
+
+// ── features/people (wave 1): People and the person page ────────────────────────────
+// domain/people.ts (pure): role chips, pills and filters, rolesOfPerson, resolveCanonicalPerson, personHref,
+//   formatBps, parsePercentToBps
+// queries/people.reads.ts: listPeople, findPersonIds, guestNumbers, ownerNumbers, crewNumbers, brokerNumbers,
+//   staffNumbers, listCustomerLeads, listCrewWork, getCaptainLicense, brokerCommissionTotals, listOwnerWaiting
+// people.data.ts
+export function listPeoplePage(raw: unknown): Promise<PeopleListVM>;
+export function getPersonPage(rawId: string): Promise<PersonPageResult>;         // the timeline merges the guest's and a broker's (11.11)
+export function addGuest(raw: unknown): Promise<{ customerId: string; created: boolean }>;
+// owner-face.data.ts
+export function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceExtras>; // who's waiting on the owner, their timeline
+// Broker records are written through features/commissions/brokers.data.ts:
+//   createBrokerRecord(raw), updateBrokerRecord(id, patch); updateBroker logs broker.changed (wave 5)
+
+// ── features/money (wave 1): the Money pill ─────────────────────────────────────────
+// domain/money-groups.ts (pure): groupToCollect, groupToPay, DUE_SOON_DAYS, AUTO_HORIZON_DAYS
+// queries/money.reads.ts: ownerPayFacts, failedPayoutFacts
+// money.data.ts
+export function getMoneyToCollect(): Promise<ToCollect>;
+export function getMoneyToPay(): Promise<ToPay>;
+
+// ── features/pipeline (wave 2): Trips, one list over leads and trips ─────────────────
+// domain/lanes.ts (pure)
+export const LANES: readonly ["open", "new", "quoted", "booked", "done", "closed"];
+export function leadLane(status: InquiryStatus): ItemLane | null;
+export function tripLane(stage: TripStage): ItemLane;
+export function effectiveLane(lane: Lane | null, searching: boolean): Lane | "all";
+// domain/next-move.ts (pure): the Next column
+export type Next = { kind: "do"; verb: NextVerb; label: string; dueAt: Date | null; urgent: boolean; boat: NextBoat | null }
+  | { kind: "wait"; party: Party /* us | owner | guest */; label: string; dueAt: Date | null } | { kind: "ready"; label: string } | { kind: "none" };
+export function nextFor(facts: LeadNextFacts | TripNextFacts, o: NextOptions): Next;
+export function waitsOn(next: Next, party: WaitingOn): boolean;
+export function awaitsOwnerOk(facts: TripNextFacts, o: Pick<NextOptions, "now" | "notConfirmedAlertHours">): boolean;
+// domain/order.ts, domain/row-words.ts, domain/legacy-params.ts (pure): the open lanes' order, the row's words,
+//   old /admin/inquiries and board URLs mapped to the list's
+// pipeline-rows.ts: leadRow, tripRow, nextCell (the Next cell as the page draws it)
+// queries/pipeline.reads.ts: listPipelineItems, loadTripNextExtras, listPipelineChoices
+// pipeline.data.ts
+export function getPipeline(raw: unknown, portal: "admin" | "broker"): Promise<PipelineVM>;   // the page, the broker portal, the assistant
+export function getPipelineChoices(): Promise<PipelineChoices>;
+// use-cases: the in-app reply (email or text), from a lead or a trip
+export function queueReply(ctx: Ctx, r: { channel: ReplyChannel; guest: ReplyGuest; text: string; tripRef: string | null;
+  links: { customerId: string; tripId?: string; inquiryId?: string }; key: string }): void;   // sendMessage in ctx.after
+export const replyToTripGuest: UseCase<{ tripId: string; channel: ReplyChannel; text: string; replyKey?: string }, void>;   // trip:edit
+// reply.data.ts
+export function replyToTripGuest(raw: unknown): Promise<void>;
+
+// ── features/crew (wave 2): the captain picker and captain notices ───────────────────
+// domain/captain-fit.ts (pure): captainFit, captainChoices, nearWindow, matchesCaptain
+// domain/captain-sheet.ts (pure): the captain's trip sheet
+// queries/captains.reads.ts: listAssignableCaptains, listCaptainTripsBetween
+// queries/captain-sheet.reads.ts: getCaptainSheet, listBookedCaptainedBoatsStarting
+// crew.data.ts
+export function getCaptainChoices(raw: unknown): Promise<CaptainChoicesVM>;      // who's free for the slot
+// use-cases/captain-notices.flow.ts: sendCaptainNotice, sendCaptainAssignedFlow (through sendMessage)
+
+// ── Other waves 1–4 files, in existing folders ──────────────────────────────────────
+// features/reports/needs-you.data.ts: getNeedsYou() (Today's Needs you and the bell, one source);
+//   domain/needs-you.ts (pure): buildNeedsYouRows, needsYouGroup, forBroker, bellBadge
+// features/reports/today.data.ts: getNextSevenDays(), getRecentMoney(); domain/today.ts (pure): readinessChips, departureDays
+// features/availability/free-boats.data.ts: findFreeBoats(raw) (Calendar's Find, the composer's Free boats)
+// features/boats/boat-page.data.ts: getBoatPageExtras(boatId, timezone); queries/boat-page.reads.ts: listBoatTripBoatsIn
+// features/admin/admin-search.data.ts: searchAdmin(query); queries/admin-search.reads.ts:
+export function tripsThatCanOwe(q: Queryable, limit: number, after?: OwingCursor): Promise<{ ids: string[]; next: OwingCursor | null }>;
+  // wave 5: every trip that can owe, a page at a time (risk 17)
+// features/trips/domain/attention.ts: ATTENTION_FLAGS, attentionFlagsFor(canSeeEconomics) (wave 5; it was board.searchParams.ts)
+// features/trips/domain/{owner-ask,owner-job,owner-link}.ts (wave 4, pure): planOwnerAsk, askSchedule, ownerAnswerState,
+//   ownerJob, ownerLineWords, ownerLinkToken; the use cases are in 11.7 (answer-owner.ts), the door in 11.15
+// features/owner-accounts/use-cases/set-boat-owner.ts (wave 3): setBoatOwner, in 11.10
 ```
 
 ---
@@ -2123,11 +2242,11 @@ is gone, and the gate and `test:db` are green.
 
 | Item | Owns (exact) | What |
 |---|---|---|
-| **W3-1 Boards, inbox, customers, nav** | <ul><li>`app/(protected)/admin/trips/{page,loading}.tsx`</li><li>`app/(protected)/admin/inquiries/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/customers/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/bookings/page.tsx` (→ redirect), delete `app/(protected)/admin/bookings/loading.tsx`</li><li>`app/(protected)/brokers/{page.tsx,layout.tsx,inquiries/page.tsx,inquiries/[id]/page.tsx}`</li><li>`features/trips/{trips-board.data,board.actions,board.types,board.searchParams}.ts`, `features/trips/components/board/**`</li><li>`features/inquiries/{inquiries.data,inquiries.actions}.ts`, `features/inquiries/components/**`</li><li>`features/customers/{customers.data,customers.actions}.ts`, `features/customers/components/**`</li><li>`shared/lib/constants/navigation-data.ts`, `shared/admin/components/top-nav/**`</li></ul> | The trips board by stage, with claim and assign. The broker portal. The inquiry inbox, with claim, reply, close and convert, and a "log an inquiry" form. Customers. Nav gains Trips and Inquiries. Adapted copies of `AdminBookingsBoard`, `AdminBookingFilter`, `AdminBookingTablePagination` and `BookingsHeaderCta`. |
+| **W3-1 Boards, inbox, customers, nav** | <ul><li>`app/(protected)/admin/trips/{page,loading}.tsx`</li><li>`app/(protected)/admin/inquiries/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/customers/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/bookings/page.tsx` (→ redirect), delete `app/(protected)/admin/bookings/loading.tsx`</li><li>`app/(protected)/brokers/{page.tsx,layout.tsx,inquiries/page.tsx,inquiries/[id]/page.tsx}`</li><li>`features/trips/{trips-board.data,board.actions,board.types,board.searchParams}.ts`, `features/trips/components/board/**` (PORTALS wave 2 deleted `board.actions.ts`; wave 5 moved `attentionFlagsFor` to `domain/attention.ts` and deleted `board.searchParams.ts`)</li><li>`features/inquiries/{inquiries.data,inquiries.actions}.ts`, `features/inquiries/components/**`</li><li>`features/customers/{customers.data,customers.actions}.ts`, `features/customers/components/**`</li><li>`shared/lib/constants/navigation-data.ts`, `shared/admin/components/top-nav/**`</li></ul> | The trips board by stage, with claim and assign. The broker portal. The inquiry inbox, with claim, reply, close and convert, and a "log an inquiry" form. Customers. Nav gains Trips and Inquiries. Adapted copies of `AdminBookingsBoard`, `AdminBookingFilter`, `AdminBookingTablePagination` and `BookingsHeaderCta`. |
 | **W3-2 Trip page and composer** | <ul><li>`app/(protected)/admin/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/brokers/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/admin/bookings/{[id],create}/page.tsx` (→ redirect via `resolveLegacyAdminLink`)</li><li>`app/(protected)/brokers/deals/[id]/page.tsx` (→ redirect)</li><li>`features/trips/{trip.data,trip.actions,trip-page.types}.ts`, `features/trips/components/{trip-page,composer}/**`</li><li>`features/payments/{staff-payments.data,staff-payments.actions}.ts`, `features/payments/components/staff/**`</li><li>`features/profiles/**`</li></ul> | The trip page: header and status line with the next step, boats with per-boat confirmation, captain, crew, owner pay with the cancellation suggestion, lines editor, money rail, payments, refunds, disputes, hold and timeline. The composer: create or convert, several boats, rates, add-ons, the discount cap and warnings. Adapted copies of `view-booking/*` and `booking-forms/*` (booking-page design of 2026-09). |
 | **W3-3 Guest flows** | <ul><li>`app/(protected)/bookings/[boatId]/**`</li><li>`app/(root)/bookings/{payment-success,proposal/[token],draft/[token]}/page.tsx`</li><li>`app/(protected)/profile/**`</li><li>`app/(auth)/**`</li><li>`app/api/stripe/portal/route.ts`</li><li>`features/auth/**` (except `two-factor.data.ts`, `two-factor.actions.ts` and `components/two-factor/**`)</li><li>`features/listing/components/booking-form/**`</li><li>`features/trips/{my-trips.data,my-trips.actions,my-trips.types}.ts`, `features/trips/components/guest/**`, `features/trips/components/book/**` (moved from `features/bookings/components/*` booking-page and auth files)</li><li>`features/payments/{checkout.data,checkout.actions}.ts`, `features/payments/components/guest/**`</li><li>`features/inquiries/public-inquiry.{data,actions}.ts`</li><li>`features/profile/**`</li><li>`features/_marketing/landing/components/RequestToBook.tsx`, `app/home-preview/_components/PlanSentence.tsx`, `app/(root)/experiences/term-charters/RequestTermCharter.tsx`, `app/(root)/(misc)/contact/page.tsx`</li></ul> | <ul><li>The boat page price with the fee (4.1).</li><li>Instant Book and request to book.</li><li>Sign-in by emailed code (and the existing phone code).</li><li>`/profile/trips` and `/profile/trips/[id]`: Pay (deposit, full or balance), "gratuity not included", the `?paid=` return.</li><li>`/profile/bookings/**` redirects.</li><li>The legacy quote and draft links → trip (sign-in first).</li><li>The old success page → trip.</li><li>Public inquiry forms.</li><li>Notification preferences → customer marketing consent.</li></ul> |
 | **W3-4 Owners** | <ul><li>`app/(protected)/owner/**`</li><li>`app/(protected)/admin/owners/**`</li><li>`app/(listing)/**`</li><li>`features/owner-dashboard/**`</li><li>`features/owner-accounts/**` (except `use-cases/**`)</li><li>`features/owner-payouts/{owner-payouts.data,owner-payouts.actions}.ts`, `features/owner-payouts/components/**`</li><li>`features/owner-listing/**`</li></ul> | The owner portal: no guest contact or guest price (Luke #12), managers see no money. Earnings and payouts, with void instead of delete. Block dates and net rates. Admin owner pages with change owner and correct owner. Owner listing: "List your boat" writes `boat_rate`, and turning a listing on means "set the margin and turn it on" in the boat form. |
-| **W3-5 Dashboard, calendar, assistant, users** | <ul><li>`app/(protected)/admin/{page.tsx,assistant/page.tsx}`</li><li>`app/(protected)/admin/users/**`</li><li>`app/api/admin/{notifications,calendar-events,search,assistant,users}/**`</li><li>`features/admin/**`</li><li>`features/reports/reports.data.ts`</li><li>`features/trips/calendar.data.ts`, `features/trips/components/calendar/**`</li><li>`features/users/**`</li></ul> | <ul><li>The desk dashboard: Booked = `BOOKED_STAGES`, region filter, Needs attention.</li><li>The admin calendar: trips, holds, blocks, imports, completed trips included.</li><li>Assistant tools: `search_trips`, `get_trip`, `search_inquiries`, `monthly_summary`, `upcoming_departures`, `action_queue`, `fleet_leaders`.</li><li>Admin search. The user page's trips.</li><li>`ensureBrokerForUser` when the broker role is granted.</li><li>`claimGuestBookingsForUser` calls → `linkCustomerToUser`.</li></ul> |
+| **W3-5 Dashboard, calendar, assistant, users** | <ul><li>`app/(protected)/admin/{page.tsx,assistant/page.tsx}`</li><li>`app/(protected)/admin/users/**`</li><li>`app/api/admin/{notifications,calendar-events,search,assistant,users}/**`</li><li>`features/admin/**`</li><li>`features/reports/reports.data.ts`</li><li>`features/trips/calendar.data.ts`, `features/trips/components/calendar/**`</li><li>`features/users/**`</li></ul> | <ul><li>The desk dashboard: Booked = `BOOKED_STAGES`, region filter, Needs attention.</li><li>The admin calendar: trips, holds, blocks, imports, completed trips included.</li><li>Assistant tools: `search_trips`, `get_trip`, `search_inquiries`, `monthly_summary`, `upcoming_departures`, `action_queue`, `fleet_leaders`. Since PORTALS wave 5 `search_trips` reads the Trips list (`getPipeline`: lanes and Next), `upcoming_departures` Today's Next 7 days and `action_queue` Needs you. All stay read-only.</li><li>Admin search. The user page's trips.</li><li>`ensureBrokerForUser` when the broker role is granted.</li><li>`claimGuestBookingsForUser` calls → `linkCustomerToUser`.</li></ul> |
 | **W3-6 Boats, rates, blocks, settings, search** | <ul><li>`app/(protected)/admin/boats/**` (delete `review/**`)</li><li>`app/(protected)/admin/settings/page.tsx`, `app/(protected)/admin/add-ons/page.tsx`</li><li>`app/api/admin/boats/**`, `app/api/boats/[id]/**`, `app/api/calendar/feed.ics/route.ts`</li><li>`app/(root)/boats/**`, `app/(root)/(misc)/server-sitemap-boats.xml/route.ts`</li><li>`features/boats/**` (except `queries/**`, `use-cases/**`)</li><li>`features/app-settings/**` (except `queries/**`, `use-cases/**`)</li><li>`features/availability/{availability.data.ts,actions/**,components/**}`</li><li>`features/search/**`, `features/listing/**` (except `components/booking-form/**`)</li><li>`features/add-ons/**`, `features/boat-catalog/**`</li></ul> | <ul><li>The boat form: region, markup, cleaning fee in cents, operating hours, advance notice, turnaround, insurance.</li><li>The rates editor (owner net and guest price).</li><li>Blocks UI.</li><li>Search and listing prices from `boat_rate` and `shared/money` (all-in "from").</li><li>Feed tokens with `feed_token_version`.</li><li>Add-on cost and vendor.</li><li>The settings screen with the policy numbers.</li><li>The review queue removed (3.4).</li></ul> |
 | **W3-7 Routes and webhooks** | <ul><li>`app/api/webhook/stripe/route.ts`</li><li>`app/api/stripe/verify/route.ts` (delete)</li><li>`app/api/cron/[job]/route.ts` (new); delete `app/api/cron/{calendar-sync,marketing-sync,owner-payouts}/route.ts`</li><li>`vercel.json`</li><li>`app/api/inbound-email/route.ts`</li><li>`app/api/webhook/twilio/route.ts` (new)</li><li>`features/payments/stripe-webhook.data.ts`, `features/inquiries/inbound-email.data.ts`, `features/customers/sms-webhook.data.ts`, `features/jobs/jobs.data.ts`</li><li>`proxy.ts` (public paths: `/bookings/proposal`, `/bookings/draft`, `/bookings/payment-success`; drop the old checkout exemptions that no longer exist)</li></ul> | Stripe → `receiveStripeWebhookFlow`. Cron → `runJob`. Marketplace email → `ingestMarketplaceEmailFlow`. Twilio → `recordSmsKeyword`. |
 | **W3-8 Email and text templates** | `features/messaging/templates/**` (except `index.ts` types) | Branded HTML for every template in section 7. The layout is copied from `email.service.ts`, with "Service fee" wording. |
@@ -2173,7 +2292,7 @@ Each row ends with the default the build uses.
 | 14 | A party payment where one boat's date is taken | All or nothing: the trip reserves every boat or none. Money is recorded and staff are alerted. |
 | 15 | Owner pay waits after a cancellation (9.3), so held money stays with the owner's Stripe longer | Needs attention shows the decision with the suggested amount. |
 | 16 | A hidden Instant Book trip leaking into lists or reports | Every list goes through `listTripIds` or reports reads that filter it. A DB test checks this. |
-| 17 | Money is summed in TypeScript (`loadTripMoneyFacts`), so filtering the board by payment status loads candidates | Fine at KOS volume. A SQL view can come later, tested against the same rules. |
+| 17 | Money is summed in TypeScript (`loadTripMoneyFacts`), so a list filtered by money (the Trips list's Next, search by amount) loads candidates | Fine at KOS volume. Search by amount pages through every trip that can owe, 500 at a time, newest change first, until it has its 5 hits (`tripsThatCanOwe`, keyset on `updated_at, id`). A SQL view can come later, tested against the same rules. |
 | 18 | Stripe Checkout's minimum expiry is 30 minutes | An abandoned Instant Book holds the slot for 35 minutes. |
 | 19 | Captain double-booking is checked by the app | Under an advisory lock, plus the report. A database constraint would need the stage on `trip_boat`. Later. |
 | 20 | drizzle-kit prompts in a non-interactive shell | The generate rules in SCHEMA §6. Fallback: re-baseline the snapshot. |
