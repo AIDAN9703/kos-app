@@ -16,7 +16,10 @@ import { BoatTripsPanel } from "@/features/boats/components/boat-page/BoatTripsP
 import { GoLivePanel } from "@/features/boats/components/boat-page/GoLivePanel";
 import { boatPageMonth, goLiveSteps } from "@/features/boats/domain/boat-page";
 import { paidBy } from "@/features/owner-accounts/components/admin/OwnerFaceHeader";
-import { getOwnerAccount, listOwnerAccountOptions } from "@/features/owner-accounts/owner-accounts.data";
+import {
+  getOwnerAccount,
+  listOwnerAccountOptions,
+} from "@/features/owner-accounts/owner-accounts.data";
 import { getRegionChoices } from "@/features/settings/regions.data";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { localDate } from "@/shared/domain/local-time";
@@ -40,20 +43,23 @@ export default async function BoatPage({
   const now = new Date();
   const month = boatPageMonth(query.month, localDate(now, boat.timezone));
 
-  const [rates, extras, calendar, calendars, feed, owner, owners, regions, catalog, addOns] = await Promise.all([
-    getBoatRatesEditor(boat.id),
-    getBoatPageExtras(boat.id, boat.timezone),
-    getFleetCalendar({ from: month, range: "month", boatIds: [boat.id] }),
-    listExternalCalendars(boat.id),
-    getBoatFeedLink(boat.id),
-    getOwnerAccount(boat.ownerAccountId),
-    listOwnerAccountOptions(),
-    getRegionChoices(),
-    getBoatCatalog(),
-    listActiveAddOns(),
-  ]);
+  const [rates, extras, calendar, calendars, feed, owner, owners, regions, catalog, addOns] =
+    await Promise.all([
+      getBoatRatesEditor(boat.id),
+      getBoatPageExtras(boat.id, boat.timezone),
+      getFleetCalendar({ from: month, range: "month", boatIds: [boat.id] }),
+      listExternalCalendars(boat.id),
+      getBoatFeedLink(boat.id),
+      getOwnerAccount(boat.ownerAccountId),
+      listOwnerAccountOptions(),
+      getRegionChoices(),
+      getBoatCatalog(),
+      listActiveAddOns(),
+    ]);
 
-  const photos = [boat.mainImage, ...(boat.galleryImages ?? [])].filter((p): p is string => Boolean(p));
+  const photos = [boat.mainImage, ...(boat.galleryImages ?? [])].filter((p): p is string =>
+    Boolean(p)
+  );
   const awaitingSetup = !boat.active && boat.listingStatus !== "APPROVED";
 
   return (
@@ -179,16 +185,15 @@ export default async function BoatPage({
             trips={extras.nextTrips}
             total={extras.nextTripsTotal}
           />
-          <div id="insurance" className="scroll-mt-4">
-            <BoatInsurancePanel
-              boatId={boat.id}
-              timezone={boat.timezone}
-              expiry={boat.insuranceExpiry}
-              details={boat.insuranceInfo}
-              document={boat.insuranceDocumentUrl}
-              now={now}
-            />
-          </div>
+          {/* The panel carries its own #insurance (the owner portal links to it too). */}
+          <BoatInsurancePanel
+            boatId={boat.id}
+            timezone={boat.timezone}
+            expiry={boat.insuranceExpiry}
+            details={boat.insuranceInfo}
+            document={boat.insuranceDocumentUrl}
+            now={now}
+          />
         </div>
       </div>
     </GlassPage>

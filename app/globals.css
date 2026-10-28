@@ -105,7 +105,10 @@
   --color-info-soft: var(--info-soft);
 
   --color-border: var(--border);
+  /* Form controls: --input is their outline, --field their fill (Input,
+     Textarea, Select; see fieldClass in shared/components/ui/input.tsx). */
   --color-input: var(--input);
+  --color-field: var(--field);
   --color-ring: var(--ring);
 
   /* Glass: frosted panels on a GlassPage (glass-panel, glass-chip, Button
@@ -159,7 +162,8 @@
   --info: #1d4f91;
   --info-soft: #e8f0fb;
   --border: hsl(214.3 31.8% 91.4%);
-  --input: hsl(214.3 31.8% 91.4%);
+  --input: hsl(214 24% 82%);
+  --field: hsl(0 0% 100%);
   --ring: hsl(222.2 84% 4.9%);
 
   --glass: rgb(255 255 255 / 0.78);
@@ -211,7 +215,9 @@ html:has([data-admin-theme]) {
   --info: #7cb7ff;
   --info-soft: #11263b;
   --border: #213548;
-  --input: #213548;
+  /* Bright enough to see on a card, a sheet or a glass panel alike. */
+  --input: rgb(255 255 255 / 0.17);
+  --field: rgb(255 255 255 / 0.05);
   --ring: var(--color-gold-accent);
 
   --glass: rgb(255 255 255 / 0.1);

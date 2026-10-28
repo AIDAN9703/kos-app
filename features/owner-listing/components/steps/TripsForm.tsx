@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { Input } from "@/shared/components/ui/input";
+import { MoneyInput } from "@/shared/components/ui/money-input";
 import { Switch } from "@/shared/components/ui/switch";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { guestPriceFromNet } from "@/shared/money";
@@ -126,24 +126,19 @@ export function TripsForm({
                 </label>
                 {row.on ? (
                   <div className="ml-auto flex flex-col items-end gap-1">
-                    <div className="relative w-36">
-                      <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-slate-400">
-                        $
-                      </span>
-                      <Input
-                        inputMode="numeric"
-                        value={row.price}
-                        onChange={(e) =>
-                          setPrices((p) => ({
-                            ...p,
-                            [h]: { ...p[h], price: e.target.value.replace(/[^\d.]/g, "") },
-                          }))
-                        }
-                        placeholder={hint ? String(hint.low) : "0"}
-                        className="pl-7 text-right tabular-nums"
-                        aria-label={`What you earn for ${h} hours`}
-                      />
-                    </div>
+                    <MoneyInput
+                      inputMode="numeric"
+                      value={row.price}
+                      onChange={(e) =>
+                        setPrices((p) => ({
+                          ...p,
+                          [h]: { ...p[h], price: e.target.value.replace(/[^\d.]/g, "") },
+                        }))
+                      }
+                      placeholder={hint ? String(hint.low) : "0"}
+                      className="w-36 text-right"
+                      aria-label={`What you earn for ${h} hours`}
+                    />
                     <span className="text-xs text-slate-500 tabular-nums">
                       {listed !== null
                         ? `Listed at ${usd(listed)} (plus the Service fee)`

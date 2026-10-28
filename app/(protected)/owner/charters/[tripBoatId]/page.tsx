@@ -9,7 +9,6 @@ import {
   requireOwnerPortal,
 } from "@/features/owner-dashboard/owner.data";
 import { getMyPayoutSetup, getMyPayouts } from "@/features/owner-payouts/owner-payouts.data";
-import { BackButton } from "@/shared/admin/components/BackButton";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { AccessDenied } from "@/shared/lib/errors";
 
@@ -17,7 +16,11 @@ import { AccessDenied } from "@/shared/lib/errors";
  * One charter in the owner portal (PORTALS 9.11): the shared charter page,
  * answering through the portal door. Another owner's charter is a 404.
  */
-export default async function OwnerCharterRoute({ params }: { params: Promise<{ tripBoatId: string }> }) {
+export default async function OwnerCharterRoute({
+  params,
+}: {
+  params: Promise<{ tripBoatId: string }>;
+}) {
   const [, { tripBoatId }] = await Promise.all([requireOwnerPortal(), params]);
   const [owner, view] = await Promise.all([
     getMyOwnerView(),
@@ -51,10 +54,7 @@ export default async function OwnerCharterRoute({ params }: { params: Promise<{ 
   }
 
   return (
-    <GlassPage backdrop={view.boatImage}>
-      <div className="mx-auto mb-4 w-full max-w-3xl">
-        <BackButton href="/owner/charters" />
-      </div>
+    <GlassPage>
       <OwnerCharterPage
         view={view}
         frame={{ kind: "portal" }}

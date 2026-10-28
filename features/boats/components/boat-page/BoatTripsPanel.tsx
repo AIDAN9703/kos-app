@@ -48,15 +48,21 @@ export function BoatTripsPanel({
                   <span className="flex w-20 shrink-0 flex-col text-[13px] leading-snug">
                     {place ? (
                       <>
-                        <span className="font-semibold text-foreground">{formatInTimeZone(place.startsAt, t.timezone, "EEE MMM d")}</span>
-                        <span className="text-muted-foreground">{formatInTimeZone(place.startsAt, t.timezone, "h:mm a")}</span>
+                        <span className="font-semibold text-foreground">
+                          {formatInTimeZone(place.startsAt, t.timezone, "EEE MMM d")}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {formatInTimeZone(place.startsAt, t.timezone, "h:mm a")}
+                        </span>
                       </>
                     ) : (
                       <span className="text-muted-foreground">No time</span>
                     )}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col leading-snug">
-                    <span className="truncate text-sm font-medium text-foreground">{t.customerName}</span>
+                    <span className="truncate text-sm font-medium text-foreground">
+                      {t.customerName}
+                    </span>
                     <span className="truncate text-xs text-muted-foreground">
                       {t.tripRef} · {PAYMENT_STATUS_LABELS[t.paymentStatus]}
                     </span>

@@ -46,9 +46,10 @@ export default async function PersonPage({
       <GlassHeader
         back="/admin/people"
         leading={
-          <Avatar className="size-16 shrink-0 ring-2 ring-glass-border">
+          // Smaller on a phone, so the name and contact pills keep their room.
+          <Avatar className="size-12 shrink-0 ring-2 ring-glass-border sm:size-16">
             {person.image ? <AvatarImage src={person.image} alt="" /> : null}
-            <AvatarFallback className="bg-glass-inset text-lg font-semibold text-foreground/85">
+            <AvatarFallback className="bg-glass-inset text-base font-semibold text-foreground/85 sm:text-lg">
               {person.initials}
             </AvatarFallback>
           </Avatar>
@@ -65,7 +66,7 @@ export default async function PersonPage({
         actions={
           <>
             {isGuest && !person.deactivated ? (
-              <Button asChild className="h-10 gap-1.5 rounded-full px-5 font-semibold">
+              <Button asChild className="h-11 gap-1.5 rounded-full px-5 font-semibold">
                 <Link href={`/admin/trips/new?customerId=${person.customer!.id}`}>
                   <Plus className="size-4" />
                   New trip for {person.firstName}
@@ -103,7 +104,12 @@ export default async function PersonPage({
         </div>
         <div className="flex min-w-0 flex-col gap-4">
           {person.customer ? (
-            <PersonTrips trips={person.trips} tripsTotal={person.tripsTotal} leads={person.leads} now={now} />
+            <PersonTrips
+              trips={person.trips}
+              tripsTotal={person.tripsTotal}
+              leads={person.leads}
+              now={now}
+            />
           ) : person.roles.includes("guest") && person.account ? (
             <GlassPanel title="Trips">
               <p className="text-sm text-muted-foreground">
@@ -115,11 +121,19 @@ export default async function PersonPage({
           ) : null}
           <PersonWork person={person} now={now} />
           {person.broker ? (
-            <BrokerCommission personId={person.id} broker={person.broker} canEdit={person.can.editCommission} />
+            <BrokerCommission
+              personId={person.id}
+              broker={person.broker}
+              canEdit={person.can.editCommission}
+            />
           ) : null}
           {person.owners.length > 0 ? <PersonOwners owners={person.owners} /> : null}
           {person.customer || person.broker || person.timeline.length > 0 ? (
-            <ActivityTimeline items={person.timeline} now={now} emptyText="Changes to them will show here." />
+            <ActivityTimeline
+              items={person.timeline}
+              now={now}
+              emptyText="Changes to them will show here."
+            />
           ) : null}
         </div>
       </div>

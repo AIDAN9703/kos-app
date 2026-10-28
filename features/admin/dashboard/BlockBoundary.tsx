@@ -3,6 +3,7 @@
 import { Component, startTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { RetryPill } from "@/shared/admin/components/RetryPill";
 
 interface BoundaryProps {
   title: string;
@@ -33,13 +34,7 @@ class Boundary extends Component<BoundaryProps, { failed: boolean }> {
     if (!this.state.failed) return this.props.children;
     return (
       <GlassPanel title={this.props.title} className={this.props.className}>
-        <button
-          type="button"
-          onClick={this.retry}
-          className="inline-flex h-9 items-center gap-1.5 self-start rounded-full bg-glass-inset px-4 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          Couldn&apos;t load this ·<span className="font-semibold text-foreground">Retry</span>
-        </button>
+        <RetryPill onRetry={this.retry} />
       </GlassPanel>
     );
   }

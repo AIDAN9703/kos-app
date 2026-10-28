@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { DeskNumbers, TrendMonth } from "@/features/admin/dashboard.types";
-import { GlassStat } from "@/shared/admin/components/glass";
+import { GLASS_HERO_SIZES, GlassHero, GlassStat } from "@/shared/admin/components/glass";
 import { formatCentsCompact } from "@/shared/lib/utils/money-utils";
 import { plural } from "./format";
 
@@ -12,17 +12,27 @@ const PHOTO = "/images/boats/aerial6.jpg";
 /** "2026-10" → "October". */
 function monthName(month: string): string {
   const [y, m] = month.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", {
+    month: "long",
+    timeZone: "UTC",
+  });
 }
 
 /** Booked value by month, as a glowing gold line with a soft fill under it. */
 function Spark({ values }: { values: number[] }) {
   const max = Math.max(...values, 1);
-  const pts = values.map((v, i) => [(i / Math.max(values.length - 1, 1)) * 100, 46 - (v / max) * 40] as const);
+  const pts = values.map(
+    (v, i) => [(i / Math.max(values.length - 1, 1)) * 100, 46 - (v / max) * 40] as const
+  );
   const line = pts.map(([x, y]) => `${x},${y}`).join(" ");
   const [lastX, lastY] = pts[pts.length - 1] ?? [100, 46];
   return (
-    <svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden className="h-14 w-44 overflow-visible">
+    <svg
+      viewBox="0 0 100 50"
+      preserveAspectRatio="none"
+      aria-hidden
+      className="h-14 w-44 overflow-visible"
+    >
       <defs>
         <linearGradient id="desk-spark-fill" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.35" />
@@ -72,7 +82,8 @@ function AmountOn({ cents, trips }: { cents: number; trips: number }) {
 
 /**
  * The top of Today (PORTALS 9.1): this sail month's booked value (Reserved,
- * Confirmed and Completed trips) with its trend, over the fleet photo, and
+ * Confirmed and Completed trips) with its trend, on the same glass hero as a
+ * trip's or a boat's header with the fleet photo fading in on the right, and
  * four chips, each opening where it came from:
  * - KOS keeps this month → Money, Report
  * - To collect: guests' balances still owed → Money, To collect
@@ -96,16 +107,25 @@ export function DeskHero({
   const name = monthName(numbers.month);
 
   return (
-    <section aria-labelledby="desk-booked" className="glass-panel relative isolate overflow-hidden p-0">
-      <div aria-hidden className="absolute inset-y-0 right-0 -z-10 w-full md:w-[60%]">
-        <Image src={PHOTO} alt="" fill priority sizes="(min-width: 768px) 60vw, 100vw" className="object-cover object-[50%_55%]" />
-        {/* Fade into the panel on the left and bottom so text sits on dark water. */}
-        <div className="absolute inset-0 bg-linear-to-r from-background via-background/60 to-transparent" />
-        <div className="absolute inset-0 bg-linear-to-t from-background/70 via-transparent to-transparent" />
-      </div>
-      <div className="absolute inset-0 -z-20 bg-background" />
-
-      <div className="flex flex-col justify-end gap-7 p-5 md:min-h-[300px] md:p-9">
+    <GlassHero
+      labelledBy="desk-booked"
+      photo={
+        <>
+          <Image
+            src={PHOTO}
+            alt=""
+            fill
+            priority
+            sizes={GLASS_HERO_SIZES}
+            className="object-cover object-[50%_55%]"
+          />
+          {/* Beside the words but below lg, the chips run under the photo: darken its foot so their
+              labels stay readable. As a band above the words (GlassHero) it already fades out. */}
+          <div className="absolute inset-0 hidden bg-linear-to-t from-background/85 via-background/40 to-transparent @4xl/hero:block lg:hidden" />
+        </>
+      }
+    >
+      <div className="flex flex-col justify-end gap-7 p-5 @4xl/hero:min-h-[300px] md:p-9">
         <div>
           <h1 id="desk-booked" className="text-sm font-medium text-muted-foreground">
             Booked in {name}
@@ -130,7 +150,11 @@ export function DeskHero({
             label="To collect"
             value={<AmountOn cents={numbers.owed.dueCents} trips={numbers.owed.trips} />}
           />
-          <StatLink href="/admin/trips?waiting=owner" label="Waiting on owners" value={waitingOnOwners ?? "—"} />
+          <StatLink
+            href="/admin/trips?waiting=owner"
+            label="Waiting on owners"
+            value={waitingOnOwners ?? "—"}
+          />
           <StatLink
             href="/admin/money?tab=pay"
             label="Zelle to send"
@@ -138,6 +162,6 @@ export function DeskHero({
           />
         </div>
       </div>
-    </section>
+    </GlassHero>
   );
 }

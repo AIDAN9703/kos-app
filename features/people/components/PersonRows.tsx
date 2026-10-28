@@ -5,7 +5,7 @@ import { cn } from "@/shared/lib/utils/general-utils";
 export function ReadOnlyRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="border-b border-border py-4 last:border-b-0">
-      <p className="text-sm font-medium text-primary">{label}</p>
+      <p className="text-[13px] text-muted-foreground">{label}</p>
       <div className="mt-0.5 text-[15px] text-foreground">{children}</div>
     </div>
   );

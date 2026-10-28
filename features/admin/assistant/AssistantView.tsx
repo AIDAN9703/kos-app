@@ -25,23 +25,81 @@ import { cn } from "@/shared/lib/utils/general-utils";
 
 /* ── Quick prompts — the questions the desk asks every day ─────────── */
 const QUICK_PROMPTS = [
-  { icon: Radar, label: "What's going on today?", prompt: "What's going on today? Give me the desk briefing: departures, anything that needs attention, new leads, money owed.", tone: "from-fuchsia-500/25 to-fuchsia-500/5 text-fuchsia-300 group-hover:from-fuchsia-500/40" },
-  { icon: CircleDollarSign, label: "Who still owes money?", prompt: "Which booked trips still owe money, how much, and when do they sail?", tone: "from-emerald-500/25 to-emerald-500/5 text-emerald-300 group-hover:from-emerald-500/40" },
-  { icon: TrendingUp, label: "How did last month do?", prompt: "How did last month do versus the month before: booked value, KOS keeps and trip count?", tone: "from-amber-400/25 to-amber-400/5 text-amber-300 group-hover:from-amber-400/40" },
-  { icon: Anchor, label: "Trips missing a captain", prompt: "Which trips in the next 14 days are still missing a captain, an owner confirmation or money?", tone: "from-rose-500/25 to-rose-500/5 text-rose-300 group-hover:from-rose-500/40" },
-  { icon: Users, label: "New leads this week", prompt: "Show me the leads that came in this week: who they are, where from, and whether anyone has claimed them.", tone: "from-cyan-400/25 to-cyan-400/5 text-cyan-300 group-hover:from-cyan-400/40" },
-  { icon: Sparkles, label: "Top boats this month", prompt: "Which boats are earning the most this month?", tone: "from-violet-500/25 to-violet-500/5 text-violet-300 group-hover:from-violet-500/40" },
+  {
+    icon: Radar,
+    label: "What's going on today?",
+    prompt:
+      "What's going on today? Give me the desk briefing: departures, anything that needs attention, new leads, money owed.",
+    tone: "from-fuchsia-500/25 to-fuchsia-500/5 text-fuchsia-300 group-hover:from-fuchsia-500/40",
+  },
+  {
+    icon: CircleDollarSign,
+    label: "Who still owes money?",
+    prompt: "Which booked trips still owe money, how much, and when do they sail?",
+    tone: "from-emerald-500/25 to-emerald-500/5 text-emerald-300 group-hover:from-emerald-500/40",
+  },
+  {
+    icon: TrendingUp,
+    label: "How did last month do?",
+    prompt:
+      "How did last month do versus the month before: booked value, KOS keeps and trip count?",
+    tone: "from-amber-400/25 to-amber-400/5 text-amber-300 group-hover:from-amber-400/40",
+  },
+  {
+    icon: Anchor,
+    label: "Trips missing a captain",
+    prompt:
+      "Which trips in the next 14 days are still missing a captain, an owner confirmation or money?",
+    tone: "from-rose-500/25 to-rose-500/5 text-rose-300 group-hover:from-rose-500/40",
+  },
+  {
+    icon: Users,
+    label: "New leads this week",
+    prompt:
+      "Show me the leads that came in this week: who they are, where from, and whether anyone has claimed them.",
+    tone: "from-cyan-400/25 to-cyan-400/5 text-cyan-300 group-hover:from-cyan-400/40",
+  },
+  {
+    icon: Sparkles,
+    label: "Top boats this month",
+    prompt: "Which boats are earning the most this month?",
+    tone: "from-violet-500/25 to-violet-500/5 text-violet-300 group-hover:from-violet-500/40",
+  },
 ] as const;
 
 /* ── Tool-call labels shown as the assistant works ───────────────────── */
 const TOOL_LABELS: Record<string, { running: string; done: string; tone: string }> = {
-  search_trips: { running: "Searching trips", done: "Searched trips", tone: "bg-cyan-400/15 text-cyan-300" },
+  search_trips: {
+    running: "Searching trips",
+    done: "Searched trips",
+    tone: "bg-cyan-400/15 text-cyan-300",
+  },
   get_trip: { running: "Opening trip", done: "Read trip", tone: "bg-sky-400/15 text-sky-300" },
-  search_inquiries: { running: "Searching leads", done: "Searched leads", tone: "bg-emerald-500/15 text-emerald-300" },
-  monthly_summary: { running: "Adding up the months", done: "Added up the months", tone: "bg-amber-400/15 text-amber-300" },
-  upcoming_departures: { running: "Checking departures", done: "Checked departures", tone: "bg-fuchsia-500/15 text-fuchsia-300" },
-  action_queue: { running: "Scanning the queue", done: "Scanned the queue", tone: "bg-rose-500/15 text-rose-300" },
-  fleet_leaders: { running: "Ranking the fleet", done: "Ranked the fleet", tone: "bg-violet-500/15 text-violet-300" },
+  search_inquiries: {
+    running: "Searching leads",
+    done: "Searched leads",
+    tone: "bg-emerald-500/15 text-emerald-300",
+  },
+  monthly_summary: {
+    running: "Adding up the months",
+    done: "Added up the months",
+    tone: "bg-amber-400/15 text-amber-300",
+  },
+  upcoming_departures: {
+    running: "Checking departures",
+    done: "Checked departures",
+    tone: "bg-fuchsia-500/15 text-fuchsia-300",
+  },
+  action_queue: {
+    running: "Scanning the queue",
+    done: "Scanned the queue",
+    tone: "bg-rose-500/15 text-rose-300",
+  },
+  fleet_leaders: {
+    running: "Ranking the fleet",
+    done: "Ranked the fleet",
+    tone: "bg-violet-500/15 text-violet-300",
+  },
 };
 
 export function AssistantView({
@@ -54,10 +112,7 @@ export function AssistantView({
   /** A question to start from (search's "Ask KOS"): typed in, not sent. */
   question?: string;
 }) {
-  const transport = useMemo(
-    () => new DefaultChatTransport({ api: "/api/admin/assistant" }),
-    []
-  );
+  const transport = useMemo(() => new DefaultChatTransport({ api: "/api/admin/assistant" }), []);
   const { messages, sendMessage, setMessages, status, stop, error } = useChat({ transport });
   const [input, setInput] = useState(question);
   const [askedFor, setAskedFor] = useState(question);
@@ -119,7 +174,7 @@ export function AssistantView({
       <div className="relative z-10 flex min-h-12 items-center justify-end px-5 py-3">
         <div className="flex items-center gap-2">
           {!configured ? (
-            <span className="rounded-full bg-warning/15 px-2.5 py-0.5 text-[11px] font-semibold text-warning">
+            <span className="rounded-full bg-warning/15 px-2.5 py-0.5 text-xs font-semibold text-warning">
               ANTHROPIC_API_KEY not set
             </span>
           ) : null}
@@ -141,7 +196,10 @@ export function AssistantView({
       </div>
 
       {/* Transcript / hero */}
-      <div ref={scrollRef} className="relative z-10 min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8">
+      <div
+        ref={scrollRef}
+        className="relative z-10 min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-8"
+      >
         {empty ? (
           <Hero firstName={firstName} onPick={send} />
         ) : (
@@ -184,7 +242,7 @@ export function AssistantView({
                 <button
                   type="button"
                   onClick={() => stop()}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-foreground/10 text-foreground transition-colors hover:bg-foreground/20"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-foreground transition-colors hover:bg-foreground/20"
                   aria-label="Stop"
                 >
                   <Square className="h-3.5 w-3.5" />
@@ -193,7 +251,7 @@ export function AssistantView({
                 <button
                   type="submit"
                   disabled={!input.trim()}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-violet-500 to-fuchsia-500 text-white shadow-[0_6px_20px_-6px_rgb(217_70_239)] transition-all hover:brightness-110 disabled:opacity-30 disabled:shadow-none"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-violet-500 to-fuchsia-500 text-white shadow-[0_6px_20px_-6px_rgb(217_70_239)] transition-all hover:brightness-110 disabled:opacity-30 disabled:shadow-none"
                   aria-label="Send"
                 >
                   <ArrowUp className="h-4 w-4" strokeWidth={2.5} />
@@ -202,7 +260,7 @@ export function AssistantView({
             </div>
           </div>
 
-          <p className="mt-2 px-1 text-center text-[11px] text-muted-foreground/60">
+          <p className="mt-2 px-1 text-center text-xs text-muted-foreground/80">
             Enter to send · Shift + Enter for a new line · read-only, answers come from live data
           </p>
 
@@ -224,7 +282,6 @@ export function AssistantView({
           ) : null}
         </form>
       </div>
-
     </div>
   );
 }
@@ -363,7 +420,7 @@ function CopyButton({ text }: { text: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground/60 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+      className="flex items-center gap-1 rounded-md px-1.5 py-1 text-xs text-muted-foreground/70 opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
     >
       {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
       {copied ? "Copied" : "Copy"}
@@ -373,8 +430,11 @@ function CopyButton({ text }: { text: string }) {
 
 function ToolChip({ part }: { part: { type: string; state: string } }) {
   const name = part.type.replace(/^tool-/, "");
-  const labels =
-    TOOL_LABELS[name] ?? { running: `Running ${name}`, done: `Ran ${name}`, tone: "bg-violet-500/15 text-violet-300" };
+  const labels = TOOL_LABELS[name] ?? {
+    running: `Running ${name}`,
+    done: `Ran ${name}`,
+    tone: "bg-violet-500/15 text-violet-300",
+  };
   const done = part.state === "output-available";
   const failed = part.state === "output-error";
   return (
@@ -383,7 +443,7 @@ function ToolChip({ part }: { part: { type: string; state: string } }) {
         initial={{ opacity: 0, x: -6 }}
         animate={{ opacity: 1, x: 0 }}
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium",
+          "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium",
           failed
             ? "bg-destructive-soft text-destructive"
             : done
@@ -412,7 +472,10 @@ function ThinkingRow() {
         {[0, 1, 2].map((i) => (
           <motion.span
             key={i}
-            className={cn("h-1.5 w-1.5 rounded-full", ["bg-fuchsia-400", "bg-violet-400", "bg-cyan-400"][i])}
+            className={cn(
+              "h-1.5 w-1.5 rounded-full",
+              ["bg-fuchsia-400", "bg-violet-400", "bg-cyan-400"][i]
+            )}
             animate={{ opacity: [0.3, 1, 0.3] }}
             transition={{ duration: 1.1, repeat: Infinity, delay: i * 0.18 }}
           />
@@ -429,13 +492,13 @@ function Markdown({ text }: { text: string }) {
         "max-w-none text-sm leading-relaxed text-foreground",
         "[&_p]:my-1.5 [&_strong]:font-semibold [&_strong]:text-foreground",
         "[&_h1]:mt-3 [&_h1]:mb-1.5 [&_h1]:text-base [&_h1]:font-semibold",
-        "[&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:uppercase [&_h2]:tracking-wider [&_h2]:text-muted-foreground",
+        "[&_h2]:mt-3 [&_h2]:mb-1.5 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-foreground",
         "[&_h3]:mt-2.5 [&_h3]:mb-1 [&_h3]:text-sm [&_h3]:font-semibold",
         "[&_a]:text-cyan-300 [&_a]:underline-offset-2 hover:[&_a]:underline",
         "[&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5",
         "[&_code]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12px]",
         "[&_table]:my-2 [&_table]:w-full [&_table]:border-collapse [&_table]:text-[13px]",
-        "[&_th]:border-b [&_th]:border-border/60 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-[11px] [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-muted-foreground",
+        "[&_th]:border-b [&_th]:border-border/60 [&_th]:px-2 [&_th]:py-1.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wider [&_th]:text-muted-foreground",
         "[&_td]:border-b [&_td]:border-border/30 [&_td]:px-2 [&_td]:py-1.5 [&_td]:align-top [&_td]:tabular-nums",
         "[&_hr]:my-3 [&_hr]:border-border/50"
       )}

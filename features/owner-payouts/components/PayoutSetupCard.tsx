@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, Landmark, Loader2, Smartphone } from "lucide-react";
+import { ExternalLink, Landmark, Loader2, Smartphone, type LucideIcon } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { EditRow, RowField } from "@/shared/components/EditRow";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
+import { ToneChip } from "@/features/owner-dashboard/components/ToneChip";
 import {
   chooseMyPayoutMethodAction,
   openMyStripeDashboardAction,
@@ -19,9 +20,6 @@ import {
 import type { OwnerPayoutSetup } from "../payout.types";
 
 type OwnerPayoutMethod = "STRIPE" | "ZELLE";
-
-const chosenChip =
-  "rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success ring-1 ring-success/25 ring-inset";
 
 /**
  * How KOS pays this owner: direct deposit (they set it up on Stripe's site;
@@ -40,8 +38,7 @@ export function PayoutSetupCard({
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
-  const [editingZelle, setEditingZelle] = useState(false);
-  const [zelle, setZelle] = useState(setup.zelleContact ? zelleLabel(setup.zelleContact) : "");
+  const [zelleOpen, setZelleOpen] = useState(false);
   const [zelleError, setZelleError] = useState<string | null>(null);
 
   function run<T>(work: () => Promise<ActionResponse<T>>, after?: (data: T | undefined) => void) {
@@ -69,22 +66,22 @@ export function PayoutSetupCard({
     });
   }
 
-  function saveZelle(e: React.FormEvent) {
-    e.preventDefault();
-    startTransition(async () => {
-      setZelleError(null);
-      const result = await saveMyZelleAction({ zelleContact: zelle });
-      if (!result.success) {
-        setZelleError(
-          result.fieldErrors?.zelleContact?.[0] ?? result.error ?? "Check the email or phone."
-        );
-        return;
-      }
-      toast({ title: result.message ?? "Saved" });
-      setEditingZelle(false);
-      router.refresh();
-    });
+  async function saveZelle(contact: string): Promise<ActionResponse<unknown>> {
+    setZelleError(null);
+    const result = await saveMyZelleAction({ zelleContact: contact });
+    if (result.success) return result;
+    setZelleError(
+      result.fieldErrors?.zelleContact?.[0] ?? result.error ?? "Check the email or phone."
+    );
+    // The message shows in the field; an empty error keeps the row open without repeating it.
+    return { success: false, error: "" };
   }
+
+  /** The Zelle row opened or closed: a fresh start for its error. */
+  const zelleRow = useCallback((open: boolean) => {
+    setZelleOpen(open);
+    setZelleError(null);
+  }, []);
 
   const choose = (method: OwnerPayoutMethod) => run(() => chooseMyPayoutMethodAction(method));
   const isChosen = (method: OwnerPayoutMethod) => setup.payoutMethod === method;
@@ -96,30 +93,26 @@ export function PayoutSetupCard({
       </p>
 
       <ul className="-mx-5 -mb-5 divide-y divide-glass-border border-t border-glass-border">
-        <li className="flex flex-wrap items-center gap-3 px-5 py-4">
-          <Landmark aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 flex-1">
-            <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
-              Direct deposit
-              {isChosen("STRIPE") ? <span className={chosenChip}>How you&apos;re paid</span> : null}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {setup.stripeReady
-                ? `When a guest pays, your share is held in your Stripe account; it goes to your bank${setup.stripeBankLast4 ? ` ending ${setup.stripeBankLast4}` : ""} the day after the trip.`
-                : setup.stripeStarted
-                  ? linkExpired
-                    ? "That setup link expired. Pick up where you left off."
-                    : "Stripe still needs a few details from you."
-                  : "Paid automatically the day after each trip, straight to your bank. Set up securely with Stripe; KOS never sees your bank details."}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {setup.stripeReady ? (
+        <MethodRow
+          icon={Landmark}
+          title="Direct deposit"
+          chosen={isChosen("STRIPE")}
+          line={
+            setup.stripeReady
+              ? `When a guest pays, your share is held in your Stripe account; it goes to your bank${setup.stripeBankLast4 ? ` ending ${setup.stripeBankLast4}` : ""} the day after the trip.`
+              : setup.stripeStarted
+                ? linkExpired
+                  ? "That setup link expired. Pick up where you left off."
+                  : "Stripe still needs a few details from you."
+                : "Paid automatically the day after each trip, straight to your bank. Set up securely with Stripe; KOS never sees your bank details."
+          }
+          actions={
+            setup.stripeReady ? (
               <>
                 {isChosen("STRIPE") ? null : (
                   <Button
                     variant="glass"
-                    className="h-9 border-0 px-4"
+                    size="pill"
                     disabled={pending}
                     onClick={() => choose("STRIPE")}
                   >
@@ -128,7 +121,7 @@ export function PayoutSetupCard({
                 )}
                 <Button
                   variant="glass"
-                  className="h-9 gap-1.5 border-0 px-4"
+                  size="pill"
                   disabled={pending}
                   onClick={() => goToStripe(openMyStripeDashboardAction)}
                 >
@@ -137,95 +130,136 @@ export function PayoutSetupCard({
                 </Button>
               </>
             ) : (
+              // While the Zelle row is open its Save is the gold button, so this one steps back.
               <Button
-                className="h-9 rounded-full px-4"
+                variant={zelleOpen ? "glass" : "default"}
+                size="pill"
                 disabled={pending}
                 onClick={() => goToStripe(startMyDirectDepositAction)}
               >
                 {pending ? <Loader2 className="size-4 animate-spin" /> : null}
                 {setup.stripeStarted ? "Finish setup" : "Set up direct deposit"}
               </Button>
-            )}
-          </div>
-        </li>
+            )
+          }
+        />
 
-        <li className="grid gap-3 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Smartphone aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-            <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
-                Zelle
-                {isChosen("ZELLE") ? (
-                  <span className={chosenChip}>How you&apos;re paid</span>
-                ) : null}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {setup.zelleContact
-                  ? zelleLabel(setup.zelleContact)
-                  : "Sent by the KOS team to the email or phone your Zelle uses."}
-              </p>
-            </div>
-            {editingZelle ? null : (
-              <div className="flex flex-wrap gap-2">
-                {setup.zelleContact && !isChosen("ZELLE") ? (
-                  <Button
-                    variant="glass"
-                    className="h-9 border-0 px-4"
-                    disabled={pending}
-                    onClick={() => choose("ZELLE")}
-                  >
-                    Use this
-                  </Button>
-                ) : null}
-                <Button
-                  variant="glass"
-                  className="h-9 border-0 px-4"
-                  onClick={() => {
-                    setZelle(setup.zelleContact ? zelleLabel(setup.zelleContact) : "");
-                    setZelleError(null);
-                    setEditingZelle(true);
-                  }}
-                >
-                  {setup.zelleContact ? "Change" : "Add"}
-                </Button>
-              </div>
+        <MethodRow
+          icon={Smartphone}
+          title="Zelle"
+          chosen={isChosen("ZELLE")}
+          line="Sent by the KOS team to the email or phone your Zelle uses."
+          actions={
+            // Where direct deposit's is (on a phone, under the contact), and only once
+            // there's a contact to send to.
+            zelleOpen || !setup.zelleContact || isChosen("ZELLE") ? null : (
+              <Button
+                variant="glass"
+                size="pill"
+                disabled={pending}
+                onClick={() => choose("ZELLE")}
+              >
+                Use this
+              </Button>
+            )
+          }
+        >
+          <EditRow<string>
+            label="Send to"
+            editLabel="Edit Zelle contact"
+            // Under the label, so an email has the row's width on a phone.
+            stacked
+            value={
+              setup.zelleContact ? (
+                <span className="wrap-anywhere">{zelleLabel(setup.zelleContact)}</span>
+              ) : (
+                <span className="text-muted-foreground">Not added yet</span>
+              )
+            }
+            initial={setup.zelleContact ? zelleLabel(setup.zelleContact) : ""}
+            onSave={saveZelle}
+            edit={(draft, set) => (
+              <ZelleField value={draft} onChange={set} error={zelleError} onOpen={zelleRow} />
             )}
-          </div>
-          {editingZelle ? (
-            <form
-              onSubmit={saveZelle}
-              className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
-            >
-              <div className="grid gap-1">
-                <Input
-                  id="zelle-contact"
-                  value={zelle}
-                  onChange={(e) => setZelle(e.target.value)}
-                  placeholder="Email or phone your Zelle uses"
-                  aria-invalid={zelleError ? true : undefined}
-                  className={cn(zelleError && "border-destructive")}
-                />
-                {zelleError ? <p className="text-xs text-destructive">{zelleError}</p> : null}
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  type="button"
-                  variant="glass"
-                  className="h-10 border-0"
-                  onClick={() => setEditingZelle(false)}
-                  disabled={pending}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" className="h-10 rounded-full px-5" disabled={pending}>
-                  {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-                  Save
-                </Button>
-              </div>
-            </form>
-          ) : null}
-        </li>
+          />
+        </MethodRow>
       </ul>
     </GlassPanel>
+  );
+}
+
+/**
+ * The Zelle row's input. It tells the card while it's on screen, so the
+ * direct deposit button can step back from gold.
+ */
+function ZelleField({
+  value,
+  onChange,
+  error,
+  onOpen,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  error: string | null;
+  onOpen: (open: boolean) => void;
+}) {
+  useEffect(() => {
+    onOpen(true);
+    return () => onOpen(false);
+  }, [onOpen]);
+
+  return (
+    <RowField label="Zelle email or phone" htmlFor="zelle-contact" error={error}>
+      <Input
+        id="zelle-contact"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="name@email.com or (305) 555-0142"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? "zelle-contact-message" : undefined}
+        autoFocus
+      />
+    </RowField>
+  );
+}
+
+/**
+ * One way to be paid: its icon, name (with "How you're paid" when it's the
+ * one), a line on where it stands, and its buttons. `children` (the Zelle
+ * contact row) go under the words. On a phone the buttons come last, full
+ * width, so Zelle's "Use this" sits under the contact it uses.
+ */
+function MethodRow({
+  icon: Icon,
+  title,
+  chosen,
+  line,
+  actions,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  chosen: boolean;
+  line: ReactNode;
+  actions: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-3 px-5 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center">
+      <Icon aria-hidden className="mt-0.5 size-5 shrink-0 text-muted-foreground sm:mt-0" />
+      <div className="min-w-0">
+        <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
+          {title}
+          {chosen ? <ToneChip tone="success">How you&apos;re paid</ToneChip> : null}
+        </p>
+        <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">{line}</p>
+      </div>
+      {actions ? (
+        <div className="col-start-2 flex flex-wrap items-center gap-2 max-sm:order-last max-sm:*:flex-1 sm:col-start-3 sm:justify-end">
+          {actions}
+        </div>
+      ) : null}
+      {children ? <div className="col-start-2 sm:col-end-4">{children}</div> : null}
+    </li>
   );
 }

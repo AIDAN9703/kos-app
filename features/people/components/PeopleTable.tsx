@@ -29,15 +29,24 @@ const PAID_BY: Record<PaidBy, { label: string; className: string }> = {
 const PORTAL: Record<PortalUse, string> = { USING: "Using", INVITED: "Invited", NONE: "—" };
 
 const EMPTY: Record<string, { title: string; description: string }> = {
-  guest: { title: "No guests yet.", description: "Guests show here once they book or ask about a trip." },
+  guest: {
+    title: "No guests yet.",
+    description: "Guests show here once they book or ask about a trip.",
+  },
   owner: { title: "No owners yet.", description: "Add one with the + button." },
-  crew: { title: "No captains or crew yet.", description: "Make someone a captain or crew from their page." },
+  crew: {
+    title: "No captains or crew yet.",
+    description: "Make someone a captain or crew from their page.",
+  },
   broker: { title: "No brokers yet.", description: "Add one with the + button." },
   staff: { title: "No staff yet.", description: "Add someone with the + button." },
 };
 
+/** Short quiet values (dates, "—"); kept on one line so a phone's narrow column doesn't split "Oct 28". */
 function Muted({ children }: { children: React.ReactNode }) {
-  return <span className="text-sm tabular-nums text-muted-foreground">{children}</span>;
+  return (
+    <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">{children}</span>
+  );
 }
 
 function Num({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -92,7 +101,11 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
     meta: WIDE,
     cell: ({ row }) =>
       row.original.email ? (
-        <CopyableText value={row.original.email} label="email" className="-ml-0.5 max-w-[18rem] text-sm" />
+        <CopyableText
+          value={row.original.email}
+          label="email"
+          className="-ml-0.5 max-w-[18rem] text-sm"
+        />
       ) : (
         <Muted>—</Muted>
       ),
@@ -103,7 +116,11 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
     meta: WIDE,
     cell: ({ row }) => {
       const p = formatPhoneNumberForDisplay(row.original.phone);
-      return p ? <CopyableText value={p} label="phone" className="-ml-0.5 text-sm" /> : <Muted>—</Muted>;
+      return p ? (
+        <CopyableText value={p} label="phone" className="-ml-0.5 text-sm" />
+      ) : (
+        <Muted>—</Muted>
+      );
     },
   });
 
@@ -124,13 +141,19 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
           header: "Booked value",
           meta: WIDE,
           cell: ({ row }) =>
-            row.original.guest?.bookedCents ? <Num>{usd(row.original.guest.bookedCents)}</Num> : <Muted>—</Muted>,
+            row.original.guest?.bookedCents ? (
+              <Num>{usd(row.original.guest.bookedCents)}</Num>
+            ) : (
+              <Muted>—</Muted>
+            ),
         }),
         col.display({
           id: "lastTrip",
           header: "Last trip",
           meta: WIDE,
-          cell: ({ row }) => <Muted>{shortDate(row.original.guest?.lastTripAt ?? null, now) ?? "—"}</Muted>,
+          cell: ({ row }) => (
+            <Muted>{shortDate(row.original.guest?.lastTripAt ?? null, now) ?? "—"}</Muted>
+          ),
         }),
       ];
     case "owner":
@@ -149,7 +172,11 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
           cell: ({ row }) => {
             const info = row.original.ownerInfo;
             if (!info || row.original.keptByKos) return <Muted>—</Muted>;
-            return <span className={cn("text-sm", PAID_BY[info.paidBy].className)}>{PAID_BY[info.paidBy].label}</span>;
+            return (
+              <span className={cn("text-sm", PAID_BY[info.paidBy].className)}>
+                {PAID_BY[info.paidBy].label}
+              </span>
+            );
           },
         }),
         col.display({
@@ -168,7 +195,11 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
           header: "Portal",
           meta: WIDE,
           cell: ({ row }) =>
-            row.original.keptByKos ? <Muted>—</Muted> : <Muted>{PORTAL[row.original.ownerInfo?.portal ?? "NONE"]}</Muted>,
+            row.original.keptByKos ? (
+              <Muted>—</Muted>
+            ) : (
+              <Muted>{PORTAL[row.original.ownerInfo?.portal ?? "NONE"]}</Muted>
+            ),
         }),
       ];
     case "crew":
@@ -188,7 +219,9 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
           id: "next",
           header: "Next trip",
           meta: meta("nextTrip"),
-          cell: ({ row }) => <Muted>{shortDate(row.original.crewInfo?.nextTripAt ?? null, now) ?? "—"}</Muted>,
+          cell: ({ row }) => (
+            <Muted>{shortDate(row.original.crewInfo?.nextTripAt ?? null, now) ?? "—"}</Muted>
+          ),
         }),
         col.display({
           id: "month",
@@ -204,7 +237,16 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
             const at = row.original.crewInfo?.licenseExpiresAt ?? null;
             if (!at) return <Muted>—</Muted>;
             const soon = at.getTime() - now.getTime() < 60 * 86_400_000;
-            return <span className={cn("text-sm tabular-nums", soon ? "font-medium text-warning" : "text-muted-foreground")}>{shortDate(at, now)}</span>;
+            return (
+              <span
+                className={cn(
+                  "text-sm tabular-nums",
+                  soon ? "font-medium text-warning" : "text-muted-foreground"
+                )}
+              >
+                {shortDate(at, now)}
+              </span>
+            );
           },
         }),
       ];
@@ -215,20 +257,34 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
           id: "team",
           header: "Team or Outside",
           meta: WIDE,
-          cell: ({ row }) => <Muted>{row.original.brokerInfo ? (row.original.brokerInfo.isTeam ? "Team" : "Outside") : "—"}</Muted>,
+          cell: ({ row }) => (
+            <Muted>
+              {row.original.brokerInfo
+                ? row.original.brokerInfo.isTeam
+                  ? "Team"
+                  : "Outside"
+                : "—"}
+            </Muted>
+          ),
         }),
         col.display({
           id: "rate",
           header: "Commission %",
           meta: meta("commission"),
-          cell: ({ row }) => <Num>{formatBps(row.original.brokerInfo?.commissionBps ?? null) ?? "—"}</Num>,
+          cell: ({ row }) => (
+            <Num>{formatBps(row.original.brokerInfo?.commissionBps ?? null) ?? "—"}</Num>
+          ),
         }),
         col.display({
           id: "owed",
           header: "Owed",
           meta: WIDE,
           cell: ({ row }) =>
-            row.original.brokerInfo?.owedCents ? <Num>{usd(row.original.brokerInfo.owedCents)}</Num> : <Muted>—</Muted>,
+            row.original.brokerInfo?.owedCents ? (
+              <Num>{usd(row.original.brokerInfo.owedCents)}</Num>
+            ) : (
+              <Muted>—</Muted>
+            ),
         }),
         col.display({
           id: "paid",
@@ -264,7 +320,8 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
             if (!s || s.openLeads + s.openTrips === 0) return <Muted>—</Muted>;
             return (
               <Num>
-                {s.openLeads} {s.openLeads === 1 ? "lead" : "leads"} · {s.openTrips} {s.openTrips === 1 ? "trip" : "trips"}
+                {s.openLeads} {s.openLeads === 1 ? "lead" : "leads"} · {s.openTrips}{" "}
+                {s.openTrips === 1 ? "trip" : "trips"}
               </Num>
             );
           },

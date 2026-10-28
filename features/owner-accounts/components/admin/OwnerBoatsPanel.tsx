@@ -10,6 +10,8 @@ import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import type { OwnerApproval } from "@/shared/domain/values";
 import { Button } from "@/shared/components/ui/button";
+import { Checkbox } from "@/shared/components/ui/checkbox";
+import { Field } from "@/shared/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -45,9 +47,8 @@ function ApprovalChoice({
     return <p className="text-sm text-muted-foreground">KOS fleet boats never ask an owner.</p>;
   }
   return (
-    <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Owner approval</legend>
-      <div className="-mx-1 max-w-full overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
+    <Field label="Owner approval">
+      <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
         <SegmentedPills
           label="Owner approval"
           options={OWNER_APPROVAL_CHOICES}
@@ -55,7 +56,7 @@ function ApprovalChoice({
           onChange={(v) => v && onChange(v)}
         />
       </div>
-    </fieldset>
+    </Field>
   );
 }
 
@@ -80,30 +81,31 @@ function MoveModeChoice({
     },
   ];
   return (
-    <div role="radiogroup" className="grid gap-2">
-      {options.map((o) => (
-        <button
-          key={o.mode}
-          type="button"
-          role="radio"
-          aria-checked={value === o.mode}
-          onClick={() => onChange(o.mode)}
-          className={cn(
-            "rounded-2xl px-4 py-3 text-left ring-1 transition-colors ring-inset",
-            value === o.mode
-              ? "bg-foreground/10 ring-foreground/30"
-              : "bg-glass-inset ring-glass-border hover:bg-foreground/5"
-          )}
-        >
-          <span className="block text-sm font-medium text-foreground">{o.title}</span>
-          <span className="block text-xs text-muted-foreground">{o.detail}</span>
-        </button>
-      ))}
-      <p className="text-xs text-muted-foreground">
-        Money the old owner still holds for trips that move is pulled back, so the new owner is paid
-        instead.
-      </p>
-    </div>
+    <Field
+      label="Why it's moving"
+      hint="Money the old owner still holds for trips that move is pulled back, so the new owner is paid instead."
+    >
+      <div role="radiogroup" aria-label="Why it's moving" className="grid gap-2">
+        {options.map((o) => (
+          <button
+            key={o.mode}
+            type="button"
+            role="radio"
+            aria-checked={value === o.mode}
+            onClick={() => onChange(o.mode)}
+            className={cn(
+              "rounded-2xl px-4 py-3 text-left ring-1 transition-colors ring-inset",
+              value === o.mode
+                ? "bg-foreground/10 ring-foreground/30"
+                : "bg-glass-inset ring-glass-border hover:bg-foreground/5"
+            )}
+          >
+            <span className="block text-sm font-medium text-foreground">{o.title}</span>
+            <span className="block text-xs text-muted-foreground">{o.detail}</span>
+          </button>
+        ))}
+      </div>
+    </Field>
   );
 }
 
@@ -254,15 +256,16 @@ export function OwnerBoatsPanel({
       )}
 
       <Dialog open={pickOpen} onOpenChange={setPickOpen}>
-        <DialogContent className="max-w-xl">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Move boats here</DialogTitle>
             <DialogDescription>Pick the boats that belong to this owner.</DialogDescription>
           </DialogHeader>
-          <label className="flex h-10 items-center gap-2 rounded-full bg-glass-inset px-4 ring-1 ring-glass-border ring-inset">
+          <label className="flex h-10 items-center gap-2 rounded-full bg-glass-inset px-4 ring-1 ring-glass-border ring-inset transition-colors focus-within:bg-glass-strong">
             <Search aria-hidden className="size-4 text-muted-foreground" />
             <input
               id="move-boats-search"
+              aria-label="Search boats or owners"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search boats or owners…"
@@ -273,16 +276,14 @@ export function OwnerBoatsPanel({
             {candidates.slice(0, 200).map((b) => (
               <li key={b.id}>
                 <label className="flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-glass-inset">
-                  <input
-                    type="checkbox"
+                  <Checkbox
                     checked={picked.has(b.id)}
-                    onChange={(e) => {
+                    onCheckedChange={(checked) => {
                       const next = new Set(picked);
-                      if (e.target.checked) next.add(b.id);
+                      if (checked === true) next.add(b.id);
                       else next.delete(b.id);
                       setPicked(next);
                     }}
-                    className="size-4 accent-[var(--primary)]"
                   />
                   <span className="min-w-0 flex-1 truncate text-sm text-foreground">{b.name}</span>
                   <span
@@ -307,14 +308,14 @@ export function OwnerBoatsPanel({
           <DialogFooter>
             <Button
               variant="glass"
-              className="border-0"
+              size="pill"
               onClick={() => setPickOpen(false)}
               disabled={pending}
             >
               Cancel
             </Button>
             <Button
-              className="rounded-full"
+              size="pill"
               disabled={pending || picked.size === 0 || (!isHouse && approvalIn === null)}
               onClick={() =>
                 move(accountId, [...picked], modeIn, approvalIn, () => setPickOpen(false))
@@ -337,27 +338,23 @@ export function OwnerBoatsPanel({
               The boat belongs to the owner you pick from now on.
             </DialogDescription>
           </DialogHeader>
-          <OwnerAccountPicker
-            owners={owners.filter((o) => o.id !== accountId)}
-            value={target}
-            onChange={setTarget}
-            className="h-10"
-          />
+          <Field label="New owner">
+            <OwnerAccountPicker
+              owners={owners.filter((o) => o.id !== accountId)}
+              value={target}
+              onChange={setTarget}
+            />
+          </Field>
           <MoveModeChoice value={modeOut} onChange={setModeOut} />
           {target ? (
             <ApprovalChoice toHouse={targetIsHouse} value={approvalOut} onChange={setApprovalOut} />
           ) : null}
           <DialogFooter>
-            <Button
-              variant="glass"
-              className="border-0"
-              onClick={() => setMoving(null)}
-              disabled={pending}
-            >
+            <Button variant="glass" size="pill" onClick={() => setMoving(null)} disabled={pending}>
               Cancel
             </Button>
             <Button
-              className="rounded-full"
+              size="pill"
               disabled={pending || !target || !moving || (!targetIsHouse && approvalOut === null)}
               onClick={() =>
                 moving && move(target, [moving.id], modeOut, approvalOut, () => setMoving(null))

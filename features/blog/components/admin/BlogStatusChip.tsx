@@ -1,17 +1,26 @@
 import type { BlogStatus } from "@/features/blog/blog.types";
+import { cn } from "@/shared/lib/utils/general-utils";
 
-/** Each status in its own color, like the role and kind chips. */
+/** Each status in its own tone, in the admin's ring style (theme colors only). */
 const STATUS_CHIP: Record<BlogStatus, { label: string; className: string }> = {
-  PUBLISHED: { label: "Published", className: "bg-emerald-400/15 text-emerald-300 ring-emerald-400/30" },
-  SCHEDULED: { label: "Scheduled", className: "bg-sky-400/15 text-sky-300 ring-sky-400/30" },
-  DRAFT: { label: "Draft", className: "bg-slate-400/15 text-slate-300 ring-slate-400/30" },
-  ARCHIVED: { label: "Archived", className: "bg-slate-400/10 text-slate-400 ring-slate-400/20" },
+  PUBLISHED: { label: "Published", className: "bg-success-soft text-success ring-success/25" },
+  SCHEDULED: { label: "Scheduled", className: "bg-info-soft text-info ring-info/25" },
+  DRAFT: { label: "Draft", className: "bg-glass-strong text-foreground/85 ring-glass-border" },
+  ARCHIVED: {
+    label: "Archived",
+    className: "bg-glass-inset text-muted-foreground ring-glass-border",
+  },
 };
 
 export function BlogStatusChip({ status }: { status: BlogStatus }) {
   const chip = STATUS_CHIP[status];
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${chip.className}`}>
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset",
+        chip.className
+      )}
+    >
       {chip.label}
     </span>
   );

@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { CalendarClock, Landmark } from "lucide-react";
+import { Banknote, CalendarClock, Landmark } from "lucide-react";
+import { AdminEmptyState } from "@/shared/admin/components/AdminEmptyState";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
+import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import {
   PAYOUT_METHOD_LABELS,
@@ -17,7 +19,7 @@ import type {
   ToPay,
   ZelleRow,
 } from "../money.types";
-import { dayLabel, money, MoneyChip, MoneyGroup, MoneyNote, MoneyRow, RowLink } from "./MoneyRow";
+import { dayLabel, DotTitle, money, MoneyChip, MoneyGroup, MoneyRow, RowLink } from "./MoneyRow";
 import { UseSuggestedPayButton } from "./UseSuggestedPayButton";
 
 const GROUPS: Record<PayGroupKey, { title: string; tone: "warn" | "ok" | "info" | "bad" }> = {
@@ -42,7 +44,13 @@ const tripHref = (id: string) => `/admin/trips/${id}`;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function TripLine({ row, children }: { row: { tripId: string; tripRef: string; boatName: string }; children?: string }) {
+function TripLine({
+  row,
+  children,
+}: {
+  row: { tripId: string; tripRef: string; boatName: string };
+  children?: string;
+}) {
   return (
     <>
       <RowLink href={tripHref(row.tripId)}>{row.tripRef}</RowLink> · {row.boatName}
@@ -112,7 +120,9 @@ function GuestRefund({ row }: { row: RefundRow }) {
       meta={
         <>
           {row.daysWaiting > 0 ? (
-            <MoneyChip tone={row.daysWaiting > 2 ? "bad" : "warn"}>Waiting {plural(row.daysWaiting, "day")}</MoneyChip>
+            <MoneyChip tone={row.daysWaiting > 2 ? "bad" : "warn"}>
+              Waiting {plural(row.daysWaiting, "day")}
+            </MoneyChip>
           ) : (
             <MoneyChip tone="warn">Due today</MoneyChip>
           )}
@@ -146,7 +156,9 @@ function Auto({ row }: { row: AutoRow }) {
         <span className="inline-flex items-center gap-2">
           <Landmark className="size-4 shrink-0" aria-hidden />
           Direct deposit
-          {row.bankLast4 ? <span className="tabular-nums text-foreground/85">•••{row.bankLast4}</span> : null}
+          {row.bankLast4 ? (
+            <span className="tabular-nums text-foreground/85">•••{row.bankLast4}</span>
+          ) : null}
         </span>
       }
       amountCents={row.amountCents}
@@ -166,7 +178,9 @@ function Decision({ row }: { row: DecisionRow }) {
       href={ownerHref(row.ownerAccountId)}
       title={row.ownerName}
       sub={<TripLine row={row}>{`${dayLabel(row.tripOn)} · ${WHY[row.why]}`}</TripLine>}
-      meta={<span>{row.suggestedCents !== null ? "Suggested owner pay" : "Owner pay to decide"}</span>}
+      meta={
+        <span>{row.suggestedCents !== null ? "Suggested owner pay" : "Owner pay to decide"}</span>
+      }
       amountCents={row.suggestedCents}
       action={
         row.suggestedCents !== null ? (
@@ -174,7 +188,11 @@ function Decision({ row }: { row: DecisionRow }) {
             <Button asChild variant="glass" className="h-10 border-0 px-5 font-semibold">
               <Link href={tripHref(row.tripId)}>Set</Link>
             </Button>
-            <UseSuggestedPayButton tripId={row.tripId} tripBoatId={row.tripBoatId} cents={row.suggestedCents} />
+            <UseSuggestedPayButton
+              tripId={row.tripId}
+              tripBoatId={row.tripBoatId}
+              cents={row.suggestedCents}
+            />
           </>
         ) : (
           <Button asChild className="h-10 rounded-full px-5 font-semibold">
@@ -245,11 +263,24 @@ function Problem({ row }: { row: ProblemRow }) {
  * open Stripe (the balance is short) or the owner (a failed payout).
  */
 export function ToPayList({ data }: { data: ToPay }) {
+  if (data.groups.length === 0) {
+    return (
+      <AdminEmptyState
+        icon={Banknote}
+        title="Nothing to send by Zelle today"
+        description="Direct deposits run each morning on their own."
+      />
+    );
+  }
   const hasZelle = data.groups.some((g) => g.key === "ZELLE");
   return (
     <>
       {hasZelle ? null : (
-        <MoneyNote>Nothing to send by Zelle today. Direct deposits run each morning on their own.</MoneyNote>
+        <GlassPanel title={<DotTitle tone="neutral">{GROUPS.ZELLE.title}</DotTitle>}>
+          <p className="text-sm text-muted-foreground">
+            Nothing to send today. Direct deposits run each morning on their own.
+          </p>
+        </GlassPanel>
       )}
       {data.groups.map((group) => (
         <MoneyGroup key={group.key} title={GROUPS[group.key].title} tone={GROUPS[group.key].tone}>

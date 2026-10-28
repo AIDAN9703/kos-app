@@ -5,65 +5,61 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DayPicker } from "react-day-picker";
 
 import { cn } from "@/shared/lib/utils/general-utils";
-import { buttonVariants } from "@/shared/components/ui/button";
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>;
 
+/**
+ * The date grid inside the pickers (DatePicker, DateTimePicker). Its look
+ * comes from the theme, not react-day-picker's stylesheet: the picked day is
+ * a gold circle, today has a hairline ring, the month arrows are round and
+ * quiet. The rdp accent variables point at the theme too, for anything the
+ * stylesheet still draws (the focus outline).
+ */
 function Calendar({ className, classNames, showOutsideDays = true, ...props }: CalendarProps) {
+  const navButton =
+    "absolute top-0 z-10 grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40";
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
-      className={cn("p-3", className)}
+      className={cn(
+        "p-3 [--rdp-accent-color:var(--primary)] [--rdp-accent-background-color:var(--primary-soft)]",
+        className
+      )}
       classNames={{
-        months: "flex flex-col sm:flex-row space-y-4 sm:space-x-4 sm:space-y-0",
-        month: "relative space-y-4",
-        month_caption: "flex justify-center pt-1 relative items-center",
-        caption_label: "text-sm font-medium",
-        nav: "space-x-1 flex items-center",
-        nav_button: cn(
-          buttonVariants({ variant: "outline" }),
-          "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100"
-        ),
-        nav_button_previous: "absolute left-1",
-        nav_button_next: "absolute right-1",
-        button_previous: cn(
-          buttonVariants({ variant: "outline" }),
-          "absolute left-1 top-0 z-10 h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100"
-        ),
-        button_next: cn(
-          buttonVariants({ variant: "outline" }),
-          "absolute right-1 top-0 z-10 h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100"
-        ),
-        month_grid: "w-full table-fixed border-collapse space-y-1",
-        weekdays: "grid grid-cols-7 w-full",
-        weekday: "text-muted-foreground rounded-md font-normal text-[0.8rem] text-center p-1",
-        week: "grid grid-cols-7 w-full mt-2",
-        day: cn(
-          "relative p-0 text-center text-sm focus-within:relative focus-within:z-20 [&:has([aria-selected])]:bg-accent [&:has([aria-selected].day-outside)]:bg-accent/50 [&:has([aria-selected].day-range-end)]:rounded-r-md",
-          props.mode === "range"
-            ? "[&:has(>.day-range-end)]:rounded-r-md [&:has(>.day-range-start)]:rounded-l-md first:[&:has([aria-selected])]:rounded-l-md last:[&:has([aria-selected])]:rounded-r-md"
-            : "[&:has([aria-selected])]:rounded-md"
-        ),
-        day_button: cn(
-          buttonVariants({ variant: "ghost" }),
-          "h-8 w-8 p-0 font-normal aria-selected:opacity-100"
-        ),
-        day_range_start: "day-range-start",
-        day_range_end: "day-range-end",
-        day_selected:
-          "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
-        day_today: "bg-accent text-accent-foreground",
-        day_outside:
-          "day-outside text-muted-foreground aria-selected:bg-accent/50 aria-selected:text-muted-foreground",
-        day_disabled: "text-muted-foreground opacity-50",
-        day_range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
-        day_hidden: "invisible",
+        // Relative, so the arrows sit on the caption row with either navLayout.
+        months: "relative flex flex-col gap-4 sm:flex-row",
+        month: "relative flex flex-col gap-3",
+        month_caption: "flex h-8 items-center justify-center",
+        caption_label: "text-sm font-semibold text-foreground",
+        nav: "contents",
+        button_previous: cn(navButton, "left-0"),
+        button_next: cn(navButton, "right-0"),
+        chevron: "size-4 fill-none",
+        // A set width: inside an auto-width popover a full-width grid has
+        // nothing to size against and grows without end.
+        month_grid: "w-[15.75rem] border-collapse",
+        weekdays: "grid w-full grid-cols-7",
+        weekday: "p-1 text-center text-xs font-normal text-muted-foreground",
+        week: "mt-1 grid w-full grid-cols-7",
+        day: "relative grid place-items-center p-0 text-center text-sm focus-within:z-20",
+        day_button:
+          "grid size-8 place-items-center rounded-full font-normal text-foreground transition-colors outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none",
+        // Day states: react-day-picker puts these on the day's cell, so they reach its button.
+        selected:
+          "[&>button]:bg-primary [&>button]:font-semibold [&>button]:text-primary-foreground [&>button]:hover:bg-primary",
+        today: "[&>button]:ring-1 [&>button]:ring-inset [&>button]:ring-foreground/30",
+        outside: "[&>button]:text-muted-foreground [&>button]:opacity-60",
+        disabled: "[&>button]:text-muted-foreground [&>button]:opacity-40",
+        range_start: "rounded-l-full bg-primary-soft",
+        range_end: "rounded-r-full bg-primary-soft",
+        range_middle: "bg-primary-soft [&>button]:bg-transparent [&>button]:text-foreground",
+        hidden: "invisible",
         ...classNames,
       }}
       components={{
         Chevron: ({ orientation, ...props }) => {
           const ChevronIcon = orientation === "left" ? ChevronLeft : ChevronRight;
-          return <ChevronIcon className="h-4 w-4" {...props} />;
+          return <ChevronIcon {...props} className={cn("size-4", props.className)} />;
         },
       }}
       {...props}

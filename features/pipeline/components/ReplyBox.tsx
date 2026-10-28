@@ -128,9 +128,15 @@ export function ReplyBox({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3 rounded-2xl bg-glass-inset p-3.5">
+    <form onSubmit={submit} className="flex flex-col gap-3">
       <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-        <SegmentedPills label="Reply as" size="sm" options={MODES} value={mode} onChange={setMode} />
+        <SegmentedPills
+          label="Reply as"
+          size="sm"
+          options={MODES}
+          value={mode}
+          onChange={setMode}
+        />
       </div>
       <label htmlFor="reply-box" className="sr-only">
         {placeholder}
@@ -143,7 +149,7 @@ export function ReplyBox({
         placeholder={placeholder}
         rows={3}
         disabled={busy || blocked !== null}
-        className="min-h-[84px] resize-y rounded-xl border-glass-border bg-glass-inset text-[15px] md:text-sm"
+        className="resize-y"
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
@@ -157,10 +163,14 @@ export function ReplyBox({
         <Button
           type="submit"
           variant="glass"
-          className="h-10 gap-2 rounded-full border-0 px-5 font-semibold"
+          className="gap-2 border-0 px-5 font-semibold"
           disabled={busy || !text.trim() || blocked !== null || tooLong}
         >
-          {busy ? <Loader2 className="size-4 animate-spin" /> : mode === "EMAIL" || mode === "SMS" ? <Send className="size-4" /> : null}
+          {busy ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : mode === "EMAIL" || mode === "SMS" ? (
+            <Send className="size-4" />
+          ) : null}
           {verb}
         </Button>
       </div>

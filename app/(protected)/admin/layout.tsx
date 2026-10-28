@@ -8,7 +8,7 @@ import { CircleLink, ControlsDivider } from "@/shared/admin/components/top-nav/c
 import { SearchButton } from "@/shared/admin/components/top-nav/SearchButton";
 import { QuickActions } from "@/shared/admin/components/top-nav/QuickActions";
 import { NotificationsBell } from "@/features/admin/dashboard/NotificationsBell";
-import { ADMIN_SETTINGS_HREF } from "@/shared/lib/constants/navigation-data";
+import { ADMIN_SETTINGS_HREF, portalsFor } from "@/shared/lib/constants/navigation-data";
 import "@/shared/admin/admin-fullcalendar.css";
 
 /**
@@ -25,7 +25,12 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <CommandBarProvider>
         <AdminShell
           portal="admin"
-          user={{ name: user.name, email: user.email, image: user.profileImage }}
+          user={{
+            name: user.name,
+            email: user.email,
+            image: user.profileImage,
+            portals: portalsFor(user),
+          }}
           actions={
             <>
               <SearchButton />

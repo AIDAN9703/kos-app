@@ -42,6 +42,13 @@ back.
 ## 3. The admin
 
 **The top bar.** Six pills, then search, +, the bell, the gear and your account.
+Someone with more than one portal (admin and owner, say) gets a small arrow on the
+name next to the logo: it switches between their portals. The account menu has the same
+switches.
+
+**Editing.** Every record edits in place, a row at a time: the pencil beside a value
+opens just that row, with Save and Cancel. On a trip, the pencil on Guest pays opens
+the price editor. There's no page-wide Edit mode any more.
 
 | Page | Worth trying |
 |---|---|

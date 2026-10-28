@@ -8,7 +8,8 @@ import { openAsOwnerAction } from "../owner.actions";
 export function OpenAsOwnerButton({ accountId }: { accountId: string }) {
   return (
     <form action={openAsOwnerAction.bind(null, accountId)} className="shrink-0">
-      <Button type="submit" variant="glass" className="h-10 rounded-full px-5">
+      {/* h-11: the header's height, level with the ⋯ beside it. */}
+      <Button type="submit" variant="glass" size="pill" className="h-11">
         Open as owner
       </Button>
     </form>

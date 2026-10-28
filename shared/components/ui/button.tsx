@@ -21,22 +21,28 @@ const buttonVariants = cva(
         /** The site's secondary action: a quiet fill, no border. */
         soft: "bg-foreground/10 text-primary hover:bg-foreground/15",
         link: "text-primary-strong underline-offset-4 hover:underline",
-        /** Frosted, for glass pages: secondary actions over a photo backdrop. */
+        /** Frosted, for glass pages: the portals' secondary button (no border, see UI-GUIDE). */
         glass:
-          "rounded-full border border-glass-border bg-glass-strong text-foreground hover:bg-glass-inset hover:brightness-125",
+          "rounded-full bg-glass-strong text-foreground hover:bg-glass-inset hover:brightness-125",
       },
       size: {
         default: "h-10 px-4 py-2",
         sm: "h-8 px-3 text-xs",
         lg: "h-12 px-8 text-base",
         icon: "h-10 w-10",
+        /** The portals' round, fat button: gold with the default variant, or `glass`. */
+        pill: "h-10 rounded-full px-5 font-semibold",
+        /** A smaller pill inside a panel row (the trip page's owner line). */
+        "pill-sm": "h-9 rounded-full px-4 text-[13px] font-semibold",
+        /** A round icon button; give it an aria-label. */
+        "icon-round": "size-9 rounded-full p-0",
       },
     },
     defaultVariants: {
       variant: "default",
       size: "default",
     },
-  },
+  }
 );
 
 export interface ButtonProps
@@ -49,13 +55,9 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Comp = asChild ? Slot : "button";
     return (
-      <Comp
-        className={cn(buttonVariants({ variant, size, className }))}
-        ref={ref}
-        {...props}
-      />
+      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
     );
-  },
+  }
 );
 Button.displayName = "Button";
 

@@ -29,21 +29,26 @@ const VIEWS: { value: StatusView; label: string }[] = [
   { value: "inactive", label: "Inactive" },
 ];
 
-/** The header's New add-on button: opens the add-on form. */
-export function NewAddOnButton() {
+/** The round gold + that leads the toolbar: opens the add-on form. */
+function NewAddOnButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button className="h-9 gap-1.5 rounded-full px-4 font-semibold" onClick={() => setOpen(true)}>
-        <Plus className="size-3.5" />
-        New add-on
+      <Button
+        size="icon"
+        className="size-10 shrink-0 rounded-full"
+        aria-label="New add-on"
+        title="New add-on"
+        onClick={() => setOpen(true)}
+      >
+        <Plus className="size-4" />
       </Button>
       <AddOnFormModal open={open} onOpenChange={setOpen} />
     </>
   );
 }
 
-/** Add-ons toolbar: search, which add-ons to show, and the category filter. */
+/** Add-ons toolbar: the + button, search, which add-ons to show, and the category filter. */
 export function AdminAddOnFilter() {
   const [filters, setFilters] = useQueryStates(addOnSearchParams, {
     clearOnDefault: true,
@@ -51,7 +56,8 @@ export function AdminAddOnFilter() {
   });
 
   const update = (updates: Partial<typeof filters>) => setFilters({ ...updates, page: 1 });
-  const view: StatusView = filters.active === true ? "active" : filters.active === false ? "inactive" : "all";
+  const view: StatusView =
+    filters.active === true ? "active" : filters.active === false ? "inactive" : "all";
 
   const activeCount = useMemo(() => (filters.category ? 1 : 0), [filters.category]);
   const clearAll = () => setFilters({ search: "", category: null, page: 1 });
@@ -68,12 +74,22 @@ export function AdminAddOnFilter() {
   return (
     <div className="space-y-3 pb-4">
       <AdminToolbar className="gap-3">
-        <FilterSearch value={filters.search} onChange={(v) => update({ search: v })} placeholder="Search add-ons..." />
+        <NewAddOnButton />
+        {/* On a phone the search keeps a usable width and the pills drop to the next line. */}
+        <div className="flex min-w-[180px] max-w-md flex-[1_1_180px]">
+          <FilterSearch
+            value={filters.search}
+            onChange={(v) => update({ search: v })}
+            placeholder="Search add-ons…"
+          />
+        </div>
         <SegmentedPills
           label="Show"
           options={VIEWS}
           value={view}
-          onChange={(next) => update({ active: next === "active" ? true : next === "inactive" ? false : null })}
+          onChange={(next) =>
+            update({ active: next === "active" ? true : next === "inactive" ? false : null })
+          }
         />
         <FilterPopover activeCount={activeCount} onClearAll={clearAll}>
           <FilterField icon={Tag} label="Category">

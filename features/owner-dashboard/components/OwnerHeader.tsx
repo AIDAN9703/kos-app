@@ -3,9 +3,11 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
 import { CalendarDays, LayoutDashboard, Ship, Wallet, type LucideIcon } from "lucide-react";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { NavPill } from "@/shared/admin/components/top-nav/NavPill";
+import { PortalSwitcher } from "@/shared/admin/components/top-nav/PortalSwitcher";
+import { TopBand } from "@/shared/admin/components/top-nav/TopBand";
+import type { PortalKey } from "@/shared/lib/constants/navigation-data";
 import { OWNER_TABS, isOwnerTabActive, type OwnerTabIcon } from "../owner.nav";
 import type { OwnerView } from "../owner.types";
 import { OwnerAccountMenu } from "./OwnerAccountMenu";
@@ -18,90 +20,67 @@ const ICONS: Record<OwnerTabIcon, LucideIcon> = {
 };
 
 /**
- * The portal's top bar, in the admin's glass language: logo and the owner's
- * name on the left (a switcher for people in several owners), the tabs as
- * labelled pills (the current one gold), and the account menu (Team, the
- * owner switcher, Exit). Below lg the tabs get their own row and scroll.
+ * The portal's top bar, the admin's glass band: logo, "Owner portal" and the
+ * owner's name on the left (a switcher to the person's other portals, like
+ * the admin's; switching between owners is in the account menu), the tabs as the
+ * admin's pills (the current one gold), and the account menu (Team, the
+ * owner switcher, Exit). Below lg the tabs get their own row, a frosted
+ * track that shares the width equally, so every tab shows on a phone with
+ * nothing to scroll.
  */
 export function OwnerHeader({
   view,
   user,
 }: {
   view: OwnerView;
-  user: { name: string; email: string; image: string | null };
+  user: { name: string; email: string; image: string | null; portals?: PortalKey[] };
 }) {
   const tabs = OWNER_TABS.filter((tab) => !tab.ownersOnly || view.role === "OWNER");
   const pathname = usePathname();
-  const nav = useRef<HTMLElement>(null);
 
-  useEffect(() => {
-    nav.current
-      ?.querySelector('[aria-current="page"]')
-      ?.scrollIntoView({ inline: "center", block: "nearest" });
-  }, [pathname]);
-
-  // Same gutter as the page area (OwnerShell) so the logo lines up with the content.
   return (
-    <header className="shrink-0 px-4 md:px-6 xl:px-12">
-      <div className="mx-auto flex w-full max-w-[1680px] flex-wrap items-center gap-3 py-3 lg:grid lg:h-20 lg:grid-cols-[1fr_auto_1fr] lg:gap-4 lg:py-0">
-        <div className="flex min-w-0 items-center gap-3 justify-self-start">
-          <Link
-            href="/owner"
-            className="shrink-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Image
-              src="/icons/logo.png"
-              alt="KOS Yachts"
-              width={40}
-              height={40}
-              priority
-              className="size-10 shrink-0 object-contain"
-            />
-          </Link>
-          <span className="min-w-0 leading-tight">
-            <Link
-              href="/owner"
-              className="block text-lg font-semibold tracking-tight text-foreground outline-none focus-visible:underline"
-            >
-              Owner portal
-            </Link>
-            <span className="block h-4 truncate text-xs text-muted-foreground">
-              {view.accountName}
-            </span>
-          </span>
-        </div>
-
-        <nav
-          ref={nav}
-          aria-label="Owner portal"
-          className="order-last -mx-4 flex w-[calc(100%+2rem)] items-center gap-1.5 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:-mx-6 md:w-[calc(100%+3rem)] md:px-6 lg:order-none lg:mx-0 lg:w-auto lg:overflow-visible lg:px-0"
+    <TopBand className="flex-wrap gap-3 lg:grid lg:grid-cols-[1fr_auto_1fr] lg:gap-4">
+      <div className="flex min-w-0 items-center gap-3 justify-self-start">
+        <Link
+          href="/owner"
+          className="shrink-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {tabs.map((tab) => {
-            const Icon = ICONS[tab.icon];
-            const active = isOwnerTabActive(tab, pathname);
-            return (
-              <Link
-                key={tab.href}
-                href={tab.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-medium outline-none transition-[filter,box-shadow] duration-300 focus-visible:ring-2 focus-visible:ring-ring",
-                  active
-                    ? "border-transparent bg-primary text-primary-foreground shadow-[0_8px_24px_-10px_var(--primary)]"
-                    : "border-glass-border bg-glass-strong text-foreground/85 hover:text-foreground hover:brightness-125"
-                )}
-              >
-                <Icon aria-hidden className="size-[18px] shrink-0" />
-                {tab.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div className="ml-auto flex shrink-0 items-center lg:ml-0 lg:justify-self-end">
-          <OwnerAccountMenu view={view} user={user} />
-        </div>
+          <Image
+            src="/icons/logo.png"
+            alt="KOS Yachts"
+            width={40}
+            height={40}
+            priority
+            className="size-10 shrink-0 object-contain"
+          />
+        </Link>
+        <PortalSwitcher
+          current="owner"
+          portals={user.portals ?? []}
+          href="/owner"
+          subtitle={view.accountName}
+        />
       </div>
-    </header>
+
+      <nav
+        aria-label="Owner portal"
+        className="order-last flex w-full items-center gap-1 rounded-full border border-glass-border bg-glass-strong p-1 lg:order-none lg:w-auto lg:border-0 lg:bg-transparent lg:p-0"
+      >
+        {tabs.map((tab) => (
+          <NavPill
+            key={tab.href}
+            href={tab.href}
+            label={tab.label}
+            icon={ICONS[tab.icon]}
+            active={isOwnerTabActive(tab, pathname)}
+            className="h-9 min-w-0 flex-1 justify-center px-2 lg:h-10 lg:flex-none lg:px-3"
+          />
+        ))}
+      </nav>
+
+      <div className="ml-auto flex shrink-0 items-center lg:ml-0 lg:justify-self-end">
+        <OwnerAccountMenu view={view} user={user} />
+      </div>
+    </TopBand>
   );
 }

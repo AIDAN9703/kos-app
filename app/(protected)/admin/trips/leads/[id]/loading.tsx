@@ -4,7 +4,7 @@ import { GlassPage } from "@/shared/admin/components/glass";
 export default function LeadLoading() {
   return (
     <GlassPage>
-      <div className="glass-panel mb-5 h-[248px] animate-pulse" />
+      <div className="glass-panel mb-5 h-[216px] animate-pulse" />
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
         <div className="glass-panel h-24 animate-pulse xl:order-last xl:col-span-4" />
         <div className="flex flex-col gap-5 xl:col-span-8">

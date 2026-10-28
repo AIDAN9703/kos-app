@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
-import { Check, ChevronsUpDown, Ship, X } from "lucide-react";
-import { useBoatsForAdminSelect, useBoatForAdminSelect } from "@/features/boats/hooks/useBoatsForAdminSelect";
+import { useId, useState } from "react";
+import { Check, Ship, X } from "lucide-react";
+import {
+  useBoatsForAdminSelect,
+  useBoatForAdminSelect,
+} from "@/features/boats/hooks/useBoatsForAdminSelect";
 import type { BoatForAdminSelect } from "@/features/boats/boat.types";
-import { cn } from "@/shared/lib/utils/general-utils";
-import { Button } from "@/shared/components/ui/button";
 import {
   Command,
   CommandEmpty,
@@ -14,11 +15,8 @@ import {
   CommandItem,
   CommandList,
 } from "@/shared/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/shared/components/ui/popover";
+import { FieldButton } from "@/shared/components/ui/field-button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { useDebounce } from "@/shared/lib/hooks/useDebounce";
 import Image from "next/image";
 
@@ -41,6 +39,7 @@ export function BoatSelect({
   showClearButton = true,
 }: BoatSelectProps) {
   const [open, setOpen] = useState(false);
+  const listId = useId();
   const [searchQuery, setSearchQuery] = useState("");
   const debouncedSearch = useDebounce(searchQuery, 300);
 
@@ -71,66 +70,34 @@ export function BoatSelect({
     <div className="relative">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button
-            variant="outline"
+          <FieldButton
             role="combobox"
             aria-expanded={open}
+            aria-controls={listId}
             disabled={disabled}
-            className={cn(
-              "w-full justify-between h-11 border-border focus-visible:ring-2 focus-visible:ring-ring rounded-lg transition-all",
-              !value && "text-muted-foreground"
-            )}
+            chevron="updown"
+            empty={!displayBoat}
+            // Room for the clear button laid over the trigger.
+            valueClassName={showClearButton && displayBoat && !disabled ? "pr-6" : undefined}
           >
-            {displayBoat ? (
-              <div className="flex items-center gap-2 text-left">
-                {displayBoat.mainImage ? (
-                  <div className="relative h-6 w-6 shrink-0 overflow-hidden rounded">
-                    <Image
-                      src={displayBoat.mainImage}
-                      alt={displayBoat.name}
-                      fill
-                      className="object-cover"
-                      sizes="24px"
-                    />
-                  </div>
-                ) : (
-                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-muted">
-                    <Ship className="h-3 w-3 text-muted-foreground" />
-                  </div>
-                )}
-                <div className="flex-1 truncate">
-                  <div className="font-medium">{displayBoat.name}</div>
-                  {(displayBoat.locationLabel || displayBoat.capacity) && (
-                    <div className="text-xs text-muted-foreground truncate">
-                      {[displayBoat.locationLabel, displayBoat.capacity ? `${displayBoat.capacity} guests` : null]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <span>{placeholder}</span>
-            )}
-            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
+            {displayBoat?.name ?? placeholder}
+          </FieldButton>
         </PopoverTrigger>
         <PopoverContent
-          className="w-[400px] p-0 rounded-lg border-border bg-popover text-popover-foreground z-50"
-          sideOffset={4}
+          id={listId}
+          align="start"
+          // The bracket form, so cn() drops PopoverContent's own w-72 (it doesn't know w-(--x)).
+          className="w-[var(--radix-popover-trigger-width)] min-w-64 p-0"
         >
-          <Command className="rounded-lg border-0">
+          <Command>
             <CommandInput
-              placeholder="Search boats by name, make, or location..."
+              placeholder="Search boats…"
               value={searchQuery}
               onValueChange={setSearchQuery}
-              className="h-9 border-0"
             />
-            <CommandList className="max-h-[300px] overflow-y-auto">
+            <CommandList className="max-h-72">
               {isLoading && (
-                <CommandEmpty className="py-6 text-center text-sm">
-                  Loading boats...
-                </CommandEmpty>
+                <CommandEmpty className="py-6 text-center text-sm">Loading boats...</CommandEmpty>
               )}
               {!isLoading && boats.length === 0 && searchQuery.length < 2 && (
                 <CommandEmpty className="py-6 text-center text-sm">
@@ -149,7 +116,7 @@ export function BoatSelect({
                       key={boat.id}
                       value={`${boat.name} ${boat.locationLabel ?? ""}`}
                       onSelect={() => handleSelectBoat(boat)}
-                      className="cursor-pointer hover:bg-accent aria-selected:bg-accent px-2 py-2 rounded-md"
+                      className="cursor-pointer px-2 py-2"
                     >
                       <div className="flex items-center gap-3 w-full">
                         {boat.mainImage ? (
@@ -168,9 +135,7 @@ export function BoatSelect({
                           </div>
                         )}
                         <div className="flex-1 min-w-0">
-                          <div className="font-medium text-sm truncate">
-                            {boat.name}
-                          </div>
+                          <div className="font-medium text-sm truncate">{boat.name}</div>
                           <div className="text-xs text-muted-foreground truncate">
                             {[boat.locationLabel, boat.capacity ? `${boat.capacity} guests` : null]
                               .filter(Boolean)
@@ -193,11 +158,11 @@ export function BoatSelect({
       {showClearButton && displayBoat && !disabled && (
         <button
           type="button"
-          className="absolute right-8 top-1/2 -translate-y-1/2 h-4 w-4 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-colors"
+          className="absolute right-9 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
           onClick={handleClearSelection}
           aria-label="Clear selection"
         >
-          <X className="h-3 w-3" />
+          <X className="size-3.5" />
         </button>
       )}
     </div>

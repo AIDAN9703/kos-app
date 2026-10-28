@@ -35,7 +35,7 @@ export function AssigneeAvatar({ name }: { name: string }) {
       role="img"
       aria-label={`Assigned to ${name}`}
       title={name}
-      className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-glass-strong text-[11px] font-bold text-foreground ring-1 ring-inset ring-glass-border"
+      className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-glass-strong text-xs font-bold text-foreground ring-1 ring-inset ring-glass-border"
     >
       {adminInitials(name) || "?"}
     </span>

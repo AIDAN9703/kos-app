@@ -89,13 +89,14 @@ export function PromoteToCaptainModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto rounded-2xl sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Promote to captain</DialogTitle>
           <DialogDescription>
             Add a captain profile for <span className="font-medium">{displayName}</span>. Saving
             makes them <span className="font-medium">ACTIVE</span>, so they can be assigned on
-            bookings. If they already have a captain profile, fields left blank keep what&apos;s on file.
+            bookings. If they already have a captain profile, fields left blank keep what&apos;s on
+            file.
           </DialogDescription>
         </DialogHeader>
 
@@ -272,11 +273,11 @@ export function PromoteToCaptainModal({
               )}
             />
 
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="destructive" onClick={() => onOpenChange(false)}>
+            <DialogFooter>
+              <Button type="button" variant="glass" size="pill" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
+              <Button type="submit" size="pill" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? "Saving…" : "Create captain profile"}
               </Button>
             </DialogFooter>

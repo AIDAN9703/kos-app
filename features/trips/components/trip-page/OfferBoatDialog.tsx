@@ -25,12 +25,26 @@ type Boat = TripPageVM["boats"][number];
  * engine asks that boat's owner, or records its OK on its own. Opened from
  * the gold button, the owner line, and Needs you and Trips (?offer=).
  */
-export function OfferBoatDialog({ trip, boat, onClose }: { trip: TripPageVM; boat: Boat; onClose: () => void }) {
+export function OfferBoatDialog({
+  trip,
+  boat,
+  onClose,
+}: {
+  trip: TripPageVM;
+  boat: Boat;
+  onClose: () => void;
+}) {
   const run = useTripRunner();
   const [busy, setBusy] = useState(false);
   const slot = slotOf(boat.startsAt, boat.endsAt, trip.timezone);
   const query: SlotQuery | null = slot
-    ? { date: slot.date, startMinute: slot.startMinute, length: slot.length, guests: boat.guestCount, regionId: trip.regionId }
+    ? {
+        date: slot.date,
+        startMinute: slot.startMinute,
+        length: slot.length,
+        guests: boat.guestCount,
+        regionId: trip.regionId,
+      }
     : null;
   const { state, retry } = useFreeBoats(query);
 
@@ -51,12 +65,13 @@ export function OfferBoatDialog({ trip, boat, onClose }: { trip: TripPageVM; boa
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[88vh] overflow-y-auto rounded-2xl sm:max-w-3xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Offer another boat</DialogTitle>
           <DialogDescription>
             {trip.tripRef} · {formatInTimeZone(boat.startsAt, trip.timezone, "EEE MMM d, h:mm a")} ·{" "}
-            {boat.guestCount} {boat.guestCount === 1 ? "guest" : "guests"}. The boat you pick takes {boat.boatName}
+            {boat.guestCount} {boat.guestCount === 1 ? "guest" : "guests"}. The boat you pick takes{" "}
+            {boat.boatName}
             &apos;s place, and its owner is asked.
           </DialogDescription>
         </DialogHeader>
@@ -67,8 +82,16 @@ export function OfferBoatDialog({ trip, boat, onClose }: { trip: TripPageVM; boa
             layout="rows"
             columns={2}
             limit={6}
-            idle={<p className="text-sm text-muted-foreground">This trip&apos;s times can&apos;t be searched. Use Change boat instead.</p>}
-            action={{ kind: "pick", picked: [boat.boatId], onPick: (card) => void pick(card.boatId) }}
+            idle={
+              <p className="text-sm text-muted-foreground">
+                This trip&apos;s times can&apos;t be searched. Use Change boat instead.
+              </p>
+            }
+            action={{
+              kind: "pick",
+              picked: [boat.boatId],
+              onPick: (card) => void pick(card.boatId),
+            }}
           />
         </div>
       </DialogContent>

@@ -1,19 +1,25 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Loader2 } from "lucide-react";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { Loader2, Pencil } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
+import { MoneyInput } from "@/shared/components/ui/money-input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import type { ActionResponse } from "@/shared/lib/types/types";
 
-interface EditableFieldSpec {
+export interface EditableFieldSpec {
   key: string;
   label: string;
-  type?: "text" | "email" | "tel" | "textarea";
+  /** "money" is a MoneyInput: the leading $ and the decimal keypad. */
+  type?: "text" | "email" | "tel" | "textarea" | "money";
+  /** The phone's keyboard for a text input: "decimal" for a percent, "numeric" for a count. */
+  inputMode?: ComponentProps<"input">["inputMode"];
+  /** A short value (a number): a narrow input instead of the row's full width. */
+  compact?: boolean;
   placeholder?: string;
   required?: boolean;
   /** Share a row with the next `half` field (city + state, for example). */
@@ -37,7 +43,8 @@ interface EditableFieldProps {
 }
 
 /**
- * Read-mode row with an Edit link that flips into an inline form. Used by the
+ * Read-mode row with a pencil that flips into an inline form (the same
+ * pencil as EditRow, so every page edits the same way). Used by the
  * customer's account settings and the admin user page; colors come from the
  * theme, so it fits both the site and the dark admin.
  * Saves go through a server action; field errors it returns are shown beside
@@ -110,9 +117,9 @@ export function EditableField({
 
   if (!editing) {
     return (
-      <div className="flex items-start justify-between gap-4 border-b border-border py-4">
+      <div className="flex items-start justify-between gap-4 border-b border-border py-4 last:border-b-0">
         <div className="min-w-0">
-          <p className="text-sm font-medium text-primary">{label}</p>
+          <p className="text-[13px] text-muted-foreground">{label}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
             <p className={cn("text-[15px]", shown ? "text-foreground" : "text-muted-foreground")}>
               {shown || "Not provided"}
@@ -126,9 +133,10 @@ export function EditableField({
         <button
           type="button"
           onClick={begin}
-          className="shrink-0 text-sm font-semibold text-primary underline-offset-4 hover:underline"
+          aria-label={`Edit ${label.toLowerCase()}`}
+          className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
         >
-          Edit
+          <Pencil className="size-3.5" />
         </button>
       </div>
     );
@@ -153,14 +161,14 @@ export function EditableField({
         e.preventDefault();
         void save();
       }}
-      className="border-b border-border py-4"
+      className="border-b border-border py-4 last:border-b-0"
     >
-      <p className="text-sm font-medium text-primary">{label}</p>
-      <div className="mt-3 space-y-3">
+      <p className="text-[13px] font-medium text-foreground/85">{label}</p>
+      <div className="mt-3 flex flex-col gap-4">
         {rows.map((row) => (
           <div
             key={row.map((f) => f.key).join("+")}
-            className={cn(row.length > 1 && "grid gap-3 sm:grid-cols-2")}
+            className={cn(row.length > 1 && "grid gap-4 sm:grid-cols-2")}
           >
             {row.map((field) => {
               const id = `field-${field.key}`;
@@ -171,47 +179,49 @@ export function EditableField({
                 placeholder: field.placeholder,
                 disabled: saving,
                 "aria-invalid": fieldError ? true : undefined,
+                "aria-describedby": fieldError ? `${id}-message` : undefined,
                 onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
                   setDraft((d) => ({ ...d, [field.key]: e.target.value })),
-                className: cn("h-11 rounded-xl", fieldError && "border-destructive"),
               };
               return (
-                <div key={field.key}>
-                  <Label htmlFor={id} className="text-xs font-medium text-muted-foreground">
-                    {field.label}
-                    {field.required ? <span className="ml-0.5 text-destructive">*</span> : null}
-                  </Label>
-                  <div className="mt-1">
-                    {field.type === "textarea" ? (
-                      <Textarea
-                        {...shared}
-                        className={cn(
-                          "min-h-[110px] rounded-xl",
-                          fieldError && "border-destructive"
-                        )}
-                      />
-                    ) : (
-                      <Input {...shared} type={field.type ?? "text"} />
-                    )}
-                  </div>
-                  {fieldError ? (
-                    <p className="mt-1 text-xs text-destructive">{fieldError}</p>
-                  ) : null}
-                </div>
+                <Field
+                  key={field.key}
+                  label={field.label}
+                  htmlFor={id}
+                  required={field.required}
+                  error={fieldError}
+                >
+                  {field.type === "textarea" ? (
+                    <Textarea {...shared} rows={4} />
+                  ) : field.type === "money" ? (
+                    <MoneyInput {...shared} className={cn(field.compact && "max-w-32")} />
+                  ) : (
+                    <Input
+                      {...shared}
+                      type={field.type ?? "text"}
+                      inputMode={field.inputMode}
+                      className={cn(field.compact && "max-w-32")}
+                    />
+                  )}
+                </Field>
               );
             })}
           </div>
         ))}
       </div>
-      {description ? <p className="mt-2 text-xs leading-5 text-muted-foreground">{description}</p> : null}
-      {editDescription ? <p className="mt-2 text-xs leading-5 text-muted-foreground">{editDescription}</p> : null}
+      {description ? (
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">{description}</p>
+      ) : null}
+      {editDescription ? (
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">{editDescription}</p>
+      ) : null}
       {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
       <div className="mt-4 flex items-center gap-2">
-        <Button type="submit" size="sm" disabled={saving || !dirty}>
+        <Button type="submit" size="pill-sm" disabled={saving || !dirty}>
           {saving ? <Loader2 className="animate-spin" /> : null}
           {saving ? "Saving…" : "Save"}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={cancel} disabled={saving}>
+        <Button type="button" size="pill-sm" variant="glass" onClick={cancel} disabled={saving}>
           Cancel
         </Button>
       </div>

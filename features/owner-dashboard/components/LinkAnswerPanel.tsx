@@ -2,7 +2,9 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
+import { Check } from "lucide-react";
 import { agreeToTextsByLinkAction } from "@/features/trips/owner-answer.actions";
+import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { AnswerButtons, type AnswerOutcomeData } from "./AnswerButtons";
 
@@ -25,7 +27,9 @@ export function LinkAnswerPanel({
   /** A pre-approved owner told of a booking: Can't do it only (7.11). */
   declineOnly?: boolean;
 }) {
-  const [after, setAfter] = useState<{ outcome: AnswerOutcomeData; answer: "YES" | "NO" } | null>(null);
+  const [after, setAfter] = useState<{ outcome: AnswerOutcomeData; answer: "YES" | "NO" } | null>(
+    null
+  );
   const [texts, setTexts] = useState(textsOn);
   const [textError, setTextError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -60,12 +64,22 @@ export function LinkAnswerPanel({
 
   return (
     <div role="status" className="flex flex-col gap-4">
-      <div>
-        <p className="text-lg font-semibold text-foreground">Thanks. KOS will take it from here.</p>
-        <p className="text-sm text-muted-foreground">{line}</p>
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className="grid size-9 shrink-0 place-items-center rounded-full bg-success-soft text-success"
+        >
+          <Check className="size-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-lg font-semibold text-foreground">
+            Thanks. KOS will take it from here.
+          </p>
+          <p className="text-sm text-muted-foreground">{line}</p>
+        </div>
       </div>
       {textsOn ? null : (
-        <label className="flex items-start gap-2.5 rounded-2xl bg-glass-inset p-4 text-sm text-foreground">
+        <label className="flex items-start gap-2.5 border-t border-glass-border pt-4 text-[15px] text-foreground">
           <Checkbox
             checked={texts}
             disabled={pending || texts}
@@ -82,18 +96,19 @@ export function LinkAnswerPanel({
           />
           <span>
             Text me future requests
-            <span className="block text-xs text-muted-foreground">Reply STOP anytime.</span>
-            {textError ? <span className="block text-xs text-destructive">{textError}</span> : null}
+            <span className="block text-[13px] text-muted-foreground">Reply STOP anytime.</span>
+            {textError ? (
+              <span className="block text-[13px] text-destructive">{textError}</span>
+            ) : null}
           </span>
         </label>
       )}
-      <Link
-        href="/owner"
-        className="flex h-12 items-center justify-center rounded-full border border-glass-border bg-glass-strong px-6 text-sm font-semibold text-foreground transition-[filter] hover:brightness-125"
-      >
-        See all your charters
-      </Link>
-      <p className="-mt-2 text-center text-xs text-muted-foreground">Sign in, or set up a login</p>
+      <Button asChild variant="glass" className="h-12 w-full border-0 px-6 font-semibold">
+        <Link href="/owner">See all your charters</Link>
+      </Button>
+      <p className="-mt-2 text-center text-[13px] text-muted-foreground">
+        Sign in, or set up a login
+      </p>
     </div>
   );
 }

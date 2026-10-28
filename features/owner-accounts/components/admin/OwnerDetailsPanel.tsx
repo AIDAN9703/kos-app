@@ -13,20 +13,25 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { refreshOwnerDirectDepositAction } from "@/features/owner-payouts/owner-payouts.actions";
-import {
-  deleteOwnerAccountAction,
-  setOwnerTextsAgreedAction,
-  updateOwnerAccountAction,
-} from "../../owner-accounts.actions";
+import { setOwnerTextsAgreedAction, updateOwnerAccountAction } from "../../owner-accounts.actions";
 import { OWNER_KIND_LABELS, zelleLabel } from "../../owner-accounts.constants";
 import type { OwnerAccountDetail, OwnerAccountKind } from "../../owner-accounts.types";
 
-function Row({ label, children, aside }: { label: string; children: React.ReactNode; aside?: React.ReactNode }) {
+/** A row in EditableField's look whose control sits on the right (pills, a switch, a button) in place of the pencil. */
+function Row({
+  label,
+  children,
+  aside,
+}: {
+  label: string;
+  children?: React.ReactNode;
+  aside?: React.ReactNode;
+}) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border py-4 last:border-b-0">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-4 last:border-b-0">
       <div className="min-w-0">
-        <p className="text-sm font-medium text-primary">{label}</p>
-        <div className="mt-0.5 text-[15px] text-foreground">{children}</div>
+        <p className="text-[13px] text-muted-foreground">{label}</p>
+        {children ? <div className="mt-0.5 text-[15px] text-foreground">{children}</div> : null}
       </div>
       {aside}
     </div>
@@ -53,14 +58,14 @@ function paidByLine(a: OwnerAccountDetail): string {
 
 /**
  * Who the owner is and how KOS pays them (PORTALS 9.7, Details), each row
- * edited in place. Every save sends the whole owner, with the one row changed.
- * KOS fleet has no payout rows: it isn't paid out.
+ * edited in place with its pencil (or its pills or switch). Every save sends
+ * the whole owner, with the one row changed. KOS fleet has no payout rows: it
+ * isn't paid out. Deleting an owner is in the header's ⋯.
  */
 export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
-  const canDelete = !account.isHouse && account.boats.length === 0;
 
   const current = {
     name: account.name,
@@ -71,7 +76,10 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
     adminNotes: account.adminNotes ?? "",
   };
   const save = (patch: Record<string, string | null>): Promise<ActionResponse<null>> =>
-    updateOwnerAccountAction(account.id, { ...current, ...patch }).then((r) => ({ ...r, data: null }));
+    updateOwnerAccountAction(account.id, { ...current, ...patch }).then((r) => ({
+      ...r,
+      data: null,
+    }));
 
   function setKind(kind: OwnerAccountKind) {
     if (kind === account.kind) return;
@@ -111,18 +119,6 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
     });
   }
 
-  function remove() {
-    startTransition(async () => {
-      const result = await deleteOwnerAccountAction(account.id);
-      if (!result.success) {
-        toast({ title: "That didn't work", description: result.error, variant: "destructive" });
-        return;
-      }
-      toast({ title: result.message ?? "Deleted" });
-      router.replace("/admin/people?role=owner");
-    });
-  }
-
   return (
     <GlassPanel title="Details" className="gap-0 px-5 pb-1">
       <div id="owner-details" className="scroll-mt-24" />
@@ -133,10 +129,10 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
         onSave={save}
       />
       <Row
-        label="Kind"
+        label="Type"
         aside={
           <SegmentedPills
-            label="Kind"
+            label="Type"
             size="sm"
             options={(Object.keys(OWNER_KIND_LABELS) as OwnerAccountKind[]).map((k) => ({
               value: k,
@@ -146,9 +142,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
             onChange={(k) => !pending && setKind(k)}
           />
         }
-      >
-        {OWNER_KIND_LABELS[account.kind]}
-      </Row>
+      />
       <EditableField
         label="Contact email"
         fields={[{ key: "contactEmail", label: "Contact email", type: "email" }]}
@@ -158,7 +152,14 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
       />
       <EditableField
         label="Contact phone"
-        fields={[{ key: "contactPhone", label: "Contact phone", type: "tel", placeholder: "+1 305 555 0123" }]}
+        fields={[
+          {
+            key: "contactPhone",
+            label: "Contact phone",
+            type: "tel",
+            placeholder: "+1 305 555 0123",
+          },
+        ]}
         values={{ contactPhone: account.contactPhone }}
         displayValue={formatPhoneNumberForDisplay(account.contactPhone) || null}
         onSave={save}
@@ -169,7 +170,12 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
             label="How they're paid"
             aside={
               account.stripeStarted ? (
-                <Button variant="glass" className="h-8 border-0 px-3 text-xs" onClick={checkStripe} disabled={pending}>
+                <Button
+                  variant="glass"
+                  className="h-8 border-0 px-3 text-xs"
+                  onClick={checkStripe}
+                  disabled={pending}
+                >
                   {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
                   Check with Stripe
                 </Button>
@@ -181,7 +187,9 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
           <EditableField
             label="Zelle contact"
             fields={[{ key: "zelleContact", label: "The email or phone their Zelle uses" }]}
-            values={{ zelleContact: account.zelleContact ? zelleLabel(account.zelleContact) : null }}
+            values={{
+              zelleContact: account.zelleContact ? zelleLabel(account.zelleContact) : null,
+            }}
             onSave={save}
           />
           <Row
@@ -206,13 +214,6 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
         description="Only KOS sees these."
         onSave={save}
       />
-      {canDelete ? (
-        <div className="py-4">
-          <Button variant="glass" className="border-0 text-destructive" onClick={remove} disabled={pending}>
-            Delete owner
-          </Button>
-        </div>
-      ) : null}
     </GlassPanel>
   );
 }

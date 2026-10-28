@@ -11,6 +11,7 @@ import { StatusChip } from "@/features/owner-dashboard/components/FleetGrid";
 import { NeedsAttention } from "@/features/owner-dashboard/components/NeedsAttention";
 import { OwnerBoatCalendar } from "@/features/owner-dashboard/components/OwnerBoatCalendar";
 import { OwnerRatesPanel } from "@/features/owner-dashboard/components/OwnerRatesPanel";
+import { buildOwnerAnalytics } from "@/features/owner-dashboard/owner-analytics";
 import { updateMyBoatListingAction } from "@/features/owner-dashboard/owner.actions";
 import { attentionItems } from "@/features/owner-dashboard/owner-insights";
 import {
@@ -23,23 +24,25 @@ import {
 import {
   getMyBoat,
   getMyBoatMonth,
+  getMyCharters,
   getMyOwnerView,
   listMyCalendars,
   requireOwnerPortal,
 } from "@/features/owner-dashboard/owner.data";
 import { ListingVisibilityButton } from "@/features/owner-listing/components/ListingVisibilityButton";
-import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { BackButton } from "@/shared/admin/components/BackButton";
+import { GLASS_HERO_SIZES, GlassHero, GlassPage, GlassStat } from "@/shared/admin/components/glass";
 import { SegmentedNav } from "@/shared/admin/filters/SegmentedPills";
+import { Button } from "@/shared/components/ui/button";
 import { localDate } from "@/shared/domain/local-time";
-
-const pill =
-  "flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-semibold transition-[filter] hover:brightness-110";
+import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 
 /**
- * One of the owner's boats (PORTALS 4.2), over its photo, with tabs:
- * Calendar (holds, blocks, imports, Connect a calendar), Rates and rules
- * (the Owner role: nets and "Ask me before each booking") and Listing
- * (photos, details and insurance, live at once, on every boat they own).
+ * One of the owner's boats (PORTALS 4.2): its header over its photo (this
+ * year's charters and hours, the next charter), then tabs: Calendar (holds,
+ * blocks, imports, Connect a calendar), Rates and rules (the Owner role:
+ * nets and "Ask me before each booking") and Listing (photos, details and
+ * insurance, live at once, on every boat they own).
  */
 export default async function OwnerBoatPage({
   params,
@@ -62,81 +65,139 @@ export default async function OwnerBoatPage({
     `${boat.lengthFt} ft`,
     `Up to ${boat.capacity} guests`,
     [boat.yearBuilt, boat.make, boat.model].filter(Boolean).join(" ") || null,
+    boat.locationLabel,
   ].filter(Boolean);
 
-  const [month, calendars] =
-    tab === "calendar"
-      ? await Promise.all([getMyBoatMonth(boat.id, boatPageMonth(query.month, today)), listMyCalendars(boat.id)])
-      : [null, []];
+  const [month, calendars, charters] = await Promise.all([
+    tab === "calendar" ? getMyBoatMonth(boat.id, boatPageMonth(query.month, today)) : null,
+    tab === "calendar" ? listMyCalendars(boat.id) : [],
+    getMyCharters({ boatId: boat.id }),
+  ]);
+  const perf = buildOwnerAnalytics(charters, [boat], now).byBoat[0];
+  const next = perf?.nextCharter ?? null;
 
   return (
-    <GlassPage backdrop={boat.mainImage}>
-      <GlassHeader
-        back="/owner/boats"
-        leading={
-          <span className="relative size-16 shrink-0 overflow-hidden rounded-2xl ring-2 ring-glass-border">
-            <Image src={boat.mainImage || BOAT_FALLBACK_IMAGE} alt="" fill sizes="64px" className="object-cover" />
-          </span>
+    <GlassPage compact>
+      <GlassHero
+        labelledBy="boat-title"
+        className="mb-4"
+        photo={
+          <Image
+            src={boat.mainImage || BOAT_FALLBACK_IMAGE}
+            alt=""
+            fill
+            priority
+            sizes={GLASS_HERO_SIZES}
+            className="object-cover"
+          />
         }
-        title={boat.name}
-        meta={
-          <>
-            <StatusChip boat={boat} />
-            <span>{specs.join(" · ")}</span>
-            {boat.locationLabel ? <span>· {boat.locationLabel}</span> : null}
-          </>
-        }
-        actions={
-          <>
-            {boat.active ? (
-              <Link href={`/boats/${boat.id}`} className={`${pill} bg-glass-strong text-foreground`}>
-                <ExternalLink aria-hidden className="size-4" /> Public listing
-              </Link>
-            ) : null}
-            {selfListed && isListingInProgress(boat) ? (
-              <Link
-                href={`/list-your-boat/${boat.id}`}
-                className={`${pill} bg-primary text-primary-foreground shadow-[0_8px_30px_-8px_var(--primary)]`}
+      >
+        <div className="flex flex-col gap-6 p-5 @4xl/hero:min-h-[260px] @4xl/hero:justify-between md:p-8">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <BackButton href="/owner/boats" />
+              <h1
+                id="boat-title"
+                className="min-w-0 text-2xl leading-tight font-semibold tracking-tight text-foreground sm:text-3xl md:text-[40px]"
               >
-                <Pencil aria-hidden className="size-4" />
-                Continue listing
-              </Link>
-            ) : null}
-            {selfListed && boat.listingStatus === "APPROVED" ? (
-              <ListingVisibilityButton boatId={boat.id} live={boat.active} />
-            ) : null}
-          </>
-        }
-      />
+                {boat.name}
+              </h1>
+              <StatusChip boat={boat} />
+            </div>
+            <p className="text-[15px] text-foreground/85">{specs.join(" · ")}</p>
+          </div>
+
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:grid-cols-[repeat(3,150px)]">
+              <GlassStat size="lg" label="Charters this year" value={perf?.charters ?? 0} />
+              <GlassStat size="lg" label="Hours this year" value={perf?.hours ?? 0} />
+              {next ? (
+                <Link
+                  href={`/owner/charters/${next.id}`}
+                  className="col-span-2 rounded-2xl transition-[filter] outline-none hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring sm:col-span-1"
+                >
+                  <GlassStat
+                    size="lg"
+                    label="Next charter"
+                    value={formatBoatLocal(next.startsAt, next.timezone, "MMM d")}
+                    className="h-full"
+                  />
+                </Link>
+              ) : (
+                <GlassStat
+                  size="lg"
+                  label="Next charter"
+                  value="None booked"
+                  className="col-span-2 sm:col-span-1"
+                />
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {selfListed && isListingInProgress(boat) ? (
+                <Button asChild className="h-11 gap-1.5 rounded-full px-5 font-semibold">
+                  <Link href={`/list-your-boat/${boat.id}`}>
+                    <Pencil aria-hidden />
+                    Continue listing
+                  </Link>
+                </Button>
+              ) : null}
+              {boat.active ? (
+                <Button asChild variant="glass" className="h-11 gap-1.5 border-0 px-5">
+                  <Link href={`/boats/${boat.id}`}>
+                    <ExternalLink aria-hidden />
+                    Public listing
+                  </Link>
+                </Button>
+              ) : null}
+              {selfListed && boat.listingStatus === "APPROVED" ? (
+                <ListingVisibilityButton boatId={boat.id} live={boat.active} />
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </GlassHero>
 
       <div className="flex flex-col gap-4">
         <SegmentedNav
           label="Boat"
           activeHref={`/owner/boats/${boat.id}?tab=${tab}`}
-          links={ownerBoatTabs(view.role).map((t) => ({ href: `/owner/boats/${boat.id}?tab=${t.key}`, label: t.label }))}
+          links={ownerBoatTabs(view.role).map((t) => ({
+            href: `/owner/boats/${boat.id}?tab=${t.key}`,
+            label: t.label,
+          }))}
           className="self-start"
         />
 
         {flags.length > 0 ? <NeedsAttention items={flags} /> : null}
 
+        {/* Every tab runs the hero's full width; two panels split 7/5 from xl, like the staff boat page. */}
         {tab === "calendar" && month ? (
-          <div className="max-w-4xl">
-            <OwnerBoatCalendar
-              boatId={boat.id}
-              boatName={boat.name}
-              timezone={boat.timezone}
-              days={month.days}
-              items={month.items}
-              today={today}
-              calendars={calendars}
-            />
-          </div>
+          <OwnerBoatCalendar
+            boatId={boat.id}
+            boatName={boat.name}
+            timezone={boat.timezone}
+            days={month.days}
+            items={month.items}
+            today={today}
+            calendars={calendars}
+          />
         ) : null}
 
         {tab === "rates" ? (
-          <div className="grid max-w-4xl grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            <OwnerRatesPanel boatId={boat.id} rates={boat.rates} canEdit={view.canSeeMoney} />
-            <AskMePanel boatId={boat.id} ownerApproval={boat.ownerApproval} instantBook={boat.instantBook} />
+          <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
+            <OwnerRatesPanel
+              boatId={boat.id}
+              rates={boat.rates}
+              canEdit={view.canSeeMoney}
+              className="xl:col-span-7"
+            />
+            <div className="min-w-0 xl:col-span-5">
+              <AskMePanel
+                boatId={boat.id}
+                ownerApproval={boat.ownerApproval}
+                instantBook={boat.instantBook}
+              />
+            </div>
           </div>
         ) : null}
 

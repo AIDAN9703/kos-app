@@ -42,6 +42,15 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
     account.isHouse ? getKeptByKosThisMonth() : null,
   ]);
   const now = new Date();
+  // Last on a phone; on a wide screen an owner's activity moves under the money, the shorter
+  // column (their team and details run long). KOS fleet's boat list is the long one, so it stays.
+  const activity = (
+    <ActivityTimeline
+      items={extras.timeline}
+      now={now}
+      emptyText="Asks, answers and payouts will show here."
+    />
+  );
 
   return (
     <GlassPage>
@@ -49,7 +58,11 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
 
       {extras.waiting.length > 0 ? (
         <div className="mb-4">
-          <OwnerWaitingPanel ownerName={account.name} isHouse={account.isHouse} rows={extras.waiting} />
+          <OwnerWaitingPanel
+            ownerName={account.name}
+            isHouse={account.isHouse}
+            rows={extras.waiting}
+          />
         </div>
       ) : null}
 
@@ -70,6 +83,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
             payouts={payouts}
             keptByKos={keptByKos}
           />
+          {account.isHouse ? null : <div className="hidden xl:contents">{activity}</div>}
         </div>
         <div className="flex min-w-0 flex-col gap-4 xl:col-span-5">
           {account.isHouse ? null : (
@@ -89,7 +103,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
             />
           )}
           <OwnerDetailsPanel account={account} />
-          <ActivityTimeline items={extras.timeline} now={now} emptyText="Asks, answers and payouts will show here." />
+          {account.isHouse ? activity : <div className="xl:hidden">{activity}</div>}
         </div>
       </div>
     </GlassPage>

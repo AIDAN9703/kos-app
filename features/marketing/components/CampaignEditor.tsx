@@ -8,8 +8,14 @@ import { ExternalLink, ImagePlus, MoreHorizontal, Send, Trash2, X } from "lucide
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { Label } from "@/shared/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
+import { Field, FieldGroup } from "@/shared/components/ui/field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import {
   Dialog,
@@ -30,7 +36,11 @@ import { SegmentedPills } from "@/shared/admin/filters";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { renderCampaignEmail } from "@/features/marketing/lib/campaign-email";
 import { campaignProblem } from "@/features/marketing/domain/campaign-rules";
-import type { Campaign, CampaignAudience, CampaignFields } from "@/features/marketing/marketing.types";
+import type {
+  Campaign,
+  CampaignAudience,
+  CampaignFields,
+} from "@/features/marketing/marketing.types";
 import {
   cancelScheduledCampaign,
   deleteCampaignDraft,
@@ -39,7 +49,7 @@ import {
   sendCampaignTest,
 } from "@/features/marketing/marketing.actions";
 import { CampaignStatusBadge, effectiveStatus } from "./campaign-status";
-import { BackButton } from "@/shared/admin/components/BackButton";
+import { GlassHeader } from "@/shared/admin/components/glass";
 
 type Fields = CampaignFields;
 
@@ -94,6 +104,8 @@ export function CampaignEditor({
   const [when, setWhen] = useState<"now" | "later">("now");
   const [scheduleAt, setScheduleAt] = useState("");
   const [sending, setSending] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const dirty = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -108,7 +120,8 @@ export function CampaignEditor({
       buttonUrl: fields.buttonUrl ?? "",
     });
     setSaveState(result.success ? "saved" : "error");
-    if (!result.success) toast({ title: "Draft not saved", description: result.error, variant: "destructive" });
+    if (!result.success)
+      toast({ title: "Draft not saved", description: result.error, variant: "destructive" });
     return result.success;
   }, [campaign.id, fields, toast]);
 
@@ -146,9 +159,11 @@ export function CampaignEditor({
   const audience = audiences.find((a) => a.value === fields.audience) ?? audiences[0];
   const recipients = editable ? (audience?.size ?? 0) : (campaign.recipientCount ?? 0);
   const blockers = [
-    mailingAddress ? campaignProblem(fields, mailingAddress) : "Add the company's mailing address on the Campaigns page.",
+    mailingAddress
+      ? campaignProblem(fields, mailingAddress)
+      : "Add the company's mailing address on the Campaigns page.",
     pendingUnsubscribes > 0 &&
-      `${pendingUnsubscribes.toLocaleString()} ${pendingUnsubscribes === 1 ? "unsubscribe is" : "unsubscribes are"} waiting to sync. Sync on the Contacts page first.`,
+      `${pendingUnsubscribes.toLocaleString()} ${pendingUnsubscribes === 1 ? "unsubscribe is" : "unsubscribes are"} waiting to sync. Sync on the People email list first.`,
     recipients === 0 && "Nobody on that list is subscribed.",
   ].filter(Boolean) as string[];
 
@@ -174,7 +189,23 @@ export function CampaignEditor({
     if (!(await save())) return setTesting(false);
     const result = await sendCampaignTest(campaign.id, testTo);
     setTesting(false);
-    toast(result.success ? { title: result.message ?? "Test sent" } : { title: "Test not sent", description: result.error, variant: "destructive" });
+    toast(
+      result.success
+        ? { title: result.message ?? "Test sent" }
+        : { title: "Test not sent", description: result.error, variant: "destructive" }
+    );
+  }
+
+  async function runDelete() {
+    setDeleting(true);
+    const result = await deleteCampaignDraft(campaign.id);
+    if (result.success) {
+      router.replace("/admin/settings/campaigns");
+      return;
+    }
+    setDeleting(false);
+    setDeleteOpen(false);
+    toast({ title: "That didn't work", description: result.error, variant: "destructive" });
   }
 
   async function runSend() {
@@ -194,239 +225,305 @@ export function CampaignEditor({
 
   const status = effectiveStatus(campaign);
   const audienceLabel = (value: string) => audiences.find((a) => a.value === value)?.label ?? value;
+  const title = (editable ? fields.name : campaign.name) || "Untitled campaign";
 
   return (
-    <div className="space-y-4">
-      {/* Header */}
-      <header className="flex flex-wrap items-center gap-3">
-        <BackButton href="/admin/settings/campaigns" />
-        <div className="min-w-0 flex-1">
-          {editable ? (
-            <input
-              value={fields.name}
-              onChange={(e) => set("name", e.target.value)}
-              aria-label="Campaign name"
-              className="w-full truncate bg-transparent text-2xl font-semibold tracking-tight text-foreground outline-none placeholder:text-muted-foreground"
-              placeholder="Campaign name"
-            />
-          ) : (
-            <h1 className="truncate text-2xl font-semibold tracking-tight text-foreground">{campaign.name}</h1>
-          )}
-          <div className="mt-1 flex items-center gap-3 text-xs text-muted-foreground">
-            <CampaignStatusBadge campaign={campaign} />
-            {editable && <span>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}</span>}
-          </div>
-        </div>
-
-        {editable ? (
+    <div>
+      <GlassHeader
+        back="/admin/settings/campaigns"
+        title={title}
+        meta={
           <>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="glass" size="sm" className="h-9 px-4">
-                  Send test
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-80 space-y-3">
-                <Label htmlFor="test-to" className="text-xs text-muted-foreground">
-                  Send a test copy to
-                </Label>
-                <Input id="test-to" type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} className="h-9" />
-                <Button size="sm" className="w-full rounded-full" disabled={testing || !testTo.trim()} onClick={() => void runTest()}>
-                  {testing ? "Sending…" : "Send test"}
-                </Button>
-              </PopoverContent>
-            </Popover>
-            <Button size="sm" className="h-9 gap-1.5 rounded-full px-4 font-semibold" onClick={() => setSendOpen(true)}>
-              <Send className="h-3.5 w-3.5" />
-              Send
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="glass" size="sm" className="size-9 p-0" aria-label="Campaign actions">
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem
-                  className="text-destructive"
-                  onSelect={async () => {
-                    if (!window.confirm(`Delete "${fields.name}"?`)) return;
-                    const result = await deleteCampaignDraft(campaign.id);
-                    if (result.success) router.replace("/admin/settings/campaigns");
-                    else toast({ title: "That didn't work", description: result.error, variant: "destructive" });
-                  }}
-                >
-                  <Trash2 className="size-4" />
-                  Delete draft
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <CampaignStatusBadge campaign={campaign} />
+            {editable && (
+              <span>
+                {saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}
+              </span>
+            )}
           </>
-        ) : (
-          campaign.resendBroadcastId && (
-            <Button asChild variant="glass" size="sm" className="h-9 gap-1.5 px-4">
-              <a href={`https://resend.com/broadcasts/${campaign.resendBroadcastId}`} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="h-3.5 w-3.5" />
+        }
+        actions={
+          editable ? (
+            <>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="glass" size="pill">
+                    Send test
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="flex w-80 flex-col gap-3">
+                  <Field label="Send a test copy to" htmlFor="test-to">
+                    <Input
+                      id="test-to"
+                      type="email"
+                      value={testTo}
+                      onChange={(e) => setTestTo(e.target.value)}
+                    />
+                  </Field>
+                  <Button
+                    className="w-full rounded-full font-semibold"
+                    disabled={testing || !testTo.trim()}
+                    onClick={() => void runTest()}
+                  >
+                    {testing ? "Sending…" : "Send test"}
+                  </Button>
+                </PopoverContent>
+              </Popover>
+              <Button size="pill" onClick={() => setSendOpen(true)}>
+                <Send />
+                Send
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="glass"
+                    size="icon"
+                    className="size-9 rounded-full border-0"
+                    aria-label="Campaign actions"
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    className="text-destructive"
+                    onSelect={() => setDeleteOpen(true)}
+                  >
+                    <Trash2 className="size-4" />
+                    Delete draft
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          ) : campaign.resendBroadcastId ? (
+            <Button asChild variant="glass" className="border-0">
+              <a
+                href={`https://resend.com/broadcasts/${campaign.resendBroadcastId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <ExternalLink />
                 Results in Resend
               </a>
             </Button>
-          )
-        )}
-      </header>
+          ) : null
+        }
+      />
 
-      {!editable && (
-        <div className="glass-panel flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
-          <p className="text-foreground">
-            {status === "SCHEDULED" && campaign.scheduledAt
-              ? `Scheduled for ${format(campaign.scheduledAt, "EEE MMM d, h:mm a")}`
-              : `Sent ${format(campaign.sentAt ?? campaign.scheduledAt ?? campaign.updatedAt, "EEE MMM d, h:mm a")}`}
-            {` to ${recipients.toLocaleString()} people · ${audienceLabel(campaign.audience)}`}
-          </p>
-          {status === "SCHEDULED" && (
-            <Button
-              variant="glass"
-              size="sm"
-              className="h-9 px-4"
-              onClick={async () => {
-                const result = await cancelScheduledCampaign(campaign.id);
-                toast(result.success ? { title: result.message ?? "Cancelled" } : { title: "That didn't work", description: result.error, variant: "destructive" });
-                router.refresh();
-              }}
-            >
-              Cancel schedule
-            </Button>
-          )}
-        </div>
-      )}
-
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        {/* Form */}
-        <fieldset disabled={!editable} className="glass-panel space-y-5 p-5 disabled:opacity-90">
-          <div className="space-y-1.5">
-            <Label htmlFor="subject">Subject</Label>
-            <Input id="subject" value={fields.subject} onChange={(e) => set("subject", e.target.value)} placeholder="Summer on the water starts now" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="preview">Preview text</Label>
-            <Input
-              id="preview"
-              value={fields.previewText}
-              onChange={(e) => set("previewText", e.target.value)}
-              placeholder="Shown after the subject in the inbox"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Send to</Label>
-            <Select value={fields.audience} onValueChange={(v) => set("audience", v)}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {audiences.map((a) => (
-                  <SelectItem key={a.value} value={a.value}>
-                    {a.label} · {a.size.toLocaleString()}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label>Image</Label>
-            {fields.imageUrl ? (
-              <div className="relative overflow-hidden rounded-xl border border-border">
-                {/* eslint-disable-next-line @next/next/no-img-element -- any uploaded URL, previewed as the email shows it */}
-                <img src={fields.imageUrl} alt="" className="max-h-56 w-full object-cover" />
-                {editable && (
-                  <button
-                    type="button"
-                    aria-label="Remove image"
-                    onClick={() => set("imageUrl", null)}
-                    className="absolute right-2 top-2 rounded-full bg-background/90 p-1.5 text-foreground shadow"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
-              </div>
-            ) : (
-              <label
-                className={cn(
-                  "flex items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground",
-                  editable && "cursor-pointer hover:border-primary/60 hover:text-foreground"
-                )}
+      {/* GlassHeader brings its own space below. */}
+      <div className="flex flex-col gap-4">
+        {!editable && (
+          <div className="glass-panel flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
+            <p className="text-foreground">
+              {status === "SCHEDULED" && campaign.scheduledAt
+                ? `Scheduled for ${format(campaign.scheduledAt, "EEE MMM d, h:mm a")}`
+                : `Sent ${format(campaign.sentAt ?? campaign.scheduledAt ?? campaign.updatedAt, "EEE MMM d, h:mm a")}`}
+              {` to ${recipients.toLocaleString()} people · ${audienceLabel(campaign.audience)}`}
+            </p>
+            {status === "SCHEDULED" && (
+              <Button
+                variant="glass"
+                size="pill"
+                onClick={async () => {
+                  const result = await cancelScheduledCampaign(campaign.id);
+                  toast(
+                    result.success
+                      ? { title: result.message ?? "Cancelled" }
+                      : {
+                          title: "That didn't work",
+                          description: result.error,
+                          variant: "destructive",
+                        }
+                  );
+                  router.refresh();
+                }}
               >
-                <ImagePlus className="h-4 w-4" />
-                {uploading ? "Uploading…" : "Add an image"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  disabled={!editable || uploading}
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) void uploadImage(file);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+                Cancel schedule
+              </Button>
             )}
           </div>
+        )}
 
-          <div className="space-y-1.5">
-            <Label htmlFor="heading">Heading</Label>
-            <Input id="heading" value={fields.heading} onChange={(e) => set("heading", e.target.value)} placeholder="Your summer charter is waiting" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="body">Message</Label>
-            <Textarea
-              id="body"
-              rows={11}
-              value={fields.body}
-              onChange={(e) => set("body", e.target.value)}
-              placeholder={"Hi {{first_name}},\n\nWrite your message here."}
-              className="resize-y leading-6"
-            />
-            <p className="text-xs text-muted-foreground">
-              Blank line for a new paragraph · **bold** · [link text](https://…) · {"{{first_name}}"} for their name
-            </p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <div className="space-y-1.5">
-              <Label htmlFor="button-label">Button</Label>
-              <Input id="button-label" value={fields.buttonLabel ?? ""} onChange={(e) => set("buttonLabel", e.target.value)} placeholder="Book your trip" />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="button-url">Button link</Label>
-              <Input id="button-url" value={fields.buttonUrl ?? ""} onChange={(e) => set("buttonUrl", e.target.value)} placeholder="https://www.kosyachts.com/boats/search" />
-            </div>
-          </div>
-        </fieldset>
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          {/* Form. min-w-0: a fieldset is as wide as its content otherwise. */}
+          <fieldset
+            disabled={!editable}
+            className="glass-panel flex min-w-0 flex-col gap-5 p-5 disabled:opacity-90"
+          >
+            <FieldGroup>
+              <Field
+                label="Campaign name"
+                htmlFor="campaign-name"
+                hint="For the team. Recipients don't see it."
+              >
+                <Input
+                  id="campaign-name"
+                  value={fields.name}
+                  onChange={(e) => set("name", e.target.value)}
+                  placeholder="June open dates"
+                />
+              </Field>
+            </FieldGroup>
 
-        {/* Preview */}
-        <div className="glass-panel flex flex-col overflow-hidden lg:sticky lg:top-6 lg:max-h-[calc(100svh-8rem)]">
-          <div className="flex items-center justify-between gap-3 border-b border-glass-border px-5 py-3">
-            <div className="min-w-0 text-xs">
-              <p className="truncate text-muted-foreground">{from}</p>
-              <p className="truncate font-semibold text-foreground">{fields.subject || "No subject yet"}</p>
+            <FieldGroup title="Inbox">
+              <Field label="Subject" htmlFor="subject">
+                <Input
+                  id="subject"
+                  value={fields.subject}
+                  onChange={(e) => set("subject", e.target.value)}
+                  placeholder="Summer on the water starts now"
+                />
+              </Field>
+              <Field
+                label="Preview text"
+                htmlFor="preview"
+                hint="Shown after the subject in the inbox."
+              >
+                <Input
+                  id="preview"
+                  value={fields.previewText}
+                  onChange={(e) => set("previewText", e.target.value)}
+                  placeholder="Long days, calm water and open dates in June"
+                />
+              </Field>
+              <Field label="Send to" htmlFor="audience">
+                <Select value={fields.audience} onValueChange={(v) => set("audience", v)}>
+                  <SelectTrigger id="audience">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {audiences.map((a) => (
+                      <SelectItem key={a.value} value={a.value}>
+                        {a.label} · {a.size.toLocaleString()}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            </FieldGroup>
+
+            <FieldGroup title="Email">
+              <Field label="Image" optional>
+                {fields.imageUrl ? (
+                  <div className="relative overflow-hidden rounded-xl ring-1 ring-glass-border">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- any uploaded URL, previewed as the email shows it */}
+                    <img src={fields.imageUrl} alt="" className="max-h-56 w-full object-cover" />
+                    {editable && (
+                      <Button
+                        type="button"
+                        variant="glass"
+                        size="icon"
+                        aria-label="Remove image"
+                        onClick={() => set("imageUrl", null)}
+                        className="absolute right-2 top-2 size-9 rounded-full border-0 backdrop-blur-xl"
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  <label
+                    className={cn(
+                      "flex items-center justify-center gap-2 rounded-xl border border-dashed border-input px-4 py-6 text-sm text-muted-foreground",
+                      editable && "cursor-pointer hover:border-primary/60 hover:text-foreground"
+                    )}
+                  >
+                    <ImagePlus className="size-4" />
+                    {uploading ? "Uploading…" : "Add an image"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      disabled={!editable || uploading}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) void uploadImage(file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                )}
+              </Field>
+              <Field label="Heading" htmlFor="heading">
+                <Input
+                  id="heading"
+                  value={fields.heading}
+                  onChange={(e) => set("heading", e.target.value)}
+                  placeholder="Your summer charter is waiting"
+                />
+              </Field>
+              <Field
+                label="Message"
+                htmlFor="body"
+                hint={
+                  <>
+                    Blank line for a new paragraph · **bold** · [link text](https://…) ·{" "}
+                    {"{{first_name}}"} for their name
+                  </>
+                }
+              >
+                <Textarea
+                  id="body"
+                  rows={11}
+                  value={fields.body}
+                  onChange={(e) => set("body", e.target.value)}
+                  placeholder={"Hi {{first_name}},\n\nWrite your message here."}
+                  className="resize-y"
+                />
+              </Field>
+              <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                <Field label="Button" htmlFor="button-label" optional>
+                  <Input
+                    id="button-label"
+                    value={fields.buttonLabel ?? ""}
+                    onChange={(e) => set("buttonLabel", e.target.value)}
+                    placeholder="Book your trip"
+                  />
+                </Field>
+                <Field label="Button link" htmlFor="button-url" optional>
+                  <Input
+                    id="button-url"
+                    value={fields.buttonUrl ?? ""}
+                    onChange={(e) => set("buttonUrl", e.target.value)}
+                    placeholder="https://www.kosyachts.com/boats/search"
+                  />
+                </Field>
+              </div>
+            </FieldGroup>
+          </fieldset>
+
+          {/* Preview */}
+          <div className="glass-panel flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-6 lg:max-h-[calc(100svh-8rem)]">
+            <div className="flex items-center justify-between gap-3 border-b border-glass-border px-5 py-3">
+              <div className="min-w-0">
+                <p className="truncate text-xs text-muted-foreground">{from}</p>
+                <p className="truncate text-sm font-semibold text-foreground">
+                  {fields.subject || "No subject yet"}
+                </p>
+              </div>
+              <SegmentedPills
+                label="Preview size"
+                size="sm"
+                value={device}
+                onChange={setDevice}
+                options={[
+                  { value: "desktop", label: "Desktop" },
+                  { value: "mobile", label: "Mobile" },
+                ]}
+              />
             </div>
-            <SegmentedPills
-              label="Preview size"
-              size="sm"
-              value={device}
-              onChange={setDevice}
-              options={[
-                { value: "desktop", label: "Desktop" },
-                { value: "mobile", label: "Mobile" },
-              ]}
-            />
-          </div>
-          <div className="flex min-h-[620px] flex-1 justify-center overflow-hidden bg-[#f4f1ea]">
-            <iframe
-              title="Email preview"
-              srcDoc={preview}
-              sandbox=""
-              className={cn("h-full min-h-[620px] border-0 bg-white transition-[width]", device === "mobile" ? "w-[390px]" : "w-full")}
-            />
+            {/* The email's own canvas color, so the preview matches the inbox. */}
+            <div className="flex min-h-[620px] flex-1 justify-center overflow-hidden bg-[#f4f1ea]">
+              <iframe
+                title="Email preview"
+                srcDoc={preview}
+                sandbox=""
+                className={cn(
+                  "h-full min-h-[620px] border-0 bg-white transition-[width]",
+                  device === "mobile" ? "w-full max-w-[390px]" : "w-full"
+                )}
+              />
+            </div>
           </div>
         </div>
       </div>
@@ -436,54 +533,109 @@ export function CampaignEditor({
           <DialogHeader>
             <DialogTitle>Send “{fields.subject || fields.name}”</DialogTitle>
             <DialogDescription>
-              To {audience?.label ?? "Everyone"} · {recipients.toLocaleString()} people. People who unsubscribed are skipped.
+              To {audience?.label ?? "Everyone"} · {recipients.toLocaleString()} people. People who
+              unsubscribed are skipped.
             </DialogDescription>
           </DialogHeader>
 
           {blockers.length > 0 ? (
-            <ul className="space-y-1.5 rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-sm text-warning">
+            <ul className="space-y-1.5 rounded-xl bg-warning-soft px-4 py-3 text-sm text-warning ring-1 ring-inset ring-warning/40">
               {blockers.map((b) => (
                 <li key={b}>{b}</li>
               ))}
               <li className="pt-1">
-                <Link href={pendingUnsubscribes > 0 ? "/admin/people?list=email" : "/admin/settings/campaigns"} className="font-medium underline">
+                <Link
+                  href={
+                    pendingUnsubscribes > 0
+                      ? "/admin/people?list=email"
+                      : "/admin/settings/campaigns"
+                  }
+                  className="font-medium underline"
+                >
                   Go there
                 </Link>
               </li>
             </ul>
           ) : (
-            <div className="space-y-3">
+            <div className="flex flex-col gap-4">
               {pending > pendingUnsubscribes && (
                 <p className="text-sm text-muted-foreground">
-                  {(pending - pendingUnsubscribes).toLocaleString()} new or changed contacts haven&apos;t reached Resend yet. New
-                  ones won&apos;t get this unless you sync on the Contacts page first.
+                  {(pending - pendingUnsubscribes).toLocaleString()} new or changed contacts
+                  haven&apos;t reached Resend yet. New ones won&apos;t get this unless you sync on
+                  the People email list first.
                 </p>
               )}
               <SegmentedPills
                 label="When"
                 value={when}
                 onChange={setWhen}
+                className="self-start"
                 options={[
                   { value: "now", label: "Send now" },
                   { value: "later", label: "Schedule" },
                 ]}
               />
               {when === "later" && (
-                <Input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} aria-label="Send at" />
+                <Field label="Send at" htmlFor="send-at">
+                  <Input
+                    id="send-at"
+                    type="datetime-local"
+                    value={scheduleAt}
+                    onChange={(e) => setScheduleAt(e.target.value)}
+                  />
+                </Field>
               )}
             </div>
           )}
 
-          <DialogFooter>
-            <Button variant="ghost" className="rounded-full" onClick={() => setSendOpen(false)} disabled={sending}>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button
+              variant="glass"
+              size="pill"
+              onClick={() => setSendOpen(false)}
+              disabled={sending}
+            >
               Cancel
             </Button>
             <Button
-              className="rounded-full px-5"
+              size="pill"
               disabled={sending || blockers.length > 0 || (when === "later" && !scheduleAt)}
               onClick={() => void runSend()}
             >
-              {sending ? "Sending…" : when === "later" ? "Schedule" : `Send to ${recipients.toLocaleString()} people`}
+              {sending
+                ? "Sending…"
+                : when === "later"
+                  ? "Schedule"
+                  : `Send to ${recipients.toLocaleString()} people`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={deleteOpen} onOpenChange={(o) => !deleting && setDeleteOpen(o)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete “{title}”?</DialogTitle>
+            <DialogDescription>
+              The draft is removed for good. Nothing has been sent.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button
+              variant="glass"
+              size="pill"
+              onClick={() => setDeleteOpen(false)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="pill"
+              onClick={() => void runDelete()}
+              disabled={deleting}
+            >
+              {deleting ? "Deleting…" : "Delete draft"}
             </Button>
           </DialogFooter>
         </DialogContent>

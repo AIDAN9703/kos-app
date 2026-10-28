@@ -54,7 +54,7 @@ export function BlogPostActions({
   return (
     <div className="flex items-center gap-2">
       {published && (
-        <Button asChild variant="glass" size="sm" className="h-9 gap-1.5 px-4">
+        <Button asChild variant="glass" className="border-0">
           <a href={`/news/${slug}`} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="size-3.5" />
             View on site
@@ -63,7 +63,12 @@ export function BlogPostActions({
       )}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="glass" size="sm" className="size-9 p-0" aria-label="Post actions">
+          <Button
+            variant="glass"
+            size="icon"
+            className="size-9 rounded-full border-0"
+            aria-label="Post actions"
+          >
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -79,13 +84,20 @@ export function BlogPostActions({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Delete “{title}”?</DialogTitle>
-            <DialogDescription>The post is removed for good, including from the news page.</DialogDescription>
+            <DialogDescription>
+              The post is removed for good, including from the news page.
+            </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirming(false)} disabled={busy}>
+          <DialogFooter className="gap-2 sm:space-x-0">
+            <Button
+              variant="glass"
+              size="pill"
+              onClick={() => setConfirming(false)}
+              disabled={busy}
+            >
               Cancel
             </Button>
-            <Button variant="destructive" onClick={() => void remove()} disabled={busy}>
+            <Button variant="destructive" size="pill" onClick={() => void remove()} disabled={busy}>
               {busy ? "Deleting…" : "Delete post"}
             </Button>
           </DialogFooter>

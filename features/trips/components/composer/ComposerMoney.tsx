@@ -34,7 +34,13 @@ function Line({
   className?: string;
 }) {
   return (
-    <p className={cn("flex items-baseline justify-between gap-3 py-1 text-sm", strong && "font-semibold", className)}>
+    <p
+      className={cn(
+        "flex items-baseline justify-between gap-3 py-1 text-sm",
+        strong && "font-semibold",
+        className
+      )}
+    >
       <span className={cn("min-w-0", muted && "text-muted-foreground")}>{label}</span>
       <span className="whitespace-nowrap tabular-nums">{value}</span>
     </p>
@@ -79,31 +85,40 @@ export function ComposerMoney({
   className?: string;
 }) {
   const oneBoat = (preview?.boats.length ?? 0) <= 1;
-  const guestLines = (preview?.lines ?? []).filter((l) => l.kind !== "SERVICE_FEE" && l.kind !== "TAX");
+  const guestLines = (preview?.lines ?? []).filter(
+    (l) => l.kind !== "SERVICE_FEE" && l.kind !== "TAX"
+  );
   const econ = where?.economics ?? null;
   return (
     <GlassPanel
       title={
-        <span className="flex items-center gap-2 text-base">
+        <span className="flex items-center gap-2">
           Price and money
           {stale ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
         </span>
       }
-      className={cn("gap-5 p-5 md:p-6", className)}
+      className={cn("gap-5", className)}
     >
       {failed !== null ? (
         <div className="flex items-center gap-2 rounded-2xl bg-destructive-soft px-3.5 py-2.5 text-sm">
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
           <span className="flex-1">Couldn&apos;t work out the price.</span>
-          <Button type="button" variant="glass" className="h-8 gap-1.5 rounded-full border-0 px-3 text-xs" onClick={onRetry}>
-            <RotateCw className="size-3.5" />
+          <Button
+            type="button"
+            variant="glass"
+            className="h-9 gap-1.5 rounded-full border-0 px-4 text-[13px] font-semibold"
+            onClick={onRetry}
+          >
+            <RotateCw />
             Retry
           </Button>
         </div>
       ) : null}
 
       {preview === null ? (
-        failed === null ? <p className="text-sm text-muted-foreground">Pick a boat to see the price.</p> : null
+        failed === null ? (
+          <p className="text-sm text-muted-foreground">Pick a boat to see the price.</p>
+        ) : null
       ) : (
         <>
           <div>
@@ -116,7 +131,10 @@ export function ComposerMoney({
               />
             ))}
             {preview.feeCents > 0 ? (
-              <Line label={`Service fee ${formatBps(preview.serviceFeeBps)}`} value={formatCents(preview.feeCents)} />
+              <Line
+                label={`Service fee ${formatBps(preview.serviceFeeBps)}`}
+                value={formatCents(preview.feeCents)}
+              />
             ) : null}
             <Line
               label="Total"
@@ -130,13 +148,17 @@ export function ComposerMoney({
               {preview.depositBps >= 10_000 ? (
                 <>
                   Paid in full to book,{" "}
-                  <b className="font-semibold tabular-nums text-foreground">{formatCents(preview.totalCents)}</b>
+                  <b className="font-semibold tabular-nums text-foreground">
+                    {formatCents(preview.totalCents)}
+                  </b>
                 </>
               ) : (
                 <>
                   Deposit{" "}
-                  <b className="font-semibold tabular-nums text-foreground">{formatCents(preview.depositCents)}</b> to
-                  book
+                  <b className="font-semibold tabular-nums text-foreground">
+                    {formatCents(preview.depositCents)}
+                  </b>{" "}
+                  to book
                 </>
               )}
             </p>
@@ -154,10 +176,18 @@ export function ComposerMoney({
                   label={
                     <>
                       {o.label}
-                      {o.detail ? <span className="text-muted-foreground"> · {o.detail}</span> : null}
+                      {o.detail ? (
+                        <span className="text-muted-foreground"> · {o.detail}</span>
+                      ) : null}
                     </>
                   }
-                  value={o.amountCents === null ? <span className="text-muted-foreground">No net yet</span> : formatCents(o.amountCents)}
+                  value={
+                    o.amountCents === null ? (
+                      <span className="text-muted-foreground">No net yet</span>
+                    ) : (
+                      formatCents(o.amountCents)
+                    )
+                  }
                 />
               ))}
               {where.captain ? (
@@ -165,7 +195,9 @@ export function ComposerMoney({
                   label={
                     <>
                       {where.captain.label}
-                      {where.captain.detail ? <span className="text-muted-foreground"> · {where.captain.detail}</span> : null}
+                      {where.captain.detail ? (
+                        <span className="text-muted-foreground"> · {where.captain.detail}</span>
+                      ) : null}
                     </>
                   }
                   value={formatCents(where.captain.amountCents ?? 0)}
@@ -182,12 +214,17 @@ export function ComposerMoney({
                       <>
                         {formatCents(econ.kosKeepsCents)}
                         {econ.keepsPercent ? (
-                          <span className="ml-1 font-medium text-muted-foreground">({econ.keepsPercent})</span>
+                          <span className="ml-1 font-medium text-muted-foreground">
+                            ({econ.keepsPercent})
+                          </span>
                         ) : null}
                       </>
                     }
                     strong
-                    className={cn("mt-1 border-t border-glass-border pt-3 text-base", econ.lowMargin && "text-warning")}
+                    className={cn(
+                      "mt-1 border-t border-glass-border pt-3 text-base",
+                      econ.lowMargin && "text-warning"
+                    )}
                   />
                   {broker ? (
                     <Line
@@ -205,7 +242,9 @@ export function ComposerMoney({
                   ) : null}
                 </>
               ) : (
-                <p className="pt-2 text-xs text-muted-foreground">Set owner pay to see what KOS keeps.</p>
+                <p className="pt-2 text-xs text-muted-foreground">
+                  Set owner pay to see what KOS keeps.
+                </p>
               )}
               {econ?.lowMargin ? (
                 <p className="mt-3 flex items-center gap-2.5 rounded-2xl bg-warning-soft px-3.5 py-2.5 text-[13px] font-semibold text-warning ring-1 ring-inset ring-warning/40">
@@ -221,13 +260,19 @@ export function ComposerMoney({
       {hard.length > 0 || soft.length > 0 ? (
         <ul className="space-y-1.5 text-xs">
           {hard.map((w) => (
-            <li key={`h-${w.code}-${w.message}`} className="flex gap-2 rounded-xl bg-destructive-soft px-3 py-2 text-foreground">
+            <li
+              key={`h-${w.code}-${w.message}`}
+              className="flex gap-2 rounded-xl bg-destructive-soft px-3 py-2 text-foreground"
+            >
               <AlertTriangle className="mt-px size-3.5 shrink-0 text-destructive" />
               {w.message}
             </li>
           ))}
           {soft.map((w) => (
-            <li key={`s-${w.code}-${w.message}`} className="flex gap-2 rounded-xl bg-warning-soft px-3 py-2 text-foreground">
+            <li
+              key={`s-${w.code}-${w.message}`}
+              className="flex gap-2 rounded-xl bg-warning-soft px-3 py-2 text-foreground"
+            >
               <AlertTriangle className="mt-px size-3.5 shrink-0 text-warning" />
               {w.message}
             </li>
@@ -235,7 +280,9 @@ export function ComposerMoney({
         </ul>
       ) : null}
       {unpriced ? (
-        <p className="text-xs text-muted-foreground">No price yet: save it and price it from the trip page.</p>
+        <p className="text-xs text-muted-foreground">
+          No price yet: save it and price it from the trip page.
+        </p>
       ) : null}
 
       <div className="h-px bg-glass-border" aria-hidden />

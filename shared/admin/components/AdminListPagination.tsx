@@ -16,7 +16,10 @@ interface AdminListPaginationProps {
   totalPages: number;
   page: number;
   limit: number;
+  /** What the count counts, plural: "boats". */
   entityLabel?: string;
+  /** The same for one, when it isn't the plural less its "s": "person". */
+  entityLabelOne?: string;
   pageSizes?: readonly number[];
   onPageChange: (page: number) => void;
   onLimitChange: (limit: number) => void;
@@ -32,6 +35,7 @@ export function AdminListPagination({
   page,
   limit,
   entityLabel = "items",
+  entityLabelOne,
   pageSizes = ADMIN_LIST_PAGE_SIZES,
   onPageChange,
   onLimitChange,
@@ -39,14 +43,16 @@ export function AdminListPagination({
   const rangeStart = totalCount === 0 ? 0 : (page - 1) * limit + 1;
   const rangeEnd = Math.min(page * limit, totalCount);
   const showNav = totalPages > 1;
+  const counted =
+    totalCount === 1 ? (entityLabelOne ?? entityLabel.replace(/s$/, "")) : entityLabel;
 
-  const goTo = (newPage: number) =>
-    onPageChange(Math.min(Math.max(1, newPage), totalPages));
+  const goTo = (newPage: number) => onPageChange(Math.min(Math.max(1, newPage), totalPages));
 
   return (
     <div className="shrink-0 pt-3">
       <div className="glass-panel flex items-center justify-between gap-4 rounded-2xl py-2 pl-5 pr-2.5">
-        <p className="text-sm text-muted-foreground">
+        {/* One line at any width: on a phone the page number goes and the count stays whole. */}
+        <p className="whitespace-nowrap text-sm text-muted-foreground">
           {totalCount === 0 ? (
             `No ${entityLabel}`
           ) : (
@@ -55,25 +61,23 @@ export function AdminListPagination({
                 {rangeStart.toLocaleString()}–{rangeEnd.toLocaleString()}
               </span>{" "}
               of{" "}
-              <span className="font-semibold text-foreground">
-                {totalCount.toLocaleString()}
-              </span>{" "}
-              <span className="hidden sm:inline">{entityLabel}</span>
+              <span className="font-semibold text-foreground">{totalCount.toLocaleString()}</span>{" "}
+              <span className="hidden sm:inline">{counted}</span>
             </>
           )}
         </p>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           <div className="flex items-center gap-2">
-            <span className="hidden text-xs text-muted-foreground sm:inline">
-              Per page
-            </span>
-            <Select
-              value={String(limit)}
-              onValueChange={(v) => onLimitChange(Number(v))}
-            >
-              <SelectTrigger className="h-9 w-[72px] rounded-full border-glass-border bg-glass-inset" aria-label="Rows per page">
-                <SelectValue />
+            <span className="hidden text-xs text-muted-foreground sm:inline">Per page</span>
+            <Select value={String(limit)} onValueChange={(v) => onLimitChange(Number(v))}>
+              {/* A pill like the toolbar's search and filters, not a form field. */}
+              <SelectTrigger
+                className="h-9 w-[72px] rounded-full border-glass-border bg-glass-inset px-3"
+                aria-label="Rows per page"
+              >
+                {/* The label as children: Radix fills SelectValue only after hydration. */}
+                <SelectValue>{limit}</SelectValue>
               </SelectTrigger>
               <SelectContent>
                 {pageSizes.map((size) => (
@@ -89,26 +93,24 @@ export function AdminListPagination({
             <div className="flex items-center gap-1.5">
               <Button
                 variant="glass"
-                size="sm"
-                className="h-9 w-9 p-0"
+                size="icon-round"
                 disabled={page <= 1}
                 onClick={() => goTo(page - 1)}
                 aria-label="Previous page"
               >
-                <ChevronLeft className="h-4 w-4" />
+                <ChevronLeft className="size-4" />
               </Button>
-              <span className="min-w-[84px] text-center text-sm tabular-nums text-foreground">
+              <span className="hidden min-w-[84px] text-center text-sm tabular-nums text-foreground sm:inline">
                 Page {page} / {totalPages}
               </span>
               <Button
                 variant="glass"
-                size="sm"
-                className="h-9 w-9 p-0"
+                size="icon-round"
                 disabled={page >= totalPages}
                 onClick={() => goTo(page + 1)}
                 aria-label="Next page"
               >
-                <ChevronRight className="h-4 w-4" />
+                <ChevronRight className="size-4" />
               </Button>
             </div>
           ) : null}

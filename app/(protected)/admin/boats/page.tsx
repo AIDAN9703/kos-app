@@ -4,12 +4,12 @@ import { listBoats } from "@/features/boats/boat.data";
 import { AdminBoatFilter } from "@/features/boats/components/AdminBoatFilter";
 import { AdminBoatTablePagination } from "@/features/boats/components/AdminBoatTablePagination";
 import { AdminBoatsTable } from "@/features/boats/components/AdminBoatsTable";
-import { NewBoatButton, NewBoatSheet } from "@/features/boats/components/NewBoatSheet";
+import { NewBoatSheet } from "@/features/boats/components/NewBoatSheet";
 import { boatSearchParamsCache } from "@/features/boats/searchParams";
 import { listOwnerAccountOptions } from "@/features/owner-accounts/owner-accounts.data";
 import { getRegionChoices } from "@/features/settings/regions.data";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
-import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { GlassPage } from "@/shared/admin/components/glass";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /** The fleet, with the ops filters and the New boat sheet (PORTALS 9.8, wave 3). */
@@ -35,15 +35,7 @@ export default async function BoatsPage({ searchParams }: { searchParams: Promis
   return (
     <GlassPage fill compact>
       <AdminListShell
-        toolbar={
-          <>
-            <GlassHeader
-              title="Boats"
-              actions={<NewBoatButton />}
-            />
-            <AdminBoatFilter owners={owners} regions={regions} />
-          </>
-        }
+        toolbar={<AdminBoatFilter owners={owners} regions={regions} />}
         pagination={
           <AdminBoatTablePagination
             totalCount={result.totalCount}

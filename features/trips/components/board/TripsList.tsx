@@ -100,7 +100,8 @@ function Chip({ className, children }: { className: string; children: ReactNode 
   );
 }
 
-const GOLD = "h-9 max-w-full rounded-full px-4 font-semibold shadow-[0_10px_28px_-12px_var(--primary)]";
+const GOLD =
+  "h-9 max-w-full rounded-full px-4 font-semibold shadow-[0_10px_28px_-12px_var(--primary)]";
 
 /** The Next cell: a gold verb (in place, or a page), a countdown chip, Ready, or nothing. */
 function NextView({
@@ -135,14 +136,24 @@ function NextView({
     case "nudge":
       return (
         <span onClick={(e) => e.stopPropagation()} className={cn("inline-flex max-w-full", width)}>
-          <Button type="button" aria-haspopup="dialog" className={cn(GOLD, width)} onClick={() => setOpen(true)}>
+          <Button
+            type="button"
+            aria-haspopup="dialog"
+            className={cn(GOLD, width)}
+            onClick={() => setOpen(true)}
+          >
             <span className="truncate">{next.label}</span>
           </Button>
           {next.kind === "answer" ? (
             // The dialogs run through the trip runner, which refreshes the page.
             <AnswerForOwnerDialog target={next.target} open={open} onOpenChange={setOpen} />
           ) : next.kind === "nudge" ? (
-            <NudgeDialog action={next.action} open={open} onOpenChange={setOpen} onDone={() => undefined} />
+            <NudgeDialog
+              action={next.action}
+              open={open}
+              onOpenChange={setOpen}
+              onDone={() => undefined}
+            />
           ) : (
             <AssignCaptainDialog
               action={{
@@ -174,13 +185,23 @@ function SendNow({ next, wide }: { next: Extract<NextCell, { kind: "send" }>; wi
   async function send() {
     setBusy(true);
     await (next.send === "quote"
-      ? run((ack) => sendQuoteAction({ tripId: next.tripId, ...channels, acknowledgeWarnings: ack }))
+      ? run((ack) =>
+          sendQuoteAction({ tripId: next.tripId, ...channels, acknowledgeWarnings: ack })
+        )
       : run(() => sendBalanceLinkAction({ tripId: next.tripId, ...channels })));
     setBusy(false);
   }
   return (
-    <span onClick={(e) => e.stopPropagation()} className={cn("inline-flex max-w-full", wide && "w-full")}>
-      <Button type="button" className={cn(GOLD, wide && "w-full")} disabled={busy} onClick={() => void send()}>
+    <span
+      onClick={(e) => e.stopPropagation()}
+      className={cn("inline-flex max-w-full", wide && "w-full")}
+    >
+      <Button
+        type="button"
+        className={cn(GOLD, wide && "w-full")}
+        disabled={busy}
+        onClick={() => void send()}
+      >
         {busy ? <Loader2 className="size-4 animate-spin" /> : null}
         <span className="truncate">{next.label}</span>
       </Button>
@@ -208,12 +229,17 @@ function TotalView({ row }: { row: PipelineRow }) {
   return (
     <span className="whitespace-nowrap text-sm">
       {row.budget ? <span className="mr-1.5 text-xs text-muted-foreground">Budget</span> : null}
-      <Money cents={row.totalCents} showZeroCents={!row.budget} className="font-semibold text-foreground" />
+      <Money
+        cents={row.totalCents}
+        showZeroCents={!row.budget}
+        className="font-semibold text-foreground"
+      />
     </span>
   );
 }
 
-const HEAD = "h-11 bg-glass-solid px-2 text-left text-xs font-medium text-muted-foreground first:pl-5 last:pr-5";
+const HEAD =
+  "h-11 bg-glass-solid px-2 text-left text-xs font-medium text-muted-foreground first:pl-5 last:pr-5";
 const CELL = "px-2 py-3 align-middle first:pl-5 last:pr-5";
 
 export function TripsList({
@@ -240,7 +266,10 @@ export function TripsList({
   const [keepsHidden, setKeepsHidden] = useHiddenKeeps(viewerId);
   const keeps = showKosKeeps && !keepsHidden;
 
-  async function run(key: string, action: () => Promise<{ success: boolean; message?: string; error?: string }>) {
+  async function run(
+    key: string,
+    action: () => Promise<{ success: boolean; message?: string; error?: string }>
+  ) {
     setBusy(key);
     try {
       const result = await action();
@@ -262,9 +291,17 @@ export function TripsList({
       staff={staff}
       canAssign={canAssign}
       busy={busy === row.key}
-      onClaim={() => run(row.key, () => (row.kind === "lead" ? claimInquiryAction(row.id) : claimTripAction(row.id)))}
+      onClaim={() =>
+        run(row.key, () =>
+          row.kind === "lead" ? claimInquiryAction(row.id) : claimTripAction(row.id)
+        )
+      }
       onAssign={(userId) =>
-        run(row.key, () => (row.kind === "lead" ? assignInquiryAction(row.id, userId) : assignTripAction(row.id, userId)))
+        run(row.key, () =>
+          row.kind === "lead"
+            ? assignInquiryAction(row.id, userId)
+            : assignTripAction(row.id, userId)
+        )
       }
     />
   );
@@ -296,9 +333,15 @@ export function TripsList({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold text-foreground">{row.guestName}</p>
+                <p className="truncate text-[15px] font-semibold text-foreground">
+                  {row.guestName}
+                </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  <Link href={row.href} onClick={(e) => e.stopPropagation()} className="font-semibold text-foreground/90">
+                  <Link
+                    href={row.href}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-semibold text-foreground/90"
+                  >
                     {row.ref}
                   </Link>
                   {` · ${row.source}`}
@@ -309,7 +352,9 @@ export function TripsList({
             <div className="flex items-end justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold text-foreground">{row.title ?? "—"}</p>
-                {row.detail ? <p className="truncate text-[13px] text-muted-foreground">{row.detail}</p> : null}
+                {row.detail ? (
+                  <p className="truncate text-[13px] text-muted-foreground">{row.detail}</p>
+                ) : null}
               </div>
               <div className="shrink-0 text-right">
                 <TotalView row={row} />
@@ -334,12 +379,24 @@ export function TripsList({
             {/* Opaque and above the rows' buttons. */}
             <thead className="sticky top-0 z-20 bg-glass-solid">
               <tr className="border-b border-glass-border">
-                <th scope="col" className={HEAD}>Trip</th>
-                <th scope="col" className={HEAD}>Guest</th>
-                <th scope="col" className={HEAD}>Boat and when</th>
-                <th scope="col" className={HEAD}>Next</th>
-                <th scope="col" className={cn(HEAD, "text-right")}>Total</th>
-                <th scope="col" className={HEAD}>Paid</th>
+                <th scope="col" className={HEAD}>
+                  Trip
+                </th>
+                <th scope="col" className={HEAD}>
+                  Guest
+                </th>
+                <th scope="col" className={HEAD}>
+                  Boat and when
+                </th>
+                <th scope="col" className={HEAD}>
+                  Next
+                </th>
+                <th scope="col" className={cn(HEAD, "text-right")}>
+                  Total
+                </th>
+                <th scope="col" className={HEAD}>
+                  Paid
+                </th>
                 {showKosKeeps ? (
                   <th scope="col" className={cn(HEAD, "text-right")}>
                     <span className="inline-flex items-center gap-1.5">
@@ -348,17 +405,19 @@ export function TripsList({
                         type="button"
                         variant="glass"
                         size="icon"
-                        className="size-6 rounded-full border-0 text-muted-foreground"
+                        className="size-8 rounded-full border-0 text-muted-foreground"
                         aria-label={keeps ? "Hide KOS keeps" : "Show KOS keeps"}
                         title={keeps ? "Hide KOS keeps" : "Show KOS keeps"}
                         onClick={() => setKeepsHidden(keeps)}
                       >
-                        {keeps ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                        {keeps ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                       </Button>
                     </span>
                   </th>
                 ) : null}
-                <th scope="col" className={HEAD}>Assigned</th>
+                <th scope="col" className={HEAD}>
+                  Assigned
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -380,16 +439,25 @@ export function TripsList({
                     <span className="block text-xs text-muted-foreground">{row.source}</span>
                   </td>
                   <td className={cn(CELL, "max-w-[14rem]")}>
-                    <span className="block truncate font-medium text-foreground" title={row.guestName}>
+                    <span
+                      className="block truncate font-medium text-foreground"
+                      title={row.guestName}
+                    >
                       {row.guestName}
                     </span>
                   </td>
                   <td className={cn(CELL, "max-w-[16rem]")}>
-                    <span className="block truncate font-semibold text-foreground" title={row.title ?? undefined}>
+                    <span
+                      className="block truncate font-semibold text-foreground"
+                      title={row.title ?? undefined}
+                    >
                       {row.title ?? "—"}
                     </span>
                     {row.detail ? (
-                      <span className="block truncate text-[13px] text-muted-foreground" title={row.detail}>
+                      <span
+                        className="block truncate text-[13px] text-muted-foreground"
+                        title={row.detail}
+                      >
                         {row.detail}
                       </span>
                     ) : null}
@@ -405,7 +473,9 @@ export function TripsList({
                   </td>
                   {showKosKeeps ? (
                     <td className={cn(CELL, "text-right")}>
-                      {keeps ? <Money cents={row.kosKeepsCents} className="text-sm text-foreground/85" /> : null}
+                      {keeps ? (
+                        <Money cents={row.kosKeepsCents} className="text-sm text-foreground/85" />
+                      ) : null}
                     </td>
                   ) : null}
                   <td className={cn(CELL, "w-[9rem]")}>{assignedCell(row)}</td>

@@ -1,23 +1,13 @@
-import type { ReactNode } from "react";
+import { Percent, UserRound } from "lucide-react";
 import { CommissionLineRow } from "@/features/commissions/components/CommissionLineRow";
 import { getMyEarnings } from "@/features/commissions/commissions.data";
-import { money, MoneyNote } from "@/features/money/components/MoneyRow";
+import { money, MoneyList } from "@/features/money/components/MoneyRow";
 import { pageError } from "@/features/trips/components/trip-page/page-errors";
-import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
+import { AdminEmptyState } from "@/shared/admin/components/AdminEmptyState";
+import { GlassFigure, GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { formatBps } from "@/shared/money";
 
 const PATH = "/brokers/earnings";
-
-/** One figure: what it is, the number, and one line under it. */
-function Figure({ label, value, line }: { label: string; value: ReactNode; line: ReactNode }) {
-  return (
-    <GlassPanel className="gap-1 p-5">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="text-2xl font-semibold tracking-tight tabular-nums text-foreground xl:text-3xl">{value}</p>
-      <p className="text-[13px] text-muted-foreground">{line}</p>
-    </GlassPanel>
-  );
-}
 
 /**
  * The broker's Earnings (PORTALS 5.1): owed to them and paid this year, their
@@ -31,9 +21,13 @@ export default async function BrokerEarningsPage() {
 
   if (!earnings) {
     return (
-      <GlassPage>
+      <GlassPage compact>
         <GlassHeader title="Earnings" />
-        <MoneyNote>Your login isn&apos;t set up as a broker yet. Ask KOS to add your rate.</MoneyNote>
+        <AdminEmptyState
+          icon={UserRound}
+          title="Your login isn't set up as a broker yet"
+          description="Ask KOS to add your rate. Your trips and what you earn on them show here after that."
+        />
       </GlassPage>
     );
   }
@@ -51,29 +45,38 @@ export default async function BrokerEarningsPage() {
       .join(" · ") || "Nothing owed right now";
 
   return (
-    <GlassPage>
+    <GlassPage compact>
       <GlassHeader title="Earnings" />
-      <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Figure label="Owed to you" value={money(owed)} line={owedLine} />
-          <Figure
-            label="Paid this year"
-            value={money(totals.paidThisYearCents)}
-            line={paidTrips === 0 ? "No trips paid yet" : `${paidTrips} trip${paidTrips === 1 ? "" : "s"}`}
-          />
-          <Figure
-            label="Your rate"
-            value={broker.rateBps !== null ? formatBps(broker.rateBps) : "Not set"}
-            line={broker.paidVia === "PAYROLL" ? "Paid through payroll" : "Paid by Zelle"}
-          />
-        </div>
+      <div className="flex flex-col gap-5">
+        <GlassPanel className="gap-0 p-0">
+          <dl className="grid grid-cols-1 divide-y divide-glass-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <GlassFigure label="Owed to you" value={money(owed)} line={owedLine} />
+            <GlassFigure
+              label="Paid this year"
+              value={money(totals.paidThisYearCents)}
+              line={
+                paidTrips === 0
+                  ? "No trips paid yet"
+                  : `${paidTrips} trip${paidTrips === 1 ? "" : "s"}`
+              }
+            />
+            <GlassFigure
+              label="Your rate"
+              value={broker.rateBps !== null ? formatBps(broker.rateBps) : "Not set"}
+              line={broker.paidVia === "PAYROLL" ? "Paid through payroll" : "Paid by Zelle"}
+            />
+          </dl>
+        </GlassPanel>
 
         {lines.length === 0 ? (
-          <MoneyNote>No commissions yet.</MoneyNote>
+          <AdminEmptyState
+            icon={Percent}
+            title="No commissions yet"
+            description="Each trip you bring shows here with what you earn on it."
+          />
         ) : (
-          <GlassPanel className="gap-4 p-4 sm:p-6">
-            <h2 className="px-1 text-base font-semibold tracking-tight text-foreground">Trips</h2>
-            <ul className="flex flex-col gap-2">
+          <GlassPanel className="gap-4" title="Trips">
+            <MoneyList>
               {lines.map((line) => (
                 <CommissionLineRow
                   key={line.id}
@@ -82,7 +85,7 @@ export default async function BrokerEarningsPage() {
                   brokerRateBps={broker.rateBps}
                 />
               ))}
-            </ul>
+            </MoneyList>
           </GlassPanel>
         )}
       </div>

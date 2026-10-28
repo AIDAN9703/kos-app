@@ -1,12 +1,26 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { dayLabel, MoneyChip, MoneyNote, MoneyRow } from "@/features/money/components/MoneyRow";
+import { Percent } from "lucide-react";
+import {
+  dayLabel,
+  DotTitle,
+  MoneyChip,
+  MoneyList,
+  MoneyNote,
+  MoneyRow,
+  MonthStep,
+} from "@/features/money/components/MoneyRow";
+import { AdminEmptyState } from "@/shared/admin/components/AdminEmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { AccessDenied } from "@/shared/lib/errors";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { formatBps } from "@/shared/money";
 import { getCommissionsBoard } from "../commissions.data";
-import type { BrokerCommissions, CommissionLine, CommissionsBoardVM, PayrollRow } from "../commissions.types";
+import type {
+  BrokerCommissions,
+  CommissionLine,
+  CommissionsBoardVM,
+  PayrollRow,
+} from "../commissions.types";
 import { monthName, monthWords } from "../domain/commission-words";
 import { payrollReference } from "../domain/pay";
 import { CommissionLineRow } from "./CommissionLineRow";
@@ -41,11 +55,17 @@ export async function CommissionsTab({
   } catch (error) {
     if (error instanceof AccessDenied) throw error;
     console.error("[Money] Couldn't load commissions", error);
-    return <MoneyNote retryHref={TAB_HREF}>Couldn&apos;t load commissions.</MoneyNote>;
+    return <MoneyNote retryHref={TAB_HREF}>Couldn&apos;t load commissions</MoneyNote>;
   }
 
   if (board.brokers.length === 0 && !board.payroll?.rows.length) {
-    return <MoneyNote>No commissions yet.</MoneyNote>;
+    return (
+      <AdminEmptyState
+        icon={Percent}
+        title="No commissions yet"
+        description="When a broker brings a trip, their commission shows here."
+      />
+    );
   }
 
   return (
@@ -58,55 +78,48 @@ export async function CommissionsTab({
   );
 }
 
-function Dot({ tone }: { tone: "warn" | "info" | "ok" | "neutral" }) {
-  const color = { warn: "bg-warning", info: "bg-info", ok: "bg-success", neutral: "bg-muted-foreground" }[tone];
-  return <span aria-hidden className={`size-2 shrink-0 rounded-full ${color}`} />;
-}
-
-function MonthLink({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      className="inline-flex size-9 items-center justify-center rounded-full bg-glass-strong text-foreground transition-colors hover:bg-glass-inset"
-    >
-      {children}
-    </Link>
-  );
-}
-
 /** The month's payroll list: each team broker, what's on it, and Mark {month} paid. */
 function PayrollPanel({ payroll }: { payroll: NonNullable<CommissionsBoardVM["payroll"]> }) {
   const owing = payroll.rows.some((r) => r.payableIds.length > 0);
   return (
-    <GlassPanel className="gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1">
-        <h2 className="flex items-center gap-2.5 text-base font-semibold tracking-tight text-foreground">
-          <Dot tone={owing ? "warn" : "neutral"} />
-          Payroll · {monthWords(payroll.month)}
+    <GlassPanel className="gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
+          <DotTitle tone={owing ? "warn" : "neutral"}>
+            Payroll · {monthWords(payroll.month)}
+          </DotTitle>
         </h2>
         <div className="flex items-center gap-2">
           {payroll.rows.length > 0 ? (
             <span className="mr-1 text-sm text-muted-foreground">
-              Total <span className="font-semibold tabular-nums text-foreground">{money(payroll.totalCents)}</span>
+              Total{" "}
+              <span className="font-semibold tabular-nums text-foreground">
+                {money(payroll.totalCents)}
+              </span>
             </span>
           ) : null}
-          <MonthLink href={monthHref(payroll.prevMonth)} label={`Payroll for ${monthWords(payroll.prevMonth)}`}>
-            <ChevronLeft className="size-4" />
-          </MonthLink>
-          <MonthLink href={monthHref(payroll.nextMonth)} label={`Payroll for ${monthWords(payroll.nextMonth)}`}>
-            <ChevronRight className="size-4" />
-          </MonthLink>
+          <MonthStep
+            href={monthHref(payroll.prevMonth)}
+            label={`Payroll for ${monthWords(payroll.prevMonth)}`}
+            dir="prev"
+          />
+          <MonthStep
+            href={monthHref(payroll.nextMonth)}
+            label={`Payroll for ${monthWords(payroll.nextMonth)}`}
+            dir="next"
+          />
         </div>
       </div>
       {payroll.rows.length === 0 ? (
-        <p className="px-1 text-sm text-muted-foreground">Nothing on payroll for {monthName(payroll.month)}.</p>
+        <p className="py-4 text-center text-sm text-muted-foreground">
+          Nothing on payroll for {monthName(payroll.month)}.
+        </p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <MoneyList>
           {payroll.rows.map((r) => (
             <PayrollLine key={r.brokerId} row={r} month={payroll.month} />
           ))}
-        </ul>
+        </MoneyList>
       )}
     </GlassPanel>
   );
@@ -123,7 +136,9 @@ function PayrollLine({ row, month }: { row: PayrollRow; month: string }) {
     <MoneyRow
       href={brokerHref(row.brokerId)}
       title={row.name}
-      sub={[row.rateBps !== null ? formatBps(row.rateBps) : null, refs.join(", ")].filter(Boolean).join(" · ")}
+      sub={[row.rateBps !== null ? formatBps(row.rateBps) : null, refs.join(", ")]
+        .filter(Boolean)
+        .join(" · ")}
       meta={
         row.laterCents > 0 ? (
           <MoneyChip tone="neutral">{money(row.laterCents)} not payable yet</MoneyChip>
@@ -163,15 +178,17 @@ function BrokerPanel({ broker }: { broker: BrokerCommissions }) {
   const owed = broker.totals.owedCents + broker.totals.estimateCents;
   const payable = broker.lines.filter((l) => broker.payableIds.includes(l.id));
   return (
-    <GlassPanel className="gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-1">
+    <GlassPanel className="gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h2 className="truncate text-base font-semibold tracking-tight">
+          <h2 className="truncate text-[15px] font-semibold tracking-tight text-foreground">
             <Link href={brokerHref(broker.brokerId)} className="hover:underline">
               {broker.name}
             </Link>
           </h2>
-          <MoneyChip tone={broker.isTeam ? "info" : "neutral"}>{broker.isTeam ? "Team" : "Outside"}</MoneyChip>
+          <MoneyChip tone={broker.isTeam ? "info" : "neutral"}>
+            {broker.isTeam ? "Team" : "Outside"}
+          </MoneyChip>
           {broker.rateBps !== null ? (
             <MoneyChip tone="neutral">{formatBps(broker.rateBps)}</MoneyChip>
           ) : (
@@ -184,7 +201,9 @@ function BrokerPanel({ broker }: { broker: BrokerCommissions }) {
           </span>
           <span>
             Paid this year{" "}
-            <span className="font-semibold tabular-nums text-foreground">{money(broker.totals.paidThisYearCents)}</span>
+            <span className="font-semibold tabular-nums text-foreground">
+              {money(broker.totals.paidThisYearCents)}
+            </span>
           </span>
           {broker.isTeam ? (
             <span>Through payroll</span>
@@ -206,13 +225,13 @@ function BrokerPanel({ broker }: { broker: BrokerCommissions }) {
           ) : null}
         </div>
       </div>
-      <ul className="flex flex-col gap-2">
+      <MoneyList>
         {[...unpaid, ...shownPaid].map((l) => (
           <TripLine key={l.id} line={l} brokerRateBps={broker.rateBps} />
         ))}
-      </ul>
+      </MoneyList>
       {paid.length > shownPaid.length ? (
-        <p className="px-1 text-sm text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           And {paid.length - shownPaid.length} more paid this year.
         </p>
       ) : null}
@@ -222,5 +241,7 @@ function BrokerPanel({ broker }: { broker: BrokerCommissions }) {
 
 /** One trip: Estimate (not done yet), Owed (locked) or Paid, with when. */
 function TripLine({ line, brokerRateBps }: { line: CommissionLine; brokerRateBps: number | null }) {
-  return <CommissionLineRow line={line} href={tripHref(line.tripId)} brokerRateBps={brokerRateBps} />;
+  return (
+    <CommissionLineRow line={line} href={tripHref(line.tripId)} brokerRateBps={brokerRateBps} />
+  );
 }

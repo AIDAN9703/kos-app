@@ -29,11 +29,11 @@ function PersonChip({
   busy: boolean;
 }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-2 rounded-full bg-glass-inset py-1 pl-1 pr-1">
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-[10px] font-semibold text-foreground">
+    <span className="inline-flex h-9 max-w-full items-center gap-2 rounded-full bg-glass-inset px-1">
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-xs font-semibold text-foreground">
         {adminInitials(name) || "?"}
       </span>
-      <span className="min-w-0 truncate text-xs font-medium" title={name}>
+      <span className="min-w-0 truncate text-sm font-medium" title={name}>
         {name}
       </span>
       {onRemove ? (
@@ -41,30 +41,52 @@ function PersonChip({
           type="button"
           variant="ghost"
           size="icon"
-          className="size-6 shrink-0 rounded-full text-muted-foreground hover:text-destructive"
+          className="size-7 shrink-0 rounded-full text-muted-foreground hover:text-destructive"
           disabled={busy}
           aria-label={`Take ${name} off`}
           onClick={onRemove}
         >
-          <X className="size-3" aria-hidden />
+          <X className="size-3.5" aria-hidden />
         </Button>
       ) : (
-        <span className="w-1" />
+        <span className="w-2" />
       )}
     </span>
   );
 }
 
-function AddPill({ label, busy, onClick }: { label: string; busy: boolean; onClick: () => void }) {
+function AddPill({
+  label,
+  short,
+  busy,
+  onClick,
+}: {
+  label: string;
+  /** A phone's narrower words, so the pill stays inside the row's value column. */
+  short?: string;
+  busy: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
       disabled={busy}
       onClick={onClick}
-      className="inline-flex items-center gap-1.5 rounded-full bg-glass-inset px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+      className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-glass-inset px-3.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60"
     >
-      {busy ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
-      {label}
+      {busy ? (
+        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+      ) : (
+        <Plus className="size-3.5" aria-hidden />
+      )}
+      {short ? (
+        <>
+          <span className="sm:hidden">{short}</span>
+          <span className="max-sm:hidden">{label}</span>
+        </>
+      ) : (
+        label
+      )}
     </button>
   );
 }
@@ -96,14 +118,14 @@ function PickPerson({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
-        <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto pr-1">
+        <div className="-mx-1 flex max-h-72 flex-col gap-1.5 overflow-y-auto px-1">
           {options.map((o) => (
             <button
               key={o.userId}
               type="button"
               disabled={busy}
               onClick={() => onPick(o.userId)}
-              className="flex w-full min-w-0 flex-col rounded-xl bg-glass-inset px-3 py-2 text-left transition-colors hover:bg-foreground/10"
+              className="flex w-full min-w-0 flex-col gap-0.5 rounded-xl bg-glass-inset px-3.5 py-2.5 text-left transition-colors hover:bg-foreground/10 disabled:opacity-60"
             >
               <span className="truncate text-sm font-medium">{o.name}</span>
               <span className="truncate text-xs text-muted-foreground">{o.email}</span>
@@ -164,6 +186,7 @@ export function CaptainControl({
       {editable ? (
         <AddPill
           label={boat.captain ? "Change" : "Assign captain"}
+          short={boat.captain ? undefined : "Assign"}
           busy={busy}
           onClick={() => setOpen(true)}
         />

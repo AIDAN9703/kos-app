@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useQueryStates } from "nuqs";
-import { CalendarRange, Hand, KeyRound, MapPin, Plus, Radio, Sailboat, User } from "lucide-react";
+import { CalendarRange, Hand, KeyRound, MapPin, Radio, Sailboat, User } from "lucide-react";
 import { LANE_LABELS, LANES, type Lane } from "@/features/pipeline/domain/lanes";
 import { WAITING_ON, WAITING_ON_LABELS } from "@/features/pipeline/domain/next-move";
 import { pipelineSearchParams } from "@/features/pipeline/pipeline.searchParams";
@@ -19,7 +18,7 @@ import {
   type FilterChipItem,
   type SegmentedOption,
 } from "@/shared/admin/filters";
-import { Button } from "@/shared/components/ui/button";
+import { ListTitle } from "@/shared/admin/components/glass";
 import { CHANNELS } from "@/shared/domain/values";
 import { CHANNEL_LABELS } from "../../trip-presentation";
 import type { StaffOption } from "./AssignedCell";
@@ -69,7 +68,10 @@ export function TripsListToolbar({
   /** Owners only for admins. */
   choices: PipelineChoices;
 }) {
-  const [filters, setFilters] = useQueryStates(pipelineSearchParams, { clearOnDefault: true, shallow: false });
+  const [filters, setFilters] = useQueryStates(pipelineSearchParams, {
+    clearOnDefault: true,
+    shallow: false,
+  });
   const update = (patch: { [K in keyof typeof filters]?: (typeof filters)[K] | null }) =>
     void setFilters({ ...patch, page: 1 });
   const searching = filters.search.trim().length > 0;
@@ -99,33 +101,40 @@ export function TripsListToolbar({
     });
 
   const chips: FilterChipItem[] = [];
-  const chip = (key: string, label: string, remove: () => void) => chips.push({ key, label, onRemove: remove });
-  if (filters.waiting) chip("waiting", `Waiting on: ${WAITING_ON_LABELS[filters.waiting]}`, () => update({ waiting: null }));
-  if (filters.region) chip("region", `Region: ${regionNameIn(regions, filters.region)}`, () => update({ region: null }));
-  if (filters.channel) chip("channel", `Channel: ${CHANNEL_LABELS[filters.channel]}`, () => update({ channel: null }));
+  const chip = (key: string, label: string, remove: () => void) =>
+    chips.push({ key, label, onRemove: remove });
+  if (filters.waiting)
+    chip("waiting", `Waiting on: ${WAITING_ON_LABELS[filters.waiting]}`, () =>
+      update({ waiting: null })
+    );
+  if (filters.region)
+    chip("region", `Region: ${regionNameIn(regions, filters.region)}`, () =>
+      update({ region: null })
+    );
+  if (filters.channel)
+    chip("channel", `Channel: ${CHANNEL_LABELS[filters.channel]}`, () => update({ channel: null }));
   if (filters.boat) chip("boat", `Boat: ${boatName(filters.boat)}`, () => update({ boat: null }));
-  if (filters.owner) chip("owner", `Owner: ${ownerName(filters.owner)}`, () => update({ owner: null }));
-  if (filters.staff) chip("staff", `Assigned: ${staffName(filters.staff)}`, () => update({ staff: null }));
-  if (filters.time) chip("time", `Dates: ${TIME_LABELS[filters.time]}`, () => update({ time: null }));
+  if (filters.owner)
+    chip("owner", `Owner: ${ownerName(filters.owner)}`, () => update({ owner: null }));
+  if (filters.staff)
+    chip("staff", `Assigned: ${staffName(filters.staff)}`, () => update({ staff: null }));
+  if (filters.time)
+    chip("time", `Dates: ${TIME_LABELS[filters.time]}`, () => update({ time: null }));
 
   return (
     <div className="flex flex-col gap-3 pb-4">
       <div className="flex flex-wrap items-center gap-2.5">
-        <div className="mr-1.5 flex shrink-0 items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Trips</h1>
-          <Button asChild size="icon" className="size-10 rounded-full">
-            <Link href={newHref} aria-label="New trip or lead">
-              <Plus className="size-4" />
-            </Link>
-          </Button>
-        </div>
+        <ListTitle title="Trips" add={{ label: "New trip or lead", href: newHref }} />
 
         <div className="flex min-w-[180px] flex-[1_1_180px]">
           <FilterSearch
             value={filters.search}
             // Typing a search looks across every lane (9.2); a lane picked after narrows it.
-            onChange={(search) => update(filters.search === "" && search !== "" ? { search, lane: null } : { search })}
-            placeholder={portal === "broker" ? "Search your trips and leads" : "Search every trip and lead"}
+            onChange={(search) =>
+              update(filters.search === "" && search !== "" ? { search, lane: null } : { search })
+            }
+            // Short enough to show whole beside the title on a phone.
+            placeholder="Search trips and leads"
           />
         </div>
 
@@ -135,7 +144,9 @@ export function TripsListToolbar({
             options={lanes}
             value={lane}
             // Open is the default, except while searching, where no lane means every lane.
-            onChange={(next) => update({ lane: next === "open" && !searching ? null : (next as Lane) })}
+            onChange={(next) =>
+              update({ lane: next === "open" && !searching ? null : (next as Lane) })
+            }
           />
         </div>
 

@@ -1,11 +1,18 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil } from "lucide-react";
-import { saveBoatBookingSettingsAction, saveBoatRatesAction } from "@/features/boats/boat-rates.actions";
+import {
+  saveBoatBookingSettingsAction,
+  saveBoatRatesAction,
+} from "@/features/boats/boat-rates.actions";
 import type { BoatRatesEditorVM } from "@/features/boats/boat-rates.types";
-import { centsToDollarsInput, dollarsToCentsInput, rateLength } from "@/features/boats/boat-presentation";
+import {
+  centsToDollarsInput,
+  dollarsToCentsInput,
+  rateLength,
+} from "@/features/boats/boat-presentation";
 import { fillNets, rateViews, ratesToSave, type RateView } from "@/features/boats/domain/rate-rows";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
@@ -21,11 +28,12 @@ import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money";
-import { EditRow, RowField, saveError } from "./EditRow";
+import { EditRow, RowField, saveError } from "@/shared/components/EditRow";
+import { BoatChip } from "../BoatChips";
+import { MoneyInput } from "@/shared/components/ui/money-input";
 import { RatesEditGrid } from "./RatesEditGrid";
 
 const money = (cents: number) => formatCents(cents, { showZeroCents: false });
-const chip = "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset";
 
 /** Whole percent 0–50 typed in the margin field, else null. */
 function marginOf(text: string): number | null {
@@ -37,10 +45,16 @@ function marginOf(text: string): number | null {
  * Rates and money (PORTALS 9.8): the margin on the owner's net, each rate's
  * net, guest price, margin and whether it's bookable, the cleaning fee, and
  * Fill nets for an owner's boat whose rates have none. Typing a new margin
- * shows the guest prices it would give before it's saved. Edit opens every
- * rate to change at once (RatesEditGrid).
+ * shows the guest prices it would give before it's saved. The pencil opens
+ * every rate to change at once (RatesEditGrid).
  */
-export function BoatRatesPanel({ editor, className }: { editor: BoatRatesEditorVM; className?: string }) {
+export function BoatRatesPanel({
+  editor,
+  className,
+}: {
+  editor: BoatRatesEditorVM;
+  className?: string;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
@@ -48,6 +62,7 @@ export function BoatRatesPanel({ editor, className }: { editor: BoatRatesEditorV
   const [marginError, setMarginError] = useState<string | null>(null);
   const [savingMargin, startMargin] = useTransition();
   const [filling, setFilling] = useState(false);
+  const marginId = useId();
 
   const trying = marginOf(margin);
   const marginChanged = trying !== null && trying !== editor.markupPercent;
@@ -60,9 +75,15 @@ export function BoatRatesPanel({ editor, className }: { editor: BoatRatesEditorV
     if (trying === null) return;
     startMargin(async () => {
       setMarginError(null);
-      const result = await saveBoatBookingSettingsAction({ boatId: editor.boatId, patch: { markupPercent: trying } });
+      const result = await saveBoatBookingSettingsAction({
+        boatId: editor.boatId,
+        patch: { markupPercent: trying },
+      });
       if (result.success) {
-        toast({ title: "Margin saved", description: "Guest prices that follow the net moved with it." });
+        toast({
+          title: "Margin saved",
+          description: "Guest prices that follow the net moved with it.",
+        });
         router.refresh();
       } else {
         setMarginError(saveError(result));
@@ -70,31 +91,44 @@ export function BoatRatesPanel({ editor, className }: { editor: BoatRatesEditorV
     });
   }
 
+  /** The pencil opens every rate; a typed margin waits (its Save hidden) until the grid closes. */
+  function openRates() {
+    setEditing(true);
+  }
+
   const marginField = (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Margin</span>
+      <label htmlFor={marginId} className="text-[13px] font-medium text-foreground/85">
+        Margin
+      </label>
       <span className="relative">
         <Input
+          id={marginId}
           inputMode="numeric"
-          aria-label="Margin, percent of the owner's net"
+          aria-describedby={`${marginId}-on`}
+          aria-invalid={trying === null}
           value={margin}
           onChange={(e) => setMargin(e.target.value)}
           disabled={editing}
-          className={cn("h-9 w-20 rounded-full pr-7 text-right tabular-nums", trying === null && "border-destructive")}
+          // Room for the % at the end.
+          className="w-24 pr-8 text-right tabular-nums"
         />
-        <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted-foreground">%</span>
+        <span className="pointer-events-none absolute inset-y-0 right-3.5 flex items-center text-muted-foreground">
+          %
+        </span>
       </span>
-      <span className="text-muted-foreground">on the owner&apos;s net</span>
-      {marginChanged ? (
+      <span id={`${marginId}-on`} className="text-muted-foreground">
+        on the owner&apos;s net
+      </span>
+      {marginChanged && !editing ? (
         <>
-          <Button type="button" size="sm" className="h-8 rounded-full px-4" onClick={saveMargin} disabled={savingMargin}>
+          <Button type="button" size="pill" onClick={saveMargin} disabled={savingMargin}>
             {savingMargin ? <Loader2 className="size-4 animate-spin" /> : "Save margin"}
           </Button>
           <Button
             type="button"
-            size="sm"
-            variant="ghost"
-            className="h-8 rounded-full"
+            variant="glass"
+            size="pill"
             disabled={savingMargin}
             onClick={() => setMargin(String(editor.markupPercent))}
           >
@@ -110,10 +144,14 @@ export function BoatRatesPanel({ editor, className }: { editor: BoatRatesEditorV
       title="Rates and money"
       aside={
         editing ? null : (
-          <Button type="button" variant="glass" size="sm" className="h-8 gap-1.5 rounded-full px-3.5" onClick={() => setEditing(true)}>
+          <button
+            type="button"
+            aria-label="Edit the rates"
+            onClick={openRates}
+            className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
+          >
             <Pencil className="size-3.5" />
-            Edit
-          </Button>
+          </button>
         )
       }
       className={className}
@@ -126,9 +164,11 @@ export function BoatRatesPanel({ editor, className }: { editor: BoatRatesEditorV
       ) : (
         <>
           {views.length === 0 ? (
-            <p className="py-4 text-sm text-muted-foreground">No rates yet: guests can&apos;t book it. Edit to add them.</p>
+            <p className="py-4 text-sm text-muted-foreground">
+              No rates yet: guests can&apos;t book it. Use the pencil to add them.
+            </p>
           ) : (
-            <RatesTable views={views} ownerIsHouse={editor.ownerIsHouse} onAddNet={() => setEditing(true)} />
+            <RatesTable views={views} ownerIsHouse={editor.ownerIsHouse} onAddNet={openRates} />
           )}
           <EditRow
             label="Cleaning fee"
@@ -137,23 +177,34 @@ export function BoatRatesPanel({ editor, className }: { editor: BoatRatesEditorV
             onSave={(text) => {
               const cents = dollarsToCentsInput(text);
               if (cents !== null && Number.isNaN(cents)) {
-                return Promise.resolve({ success: false, error: "The cleaning fee is a dollar amount." });
+                return Promise.resolve({
+                  success: false,
+                  error: "The cleaning fee is a dollar amount.",
+                });
               }
-              return saveBoatBookingSettingsAction({ boatId: editor.boatId, patch: { cleaningFeeCents: cents } });
+              return saveBoatBookingSettingsAction({
+                boatId: editor.boatId,
+                patch: { cleaningFeeCents: cents },
+              });
             }}
             edit={(draft, set) => (
               <RowField label="Added to every trip, empty for none">
-                <Input inputMode="decimal" value={draft} onChange={(e) => set(e.target.value)} className="h-10 rounded-xl tabular-nums" />
+                <MoneyInput
+                  aria-label="Cleaning fee"
+                  value={draft}
+                  onChange={(e) => set(e.target.value)}
+                />
               </RowField>
             )}
           />
           {toFill.length > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-glass-inset px-4 py-3">
-              <p className="text-sm text-muted-foreground">
-                Each missing net becomes the guest price ÷ {(1 + editor.markupPercent / 100).toFixed(2)}, rounded down to{" "}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass-border pt-3">
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                Each missing net becomes the guest price ÷{" "}
+                {(1 + editor.markupPercent / 100).toFixed(2)}, rounded down to{" "}
                 {money(editor.priceRoundingCents)}.
               </p>
-              <Button type="button" variant="glass" className="h-9 rounded-full px-4" onClick={() => setFilling(true)}>
+              <Button type="button" variant="glass" size="pill" onClick={() => setFilling(true)}>
                 Fill nets from guest prices
               </Button>
             </div>
@@ -165,11 +216,23 @@ export function BoatRatesPanel({ editor, className }: { editor: BoatRatesEditorV
   );
 }
 
-function NetCell({ v, ownerIsHouse, onAddNet }: { v: RateView; ownerIsHouse: boolean; onAddNet: () => void }) {
+function NetCell({
+  v,
+  ownerIsHouse,
+  onAddNet,
+}: {
+  v: RateView;
+  ownerIsHouse: boolean;
+  onAddNet: () => void;
+}) {
   if (v.netCents !== null) return <>{money(v.netCents)}</>;
   if (ownerIsHouse) return <span className="text-muted-foreground">None</span>;
   return (
-    <button type="button" onClick={onAddNet} className="font-semibold text-foreground underline underline-offset-4">
+    <button
+      type="button"
+      onClick={onAddNet}
+      className="font-semibold text-foreground underline underline-offset-4"
+    >
       Add net
     </button>
   );
@@ -179,18 +242,34 @@ function PriceCell({ v, ownerIsHouse }: { v: RateView; ownerIsHouse: boolean }) 
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-x-2">
       {money(v.guestCents)}
-      {v.setByHand && !ownerIsHouse ? <span className="text-xs font-normal text-muted-foreground">Set by hand</span> : null}
+      {v.setByHand && !ownerIsHouse ? (
+        <span className="text-xs font-normal text-muted-foreground">Set by hand</span>
+      ) : null}
     </span>
   );
 }
 
 function MarginCell({ v }: { v: RateView }) {
-  if (v.cantQuote) return <span className={cn(chip, "bg-warning-soft text-warning ring-warning/40")}>Can&apos;t be quoted</span>;
-  return v.marginCents === null ? <span className="text-muted-foreground">—</span> : <>{money(v.marginCents)}</>;
+  if (v.cantQuote) {
+    return <BoatChip tone="warning">Can&apos;t be quoted</BoatChip>;
+  }
+  return v.marginCents === null ? (
+    <span className="text-muted-foreground">—</span>
+  ) : (
+    <>{money(v.marginCents)}</>
+  );
 }
 
 /** A table from md up; one card per length on a phone. */
-function RatesTable({ views, ownerIsHouse, onAddNet }: { views: RateView[]; ownerIsHouse: boolean; onAddNet: () => void }) {
+function RatesTable({
+  views,
+  ownerIsHouse,
+  onAddNet,
+}: {
+  views: RateView[];
+  ownerIsHouse: boolean;
+  onAddNet: () => void;
+}) {
   const length = (v: RateView) => v.label || rateLength(v.unit, v.quantity);
   return (
     <>
@@ -206,7 +285,10 @@ function RatesTable({ views, ownerIsHouse, onAddNet }: { views: RateView[]; owne
         </thead>
         <tbody className="tabular-nums">
           {views.map((v) => (
-            <tr key={v.id} className={cn("border-t border-glass-border", !v.bookable && "text-muted-foreground")}>
+            <tr
+              key={v.id}
+              className={cn("border-t border-glass-border", !v.bookable && "text-muted-foreground")}
+            >
               <td className="h-12 py-2 pr-3 font-medium">{length(v)}</td>
               <td className="px-3 py-2 text-right font-semibold">
                 <NetCell v={v} ownerIsHouse={ownerIsHouse} onAddNet={onAddNet} />
@@ -222,12 +304,17 @@ function RatesTable({ views, ownerIsHouse, onAddNet }: { views: RateView[]; owne
           ))}
         </tbody>
       </table>
-      <ul className="flex flex-col gap-2 md:hidden">
+      <ul className="flex flex-col md:hidden">
         {views.map((v) => (
-          <li key={v.id} className={cn("rounded-2xl bg-glass-inset px-4 py-3", !v.bookable && "opacity-70")}>
+          <li
+            key={v.id}
+            className={cn("border-t border-glass-border py-3", !v.bookable && "opacity-70")}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="font-semibold text-foreground">{length(v)}</span>
-              <span className="text-xs text-muted-foreground">{v.bookable ? "Bookable" : "Not bookable"}</span>
+              <span className="text-xs text-muted-foreground">
+                {v.bookable ? "Bookable" : "Not bookable"}
+              </span>
             </div>
             <dl className="mt-2 grid grid-cols-3 gap-2 text-sm tabular-nums">
               <div>
@@ -240,7 +327,8 @@ function RatesTable({ views, ownerIsHouse, onAddNet }: { views: RateView[]; owne
                 <dt className="text-xs text-muted-foreground">Guest price</dt>
                 <dd className="font-semibold">{money(v.guestCents)}</dd>
               </div>
-              <div>
+              {/* The "Can't be quoted" chip is too wide for a third of a phone: its own row. */}
+              <div className={cn(v.cantQuote && "col-span-3")}>
                 <dt className="text-xs text-muted-foreground">Margin</dt>
                 <dd>
                   <MarginCell v={v} />
@@ -279,7 +367,10 @@ function FillNetsDialog({
     start(async () => {
       setError(null);
       const nets = new Map(filled.map((f) => [f.id, f.netCents]));
-      const result = await saveBoatRatesAction({ boatId: editor.boatId, rates: ratesToSave(editor.rates, nets) });
+      const result = await saveBoatRatesAction({
+        boatId: editor.boatId,
+        rates: ratesToSave(editor.rates, nets),
+      });
       if (result.success) {
         toast({ title: `${filled.length} net${filled.length === 1 ? "" : "s"} filled in` });
         onOpenChange(false);
@@ -292,10 +383,12 @@ function FillNetsDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
         <DialogHeader>
           <DialogTitle>Fill nets from guest prices</DialogTitle>
-          <DialogDescription>Guest prices stay as they are. Change any net later with Edit.</DialogDescription>
+          <DialogDescription>
+            Guest prices stay as they are. Change any net later with the pencil.
+          </DialogDescription>
         </DialogHeader>
         <ul className="flex flex-col divide-y divide-glass-border text-sm tabular-nums">
           {filled.map((f) => {
@@ -305,19 +398,29 @@ function FillNetsDialog({
               <li key={f.id} className="flex items-center justify-between gap-3 py-2">
                 <span className="text-foreground">{r.label || rateLength(r.unit, r.quantity)}</span>
                 <span className="text-muted-foreground">
-                  {money(r.guestPriceCents)} guest price, net <b className="font-semibold text-foreground">{money(f.netCents)}</b>
+                  {money(r.guestPriceCents)} guest price, net{" "}
+                  <b className="font-semibold text-foreground">{money(f.netCents)}</b>
                 </span>
               </li>
             );
           })}
         </ul>
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        <DialogFooter>
-          <Button variant="ghost" className="rounded-full" onClick={() => onOpenChange(false)} disabled={pending}>
+        <DialogFooter className="gap-2">
+          <Button
+            variant="glass"
+            size="pill"
+            onClick={() => onOpenChange(false)}
+            disabled={pending}
+          >
             Cancel
           </Button>
-          <Button className="rounded-full px-5" onClick={save} disabled={pending || filled.length === 0}>
-            {pending ? <Loader2 className="size-4 animate-spin" /> : `Fill ${filled.length} net${filled.length === 1 ? "" : "s"}`}
+          <Button size="pill" onClick={save} disabled={pending || filled.length === 0}>
+            {pending ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              `Fill ${filled.length} net${filled.length === 1 ? "" : "s"}`
+            )}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryStates } from "nuqs";
-import { Loader2, Plus } from "lucide-react";
 import type { CatalogMake } from "@/features/boat-catalog/boat-catalog.types";
 import { MakePicker, ModelPicker } from "@/features/boat-catalog/components/CatalogPicker";
 import { createBoat } from "@/features/boats/boat.actions";
@@ -15,9 +14,9 @@ import type { OwnerAccountOption } from "@/features/owner-accounts/owner-account
 import type { RegionChoice } from "@/features/settings/settings.types";
 import { boatCategoryEnum } from "@/database/schema/enums";
 import { SegmentedPills } from "@/shared/admin/filters";
-import { Button } from "@/shared/components/ui/button";
+import { FormSheet } from "@/shared/components/FormSheet";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -25,28 +24,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/components/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/components/ui/sheet";
 import type { OwnerApproval, RegionId } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { boatSearchParams } from "../searchParams";
 
 type Category = (typeof boatCategoryEnum.enumValues)[number];
-
-/** The Boats list's gold button: opens the sheet, keeping the filters. */
-export function NewBoatButton() {
-  const [, setParams] = useQueryStates(boatSearchParams);
-  return (
-    <Button
-      type="button"
-      className="h-9 gap-1.5 rounded-full px-4 font-semibold"
-      onClick={() => void setParams({ new: 1 })}
-    >
-      <Plus className="size-3.5" />
-      New boat
-    </Button>
-  );
-}
-
 
 const EMPTY = {
   name: "",
@@ -106,8 +88,7 @@ export function NewBoatSheet({
     setValues((v) => ({ ...v, [key]: value }));
   const close = () => void setParams({ new: null });
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submit() {
     setSaving(true);
     setError(null);
     const result = await createBoat({
@@ -128,162 +109,141 @@ export function NewBoatSheet({
       setError(result.fieldErrors ? null : (result.error ?? "Couldn't add the boat."));
       return;
     }
-    toast({ title: `${values.name.trim()} added`, description: "It's hidden until you turn it on." });
+    toast({
+      title: `${values.name.trim()} added`,
+      description: "It's hidden until you turn it on.",
+    });
     router.push(`/admin/boats/${result.data.id}`);
   }
 
-  const message = (key: string) =>
-    errors[key]?.[0] ? <p className="text-xs text-destructive">{errors[key]?.[0]}</p> : null;
+  const fieldError = (key: string) => errors[key]?.[0];
 
   return (
     <>
-      <Sheet open={isOpen} onOpenChange={(next) => (next ? void setParams({ new: 1 }) : close())}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 bg-card p-0 sm:max-w-md">
-          <SheetHeader className="border-b border-border px-6 py-5 text-left">
-            <SheetTitle>New boat</SheetTitle>
-            <SheetDescription className="sr-only">What starts a boat: its name, owner and region.</SheetDescription>
-          </SheetHeader>
+      <FormSheet
+        open={isOpen}
+        onOpenChange={(next) => (next ? void setParams({ new: 1 }) : !saving && close())}
+        title="New boat"
+        description="Its name, owner and region. The boat page opens next to finish it."
+        submitLabel="Add boat"
+        savingLabel="Adding…"
+        saving={saving}
+        error={error}
+        onSubmit={submit}
+      >
+        <Field label="Name" htmlFor="boat-name" error={fieldError("name")}>
+          <Input
+            id="boat-name"
+            value={values.name}
+            onChange={(e) => set("name", e.target.value)}
+            placeholder="Kismet"
+            maxLength={120}
+            autoFocus
+            aria-invalid={Boolean(fieldError("name"))}
+          />
+        </Field>
 
-          <form id="new-boat-form" onSubmit={submit} className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-            <div className="space-y-1.5">
-              <Label htmlFor="boat-name">Name</Label>
-              <Input
-                id="boat-name"
-                value={values.name}
-                onChange={(e) => set("name", e.target.value)}
-                placeholder="Kismet"
-                maxLength={120}
-                autoFocus
-                className="rounded-xl"
-              />
-              {message("name")}
-            </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Make" htmlFor="boat-make" optional error={fieldError("make")}>
+            <MakePicker
+              id="boat-make"
+              mode="add"
+              catalog={catalog}
+              value={values.make}
+              onChange={(next) =>
+                setValues((v) => ({ ...v, make: next, model: next === v.make ? v.model : "" }))
+              }
+              invalid={Boolean(fieldError("make"))}
+            />
+          </Field>
+          <Field label="Model" htmlFor="boat-model" optional error={fieldError("model")}>
+            <ModelPicker
+              id="boat-model"
+              mode="add"
+              catalog={catalog}
+              make={values.make}
+              value={values.model}
+              onChange={(next) => set("model", next)}
+              invalid={Boolean(fieldError("model"))}
+            />
+          </Field>
+        </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Make</Label>
-                <MakePicker
-                  mode="add"
-                  catalog={catalog}
-                  value={values.make}
-                  onChange={(next) => setValues((v) => ({ ...v, make: next, model: next === v.make ? v.model : "" }))}
-                  className="h-10 rounded-xl"
-                />
-                {message("make")}
-              </div>
-              <div className="space-y-1.5">
-                <Label>Model</Label>
-                <ModelPicker
-                  mode="add"
-                  catalog={catalog}
-                  make={values.make}
-                  value={values.model}
-                  onChange={(next) => set("model", next)}
-                  className="h-10 rounded-xl"
-                />
-                {message("model")}
-              </div>
-            </div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Field label="Type" htmlFor="boat-type">
+            <Select value={values.category} onValueChange={(v) => set("category", v as Category)}>
+              <SelectTrigger id="boat-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {boatCategoryEnum.enumValues.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {categoryLabel(c)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Length (ft)" htmlFor="boat-length" error={fieldError("lengthFt")}>
+            <Input
+              id="boat-length"
+              inputMode="numeric"
+              value={values.lengthFt}
+              onChange={(e) => set("lengthFt", e.target.value.replace(/\D/g, ""))}
+              placeholder="55"
+              aria-invalid={Boolean(fieldError("lengthFt"))}
+              className="tabular-nums"
+            />
+          </Field>
+          <Field label="Guests (up to)" htmlFor="boat-guests" error={fieldError("capacity")}>
+            <Input
+              id="boat-guests"
+              inputMode="numeric"
+              value={values.capacity}
+              onChange={(e) => set("capacity", e.target.value.replace(/\D/g, ""))}
+              placeholder="12"
+              aria-invalid={Boolean(fieldError("capacity"))}
+              className="tabular-nums"
+            />
+          </Field>
+        </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label>Type</Label>
-                <Select value={values.category} onValueChange={(v) => set("category", v as Category)}>
-                  <SelectTrigger className="h-10 rounded-xl">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {boatCategoryEnum.enumValues.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {categoryLabel(c)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="boat-length">Length (ft)</Label>
-                <Input
-                  id="boat-length"
-                  inputMode="numeric"
-                  value={values.lengthFt}
-                  onChange={(e) => set("lengthFt", e.target.value.replace(/\D/g, ""))}
-                  placeholder="55"
-                  className="rounded-xl"
-                />
-                {message("lengthFt")}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="boat-guests">Guests (up to)</Label>
-                <Input
-                  id="boat-guests"
-                  inputMode="numeric"
-                  value={values.capacity}
-                  onChange={(e) => set("capacity", e.target.value.replace(/\D/g, ""))}
-                  placeholder="12"
-                  className="rounded-xl"
-                />
-                {message("capacity")}
-              </div>
-            </div>
-
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">Region</legend>
-              <div className="-mx-1 max-w-full overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
-                <SegmentedPills
-                  label="Region"
-                  options={activeRegions.map((r) => ({ value: r.id, label: r.name }))}
-                  value={values.regionId}
-                  onChange={(next) => set("regionId", next)}
-                />
-              </div>
-              {message("regionId")}
-            </fieldset>
-
-            <div className="space-y-1.5">
-              <Label>Owner</Label>
-              <OwnerAccountPicker
-                owners={owners}
-                value={values.ownerAccountId}
-                onChange={(id) => set("ownerAccountId", id)}
-                onNewOwner={(search) => setOwnerDialog(search)}
-                invalid={Boolean(errors.ownerAccountId)}
-                className="h-10 rounded-xl"
-              />
-              {message("ownerAccountId")}
-            </div>
-
-            {owner?.isHouse ? (
-              <p className="text-sm text-muted-foreground">KOS fleet boats never ask an owner.</p>
-            ) : (
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">Owner approval</legend>
-                <div className="-mx-1 max-w-full overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
-                  <SegmentedPills
-                    label="Owner approval"
-                    options={OWNER_APPROVAL_CHOICES}
-                    value={values.ownerApproval}
-                    onChange={(next) => set("ownerApproval", next)}
-                  />
-                </div>
-                {message("ownerApproval")}
-              </fieldset>
-            )}
-
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          </form>
-
-          <div className="flex justify-end gap-2 border-t border-border px-6 py-4">
-            <Button type="button" variant="glass" className="border-0" onClick={close} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" form="new-boat-form" className="rounded-full px-5 font-semibold" disabled={saving}>
-              {saving ? <Loader2 className="animate-spin" /> : null}
-              Add boat
-            </Button>
+        <Field label="Region" error={fieldError("regionId")}>
+          <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+            <SegmentedPills
+              label="Region"
+              options={activeRegions.map((r) => ({ value: r.id, label: r.name }))}
+              value={values.regionId}
+              onChange={(next) => set("regionId", next)}
+            />
           </div>
-        </SheetContent>
-      </Sheet>
+        </Field>
+
+        <Field label="Owner" error={fieldError("ownerAccountId")}>
+          <OwnerAccountPicker
+            owners={owners}
+            value={values.ownerAccountId}
+            onChange={(id) => set("ownerAccountId", id)}
+            onNewOwner={(search) => setOwnerDialog(search)}
+            invalid={Boolean(fieldError("ownerAccountId"))}
+          />
+        </Field>
+
+        {owner?.isHouse ? (
+          <p className="text-sm text-muted-foreground">KOS fleet boats never ask an owner.</p>
+        ) : (
+          <Field label="Owner approval" error={fieldError("ownerApproval")}>
+            <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+              <SegmentedPills
+                label="Owner approval"
+                options={OWNER_APPROVAL_CHOICES}
+                value={values.ownerApproval}
+                onChange={(next) => set("ownerApproval", next)}
+              />
+            </div>
+          </Field>
+        )}
+      </FormSheet>
 
       <NewOwnerDialog
         open={ownerDialog !== null}

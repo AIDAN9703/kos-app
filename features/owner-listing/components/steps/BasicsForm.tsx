@@ -78,7 +78,6 @@ export function BasicsForm({
             // A new make starts its model over.
             onChange={(make) => setValues((v) => ({ ...v, make, model: modelForMake(make, v) }))}
             invalid={Boolean(fieldError(fieldErrors, "make"))}
-            className="h-10"
           />
         </Field>
         <Field label="Model" htmlFor="model" error={fieldError(fieldErrors, "model")}>
@@ -90,7 +89,6 @@ export function BasicsForm({
             value={values.model}
             onChange={(model) => setValues((v) => ({ ...v, model }))}
             invalid={Boolean(fieldError(fieldErrors, "model"))}
-            className="h-10"
           />
         </Field>
         <Field label="Year built" htmlFor="yearBuilt" error={fieldError(fieldErrors, "yearBuilt")}>

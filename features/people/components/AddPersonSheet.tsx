@@ -3,20 +3,17 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryState } from "nuqs";
-import { Loader2 } from "lucide-react";
 import { createBrokerAction } from "@/features/commissions/brokers.actions";
 import { NewOwnerDialog } from "@/features/owner-accounts/components/admin/NewOwnerButton";
 import { RoleToggles } from "@/features/users/components/RoleToggles";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
 import { createUser } from "@/features/users/user.actions";
 import { SegmentedPills } from "@/shared/admin/filters";
-import { Button } from "@/shared/components/ui/button";
+import { FormSheet } from "@/shared/components/FormSheet";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/shared/components/ui/sheet";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { addGuestAction } from "../people.actions";
 import { peopleSearchParams } from "../searchParams";
 
@@ -39,7 +36,7 @@ const EMPTY = {
   phone: "",
   commissionPercent: "",
 };
-type Field = keyof typeof EMPTY;
+type Key = keyof typeof EMPTY;
 
 /** Who signs in: they get an email to choose a password. */
 const needsLogin = (what: What) => what === "captain" || what === "crew" || what === "staff";
@@ -94,8 +91,7 @@ export function AddPersonSheet() {
     router.push(to);
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submit() {
     setError(null);
     setFieldErrors({});
     if (what === "owner") {
@@ -110,7 +106,11 @@ export function AddPersonSheet() {
     }
     setSaving(true);
     if (what === "guest") {
-      const result = await addGuestAction({ name: values.name, email: values.email, phone: values.phone });
+      const result = await addGuestAction({
+        name: values.name,
+        email: values.email,
+        phone: values.phone,
+      });
       done(result, (d) => `/admin/people/${d.customerId}`);
     } else if (what === "broker") {
       const result = await createBrokerAction({
@@ -130,122 +130,149 @@ export function AddPersonSheet() {
         roles: what === "staff" ? roles : [],
       });
       // Captains and crew go on to their profile, which their page opens.
-      done(result, (d) => (what === "staff" ? `/admin/people/${d.id}` : `/admin/people/${d.id}?promote=${what}`));
+      done(result, (d) =>
+        what === "staff" ? `/admin/people/${d.id}` : `/admin/people/${d.id}?promote=${what}`
+      );
     }
   }
 
-  const field = (key: Field, label: string, props: React.ComponentProps<typeof Input> = {}) => {
+  /** One text field: the label over the input, its error under it. */
+  const field = (
+    key: Key,
+    label: string,
+    {
+      optional = false,
+      hint,
+      ...props
+    }: React.ComponentProps<typeof Input> & { optional?: boolean; hint?: string } = {}
+  ) => {
+    const id = `add-person-${key}`;
     const message = fieldErrors[key === "phone" && needsLogin(what) ? "phoneNumber" : key]?.[0];
     return (
-      <div className="space-y-1.5">
-        <Label htmlFor={`add-person-${key}`} className="text-xs font-medium text-muted-foreground">
-          {label}
-        </Label>
+      <Field
+        label={label}
+        htmlFor={id}
+        optional={optional}
+        required={props.required}
+        hint={hint}
+        error={message}
+      >
         <Input
-          id={`add-person-${key}`}
+          id={id}
           value={values[key]}
           onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
           aria-invalid={message ? true : undefined}
-          className={cn("rounded-xl", message && "border-destructive")}
           disabled={saving}
           autoComplete="off"
           {...props}
         />
-        {message ? <p className="text-xs text-destructive">{message}</p> : null}
-      </div>
+      </Field>
     );
   };
 
   return (
     <>
-      <Sheet open={open === 1} onOpenChange={(next) => (next ? void setOpen(1) : close())}>
-        <SheetContent side="right" className="flex w-full flex-col gap-0 bg-card p-0 sm:max-w-md">
-          <SheetHeader className="border-b border-border px-6 py-5 text-left">
-            <SheetTitle>Add person</SheetTitle>
-            <SheetDescription className="sr-only">Who they are and how to reach them.</SheetDescription>
-          </SheetHeader>
-
-          <form id="add-person-form" onSubmit={submit} className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
-            <fieldset className="space-y-2">
-              <legend className="text-xs font-medium text-muted-foreground">What are they?</legend>
-              <div className="-mx-1 max-w-full overflow-x-auto px-1 pt-1 [scrollbar-width:none]">
-                <SegmentedPills
-                  label="What are they?"
-                  size="sm"
-                  options={WHAT}
-                  value={what}
-                  onChange={(next) => {
-                    setWhat(next);
-                    setError(null);
-                    setFieldErrors({});
-                  }}
-                />
-              </div>
-            </fieldset>
-
-            {what === "owner" ? (
-              <p className="text-sm text-muted-foreground">
-                An owner is a person or a business whose boats KOS runs. Continue to set them up.
-              </p>
-            ) : needsLogin(what) ? (
-              <>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {field("firstName", "First name", { required: true, autoFocus: true })}
-                  {field("lastName", "Last name", { required: true })}
-                </div>
-                {field("email", "Email", { type: "email", required: true })}
-                {field("phone", "Phone (optional)", { type: "tel", placeholder: "+1 305 555 0123" })}
-                {what === "staff" ? (
-                  <fieldset className="space-y-2">
-                    <legend className="text-xs font-medium text-muted-foreground">Access</legend>
-                    <RoleToggles value={roles} onChange={setRoles} disabled={saving} />
-                  </fieldset>
-                ) : null}
-                <p className="text-xs text-muted-foreground">They&apos;ll get an email to choose their password.</p>
-              </>
-            ) : (
-              <>
-                {field("name", what === "broker" ? "Name or agency" : "Name", { required: true, autoFocus: true })}
-                {field("email", "Email (optional)", { type: "email" })}
-                {field("phone", "Phone (optional)", { type: "tel", placeholder: "+1 305 555 0123" })}
-                {what === "broker" ? (
-                  <>
-                    <div className="space-y-2">
-                      <p className="text-xs font-medium text-muted-foreground">Team or outside</p>
-                      <SegmentedPills
-                        label="Team or outside"
-                        size="sm"
-                        options={[
-                          { value: "outside", label: "Outside" },
-                          { value: "team", label: "Team" },
-                        ]}
-                        value={isTeam ? "team" : "outside"}
-                        onChange={(v) => setIsTeam(v === "team")}
-                      />
-                    </div>
-                    {field("commissionPercent", "Commission % (optional)", { inputMode: "decimal", placeholder: "10" })}
-                    <p className="text-xs text-muted-foreground">
-                      No login. To give a broker the broker portal, add them as Staff with the Broker role.
-                    </p>
-                  </>
-                ) : null}
-              </>
-            )}
-
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          </form>
-
-          <div className="flex justify-end gap-2 border-t border-border px-6 py-4">
-            <Button type="button" variant="glass" className="border-0" onClick={close} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" form="add-person-form" className="rounded-full px-5" disabled={saving}>
-              {saving ? <Loader2 className="animate-spin" /> : null}
-              {what === "owner" ? "Continue" : saving ? "Adding…" : "Add"}
-            </Button>
+      <FormSheet
+        open={open === 1}
+        onOpenChange={(next) => (next ? void setOpen(1) : close())}
+        title="Add person"
+        description="Who they are and how to reach them."
+        submitLabel={what === "owner" ? "Continue" : "Add"}
+        savingLabel="Adding…"
+        saving={saving}
+        error={error}
+        onSubmit={() => void submit()}
+      >
+        <Field label="What are they?">
+          {/* Scrolls edge to edge of the sheet, so on a phone the last pill peeks out. */}
+          <div className="-mx-6 overflow-x-auto px-6 [scrollbar-width:none]">
+            <SegmentedPills
+              label="What are they?"
+              size="sm"
+              options={WHAT}
+              value={what}
+              onChange={(next) => {
+                setWhat(next);
+                setError(null);
+                setFieldErrors({});
+              }}
+            />
           </div>
-        </SheetContent>
-      </Sheet>
+        </Field>
+
+        {what === "owner" ? (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            An owner is a person or a business whose boats KOS runs. Continue to set them up.
+          </p>
+        ) : needsLogin(what) ? (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {field("firstName", "First name", { required: true, autoFocus: true })}
+              {field("lastName", "Last name", { required: true })}
+            </div>
+            {field("email", "Email", {
+              type: "email",
+              required: true,
+              placeholder: "name@example.com",
+              hint: "They'll get an email to choose their password.",
+            })}
+            {field("phone", "Phone", {
+              type: "tel",
+              optional: true,
+              placeholder: "+1 305 555 0123",
+            })}
+            {what === "staff" ? (
+              <Field label="Access">
+                <RoleToggles label="Access" value={roles} onChange={setRoles} disabled={saving} />
+              </Field>
+            ) : null}
+          </>
+        ) : (
+          <>
+            {field("name", what === "broker" ? "Name or agency" : "Name", {
+              required: true,
+              autoFocus: true,
+            })}
+            {field("email", "Email", {
+              type: "email",
+              optional: true,
+              placeholder: "name@example.com",
+            })}
+            {field("phone", "Phone", {
+              type: "tel",
+              optional: true,
+              placeholder: "+1 305 555 0123",
+            })}
+            {what === "broker" ? (
+              <>
+                <Field label="Team or outside">
+                  <SegmentedPills
+                    label="Team or outside"
+                    size="sm"
+                    className="self-start"
+                    options={[
+                      { value: "outside", label: "Outside" },
+                      { value: "team", label: "Team" },
+                    ]}
+                    value={isTeam ? "team" : "outside"}
+                    onChange={(v) => setIsTeam(v === "team")}
+                  />
+                </Field>
+                {field("commissionPercent", "Commission %", {
+                  optional: true,
+                  inputMode: "decimal",
+                  placeholder: "10",
+                  className: "sm:w-32",
+                })}
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  No login. To give a broker the broker portal, add them as Staff with the Broker
+                  role.
+                </p>
+              </>
+            ) : null}
+          </>
+        )}
+      </FormSheet>
 
       <NewOwnerDialog
         open={ownerOpen}

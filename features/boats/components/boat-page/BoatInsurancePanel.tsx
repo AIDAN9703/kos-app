@@ -10,19 +10,19 @@ import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { localDate } from "@/shared/domain/local-time";
 import type { ActionResponse } from "@/shared/lib/types/types";
-import { cn } from "@/shared/lib/utils/general-utils";
-import { EditRow, RowField } from "./EditRow";
+import { EditRow, RowField } from "@/shared/components/EditRow";
+import { BoatChip } from "../BoatChips";
 
-const CHIP: Record<Exclude<InsuranceState, "none">, string> = {
-  ok: "bg-success-soft text-success ring-success/40",
-  soon: "bg-warning-soft text-warning ring-warning/40",
-  ended: "bg-destructive-soft text-destructive ring-destructive/40",
-};
+const CHIP_TONE = { ok: "success", soon: "warning", ended: "danger" } as const;
 
 /** One insurance field saved: the end date as a day on the boat's clock, the details, the policy. */
 export type InsuranceSave = (
   boatId: string,
-  patch: { insuranceExpiry?: string | null; insuranceInfo?: string | null; insuranceDocumentUrl?: string | null }
+  patch: {
+    insuranceExpiry?: string | null;
+    insuranceInfo?: string | null;
+    insuranceDocumentUrl?: string | null;
+  }
 ) => Promise<ActionResponse<unknown>>;
 
 /** Staff's doors: the date is a booking setting (it stops bookings), the rest listing details. */
@@ -75,7 +75,12 @@ export function BoatInsurancePanel({
           onSave={(day) => save(boatId, { insuranceExpiry: day || null })}
           edit={(draft, set) => (
             <RowField label="Last day it covers">
-              <Input type="date" value={draft} onChange={(e) => set(e.target.value)} className="h-10 rounded-xl" />
+              <Input
+                type="date"
+                value={draft}
+                onChange={(e) => set(e.target.value)}
+                className="sm:w-56"
+              />
             </RowField>
           )}
         />
@@ -96,7 +101,6 @@ export function BoatInsurancePanel({
               value={draft}
               onChange={(e) => set(e.target.value)}
               placeholder="Insurer, policy number, who to call"
-              className="min-h-24 rounded-xl"
             />
           )}
         />
@@ -126,7 +130,7 @@ export function BoatInsurancePanel({
                   entityId={boatId}
                   buttonText={draft ? "Replace the file" : "Upload the policy"}
                   variant="glass"
-                  className="rounded-full"
+                  className="border-0"
                   onUploadComplete={(url) => set(url)}
                 />
                 {draft && draft !== document ? (
@@ -141,11 +145,19 @@ export function BoatInsurancePanel({
   );
 }
 
-function EndsChip({ state, expiry, timezone }: { state: Exclude<InsuranceState, "none">; expiry: Date; timezone: string }) {
+function EndsChip({
+  state,
+  expiry,
+  timezone,
+}: {
+  state: Exclude<InsuranceState, "none">;
+  expiry: Date;
+  timezone: string;
+}) {
   return (
-    <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset", CHIP[state])}>
+    <BoatChip tone={CHIP_TONE[state]}>
       {state === "ended" ? "Ended " : ""}
       {formatInTimeZone(expiry, timezone, "MMM d, yyyy")}
-    </span>
+    </BoatChip>
   );
 }

@@ -27,7 +27,9 @@ export function CommissionLineRow({
       meta={
         <>
           <MoneyChip tone={commissionTone(line)}>{COMMISSION_STATE_WORDS[line.state]}</MoneyChip>
-          {line.rateBps !== null && line.rateBps !== brokerRateBps ? <span>at {formatBps(line.rateBps)}</span> : null}
+          {line.rateBps !== null && line.rateBps !== brokerRateBps ? (
+            <span>at {formatBps(line.rateBps)}</span>
+          ) : null}
         </>
       }
       amountCents={line.amountCents}

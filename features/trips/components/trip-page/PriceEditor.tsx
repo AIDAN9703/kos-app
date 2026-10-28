@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/shared/components/ui/dropdown-menu";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
+import { Field, FieldGroup } from "@/shared/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -14,17 +22,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/components/ui/select";
-import { formatCents, sumCents } from "@/shared/money/cents";
-import { tripTotalCents } from "@/shared/money/lines";
+import { formatBps, formatCents, sumCents } from "@/shared/money/cents";
+import { feeBaseCents, serviceFeeCents, tripTotalCents } from "@/shared/money/lines";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { draftLines, type PriceInput } from "../../domain/pricing";
 import { priceTripAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
 import type { PriceTripInput } from "../../trip.types";
-import { centsToInput, DollarField, FormSection, inputToCents, MoneyRow } from "./fields";
+import { centsToInput, DollarField, inputToCents, MoneyRow } from "./fields";
 import { activeBoats, pageRights } from "./trip-page-rules";
-import { useTripEditMode } from "./TripEditMode";
+import { useTripEditing } from "./TripEditing";
 import { useTripRunner } from "./TripRunner";
 
 type BoatPrice = { mode: "rate" | "hand"; charter: string; quantity: number; cleaning: string };
@@ -44,10 +52,53 @@ let seq = 0;
 const nextKey = () => `row-${seq++}`;
 const TRIP_LEVEL = "trip";
 
+/** The composer's words for where a charter's price comes from. */
+const PRICE_MODES: { value: BoatPrice["mode"]; label: string }[] = [
+  { value: "rate", label: "The boat's rate" },
+  { value: "hand", label: "A price I enter" },
+];
+
+/** A small round button that takes a line off the price, centred on its row's inputs (not their error lines). */
+function RemoveButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <span className="flex h-10 items-center">
+      <Button
+        type="button"
+        variant="glass"
+        size="icon"
+        className="size-9 shrink-0 rounded-full border-0 text-muted-foreground hover:text-destructive"
+        aria-label={label}
+        onClick={onClick}
+      >
+        <Trash2 className="size-4" />
+      </Button>
+    </span>
+  );
+}
+
+/**
+ * The saved service fee against the trip's own rate on its saved lines, in
+ * words; null when they match. A trip priced by the old system can differ
+ * (its flat $0.99 on top of the rate), and any saved change works it out again.
+ */
+function savedFeeNote(trip: TripPageVM): string | null {
+  const bps = trip.terms.serviceFeeBps;
+  const gap = trip.money.feeCents - serviceFeeCents(feeBaseCents(trip.lines), bps);
+  if (gap === 0) return null;
+  const rate = formatBps(bps);
+  const now =
+    gap > 0
+      ? `This trip's service fee still has the old ${formatCents(gap)} on top of ${rate}.`
+      : `This trip's service fee is ${formatCents(-gap)} under ${rate} of its lines.`;
+  return `${now} Saving a change works it out at ${rate}.`;
+}
+
 function initialBoats(trip: TripPageVM): Record<string, BoatPrice> {
   return Object.fromEntries(
     activeBoats(trip).map((b) => {
-      const charters = trip.lines.filter((l) => l.kind === "CHARTER" && l.tripBoatId === b.tripBoatId);
+      const charters = trip.lines.filter(
+        (l) => l.kind === "CHARTER" && l.tripBoatId === b.tripBoatId
+      );
       const cleaning = trip.lines
         .filter((l) => l.kind === "CLEANING" && l.tripBoatId === b.tripBoatId)
         .reduce((s, l) => s + l.amountCents, 0);
@@ -57,12 +108,29 @@ function initialBoats(trip: TripPageVM): Record<string, BoatPrice> {
       const fromRate =
         rate !== null &&
         (charters.length === 0 ||
-          (single !== null && single.unitCents === rate.unitCents && single.quantity === rate.quantity));
+          (single !== null &&
+            single.unitCents === rate.unitCents &&
+            single.quantity === rate.quantity));
       const price: BoatPrice = fromRate
-        ? { mode: "rate", charter: centsToInput(rate.unitCents), quantity: rate.quantity, cleaning: "" }
+        ? {
+            mode: "rate",
+            charter: centsToInput(rate.unitCents),
+            quantity: rate.quantity,
+            cleaning: "",
+          }
         : single
-          ? { mode: "hand", charter: centsToInput(single.unitCents), quantity: single.quantity, cleaning: "" }
-          : { mode: "hand", charter: charters.length > 0 ? centsToInput(charterCents) : "", quantity: 1, cleaning: "" };
+          ? {
+              mode: "hand",
+              charter: centsToInput(single.unitCents),
+              quantity: single.quantity,
+              cleaning: "",
+            }
+          : {
+              mode: "hand",
+              charter: charters.length > 0 ? centsToInput(charterCents) : "",
+              quantity: 1,
+              cleaning: "",
+            };
       price.cleaning = cleaning > 0 ? centsToInput(cleaning) : "";
       return [b.tripBoatId, price];
     })
@@ -73,28 +141,36 @@ function initialBoats(trip: TripPageVM): Record<string, BoatPrice> {
  * Edit trip's price: each boat's charter (from its rate for the length, or
  * by hand) and cleaning, the add-ons, other lines and the discount. The
  * service fee is worked out from them, never typed. The new total shows as
- * you type; Done saves it with the trip's details. A booked trip whose
+ * you type; Save prices the trip and closes the editor. A booked trip whose
  * balance goes up can tell the guest.
  */
 export function PriceEditor({ trip }: { trip: TripPageVM }) {
-  const { editing } = useTripEditMode();
-  if (!editing || !pageRights(trip).canPrice) return null;
+  const { priceOpen } = useTripEditing();
+  if (!priceOpen || !pageRights(trip).canPrice) return null;
   return <PriceForm trip={trip} />;
 }
 
 function PriceForm({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();
   const { toast } = useToast();
-  const { registerSaver, resized } = useTripEditMode();
+  const { resized, closePrice } = useTripEditing();
+  const panel = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState(false);
+  // Opened from the money card (or a new length): bring it into view.
+  useEffect(() => {
+    panel.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
   const boats = useMemo(() => activeBoats(trip), [trip]);
 
   const [prices, setPrices] = useState(() => initialBoats(trip));
-  /** Boats with no charter line yet: priced for the first time on Done. */
+  /** Boats with no charter line yet: priced for the first time on Save. */
   const unpricedIds = useMemo(
     () =>
       new Set(
         boats
-          .filter((b) => !trip.lines.some((l) => l.kind === "CHARTER" && l.tripBoatId === b.tripBoatId))
+          .filter(
+            (b) => !trip.lines.some((l) => l.kind === "CHARTER" && l.tripBoatId === b.tripBoatId)
+          )
           .map((b) => b.tripBoatId)
       ),
     [boats, trip.lines]
@@ -123,9 +199,13 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
       }))
   );
   const [discount, setDiscount] = useState(() =>
-    centsToInput(-trip.lines.filter((l) => l.kind === "DISCOUNT").reduce((s, l) => s + l.amountCents, 0) || null)
+    centsToInput(
+      -trip.lines.filter((l) => l.kind === "DISCOUNT").reduce((s, l) => s + l.amountCents, 0) ||
+        null
+    )
   );
-  const booked = trip.stage === "RESERVED" || trip.stage === "CONFIRMED" || trip.stage === "COMPLETED";
+  const booked =
+    trip.stage === "RESERVED" || trip.stage === "CONFIRMED" || trip.stage === "COMPLETED";
   const [notifyGuest, setNotifyGuest] = useState(true);
   const [initial] = useState(() => JSON.stringify({ prices, addOns, others, discount }));
 
@@ -135,13 +215,18 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
       const input: PriceInput = {
         boats: boats.flatMap((b) => {
           const p = prices[b.tripBoatId];
-          const unit = p.mode === "rate" ? (b.rateCharter?.unitCents ?? null) : inputToCents(p.charter);
+          const unit =
+            p.mode === "rate" ? (b.rateCharter?.unitCents ?? null) : inputToCents(p.charter);
           if (unit === null) return [];
           return [
             {
               tripBoatId: b.tripBoatId,
               boatName: b.boatName,
-              charter: { unitCents: unit, quantity: p.mode === "rate" ? (b.rateCharter?.quantity ?? 1) : p.quantity, rateId: null },
+              charter: {
+                unitCents: unit,
+                quantity: p.mode === "rate" ? (b.rateCharter?.quantity ?? 1) : p.quantity,
+                rateId: null,
+              },
               cleaningCents: inputToCents(p.cleaning),
             },
           ];
@@ -165,16 +250,22 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
         discountCents: inputToCents(discount) ?? 0,
         other: others.flatMap((o) => {
           const cents = inputToCents(o.amount);
-          return cents === null ? [] : [{ tripBoatId: o.tripBoatId, label: o.label || "Other", cents }];
+          return cents === null
+            ? []
+            : [{ tripBoatId: o.tripBoatId, label: o.label || "Other", cents }];
         }),
-        tax: trip.lines.filter((l) => l.kind === "TAX").map((l) => ({ label: l.label, cents: l.amountCents })),
+        tax: trip.lines
+          .filter((l) => l.kind === "TAX")
+          .map((l) => ({ label: l.label, cents: l.amountCents })),
         serviceFeeBps: trip.terms.serviceFeeBps,
       };
       const lines = draftLines(input);
       const amounts = lines.map((l) => ({ kind: l.kind, amountCents: l.unitCents * l.quantity }));
       const sum = (kinds: string[]) =>
         sumCents(amounts.filter((l) => kinds.includes(l.kind)).map((l) => l.amountCents));
-      const credits = sumCents(trip.lines.filter((l) => l.kind === "REFUND_CREDIT").map((l) => l.amountCents));
+      const credits = sumCents(
+        trip.lines.filter((l) => l.kind === "REFUND_CREDIT").map((l) => l.amountCents)
+      );
       // The refund credits already on the trip stay: the new lines don't replace them.
       const total = tripTotalCents([...amounts, { amountCents: credits }]);
       return {
@@ -186,19 +277,23 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
         total,
       };
     } catch (error) {
-      return { ok: false as const, error: error instanceof Error ? error.message : "Check the amounts." };
+      return {
+        ok: false as const,
+        error: error instanceof Error ? error.message : "Check the amounts.",
+      };
     }
   }, [boats, prices, addOns, others, discount, trip.lines, trip.terms.serviceFeeBps]);
 
-  const save = useRef<() => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
   async function savePrice(): Promise<{ ok: boolean }> {
     // Untouched, it saves only to price boats that have no price yet and can
-    // take their rate (Done on an unpriced trip prices it), or boats on the
-    // rate whose length changed (the details save ran first, so the server
-    // prices the new length).
+    // take their rate (Save on an unpriced trip prices it), or boats on the
+    // rate whose length changed (the When row saved the new times, so the
+    // server prices the new length).
     if (JSON.stringify({ prices, addOns, others, discount }) === initial) {
       const unpriced = boats.filter((b) => unpricedIds.has(b.tripBoatId));
-      const priceable = unpriced.every((b) => prices[b.tripBoatId].mode === "rate" && b.rateCharter);
+      const priceable = unpriced.every(
+        (b) => prices[b.tripBoatId].mode === "rate" && b.rateCharter
+      );
       const rateResized = boats.some(
         (b) => resized.has(b.tripBoatId) && prices[b.tripBoatId].mode === "rate"
       );
@@ -213,8 +308,13 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
       const p = prices[b.tripBoatId];
       // Blank: none on a priced boat; the boat's own fee on one not priced yet.
       const cleaningCents =
-        p.cleaning.trim() === "" ? (unpricedIds.has(b.tripBoatId) ? undefined : null) : inputToCents(p.cleaning);
-      if (p.cleaning.trim() !== "" && cleaningCents === null) return bad(`${b.boatName}'s cleaning isn't an amount.`);
+        p.cleaning.trim() === ""
+          ? unpricedIds.has(b.tripBoatId)
+            ? undefined
+            : null
+          : inputToCents(p.cleaning);
+      if (p.cleaning.trim() !== "" && cleaningCents === null)
+        return bad(`${b.boatName}'s cleaning isn't an amount.`);
       if (p.mode === "rate") {
         boatSpecs.push({ tripBoatId: b.tripBoatId, useRate: true, cleaningCents });
       } else {
@@ -234,8 +334,15 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
       const unit = inputToCents(a.unit);
       if (!(quantity >= 1)) return bad(`${a.label || "An add-on"} needs a quantity.`);
       if (a.addOnId === null) {
-        if (!a.label.trim() || unit === null) return bad("A one-off add-on needs a name and a price.");
-        addOnSpecs.push({ tripBoatId: a.tripBoatId, addOnId: null, label: a.label, quantity, unitCents: unit });
+        if (!a.label.trim() || unit === null)
+          return bad("A one-off add-on needs a name and a price.");
+        addOnSpecs.push({
+          tripBoatId: a.tripBoatId,
+          addOnId: null,
+          label: a.label,
+          quantity,
+          unitCents: unit,
+        });
       } else {
         addOnSpecs.push({
           tripBoatId: a.tripBoatId,
@@ -267,10 +374,12 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
     );
     return { ok: r.ok };
   }
-  useEffect(() => {
-    save.current = savePrice;
-  });
-  useEffect(() => registerSaver("price", () => save.current()), [registerSaver]);
+  async function saveAndClose() {
+    setSaving(true);
+    const r = await savePrice();
+    setSaving(false);
+    if (r.ok) closePrice();
+  }
 
   const setPrice = (id: string, patch: Partial<BoatPrice>) =>
     setPrices((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
@@ -280,232 +389,299 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
     setOthers((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   const maxBps = trip.viewer.maxDiscountBps;
-  const balanceAfter = draft.ok ? Math.max(0, draft.total - trip.money.paidCents) : null;
+  const paid = trip.money.paidCents;
+  const feeNote = savedFeeNote(trip);
+
+  const many = boats.length > 1;
 
   return (
-    <GlassPanel title="Price" className="gap-4">
-      <div className="space-y-6">
-        {boats.map((b) => {
-          const p = prices[b.tripBoatId];
-          return (
-            <FormSection key={b.tripBoatId} title={boats.length > 1 ? b.boatName : "Charter"}>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>Price from</Label>
-                  <Select
-                    value={p.mode}
-                    onValueChange={(v) =>
-                      setPrice(
-                        b.tripBoatId,
-                        v === "rate" && b.rateCharter
-                          ? { mode: "rate", charter: centsToInput(b.rateCharter.unitCents), quantity: b.rateCharter.quantity }
-                          : { mode: "hand" }
-                      )
-                    }
-                  >
-                    <SelectTrigger className="h-10">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {b.rateCharter ? (
-                        <SelectItem value="rate">
-                          The rate · {b.rateCharter.label} · {formatCents(b.rateCharter.unitCents * b.rateCharter.quantity)}
-                        </SelectItem>
-                      ) : null}
-                      <SelectItem value="hand">A price I enter</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {resized.has(b.tripBoatId) && p.mode === "rate" ? (
-                    <p className="text-xs text-muted-foreground">
-                      The times changed: Done prices it from the rate for the new length.
-                    </p>
-                  ) : !b.rateCharter ? (
-                    <p className="text-xs text-muted-foreground">No rate fits a trip this long.</p>
+    <div ref={panel} className="scroll-mt-6">
+      <GlassPanel title="Edit the price" className="gap-4 ring-1 ring-primary/40">
+        <div className="space-y-6">
+          {boats.map((b) => {
+            const p = prices[b.tripBoatId];
+            const rate = b.rateCharter;
+            return (
+              <FieldGroup key={b.tripBoatId} title={many ? b.boatName : "Charter"}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {/* No rate fits this length: the price is entered by hand (the pills
+                      stay only to move a boat still on the rate to a price by hand). */}
+                  {rate || p.mode === "rate" ? (
+                    <Field
+                      label="Price from"
+                      className="sm:col-span-2"
+                      hint={
+                        !rate ? (
+                          <span className="text-warning">
+                            No rate fits a trip this long: enter a price.
+                          </span>
+                        ) : resized.has(b.tripBoatId) && p.mode === "rate" ? (
+                          "The times changed: Save prices it from the rate for the new length."
+                        ) : (
+                          `The rate: ${rate.label} · ${formatCents(rate.unitCents * rate.quantity)}`
+                        )
+                      }
+                    >
+                      <SegmentedPills
+                        label="Price from"
+                        options={PRICE_MODES}
+                        value={p.mode}
+                        onChange={(mode) =>
+                          setPrice(
+                            b.tripBoatId,
+                            mode === "rate" && rate
+                              ? {
+                                  mode: "rate",
+                                  charter: centsToInput(rate.unitCents),
+                                  quantity: rate.quantity,
+                                }
+                              : { mode: "hand" }
+                          )
+                        }
+                        className="self-start"
+                      />
+                    </Field>
                   ) : null}
-                </div>
-                {p.mode === "hand" ? (
+                  {p.mode === "hand" ? (
+                    <DollarField
+                      id={`price-${b.tripBoatId}-charter`}
+                      label={p.quantity > 1 ? `Charter, each of ${p.quantity}` : "Charter price"}
+                      value={p.charter}
+                      onChange={(v) => setPrice(b.tripBoatId, { charter: v })}
+                      hint={rate ? undefined : "No rate fits a trip this long."}
+                    />
+                  ) : null}
                   <DollarField
-                    label={p.quantity > 1 ? `Charter, each of ${p.quantity}` : "Charter price"}
-                    value={p.charter}
-                    onChange={(v) => setPrice(b.tripBoatId, { charter: v })}
+                    id={`price-${b.tripBoatId}-cleaning`}
+                    label="Cleaning"
+                    value={p.cleaning}
+                    onChange={(v) => setPrice(b.tripBoatId, { cleaning: v })}
+                    placeholder={unpricedIds.has(b.tripBoatId) ? "The boat's fee" : "None"}
                   />
-                ) : (
-                  <div className="space-y-1.5">
-                    <Label>Charter price</Label>
-                    <p className="flex h-10 items-center rounded-xl bg-glass-inset px-3 text-sm tabular-nums">
-                      {b.rateCharter ? formatCents(b.rateCharter.unitCents * b.rateCharter.quantity) : "—"}
-                    </p>
-                  </div>
-                )}
-                <DollarField
-                  label="Cleaning"
-                  value={p.cleaning}
-                  onChange={(v) => setPrice(b.tripBoatId, { cleaning: v })}
-                  placeholder={unpricedIds.has(b.tripBoatId) ? "The boat's fee" : "None"}
-                />
-              </div>
-            </FormSection>
-          );
-        })}
+                </div>
+              </FieldGroup>
+            );
+          })}
 
-        <FormSection
-          title="Add-ons"
-          aside={
-            <AddAddOn
-              catalog={trip.pickers.addOns}
-              onAdd={(row) => setAddOns((rows) => [...rows, row])}
-              firstBoatId={boats.length === 1 ? boats[0].tripBoatId : null}
-            />
-          }
-        >
-          {addOns.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No add-ons.</p>
-          ) : (
-            <div className="space-y-2">
-              {addOns.map((a) => (
-                <div key={a.key} className="grid grid-cols-[1fr_5rem_8rem_auto] items-center gap-2">
-                  <div className="min-w-0">
+          <FieldGroup
+            title="Add-ons"
+            aside={
+              <AddAddOn
+                catalog={trip.pickers.addOns}
+                onAdd={(row) => setAddOns((rows) => [...rows, row])}
+                firstBoatId={boats.length === 1 ? boats[0].tripBoatId : null}
+              />
+            }
+          >
+            {addOns.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No add-ons.</p>
+            ) : (
+              <div className="space-y-3">
+                {/* Column names from sm; a phone stacks each row (name, then quantity and price). */}
+                <div
+                  aria-hidden
+                  className={cn(
+                    "hidden gap-2 text-[13px] font-medium text-foreground/85 sm:grid",
+                    many
+                      ? "sm:grid-cols-[minmax(0,1fr)_5rem_8rem_9rem_2.25rem]"
+                      : "sm:grid-cols-[minmax(0,1fr)_5rem_8rem_2.25rem]"
+                  )}
+                >
+                  <span>Add-on</span>
+                  <span>Quantity</span>
+                  <span>Each</span>
+                  {many ? <span>For</span> : null}
+                </div>
+                {addOns.map((a) => (
+                  <div
+                    key={a.key}
+                    className={cn(
+                      "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2",
+                      many
+                        ? "sm:grid-cols-[minmax(0,1fr)_5rem_8rem_9rem_auto]"
+                        : "sm:grid-cols-[minmax(0,1fr)_5rem_8rem_auto]"
+                    )}
+                  >
                     <Input
                       value={a.label}
                       onChange={(e) => setAddOn(a.key, { label: e.target.value })}
-                      placeholder="Name"
-                      className="h-9"
+                      placeholder="Paddleboard"
+                      aria-label="Add-on"
                     />
-                    {boats.length > 1 ? (
-                      <BoatPick
-                        boats={boats}
-                        value={a.tripBoatId}
-                        onChange={(id) => setAddOn(a.key, { tripBoatId: id })}
+                    {/* The phone's second line; from sm the two cells join the row. */}
+                    <div className="order-last col-span-2 grid grid-cols-[5rem_minmax(0,1fr)] gap-2 sm:order-none sm:col-span-1 sm:contents">
+                      <Input
+                        type="number"
+                        min={1}
+                        inputMode="numeric"
+                        value={a.quantity}
+                        onChange={(e) => setAddOn(a.key, { quantity: e.target.value })}
+                        aria-label="Quantity"
                       />
+                      <DollarField
+                        value={a.unit}
+                        onChange={(v) => setAddOn(a.key, { unit: v, priced: true })}
+                        placeholder={a.addOnId ? "Boat's price" : "0.00"}
+                        ariaLabel="Price each"
+                      />
+                    </div>
+                    {many ? (
+                      <div className="order-last col-span-2 sm:order-none sm:col-span-1">
+                        <BoatPick
+                          boats={boats}
+                          value={a.tripBoatId}
+                          onChange={(id) => setAddOn(a.key, { tripBoatId: id })}
+                        />
+                      </div>
                     ) : null}
+                    <RemoveButton
+                      label={`Remove ${a.label || "add-on"}`}
+                      onClick={() => setAddOns((rows) => rows.filter((r) => r.key !== a.key))}
+                    />
                   </div>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={a.quantity}
-                    onChange={(e) => setAddOn(a.key, { quantity: e.target.value })}
-                    className="h-9"
-                    aria-label="Quantity"
-                  />
-                  <DollarField
-                    value={a.unit}
-                    onChange={(v) => setAddOn(a.key, { unit: v, priced: true })}
-                    placeholder={a.addOnId ? "Boat's price" : "0.00"}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-9 text-muted-foreground hover:text-destructive"
-                    aria-label={`Remove ${a.label || "add-on"}`}
-                    onClick={() => setAddOns((rows) => rows.filter((r) => r.key !== a.key))}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </FormSection>
+                ))}
+              </div>
+            )}
+          </FieldGroup>
 
-        <FormSection
-          title="Other lines and discount"
-          aside={
-            <Button
-              type="button"
-              variant="glass"
-              size="sm"
-              className="h-8 gap-1.5 border-0 px-3 text-xs"
-              onClick={() =>
-                setOthers((rows) => [...rows, { key: nextKey(), tripBoatId: null, label: "", amount: "" }])
-              }
-            >
-              <Plus className="size-3.5" />
-              Line
-            </Button>
-          }
-        >
-          {others.map((o) => (
-            <div key={o.key} className="grid grid-cols-[1fr_8rem_auto] items-center gap-2">
-              <Input
-                value={o.label}
-                onChange={(e) => setOther(o.key, { label: e.target.value })}
-                placeholder="What it's for"
-                className="h-9"
-              />
-              <DollarField value={o.amount} onChange={(v) => setOther(o.key, { amount: v })} />
+          <FieldGroup
+            title="Other lines and discount"
+            aside={
               <Button
                 type="button"
-                variant="ghost"
-                size="icon"
-                className="size-9 text-muted-foreground hover:text-destructive"
-                aria-label="Remove line"
-                onClick={() => setOthers((rows) => rows.filter((r) => r.key !== o.key))}
+                variant="glass"
+                className="h-9 gap-1.5 border-0 px-4 text-[13px] font-semibold"
+                onClick={() =>
+                  setOthers((rows) => [
+                    ...rows,
+                    { key: nextKey(), tripBoatId: null, label: "", amount: "" },
+                  ])
+                }
               >
-                <Trash2 className="size-4" />
+                <Plus />
+                Add a line
               </Button>
-            </div>
-          ))}
-          <DollarField
-            label="Discount"
-            value={discount}
-            onChange={setDiscount}
-            placeholder="None"
-            className="max-w-[14rem]"
-            hint={
-              maxBps !== null
-                ? `Up to ${maxBps / 100}% of the price before the fee. More needs an admin.`
-                : "Taken off before the service fee."
             }
-          />
-        </FormSection>
-
-        <dl className="space-y-1.5 rounded-xl bg-glass-inset p-4 text-sm">
-          {draft.ok ? (
-            <>
-              <MoneyRow label="Subtotal" value={formatCents(draft.subtotal)} />
-              <MoneyRow
-                label={`Service fee (${(trip.terms.serviceFeeBps / 100).toFixed(2)}%)`}
-                value={formatCents(draft.fee)}
-                muted
+          >
+            {others.map((o) => (
+              <div
+                key={o.key}
+                className="grid grid-cols-[minmax(0,1fr)_8rem_auto] items-start gap-2"
+              >
+                <Input
+                  value={o.label}
+                  onChange={(e) => setOther(o.key, { label: e.target.value })}
+                  placeholder="Champagne, a DJ"
+                  aria-label="What it's for"
+                />
+                <DollarField value={o.amount} onChange={(v) => setOther(o.key, { amount: v })} />
+                <RemoveButton
+                  label="Remove line"
+                  onClick={() => setOthers((rows) => rows.filter((r) => r.key !== o.key))}
+                />
+              </div>
+            ))}
+            {/* Half the width, as Cleaning above it. */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <DollarField
+                id="price-discount"
+                label="Discount"
+                value={discount}
+                onChange={setDiscount}
+                placeholder="None"
+                hint={
+                  maxBps !== null
+                    ? `Up to ${maxBps / 100}% of the price before the fee. More needs an admin.`
+                    : "Taken off before the service fee."
+                }
               />
-              {draft.tax !== 0 ? <MoneyRow label="Tax" value={formatCents(draft.tax)} muted /> : null}
-              {draft.credits !== 0 ? (
-                <MoneyRow label="Refund credits" value={formatCents(draft.credits)} muted />
-              ) : null}
-              <MoneyRow label="New total" value={formatCents(draft.total)} strong />
-              {trip.money.paidCents > 0 && balanceAfter !== null ? (
+            </div>
+          </FieldGroup>
+
+          <div className="space-y-2 border-t border-glass-border pt-4">
+            {draft.ok ? (
+              <dl className="space-y-1.5 text-sm">
+                <MoneyRow label="Subtotal" value={formatCents(draft.subtotal)} />
                 <MoneyRow
-                  label="Left to pay after what's paid"
-                  value={formatCents(balanceAfter)}
+                  label={`Service fee (${formatBps(trip.terms.serviceFeeBps)})`}
+                  value={formatCents(draft.fee)}
                   muted
                 />
-              ) : null}
-            </>
-          ) : (
-            <p className="text-destructive">{draft.error}</p>
-          )}
-        </dl>
-        {booked ? (
-          <label className="flex items-start gap-2.5 text-sm">
-            <Checkbox
-              checked={notifyGuest}
-              onCheckedChange={(c) => setNotifyGuest(c === true)}
-              className="mt-0.5"
-            />
-            <span>
-              Tell the guest if what they owe goes up
-              <span className="block text-xs text-muted-foreground">
-                They get an email with the new total and a link to pay.
+                {draft.tax !== 0 ? (
+                  <MoneyRow label="Tax" value={formatCents(draft.tax)} muted />
+                ) : null}
+                {draft.credits !== 0 ? (
+                  <MoneyRow label="Refund credits" value={formatCents(draft.credits)} muted />
+                ) : null}
+                {/* The trip's saved total, so a change shows before Save. */}
+                {draft.total !== trip.money.totalCents ? (
+                  <MoneyRow label="Total now" value={formatCents(trip.money.totalCents)} muted />
+                ) : null}
+                <MoneyRow label="New total" value={formatCents(draft.total)} strong />
+                {paid > draft.total ? (
+                  <MoneyRow
+                    label="Refund due"
+                    hint="Paid more than the new total"
+                    value={formatCents(paid - draft.total)}
+                    tone="warning"
+                  />
+                ) : paid > 0 ? (
+                  <MoneyRow
+                    label="Left to pay after what's paid"
+                    value={formatCents(draft.total - paid)}
+                    muted
+                  />
+                ) : null}
+              </dl>
+            ) : (
+              <p className="text-sm text-destructive">{draft.error}</p>
+            )}
+            {feeNote ? (
+              <p className="text-xs leading-relaxed text-muted-foreground">{feeNote}</p>
+            ) : null}
+          </div>
+          {booked ? (
+            <label className="flex items-start gap-2.5 text-sm">
+              <Checkbox
+                checked={notifyGuest}
+                onCheckedChange={(c) => setNotifyGuest(c === true)}
+                className="mt-0.5"
+              />
+              <span>
+                Tell the guest if what they owe goes up
+                <span className="block text-xs text-muted-foreground">
+                  They get an email with the new total and a link to pay.
+                </span>
               </span>
-            </span>
-          </label>
-        ) : null}
-      </div>
-    </GlassPanel>
+            </label>
+          ) : null}
+        </div>
+        <div className="flex items-center justify-end gap-2 border-t border-glass-border pt-4">
+          <Button
+            type="button"
+            variant="glass"
+            className="border-0"
+            onClick={closePrice}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            className="rounded-full px-5 font-semibold"
+            onClick={() => void saveAndClose()}
+            disabled={saving}
+          >
+            {saving ? <Loader2 className="animate-spin" /> : null}
+            {saving ? "Saving…" : "Save price"}
+          </Button>
+        </div>
+      </GlassPanel>
+    </div>
   );
 }
 
+/** Which boat an add-on is for, or the whole trip (a trip with several boats). */
 function BoatPick({
   boats,
   value,
@@ -516,8 +692,11 @@ function BoatPick({
   onChange: (id: string | null) => void;
 }) {
   return (
-    <Select value={value ?? TRIP_LEVEL} onValueChange={(v) => onChange(v === TRIP_LEVEL ? null : v)}>
-      <SelectTrigger className="mt-1 h-7 border-0 bg-transparent px-1 text-xs text-muted-foreground">
+    <Select
+      value={value ?? TRIP_LEVEL}
+      onValueChange={(v) => onChange(v === TRIP_LEVEL ? null : v)}
+    >
+      <SelectTrigger aria-label="For">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -542,40 +721,42 @@ function AddAddOn({
   onAdd: (row: AddOnRow) => void;
   firstBoatId: string | null;
 }) {
+  const add = (item: TripPageVM["pickers"]["addOns"][number] | null) =>
+    onAdd({
+      key: nextKey(),
+      tripBoatId: firstBoatId,
+      addOnId: item ? item.id : null,
+      label: item ? item.name : "",
+      quantity: "1",
+      unit: item ? centsToInput(item.defaultPriceCents) : "",
+      priced: false,
+    });
   return (
-    <Select
-      value=""
-      onValueChange={(v) => {
-        const item = catalog.find((c) => c.id === v);
-        onAdd({
-          key: nextKey(),
-          tripBoatId: firstBoatId,
-          addOnId: item ? item.id : null,
-          label: item ? item.name : "",
-          quantity: "1",
-          unit: item ? centsToInput(item.defaultPriceCents) : "",
-          priced: false,
-        });
-      }}
-    >
-      <SelectTrigger
-        className={cn(
-          "h-8 w-auto gap-1.5 rounded-full border-0 bg-glass-strong px-3 text-xs font-medium"
-        )}
-        aria-label="Add an add-on"
-      >
-        <Plus className="size-3.5" />
-        <span>Add-on</span>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="one-off">A one-off</SelectItem>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="glass"
+          className="h-9 gap-1.5 border-0 px-4 text-[13px] font-semibold"
+        >
+          <Plus />
+          Add an add-on
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-72 w-64 overflow-y-auto">
         {catalog.map((c) => (
-          <SelectItem key={c.id} value={c.id}>
-            {c.name}
-            {c.defaultPriceCents !== null ? ` · ${formatCents(c.defaultPriceCents)}` : ""}
-          </SelectItem>
+          <DropdownMenuItem key={c.id} onSelect={() => add(c)}>
+            <span className="min-w-0 flex-1 truncate">{c.name}</span>
+            {c.defaultPriceCents !== null ? (
+              <span className="shrink-0 tabular-nums text-muted-foreground">
+                {formatCents(c.defaultPriceCents)}
+              </span>
+            ) : null}
+          </DropdownMenuItem>
         ))}
-      </SelectContent>
-    </Select>
+        {catalog.length > 0 ? <DropdownMenuSeparator /> : null}
+        <DropdownMenuItem onSelect={() => add(null)}>A one-off</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

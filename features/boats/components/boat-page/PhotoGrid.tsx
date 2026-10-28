@@ -9,12 +9,17 @@ import {
   useSensors,
   DragEndEvent,
 } from "@dnd-kit/core";
-import { SortableContext, sortableKeyboardCoordinates, rectSortingStrategy } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  rectSortingStrategy,
+} from "@dnd-kit/sortable";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Image as IKImage } from "@imagekit/next";
 import { getImageKitProps } from "@/shared/lib/utils/imagekit";
-import { GripVertical } from "lucide-react";
+import { GripVertical, X } from "lucide-react";
+import { cn } from "@/shared/lib/utils/general-utils";
 
 interface SortableImageProps {
   id: string;
@@ -24,14 +29,9 @@ interface SortableImageProps {
 }
 
 function SortableImage({ id, image, index, onDelete }: SortableImageProps) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+  });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -46,47 +46,49 @@ function SortableImage({ id, image, index, onDelete }: SortableImageProps) {
     <div
       ref={setNodeRef}
       style={style}
-      className={`relative group select-none ${isDragging ? "scale-105 rotate-2" : ""}`}
+      className={cn("group relative select-none", isDragging && "rotate-2 scale-105")}
       {...attributes}
     >
-      <div className="relative w-24 h-24 border border-border rounded-xl overflow-hidden bg-muted hover:shadow-md transition-all duration-200 cursor-grab active:cursor-grabbing">
-        {index === 0 && (
-          <div className="absolute top-1 left-1 bg-primary text-primary-foreground text-xs px-1.5 py-0.5 rounded-md z-10 shadow-sm font-medium">
-            Main
-          </div>
-        )}
+      <div className="relative size-24 cursor-grab overflow-hidden rounded-xl bg-glass-inset ring-1 ring-inset ring-glass-border transition-shadow hover:shadow-md active:cursor-grabbing">
         <IKImage
           src={props.src}
-          alt={`${index === 0 ? "Main" : "Gallery"} image ${index + 1}`}
+          alt={`${index === 0 ? "Cover" : "Gallery"} photo ${index + 1}`}
           width={props.width}
           height={props.height}
           sizes={props.sizes}
           loading={props.loading}
           fetchPriority={props.fetchPriority}
           transformation={props.transformation}
-          className="w-full h-full object-cover select-none"
+          className="size-full select-none object-cover"
           draggable={false}
         />
 
         {/* Drag handle */}
         <div
-          className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all duration-200 flex items-center justify-center"
+          className="absolute inset-0 flex items-center justify-center bg-dark-bg/0 transition-colors group-hover:bg-dark-bg/25"
           {...listeners}
         >
-          <GripVertical className="h-5 w-5 text-white drop-shadow-md opacity-0 group-hover:opacity-100 transition-opacity" />
+          <GripVertical className="size-5 text-white opacity-0 drop-shadow-md transition-opacity group-hover:opacity-100" />
         </div>
 
-        {/* Delete button */}
+        {index === 0 ? (
+          <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded-full bg-dark-bg/70 px-2 py-0.5 text-xs font-semibold text-white">
+            Cover
+          </span>
+        ) : null}
+
+        {/* Always shown: a phone has no hover. */}
         <button
           type="button"
-          className="absolute top-1 right-1 bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-xs font-bold z-20 shadow-sm"
+          aria-label={`Remove photo ${index + 1}`}
+          className="absolute right-1 top-1 z-20 grid size-7 place-items-center rounded-full bg-dark-bg/70 text-white transition-colors hover:bg-destructive"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
             onDelete(index);
           }}
         >
-          ×
+          <X className="size-3.5" />
         </button>
       </div>
     </div>
@@ -99,11 +101,7 @@ interface PhotoGridProps {
   onDelete: (index: number) => void;
 }
 
-export function PhotoGrid({
-  images,
-  onReorder,
-  onDelete,
-}: PhotoGridProps) {
+export function PhotoGrid({ images, onReorder, onDelete }: PhotoGridProps) {
   const sensors = useSensors(
     useSensor(PointerSensor),
     useSensor(KeyboardSensor, {
@@ -115,12 +113,8 @@ export function PhotoGrid({
     const { active, over } = event;
 
     if (over && active.id !== over.id) {
-      const oldIndex = images.findIndex(
-        (image) => `image-${image}` === active.id
-      );
-      const newIndex = images.findIndex(
-        (image) => `image-${image}` === over.id
-      );
+      const oldIndex = images.findIndex((image) => `image-${image}` === active.id);
+      const newIndex = images.findIndex((image) => `image-${image}` === over.id);
 
       if (oldIndex !== -1 && newIndex !== -1) {
         onReorder(oldIndex, newIndex);
@@ -131,11 +125,7 @@ export function PhotoGrid({
   const imageIds = images.map((image) => `image-${image}`);
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      onDragEnd={handleDragEnd}
-    >
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
       <SortableContext items={imageIds} strategy={rectSortingStrategy}>
         <div className="flex flex-wrap gap-3 justify-start">
           {images.map((image, index) => (

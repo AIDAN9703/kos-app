@@ -46,19 +46,19 @@ export function RegionsList({ regions }: { regions: RegionRow[] }) {
   }
 
   return (
-    <GlassPanel>
-      <ul className="flex flex-col gap-2">
+    <GlassPanel className="py-2">
+      <ul className="flex flex-col">
         {regions.map((region) => {
           const on = flipped[region.id] ?? region.isActive;
           const locked = region.isActive && region.liveBoatCount > 0;
           return (
             <li
               key={region.id}
-              className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl bg-glass-inset px-4 py-3"
+              className="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-1 border-b border-glass-border py-3 last:border-b-0"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-foreground">{region.name}</p>
-                <p className="text-xs text-muted-foreground">
+                <p className="mt-0.5 text-[13px] text-muted-foreground">
                   {region.timezone} · {boatsLine(region)}
                   {locked ? ", so it stays on" : null}
                 </p>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import {
   Command,
   CommandEmpty,
@@ -10,6 +10,7 @@ import {
   CommandItem,
   CommandList,
 } from "@/shared/components/ui/command";
+import { FieldButton } from "@/shared/components/ui/field-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { catalogKey, isOtherChoice, makeKey, OTHER_CHOICE } from "../boat-catalog.keys";
@@ -68,30 +69,25 @@ function CatalogPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button
+        <FieldButton
           id={id}
-          type="button"
           role="combobox"
           aria-expanded={open}
           aria-controls={listId}
           aria-invalid={invalid || undefined}
           disabled={disabled}
-          className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-sm disabled:cursor-not-allowed disabled:opacity-60",
-            invalid && "border-destructive",
-            className
-          )}
+          chevron="updown"
+          empty={!value}
+          className={className}
         >
-          <span className={cn("truncate", !value && "text-muted-foreground")}>
-            {value || placeholder}
-          </span>
-          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        </button>
+          {value || placeholder}
+        </FieldButton>
       </PopoverTrigger>
       <PopoverContent
         id={listId}
         align="start"
-        className="w-(--radix-popover-trigger-width) min-w-64 p-0"
+        // The bracket form, so cn() drops PopoverContent's own w-72 (it doesn't know w-(--x)).
+        className="w-[var(--radix-popover-trigger-width)] min-w-64 p-0"
       >
         <Command>
           <CommandInput placeholder={searchPlaceholder} value={search} onValueChange={setSearch} />
@@ -190,7 +186,7 @@ export function ModelPicker({ catalog, make, ...props }: PickerProps & { make: s
       {...props}
       disabled={!make.trim() || isOtherChoice(make)}
       options={models.map((m) => ({ key: m.id, label: m.name }))}
-      placeholder={make.trim() ? "Choose the model" : "Choose the make first"}
+      placeholder={make.trim() ? "Choose the model" : "Pick a make first"}
       searchPlaceholder={props.mode === "add" ? "Search or add a model…" : "Search models…"}
       heading="Models"
       isListed={(typed) => models.some((m) => catalogKey(m.name) === catalogKey(typed))}

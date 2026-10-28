@@ -15,21 +15,15 @@ import {
   Send,
 } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
 import { Button } from "@/shared/components/ui/button";
-import { Checkbox } from "@/shared/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/shared/components/ui/select";
+import { Field } from "@/shared/components/ui/field";
 import { BOOKED_STAGES, MANUAL_PAYMENT_METHODS } from "@/shared/domain/values";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
@@ -38,8 +32,10 @@ import type { MoneyCardLine } from "@/shared/money/money-card";
 import { extendQuoteHoldAction, sendBalanceLinkAction, sendQuoteAction } from "../../trip.actions";
 import { BUSY_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
+import { TogglePill } from "../shared/TogglePill";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripDialogs } from "./TripDialogs";
+import { useTripEditing } from "./TripEditing";
 import { useTripRunner } from "./TripRunner";
 
 /**
@@ -59,7 +55,15 @@ export function signedCents(cents: number): string {
   return cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
 }
 
-function MiniButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+function MiniButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
   return (
     <button
       type="button"
@@ -70,6 +74,16 @@ function MiniButton({ label, onClick, children }: { label: string; onClick: () =
       {children}
     </button>
   );
+}
+
+/**
+ * A narrow rail wraps between words: keep "Oct 17" and "8 hours" whole, so a
+ * line never ends on "Oct" with the day under it.
+ */
+function keepTogether(text: string): string {
+  return text
+    .replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (?=\d)/g, "$1 ")
+    .replace(/(\d) (?=[A-Za-z])/g, "$1 ");
 }
 
 function Row({
@@ -93,10 +107,10 @@ function Row({
       )}
     >
       <span className={cn("min-w-0", big && "self-center text-[15px]")}>
-        {line.label}
+        {keepTogether(line.label)}
         {line.detail ? (
           <span className="mt-0.5 block text-[12.5px] font-normal leading-snug text-muted-foreground">
-            {line.detail}
+            {keepTogether(line.detail)}
           </span>
         ) : null}
       </span>
@@ -113,10 +127,21 @@ function Row({
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section className="flex flex-col border-t border-glass-border pt-4 first:border-t-0 first:pt-0">
-      <h3 className="px-1 pb-1.5 text-[13px] font-semibold text-foreground/85">{title}</h3>
+      <div className="flex min-h-8 items-center justify-between gap-2 pb-1">
+        <h3 className="px-1 text-[13px] font-semibold text-foreground/85">{title}</h3>
+        {action}
+      </div>
       {children}
     </section>
   );
@@ -124,6 +149,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function MoneyCard({ trip }: { trip: TripPageVM }) {
   const open = useTripDialogs();
+  const { priceOpen, openPrice } = useTripEditing();
   const [expanded, setExpanded] = useState(false);
   const rights = pageRights(trip);
   const v = trip.viewer;
@@ -159,19 +185,44 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
         className="flex items-center justify-between gap-3 rounded-2xl bg-glass-inset px-4 py-3 text-left text-sm font-medium xl:hidden"
       >
         <span className="min-w-0 tabular-nums">{summary}</span>
-        <ChevronDown className={cn("size-4 shrink-0 transition-transform", expanded && "rotate-180")} />
+        <ChevronDown
+          className={cn("size-4 shrink-0 transition-transform", expanded && "rotate-180")}
+        />
       </button>
 
       <div className={cn("flex-col gap-4", expanded ? "flex" : "hidden", "xl:flex")}>
-        <Section title="Guest pays">
+        <Section
+          title="Guest pays"
+          action={
+            rights.canPrice && priced && !priceOpen ? (
+              <MiniButton label="Edit the price" onClick={() => openPrice()}>
+                <Pencil className="size-3.5" />
+              </MiniButton>
+            ) : null
+          }
+        >
           {!priced ? (
-            <p className="px-1 py-2 text-sm text-muted-foreground">
-              Not priced yet.{rights.canPrice ? " Price it from Edit trip." : ""}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 py-2 text-sm text-muted-foreground">
+              Not priced yet.
+              {rights.canPrice && !priceOpen ? (
+                <Button
+                  type="button"
+                  variant="glass"
+                  className="h-9 border-0 px-4 text-[13px] font-semibold"
+                  onClick={() => openPrice()}
+                >
+                  Price it
+                </Button>
+              ) : null}
+            </div>
           ) : null}
           <ul className="flex flex-col">
             {lines.map((l) => (
-              <Row key={l.key} line={l} action={l.paymentId ? <PaymentMenu trip={trip} paymentId={l.paymentId} /> : null} />
+              <Row
+                key={l.key}
+                line={l}
+                action={l.paymentId ? <PaymentMenu trip={trip} paymentId={l.paymentId} /> : null}
+              />
             ))}
             <ToReview trip={trip} />
           </ul>
@@ -187,7 +238,9 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
           </ul>
         ) : null}
 
-        {rights.canEdit && (rights.open || trip.money.balanceCents > 0) ? <SendToGuest trip={trip} /> : null}
+        {rights.canEdit && (rights.open || trip.money.balanceCents > 0) ? (
+          <SendToGuest trip={trip} />
+        ) : null}
       </div>
     </GlassPanel>
   );
@@ -220,9 +273,16 @@ function PaymentMenu({ trip, paymentId }: { trip: TripPageVM; paymentId: string 
   const p = trip.payments.find((x) => x.id === paymentId);
   if (!p) return null;
   const rights = pageRights(trip);
-  const manual = p.method !== null && (MANUAL_PAYMENT_METHODS as readonly string[]).includes(p.method);
-  const canRefund = trip.viewer.canRefund && rights.canEdit && p.state === "SUCCEEDED" && p.refundableCents > 0;
-  const canCorrect = trip.viewer.canRefund && rights.canEdit && p.state === "SUCCEEDED" && manual && p.refunds.length === 0;
+  const manual =
+    p.method !== null && (MANUAL_PAYMENT_METHODS as readonly string[]).includes(p.method);
+  const canRefund =
+    trip.viewer.canRefund && rights.canEdit && p.state === "SUCCEEDED" && p.refundableCents > 0;
+  const canCorrect =
+    trip.viewer.canRefund &&
+    rights.canEdit &&
+    p.state === "SUCCEEDED" &&
+    manual &&
+    p.refunds.length === 0;
   if (!canRefund && !canCorrect && !p.stripeUrl) return null;
   return (
     <DropdownMenu>
@@ -237,10 +297,14 @@ function PaymentMenu({ trip, paymentId }: { trip: TripPageVM; paymentId: string 
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48 rounded-xl">
         {canRefund ? (
-          <DropdownMenuItem onSelect={() => open({ kind: "refund", paymentId: p.id })}>Refund</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => open({ kind: "refund", paymentId: p.id })}>
+            Refund
+          </DropdownMenuItem>
         ) : null}
         {canCorrect ? (
-          <DropdownMenuItem onSelect={() => open({ kind: "correct", paymentId: p.id })}>Correct</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => open({ kind: "correct", paymentId: p.id })}>
+            Correct
+          </DropdownMenuItem>
         ) : null}
         {p.stripeUrl ? (
           <DropdownMenuItem asChild>
@@ -268,10 +332,18 @@ function ToReview({ trip }: { trip: TripPageVM }) {
       {review.map((r) => (
         <Row
           key={`review-${r.id}`}
-          line={{ label: "Refund made in Stripe", amountCents: r.amountCents, detail: "Does it lower the price?", strong: false }}
+          line={{
+            label: "Refund made in Stripe",
+            amountCents: r.amountCents,
+            detail: "Does it lower the price?",
+            strong: false,
+          }}
           action={
             trip.viewer.canRefund && rights.canEdit ? (
-              <MiniButton label="Decide this refund" onClick={() => open({ kind: "classify", refundId: r.id })}>
+              <MiniButton
+                label="Decide this refund"
+                onClick={() => open({ kind: "classify", refundId: r.id })}
+              >
                 <Pencil className="size-3.5" />
               </MiniButton>
             ) : null
@@ -285,12 +357,15 @@ function ToReview({ trip }: { trip: TripPageVM }) {
           line={{
             label: "Disputed by the guest",
             amountCents: d.amountCents,
-            detail: [
-              d.reason ? d.reason.replaceAll("_", " ") : null,
-              d.evidenceDueAt ? `answer by ${formatInTimeZone(d.evidenceDueAt, trip.timezone, "MMM d")}` : null,
-            ]
-              .filter(Boolean)
-              .join(" · ") || null,
+            detail:
+              [
+                d.reason ? d.reason.replaceAll("_", " ") : null,
+                d.evidenceDueAt
+                  ? `answer by ${formatInTimeZone(d.evidenceDueAt, trip.timezone, "MMM d")}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ") || null,
             strong: false,
           }}
           action={
@@ -338,6 +413,34 @@ function MoneyNotes({ trip }: { trip: TripPageVM }) {
 
 const HOLD_CHOICES = [24, 48, 72, 168];
 
+/** "24 hours", "3 days": a hold length as the pills say it (the composer's words). */
+const holdWords = (h: number) => (h < 48 ? `${h} hours` : `${h / 24} days`);
+
+/** Hold lengths as pills that scroll in their own row on a phone, not the page. */
+function HoldPills({
+  label,
+  choices,
+  value,
+  onChange,
+}: {
+  label: string;
+  choices: number[];
+  value: string;
+  onChange: (hours: string) => void;
+}) {
+  return (
+    <div className="-mx-1 min-w-0 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+      <SegmentedPills
+        label={label}
+        size="sm"
+        options={choices.map((h) => ({ value: String(h), label: holdWords(h) }))}
+        value={value}
+        onChange={onChange}
+      />
+    </div>
+  );
+}
+
 function HoldLine({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();
   const rights = pageRights(trip);
@@ -347,7 +450,9 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
   const hold = trip.hold!;
   const expired = hold.expiresAt !== null && hold.expiresAt.getTime() <= now;
   const canExtend =
-    rights.editOpen && trip.stage === "QUOTED" && (hold.kind === "QUOTE_HOLD" || hold.kind === "CHECKOUT_HOLD");
+    rights.editOpen &&
+    trip.stage === "QUOTED" &&
+    (hold.kind === "QUOTE_HOLD" || hold.kind === "CHECKOUT_HOLD");
 
   async function extend() {
     setBusy(true);
@@ -356,7 +461,7 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-col gap-2">
       <span>
         <span className="font-medium text-foreground">{BUSY_KIND_LABELS[hold.kind]}</span>
         {hold.expiresAt
@@ -364,23 +469,22 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
           : " · the dates are held"}
       </span>
       {canExtend ? (
-        <span className="flex items-center gap-1.5">
-          <Select value={hours} onValueChange={setHours}>
-            <SelectTrigger className="h-8 w-32 rounded-full text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {HOLD_CHOICES.map((h) => (
-                <SelectItem key={h} value={String(h)}>
-                  {h < 48 ? `${h} more hours` : `${h / 24} more days`}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button variant="glass" size="sm" className="h-8 border-0 px-3 text-xs" onClick={() => void extend()} disabled={busy}>
+        <div className="flex min-w-0 items-center gap-2">
+          <HoldPills
+            label="Extend the hold by"
+            choices={HOLD_CHOICES}
+            value={hours}
+            onChange={setHours}
+          />
+          <Button
+            variant="glass"
+            className="h-9 shrink-0 border-0 px-4 text-[13px] font-semibold"
+            onClick={() => void extend()}
+            disabled={busy}
+          >
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : "Extend"}
           </Button>
-        </span>
+        </div>
       ) : null}
     </div>
   );
@@ -400,7 +504,10 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
       const boat = trip.boats.find((b) => b.tripBoatId === l.tripBoatId);
       if (!boat || boat.ownerIsHouse) return null;
       return (
-        <MiniButton label="Edit what the owner gets" onClick={() => open({ kind: "owner-pay", tripBoatId: boat.tripBoatId })}>
+        <MiniButton
+          label="Edit what the owner gets"
+          onClick={() => open({ kind: "owner-pay", tripBoatId: boat.tripBoatId })}
+        >
           <Pencil className="size-3.5" />
         </MiniButton>
       );
@@ -512,33 +619,41 @@ function SendToGuest({ trip }: { trip: TripPageVM }) {
     <section className="flex flex-col gap-3 border-t border-glass-border pt-4">
       <h3 className="px-1 text-[13px] font-semibold text-foreground/85">Send to {first}</h3>
       {canSend ? (
-        <div className="flex flex-wrap gap-2 px-1">
-          <label className="flex items-center gap-2 rounded-full bg-glass-inset px-3.5 py-2 text-sm">
-            <Checkbox checked={email} onCheckedChange={(c) => setEmail(c === true)} disabled={!trip.customer.email} />
-            Email
-          </label>
-          <label
-            className="flex items-center gap-2 rounded-full bg-glass-inset px-3.5 py-2 text-sm"
-            title={canText ? undefined : trip.customer.phone ? "They haven't agreed to texts." : "No phone on file."}
+        <div className="flex flex-col gap-4 px-1">
+          <Field
+            label="By"
+            hint={
+              canText
+                ? undefined
+                : trip.customer.phone
+                  ? "They haven't agreed to texts."
+                  : "No phone on file."
+            }
           >
-            <Checkbox checked={sms && canText} onCheckedChange={(c) => setSms(c === true)} disabled={!canText} />
-            Text
-          </label>
+            <div role="group" aria-label={`Send to ${first} by`} className="flex flex-wrap gap-2">
+              <TogglePill
+                on={email && Boolean(trip.customer.email)}
+                disabled={!trip.customer.email}
+                onClick={() => setEmail((e) => !e)}
+              >
+                Email
+              </TogglePill>
+              <TogglePill on={sms && canText} disabled={!canText} onClick={() => setSms((t) => !t)}>
+                Text
+              </TogglePill>
+            </div>
+          </Field>
           {quoting ? (
-            <Select value={holdHours} onValueChange={setHoldHours}>
-              <SelectTrigger className="h-9 w-auto gap-2 rounded-full text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {[...new Set([trip.terms.quoteHoldHours, ...HOLD_CHOICES])]
-                  .sort((a, b) => a - b)
-                  .map((h) => (
-                    <SelectItem key={h} value={String(h)}>
-                      Hold {h < 48 ? `${h} hours` : `${h / 24} days`}
-                    </SelectItem>
-                  ))}
-              </SelectContent>
-            </Select>
+            <Field label="Hold the date for">
+              <HoldPills
+                label="Hold the date for"
+                choices={[...new Set([trip.terms.quoteHoldHours, ...HOLD_CHOICES])].sort(
+                  (a, b) => a - b
+                )}
+                value={holdHours}
+                onChange={setHoldHours}
+              />
+            </Field>
           ) : null}
         </div>
       ) : quoting ? (

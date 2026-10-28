@@ -8,7 +8,7 @@ import { confirmEnrollmentAction, startEnrollmentAction } from "@/features/auth/
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
+import { Field } from "@/shared/components/ui/field";
 import { BackupCodes } from "./BackupCodes";
 import { CodeInput } from "./CodeInput";
 import { TotpQr } from "./TotpQr";
@@ -86,7 +86,11 @@ export function EnrollTwoFactor({
         </p>
         <BackupCodes codes={setup.backupCodes} />
         <div className="flex justify-end">
-          <Button type="button" className="min-w-28 rounded-full" onClick={onFinish}>
+          <Button
+            type="button"
+            className="min-w-28 rounded-full px-5 font-semibold"
+            onClick={onFinish}
+          >
             Done
           </Button>
         </div>
@@ -109,19 +113,20 @@ export function EnrollTwoFactor({
             if (code.length === 6) void confirm(code);
           }}
         >
-          <p className="text-sm font-medium text-foreground">Enter the code the app shows</p>
-          <CodeInput
-            value={code}
-            onChange={setCode}
-            onComplete={(value) => void confirm(value)}
-            disabled={busy}
-            autoFocus={false}
-          />
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
+          {/* No htmlFor: the six boxes are one group, named by CodeInput's label. */}
+          <Field
+            label="Enter the code the app shows"
+            error={error ? <span role="alert">{error}</span> : null}
+          >
+            <CodeInput
+              value={code}
+              onChange={setCode}
+              onComplete={(value) => void confirm(value)}
+              disabled={busy}
+              autoFocus={false}
+              label="Enter the code the app shows"
+            />
+          </Field>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <button
               type="button"
@@ -137,7 +142,7 @@ export function EnrollTwoFactor({
             </button>
             <Button
               type="submit"
-              className="min-w-28 rounded-full"
+              className="min-w-28 rounded-full px-5 font-semibold"
               disabled={busy || code.length !== 6}
             >
               {busy ? <Loader2 className="animate-spin" /> : "Turn on two-factor"}
@@ -165,8 +170,11 @@ export function EnrollTwoFactor({
         }}
       >
         {hasPassword ? (
-          <div className="space-y-2">
-            <Label htmlFor="two-factor-setup-password">Your password</Label>
+          <Field
+            label="Your password"
+            htmlFor="two-factor-setup-password"
+            hint="To confirm it's you."
+          >
             <Input
               id="two-factor-setup-password"
               type="password"
@@ -174,10 +182,8 @@ export function EnrollTwoFactor({
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={busy}
-              className="h-11 rounded-xl"
             />
-            <p className="text-xs text-muted-foreground">To confirm it&apos;s you.</p>
-          </div>
+          </Field>
         ) : null}
         {error ? (
           <p role="alert" className="text-sm text-destructive">
@@ -187,7 +193,7 @@ export function EnrollTwoFactor({
         <div className="flex justify-end">
           <Button
             type="submit"
-            className="min-w-28 rounded-full"
+            className="min-w-28 rounded-full px-5 font-semibold"
             disabled={busy || (hasPassword && password.length === 0)}
           >
             {busy ? <Loader2 className="animate-spin" /> : "Get started"}

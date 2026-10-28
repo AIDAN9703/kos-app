@@ -14,12 +14,12 @@ import { markNoShowAction, reopenTripAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripDialogs } from "./TripDialogs";
-import { TripEditButton, useTripEditMode } from "./TripEditMode";
 import { useTripRunner } from "./TripRunner";
 
 /**
- * The header's glass verbs (PORTALS 9.3): Edit trip (Done while editing),
- * then ⋯ for what doesn't deserve its own button: Mark lost (nothing was
+ * The header's ⋯ (PORTALS 9.3), for what doesn't deserve its own button
+ * (facts are edited in place in Trip details, the price from the money
+ * card): Mark lost (nothing was
  * received), Reserve with pay later (admins), No-show, Reopen, and Cancel
  * and refund (money was received). Who it's assigned to is changed on the
  * contact line, and who brought it on the money card.
@@ -27,7 +27,6 @@ import { useTripRunner } from "./TripRunner";
 export function TripHeaderActions({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();
   const open = useTripDialogs();
-  const { editing } = useTripEditMode();
   const [now] = useState(() => Date.now());
   const rights = pageRights(trip);
   const v = trip.viewer;
@@ -47,7 +46,8 @@ export function TripHeaderActions({ trip }: { trip: TripPageVM }) {
     noShow:
       rights.canEdit &&
       !trip.noShow &&
-      (trip.stage === "COMPLETED" || ((trip.stage === "RESERVED" || trip.stage === "CONFIRMED") && ended)),
+      (trip.stage === "COMPLETED" ||
+        ((trip.stage === "RESERVED" || trip.stage === "CONFIRMED") && ended)),
     reopen: rights.canEdit && trip.stage === "LOST",
     lost: rights.editOpen && !received,
     cancel: v.canCancelPaid && rights.editOpen && received,
@@ -56,28 +56,42 @@ export function TripHeaderActions({ trip }: { trip: TripPageVM }) {
 
   return (
     <>
-      {rights.canPrice || rights.editOpen ? <TripEditButton /> : null}
-      {anyItem && !editing ? (
+      {anyItem ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="glass" size="icon" className="size-11 border-0" aria-label="More for this trip">
+            <Button
+              variant="glass"
+              size="icon"
+              className="size-11 border-0"
+              aria-label="More for this trip"
+            >
               <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56 rounded-xl">
-            {items.lost ? <DropdownMenuItem onSelect={() => open({ kind: "lost" })}>Mark lost</DropdownMenuItem> : null}
+            {items.lost ? (
+              <DropdownMenuItem onSelect={() => open({ kind: "lost" })}>Mark lost</DropdownMenuItem>
+            ) : null}
             {items.payLater ? (
-              <DropdownMenuItem onSelect={() => open({ kind: "pay-later" })}>Reserve with pay later</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => open({ kind: "pay-later" })}>
+                Reserve with pay later
+              </DropdownMenuItem>
             ) : null}
             {items.noShow ? (
-              <DropdownMenuItem onSelect={() => void run(() => markNoShowAction(trip.tripId))}>No-show</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void run(() => markNoShowAction(trip.tripId))}>
+                No-show
+              </DropdownMenuItem>
             ) : null}
             {items.reopen ? (
-              <DropdownMenuItem onSelect={() => void run(() => reopenTripAction(trip.tripId))}>Reopen</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void run(() => reopenTripAction(trip.tripId))}>
+                Reopen
+              </DropdownMenuItem>
             ) : null}
             {items.cancel ? (
               <>
-                {items.lost || items.payLater || items.noShow || items.reopen ? <DropdownMenuSeparator /> : null}
+                {items.lost || items.payLater || items.noShow || items.reopen ? (
+                  <DropdownMenuSeparator />
+                ) : null}
                 <DropdownMenuItem
                   className="text-destructive focus:text-destructive"
                   onSelect={() => open({ kind: "cancel-refund" })}

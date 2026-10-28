@@ -14,7 +14,11 @@ import { shortDate } from "./people-presentation";
 
 function Count({ shown, total }: { shown: number; total: number }) {
   if (total === 0) return null;
-  return <span className="text-xs tabular-nums text-muted-foreground">{total > shown ? `${shown} of ${total}` : total}</span>;
+  return (
+    <span className="text-xs tabular-nums text-muted-foreground">
+      {total > shown ? `${shown} of ${total}` : total}
+    </span>
+  );
 }
 
 /** Trips as rows that open the trip page; `showGuest` for trips someone works, not theirs. */
@@ -30,22 +34,36 @@ export function TripRows({ trips, showGuest = false }: { trips: BoardRow[]; show
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <TripRef tripRef={t.tripRef} className="text-sm text-foreground" />
-                {showGuest ? <span className="truncate text-sm text-foreground">· {t.customerName}</span> : null}
+                {showGuest ? (
+                  <span className="truncate text-sm text-foreground">· {t.customerName}</span>
+                ) : null}
                 <StageBadge stage={t.stage} />
               </div>
-              <p className="mt-1 truncate text-xs text-muted-foreground">
+              {/* On a phone the date wraps under a long boat name rather than being cut off. */}
+              <p className="mt-1 flex flex-wrap gap-x-1 text-xs text-muted-foreground">
                 {t.boats[0] ? (
                   <>
-                    {t.boats[0].name}
-                    {t.boats.length > 1 ? ` +${t.boats.length - 1}` : ""} ·{" "}
-                    <BoatTimes startsAt={t.boats[0].startsAt} endsAt={t.boats[0].endsAt} timezone={t.timezone} showYear />
+                    <span className="min-w-0 truncate">
+                      {t.boats[0].name}
+                      {t.boats.length > 1 ? ` +${t.boats.length - 1}` : ""} ·
+                    </span>
+                    <BoatTimes
+                      startsAt={t.boats[0].startsAt}
+                      endsAt={t.boats[0].endsAt}
+                      timezone={t.timezone}
+                      showYear
+                      className="whitespace-nowrap"
+                    />
                   </>
                 ) : (
                   "No boat"
                 )}
               </p>
             </div>
-            <Money cents={t.totalCents > 0 ? t.totalCents : null} className="shrink-0 text-sm font-semibold" />
+            <Money
+              cents={t.totalCents > 0 ? t.totalCents : null}
+              className="shrink-0 text-sm font-semibold"
+            />
           </Link>
         </li>
       ))}
@@ -68,7 +86,11 @@ export function PersonTrips({
   return (
     <>
       <GlassPanel title="Trips" aside={<Count shown={trips.length} total={tripsTotal} />}>
-        {trips.length === 0 ? <p className="text-sm text-muted-foreground">No trips yet.</p> : <TripRows trips={trips} />}
+        {trips.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No trips yet.</p>
+        ) : (
+          <TripRows trips={trips} />
+        )}
       </GlassPanel>
       {leads.length > 0 ? (
         <GlassPanel title="Leads" aside={<Count shown={leads.length} total={leads.length} />}>
@@ -80,9 +102,16 @@ export function PersonTrips({
                   className="flex items-center justify-between gap-4 rounded-xl px-2 py-2.5 transition-colors hover:bg-glass-inset"
                 >
                   <div className="min-w-0">
-                    <p className="line-clamp-1 text-sm text-foreground">{l.message?.trim() || l.boatName || "No message"}</p>
+                    <p className="line-clamp-1 text-sm text-foreground">
+                      {l.message?.trim() || l.boatName || "No message"}
+                    </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {[CHANNEL_LABELS[l.channel as Channel] ?? l.channel, shortDate(l.createdAt, now)].filter(Boolean).join(" · ")}
+                      {[
+                        CHANNEL_LABELS[l.channel as Channel] ?? l.channel,
+                        shortDate(l.createdAt, now),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </p>
                   </div>
                   <span className="flex shrink-0 items-center gap-2">

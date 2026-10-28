@@ -3,6 +3,7 @@
 import { startTransition, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { GlassPage, GlassPanel } from "@/shared/admin/components/glass";
+import { RetryPill } from "@/shared/admin/components/RetryPill";
 
 /**
  * An admin page that failed to load (PORTALS 9.6, States): it says so in the
@@ -34,13 +35,7 @@ export default function AdminError({
   return (
     <GlassPage>
       <GlassPanel>
-        <button
-          type="button"
-          onClick={retry}
-          className="inline-flex h-10 items-center gap-1.5 self-start rounded-full bg-glass-inset px-4 text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          Couldn&apos;t load this ·<span className="font-semibold text-foreground">Retry</span>
-        </button>
+        <RetryPill onRetry={retry} />
         {error.digest ? (
           <p className="text-xs text-muted-foreground">Reference {error.digest}</p>
         ) : null}

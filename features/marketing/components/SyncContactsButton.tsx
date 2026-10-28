@@ -40,7 +40,12 @@ export function SyncContactsButton({ pending }: { pending: number }) {
         break;
       }
       if (d.remaining === 0) {
-        toast({ title: pushed > 0 ? `${pushed.toLocaleString()} contacts synced to Resend` : "Everything's in sync" });
+        toast({
+          title:
+            pushed > 0
+              ? `${pushed.toLocaleString()} contacts synced to Resend`
+              : "Everything's in sync",
+        });
         break;
       }
       const movedOn = d.pushed > 0 || d.failedIds.length > 0;
@@ -58,8 +63,8 @@ export function SyncContactsButton({ pending }: { pending: number }) {
   }
 
   return (
-    <Button variant="glass" size="sm" className="h-9 gap-1.5 px-4" disabled={remaining !== null} onClick={() => void run()}>
-      <RefreshCw className={remaining !== null ? "h-3.5 w-3.5 animate-spin" : "h-3.5 w-3.5"} />
+    <Button variant="glass" size="pill" disabled={remaining !== null} onClick={() => void run()}>
+      <RefreshCw className={remaining !== null ? "animate-spin" : undefined} />
       {remaining !== null ? `Syncing… ${remaining.toLocaleString()} left` : "Sync to Resend"}
     </Button>
   );

@@ -42,7 +42,7 @@ export function OwnerAccountMenu({
           disabled={pending}
           className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <Avatar className="size-11 ring-1 ring-glass-border">
+          <Avatar className="size-10 ring-1 ring-glass-border">
             <AvatarImage src={user.image || undefined} alt={user.name} />
             <DefaultUserAvatarFallback size="sm" />
           </Avatar>
@@ -65,7 +65,9 @@ export function OwnerAccountMenu({
         {view.memberships.length > 1 ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Switch owner</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+              Switch owner
+            </DropdownMenuLabel>
             {view.memberships.map((m) => (
               <DropdownMenuItem
                 key={m.accountId}
@@ -79,9 +81,14 @@ export function OwnerAccountMenu({
                   })
                 }
               >
-                <Check aria-hidden className={m.accountId === view.accountId ? "size-4" : "size-4 opacity-0"} />
+                <Check
+                  aria-hidden
+                  className={m.accountId === view.accountId ? "size-4" : "size-4 opacity-0"}
+                />
                 <span className="min-w-0 flex-1 truncate">{m.accountName}</span>
-                <span className="text-xs text-muted-foreground">{OWNER_ROLE_LABELS[m.role].label}</span>
+                <span className="text-xs text-muted-foreground">
+                  {OWNER_ROLE_LABELS[m.role].label}
+                </span>
               </DropdownMenuItem>
             ))}
           </>
@@ -89,7 +96,10 @@ export function OwnerAccountMenu({
         <DropdownMenuSeparator />
         {view.viewOnly ? (
           // "Open as owner": Exit ends the read-only view and goes back to the owner face.
-          <DropdownMenuItem className="cursor-pointer gap-2" onSelect={() => start(() => exitOwnerViewAction())}>
+          <DropdownMenuItem
+            className="cursor-pointer gap-2"
+            onSelect={() => start(() => exitOwnerViewAction())}
+          >
             <LogOut className="size-4" />
             Back to admin
           </DropdownMenuItem>

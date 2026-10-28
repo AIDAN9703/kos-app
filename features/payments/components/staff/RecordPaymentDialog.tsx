@@ -4,7 +4,11 @@ import { useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { Loader2 } from "lucide-react";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
-import { DollarField, centsToInput, inputToCents } from "@/features/trips/components/trip-page/fields";
+import {
+  DollarField,
+  centsToInput,
+  inputToCents,
+} from "@/features/trips/components/trip-page/fields";
 import { PAYMENT_METHOD_LABELS } from "@/features/trips/trip-presentation";
 import type { TripPageVM } from "@/features/trips/trip-page.types";
 import { Button } from "@/shared/components/ui/button";
@@ -16,8 +20,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { DatePicker } from "@/shared/components/ui/date-picker";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -37,6 +42,14 @@ const REFERENCE_HINTS: Partial<Record<ManualPaymentMethod, string>> = {
   CHECK: "Check number",
   WIRE: "Wire reference",
   MARKETPLACE: "Payout reference",
+};
+
+/** An example reference for each method, as the placeholder. */
+const REFERENCE_EXAMPLES: Partial<Record<ManualPaymentMethod, string>> = {
+  ZELLE: "7K3M9QX2",
+  CHECK: "1042",
+  WIRE: "WT 48213",
+  MARKETPLACE: "Payout 48213",
 };
 
 /**
@@ -91,7 +104,7 @@ export function RecordPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
             <DialogTitle>Record a payment</DialogTitle>
@@ -101,10 +114,9 @@ export function RecordPaymentDialog({
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Method</Label>
+            <Field label="Method" htmlFor="record-payment-method">
               <Select value={method} onValueChange={(v) => setMethod(v as ManualPaymentMethod)}>
-                <SelectTrigger className="h-10">
+                <SelectTrigger id="record-payment-method">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -115,21 +127,25 @@ export function RecordPaymentDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label>Received on</Label>
-              <Input type="date" value={day} onChange={(e) => setDay(e.target.value)} className="h-10" />
-            </div>
+            </Field>
+            <Field label="Received on" htmlFor="record-payment-day">
+              <DatePicker id="record-payment-day" value={day} onChange={setDay} />
+            </Field>
           </div>
           <div className="space-y-2">
-            <DollarField label="Amount" value={amount} onChange={setAmount} />
+            <DollarField
+              id="record-payment-amount"
+              label="Amount"
+              value={amount}
+              onChange={setAmount}
+            />
             <div className="flex flex-wrap gap-2">
               {m.balanceCents > 0 ? (
                 <Button
                   type="button"
                   variant="glass"
                   size="sm"
-                  className="h-7 border-0 px-3 text-xs"
+                  className="h-7 px-3 text-xs"
                   onClick={() => setAmount(centsToInput(m.balanceCents))}
                 >
                   The balance, {formatCents(m.balanceCents)}
@@ -140,7 +156,7 @@ export function RecordPaymentDialog({
                   type="button"
                   variant="glass"
                   size="sm"
-                  className="h-7 border-0 px-3 text-xs"
+                  className="h-7 px-3 text-xs"
                   onClick={() => setAmount(centsToInput(depositLeft))}
                 >
                   The deposit, {formatCents(depositLeft)}
@@ -148,35 +164,39 @@ export function RecordPaymentDialog({
               ) : null}
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label>{REFERENCE_HINTS[method] ?? "Reference"}</Label>
+          <Field
+            label={REFERENCE_HINTS[method] ?? "Reference"}
+            htmlFor="record-payment-reference"
+            optional
+          >
             <Input
+              id="record-payment-reference"
               value={reference}
               onChange={(e) => setReference(e.target.value)}
-              placeholder="Optional"
+              placeholder={REFERENCE_EXAMPLES[method] ?? "Receipt 0012"}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Note</Label>
+          </Field>
+          <Field label="Note" htmlFor="record-payment-note" optional>
             <Textarea
+              id="record-payment-note"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={2}
-              className="resize-none rounded-xl"
-              placeholder="Optional"
+              className="resize-none"
+              placeholder="Sent by the guest's assistant"
             />
-          </div>
+          </Field>
           <div className="flex items-baseline justify-between rounded-xl bg-glass-inset px-3 py-2 text-sm">
             <span className="text-muted-foreground">
               {left < 0 ? "More than the balance by" : "Left to pay after this"}
             </span>
             <span className="font-semibold tabular-nums">{formatCents(Math.abs(left))}</span>
           </div>
-          <DialogFooter className="gap-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="glass"
-              className="border-0"
+              size="pill"
               onClick={() => onOpenChange(false)}
               disabled={busy}
             >
@@ -184,7 +204,7 @@ export function RecordPaymentDialog({
             </Button>
             <Button
               type="submit"
-              className="rounded-full px-5"
+              size="pill"
               disabled={busy || cents === null || cents <= 0 || !day}
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : "Record payment"}

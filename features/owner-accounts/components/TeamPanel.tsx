@@ -4,7 +4,17 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Send, X } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { SegmentedPills } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
@@ -21,11 +31,20 @@ export interface TeamActions {
   remove: (memberId: string) => Promise<ActionResponse<void>>;
 }
 
-const selectClass = "h-9 rounded-md border border-input bg-background px-2.5 text-sm";
+const ROLES = (Object.keys(OWNER_ROLE_LABELS) as OwnerAccountRole[]).map((r) => ({
+  value: r,
+  label: OWNER_ROLE_LABELS[r].label,
+}));
+
+/** The member or invite a confirm is open for. */
+type Confirming =
+  | { kind: "member"; id: string; name: string }
+  | { kind: "invite"; id: string; email: string };
 
 /**
- * The people in an owner and the invites still open. With `canManage`,
- * invite, change roles and remove; without it, read-only.
+ * The people in an owner and the invites still open, as hairline rows. With
+ * `canManage`, invite, change roles (Owner or Manager pills) and remove;
+ * without it, read-only. Removing someone or withdrawing an invite asks first.
  */
 export function TeamPanel({
   team,
@@ -47,11 +66,19 @@ export function TeamPanel({
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
+  // Who the confirm is for stays set after it closes, so its words hold while it fades out.
+  const [confirming, setConfirming] = useState<Confirming | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [email, setEmail] = useState(team.members.length === 0 ? (suggestedEmail ?? "") : "");
   const [role, setRole] = useState<OwnerAccountRole>(
     team.members.length === 0 ? "OWNER" : "MANAGER"
   );
   const now = new Date();
+
+  function ask(about: Confirming) {
+    setConfirming(about);
+    setConfirmOpen(true);
+  }
 
   function run<T>(work: () => Promise<ActionResponse<T>>, after?: () => void) {
     startTransition(async () => {
@@ -77,48 +104,43 @@ export function TeamPanel({
       {team.members.length > 0 ? (
         <ul className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
           {team.members.map((m) => (
-            <li key={m.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-              <div className="min-w-0 flex-1">
+            <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
+              <div className="min-w-0 flex-1 basis-48">
                 <p className="truncate text-sm font-medium text-foreground">
                   {m.name}
                   {m.userId === currentUserId ? (
                     <span className="ml-1.5 text-xs font-normal text-muted-foreground">(you)</span>
                   ) : null}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {m.email} · joined {formatDate(m.since)}
-                </p>
+                {/* The date on its own line, so a long email never pushes it off or splits the line. */}
+                <p className="truncate text-xs text-muted-foreground">{m.email}</p>
+                <p className="text-xs text-muted-foreground">Joined {formatDate(m.since)}</p>
               </div>
               {canManage ? (
-                <>
-                  <select
-                    aria-label={`Role for ${m.name}`}
+                <div className="flex items-center gap-1.5">
+                  <SegmentedPills
+                    label={`Role for ${m.name}`}
+                    size="sm"
+                    options={ROLES}
                     value={m.role}
+                    // Locked while a change saves.
                     disabled={pending}
-                    onChange={(e) =>
-                      run(() => actions.setRole(m.id, e.target.value as OwnerAccountRole))
-                    }
-                    className={selectClass}
-                  >
-                    {Object.entries(OWNER_ROLE_LABELS).map(([value, { label }]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => {
+                      if (!pending && next !== m.role) run(() => actions.setRole(m.id, next));
+                    }}
+                  />
                   <Button
                     variant="glass"
-                    size="icon"
-                    className="size-9 border-0"
+                    size="icon-round"
                     aria-label={`Remove ${m.name}`}
                     disabled={pending}
-                    onClick={() => run(() => actions.remove(m.id))}
+                    onClick={() => ask({ kind: "member", id: m.id, name: m.name })}
                   >
                     <X className="size-4" />
                   </Button>
-                </>
+                </div>
               ) : (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-[13px] text-muted-foreground">
                   {OWNER_ROLE_LABELS[m.role].label}
                 </span>
               )}
@@ -128,30 +150,29 @@ export function TeamPanel({
       ) : null}
 
       {team.invites.length > 0 ? (
-        <div className="grid gap-2">
-          <p className="text-xs font-medium text-muted-foreground">Invited</p>
-          <ul className="grid gap-2">
+        <div className="flex flex-col gap-1">
+          <p className="text-[13px] font-medium text-muted-foreground">Invited</p>
+          <ul className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
             {team.invites.map((inv) => {
               const expired = inv.expiresAt < now;
               return (
-                <li
-                  key={inv.id}
-                  className="flex flex-wrap items-center gap-3 rounded-xl bg-glass-inset px-4 py-2.5 ring-1 ring-glass-border ring-inset"
-                >
-                  <div className="min-w-0 flex-1">
+                <li key={inv.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
+                  <div className="min-w-0 flex-1 basis-48">
                     <p className="truncate text-sm text-foreground">{inv.email}</p>
                     <p className="text-xs text-muted-foreground">
                       {OWNER_ROLE_LABELS[inv.role].label} ·{" "}
-                      {expired
-                        ? "expired"
-                        : `sent ${formatDate(inv.sentAt)}, open until ${formatDate(inv.expiresAt)}`}
+                      {expired ? (
+                        <span className="font-medium text-warning">expired</span>
+                      ) : (
+                        `sent ${formatDate(inv.sentAt)}, open until ${formatDate(inv.expiresAt)}`
+                      )}
                     </p>
                   </div>
                   {canManage ? (
                     <div className="flex gap-1.5">
                       <Button
                         variant="glass"
-                        className="h-8 border-0 px-3 text-xs"
+                        size="pill-sm"
                         disabled={pending}
                         onClick={() => run(() => actions.resend(inv.id))}
                       >
@@ -159,11 +180,11 @@ export function TeamPanel({
                       </Button>
                       <Button
                         variant="glass"
-                        className="h-8 border-0 px-3 text-xs"
+                        size="pill-sm"
                         disabled={pending}
-                        onClick={() => run(() => actions.cancel(inv.id))}
+                        onClick={() => ask({ kind: "invite", id: inv.id, email: inv.email })}
                       >
-                        Cancel
+                        Withdraw
                       </Button>
                     </div>
                   ) : null}
@@ -176,7 +197,7 @@ export function TeamPanel({
 
       {canManage ? (
         <form
-          className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_auto] sm:items-end"
+          className="flex flex-col gap-3 pt-1"
           onSubmit={(e) => {
             e.preventDefault();
             run(
@@ -188,45 +209,84 @@ export function TeamPanel({
             );
           }}
         >
-          <label className="grid gap-1.5 text-sm">
-            <span className="text-muted-foreground">Invite by email</span>
-            <Input
-              id="team-invite-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
-            />
-          </label>
-          <label className="grid gap-1.5 text-sm">
-            <span className="text-muted-foreground">As</span>
-            <select
-              id="team-invite-role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as OwnerAccountRole)}
-              className={`${selectClass} h-10`}
-            >
-              {Object.entries(OWNER_ROLE_LABELS).map(([value, { label }]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button
-            type="submit"
-            className="h-10 gap-1.5 rounded-full px-5"
-            disabled={pending || !email}
-          >
-            {pending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-            Send invite
-          </Button>
-          <p className="text-xs text-muted-foreground sm:col-span-3">
-            {OWNER_ROLE_LABELS[role].label}: {OWNER_ROLE_LABELS[role].description}
-          </p>
+          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <Field label="Invite by email" htmlFor="team-invite-email">
+              <Input
+                id="team-invite-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+              />
+            </Field>
+            <Field label="As">
+              <SegmentedPills
+                label="Invite as"
+                className="self-start"
+                options={ROLES}
+                value={role}
+                onChange={setRole}
+              />
+            </Field>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="min-w-0 flex-1 basis-56 text-xs leading-relaxed text-muted-foreground">
+              {OWNER_ROLE_LABELS[role].label}: {OWNER_ROLE_LABELS[role].description}
+            </p>
+            <Button type="submit" size="pill" disabled={pending || !email}>
+              {pending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+              Send invite
+            </Button>
+          </div>
         </form>
       ) : null}
+
+      <Dialog
+        open={confirmOpen}
+        onOpenChange={(open) => !open && !pending && setConfirmOpen(false)}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>
+              {confirming?.kind === "invite"
+                ? `Withdraw the invite to ${confirming.email}?`
+                : `Remove ${confirming?.name}?`}
+            </DialogTitle>
+            <DialogDescription>
+              {confirming?.kind === "invite"
+                ? "The link in their email stops working. You can invite them again later."
+                : "They can no longer open this owner's portal. You can invite them again later."}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="glass"
+              size="pill"
+              onClick={() => setConfirmOpen(false)}
+              disabled={pending}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="pill"
+              disabled={pending}
+              onClick={() => {
+                if (!confirming) return;
+                const { id } = confirming;
+                run(
+                  () => (confirming.kind === "invite" ? actions.cancel(id) : actions.remove(id)),
+                  () => setConfirmOpen(false)
+                );
+              }}
+            >
+              {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+              {confirming?.kind === "invite" ? "Withdraw" : "Remove"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </GlassPanel>
   );
 }

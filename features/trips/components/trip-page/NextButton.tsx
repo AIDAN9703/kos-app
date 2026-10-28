@@ -13,7 +13,7 @@ import { DECISION_HOLDS } from "../../domain/attention";
 import type { TripPageVM } from "../../trip-page.types";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripDialogs, type TripDialog } from "./TripDialogs";
-import { useTripEditMode } from "./TripEditMode";
+import { useTripEditing } from "./TripEditing";
 import { useTripRunner } from "./TripRunner";
 
 /**
@@ -26,11 +26,11 @@ import { useTripRunner } from "./TripRunner";
 export function NextButton({ trip, className }: { trip: TripPageVM; className?: string }) {
   const run = useTripRunner();
   const open = useTripDialogs();
-  const { editing, setEditing } = useTripEditMode();
+  const { openPrice, showDetails } = useTripEditing();
   const [busy, setBusy] = useState(false);
   const [nudging, setNudging] = useState(false);
   const next = trip.next;
-  if (next.kind !== "do" || editing) return null;
+  if (next.kind !== "do") return null;
 
   const rights = pageRights(trip);
   const v = trip.viewer;
@@ -61,15 +61,22 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
   const actionFor = (verb: NextVerb): (() => void | Promise<void>) | "link" | null => {
     switch (verb) {
       case "PRICE":
+        return rights.canPrice ? () => openPrice() : null;
       case "FIX_CLASH":
-        return rights.canPrice || rights.editOpen ? () => setEditing(true) : null;
+        return rights.editOpen ? showDetails : null;
       case "SET_OWNER_PAY": {
         const boat = activeBoats(trip).find((b) => !b.ownerIsHouse && b.ownerPayCents === null);
-        return v.canSetOwnerPay && boat ? () => open({ kind: "owner-pay", tripBoatId: boat.tripBoatId }) : null;
+        return v.canSetOwnerPay && boat
+          ? () => open({ kind: "owner-pay", tripBoatId: boat.tripBoatId })
+          : null;
       }
       case "DECIDE_OWNER_PAY": {
-        const boat = trip.boats.find((b) => b.payoutHold !== null && DECISION_HOLDS.includes(b.payoutHold));
-        return v.canSetOwnerPay && boat ? () => open({ kind: "owner-pay", tripBoatId: boat.tripBoatId }) : null;
+        const boat = trip.boats.find(
+          (b) => b.payoutHold !== null && DECISION_HOLDS.includes(b.payoutHold)
+        );
+        return v.canSetOwnerPay && boat
+          ? () => open({ kind: "owner-pay", tripBoatId: boat.tripBoatId })
+          : null;
       }
       case "SEND_QUOTE":
       case "SEND_QUOTE_AGAIN":
@@ -94,7 +101,9 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
         };
       case "ANSWER_FOR_OWNER": {
         const id = next.boat?.tripBoatId;
-        return rights.editOpen && id ? () => open({ kind: "answer-for-owner", tripBoatId: id }) : null;
+        return rights.editOpen && id
+          ? () => open({ kind: "answer-for-owner", tripBoatId: id })
+          : null;
       }
       case "OFFER_ANOTHER_BOAT": {
         const id = next.boat?.tripBoatId;
@@ -107,15 +116,21 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
       case "MOVE_OR_REFUND":
         return rights.editOpen ? () => open({ kind: "move-or-refund" }) : null;
       case "REFUND": {
-        const dialog = refundFirst(trip.money.refundDueCents > 0 ? trip.money.refundDueCents : trip.money.paidCents);
+        const dialog = refundFirst(
+          trip.money.refundDueCents > 0 ? trip.money.refundDueCents : trip.money.paidCents
+        );
         return v.canRefund && rights.canEdit && dialog ? () => open(dialog) : null;
       }
       case "REVIEW_REFUND": {
         const refund = trip.payments.flatMap((p) => p.refunds).find((r) => r.needsReview);
-        return v.canRefund && rights.canEdit && refund ? () => open({ kind: "classify", refundId: refund.id }) : null;
+        return v.canRefund && rights.canEdit && refund
+          ? () => open({ kind: "classify", refundId: refund.id })
+          : null;
       }
       case "SEE_DISPUTE":
-        return trip.payments.some((p) => p.stripeUrl && p.disputes.some((d) => d.status === "OPEN")) ? "link" : null;
+        return trip.payments.some((p) => p.stripeUrl && p.disputes.some((d) => d.status === "OPEN"))
+          ? "link"
+          : null;
       case "REPLY":
       case "BUILD_TRIP":
         return null;
@@ -127,7 +142,9 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
   const gold = cn("h-11 rounded-full px-6 text-[15px] font-semibold", className);
 
   if (action === "link") {
-    const disputed = trip.payments.find((p) => p.stripeUrl && p.disputes.some((d) => d.status === "OPEN"));
+    const disputed = trip.payments.find(
+      (p) => p.stripeUrl && p.disputes.some((d) => d.status === "OPEN")
+    );
     return (
       <Button asChild className={gold}>
         <a href={disputed?.stripeUrl ?? "#"} target="_blank" rel="noreferrer">

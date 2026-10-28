@@ -6,7 +6,7 @@ import { Loader2 } from "lucide-react";
 import { verifyStepUpAction } from "@/features/auth/two-factor.actions";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
+import { Field } from "@/shared/components/ui/field";
 import { CodeInput } from "./CodeInput";
 
 /**
@@ -70,8 +70,11 @@ export function StepUpForm({
           autoFocus={autoFocus}
         />
       ) : (
-        <div className="space-y-2">
-          <Label htmlFor="two-factor-backup-code">Backup code</Label>
+        <Field
+          label="Backup code"
+          htmlFor="two-factor-backup-code"
+          hint="One of the codes you saved when you set up two-factor. Each works once."
+        >
           <Input
             id="two-factor-backup-code"
             autoComplete="off"
@@ -82,12 +85,9 @@ export function StepUpForm({
             onChange={(e) => setCode(e.target.value)}
             disabled={busy}
             autoFocus={autoFocus}
-            className="h-12 rounded-xl font-mono tracking-wide"
+            className="font-mono tracking-wide"
           />
-          <p className="text-xs text-muted-foreground">
-            One of the codes you saved when you set up two-factor. Each works once.
-          </p>
-        </div>
+        </Field>
       )}
 
       {error ? (
@@ -105,7 +105,11 @@ export function StepUpForm({
         >
           {method === "app" ? "Use a backup code" : "Use the authenticator app"}
         </button>
-        <Button type="submit" className="min-w-28 rounded-full" disabled={busy || !ready || locked}>
+        <Button
+          type="submit"
+          className="min-w-28 rounded-full px-5 font-semibold"
+          disabled={busy || !ready || locked}
+        >
           {busy ? <Loader2 className="animate-spin" /> : submitLabel}
         </Button>
       </div>

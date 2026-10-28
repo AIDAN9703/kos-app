@@ -1,11 +1,13 @@
-import Link from "next/link";
-import { Plus } from "lucide-react";
-import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+import { GlassPage, ListTitle } from "@/shared/admin/components/glass";
 import { FleetGrid } from "@/features/owner-dashboard/components/FleetGrid";
 import { NoBoatsYet } from "@/features/owner-dashboard/components/NoBoatsYet";
 import { buildOwnerAnalytics } from "@/features/owner-dashboard/owner-analytics";
 import { attentionItems } from "@/features/owner-dashboard/owner-insights";
-import { getMyBoats, getMyCharters, requireOwnerPortal } from "@/features/owner-dashboard/owner.data";
+import {
+  getMyBoats,
+  getMyCharters,
+  requireOwnerPortal,
+} from "@/features/owner-dashboard/owner.data";
 
 export default async function OwnerBoatsPage() {
   await requireOwnerPortal();
@@ -14,34 +16,26 @@ export default async function OwnerBoatsPage() {
   const { byBoat } = buildOwnerAnalytics(charters, boats);
 
   return (
-    <GlassPage>
-      <GlassHeader
-        title="My boats"
-        meta={
-          boats.length > 0 ? (
-            <span>
-              {boats.length} {boats.length === 1 ? "boat" : "boats"} · {live} live on kosyachts.com
-            </span>
-          ) : null
-        }
-        actions={
-          <Link
-            href="/list-your-boat/start"
-            className="flex h-10 items-center gap-1.5 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-[0_8px_30px_-8px_var(--primary)] transition-[filter] hover:brightness-110"
-          >
-            <Plus aria-hidden className="size-4" />
-            List a boat
-          </Link>
-        }
-      />
+    <GlassPage compact>
+      {/* The title with the round gold +, like the staff list pages. With no boats yet,
+          the "No boats yet" panel has the same button: one is enough. */}
+      <header className="mb-4 flex flex-col gap-1.5">
+        <ListTitle
+          title="My boats"
+          add={
+            boats.length > 0 ? { label: "List a boat", href: "/list-your-boat/start" } : undefined
+          }
+        />
+        {boats.length > 0 ? (
+          <p className="text-[13px] text-muted-foreground">
+            {boats.length} {boats.length === 1 ? "boat" : "boats"} · {live} live on kosyachts.com
+          </p>
+        ) : null}
+      </header>
       {boats.length === 0 ? (
         <NoBoatsYet />
       ) : (
-        <FleetGrid
-          boats={boats}
-          performance={byBoat}
-          flags={attentionItems(boats)}
-        />
+        <FleetGrid boats={boats} performance={byBoat} flags={attentionItems(boats)} />
       )}
     </GlassPage>
   );

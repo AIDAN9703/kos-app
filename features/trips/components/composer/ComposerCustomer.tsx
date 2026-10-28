@@ -1,18 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Loader2, Search } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import type { CustomerOption } from "@/features/customers/customer.types";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
 import { searchCustomersAction } from "../../trip.actions";
 import type { ComposerDraft } from "./composer-state";
 
 type Customer = ComposerDraft["customer"];
-
-const PILL = "h-11 rounded-full border-glass-border bg-glass-inset px-4";
 
 /** People on file for the text, a moment after typing stops; nothing under 2 characters. */
 function useCustomerSearch(text: string): { results: CustomerOption[]; searching: boolean } {
@@ -64,8 +62,10 @@ export function ComposerCustomer({
   const [mode, setMode] = useState<"new" | "find">("new");
   const [text, setText] = useState("");
   const find = useCustomerSearch(mode === "find" && customer.kind === "new" ? text : "");
-  const typedEmail = customer.kind === "new" && /\S+@\S+\.\S+/.test(customer.email) ? customer.email.trim() : "";
-  const typedPhone = customer.kind === "new" && digits(customer.phone).length >= 7 ? customer.phone : "";
+  const typedEmail =
+    customer.kind === "new" && /\S+@\S+\.\S+/.test(customer.email) ? customer.email.trim() : "";
+  const typedPhone =
+    customer.kind === "new" && digits(customer.phone).length >= 7 ? customer.phone : "";
   const dupe = useCustomerSearch(mode === "new" ? typedEmail || typedPhone : "");
   const match = dupe.results
     .map((c) => ({ c, by: sameContact(c, typedEmail, typedPhone) }))
@@ -91,12 +91,17 @@ export function ComposerCustomer({
             </Button>
           )
         }
-        className="gap-4 p-5 md:p-6"
       >
-        <div className="grid grid-cols-1 gap-x-4 gap-y-1 rounded-2xl bg-glass-inset px-4 py-3 sm:grid-cols-3">
-          <p className="truncate font-semibold">{customer.name}</p>
-          <p className="truncate text-sm text-muted-foreground">{customer.email ?? "No email"}</p>
-          <p className="truncate text-sm text-muted-foreground">{customer.phone ?? "No phone"}</p>
+        <div className="min-w-0">
+          <p className="truncate text-[15px] font-semibold text-foreground">{customer.name}</p>
+          {/* One line from sm; a phone stacks them rather than cut the number off. */}
+          <p className="flex min-w-0 flex-col gap-x-2 text-sm text-muted-foreground sm:flex-row">
+            <span className="truncate">{customer.email ?? "No email"}</span>
+            <span aria-hidden className="hidden sm:inline">
+              ·
+            </span>
+            <span className="truncate">{customer.phone ?? "No phone"}</span>
+          </p>
         </div>
       </GlassPanel>
     );
@@ -115,55 +120,44 @@ export function ComposerCustomer({
           {mode === "new" ? "Pick someone on file" : "New guest"}
         </Button>
       }
-      className="gap-4 p-5 md:p-6"
+      className="gap-4"
     >
       {mode === "new" ? (
         <>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <div className="space-y-1.5">
-              <Label htmlFor="guest-name" className="px-2 text-xs text-muted-foreground">
-                Name
-              </Label>
+            <Field label="Name" htmlFor="guest-name" required>
               <Input
                 id="guest-name"
                 value={customer.name}
                 autoComplete="off"
                 onChange={(e) => onChange({ ...customer, name: e.target.value })}
-                className={PILL}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="guest-email" className="px-2 text-xs text-muted-foreground">
-                Email
-              </Label>
+            </Field>
+            <Field label="Email" htmlFor="guest-email">
               <Input
                 id="guest-email"
                 type="email"
                 value={customer.email}
                 autoComplete="off"
                 onChange={(e) => onChange({ ...customer, email: e.target.value })}
-                className={PILL}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="guest-phone" className="px-2 text-xs text-muted-foreground">
-                Phone
-              </Label>
+            </Field>
+            <Field label="Phone" htmlFor="guest-phone">
               <Input
                 id="guest-phone"
                 type="tel"
                 value={customer.phone}
                 autoComplete="off"
                 onChange={(e) => onChange({ ...customer, phone: e.target.value })}
-                className={PILL}
               />
-            </div>
+            </Field>
           </div>
           {match ? (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3 text-[13px] ring-1 ring-inset ring-warning/40">
               <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
               <span className="min-w-0 flex-[1_1_16rem]">
-                This {match.by} is already on a person: <b className="font-semibold">{match.c.name}</b>.
+                This {match.by} is already on a person:{" "}
+                <b className="font-semibold">{match.c.name}</b>.
               </span>
               <Button
                 type="button"
@@ -177,39 +171,43 @@ export function ComposerCustomer({
           ) : null}
         </>
       ) : (
-        <div className="space-y-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <div className="flex flex-col gap-2">
+          <Field
+            label="Find someone on file"
+            htmlFor="guest-find"
+            hint={find.searching ? "Searching…" : undefined}
+          >
             <Input
+              id="guest-find"
               value={text}
               autoFocus
+              autoComplete="off"
               onChange={(e) => setText(e.target.value)}
               placeholder="Name, email or phone"
-              className={`${PILL} pl-10`}
             />
-            {find.searching ? (
-              <Loader2 className="absolute right-4 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-            ) : null}
-          </div>
+          </Field>
           {text.trim().length >= 2 ? (
-            <div className="flex max-h-64 flex-col gap-1.5 overflow-y-auto">
+            <ul aria-label="People on file" className="flex max-h-64 flex-col overflow-y-auto">
               {find.results.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => onChange({ kind: "known", ...c })}
-                  className="flex w-full min-w-0 flex-col rounded-2xl bg-glass-inset px-4 py-2.5 text-left transition-colors hover:bg-glass-strong"
-                >
-                  <span className="truncate text-sm font-semibold">{c.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {[c.email, c.phone].filter(Boolean).join(" · ") || "No email or phone"}
-                  </span>
-                </button>
+                <li key={c.id} className="border-b border-glass-border last:border-b-0">
+                  <button
+                    type="button"
+                    onClick={() => onChange({ kind: "known", ...c })}
+                    className="flex w-full min-w-0 flex-col rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-glass-inset"
+                  >
+                    <span className="truncate text-sm font-semibold">{c.name}</span>
+                    <span className="truncate text-[13px] text-muted-foreground">
+                      {[c.email, c.phone].filter(Boolean).join(" · ") || "No email or phone"}
+                    </span>
+                  </button>
+                </li>
               ))}
               {!find.searching && find.results.length === 0 ? (
-                <p className="px-2 text-sm text-muted-foreground">No one on file matches. Add them as a new guest.</p>
+                <li className="px-3 py-2 text-sm text-muted-foreground">
+                  No one on file matches. Add them as a new guest.
+                </li>
               ) : null}
-            </div>
+            </ul>
           ) : null}
         </div>
       )}

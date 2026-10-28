@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { Field } from "@/shared/components/ui/field";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { reportCharterProblemAction, reportProblemByLinkAction } from "../owner.actions";
 import { REPORT_PROBLEM_MAX } from "../owner-charter-page";
@@ -58,7 +59,12 @@ export function ReportProblem({ via, kosPhone }: { via: AnswerVia; kosPhone: str
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm font-medium text-foreground">Problem with this charter?</p>
-        <Button type="button" variant="glass" className="h-10 rounded-full px-5" onClick={() => setOpen(true)}>
+        <Button
+          type="button"
+          variant="glass"
+          className="h-10 border-0 px-5"
+          onClick={() => setOpen(true)}
+        >
           Tell KOS
         </Button>
       </div>
@@ -66,26 +72,26 @@ export function ReportProblem({ via, kosPhone }: { via: AnswerVia; kosPhone: str
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <label htmlFor="charter-problem" className="text-sm font-semibold text-foreground">
-        What&apos;s wrong?
-      </label>
-      <Textarea
-        id="charter-problem"
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        maxLength={REPORT_PROBLEM_MAX}
-        autoFocus
-        className="min-h-28 rounded-2xl"
-      />
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+    <div className="flex flex-col gap-4">
+      <Field label="What's wrong?" htmlFor="charter-problem" error={error}>
+        <Textarea
+          id="charter-problem"
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          maxLength={REPORT_PROBLEM_MAX}
+          autoFocus
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "charter-problem-message" : undefined}
+          placeholder="The boat needs a repair before this trip"
+        />
+      </Field>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {phone}
         <div className="grid grid-cols-2 gap-2.5">
           <Button
             type="button"
             variant="glass"
-            className="h-10 rounded-full px-5"
+            className="h-10 border-0 px-5"
             disabled={pending}
             onClick={() => {
               setOpen(false);
@@ -96,7 +102,7 @@ export function ReportProblem({ via, kosPhone }: { via: AnswerVia; kosPhone: str
           </Button>
           <Button
             type="button"
-            className="h-10 rounded-full px-5"
+            className="h-10 rounded-full px-5 font-semibold"
             disabled={pending || message.trim().length === 0}
             onClick={send}
           >

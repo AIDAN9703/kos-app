@@ -2,12 +2,21 @@ import type { AutomationJob, AutomationStep } from "@/features/settings/settings
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
 
-const STATE_CHIP: Record<"ok" | "failed" | "running" | "waiting" | "late", { label: string; className: string }> = {
+const STATE_CHIP: Record<
+  "ok" | "failed" | "running" | "waiting" | "late",
+  { label: string; className: string }
+> = {
   ok: { label: "OK", className: "bg-success-soft text-success ring-success/40" },
   late: { label: "Late", className: "bg-warning-soft text-warning ring-warning/40" },
-  failed: { label: "Failed", className: "bg-destructive-soft text-destructive ring-destructive/40" },
+  failed: {
+    label: "Failed",
+    className: "bg-destructive-soft text-destructive ring-destructive/40",
+  },
   running: { label: "Running", className: "bg-info-soft text-info ring-info/40" },
-  waiting: { label: "Not run", className: "bg-glass-strong text-muted-foreground ring-glass-border" },
+  waiting: {
+    label: "Not run",
+    className: "bg-glass-strong text-muted-foreground ring-glass-border",
+  },
 };
 
 function StateChip({ state }: { state: keyof typeof STATE_CHIP }) {
@@ -26,10 +35,15 @@ function StateChip({ state }: { state: keyof typeof STATE_CHIP }) {
 
 function StepRow({ step }: { step: AutomationStep }) {
   return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-1 rounded-2xl bg-glass-inset px-4 py-2.5">
-      <p className="min-w-40 flex-1 text-sm text-foreground">{step.label}</p>
-      <p className="min-w-0 flex-[2] basis-48 text-xs leading-5 text-muted-foreground">
-        {step.error ?? (step.counts.length > 0 ? step.counts.join(" · ") : step.state === "waiting" ? "" : "Nothing to do")}
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-1 border-t border-glass-border py-2.5">
+      <p className="min-w-40 flex-1 text-sm text-foreground sm:w-56 sm:flex-none">{step.label}</p>
+      <p className="min-w-0 flex-1 basis-40 text-[13px] leading-5 text-muted-foreground">
+        {step.error ??
+          (step.counts.length > 0
+            ? step.counts.join(" · ")
+            : step.state === "waiting"
+              ? ""
+              : "Nothing to do")}
       </p>
       <StateChip state={step.state} />
     </li>
@@ -69,9 +83,9 @@ export function AutomationsList({ jobs }: { jobs: AutomationJob[] }) {
             ) : null
           }
         >
-          <p className="text-xs leading-5 text-muted-foreground">{runLine(job)}</p>
+          <p className="text-[13px] leading-5 text-muted-foreground">{runLine(job)}</p>
           {job.lastRun ? (
-            <ul className="flex flex-col gap-1.5">
+            <ul className="flex flex-col">
               {job.steps.map((step) => (
                 <StepRow key={step.name} step={step} />
               ))}

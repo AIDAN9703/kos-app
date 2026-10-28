@@ -7,7 +7,7 @@ import { AdminShell } from "@/shared/admin/components/AdminShell";
 import { CommandBarProvider } from "@/shared/admin/components/command-bar/CommandBarProvider";
 import { circleClass } from "@/shared/admin/components/top-nav/controls";
 import { SearchButton } from "@/shared/admin/components/top-nav/SearchButton";
-import { BROKER_QUICK_ACTIONS } from "@/shared/lib/constants/navigation-data";
+import { BROKER_QUICK_ACTIONS, portalsFor } from "@/shared/lib/constants/navigation-data";
 import { QueryProvider } from "@/shared/lib/providers/QueryProvider";
 import { requireBrokerPortal } from "@/shared/lib/utils/auth-utils";
 
@@ -27,11 +27,21 @@ export default async function BrokerLayout({ children }: { children: ReactNode }
       <CommandBarProvider portal="broker">
         <AdminShell
           portal="broker"
-          user={{ name: user.name, email: user.email, image: user.profileImage }}
+          user={{
+            name: user.name,
+            email: user.email,
+            image: user.profileImage,
+            portals: portalsFor(user),
+          }}
           actions={
             <>
               <SearchButton />
-              <Link href={newTrip.href} aria-label={newTrip.label} title={newTrip.label} className={circleClass}>
+              <Link
+                href={newTrip.href}
+                aria-label={newTrip.label}
+                title={newTrip.label}
+                className={circleClass}
+              >
                 <Plus />
               </Link>
               <NotificationsBell portal="broker" />

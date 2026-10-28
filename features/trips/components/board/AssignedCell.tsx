@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
   DropdownMenu,
@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
-import { adminInitials } from "@/shared/lib/utils/people-display";
+import { AssignMenuItems, ClaimButton, StaffAvatar } from "../shared/Assignee";
 
 export interface StaffOption {
   userId: string;
@@ -23,12 +23,7 @@ const firstWord = (name: string) => name.trim().split(/\s+/)[0] || name;
 function Who({ name, you }: { name: string; you: boolean }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
-      <span
-        aria-hidden
-        className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-glass-strong text-[11px] font-bold text-foreground ring-1 ring-inset ring-glass-border"
-      >
-        {adminInitials(name).slice(0, 1) || "?"}
-      </span>
+      <StaffAvatar name={name} />
       <span className="truncate text-sm text-foreground">{you ? "You" : firstWord(name)}</span>
     </span>
   );
@@ -58,33 +53,19 @@ export function AssignedCell({
   onAssign: (userId: string | null) => void;
 }) {
   const menu = (
-    <DropdownMenuContent align="end" className="w-52">
+    <DropdownMenuContent align="end" className="max-h-72 w-60 overflow-y-auto">
       <DropdownMenuLabel>{assigned ? "Reassign" : "Assign to"}</DropdownMenuLabel>
       <DropdownMenuSeparator />
       {staff.length === 0 ? (
         <DropdownMenuItem disabled>No admins or brokers</DropdownMenuItem>
-      ) : (
-        staff.map((s) => {
-          const current = s.userId === assigned?.userId;
-          return (
-            <DropdownMenuItem key={s.userId} disabled={busy || current} onClick={() => onAssign(s.userId)}>
-              <span className="truncate">
-                {s.name}
-                {s.userId === viewerId ? " (you)" : ""}
-              </span>
-              {current ? <CheckCircle2 className="ml-auto size-4 text-success" /> : null}
-            </DropdownMenuItem>
-          );
-        })
-      )}
-      {assigned ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={busy} onClick={() => onAssign(null)}>
-            Unassign
-          </DropdownMenuItem>
-        </>
       ) : null}
+      <AssignMenuItems
+        staff={staff}
+        assignedId={assigned?.userId ?? null}
+        viewerId={viewerId}
+        disabled={busy}
+        onAssign={onAssign}
+      />
     </DropdownMenuContent>
   );
 
@@ -100,7 +81,7 @@ export function AssignedCell({
               disabled={busy}
               title={`${assigned.name} · reassign`}
               aria-label={`Assigned to ${assigned.name}, reassign`}
-              className="-mx-1.5 inline-flex max-w-full items-center rounded-full px-1.5 py-0.5 transition-colors hover:bg-glass-inset disabled:opacity-60"
+              className="inline-flex max-w-full items-center rounded-full py-0.5 pr-2.5 transition-colors hover:bg-glass-inset disabled:opacity-60"
             >
               {who}
             </button>
@@ -112,16 +93,11 @@ export function AssignedCell({
   }
 
   return (
-    <span onClick={(e) => e.stopPropagation()} className="relative z-10 inline-flex items-center gap-1">
-      <Button
-        type="button"
-        variant="glass"
-        className="h-8 rounded-full border-0 px-4 text-[13px] font-semibold"
-        disabled={busy}
-        onClick={onClaim}
-      >
-        {busy ? "Claiming…" : "Claim"}
-      </Button>
+    <span
+      onClick={(e) => e.stopPropagation()}
+      className="relative z-10 inline-flex items-center gap-1"
+    >
+      <ClaimButton busy={busy} onClick={onClaim} />
       {canAssign ? (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>

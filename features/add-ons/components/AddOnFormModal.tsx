@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
+import { MoneyInput } from "@/shared/components/ui/money-input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Switch } from "@/shared/components/ui/switch";
+import { Field, FieldGroup } from "@/shared/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -42,12 +43,11 @@ const CATEGORIES = addOnCategoryEnum.enumValues as readonly AddOnCategory[];
 export function AddOnFormModal({ open, onOpenChange, addOn }: AddOnFormModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{addOn ? "Edit add-on" : "New add-on"}</DialogTitle>
           <DialogDescription>
-            Catalog add-ons are reusable across boats. Each boat chooses which to offer and can
-            set its own price and cost.
+            Boats pick from the catalog, and each can set its own price and cost.
           </DialogDescription>
         </DialogHeader>
         {/* Dialog content unmounts when closed, so the form starts from the
@@ -61,6 +61,9 @@ export function AddOnFormModal({ open, onOpenChange, addOn }: AddOnFormModalProp
     </Dialog>
   );
 }
+
+/** Blank, or a dollar amount of 0 or more. */
+const badAmount = (value: string) => value.trim() !== "" && !(Number(value.trim()) >= 0);
 
 function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: () => void }) {
   const router = useRouter();
@@ -81,8 +84,15 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
   const [vendor, setVendor] = useState(addOn?.vendor ?? "");
   const [isActive, setIsActive] = useState(addOn?.isActive ?? true);
   const [submitting, setSubmitting] = useState(false);
+  // Shown once Save is pressed: on the field it's about, or above the buttons.
+  const [checked, setChecked] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // Delete asks once more in place before it goes.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const nameError = checked && !name.trim() ? "Enter a name." : null;
+  const priceError = checked && badAmount(priceDollars) ? "A dollar amount, 0 or more." : null;
+  const costError = checked && badAmount(costDollars) ? "A dollar amount, 0 or more." : null;
 
   const handleDelete = async () => {
     if (!addOn) return;
@@ -91,6 +101,7 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
       return;
     }
     setSubmitting(true);
+    setError(null);
     const result = await deleteAddOn(addOn.id);
     setSubmitting(false);
     if (result.success) {
@@ -98,22 +109,17 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
       onClose();
       router.refresh();
     } else {
-      toast({ title: "Error", description: result.error, variant: "destructive" });
+      setError(result.error ?? "That didn't work. Please try again.");
     }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      toast({ title: "Name is required", variant: "destructive" });
-      return;
-    }
+    setChecked(true);
+    setError(null);
     const trimmedPrice = priceDollars.trim();
     const trimmedCost = costDollars.trim();
-    if ([trimmedPrice, trimmedCost].some((v) => v !== "" && !(Number(v) >= 0))) {
-      toast({ title: "Prices are dollar amounts, 0 or more", variant: "destructive" });
-      return;
-    }
+    if (!name.trim() || badAmount(trimmedPrice) || badAmount(trimmedCost)) return;
     const payload = {
       name: name.trim(),
       category,
@@ -135,27 +141,25 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
       onClose();
       router.refresh();
     } else {
-      toast({ title: "Error", description: result.error, variant: "destructive" });
+      setError(result.error ?? "That didn't work. Please try again.");
     }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-2">
-        <Label htmlFor="addon-name">Name</Label>
-        <Input
-          id="addon-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Cooler with ice"
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-2">
-          <Label>Category</Label>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+      <FieldGroup>
+        <Field label="Name" htmlFor="addon-name" required error={nameError}>
+          <Input
+            id="addon-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Cooler with ice"
+            aria-invalid={!!nameError}
+          />
+        </Field>
+        <Field label="Category" htmlFor="addon-category">
           <Select value={category} onValueChange={(v) => setCategory(v as AddOnCategory)}>
-            <SelectTrigger>
+            <SelectTrigger id="addon-category">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -166,70 +170,73 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="addon-price">Suggested price ($)</Label>
-          <Input
-            id="addon-price"
-            type="number"
-            min="0"
-            step="0.01"
-            value={priceDollars}
-            onChange={(e) => setPriceDollars(e.target.value)}
-            placeholder="Optional"
+        </Field>
+        <Field
+          label="Description"
+          htmlFor="addon-desc"
+          optional
+          hint="Shown to guests at checkout."
+        >
+          <Textarea
+            id="addon-desc"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="A 48-quart cooler, packed with ice and ready on board"
+            rows={2}
           />
-        </div>
-      </div>
+        </Field>
+      </FieldGroup>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-2">
-          <Label htmlFor="addon-cost">Cost to KOS ($)</Label>
-          <Input
-            id="addon-cost"
-            type="number"
-            min="0"
-            step="0.01"
-            value={costDollars}
-            onChange={(e) => setCostDollars(e.target.value)}
-            placeholder="Optional"
-          />
+      <FieldGroup
+        title="Price and cost"
+        description="The cost and vendor are for the team only. They go on the trip and come off what KOS keeps."
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Suggested price" htmlFor="addon-price" optional error={priceError}>
+            <MoneyInput
+              id="addon-price"
+              type="number"
+              min="0"
+              step="0.01"
+              value={priceDollars}
+              onChange={(e) => setPriceDollars(e.target.value)}
+              placeholder="0.00"
+              aria-invalid={!!priceError}
+            />
+          </Field>
+          <Field label="Cost to KOS" htmlFor="addon-cost" optional error={costError}>
+            <MoneyInput
+              id="addon-cost"
+              type="number"
+              min="0"
+              step="0.01"
+              value={costDollars}
+              onChange={(e) => setCostDollars(e.target.value)}
+              placeholder="0.00"
+              aria-invalid={!!costError}
+            />
+          </Field>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="addon-vendor">Vendor</Label>
-          <Input
-            id="addon-vendor"
-            value={vendor}
-            onChange={(e) => setVendor(e.target.value)}
-            placeholder="Who KOS buys it from"
-          />
-        </div>
-      </div>
-      <p className="-mt-2 text-xs text-muted-foreground">
-        The cost and vendor are for the team only. They go on the trip and come off KOS keeps.
-      </p>
+        <Field label="Vendor" htmlFor="addon-vendor" optional hint="Who KOS buys it from.">
+          <Input id="addon-vendor" value={vendor} onChange={(e) => setVendor(e.target.value)} />
+        </Field>
+      </FieldGroup>
 
-      <div className="space-y-2">
-        <Label htmlFor="addon-desc">Description</Label>
-        <Textarea
-          id="addon-desc"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Shown to guests at checkout"
-          rows={2}
-        />
-      </div>
+      <FieldGroup>
+        <label className="flex cursor-pointer items-center justify-between gap-4">
+          <span className="min-w-0">
+            <span className="block text-sm font-medium text-foreground">Active</span>
+            <span className="block text-[13px] text-muted-foreground">
+              Inactive add-ons can&apos;t be offered on boats.
+            </span>
+          </span>
+          <Switch checked={isActive} onCheckedChange={setIsActive} />
+        </label>
+      </FieldGroup>
 
-      <div className="flex items-center justify-between rounded-lg border border-border p-3">
-        <div>
-          <p className="text-sm font-medium text-foreground">Active</p>
-          <p className="text-xs text-muted-foreground">
-            Inactive add-ons can&apos;t be offered on boats.
-          </p>
-        </div>
-        <Switch checked={isActive} onCheckedChange={setIsActive} />
-      </div>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-      <DialogFooter className="items-center gap-2 sm:justify-between">
+      <DialogFooter className="gap-2 sm:items-center sm:justify-between sm:space-x-0">
         {isEdit ? (
           <Button
             type="button"
@@ -241,13 +248,14 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
             {confirmingDelete ? "Delete? Boats offering it lose it" : "Delete"}
           </Button>
         ) : (
-          <span />
+          <span className="hidden sm:block" />
         )}
-        <div className="flex gap-2">
-          <Button type="button" variant="ghost" className="rounded-full" onClick={onClose} disabled={submitting}>
+        {/* On a phone Cancel and Save share the row. */}
+        <div className="flex gap-2 max-sm:*:flex-1 sm:justify-end">
+          <Button type="button" variant="glass" size="pill" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button type="submit" className="rounded-full px-5" disabled={submitting}>
+          <Button type="submit" size="pill" disabled={submitting}>
             {submitting ? "Saving…" : isEdit ? "Save changes" : "Create add-on"}
           </Button>
         </div>

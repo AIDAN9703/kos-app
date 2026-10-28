@@ -64,12 +64,7 @@ export function ManageTwoFactor({
             label="Authenticator app"
             description="Show the QR code again to add this account to a new phone."
             action={
-              <Button
-                variant="glass"
-                size="sm"
-                className="border-0"
-                onClick={() => setOpen("reveal")}
-              >
+              <Button variant="glass" className="border-0" onClick={() => setOpen("reveal")}>
                 Show QR code
               </Button>
             }
@@ -78,12 +73,7 @@ export function ManageTwoFactor({
             label="Backup codes"
             description="One-time codes for when you don't have your phone. New ones replace the old."
             action={
-              <Button
-                variant="glass"
-                size="sm"
-                className="border-0"
-                onClick={() => setOpen("regenerate")}
-              >
+              <Button variant="glass" className="border-0" onClick={() => setOpen("regenerate")}>
                 Make new codes
               </Button>
             }
@@ -98,7 +88,6 @@ export function ManageTwoFactor({
             action={
               <Button
                 variant="glass"
-                size="sm"
                 className="border-0 text-destructive"
                 onClick={() => setOpen("disable")}
               >

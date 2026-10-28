@@ -48,7 +48,8 @@ export async function MoneyScreen({ tab, month }: { tab: MoneyTab; month: string
       <GlassHeader
         title="Money"
         actions={
-          <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+          // On a phone the pills scroll sideways out to the screen's edges, not clipped at the gutter.
+          <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 [scrollbar-width:none] sm:-mx-1 sm:max-w-full sm:px-1">
             <SegmentedNav
               label="Money"
               activeHref={moneyTabHref(tab)}
@@ -76,20 +77,24 @@ export async function MoneyScreen({ tab, month }: { tab: MoneyTab; month: string
           collect.ok ? (
             <ToCollectList data={collect.data} />
           ) : (
-            <MoneyNote retryHref={moneyTabHref("collect")}>Couldn&apos;t load what guests owe.</MoneyNote>
+            <MoneyNote retryHref={moneyTabHref("collect")}>
+              Couldn&apos;t load what guests owe
+            </MoneyNote>
           )
         ) : tab === "pay" ? (
           pay.ok ? (
             <ToPayList data={pay.data} />
           ) : (
-            <MoneyNote retryHref={moneyTabHref("pay")}>Couldn&apos;t load what there is to pay.</MoneyNote>
+            <MoneyNote retryHref={moneyTabHref("pay")}>
+              Couldn&apos;t load what there is to pay
+            </MoneyNote>
           )
         ) : tab === "commissions" ? (
           <CommissionsTab searchParams={{ month: month ?? undefined }} />
         ) : report?.ok ? (
           <ReportTab report={report.data} />
         ) : (
-          <MoneyNote retryHref={moneyTabHref("report")}>Couldn&apos;t load the report.</MoneyNote>
+          <MoneyNote retryHref={moneyTabHref("report")}>Couldn&apos;t load the report</MoneyNote>
         )}
       </div>
     </GlassPage>

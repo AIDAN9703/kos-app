@@ -8,6 +8,7 @@ import { assignCaptainAction, sendQuoteAction } from "@/features/trips/trip.acti
 import type { NeedsYouAction } from "@/features/reports/today.types";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
+import { Field } from "@/shared/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -124,38 +125,40 @@ export function NudgeDialog({ action, open, onOpenChange, onDone }: DialogProps<
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={submit} className="grid grid-cols-1 gap-5">
           <DialogHeader>
             <DialogTitle>Send {action.guestFirstName} the trip link again</DialogTitle>
             <DialogDescription>It holds the dates for {hold} from now.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 text-sm">
-            <label className="flex items-center gap-2.5">
-              <Checkbox
-                checked={email}
-                onCheckedChange={(c) => setEmail(c === true)}
-                disabled={!action.email}
-              />
-              <span>Email{action.email ? ` ${action.email}` : " (no email on file)"}</span>
-            </label>
-            <label className="flex items-start gap-2.5">
-              <Checkbox
-                checked={sms && action.canText}
-                onCheckedChange={(c) => setSms(c === true)}
-                disabled={!action.canText}
-                className="mt-0.5"
-              />
-              <span>
-                Text{action.phone ? ` ${action.phone}` : ""}
-                {!action.canText ? (
-                  <span className="block text-xs text-muted-foreground">
-                    {action.phone ? "They haven't agreed to texts." : "No phone on file."}
-                  </span>
-                ) : null}
-              </span>
-            </label>
-          </div>
+          <Field label="Send it by">
+            <div className="flex flex-col gap-3 text-sm text-foreground">
+              <label className="flex items-center gap-2.5">
+                <Checkbox
+                  checked={email}
+                  onCheckedChange={(c) => setEmail(c === true)}
+                  disabled={!action.email}
+                />
+                <span>Email{action.email ? ` ${action.email}` : " (no email on file)"}</span>
+              </label>
+              <label className="flex items-start gap-2.5">
+                <Checkbox
+                  checked={sms && action.canText}
+                  onCheckedChange={(c) => setSms(c === true)}
+                  disabled={!action.canText}
+                  className="mt-0.5"
+                />
+                <span>
+                  Text{action.phone ? ` ${action.phone}` : ""}
+                  {!action.canText ? (
+                    <span className="block text-xs text-muted-foreground">
+                      {action.phone ? "They haven't agreed to texts." : "No phone on file."}
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            </div>
+          </Field>
           <Footer
             onCancel={() => onOpenChange(false)}
             busy={busy}

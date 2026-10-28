@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { OwnerHeader } from "@/features/owner-dashboard/components/OwnerHeader";
 import { OwnerViewBanner } from "@/features/owner-dashboard/components/OwnerViewBanner";
 import { getMyOwnerView, requireOwnerPortal } from "@/features/owner-dashboard/owner.data";
+import { portalsFor } from "@/shared/lib/constants/navigation-data";
 
 export const metadata: Metadata = {
   title: "Owner portal",
@@ -22,7 +23,16 @@ export const metadata: Metadata = {
 export default async function OwnerLayout({ children }: { children: ReactNode }) {
   const session = await requireOwnerPortal();
   const view = await getMyOwnerView();
-  const user = { name: session.user.name, email: session.user.email, image: session.user.profileImage };
+  const user = {
+    name: session.user.name,
+    email: session.user.email,
+    image: session.user.profileImage,
+    // They're in this portal: the switcher lists it with its check. Not in "Open as owner": the
+    // title stays a plain link, and leaving is "Back to admin", which ends the read-only view.
+    portals: view.viewOnly
+      ? []
+      : Array.from(new Set([...portalsFor(session.user), "owner" as const])),
+  };
 
   return (
     <div

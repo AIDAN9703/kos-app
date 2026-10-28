@@ -3,20 +3,20 @@
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryStates } from "nuqs";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, UserRound, Users, X } from "lucide-react";
 import {
   DateField,
   GuestsField,
   LengthField,
   StartField,
 } from "@/features/availability/components/SlotFields";
+import { CalendarLegend } from "@/features/availability/components/CalendarKey";
 import { FreeBoats, type FreeBoatsState } from "@/features/availability/components/FreeBoats";
 import {
   GRID_RANGE_LABELS,
   GRID_RANGES,
   gridTitle,
   shiftGrid,
-  type GridItemKind,
 } from "@/features/availability/domain/fleet-calendar";
 import {
   DEFAULT_SLOT_LENGTH,
@@ -34,21 +34,20 @@ import {
 } from "@/features/availability/fleet.types";
 import { pickableRegions, regionNameIn } from "@/features/settings/domain/regions";
 import type { RegionChoice } from "@/features/settings/settings.types";
-import { GlassPage, GlassPanel } from "@/shared/admin/components/glass";
-import { FilterSelect, SegmentedPills } from "@/shared/admin/filters";
+import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
+import {
+  FilterChips,
+  FilterField,
+  FilterPopover,
+  FilterSelect,
+  SegmentedPills,
+  type FilterChipItem,
+} from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { newTripHref } from "../composer/composer-href";
 import { calendarSearchParams } from "./calendar-search-params";
 import { CalendarDayList } from "./CalendarDayList";
-import { FleetGrid, ITEM_TONES } from "./FleetGrid";
-
-const LEGEND: { kind: GridItemKind; label: string }[] = [
-  { kind: "trip", label: "Trip" },
-  { kind: "hold", label: "Held" },
-  { kind: "block", label: "Blocked" },
-  { kind: "import", label: "Import" },
-];
+import { FleetGrid } from "./FleetGrid";
 
 /** The guests field: typed text, sent to the URL a moment after typing stops. */
 function useGuestsDraft(value: number | null, commit: (n: number) => void) {
@@ -68,8 +67,9 @@ function useGuestsDraft(value: number | null, commit: (n: number) => void) {
 }
 
 /**
- * The Calendar (PORTALS 9.5): the Find a free boat bar with its answer, then
- * the grid with its range, filters and key. Everything is in the URL; a
+ * The Calendar (PORTALS 9.5): the title, the Find a free boat panel with its
+ * answer, then the grid with its range, Filters (region, size, owner) and
+ * key. Everything is in the URL; a
  * change loads the page again, and what's on screen dims meanwhile.
  */
 export function CalendarView({
@@ -110,6 +110,31 @@ export function CalendarView({
     ? { startMinute: find.query.startMinute, length: find.query.length, guests: find.query.guests }
     : null;
 
+  const ownerName = (id: string) => vm.owners.find((o) => o.id === id)?.name ?? "Owner";
+  const chips: FilterChipItem[] = [];
+  if (params.region) {
+    chips.push({
+      key: "region",
+      label: `Region: ${regionNameIn(regions, params.region)}`,
+      onRemove: () => void setParams({ region: null }),
+    });
+  }
+  if (params.size) {
+    chips.push({
+      key: "size",
+      label: `Size: ${BOAT_SIZE_LABELS[params.size]}`,
+      onRemove: () => void setParams({ size: null }),
+    });
+  }
+  if (params.owner && vm.owners.length > 0) {
+    chips.push({
+      key: "owner",
+      label: `Owner: ${ownerName(params.owner)}`,
+      onRemove: () => void setParams({ owner: null }),
+    });
+  }
+  const clearFilters = () => void setParams({ region: null, size: null, owner: null });
+
   /** A Find date off the grid's days moves the grid to it. */
   const setDate = (date: string) =>
     void setParams({
@@ -122,22 +147,26 @@ export function CalendarView({
 
   return (
     <GlassPage compact>
+      <GlassHeader title="Calendar" />
       <div className="flex flex-col gap-4">
-        <GlassPanel className="gap-5 p-5 md:p-6">
-          <div className="flex min-h-10 flex-wrap items-center justify-between gap-3">
-            <h1 className="text-lg font-semibold tracking-tight">Find a free boat</h1>
-            {findOn ? (
+        <GlassPanel
+          title="Find a free boat"
+          aside={
+            findOn ? (
               <Button
                 type="button"
                 variant="glass"
-                className="h-10 gap-1.5 rounded-full border-0 px-4 font-semibold"
+                size="sm"
+                className="h-8 gap-1.5 rounded-full border-0 px-3.5"
                 onClick={() => void setParams({ date: null, at: null, len: null, guests: null })}
               >
-                <X className="size-4" />
+                <X className="size-3.5" />
                 Clear
               </Button>
-            ) : null}
-          </div>
+            ) : null
+          }
+          className="gap-4 p-5 md:p-6"
+        >
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
             <DateField value={findDate} onChange={setDate} className="lg:w-52" />
             <StartField
@@ -182,7 +211,7 @@ export function CalendarView({
 
         <GlassPanel className="gap-4 px-3 py-5 md:px-4">
           <div className="flex flex-wrap items-center justify-between gap-3 px-1 md:px-2">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Button
                 type="button"
                 variant="glass"
@@ -203,71 +232,72 @@ export function CalendarView({
               >
                 <ChevronRight className="size-4" />
               </Button>
-              <h2 className="ml-2 text-base font-semibold tracking-tight">{gridTitle(vm.days, vm.range)}</h2>
+              <h2 className="ml-2 truncate text-[15px] font-semibold tracking-tight">
+                {gridTitle(vm.days, vm.range)}
+              </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
                 variant="glass"
-                className="h-10 rounded-full border-0 px-4 font-semibold"
+                className="border-0 px-4 font-semibold"
                 onClick={() => void setParams({ from: null })}
               >
                 Today
               </Button>
-              <SegmentedPills
-                label="Range"
-                value={vm.range}
-                onChange={(r) => void setParams({ range: r === "14" ? null : r })}
-                options={GRID_RANGES.map((r) => ({ value: r, label: GRID_RANGE_LABELS[r] }))}
-              />
+              <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+                <SegmentedPills
+                  label="Range"
+                  value={vm.range}
+                  onChange={(r) => void setParams({ range: r === "14" ? null : r })}
+                  options={GRID_RANGES.map((r) => ({ value: r, label: GRID_RANGE_LABELS[r] }))}
+                />
+              </div>
+              <FilterPopover activeCount={chips.length} onClearAll={clearFilters}>
+                <FilterField icon={MapPin} label="Region">
+                  <FilterSelect
+                    value={params.region}
+                    onChange={(region) => void setParams({ region })}
+                    options={pickableRegions(regions, params.region).map((r) => r.id)}
+                    placeholder="All regions"
+                    allLabel="All regions"
+                    width="w-full"
+                    renderLabel={(r) => regionNameIn(regions, r)}
+                  />
+                </FilterField>
+                <FilterField icon={Users} label="Size">
+                  <FilterSelect
+                    value={params.size}
+                    onChange={(size) => void setParams({ size })}
+                    options={BOAT_SIZES}
+                    placeholder="Any size"
+                    allLabel="Any size"
+                    width="w-full"
+                    renderLabel={(s) => BOAT_SIZE_LABELS[s]}
+                  />
+                </FilterField>
+                {/* No owners for an outside broker (PORTALS 5.1): no names, so no filter. */}
+                {vm.owners.length > 0 ? (
+                  <FilterField icon={UserRound} label="Owner">
+                    <FilterSelect
+                      value={params.owner}
+                      onChange={(owner) => void setParams({ owner })}
+                      options={vm.owners.map((o) => o.id)}
+                      placeholder="All owners"
+                      allLabel="All owners"
+                      width="w-full"
+                      renderLabel={ownerName}
+                    />
+                  </FilterField>
+                ) : null}
+              </FilterPopover>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 px-1 md:px-2">
-            <div className="flex flex-wrap gap-2">
-              <FilterSelect
-                value={params.region}
-                onChange={(region) => void setParams({ region })}
-                options={pickableRegions(regions, params.region).map((r) => r.id)}
-                placeholder="All regions"
-                allLabel="All regions"
-                width="w-40 rounded-full bg-glass-inset px-4"
-                renderLabel={(r) => regionNameIn(regions, r)}
-              />
-              <FilterSelect
-                value={params.size}
-                onChange={(size) => void setParams({ size })}
-                options={BOAT_SIZES}
-                placeholder="Any size"
-                allLabel="Any size"
-                width="w-40 rounded-full bg-glass-inset px-4"
-                renderLabel={(s) => BOAT_SIZE_LABELS[s]}
-              />
-              {/* No owners for an outside broker (PORTALS 5.1): no names, so no filter. */}
-              {vm.owners.length > 0 ? (
-                <FilterSelect
-                  value={params.owner}
-                  onChange={(owner) => void setParams({ owner })}
-                  options={vm.owners.map((o) => o.id)}
-                  placeholder="All owners"
-                  allLabel="All owners"
-                  width="w-48 rounded-full bg-glass-inset px-4"
-                  renderLabel={(id) => vm.owners.find((o) => o.id === id)?.name ?? "Owner"}
-                />
-              ) : null}
-            </div>
-            <ul aria-label="Key" className="hidden flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground md:flex">
-              {LEGEND.map((k) => (
-                <li key={k.kind} className="flex items-center gap-2">
-                  <span aria-hidden className={cn("h-3.5 w-5 rounded-md", ITEM_TONES[k.kind])} />
-                  {k.label}
-                </li>
-              ))}
-            </ul>
-          </div>
+          <FilterChips chips={chips} onClearAll={clearFilters} />
 
           {vm.rows.length === 0 ? (
-            <p className="mx-1 rounded-2xl bg-glass-inset px-4 py-6 text-sm text-muted-foreground md:mx-2">
+            <p className="px-1 py-6 text-center text-sm text-muted-foreground md:px-2">
               No boats match these filters.
             </p>
           ) : (
@@ -278,9 +308,14 @@ export function CalendarView({
               <div className="px-1 md:hidden">
                 <CalendarDayList vm={vm} dim={pending} />
               </div>
-              <p className="hidden px-2 text-xs text-muted-foreground md:block">
-                Click a free day to start a trip there.{vm.canBlock ? " Drag across a row to block days." : ""}
-              </p>
+              <div className="hidden flex-wrap items-center justify-between gap-x-6 gap-y-2 px-2 md:flex">
+                <p className="text-xs text-muted-foreground">
+                  Click a free day to start a trip there.
+                  {vm.canBlock ? " Drag across a row to block days." : ""}
+                </p>
+                {/* The boat page's key too, so both calendars name things alike. */}
+                <CalendarLegend />
+              </div>
             </>
           )}
         </GlassPanel>

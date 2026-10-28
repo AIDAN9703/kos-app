@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { Menu, Settings, type LucideIcon } from "lucide-react";
-import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/shared/components/ui/sheet";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/shared/components/ui/sheet";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { circleClass } from "./controls";
 
@@ -34,8 +40,8 @@ function SheetRow({ href, label, icon: Icon, active }: SheetPage) {
 }
 
 /**
- * Below md, the pages that don't fit beside Today: a round menu button that
- * opens them in a sheet, with Settings (the gear, hidden there) last.
+ * Below md, a round menu button that opens every page in a sheet (Today
+ * first, the current one gold), with Settings (the gear, hidden there) last.
  */
 export function PagesSheet({
   title,
@@ -51,7 +57,12 @@ export function PagesSheet({
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <button type="button" aria-label="Open menu" title="Menu" className={cn(circleClass, className)}>
+        <button
+          type="button"
+          aria-label="Open menu"
+          title="Menu"
+          className={cn(circleClass, className)}
+        >
           <Menu />
         </button>
       </SheetTrigger>
@@ -68,7 +79,12 @@ export function PagesSheet({
         {settings ? (
           <>
             <div aria-hidden className="mx-4 my-2 h-px bg-glass-border" />
-            <SheetRow href={settings.href} label="Settings" icon={Settings} active={settings.active} />
+            <SheetRow
+              href={settings.href}
+              label="Settings"
+              icon={Settings}
+              active={settings.active}
+            />
           </>
         ) : null}
       </SheetContent>

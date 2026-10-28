@@ -233,7 +233,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     // Leads are Trips' New lane; the old Inquiries, Leads and Bookings links redirect here.
     keywords: "leads inquiries bookings deals quotes",
   },
-  { label: "Calendar", href: "/admin/calendar", icon: CalendarDays, keywords: "schedule availability month" },
+  {
+    label: "Calendar",
+    href: "/admin/calendar",
+    icon: CalendarDays,
+    keywords: "schedule availability month",
+  },
   { label: "Boats", href: "/admin/boats", icon: Sailboat, keywords: "fleet yachts" },
   {
     label: "People",
@@ -242,7 +247,12 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     // The old Customers, Users and Owners pages redirect here.
     keywords: "customers guests users owners brokers captains crew staff contacts",
   },
-  { label: "Money", href: "/admin/money", icon: Banknote, keywords: "payments balances payouts zelle collect pay" },
+  {
+    label: "Money",
+    href: "/admin/money",
+    icon: Banknote,
+    keywords: "payments balances payouts zelle collect pay",
+  },
 ];
 
 /** The gear's page, and its tabs (PORTALS 3.3). */
@@ -255,9 +265,17 @@ export const ADMIN_SETTINGS_TABS: { label: string; href: string; keywords?: stri
     keywords: "settings service fee deposit balance quote hold reminders broker discount rounding",
   },
   { label: "Add-ons", href: "/admin/settings/add-ons", keywords: "extras catalog" },
-  { label: "Campaigns", href: "/admin/settings/campaigns", keywords: "marketing email broadcasts import list" },
+  {
+    label: "Campaigns",
+    href: "/admin/settings/campaigns",
+    keywords: "marketing email broadcasts import list",
+  },
   { label: "Blog", href: "/admin/settings/blog", keywords: "news posts" },
-  { label: "Regions", href: "/admin/settings/regions", keywords: "miami chicago connecticut greece" },
+  {
+    label: "Regions",
+    href: "/admin/settings/regions",
+    keywords: "miami chicago connecticut greece",
+  },
   { label: "Automations", href: "/admin/settings/automations", keywords: "jobs cron runs" },
 ];
 
@@ -275,9 +293,19 @@ export const ADMIN_QUICK_ACTIONS: AdminQuickAction[] = [
     icon: Route,
     keywords: "booking quote charter lead inquiry question log",
   },
-  { label: "New boat", href: "/admin/boats?new=1", icon: Sailboat, keywords: "yacht listing fleet" },
+  {
+    label: "New boat",
+    href: "/admin/boats?new=1",
+    icon: Sailboat,
+    keywords: "yacht listing fleet",
+  },
   { label: "New owner", opens: "new-owner", icon: KeyRound, keywords: "owner account" },
-  { label: "New person", href: "/admin/people?new=1", icon: UserPlus, keywords: "customer guest user broker captain crew staff" },
+  {
+    label: "New person",
+    href: "/admin/people?new=1",
+    icon: UserPlus,
+    keywords: "customer guest user broker captain crew staff",
+  },
 ];
 
 /**
@@ -286,9 +314,25 @@ export const ADMIN_QUICK_ACTIONS: AdminQuickAction[] = [
  * Nothing of the company's.
  */
 export const BROKER_NAV_ITEMS: AdminNavItem[] = [
-  { label: "Trips", href: "/brokers", icon: Route, alsoActiveFor: ["/brokers/trips"], keywords: "leads inquiries" },
-  { label: "Calendar", href: "/brokers/calendar", icon: CalendarDays, keywords: "schedule availability free boat" },
-  { label: "Earnings", href: "/brokers/earnings", icon: Banknote, keywords: "commission paid owed money" },
+  {
+    label: "Trips",
+    href: "/brokers",
+    icon: Route,
+    alsoActiveFor: ["/brokers/trips"],
+    keywords: "leads inquiries",
+  },
+  {
+    label: "Calendar",
+    href: "/brokers/calendar",
+    icon: CalendarDays,
+    keywords: "schedule availability free boat",
+  },
+  {
+    label: "Earnings",
+    href: "/brokers/earnings",
+    icon: Banknote,
+    keywords: "commission paid owed money",
+  },
 ];
 
 /** The broker's + (5.1): one door, so it's a link, not a menu. */
@@ -300,3 +344,29 @@ export const BROKER_QUICK_ACTIONS: (AdminQuickAction & { href: string })[] = [
     keywords: "booking quote charter lead inquiry question log",
   },
 ];
+
+/**
+ * The portals one person can move between from the title's switcher (Luke's
+ * idea, 2026-10-28): the admin, the broker portal and the owner portal. Each
+ * shows only to people who hold that role; someone with one portal sees no
+ * switcher. "Open as owner" (an admin looking at someone else's portal) is
+ * not a portal of theirs and stays on the owner's page.
+ */
+export type PortalKey = "admin" | "broker" | "owner";
+
+export const PORTAL_LINKS: Record<PortalKey, { label: string; href: string; blurb: string }> = {
+  admin: { label: "Admin", href: "/admin", blurb: "Run KOS: trips, boats, people, money" },
+  broker: { label: "Broker portal", href: "/brokers", blurb: "Your trips, calendar and earnings" },
+  owner: { label: "Owner portal", href: "/owner", blurb: "Your boats, charters and payouts" },
+};
+
+/** The portals this person may open, in the switcher's order. */
+export function portalsFor(user: {
+  isAdmin: boolean;
+  isBroker: boolean;
+  isOwner: boolean;
+}): PortalKey[] {
+  return (["admin", "broker", "owner"] as const).filter((key) =>
+    key === "admin" ? user.isAdmin : key === "broker" ? user.isBroker : user.isOwner
+  );
+}

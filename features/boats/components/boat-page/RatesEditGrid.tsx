@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, X } from "lucide-react";
 
@@ -14,12 +14,19 @@ import {
 } from "@/features/boats/boat-presentation";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/components/ui/select";
 import { Switch } from "@/shared/components/ui/switch";
 import { RATE_UNITS, type RateUnit } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { allInFromCents, formatCents, guestPriceFromNet } from "@/shared/money";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { MoneyInput } from "@/shared/components/ui/money-input";
 
 interface Row {
   key: string;
@@ -33,6 +40,18 @@ interface Row {
   isActive: boolean;
 }
 
+type RowField = "quantity" | "net" | "price";
+interface RowError {
+  message: string;
+  /** The inputs the message is about; empty for row-level errors (unit, name). */
+  fields: RowField[];
+}
+const SERVER_FIELDS: Record<string, RowField> = {
+  quantity: "quantity",
+  ownerNetCents: "net",
+  guestPriceCents: "price",
+};
+
 let nextKey = 0;
 const newKey = () => `new-${++nextKey}`;
 
@@ -44,18 +63,31 @@ function freeHourLength(rows: Row[]): string {
   return String(quantity);
 }
 
+/** A control's label on a phone; from md up the header row names the columns. */
+function PhoneLabel({ children }: { children: ReactNode }) {
+  return (
+    <span aria-hidden className="text-[13px] font-medium text-foreground/85 md:hidden">
+      {children}
+    </span>
+  );
+}
+
 /** The first message in a failed save, and the rows its field keys ("rates.<i>.<field>") name. */
 function saveErrors(
   result: { error?: string; fieldErrors?: Record<string, string[]> },
   sentKeys: string[]
-): { message: string; rows: Record<string, string> } {
-  const rows: Record<string, string> = {};
+): { message: string; rows: Record<string, RowError> } {
+  const rows: Record<string, RowError> = {};
   for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
-    const index = /^rates\.(\d+)\./.exec(field)?.[1];
-    const key = index === undefined ? undefined : sentKeys[Number(index)];
-    if (key && messages[0] && !rows[key]) rows[key] = messages[0];
+    const match = /^rates\.(\d+)\.(\w+)/.exec(field);
+    const key = match ? sentKeys[Number(match[1])] : undefined;
+    if (match && key && messages[0] && !rows[key]) {
+      const rowField = SERVER_FIELDS[match[2]];
+      rows[key] = { message: messages[0], fields: rowField ? [rowField] : [] };
+    }
   }
-  const message = Object.values(result.fieldErrors ?? {}).flat()[0] ?? result.error ?? "Couldn't save the rates.";
+  const message =
+    Object.values(result.fieldErrors ?? {}).flat()[0] ?? result.error ?? "Couldn't save the rates.";
   return { message, rows };
 }
 
@@ -80,13 +112,19 @@ function rowsFrom(vm: BoatRatesEditorVM): Row[] {
  * rate turned off stays here to edit. Trips already priced keep their
  * prices. Saves the whole set at once, then closes.
  */
-export function RatesEditGrid({ editor, onDone }: { editor: BoatRatesEditorVM; onDone: () => void }) {
+export function RatesEditGrid({
+  editor,
+  onDone,
+}: {
+  editor: BoatRatesEditorVM;
+  onDone: () => void;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const initial = useMemo(() => rowsFrom(editor), [editor]);
   const [rows, setRows] = useState<Row[]>(initial);
   const [error, setError] = useState<string | null>(null);
-  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [rowErrors, setRowErrors] = useState<Record<string, RowError>>({});
   const [pending, startTransition] = useTransition();
 
   const update = (key: string, patch: Partial<Row>) =>
@@ -111,7 +149,16 @@ export function RatesEditGrid({ editor, onDone }: { editor: BoatRatesEditorVM; o
     rates: rows.flatMap((r) => {
       const cents = r.isActive ? guestCents(r) : null;
       return cents !== null && cents >= 0
-        ? [{ id: r.key, unit: r.unit, quantity: Number(r.quantity) || 1, guestPriceCents: cents, ownerNetCents: null, isActive: true }]
+        ? [
+            {
+              id: r.key,
+              unit: r.unit,
+              quantity: Number(r.quantity) || 1,
+              guestPriceCents: cents,
+              ownerNetCents: null,
+              isActive: true,
+            },
+          ]
         : [];
     }),
     cleaningFeeCents: editor.cleaningFeeCents,
@@ -130,9 +177,9 @@ export function RatesEditGrid({ editor, onDone }: { editor: BoatRatesEditorVM; o
       label: string | null;
       isActive: boolean;
     }[] = [];
-    const fail = (message: string, keys: string[]) => {
+    const fail = (message: string, keys: string[], fields: RowField[]) => {
       setError(message);
-      setRowErrors(Object.fromEntries(keys.map((k) => [k, message])));
+      setRowErrors(Object.fromEntries(keys.map((k) => [k, { message, fields }])));
     };
     const lengths = new Map<string, string>();
     for (const r of rows) {
@@ -140,21 +187,33 @@ export function RatesEditGrid({ editor, onDone }: { editor: BoatRatesEditorVM; o
       const net = dollarsToCentsInput(r.net);
       const price = dollarsToCentsInput(r.price);
       if (!Number.isInteger(quantity) || quantity < 1) {
-        return fail("Each rate needs a length: a whole number of hours, days or weeks.", [r.key]);
+        return fail(
+          "Each rate needs a length: a whole number of hours, days or weeks.",
+          [r.key],
+          ["quantity"]
+        );
       }
       const length = `${r.unit}:${quantity}`;
       const twin = lengths.get(length);
       if (twin) {
-        return fail(`Two rates are ${rateLength(r.unit, quantity)}. Change the length of one of them.`, [twin, r.key]);
+        return fail(
+          `Two rates are ${rateLength(r.unit, quantity)}. Change the length of one of them.`,
+          [twin, r.key],
+          ["quantity"]
+        );
       }
       lengths.set(length, r.key);
       if ((net !== null && Number.isNaN(net)) || (price !== null && Number.isNaN(price))) {
-        return fail("Prices are dollar amounts.", [r.key]);
+        const bad: RowField[] = [];
+        if (net !== null && Number.isNaN(net)) bad.push("net");
+        if (price !== null && Number.isNaN(price)) bad.push("price");
+        return fail("Prices are dollar amounts.", [r.key], bad);
       }
       if (net === null && price === null) {
         return fail(
           `Give the ${rateLength(r.unit, quantity)} rate a guest price, or the owner's net to work it out from.`,
-          [r.key]
+          [r.key],
+          ["net", "price"]
         );
       }
       payload.push({
@@ -186,79 +245,105 @@ export function RatesEditGrid({ editor, onDone }: { editor: BoatRatesEditorVM; o
 
   return (
     <div className="space-y-4">
-
       {rows.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-glass-border px-4 py-6 text-center text-sm text-muted-foreground">
           No rates yet. Add the lengths guests can book.
         </p>
       ) : (
-        <div className="space-y-2">
-          <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 px-1 text-[11px] font-medium text-muted-foreground md:grid">
+        <div className="flex flex-col">
+          <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 pb-2 text-xs font-medium text-muted-foreground md:grid">
             <span>Length</span>
             <span>Name</span>
             <span>Owner&apos;s net</span>
             <span>Guest price</span>
-            <span className="w-16 text-right">On</span>
+            <span className="w-[84px] text-right">On</span>
           </div>
           {rows.map((r) => {
             const followsNet = r.price.trim() === "";
             const fromNetCents = fromNet(r.net);
             const rowError = rowErrors[r.key];
+            const invalid = (f: RowField) => rowError?.fields.includes(f) ?? false;
             return (
               <div
                 key={r.key}
                 className={cn(
-                  "grid grid-cols-2 gap-2 rounded-2xl border border-glass-border bg-glass-inset p-2.5 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center",
-                  !r.isActive && "opacity-60",
-                  rowError && "border-destructive/60"
+                  "grid grid-cols-2 gap-x-2 gap-y-3 border-t border-glass-border py-3 md:gap-y-2 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-start",
+                  !r.isActive && "opacity-60"
                 )}
               >
-                <div className="col-span-2 flex gap-2 md:col-span-1">
-                  <Input
-                    inputMode="numeric"
-                    aria-label="Length"
-                    value={r.quantity}
-                    onChange={(e) => update(r.key, { quantity: e.target.value })}
-                    className="h-9 w-16 rounded-xl tabular-nums"
-                  />
-                  <Select value={r.unit} onValueChange={(v) => update(r.key, { unit: v as RateUnit })}>
-                    <SelectTrigger className="h-9 min-w-0 flex-1 rounded-xl" aria-label="Unit">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {RATE_UNITS.map((u) => (
-                        <SelectItem key={u} value={u}>
-                          {Number(r.quantity) === 1 ? RATE_UNIT_LABELS[u].one : RATE_UNIT_LABELS[u].many}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="col-span-2 flex min-w-0 flex-col gap-1.5 md:col-span-1">
+                  <PhoneLabel>Length</PhoneLabel>
+                  <div className="flex gap-2">
+                    <Input
+                      inputMode="numeric"
+                      aria-label="Length"
+                      aria-invalid={invalid("quantity")}
+                      value={r.quantity}
+                      onChange={(e) => update(r.key, { quantity: e.target.value })}
+                      className="w-16 tabular-nums"
+                    />
+                    <Select
+                      value={r.unit}
+                      onValueChange={(v) => update(r.key, { unit: v as RateUnit })}
+                    >
+                      <SelectTrigger className="min-w-0 flex-1" aria-label="Unit">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {RATE_UNITS.map((u) => (
+                          <SelectItem key={u} value={u}>
+                            {Number(r.quantity) === 1
+                              ? RATE_UNIT_LABELS[u].one
+                              : RATE_UNIT_LABELS[u].many}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </div>
-                <Input
-                  aria-label="Name"
-                  value={r.label}
-                  placeholder="Optional"
-                  onChange={(e) => update(r.key, { label: e.target.value })}
-                  className="col-span-2 h-9 rounded-xl md:col-span-1"
-                />
-                <MoneyInput
-                  ariaLabel="Owner's net"
-                  value={r.net}
-                  placeholder={editor.ownerIsHouse ? "None" : "Not set"}
-                  onChange={(v) => update(r.key, { net: v })}
-                />
-                <div className="space-y-0.5">
-                  <MoneyInput
-                    ariaLabel="Guest price"
-                    value={r.price}
-                    placeholder={fromNetCents !== null ? centsToDollarsInput(fromNetCents) : "Price"}
-                    onChange={(v) => update(r.key, { price: v })}
+                <div className="col-span-2 flex min-w-0 flex-col gap-1.5 md:col-span-1">
+                  <PhoneLabel>Name</PhoneLabel>
+                  <Input
+                    aria-label="Name"
+                    value={r.label}
+                    placeholder="Half day"
+                    onChange={(e) => update(r.key, { label: e.target.value })}
                   />
-                  <p className="px-1 text-[10px] text-muted-foreground">
+                </div>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <PhoneLabel>Owner&apos;s net</PhoneLabel>
+                  <MoneyInput
+                    aria-label="Owner's net"
+                    aria-invalid={invalid("net")}
+                    value={r.net}
+                    placeholder={editor.ownerIsHouse ? "None" : "Not set"}
+                    onChange={(e) => update(r.key, { net: e.target.value })}
+                  />
+                </div>
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <PhoneLabel>Guest price</PhoneLabel>
+                  <MoneyInput
+                    aria-label="Guest price"
+                    aria-invalid={invalid("price")}
+                    value={r.price}
+                    placeholder={
+                      fromNetCents !== null ? centsToDollarsInput(fromNetCents) : "Price"
+                    }
+                    onChange={(e) => update(r.key, { price: e.target.value })}
+                  />
+                  <p className="px-1 text-xs text-muted-foreground">
                     {followsNet ? (
-                      fromNetCents !== null ? "Follows the net" : "Needs a price or a net"
+                      fromNetCents !== null ? (
+                        "Follows the net"
+                      ) : (
+                        "Needs a price or a net"
+                      )
                     ) : r.net.trim() !== "" ? (
-                      <button type="button" className="underline-offset-2 hover:underline" onClick={() => update(r.key, { price: "" })}>
+                      <button
+                        type="button"
+                        className="underline-offset-2 hover:underline"
+                        onClick={() => update(r.key, { price: "" })}
+                      >
                         Set by hand. Follow the net
                       </button>
                     ) : (
@@ -266,24 +351,30 @@ export function RatesEditGrid({ editor, onDone }: { editor: BoatRatesEditorVM; o
                     )}
                   </p>
                 </div>
-                <div className="col-span-2 flex items-center justify-end gap-1 md:col-span-1 md:w-16">
+                <div className="col-span-2 flex h-10 items-center justify-end gap-1 md:col-span-1 md:w-[84px]">
+                  <span
+                    aria-hidden
+                    className="mr-auto text-[13px] font-medium text-foreground/85 md:hidden"
+                  >
+                    Guests can book it
+                  </span>
                   <Switch
                     checked={r.isActive}
                     onCheckedChange={(v) => update(r.key, { isActive: v })}
                     aria-label="Guests can book this rate"
                   />
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="size-8 rounded-full p-0 text-muted-foreground"
                     aria-label="Remove this rate"
                     onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                    className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
                   >
                     <X className="size-4" />
-                  </Button>
+                  </button>
                 </div>
-                {rowError ? <p className="col-span-full px-1 text-xs text-destructive">{rowError}</p> : null}
+                {rowError ? (
+                  <p className="col-span-full text-xs text-destructive">{rowError.message}</p>
+                ) : null}
               </div>
             );
           })}
@@ -294,11 +385,19 @@ export function RatesEditGrid({ editor, onDone }: { editor: BoatRatesEditorVM; o
         <Button
           type="button"
           variant="glass"
-          className="h-9 gap-1.5 rounded-full border-0 px-4"
+          className="gap-1.5 border-0 px-4"
           onClick={() =>
             setRows((rs) => [
               ...rs,
-              { key: newKey(), unit: "HOUR", quantity: freeHourLength(rs), label: "", net: "", price: "", isActive: true },
+              {
+                key: newKey(),
+                unit: "HOUR",
+                quantity: freeHourLength(rs),
+                label: "",
+                net: "",
+                price: "",
+                isActive: true,
+              },
             ])
           }
         >
@@ -315,39 +414,13 @@ export function RatesEditGrid({ editor, onDone }: { editor: BoatRatesEditorVM; o
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
       <div className="flex items-center justify-end gap-2">
-        <Button type="button" variant="ghost" className="rounded-full" onClick={onDone} disabled={pending}>
+        <Button type="button" variant="glass" size="pill" onClick={onDone} disabled={pending}>
           Cancel
         </Button>
-        <Button type="button" className="rounded-full px-5 font-semibold" onClick={save} disabled={!dirty || pending}>
+        <Button type="button" size="pill" onClick={save} disabled={!dirty || pending}>
           {pending ? <Loader2 className="size-4 animate-spin" /> : "Save rates"}
         </Button>
       </div>
-    </div>
-  );
-}
-
-function MoneyInput({
-  value,
-  onChange,
-  placeholder,
-  ariaLabel,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  ariaLabel: string;
-}) {
-  return (
-    <div className="relative">
-      <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">$</span>
-      <Input
-        inputMode="decimal"
-        aria-label={ariaLabel}
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-9 rounded-xl pl-7 tabular-nums"
-      />
     </div>
   );
 }

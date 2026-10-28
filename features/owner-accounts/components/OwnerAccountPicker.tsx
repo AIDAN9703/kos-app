@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Check, ChevronsUpDown, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import {
   Command,
   CommandEmpty,
@@ -10,12 +10,14 @@ import {
   CommandItem,
   CommandList,
 } from "@/shared/components/ui/command";
+import { FieldButton } from "@/shared/components/ui/field-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { cn } from "@/shared/lib/utils/general-utils";
 import type { OwnerAccountOption } from "../owner-accounts.types";
 
 /**
- * Pick which owner a boat belongs to. KOS fleet is listed first. With
+ * Pick which owner a boat belongs to, in a trigger that looks like every
+ * other form control (FieldButton). KOS fleet is listed first. With
  * `onNewOwner`, the list ends in New owner, which hands over what was typed
  * in the search (the caller opens the New owner sheet).
  */
@@ -48,28 +50,22 @@ export function OwnerAccountPicker({
       }}
     >
       <PopoverTrigger asChild>
-        <button
-          type="button"
+        <FieldButton
           role="combobox"
           aria-expanded={open}
           aria-controls={listId}
           aria-invalid={invalid || undefined}
-          className={cn(
-            "flex w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-left text-sm",
-            invalid && "border-destructive",
-            className
-          )}
+          empty={!selected}
+          className={className}
         >
-          <span className={cn("truncate", !selected && "text-muted-foreground")}>
-            {selected?.name ?? "Choose the owner"}
-          </span>
-          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        </button>
+          {selected?.name ?? "Choose the owner"}
+        </FieldButton>
       </PopoverTrigger>
       <PopoverContent
         id={listId}
         align="start"
-        className="w-(--radix-popover-trigger-width) min-w-64 p-0"
+        // The bracket form, so cn() drops PopoverContent's own w-72 (it doesn't know w-(--x)).
+        className="w-[var(--radix-popover-trigger-width)] min-w-64 p-0"
       >
         <Command>
           <CommandInput placeholder="Search owners…" value={search} onValueChange={setSearch} />
@@ -77,7 +73,7 @@ export function OwnerAccountPicker({
             <CommandEmpty className="px-3 py-2 text-sm text-muted-foreground">
               {onNewOwner
                 ? "No owner by that name."
-                : "No owner by that name. Add one on the Owners page."}
+                : "No owner by that name. Add one from People."}
             </CommandEmpty>
             <CommandGroup>
               {owners.map((owner) => (
@@ -95,7 +91,9 @@ export function OwnerAccountPicker({
                   />
                   <span className="truncate">{owner.name}</span>
                   {owner.isHouse ? (
-                    <span className="ml-auto text-xs text-muted-foreground">House</span>
+                    <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                      Kept by KOS
+                    </span>
                   ) : null}
                 </CommandItem>
               ))}

@@ -30,7 +30,9 @@ function outcomeWords(o: AnswerOutcomeData): string {
     case "YES":
       return "Thanks. KOS will take it from here.";
     case "NO":
-      return o.blocked ? "Thanks. The dates are blocked on your calendar." : "Thanks. KOS will take it from here.";
+      return o.blocked
+        ? "Thanks. The dates are blocked on your calendar."
+        : "Thanks. KOS will take it from here.";
     case "DATE_TAKEN":
       return "That date was taken in the meantime. KOS will be in touch.";
     case "ALREADY":
@@ -76,7 +78,11 @@ export function AnswerButtons({
     start(async () => {
       const result = await send(via, a);
       if (!result.success || !result.data) {
-        setError(result.success ? "Couldn't save your answer." : (result.error ?? "Couldn't save your answer."));
+        setError(
+          result.success
+            ? "Couldn't save your answer."
+            : (result.error ?? "Couldn't save your answer.")
+        );
         return;
       }
       if (onAnswered) onAnswered(result.data, a.answer);
@@ -87,7 +93,11 @@ export function AnswerButtons({
 
   if (done) {
     return (
-      <p role="status" className={cn("rounded-2xl bg-glass-inset px-4 py-3 text-sm font-medium text-foreground", className)}>
+      <p
+        role="status"
+        className={cn("flex items-start gap-2 text-[15px] font-medium text-foreground", className)}
+      >
+        <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
         {done}
       </p>
     );
@@ -96,9 +106,9 @@ export function AnswerButtons({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {declining ? (
-        <fieldset className="flex flex-col gap-3 rounded-2xl bg-glass-inset p-4">
+        <fieldset className="flex flex-col gap-3">
           <legend className="sr-only">Why can&apos;t {boatName} do it?</legend>
-          <p aria-hidden className="text-sm font-semibold text-foreground">
+          <p aria-hidden className="text-[15px] font-semibold text-foreground">
             Why can&apos;t {boatName} do it?
           </p>
           <div className="flex flex-wrap gap-2">
@@ -112,10 +122,10 @@ export function AnswerButtons({
                   setBlock(c.blocksByDefault);
                 }}
                 className={cn(
-                  "h-10 rounded-full border px-4 text-sm font-medium transition-[filter]",
+                  "h-10 rounded-full px-4 text-sm font-medium transition-[filter] outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   reason === c.value
-                    ? "border-transparent bg-foreground text-background"
-                    : "border-glass-border bg-glass-strong text-foreground hover:brightness-125"
+                    ? "bg-foreground text-background"
+                    : "bg-glass-strong text-foreground ring-1 ring-glass-border ring-inset hover:brightness-125"
                 )}
               >
                 {c.label}
@@ -124,7 +134,11 @@ export function AnswerButtons({
           </div>
           {reason && !declineOnly ? (
             <label className="flex items-start gap-2.5 text-sm text-foreground">
-              <Checkbox checked={block} onCheckedChange={(on) => setBlock(on === true)} className="mt-0.5" />
+              <Checkbox
+                checked={block}
+                onCheckedChange={(on) => setBlock(on === true)}
+                className="mt-0.5"
+              />
               <span>
                 Block these dates on my calendar
                 <span className="block text-xs text-muted-foreground">
@@ -138,7 +152,7 @@ export function AnswerButtons({
               type="button"
               variant="glass"
               size="lg"
-              className="w-full rounded-full px-4"
+              className="w-full border-0 px-4"
               disabled={pending}
               onClick={() => {
                 setDeclining(false);
@@ -150,9 +164,11 @@ export function AnswerButtons({
             <Button
               type="button"
               size="lg"
-              className="w-full rounded-full px-4"
+              className="w-full rounded-full px-4 font-semibold"
               disabled={pending || !reason}
-              onClick={() => reason && answer({ answer: "NO", reason, blockDates: block && !declineOnly })}
+              onClick={() =>
+                reason && answer({ answer: "NO", reason, blockDates: block && !declineOnly })
+              }
             >
               {pending ? <Loader2 className="size-4 animate-spin" /> : "Send"}
             </Button>
@@ -164,11 +180,15 @@ export function AnswerButtons({
             <Button
               type="button"
               size="lg"
-              className="w-full gap-2 rounded-full px-4"
+              className="w-full gap-2 rounded-full px-4 font-semibold"
               disabled={pending}
               onClick={() => answer({ answer: "YES" })}
             >
-              {pending ? <Loader2 className="size-4 animate-spin" /> : <Check aria-hidden className="size-4" />}
+              {pending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Check aria-hidden className="size-4" />
+              )}
               Yes, I can
             </Button>
           )}
@@ -176,7 +196,7 @@ export function AnswerButtons({
             type="button"
             variant="glass"
             size="lg"
-            className="w-full rounded-full px-4"
+            className="w-full border-0 px-4"
             disabled={pending}
             onClick={() => setDeclining(true)}
           >

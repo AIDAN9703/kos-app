@@ -2,8 +2,13 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
+import { ReasonChips } from "@/features/payments/components/staff/ReasonChips";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
-import { blocksByDefault, declineBlockKind, DECLINE_REASON_STAFF } from "@/features/trips/domain/owner-ask";
+import {
+  blocksByDefault,
+  declineBlockKind,
+  DECLINE_REASON_STAFF,
+} from "@/features/trips/domain/owner-ask";
 import { answerForOwnerAction } from "@/features/trips/trip.actions";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
@@ -15,9 +20,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { Field } from "@/shared/components/ui/field";
 import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { cn } from "@/shared/lib/utils/general-utils";
 import {
   OWNER_DECLINE_REASONS,
   type OwnerDeclineReason,
@@ -51,7 +56,8 @@ export interface AnswerForOwnerTarget {
 /** What a yes does next: on a Requested trip the quote goes to the guest. */
 function yesWords(stage: TripStage): string {
   if (stage === "REQUESTED") return "On a yes, the guest gets the quote and the hold starts.";
-  if (stage === "QUOTED") return "Once it's paid, and every boat has its OK and a captain, the trip is confirmed.";
+  if (stage === "QUOTED")
+    return "Once it's paid, and every boat has its OK and a captain, the trip is confirmed.";
   return "Once every boat has its OK and a captain, the trip is confirmed.";
 }
 
@@ -98,7 +104,9 @@ export function AnswerForOwnerDialog({
     const r = await run(() =>
       answerForOwnerAction(
         target.tripId,
-        no ? { ...base, answer: "NO", reason, blockDates: canBlock && block } : { ...base, answer: "YES" }
+        no
+          ? { ...base, answer: "NO", reason, blockDates: canBlock && block }
+          : { ...base, answer: "YES" }
       )
     );
     setBusy(false);
@@ -111,40 +119,47 @@ export function AnswerForOwnerDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
       <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Answer for {target.ownerLabel}</DialogTitle>
             <DialogDescription>
               {target.detail}. {no ? "The date is released for this trip." : yesWords(target.stage)}
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid gap-4 sm:grid-cols-2">
             {target.fleet ? null : (
-              <SegmentedPills label={`What ${target.ownerLabel} said`} options={ANSWER_OPTIONS} value={answer} onChange={setAnswer} />
+              <Field label="Their answer">
+                <SegmentedPills
+                  label={`What ${target.ownerLabel} said`}
+                  options={ANSWER_OPTIONS}
+                  value={answer}
+                  onChange={setAnswer}
+                  className="self-start"
+                />
+              </Field>
             )}
-            <SegmentedPills label={`How ${target.ownerLabel} answered`} options={VIA_OPTIONS} value={via} onChange={setVia} />
+            <Field label="How they answered">
+              <SegmentedPills
+                label={`How ${target.ownerLabel} answered`}
+                options={VIA_OPTIONS}
+                value={via}
+                onChange={setVia}
+                className="self-start"
+              />
+            </Field>
           </div>
           {no ? (
-            <div className="space-y-3">
-              <div role="radiogroup" aria-label="Why not" className="flex flex-wrap gap-2">
-                {OWNER_DECLINE_REASONS.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    role="radio"
-                    aria-checked={reason === r}
-                    onClick={() => pickReason(r)}
-                    className={cn(
-                      "h-9 rounded-full px-4 text-sm font-medium transition-colors",
-                      reason === r
-                        ? "bg-glass-strong text-foreground shadow-sm ring-1 ring-inset ring-glass-border"
-                        : "glass-chip text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {DECLINE_REASON_STAFF[r]}
-                  </button>
-                ))}
-              </div>
+            <div className="space-y-4">
+              <Field label="Why not" required>
+                {/* Nothing picked yet (null): no chip is on. */}
+                <ReasonChips
+                  label="Why not"
+                  options={OWNER_DECLINE_REASONS}
+                  labels={DECLINE_REASON_STAFF}
+                  value={reason as OwnerDeclineReason}
+                  onChange={pickReason}
+                />
+              </Field>
               {canBlock ? (
                 <label className="flex items-center gap-2.5 text-sm">
                   <Checkbox checked={block} onCheckedChange={(c) => setBlock(c === true)} />
@@ -153,20 +168,41 @@ export function AnswerForOwnerDialog({
               ) : null}
             </div>
           ) : null}
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder={no ? "Note (optional): Mike has a family trip that weekend" : "Note (optional): called Mike, he's in for Saturday"}
-            rows={3}
-            maxLength={1000}
-            className="resize-none rounded-xl"
-          />
+          <Field label="Note" htmlFor="answer-for-owner-note" optional>
+            <Textarea
+              id="answer-for-owner-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder={
+                no ? "Mike has a family trip that weekend" : "Called Mike, he's in for Saturday"
+              }
+              rows={3}
+              maxLength={1000}
+              className="resize-none"
+            />
+          </Field>
           <DialogFooter className="gap-2">
-            <Button type="button" variant="glass" className="border-0" onClick={() => onOpenChange(false)} disabled={busy}>
+            <Button
+              type="button"
+              variant="glass"
+              className="border-0"
+              onClick={() => onOpenChange(false)}
+              disabled={busy}
+            >
               Cancel
             </Button>
-            <Button type="submit" className="rounded-full px-5 font-semibold" disabled={busy || (no && !reason)}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : no ? "Record the no" : "Record the yes"}
+            <Button
+              type="submit"
+              className="rounded-full px-5 font-semibold"
+              disabled={busy || (no && !reason)}
+            >
+              {busy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : no ? (
+                "Record the no"
+              ) : (
+                "Record the yes"
+              )}
             </Button>
           </DialogFooter>
         </form>

@@ -1,33 +1,24 @@
 import Link from "next/link";
 import { format, parse } from "date-fns";
-import { ChevronLeft, ChevronRight, Download } from "lucide-react";
+import { CalendarX, Download } from "lucide-react";
+import { AdminEmptyState } from "@/shared/admin/components/AdminEmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { shiftMonth } from "../domain/money-report";
 import type { MoneyReport, ReportFigures } from "../money.types";
 import { reportCsvHref, reportHref } from "./money-search-params";
-import { dayLabel, money, MoneyNote } from "./MoneyRow";
+import { dayLabel, money, MoneyList, MonthStep } from "./MoneyRow";
 
 /** "2026-10" as "October 2026". */
-const monthWords = (month: string) => format(parse(`${month}-01`, "yyyy-MM-dd", new Date()), "MMMM yyyy");
+const monthWords = (month: string) =>
+  format(parse(`${month}-01`, "yyyy-MM-dd", new Date()), "MMMM yyyy");
 const prevMonth = (month: string) => shiftMonth(month, -1);
 const nextMonth = (month: string) => shiftMonth(month, 1);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** Money out of the line, as the money card shows it: "−$27,150.00". */
 const out = (cents: number) => (cents === 0 ? money(0) : `−${money(cents)}`);
-
-function MonthLink({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
-  return (
-    <Link
-      href={href}
-      aria-label={label}
-      className="inline-flex size-9 items-center justify-center rounded-full bg-glass-strong text-foreground transition-colors hover:bg-glass-inset"
-    >
-      {children}
-    </Link>
-  );
-}
 
 function Line({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
@@ -47,9 +38,11 @@ function Line({ label, value, strong }: { label: string; value: string; strong?:
 function Statement({ title, figures }: { title: string; figures: ReportFigures }) {
   return (
     <GlassPanel
-      className="gap-2 p-4 sm:p-5"
-      title={<span className="text-base">{title}</span>}
-      aside={<span className="text-[13px] text-muted-foreground">{plural(figures.trips, "trip")}</span>}
+      className="gap-2"
+      title={title}
+      aside={
+        <span className="text-[13px] text-muted-foreground">{plural(figures.trips, "trip")}</span>
+      }
     >
       <dl className="flex flex-col">
         <Line label="Guest pays" value={money(figures.guestPaysCents)} />
@@ -79,30 +72,36 @@ export function ReportTab({ report }: { report: MoneyReport }) {
   const { month } = report;
   return (
     <>
-      <GlassPanel className="flex-row flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <MonthLink href={reportHref(prevMonth(month))} label={`Report for ${monthWords(prevMonth(month))}`}>
-            <ChevronLeft className="size-4" />
-          </MonthLink>
+          <MonthStep
+            href={reportHref(prevMonth(month))}
+            label={`Report for ${monthWords(prevMonth(month))}`}
+            dir="prev"
+          />
           <h2 className="min-w-[9.5rem] text-center text-base font-semibold tracking-tight text-foreground">
             {monthWords(month)}
           </h2>
-          <MonthLink href={reportHref(nextMonth(month))} label={`Report for ${monthWords(nextMonth(month))}`}>
-            <ChevronRight className="size-4" />
-          </MonthLink>
+          <MonthStep
+            href={reportHref(nextMonth(month))}
+            label={`Report for ${monthWords(nextMonth(month))}`}
+            dir="next"
+          />
         </div>
-        <a
-          href={reportCsvHref(month)}
-          download
-          className="inline-flex h-10 items-center gap-2 rounded-full bg-glass-strong px-4 text-sm font-semibold text-foreground transition-colors hover:bg-glass-inset"
-        >
-          <Download className="size-4" aria-hidden />
-          Export CSV
-        </a>
-      </GlassPanel>
+        <Button asChild variant="glass" className="border-0 px-4 font-semibold">
+          <a href={reportCsvHref(month)} download>
+            <Download aria-hidden />
+            Export CSV
+          </a>
+        </Button>
+      </div>
 
       {report.trips.length === 0 ? (
-        <MoneyNote>No trips sail in {monthWords(month)}.</MoneyNote>
+        <AdminEmptyState
+          icon={CalendarX}
+          title={`No trips sail in ${monthWords(month)}`}
+          description="The report counts trips by the month they sail. Step to another month above."
+        />
       ) : (
         <>
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
@@ -112,38 +111,50 @@ export function ReportTab({ report }: { report: MoneyReport }) {
           </div>
 
           {report.regions.length > 0 ? (
-            <GlassPanel className="gap-2 p-4 sm:p-5" title={<span className="text-base">By region</span>}>
-              <ul className="flex flex-col divide-y divide-glass-border">
+            <GlassPanel className="gap-4" title="By region">
+              <MoneyList>
                 {report.regions.map((r) => (
-                  <li key={r.regionId} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                  <li
+                    key={r.regionId}
+                    className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 py-3 text-sm"
+                  >
                     <span className="font-medium text-foreground">
                       {r.name}
-                      <span className="font-normal text-muted-foreground"> · {plural(r.figures.trips, "trip")}</span>
+                      <span className="font-normal text-muted-foreground">
+                        {" "}
+                        · {plural(r.figures.trips, "trip")}
+                      </span>
                     </span>
                     <span className="tabular-nums text-muted-foreground">
-                      KOS keeps <span className="font-semibold text-foreground">{money(r.figures.kosKeepsCents)}</span> · KOS
-                      net <span className="font-semibold text-foreground">{money(r.figures.kosNetCents)}</span>
+                      KOS keeps{" "}
+                      <span className="font-semibold text-foreground">
+                        {money(r.figures.kosKeepsCents)}
+                      </span>{" "}
+                      · KOS net{" "}
+                      <span className="font-semibold text-foreground">
+                        {money(r.figures.kosNetCents)}
+                      </span>
                     </span>
                   </li>
                 ))}
-              </ul>
+              </MoneyList>
             </GlassPanel>
           ) : null}
 
           <GlassPanel
-            className="gap-2 p-4 sm:p-5"
-            title={<span className="text-base">Trips sailing in {monthWords(month).split(" ")[0]}</span>}
+            className="gap-4"
+            title={`Trips sailing in ${monthWords(month).split(" ")[0]}`}
           >
-            <ul className="flex flex-col gap-1.5">
+            <MoneyList>
               {report.trips.map((t) => (
                 <li
                   key={t.tripId}
-                  className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 rounded-2xl bg-glass-inset px-4 py-2.5 transition-colors hover:bg-glass-strong md:grid-cols-[minmax(0,1fr)_7rem_7rem]"
+                  className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 px-5 py-3 transition-colors hover:bg-glass-inset md:grid-cols-[minmax(0,1fr)_7rem_7rem]"
                 >
                   <div className="min-w-0">
                     <Link
                       href={`/admin/trips/${t.tripId}`}
-                      className="truncate text-sm font-semibold text-foreground after:absolute after:inset-0 after:rounded-2xl"
+                      className="block truncate text-sm font-semibold text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
                     >
                       {t.tripRef} · {t.guestName}
                     </Link>
@@ -154,17 +165,23 @@ export function ReportTab({ report }: { report: MoneyReport }) {
                     </p>
                   </div>
                   <div className="text-right text-sm tabular-nums">
-                    <span className="block font-semibold text-foreground">{money(t.kosKeepsCents)}</span>
-                    <span className="block text-[12px] text-muted-foreground md:hidden">KOS net {money(t.kosNetCents)}</span>
-                    <span className="hidden text-[12px] text-muted-foreground md:block">KOS keeps</span>
+                    <span className="block font-semibold text-foreground">
+                      {money(t.kosKeepsCents)}
+                    </span>
+                    <span className="block text-xs text-muted-foreground md:hidden">
+                      KOS net {money(t.kosNetCents)}
+                    </span>
+                    <span className="hidden text-xs text-muted-foreground md:block">KOS keeps</span>
                   </div>
                   <div className="hidden text-right text-sm tabular-nums md:block">
-                    <span className="block font-semibold text-foreground">{money(t.kosNetCents)}</span>
-                    <span className="block text-[12px] text-muted-foreground">KOS net</span>
+                    <span className="block font-semibold text-foreground">
+                      {money(t.kosNetCents)}
+                    </span>
+                    <span className="block text-xs text-muted-foreground">KOS net</span>
                   </div>
                 </li>
               ))}
-            </ul>
+            </MoneyList>
           </GlassPanel>
         </>
       )}

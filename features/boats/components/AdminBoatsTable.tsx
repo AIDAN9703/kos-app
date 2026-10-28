@@ -1,20 +1,21 @@
 "use client";
 
 import { useMemo } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
 import { Anchor } from "lucide-react";
-import { ApprovalChip } from "@/features/availability/components/FreeBoats";
+import { ApprovalChip, BoatThumb } from "@/features/availability/components/FreeBoats";
 import { ownerApproval } from "@/features/availability/domain/free-boats";
 import type { BoatListItem } from "@/features/boats/boat.types";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { regionName } from "@/features/boats/boat-presentation";
 import { formatCents } from "@/shared/money";
+import { BoatChip, BoatStatusChip } from "./BoatChips";
 
 const columnHelper = createColumnHelper<BoatListItem>();
 
-const chip = "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ring-glass-border";
+/** Columns a phone leaves out: it shows the boat and its status. */
+const WIDE = { headerClassName: "hidden md:table-cell", cellClassName: "hidden md:table-cell" };
 
 /** The fleet. A row opens that boat's page, where it's edited or deleted. */
 export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
@@ -28,18 +29,21 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
         cell: ({ row }) => {
           const boat = row.original;
           return (
-            <div className="flex items-center gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-glass-inset ring-1 ring-glass-border">
-                {boat.mainImage ? (
-                  <Image src={boat.mainImage} alt="" width={36} height={36} className="size-full object-cover" />
-                ) : (
-                  <Anchor className="size-4 text-muted-foreground" />
-                )}
-              </span>
+            <div className="flex min-w-0 items-center gap-3">
+              <BoatThumb
+                image={boat.mainImage}
+                sizes="40px"
+                className="size-10 rounded-xl ring-1 ring-glass-border"
+              />
               <div className="min-w-0">
-                <div className="truncate text-sm font-medium text-foreground">{boat.name}</div>
+                <div className="line-clamp-2 text-sm font-semibold leading-snug text-foreground">
+                  {boat.name}
+                </div>
                 <div className="truncate text-xs text-muted-foreground">
-                  {[boat.lengthFt ? `${boat.lengthFt}ft` : null, boat.capacity ? `${boat.capacity} guests` : null]
+                  {[
+                    boat.lengthFt ? `${boat.lengthFt} ft` : null,
+                    boat.capacity ? `${boat.capacity} guests` : null,
+                  ]
                     .filter(Boolean)
                     .join(" · ") || "—"}
                 </div>
@@ -50,28 +54,48 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
       }),
       columnHelper.accessor("ownerName", {
         header: "Owner",
-        cell: (info) => <span className="text-sm text-muted-foreground">{info.getValue() || "—"}</span>,
+        meta: WIDE,
+        cell: (info) => (
+          <span className="text-sm text-foreground/85">{info.getValue() || "—"}</span>
+        ),
       }),
       columnHelper.accessor("ownerApproval", {
         header: "Owner approval",
-        cell: ({ row }) => <ApprovalChip approval={ownerApproval(row.original)} />,
+        meta: WIDE,
+        // A KOS fleet boat is never asked; the Owner column already says whose it is.
+        cell: ({ row }) =>
+          row.original.ownerIsHouse ? (
+            <span className="text-sm text-muted-foreground">—</span>
+          ) : (
+            <ApprovalChip approval={ownerApproval(row.original)} />
+          ),
       }),
       columnHelper.accessor("regionId", {
         header: "Region",
-        cell: (info) => <span className="text-sm text-muted-foreground">{regionName(info.getValue()) ?? "Not set"}</span>,
+        meta: WIDE,
+        cell: (info) => {
+          const region = regionName(info.getValue());
+          return region ? (
+            <span className="text-sm text-foreground/85">{region}</span>
+          ) : (
+            <span className="text-sm text-warning">Not set</span>
+          );
+        },
       }),
       columnHelper.accessor("fromCents", {
         header: "Cheapest rate",
+        meta: {
+          headerClassName: "hidden text-right sm:table-cell",
+          cellClassName: "hidden text-right sm:table-cell",
+        },
         cell: (info) => {
           const cents = info.getValue();
-          return (
-            cents != null ? (
-              <span className="text-sm font-medium tabular-nums">
-                {formatCents(cents, { showZeroCents: false })}
-              </span>
-            ) : (
-              <span className={`${chip} bg-warning-soft text-warning ring-warning/40`}>No rate</span>
-            )
+          return cents != null ? (
+            <span className="text-sm font-semibold tabular-nums text-foreground">
+              {formatCents(cents, { showZeroCents: false })}
+            </span>
+          ) : (
+            <BoatChip tone="warning">No rate</BoatChip>
           );
         },
       }),
@@ -79,16 +103,11 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
         header: "Status",
         cell: ({ row }) => (
           <div className="flex flex-wrap gap-1">
-            <span
-              className={`${chip} ${
-                row.original.active
-                  ? "bg-success-soft text-success ring-success/40"
-                  : "bg-glass-inset text-muted-foreground"
-              }`}
-            >
-              {row.original.active ? "Live" : row.original.awaitingSetup ? "Owner listing" : "Hidden"}
-            </span>
-            {row.original.featured ? <span className={`${chip} bg-glass-inset text-foreground/80`}>Featured</span> : null}
+            <BoatStatusChip
+              active={row.original.active}
+              awaitingSetup={row.original.awaitingSetup}
+            />
+            {row.original.featured ? <BoatChip tone="neutral">Featured</BoatChip> : null}
           </div>
         ),
       }),

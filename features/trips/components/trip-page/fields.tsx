@@ -1,39 +1,16 @@
 import type { ReactNode } from "react";
-import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
+import { Field } from "@/shared/components/ui/field";
+import { MoneyInput } from "@/shared/components/ui/money-input";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { inputToCents } from "./money-input";
 
 export { centsToInput, inputToCents } from "./money-input";
 
 /**
- * The small pieces the trip page's forms share: a form section, a dollar
- * input and a money row. Amounts in forms are typed as dollars and kept as
- * cents everywhere else.
+ * The small pieces the trip page's forms share: a dollar input and a money
+ * row. Amounts in forms are typed as dollars and kept as cents everywhere
+ * else.
  */
-
-/** A titled block in a form, separated from the one above by a hairline. */
-export function FormSection({
-  title,
-  aside,
-  children,
-}: {
-  title?: string;
-  aside?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <section className="space-y-4 border-t border-glass-border pt-5 first:border-t-0 first:pt-0">
-      {title || aside ? (
-        <div className="flex items-center justify-between gap-3">
-          {title ? <h3 className="text-sm font-semibold">{title}</h3> : <span />}
-          {aside}
-        </div>
-      ) : null}
-      {children}
-    </section>
-  );
-}
 
 /** A dollar amount input. `value` is the typed text; see inputToCents. */
 export function DollarField({
@@ -43,6 +20,7 @@ export function DollarField({
   hint,
   placeholder = "0.00",
   id,
+  ariaLabel = "Amount",
   className,
 }: {
   label?: string;
@@ -51,32 +29,37 @@ export function DollarField({
   hint?: ReactNode;
   placeholder?: string;
   id?: string;
+  /** What a field without a label is, for screen readers. */
+  ariaLabel?: string;
   className?: string;
 }) {
   const invalid = value.trim() !== "" && inputToCents(value) === null;
-  return (
-    <div className={cn("space-y-1.5", className)}>
-      {label ? <Label htmlFor={id}>{label}</Label> : null}
-      <div className="relative">
-        <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">
-          $
-        </span>
-        <Input
-          id={id}
-          inputMode="decimal"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          aria-invalid={invalid}
-          className={cn("h-10 pl-7 tabular-nums", invalid && "border-destructive")}
-        />
+  const error = invalid ? "Enter an amount like 1250 or 1250.50." : null;
+  // With a label and an id, the Field's hint or error under the input describes it.
+  const describedBy = label && id && (error || hint) ? `${id}-message` : undefined;
+  const input = (
+    <MoneyInput
+      id={id}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      aria-invalid={invalid}
+      aria-label={label ? undefined : ariaLabel}
+      aria-describedby={describedBy}
+    />
+  );
+  if (!label) {
+    return (
+      <div className={cn("space-y-1.5", className)}>
+        {input}
+        {error ? <p className="text-xs text-destructive">{error}</p> : null}
       </div>
-      {invalid ? (
-        <p className="text-xs text-destructive">Enter an amount like 1250 or 1250.50.</p>
-      ) : hint ? (
-        <p className="text-xs text-muted-foreground">{hint}</p>
-      ) : null}
-    </div>
+    );
+  }
+  return (
+    <Field label={label} htmlFor={id} hint={hint} error={error} className={className}>
+      {input}
+    </Field>
   );
 }
 
@@ -106,7 +89,9 @@ export function MoneyRow({
         )}
       >
         <span className="block truncate">{label}</span>
-        {hint ? <span className="block text-xs font-normal text-muted-foreground">{hint}</span> : null}
+        {hint ? (
+          <span className="block text-xs font-normal text-muted-foreground">{hint}</span>
+        ) : null}
       </dt>
       <dd
         className={cn(

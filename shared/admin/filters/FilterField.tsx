@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { Field } from "@/shared/components/ui/field";
 
 /**
- * Labelled field row used inside <FilterPopover>: small icon + label above a control.
+ * A field inside <FilterPopover>: a Field (the forms' label over the
+ * control), with the filter's small icon before the label.
  * Pass `className="sm:col-span-2"` for full-width fields (date ranges, etc).
  */
 export function FilterField({
@@ -18,12 +19,16 @@ export function FilterField({
   className?: string;
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <div className="flex items-center gap-1.5">
-        <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-        <span className="text-xs font-medium text-foreground">{label}</span>
-      </div>
+    <Field
+      label={
+        <span className="inline-flex items-center gap-1.5">
+          <Icon className="size-3.5 text-muted-foreground" aria-hidden />
+          {label}
+        </span>
+      }
+      className={className}
+    >
       {children}
-    </div>
+    </Field>
   );
 }

@@ -23,9 +23,10 @@ export default async function OwnerTeamPage() {
   const team = await getMyTeam();
 
   return (
-    <GlassPage>
-      <GlassHeader title="Team" />
-      <div className="max-w-3xl">
+    <GlassPage compact>
+      {/* One centered column, like Overview and Charters. */}
+      <div className="mx-auto w-full max-w-3xl">
+        <GlassHeader title="Team" />
         <TeamPanel
           title={view.accountName}
           team={team}

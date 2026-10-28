@@ -37,7 +37,7 @@ export default async function OwnerOverviewPage() {
 
   if (boats.length === 0) {
     return (
-      <GlassPage>
+      <GlassPage compact>
         <NoBoatsYet />
       </GlassPage>
     );
@@ -57,10 +57,12 @@ export default async function OwnerOverviewPage() {
   const attention = attentionItems(boats, now, money, problems);
   const outlook = buildOutlook(boats, busy, now);
   const heroPhoto =
-    boats.find((b) => b.active && b.mainImage)?.mainImage ?? boats.find((b) => b.mainImage)?.mainImage ?? null;
+    boats.find((b) => b.active && b.mainImage)?.mainImage ??
+    boats.find((b) => b.mainImage)?.mainImage ??
+    null;
 
   return (
-    <GlassPage>
+    <GlassPage compact>
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
         <OwnerHero
           photo={heroPhoto}
@@ -71,7 +73,10 @@ export default async function OwnerOverviewPage() {
 
         {waiting.length > 0 ? (
           <section aria-labelledby="waiting-h" className="flex flex-col gap-2.5">
-            <h2 id="waiting-h" className="px-1 text-[13px] font-semibold tracking-tight text-foreground">
+            <h2
+              id="waiting-h"
+              className="px-1 pt-1 text-[15px] font-semibold tracking-tight text-foreground"
+            >
               Waiting on you
             </h2>
             {waiting.map((r) => (

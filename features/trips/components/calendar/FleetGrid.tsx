@@ -4,12 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BlockDatesDialog } from "@/features/availability/components/BlockDatesDialog";
+import { ITEM_TEXT_TONES, ITEM_TONES } from "@/features/availability/components/CalendarKey";
 import { BoatThumb } from "@/features/availability/components/FreeBoats";
 import {
   dayHeading,
   isWeekend,
   layoutRow,
-  type GridItemKind,
   type PlacedItem,
 } from "@/features/availability/domain/fleet-calendar";
 import { DEFAULT_START_MINUTE, type SlotLength } from "@/features/availability/domain/slot";
@@ -29,22 +29,9 @@ import { newTripHref } from "../composer/composer-href";
  * From md up: phones get the day list.
  */
 
-/** The tone of each kind of item (and the legend's swatches). */
-export const ITEM_TONES: Record<GridItemKind, string> = {
-  trip: "bg-primary/20 ring-1 ring-inset ring-primary/50 hover:bg-primary/30",
-  hold: "border border-dashed border-primary/70",
-  block:
-    "ring-1 ring-inset ring-glass-border [background-image:repeating-linear-gradient(135deg,var(--glass-strong)_0_5px,transparent_5px_10px)]",
-  import:
-    "ring-1 ring-inset ring-info/35 [background-image:repeating-linear-gradient(90deg,color-mix(in_srgb,var(--info)_18%,transparent)_0_2px,color-mix(in_srgb,var(--info)_5%,transparent)_2px_7px)]",
-};
-
-const TITLE_TONES: Record<GridItemKind, string> = {
-  trip: "text-primary-strong",
-  hold: "text-foreground",
-  block: "text-foreground/85",
-  import: "text-info",
-};
+/** The boat column's width and each day's narrowest, in px: wide enough for "100ft Azimut Grande" on two lines. */
+const NAME_COL = 216;
+const DAY_COL = 76;
 
 /** Where the grid's links go (FleetCalendarVM): the portal's trips, and whether boats open. */
 export type GridLinks = Pick<FleetCalendarVM, "tripsBase" | "opensBoats">;
@@ -62,25 +49,43 @@ export function itemHref(p: PlacedItem, day: LocalDate, links: GridLinks): strin
   return links.opensBoats ? boatCalendarHref(p.item.boatId, day) : null;
 }
 
-function GridItemPill({ placed, day, links }: { placed: PlacedItem; day: LocalDate; links: GridLinks }) {
+function GridItemPill({
+  placed,
+  day,
+  links,
+}: {
+  placed: PlacedItem;
+  day: LocalDate;
+  links: GridLinks;
+}) {
   const href = itemHref(placed, day, links);
   const style: CSSProperties = {
     gridColumn: `${placed.first + 2} / span ${placed.span}`,
     gridRow: placed.lane + 1,
   };
   const className = cn(
-    "relative z-10 m-1 flex min-w-0 flex-col justify-center overflow-hidden rounded-xl px-2 py-1 text-[11.5px] leading-tight transition-colors",
+    "relative z-10 m-1 flex min-w-0 flex-col justify-center overflow-hidden rounded-xl px-2 py-1 text-xs leading-tight transition-colors",
     ITEM_TONES[placed.item.kind],
     placed.item.clash && "ring-2 ring-destructive"
   );
   const body = (
     <>
-      <span className={cn("truncate font-semibold", TITLE_TONES[placed.item.kind])}>{placed.title}</span>
-      {placed.sub ? <span className="truncate text-[11px] text-muted-foreground">{placed.sub}</span> : null}
+      <span className={cn("truncate font-semibold", ITEM_TEXT_TONES[placed.item.kind])}>
+        {placed.title}
+      </span>
+      {placed.sub ? (
+        <span className="truncate text-xs text-muted-foreground">{placed.sub}</span>
+      ) : null}
     </>
   );
   return href ? (
-    <Link href={href} title={placed.label} aria-label={placed.label} className={className} style={style}>
+    <Link
+      href={href}
+      title={placed.label}
+      aria-label={placed.label}
+      className={className}
+      style={style}
+    >
       {body}
     </Link>
   ) : (
@@ -99,25 +104,33 @@ export interface GridSlot {
 
 /** The row's first cell: the boat's photo and name, opening the boat for viewers who may. */
 function BoatName({ row, lanes, opens }: { row: FleetCalendarRow; lanes: number; opens: boolean }) {
-  const className = "group sticky left-0 z-20 flex min-w-0 items-center gap-2.5 bg-glass-surface py-2 pl-3 pr-2";
+  const className =
+    "group sticky left-0 z-20 flex min-w-0 items-center gap-3 bg-glass-surface py-2 pl-3 pr-3";
   const style = { gridColumn: 1, gridRow: `1 / span ${lanes}` };
   const body = (
     <>
-      <BoatThumb image={row.image} sizes="32px" className="size-8 rounded-[10px]" />
+      <BoatThumb image={row.image} sizes="36px" className="size-9 rounded-xl" />
       <span className="min-w-0">
-        <span className={cn("block truncate text-sm font-semibold leading-tight", opens && "group-hover:text-primary-strong")}>
+        <span
+          className={cn(
+            "line-clamp-2 text-sm font-semibold leading-tight",
+            opens && "group-hover:text-primary-strong"
+          )}
+        >
           {row.name}
         </span>
-        {row.model ? <span className="block truncate text-xs text-muted-foreground">{row.model}</span> : null}
+        {row.model ? (
+          <span className="block truncate text-xs text-muted-foreground">{row.model}</span>
+        ) : null}
       </span>
     </>
   );
   return opens ? (
-    <Link href={`/admin/boats/${row.boatId}`} className={className} style={style}>
+    <Link href={`/admin/boats/${row.boatId}`} title={row.name} className={className} style={style}>
       {body}
     </Link>
   ) : (
-    <div className={className} style={style}>
+    <div title={row.name} className={className} style={style}>
       {body}
     </div>
   );
@@ -152,12 +165,15 @@ function BoatRow({
   onCellClick: (row: FleetCalendarRow, day: number) => void;
 }) {
   const { placed, lanes } = useMemo(() => layoutRow(row.items, days, row.timezone), [row, days]);
-  const dragged = drag?.boatId === row.boatId ? [Math.min(drag.from, drag.to), Math.max(drag.from, drag.to)] : null;
+  const dragged =
+    drag?.boatId === row.boatId
+      ? [Math.min(drag.from, drag.to), Math.max(drag.from, drag.to)]
+      : null;
   return (
     <div
       className="grid border-t border-glass-border"
       style={{
-        gridTemplateColumns: `152px repeat(${days.length}, minmax(76px, 1fr))`,
+        gridTemplateColumns: `${NAME_COL}px repeat(${days.length}, minmax(${DAY_COL}px, 1fr))`,
         gridTemplateRows: `repeat(${lanes}, minmax(${lanes === 1 ? 64 : 44}px, auto))`,
       }}
     >
@@ -175,7 +191,11 @@ function BoatRow({
             onClick={() => onCellClick(row, index)}
             className={cn(
               "m-1 rounded-xl transition-colors hover:bg-glass-strong focus-visible:outline-2 focus-visible:outline-primary",
-              day === today ? "bg-primary/10" : isWeekend(day) ? "bg-glass-inset" : "bg-glass-inset/50",
+              day === today
+                ? "bg-primary/10"
+                : isWeekend(day)
+                  ? "bg-glass-inset"
+                  : "bg-glass-inset/50",
               inDrag && "bg-primary/25 ring-1 ring-inset ring-primary/60"
             )}
             style={{ gridColumn: index + 2, gridRow: `1 / span ${lanes}` }}
@@ -183,7 +203,12 @@ function BoatRow({
         );
       })}
       {placed.map((p) => (
-        <GridItemPill key={`${p.item.kind}-${p.item.id}`} placed={p} day={days[p.first]} links={links} />
+        <GridItemPill
+          key={`${p.item.kind}-${p.item.id}`}
+          placed={p}
+          day={days[p.first]}
+          links={links}
+        />
       ))}
     </div>
   );
@@ -204,7 +229,11 @@ export function FleetGrid({
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
-  const [block, setBlock] = useState<{ row: FleetCalendarRow; from: LocalDate; to: LocalDate } | null>(null);
+  const [block, setBlock] = useState<{
+    row: FleetCalendarRow;
+    from: LocalDate;
+    to: LocalDate;
+  } | null>(null);
   const dayWords = useMemo(
     () =>
       vm.days.map((d) => {
@@ -281,12 +310,14 @@ export function FleetGrid({
           role="group"
           aria-label="Boats by day"
           className="w-full select-none"
-          style={{ minWidth: 152 + vm.days.length * 76 }}
+          style={{ minWidth: NAME_COL + vm.days.length * DAY_COL }}
         >
           <div
             aria-hidden
             className="sticky top-0 z-30 grid bg-glass-surface"
-            style={{ gridTemplateColumns: `152px repeat(${vm.days.length}, minmax(76px, 1fr))` }}
+            style={{
+              gridTemplateColumns: `${NAME_COL}px repeat(${vm.days.length}, minmax(${DAY_COL}px, 1fr))`,
+            }}
           >
             <span className="sticky left-0 z-10 flex items-center bg-glass-surface px-3 py-2 text-xs font-semibold text-muted-foreground">
               Boat
@@ -301,7 +332,12 @@ export function FleetGrid({
                     day === vm.today && "text-primary-strong"
                   )}
                 >
-                  <span className={cn("text-[11px] font-medium", day === vm.today ? "text-primary-strong" : "text-muted-foreground")}>
+                  <span
+                    className={cn(
+                      "text-xs font-medium",
+                      day === vm.today ? "text-primary-strong" : "text-muted-foreground"
+                    )}
+                  >
                     {h.top}
                   </span>
                   {h.bottom}

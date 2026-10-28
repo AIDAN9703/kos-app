@@ -14,15 +14,23 @@ export default async function CampaignsPage() {
   const { summary, campaigns, mailingAddress, from } = await getMarketingOverview();
   return (
     <GlassPage compact>
-      <GlassHeader
-        title="Settings"
-        actions={<NewCampaignButton />}
-      />
+      <GlassHeader title="Settings" />
       <SettingsTabs />
       <div className="flex flex-col gap-4">
         <MarketingNumbers summary={summary} />
+        <section aria-labelledby="campaigns-title" className="flex flex-col gap-3">
+          <div className="flex items-center gap-3">
+            <h2
+              id="campaigns-title"
+              className="text-[15px] font-semibold tracking-tight text-foreground"
+            >
+              Campaigns
+            </h2>
+            <NewCampaignButton />
+          </div>
+          <CampaignsTable campaigns={campaigns} />
+        </section>
         <SenderCard from={from} mailingAddress={mailingAddress} />
-        <CampaignsTable campaigns={campaigns} />
       </div>
     </GlassPage>
   );

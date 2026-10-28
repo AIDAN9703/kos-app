@@ -6,7 +6,10 @@ import { Loader2 } from "lucide-react";
 import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import type { OwnerWaitingRow } from "@/features/people/people.types";
 import { AnswerForOwnerDialog } from "@/features/trips/components/AnswerForOwnerDialog";
-import { TripRunnerProvider, useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
+import {
+  TripRunnerProvider,
+  useTripRunner,
+} from "@/features/trips/components/trip-page/TripRunner";
 import { askOwnerAgainAction } from "@/features/trips/trip.actions";
 import { formatBoatWhen, STAGE_LABELS } from "@/features/trips/trip-presentation";
 import { GlassPanel } from "@/shared/admin/components/glass";
@@ -59,14 +62,19 @@ export function OwnerWaitingPanel({
   return (
     <TripRunnerProvider>
       <GlassPanel title="Waiting on them">
-        <ul className="flex flex-col gap-2">
+        <ul className="-mx-5 -mb-5 divide-y divide-glass-border border-t border-glass-border">
           {rows.map((row) => (
             <li
               key={row.tripBoatId}
-              className="relative flex flex-wrap items-center gap-3 rounded-2xl bg-glass-inset px-4 py-3 ring-1 ring-inset ring-glass-border"
+              className="relative flex flex-wrap items-center gap-3 px-5 py-3.5 transition-colors last:rounded-b-3xl hover:bg-glass-inset"
             >
-              <Link href={`/admin/trips/${row.tripId}`} className="min-w-0 flex-1 basis-64 after:absolute after:inset-0">
-                <span className="block truncate text-sm font-semibold text-foreground">{detailOf(row)}</span>
+              <Link
+                href={`/admin/trips/${row.tripId}`}
+                className="min-w-0 flex-1 basis-64 after:absolute after:inset-0"
+              >
+                <span className="block truncate text-sm font-semibold text-foreground">
+                  {detailOf(row)}
+                </span>
                 <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                   {[
                     `${row.guestCount} ${row.guestCount === 1 ? "guest" : "guests"}`,
@@ -76,7 +84,12 @@ export function OwnerWaitingPanel({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
-                <span className={cn("mt-0.5 block truncate text-xs", row.late ? "font-semibold text-warning" : "text-foreground")}>
+                <span
+                  className={cn(
+                    "mt-0.5 block truncate text-xs",
+                    row.late ? "font-semibold text-warning" : "text-foreground"
+                  )}
+                >
                   {row.status}
                 </span>
               </Link>

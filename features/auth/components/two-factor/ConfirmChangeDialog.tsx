@@ -9,11 +9,12 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
+import { Field } from "@/shared/components/ui/field";
 import { StepUpForm } from "./StepUpForm";
 
 type Step = "confirm" | "code" | "done";
@@ -96,7 +97,7 @@ export function ConfirmChangeDialog<T>({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-w-md rounded-3xl">
+      <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{step === "code" ? "Enter your code" : title}</DialogTitle>
           <DialogDescription>
@@ -117,8 +118,7 @@ export function ConfirmChangeDialog<T>({
             }}
           >
             {needsPassword ? (
-              <div className="space-y-2">
-                <Label htmlFor="two-factor-password">Your password</Label>
+              <Field label="Your password" htmlFor="two-factor-password">
                 <Input
                   id="two-factor-password"
                   type="password"
@@ -127,16 +127,15 @@ export function ConfirmChangeDialog<T>({
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={busy}
                   autoFocus
-                  className="h-11 rounded-xl"
                 />
-              </div>
+              </Field>
             ) : null}
             {error ? (
               <p role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             ) : null}
-            <div className="flex justify-end gap-2">
+            <DialogFooter className="gap-2 sm:space-x-0">
               <Button
                 type="button"
                 variant="glass"
@@ -149,12 +148,12 @@ export function ConfirmChangeDialog<T>({
               <Button
                 type="submit"
                 variant={destructive ? "destructive" : "default"}
-                className="min-w-28 rounded-full"
+                className="min-w-28 rounded-full px-5 font-semibold"
                 disabled={busy || (needsPassword && password.length === 0)}
               >
                 {busy ? <Loader2 className="animate-spin" /> : actionLabel}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         ) : null}
 
@@ -171,11 +170,15 @@ export function ConfirmChangeDialog<T>({
         {step === "done" && result && renderResult ? (
           <div className="space-y-5">
             {renderResult(result.data)}
-            <div className="flex justify-end">
-              <Button type="button" className="min-w-24 rounded-full" onClick={() => close(false)}>
+            <DialogFooter>
+              <Button
+                type="button"
+                className="min-w-24 rounded-full px-5 font-semibold"
+                onClick={() => close(false)}
+              >
                 Done
               </Button>
-            </div>
+            </DialogFooter>
           </div>
         ) : null}
       </DialogContent>

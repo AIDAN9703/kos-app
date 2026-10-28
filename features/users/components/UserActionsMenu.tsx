@@ -2,7 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Anchor, KeyRound, Loader2, MoreHorizontal, Trash2, UserCheck, UserX, UsersRound } from "lucide-react";
+import {
+  Anchor,
+  KeyRound,
+  Loader2,
+  MoreHorizontal,
+  Trash2,
+  UserCheck,
+  UserX,
+  UsersRound,
+} from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -25,7 +34,11 @@ import type { CaptainStatus, CrewStatus } from "@/database/types";
 import { canPromoteToCaptain, canPromoteToCrew } from "@/features/profiles/promote-eligibility";
 import { PromoteToCaptainModal } from "@/features/profiles/components/PromoteToCaptainModal";
 import { PromoteToCrewModal } from "@/features/profiles/components/PromoteToCrewModal";
-import { deleteUser, sendUserPasswordEmail, setUserDeactivated } from "@/features/users/user.actions";
+import {
+  deleteUser,
+  sendUserPasswordEmail,
+  setUserDeactivated,
+} from "@/features/users/user.actions";
 
 interface UserActionsMenuProps {
   userId: string;
@@ -90,12 +103,20 @@ export function UserActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="glass" size="icon" className="size-9" aria-label="Account actions">
+          <Button
+            variant="glass"
+            size="icon"
+            className="size-11 border-0"
+            aria-label="Account actions"
+          >
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
-          <DropdownMenuItem onSelect={() => void run(() => sendUserPasswordEmail(userId))} disabled={busy}>
+          <DropdownMenuItem
+            onSelect={() => void run(() => sendUserPasswordEmail(userId))}
+            disabled={busy}
+          >
             <KeyRound className="size-4" />
             {hasPassword ? "Send password reset email" : "Resend set-password email"}
           </DropdownMenuItem>
@@ -113,12 +134,18 @@ export function UserActionsMenu({
           ) : null}
           {isSelf ? null : <DropdownMenuSeparator />}
           {isSelf ? null : deactivated ? (
-            <DropdownMenuItem onSelect={() => void run(() => setUserDeactivated(userId, false))} disabled={busy}>
+            <DropdownMenuItem
+              onSelect={() => void run(() => setUserDeactivated(userId, false))}
+              disabled={busy}
+            >
               <UserCheck className="size-4" />
               Reactivate
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem onSelect={() => setConfirming("deactivate")} className="text-destructive">
+            <DropdownMenuItem
+              onSelect={() => setConfirming("deactivate")}
+              className="text-destructive"
+            >
               <UserX className="size-4" />
               Deactivate
             </DropdownMenuItem>
@@ -132,10 +159,15 @@ export function UserActionsMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={confirming !== null} onOpenChange={(open) => !open && !busy && setConfirming(null)}>
+      <Dialog
+        open={confirming !== null}
+        onOpenChange={(open) => !open && !busy && setConfirming(null)}
+      >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>{confirming === "delete" ? `Delete ${name}?` : `Deactivate ${name}?`}</DialogTitle>
+            <DialogTitle>
+              {confirming === "delete" ? `Delete ${name}?` : `Deactivate ${name}?`}
+            </DialogTitle>
             <DialogDescription>
               {confirming === "delete"
                 ? "Their account is removed for good. They have no trips or history, so nothing else is affected."
@@ -143,15 +175,19 @@ export function UserActionsMenu({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setConfirming(null)} disabled={busy}>
+            <Button variant="glass" size="pill" onClick={() => setConfirming(null)} disabled={busy}>
               Cancel
             </Button>
             <Button
               variant="destructive"
+              size="pill"
               disabled={busy}
               onClick={() =>
                 confirming === "delete"
-                  ? void run(() => deleteUser(userId), () => router.replace("/admin/people"))
+                  ? void run(
+                      () => deleteUser(userId),
+                      () => router.replace("/admin/people")
+                    )
                   : void run(() => setUserDeactivated(userId, true))
               }
             >

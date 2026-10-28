@@ -11,6 +11,8 @@ import { circleClass } from "@/shared/admin/components/top-nav/controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { GroupDot, KindChip } from "./needs-you-parts";
+import { PanelEmpty } from "./PanelEmpty";
+import { RetryPill } from "@/shared/admin/components/RetryPill";
 
 /** Rows the bell lists per group; the rest are on Today. */
 const PER_GROUP = 6;
@@ -22,18 +24,23 @@ function BellRow({ row, now }: { row: NeedsYouRow; now: Date }) {
     <>
       <KindChip kind={row.kind} className="mt-0.5" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold text-foreground">{row.title}</span>
-        {row.detail ? <span className="block truncate text-xs text-muted-foreground">{row.detail}</span> : null}
+        <span className="block truncate text-[13px] font-semibold text-foreground">
+          {row.title}
+        </span>
+        {row.detail ? (
+          <span className="block truncate text-xs text-muted-foreground">{row.detail}</span>
+        ) : null}
       </span>
       {left ? (
-        <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold tabular-nums text-warning">
+        <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-warning">
           <Clock className="size-3.5" aria-hidden />
           {left}
         </span>
       ) : null}
     </>
   );
-  const className = "flex items-start gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-muted";
+  const className =
+    "flex items-start gap-2.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-muted";
   return (
     <li>
       {external ? (
@@ -81,7 +88,11 @@ export function NotificationsBell({ portal = "admin" }: { portal?: "admin" | "br
         <button
           type="button"
           className={circleClass}
-          aria-label={badge.count > 0 ? `Needs you, ${badge.count} ${badge.count === 1 ? "item" : "items"}` : "Needs you"}
+          aria-label={
+            badge.count > 0
+              ? `Needs you, ${badge.count} ${badge.count === 1 ? "item" : "items"}`
+              : "Needs you"
+          }
           title="Needs you"
         >
           <Bell />
@@ -110,24 +121,17 @@ export function NotificationsBell({ portal = "admin" }: { portal?: "admin" | "br
               {badge.count}
             </span>
           ) : null}
-          {scope === "mine" ? <span className="ml-auto text-xs text-muted-foreground">Mine</span> : null}
+          {scope === "mine" ? (
+            <span className="ml-auto text-xs text-muted-foreground">Mine</span>
+          ) : null}
         </div>
 
         {isPending ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">Loading…</p>
         ) : isError || !data ? (
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="m-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-muted px-4 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Couldn&apos;t load this ·<span className="font-semibold text-foreground">Retry</span>
-          </button>
+          <RetryPill onRetry={() => void refetch()} className="m-3" />
         ) : groups.length === 0 ? (
-          <p className="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-            <Check className="size-4 text-success" aria-hidden />
-            Nothing needs you right now.
-          </p>
+          <PanelEmpty icon={Check} tone="ok" title="Nothing needs you right now" className="py-7" />
         ) : (
           <div className="max-h-[440px] overflow-y-auto p-1.5">
             {groups.map((g) => (

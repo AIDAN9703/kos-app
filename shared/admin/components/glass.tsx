@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { Image as IKImage } from "@imagekit/next";
+import { Plus } from "lucide-react";
 import { BackButton } from "@/shared/admin/components/BackButton";
+import { Button } from "@/shared/components/ui/button";
 import { getImageKitProps } from "@/shared/lib/utils/imagekit";
 import { cn } from "@/shared/lib/utils/general-utils";
 
@@ -73,7 +76,9 @@ export function GlassPage({
       className={cn(
         "relative isolate -mx-4 -my-4 flex flex-col overflow-clip md:-mx-6 md:-my-6 xl:-mx-12",
         fill ? "min-h-0 flex-1" : "shrink-0 grow",
-        compact ? "px-4 py-4 md:px-6 md:py-6 xl:px-12" : "px-4 py-6 md:px-10 md:py-9 xl:px-14 xl:py-10",
+        compact
+          ? "px-4 py-4 md:px-6 md:py-6 xl:px-12"
+          : "px-4 py-6 md:px-10 md:py-9 xl:px-14 xl:py-10",
         "[--border:var(--glass-border)] [--muted:var(--glass-inset)]",
         className
       )}
@@ -99,13 +104,12 @@ export function GlassPage({
 
 /**
  * Title row: a back arrow on pages you click into, an optional leading
- * visual (an avatar or photo), an eyebrow above the title, a meta line
- * under it, actions on the right.
+ * visual (an avatar or photo), a meta line under the title, actions on the
+ * right.
  */
 export function GlassHeader({
   back,
   leading,
-  eyebrow,
   title,
   meta,
   actions,
@@ -113,7 +117,6 @@ export function GlassHeader({
   /** The page above (e.g. "/admin/trips"); see BackButton. */
   back?: string;
   leading?: ReactNode;
-  eyebrow?: ReactNode;
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
@@ -122,16 +125,60 @@ export function GlassHeader({
     <header className="mb-4 flex flex-wrap items-center gap-4">
       {back ? <BackButton href={back} /> : null}
       {leading}
-      <div className="min-w-0 flex-1">
-        {eyebrow ? (
-          <p className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground/80">{eyebrow}</p>
+      {/* basis-60: on a phone the actions wrap under the title instead of squeezing it. */}
+      <div className="min-w-0 flex-1 basis-60">
+        <h1 className="line-clamp-2 text-2xl font-semibold tracking-tight break-words text-foreground">
+          {title}
+        </h1>
+        {meta ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            {meta}
+          </div>
         ) : null}
-        <h1 className="truncate text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
-        {meta ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{meta}</div> : null}
       </div>
       {/* min-w-0 max-w-full: on a phone a wide row (Money's four pills) scrolls in its own wrapper, not the page. */}
-      {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>
+      ) : null}
     </header>
+  );
+}
+
+/**
+ * A list page's title with its round gold + right after it (Trips, Boats,
+ * People), for toolbars that put the title on the same row as search and the
+ * pills. The + is a link (`href`) or a button (`onClick`), labelled "New …".
+ */
+export function ListTitle({
+  title,
+  add,
+}: {
+  title: ReactNode;
+  add?: { label: string; href?: string; onClick?: () => void };
+}) {
+  const plus = <Plus className="size-4" />;
+  return (
+    <div className="mr-1.5 flex shrink-0 items-center gap-3">
+      <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+      {add?.href ? (
+        <Button asChild size="icon" className="rounded-full">
+          <Link href={add.href} aria-label={add.label} title={add.label}>
+            {plus}
+          </Link>
+        </Button>
+      ) : add ? (
+        <Button
+          type="button"
+          size="icon"
+          className="rounded-full"
+          aria-label={add.label}
+          title={add.label}
+          onClick={add.onClick}
+        >
+          {plus}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -151,12 +198,90 @@ export function GlassPanel({
     <section className={cn("glass-panel flex min-w-0 flex-col gap-3 p-5", className)}>
       {title || aside ? (
         <div className="flex items-center justify-between gap-3">
-          {title ? <h2 className="text-[13px] font-semibold tracking-tight text-foreground">{title}</h2> : <span />}
+          {title ? (
+            <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{title}</h2>
+          ) : (
+            <span />
+          )}
           {aside}
         </div>
       ) : null}
       {children}
     </section>
+  );
+}
+
+/**
+ * A record's header panel (a trip, a boat, an owner): the same glass as
+ * every other panel, with the record's photo on the right fading into it, so
+ * the words on the left sit on glass, not on a flat fill. The switch goes by
+ * the hero's own width, not the screen's: below 56rem (a phone, a tablet,
+ * the owner's one-column pages) the photo is a band across the top instead,
+ * fading out above the words, so no text sits on a bright hull. Classes
+ * inside that follow the same switch use the `@4xl/hero:` variant. Pass the
+ * photo element (an <Image fill> or an ImageKit image sized to its box,
+ * sizes={GLASS_HERO_SIZES}); without one it's a plain glass panel.
+ */
+export function GlassHero({
+  photo,
+  labelledBy,
+  children,
+  className,
+}: {
+  photo?: ReactNode;
+  /** The id of the header's title. */
+  labelledBy?: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      aria-labelledby={labelledBy}
+      className={cn("glass-panel @container/hero relative isolate overflow-hidden p-0", className)}
+    >
+      {photo ? (
+        // Beside the words, the masked layer spans the whole panel and the photo sits in its right
+        // 58%: a masked layer that starts mid-panel leaves a hairline seam at its edge in Chrome.
+        // As a band, the fade is clear before the first line of text (pt-32 + the header's padding).
+        <div
+          aria-hidden
+          className="absolute inset-x-0 top-0 -z-10 h-44 [mask-image:linear-gradient(to_bottom,black_35%,transparent_85%)] @4xl/hero:inset-y-0 @4xl/hero:h-auto @4xl/hero:[mask-composite:intersect] @4xl/hero:[mask-image:linear-gradient(to_right,transparent_45%,rgb(0_0_0/0.35)_60%,rgb(0_0_0/0.9)_82%),linear-gradient(to_top,transparent,black_50%)]"
+        >
+          <div className="absolute inset-0 @4xl/hero:left-[42%]">{photo}</div>
+        </div>
+      ) : null}
+      <div className={photo ? "pt-32 @4xl/hero:pt-0" : undefined}>{children}</div>
+    </section>
+  );
+}
+
+/** The `sizes` for a GlassHero photo: the full width as a band, about 60% beside the words. */
+export const GLASS_HERO_SIZES = "(min-width: 1280px) 60vw, 100vw";
+
+/**
+ * One headline figure in a panel: what it is, the number, and an optional
+ * line under it. Several sit in one `<dl>`, split by hairlines rather than
+ * boxed (the owner's and the broker's Earnings).
+ */
+export function GlassFigure({
+  label,
+  value,
+  line,
+  className,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+  line?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn("flex min-w-0 flex-col justify-center gap-0.5 px-5 py-4 md:px-6", className)}
+    >
+      <dt className="text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="text-xl font-semibold text-foreground tabular-nums">{value}</dd>
+      {line ? <dd className="text-[13px] text-muted-foreground">{line}</dd> : null}
+    </div>
   );
 }
 
@@ -181,7 +306,14 @@ export function GlassStat({
       )}
     >
       {/* Headline labels wrap on narrow screens rather than cut off. */}
-      <p className={cn("text-muted-foreground", size === "lg" ? "text-xs leading-snug" : "truncate text-[11px]")}>{label}</p>
+      <p
+        className={cn(
+          "text-muted-foreground",
+          size === "lg" ? "text-xs leading-snug" : "truncate text-xs"
+        )}
+      >
+        {label}
+      </p>
       <p
         className={cn(
           "font-semibold tabular-nums text-foreground",

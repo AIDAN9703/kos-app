@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/shared/lib/utils/general-utils";
@@ -7,31 +8,49 @@ import {
   categoryLabel,
   listingChip,
   ownerBoatHref,
+  type ChipTone,
 } from "../owner-presentation";
 import type { AttentionItem } from "../owner-insights";
 import type { BoatPerformance, OwnerBoat } from "../owner.types";
 
-const CHIP_TONES = {
+const CHIP_TONES: Record<ChipTone, string> = {
   success: "bg-success-soft/90 text-success ring-success/30",
   warning: "bg-warning-soft/90 text-warning ring-warning/30",
   info: "bg-info-soft/90 text-info ring-info/30",
   muted: "bg-background/70 text-foreground/80 ring-glass-border",
   destructive: "bg-destructive-soft/90 text-destructive ring-destructive/30",
-} as const;
+};
+
+/** A chip over a photo: the same shape as ToneChip, a little denser and blurred so it reads on any picture. */
+function PhotoChip({
+  tone,
+  className,
+  children,
+}: {
+  tone: ChipTone;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6 shrink-0 items-center rounded-full px-2.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset backdrop-blur-md",
+        CHIP_TONES[tone],
+        className
+      )}
+    >
+      {children}
+    </span>
+  );
+}
 
 /** The status chip over a boat photo, in the glass palette. */
 export function StatusChip({ boat, className }: { boat: OwnerBoat; className?: string }) {
   const chip = listingChip(boat);
   return (
-    <span
-      className={cn(
-        "rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset backdrop-blur-md",
-        CHIP_TONES[chip.tone],
-        className
-      )}
-    >
+    <PhotoChip tone={chip.tone} className={className}>
       {chip.label}
-    </span>
+    </PhotoChip>
   );
 }
 
@@ -73,12 +92,15 @@ export function FleetGrid({
                 <div className="absolute inset-0 bg-linear-to-t from-background/85 via-background/10 to-transparent" />
                 <StatusChip boat={boat} className="absolute top-3 left-3" />
                 {flagged.length > 0 ? (
-                  <span className="absolute top-3 right-3 rounded-full bg-warning px-2.5 py-0.5 text-xs font-semibold text-black">
+                  <PhotoChip tone="warning" className="absolute top-3 right-3">
                     {flagged.length} to fix
-                  </span>
+                  </PhotoChip>
                 ) : null}
                 <div className="absolute inset-x-4 bottom-3">
-                  <h3 className="truncate text-lg font-semibold text-foreground">{boat.name}</h3>
+                  {/* Boat names run long: two lines before it cuts off. */}
+                  <h3 className="line-clamp-2 text-lg leading-snug font-semibold text-foreground">
+                    {boat.name}
+                  </h3>
                   <p className="truncate text-sm text-foreground/75">
                     {[
                       categoryLabel(boat.category),
@@ -90,17 +112,17 @@ export function FleetGrid({
               </div>
               <dl className="grid grid-cols-3 gap-2 px-4 py-3.5 text-sm">
                 <div>
-                  <dt className="text-[11px] text-muted-foreground">Hours this year</dt>
+                  <dt className="text-xs text-muted-foreground">Hours this year</dt>
                   <dd className="font-semibold text-foreground tabular-nums">{perf?.hours ?? 0}</dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] text-muted-foreground">Charters</dt>
+                  <dt className="text-xs text-muted-foreground">Charters</dt>
                   <dd className="font-semibold text-foreground tabular-nums">
                     {perf?.charters ?? 0}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] text-muted-foreground">Next</dt>
+                  <dt className="text-xs text-muted-foreground">Next</dt>
                   <dd className="font-semibold text-foreground">
                     {perf?.nextCharter
                       ? formatBoatLocal(

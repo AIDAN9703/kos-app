@@ -29,11 +29,17 @@ const FORM_LABELS = {
   BOAT_PAGE: "boat page",
 } as const;
 
+/** One thing they asked: the label on the left, the answer on the right, a hairline under it. */
 function Fact({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
-    <div className={wide ? "col-span-2 rounded-2xl bg-glass-inset px-4 py-3 sm:col-span-3" : "rounded-2xl bg-glass-inset px-4 py-3"}>
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="mt-0.5 text-[15px] font-semibold text-foreground">{children}</div>
+    <div
+      className={cn(
+        "flex min-h-11 items-baseline justify-between gap-4 border-b border-glass-border py-2.5",
+        wide && "md:col-span-2"
+      )}
+    >
+      <dt className="shrink-0 text-[13px] text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right text-sm font-semibold text-foreground">{children}</dd>
     </div>
   );
 }
@@ -101,13 +107,18 @@ export async function LeadFaceScreen({
         boatImage={lead.boatImage}
         email={lead.customerEmail}
         phone={lead.customerPhone}
-        assigned={lead.staffUserId ? { userId: lead.staffUserId, name: lead.staffName?.trim() || "Staff" } : null}
+        assigned={
+          lead.staffUserId
+            ? { userId: lead.staffUserId, name: lead.staffName?.trim() || "Staff" }
+            : null
+        }
         viewerId={lead.viewerId}
         staff={staff}
         canAssign={lead.canAssign}
         canEdit={lead.canEdit}
         canReply={lead.canReply}
         buildHref={`${tripsBase}/new?leadId=${lead.id}`}
+        backHref={portal === "admin" ? "/admin/trips" : "/brokers"}
       />
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
@@ -115,8 +126,8 @@ export async function LeadFaceScreen({
         {lead.budgetCents !== null ? (
           <aside className="xl:sticky xl:top-6 xl:order-last xl:col-span-4">
             <GlassPanel title="Money">
-              <p className="flex items-baseline justify-between gap-3 border-t border-glass-border pt-3">
-                <span className="text-sm font-semibold text-foreground">Budget</span>
+              <p className="flex items-baseline justify-between gap-3">
+                <span className="text-[13px] text-muted-foreground">Budget</span>
                 <span className="text-lg font-semibold tabular-nums text-foreground">
                   {formatCents(lead.budgetCents, { showZeroCents: false })}
                 </span>
@@ -125,26 +136,42 @@ export async function LeadFaceScreen({
           </aside>
         ) : null}
 
-        <div className={cn("flex min-w-0 flex-col gap-5", lead.budgetCents !== null ? "xl:col-span-8" : "xl:col-span-12")}>
-          <GlassPanel title="What they asked" aside={<span className="text-xs text-muted-foreground">{source}</span>}>
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-              <Fact label="Date" wide>{when ?? notSaid}</Fact>
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-5",
+            lead.budgetCents !== null ? "xl:col-span-8" : "xl:col-span-12"
+          )}
+        >
+          <GlassPanel
+            title="What they asked"
+            aside={<span className="text-[13px] text-muted-foreground">{source}</span>}
+          >
+            {/* No hairline under the last row (two side by side from md), as the trip's rows. */}
+            <dl className="grid grid-cols-1 gap-x-8 md:grid-cols-2 [&>:last-child]:border-b-0 md:[&>:nth-last-child(2)]:border-b-0">
+              <Fact label="Date" wide>
+                {when ?? notSaid}
+              </Fact>
               <Fact label="Guests">{lead.guestCount ?? notSaid}</Fact>
               <Fact label="Length">{length ?? notSaid}</Fact>
               <Fact label="Boat">{lead.boatName ?? notSaid}</Fact>
               <Fact label="Region">{lead.regionId ? REGION_LABELS[lead.regionId] : notSaid}</Fact>
               <Fact label="Occasion">{lead.occasion ?? notSaid}</Fact>
               <Fact label="Where">{lead.destination ?? notSaid}</Fact>
-            </div>
+            </dl>
             {lead.message ? (
-              <div className="rounded-2xl bg-glass-inset px-4 py-3">
-                <p className="text-xs text-muted-foreground">Their message</p>
-                <p className="mt-1 whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">{lead.message}</p>
+              <div className="pt-1">
+                <p className="text-[13px] text-muted-foreground">Their message</p>
+                <p className="mt-1 whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">
+                  {lead.message}
+                </p>
               </div>
             ) : null}
             {lead.status === "CLOSED" && lead.closeReason ? (
               <p className="text-sm text-muted-foreground">
-                Closed: <span className="font-semibold text-foreground">{CLOSE_REASON_LABELS[lead.closeReason]}</span>
+                Closed:{" "}
+                <span className="font-semibold text-foreground">
+                  {CLOSE_REASON_LABELS[lead.closeReason]}
+                </span>
               </p>
             ) : null}
           </GlassPanel>
@@ -169,7 +196,7 @@ export async function LeadFaceScreen({
                   autoFocus={reply}
                 />
               ) : (
-                <p className="rounded-2xl bg-glass-inset px-4 py-3 text-sm text-muted-foreground">
+                <p className="border-b border-glass-border pb-4 text-sm text-muted-foreground">
                   Someone else has this lead.
                 </p>
               )

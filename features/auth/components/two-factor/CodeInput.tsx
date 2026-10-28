@@ -68,9 +68,10 @@ export function CodeInput({
             <div
               key={index}
               className={cn(
-                "flex h-14 flex-1 items-center justify-center rounded-2xl border border-glass-border bg-muted text-2xl font-semibold tabular-nums text-foreground transition-colors",
-                digit && "bg-glass-strong",
-                isActive && "group-focus-within:ring-2 group-focus-within:ring-primary/50",
+                // The look of the other form controls (fieldClass): the theme's field fill and outline, a gold ring on the box being typed in.
+                "flex h-14 flex-1 items-center justify-center rounded-xl border border-input bg-field text-2xl font-semibold tabular-nums text-foreground transition-[border-color,box-shadow]",
+                isActive &&
+                  "group-focus-within:border-ring group-focus-within:ring-[3px] group-focus-within:ring-ring/20",
                 disabled && "opacity-60"
               )}
             >

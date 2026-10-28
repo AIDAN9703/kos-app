@@ -11,14 +11,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import { Label } from "@/shared/components/ui/label";
+import { Field } from "@/shared/components/ui/field";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { LOST_REASONS, type LostReason } from "@/shared/domain/values";
 import { ReasonChips } from "@/features/payments/components/staff/ReasonChips";
 import { markTripLostAction, reserveWithoutPaymentAction } from "../../trip.actions";
 import { LOST_REASON_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
-import { useTripEditMode } from "./TripEditMode";
+import { useTripEditing } from "./TripEditing";
 import { useTripRunner } from "./TripRunner";
 
 /** The ⋯ menu's dialogs that close a trip or change how it's paid, and Move or refund. */
@@ -39,7 +39,7 @@ function Footer({
   return (
     <DialogFooter className="gap-2">
       <Button type="button" variant="glass" className="border-0" onClick={onClose} disabled={busy}>
-        Go back
+        Cancel
       </Button>
       <Button
         type="submit"
@@ -71,7 +71,7 @@ export function LostDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =>
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Mark {trip.tripRef} lost</DialogTitle>
             <DialogDescription>
@@ -79,17 +79,25 @@ export function LostDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =>
               it later.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
-            <Label>Why</Label>
-            <ReasonChips label="Why" options={LOST_REASONS} labels={LOST_REASON_LABELS} value={reason} onChange={setReason} />
-          </div>
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={2}
-            className="resize-none rounded-xl"
-            placeholder="A note (optional)"
-          />
+          <Field label="Why">
+            <ReasonChips
+              label="Why"
+              options={LOST_REASONS}
+              labels={LOST_REASON_LABELS}
+              value={reason}
+              onChange={setReason}
+            />
+          </Field>
+          <Field label="Note" htmlFor="lost-note" optional>
+            <Textarea
+              id="lost-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              className="resize-none"
+              placeholder="Three calls and a text, no reply"
+            />
+          </Field>
           <Footer onClose={onClose} busy={busy} label="Mark lost" destructive />
         </form>
       </DialogContent>
@@ -114,21 +122,24 @@ export function PayLaterDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Reserve with pay later</DialogTitle>
             <DialogDescription>
-              The trip is reserved now and the dates are held. The guest still owes the whole
-              price; it isn&apos;t flagged as overdue.
+              The trip is reserved now and the dates are held. The guest still owes the whole price;
+              it isn&apos;t flagged as overdue.
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            rows={2}
-            className="resize-none rounded-xl"
-            placeholder="Why can this trip pay later?"
-          />
+          <Field label="Why it can pay later" htmlFor="pay-later-reason" required>
+            <Textarea
+              id="pay-later-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              className="resize-none"
+              placeholder="Repeat client, pays by invoice after the trip"
+            />
+          </Field>
           <Footer onClose={onClose} busy={busy} disabled={!reason.trim()} label="Reserve it" />
         </form>
       </DialogContent>
@@ -138,7 +149,7 @@ export function PayLaterDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
 
 /**
  * Paid, but the dates were taken meanwhile: move the trip to a time or boat
- * that's free (Edit trip), or cancel it and give the money back.
+ * that's free (in Trip details), or cancel it and give the money back.
  */
 export function MoveOrRefundDialog({
   trip,
@@ -149,7 +160,7 @@ export function MoveOrRefundDialog({
   onClose: () => void;
   onCancelAndRefund: () => void;
 }) {
-  const { setEditing } = useTripEditMode();
+  const { showDetails } = useTripEditing();
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="rounded-2xl sm:max-w-md">
@@ -180,7 +191,7 @@ export function MoveOrRefundDialog({
             className="rounded-full px-5 font-semibold"
             onClick={() => {
               onClose();
-              setEditing(true);
+              showDetails();
             }}
           >
             Move it

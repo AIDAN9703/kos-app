@@ -5,7 +5,6 @@ import { BadgeCheck, CircleDollarSign, MapPin, UserRound } from "lucide-react";
 import { OWNER_APPROVAL_CHOICES } from "@/features/boats/domain/owner-approval";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import {
-  AdminToolbar,
   FilterChips,
   FilterField,
   FilterPopover,
@@ -14,6 +13,7 @@ import {
   SegmentedPills,
   type FilterChipItem,
 } from "@/shared/admin/filters";
+import { ListTitle } from "@/shared/admin/components/glass";
 import type { OwnerApproval, RegionId } from "@/shared/domain/values";
 import { boatSearchParams } from "../searchParams";
 
@@ -31,9 +31,9 @@ const APPROVAL_LABELS = Object.fromEntries(
 ) as Record<OwnerApproval, string>;
 
 /**
- * The Boats toolbar's ops filters (PORTALS 9.8): search, Live or Hidden, and
- * in Filters the region, the owner (KOS fleet first), Ask or Pre-approved,
- * and boats with no rate.
+ * The Boats toolbar (PORTALS 9.8): the title with a round gold + (New boat),
+ * the search, Live or Hidden, and in Filters the region, the owner (KOS
+ * fleet first), Ask or Pre-approved, and boats with no rate.
  */
 export function AdminBoatFilter({
   owners,
@@ -48,15 +48,24 @@ export function AdminBoatFilter({
   });
   const update = (updates: Partial<typeof filters>) => setFilters({ ...updates, page: 1 });
 
-  const view: BoatView = filters.active === true ? "live" : filters.active === false ? "hidden" : "all";
+  const view: BoatView =
+    filters.active === true ? "live" : filters.active === false ? "hidden" : "all";
   const regionLabel = (id: RegionId) => regions.find((r) => r.id === id)?.name ?? id;
   const ownerLabel = (id: string) => owners.find((o) => o.id === id)?.name ?? "That owner";
 
   const chips: FilterChipItem[] = [];
   if (filters.region)
-    chips.push({ key: "region", label: regionLabel(filters.region), onRemove: () => update({ region: null }) });
+    chips.push({
+      key: "region",
+      label: regionLabel(filters.region),
+      onRemove: () => update({ region: null }),
+    });
   if (filters.owner)
-    chips.push({ key: "owner", label: ownerLabel(filters.owner), onRemove: () => update({ owner: null }) });
+    chips.push({
+      key: "owner",
+      label: ownerLabel(filters.owner),
+      onRemove: () => update({ owner: null }),
+    });
   if (filters.approval)
     chips.push({
       key: "approval",
@@ -66,21 +75,34 @@ export function AdminBoatFilter({
   if (filters.noRate)
     chips.push({ key: "noRate", label: "No rate", onRemove: () => update({ noRate: null }) });
 
-  const clearAll = () => update({ search: "", region: null, owner: null, approval: null, noRate: null });
+  const clearAll = () =>
+    update({ search: "", region: null, owner: null, approval: null, noRate: null });
 
   return (
-    <div className="space-y-3 pb-4">
-      <AdminToolbar className="gap-3">
-        <FilterSearch
-          value={filters.search}
-          onChange={(v) => update({ search: v })}
-          placeholder="Search by name, make, model, location..."
+    <div className="flex flex-col gap-3 pb-4">
+      <div className="flex flex-wrap items-center gap-2.5">
+        {/* The + opens the sheet over the list, keeping the filters. */}
+        <ListTitle
+          title="Boats"
+          add={{
+            label: "New boat",
+            onClick: () => void setFilters({ new: 1 }, { shallow: true }),
+          }}
         />
+        <div className="flex min-w-[180px] flex-[1_1_180px]">
+          <FilterSearch
+            value={filters.search}
+            onChange={(v) => update({ search: v })}
+            placeholder="Search by name, make, model, location..."
+          />
+        </div>
         <SegmentedPills
           label="Show"
           options={VIEWS}
           value={view}
-          onChange={(next) => update({ active: next === "live" ? true : next === "hidden" ? false : null })}
+          onChange={(next) =>
+            update({ active: next === "live" ? true : next === "hidden" ? false : null })
+          }
         />
         <FilterPopover activeCount={chips.length} onClearAll={clearAll}>
           <FilterField icon={MapPin} label="Region">
@@ -128,7 +150,7 @@ export function AdminBoatFilter({
             />
           </FilterField>
         </FilterPopover>
-      </AdminToolbar>
+      </div>
       <FilterChips chips={chips} onClearAll={clearAll} />
     </div>
   );

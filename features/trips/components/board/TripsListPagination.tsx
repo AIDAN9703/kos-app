@@ -5,8 +5,19 @@ import { pipelineSearchParams } from "@/features/pipeline/pipeline.searchParams"
 import { AdminListPagination } from "@/shared/admin/components/AdminListPagination";
 
 /** Trips' pages. */
-export function TripsListPagination({ total, page, limit }: { total: number; page: number; limit: number }) {
-  const [, setFilters] = useQueryStates(pipelineSearchParams, { shallow: false, clearOnDefault: true });
+export function TripsListPagination({
+  total,
+  page,
+  limit,
+}: {
+  total: number;
+  page: number;
+  limit: number;
+}) {
+  const [, setFilters] = useQueryStates(pipelineSearchParams, {
+    shallow: false,
+    clearOnDefault: true,
+  });
   return (
     <AdminListPagination
       totalCount={total}
@@ -14,6 +25,7 @@ export function TripsListPagination({ total, page, limit }: { total: number; pag
       page={page}
       limit={limit}
       entityLabel="trips and leads"
+      entityLabelOne="trip or lead"
       onPageChange={(next) => void setFilters({ page: next })}
       onLimitChange={(next) => void setFilters({ limit: next, page: 1 })}
     />

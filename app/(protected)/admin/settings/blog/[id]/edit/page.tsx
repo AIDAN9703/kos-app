@@ -4,7 +4,7 @@ import { BlogPostActions } from "@/features/blog/components/admin/BlogPostAction
 import { BlogStatusChip } from "@/features/blog/components/admin/BlogStatusChip";
 import { getPost } from "@/features/blog/blog.data";
 import { BLOG_CATEGORY_LABELS } from "@/features/blog/blog.constants";
-import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
+import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 
 export default async function EditBlogPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -25,12 +25,15 @@ export default async function EditBlogPage({ params }: { params: Promise<{ id: s
           </>
         }
         actions={
-          <BlogPostActions id={post.id} title={post.title} slug={post.slug} published={post.status === "PUBLISHED"} />
+          <BlogPostActions
+            id={post.id}
+            title={post.title}
+            slug={post.slug}
+            published={post.status === "PUBLISHED"}
+          />
         }
       />
-      <GlassPanel className="p-6">
-        <BlogForm mode="edit" initialData={post} />
-      </GlassPanel>
+      <BlogForm mode="edit" initialData={post} />
     </GlassPage>
   );
 }

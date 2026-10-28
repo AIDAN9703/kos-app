@@ -1,6 +1,6 @@
 import { listAddOns } from "@/features/add-ons/add-on.data";
 import { addOnSearchParamsCache } from "@/features/add-ons/searchParams";
-import { AdminAddOnFilter, NewAddOnButton } from "@/features/add-ons/components/AdminAddOnFilter";
+import { AdminAddOnFilter } from "@/features/add-ons/components/AdminAddOnFilter";
 import { AdminAddOnsTable } from "@/features/add-ons/components/AdminAddOnsTable";
 import { AdminAddOnTablePagination } from "@/features/add-ons/components/AdminAddOnTablePagination";
 import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
@@ -29,7 +29,7 @@ export default async function AddOnsPage({
       <AdminListShell
         toolbar={
           <>
-            <GlassHeader title="Settings" actions={<NewAddOnButton />} />
+            <GlassHeader title="Settings" />
             <SettingsTabs />
             <AdminAddOnFilter />
           </>

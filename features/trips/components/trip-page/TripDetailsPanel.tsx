@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { formatInTimeZone } from "date-fns-tz";
 import { AlertTriangle, ArrowLeftRight, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { EditRow, InfoRow, RowField } from "@/shared/components/EditRow";
 import { Button } from "@/shared/components/ui/button";
 import { DateTimePicker } from "@/shared/components/ui/date-time-picker";
 import {
@@ -14,7 +15,6 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -24,17 +24,17 @@ import {
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { CHANNELS, type Channel } from "@/shared/domain/values";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { useToast } from "@/shared/lib/hooks/use-toast";
+import type { ActionResponse } from "@/shared/lib/types/types";
 import { lengthWords } from "../../domain/money-card-facts";
-import { updateTripDetailsAction } from "../../trip.actions";
+import { priceTripAction, updateTripDetailsAction } from "../../trip.actions";
 import { CHANNEL_LABELS } from "../../trip-presentation";
 import type { CrewOption, TripPageVM } from "../../trip-page.types";
 import { AddBoatDialog, DropBoatDialog, SwapBoatDialog } from "./BoatDialogs";
 import { CaptainControl, CrewControl } from "./CrewControls";
-import { FormSection } from "./fields";
 import { OwnerLine } from "./OwnerLine";
 import { activeBoats, pageRights } from "./trip-page-rules";
-import { useTripEditMode } from "./TripEditMode";
+import { TRIP_DETAILS_ID, useTripEditing } from "./TripEditing";
 import { useTripRunner } from "./TripRunner";
 
 type Boat = TripPageVM["boats"][number];
@@ -42,387 +42,412 @@ type Boat = TripPageVM["boats"][number];
 /** The zone staff work in: times elsewhere say their zone. */
 const HOME_ZONE = "America/New_York";
 
-/** One fact in its inset cell: a quiet label over the value, with an action on the right. */
-function Cell({
-  label,
-  children,
-  action,
-  className,
-}: {
-  label: string;
-  children: ReactNode;
-  action?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex min-h-[76px] min-w-0 items-center justify-between gap-3 rounded-2xl bg-glass-inset py-3 pl-[18px] pr-3",
-        className
-      )}
-    >
-      <div className="min-w-0">
-        <span className="mb-0.5 block text-xs font-medium text-muted-foreground">{label}</span>
-        <div className="min-w-0 text-[15px] font-semibold leading-snug text-foreground">{children}</div>
-      </div>
-      {action}
-    </div>
-  );
-}
-
 function Muted({ children }: { children: ReactNode }) {
   return <span className="font-medium text-muted-foreground">{children}</span>;
 }
 
+/** A small heading over a group of rows. */
+function GroupTitle({ children }: { children: ReactNode }) {
+  return (
+    <h3 className="px-1 pb-1 pt-1 text-[13px] font-semibold text-foreground/85">{children}</h3>
+  );
+}
+
 /**
- * Trip details (PORTALS 9.3, the September round 3 layout): per boat, the
- * boat, its captain and crew on the first row, the owner line under them,
- * then from and to, guests, pickup and the occasion, then the guest's and
- * the staff's notes. Captain, crew, the owner's answer and the staff notes
- * work in place; Edit trip turns the panel into the form, with Add a boat
- * at its bottom. A second boat makes one compact block per boat.
+ * Saves one row through the trip runner (it asks "continue anyway?" on a
+ * broken booking rule) and hands EditRow the answer, so the row shows the
+ * error itself. EditRow refreshes the page after a save.
  */
-export function TripDetailsPanel({
-  trip,
-  crew,
-}: {
-  trip: TripPageVM;
-  crew: CrewOption[];
-}) {
-  const { editing } = useTripEditMode();
+function useSaveDetails(tripId: string) {
+  const run = useTripRunner();
+  const { toast } = useToast();
+  return async (patch: Record<string, unknown>): Promise<ActionResponse<unknown>> => {
+    // A request that fails outright (offline, a deploy) becomes the row's
+    // error, so its Save and Cancel work again.
+    const r = await run(
+      (ack) => updateTripDetailsAction({ tripId, ...patch, acknowledgeWarnings: ack }),
+      { quiet: true, refresh: false, inlineError: true }
+    ).catch(() => ({ ok: false as const, error: "We couldn't save that. Please try again." }));
+    if (!r.ok) return { success: false, error: r.error };
+    // A new time on a Confirmed trip drops it back to Reserved: say so, as the old form's toast did.
+    if (r.data.backToReserved) {
+      toast({ title: "Trip saved. It's back to Reserved: get the owner's OK again." });
+    }
+    return { success: true };
+  };
+}
+
+/**
+ * Trip details (PORTALS 9.3, reworked 2026-10-28 after Aidan's walkthrough):
+ * one row per fact, each with its own pencil, the way the boat page edits.
+ * Per boat: the boat (⋯ to change or drop it), captain, crew and the
+ * owner's answer, then when, guests and pickup; then the trip's occasion,
+ * where it came in, and the guest's and staff's notes. A new length
+ * reprices a boat on its rate (as Done did); one priced by hand, or on a
+ * booked trip (so staff can choose to tell the guest), opens the price
+ * editor. A second boat makes one group per boat.
+ */
+export function TripDetailsPanel({ trip, crew }: { trip: TripPageVM; crew: CrewOption[] }) {
   const rights = pageRights(trip);
   const boats = activeBoats(trip);
   const dropped = trip.boats.filter((b) => b.removedAt !== null);
   const many = boats.length > 1;
+  const [adding, setAdding] = useState(false);
+  const editable = rights.editOpen;
 
   return (
-    <GlassPanel title={<span className="text-[15px]">Trip details</span>} className="gap-4">
-      {editing && rights.editOpen ? (
-        <DetailsForm trip={trip} />
-      ) : (
-        <div className="flex flex-col gap-2.5">
-          {boats.map((b) => (
-            <BoatBlock key={b.tripBoatId} trip={trip} boat={b} crew={crew} many={many} editable={rights.editOpen} />
+    <div id={TRIP_DETAILS_ID} className="scroll-mt-6 rounded-[1.5rem]">
+      <GlassPanel
+        title="Trip details"
+        className="gap-2"
+        aside={
+          editable ? (
+            <Button
+              type="button"
+              variant="glass"
+              className="h-9 gap-1.5 border-0 px-4 text-[13px] font-semibold"
+              onClick={() => setAdding(true)}
+            >
+              <Plus />
+              Add a boat
+            </Button>
+          ) : null
+        }
+      >
+        <div className="grid grid-cols-1 gap-x-10 gap-y-4 lg:grid-cols-2">
+          {boats.map((b, i) => (
+            <BoatRows
+              key={b.tripBoatId}
+              trip={trip}
+              boat={b}
+              crew={crew}
+              title={many ? `Boat ${i + 1}` : null}
+              editable={editable}
+            />
           ))}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-6">
-            {many && trip.occasion ? (
-              <Cell label="Occasion" className="sm:col-span-6">
-                {trip.occasion}
-              </Cell>
-            ) : null}
-            <Notes key={trip.staffNotes ?? ""} trip={trip} editable={rights.editOpen} />
-          </div>
-          {dropped.length > 0 ? (
-            <div className="space-y-1 px-1 pt-1 text-xs text-muted-foreground">
-              {dropped.map((b) => (
-                <p key={b.tripBoatId}>
-                  <span className="font-medium text-foreground/80">{b.boatName}</span> was dropped
-                  {b.removedReason ? `: ${b.removedReason}` : ""}
-                </p>
-              ))}
-            </div>
-          ) : null}
+          <AboutRows trip={trip} editable={editable} />
         </div>
-      )}
-    </GlassPanel>
+        {dropped.length > 0 ? (
+          <div className="space-y-1 px-1 pt-2 text-xs text-muted-foreground">
+            {dropped.map((b) => (
+              <p key={b.tripBoatId}>
+                <span className="font-medium text-foreground/80">{b.boatName}</span> was dropped
+                {b.removedReason ? `: ${b.removedReason}` : ""}
+              </p>
+            ))}
+          </div>
+        ) : null}
+      </GlassPanel>
+      {adding ? <AddBoatDialog trip={trip} open={adding} onOpenChange={setAdding} /> : null}
+    </div>
   );
 }
 
-function BoatBlock({
+/** One boat's rows: two groups side by side on a wide screen (who, then when). */
+function BoatRows({
   trip,
   boat,
   crew,
-  many,
+  title,
   editable,
 }: {
   trip: TripPageVM;
   boat: Boat;
   crew: CrewOption[];
-  many: boolean;
+  title: string | null;
   editable: boolean;
 }) {
   const [dialog, setDialog] = useState<"swap" | "drop" | null>(null);
+  const { openPrice } = useTripEditing();
+  const save = useSaveDetails(trip.tripId);
   const isAdmin = trip.viewer.basePath === "/admin/trips";
   const canDrop = activeBoats(trip).length > 1;
+  const canPrice = pageRights(trip).canPrice;
+  const priced = trip.lines.some((l) => l.kind === "CHARTER" && l.tripBoatId === boat.tripBoatId);
+  const run = useTripRunner();
+  // On its rate: one charter line that is this length's rate (PriceEditor's own test).
+  const charters = trip.lines.filter(
+    (l) => l.kind === "CHARTER" && l.tripBoatId === boat.tripBoatId
+  );
+  const onRate =
+    boat.rateCharter !== null &&
+    charters.length === 1 &&
+    charters[0].unitCents === boat.rateCharter.unitCents &&
+    charters[0].quantity === boat.rateCharter.quantity;
+  const booked =
+    trip.stage === "RESERVED" || trip.stage === "CONFIRMED" || trip.stage === "COMPLETED";
+
+  // What Done did after the details: price a boat on its rate for its new
+  // length. Add-ons go in full (priceTrip replaces them); the discount, other
+  // lines and cleaning are kept. Only on a trip that isn't booked: a booked
+  // one opens the price editor, where staff can untick "Tell the guest".
+  async function repriceFromRate() {
+    const r = await run((ack) =>
+      priceTripAction({
+        tripId: trip.tripId,
+        boats: [{ tripBoatId: boat.tripBoatId, useRate: true }],
+        addOns: trip.lines
+          .filter((l) => l.kind === "ADD_ON")
+          .map((l) => ({
+            tripBoatId: l.tripBoatId,
+            addOnId: l.addOnId,
+            label: l.label,
+            quantity: l.quantity,
+            unitCents: l.unitCents,
+          })),
+        notifyGuest: booked,
+        acknowledgeWarnings: ack,
+      })
+    );
+    // Not repriced (a warning declined, an error): the editor says Save prices it from the rate.
+    if (!r.ok) openPrice([boat.tripBoatId]);
+  }
   const tz = trip.timezone;
   const sameDay =
-    formatInTimeZone(boat.startsAt, tz, "yyyy-MM-dd") === formatInTimeZone(boat.endsAt, tz, "yyyy-MM-dd");
+    formatInTimeZone(boat.startsAt, tz, "yyyy-MM-dd") ===
+    formatInTimeZone(boat.endsAt, tz, "yyyy-MM-dd");
   const zone = tz === HOME_ZONE ? "" : ` ${formatInTimeZone(boat.startsAt, tz, "zzz")}`;
   const length = lengthWords(boat.startsAt, boat.endsAt);
-
-  return (
-    <div className={cn("grid grid-cols-1 gap-2.5 sm:grid-cols-6", many && "border-b border-glass-border pb-2.5")}>
-      <Cell
-        label={many ? `Boat ${activeBoats(trip).indexOf(boat) + 1}` : "Boat"}
-        className="sm:col-span-2"
-        action={
-          editable ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="glass"
-                  size="icon"
-                  className="size-9 shrink-0 border-0"
-                  aria-label={`More for ${boat.boatName}`}
-                >
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="rounded-xl">
-                <DropdownMenuItem onSelect={() => setDialog("swap")}>
-                  <ArrowLeftRight className="size-4" />
-                  Change boat
-                </DropdownMenuItem>
-                {canDrop ? (
-                  <DropdownMenuItem
-                    onSelect={() => setDialog("drop")}
-                    className="text-destructive focus:text-destructive"
-                  >
-                    <Trash2 className="size-4" />
-                    Drop boat
-                  </DropdownMenuItem>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          ) : null
-        }
-      >
-        {isAdmin ? (
-          <Link href={`/admin/boats/${boat.boatId}`} className="hover:underline">
-            {boat.boatName}
-          </Link>
-        ) : (
-          boat.boatName
-        )}
-        {boat.model ? <Muted> · {boat.model}</Muted> : null}
-      </Cell>
-      <Cell label="Captain" className="sm:col-span-2">
-        <CaptainControl tripId={trip.tripId} boat={boat} editable={editable} />
-      </Cell>
-      <Cell label="Crew" className="sm:col-span-2">
-        <CrewControl tripId={trip.tripId} boat={boat} crew={crew} editable={editable} />
-      </Cell>
-
-      <OwnerLine trip={trip} boat={boat} editable={editable} />
-
-      <Cell label="From" className="sm:col-span-3">
-        {formatInTimeZone(boat.startsAt, tz, "EEE MMM d, h:mm a")}
-        {zone ? <Muted>{zone}</Muted> : null}
-      </Cell>
-      <Cell label="To" className="sm:col-span-3">
-        {formatInTimeZone(boat.endsAt, tz, sameDay ? "h:mm a" : "EEE MMM d, h:mm a")}
-        {length ? <Muted> · {length}</Muted> : null}
-      </Cell>
-
-      <Cell label="Guests" className="sm:col-span-2">
-        <span className="tabular-nums">{boat.guestCount}</span>
-      </Cell>
-      <Cell label="Pickup" className={many ? "sm:col-span-4" : "sm:col-span-2"}>
-        {boat.pickupLocation || <Muted>Not set</Muted>}
-      </Cell>
-      {!many ? (
-        <Cell label="Occasion" className="sm:col-span-2">
-          {trip.occasion || <Muted>None</Muted>}
-        </Cell>
-      ) : null}
-
-      {boat.importClash ? (
-        <p className="flex items-center gap-2 rounded-2xl bg-warning-soft px-4 py-2.5 text-xs text-foreground sm:col-span-6">
-          <AlertTriangle className="size-3.5 shrink-0 text-warning" />
-          Clashes with an event on {boat.boatName}&apos;s own calendar. Check with the owner.
-        </p>
-      ) : null}
-
-      {dialog === "swap" ? (
-        <SwapBoatDialog tripId={trip.tripId} boat={boat} open onOpenChange={() => setDialog(null)} />
-      ) : null}
-      {dialog === "drop" ? (
-        <DropBoatDialog tripId={trip.tripId} boat={boat} open onOpenChange={() => setDialog(null)} />
-      ) : null}
-    </div>
+  const lengthMs = boat.endsAt.getTime() - boat.startsAt.getTime();
+  // "Wed Oct 28, 9:00 AM–5:00 PM" (the header's words): a narrow row wraps
+  // after the day, never inside the times.
+  const dayOf = (d: Date) => `${formatInTimeZone(d, tz, "EEE MMM d")}, `;
+  const timeOf = (d: Date) => formatInTimeZone(d, tz, "h:mm a");
+  const when = sameDay ? (
+    <>
+      {dayOf(boat.startsAt)}
+      <span className="whitespace-nowrap">
+        {timeOf(boat.startsAt)}–{timeOf(boat.endsAt)}
+      </span>
+    </>
+  ) : (
+    <>
+      {dayOf(boat.startsAt)}
+      <span className="whitespace-nowrap">{timeOf(boat.startsAt)}</span> – {dayOf(boat.endsAt)}
+      <span className="whitespace-nowrap">{timeOf(boat.endsAt)}</span>
+    </>
   );
-}
 
-/** The guest's notes, read; the staff's, written in place (saved when you leave the box). */
-function Notes({ trip, editable }: { trip: TripPageVM; editable: boolean }) {
-  const run = useTripRunner();
-  const [saved, setSaved] = useState(trip.staffNotes ?? "");
-  const [text, setText] = useState(trip.staffNotes ?? "");
-
-  async function save() {
-    if (text.trim() === saved.trim()) return;
-    const r = await run(() => updateTripDetailsAction({ tripId: trip.tripId, staffNotes: text }), {
-      quiet: true,
-    });
-    if (r.ok) setSaved(text);
-  }
+  const boatMenu = editable ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`More for ${boat.boatName}`}
+          className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
+        >
+          <MoreHorizontal className="size-4" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuItem onSelect={() => setDialog("swap")}>
+          <ArrowLeftRight />
+          Change boat
+        </DropdownMenuItem>
+        {canDrop ? (
+          <DropdownMenuItem
+            onSelect={() => setDialog("drop")}
+            className="text-destructive focus:text-destructive"
+          >
+            <Trash2 />
+            Drop boat
+          </DropdownMenuItem>
+        ) : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
 
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-1.5 rounded-2xl bg-glass-inset px-[18px] pb-4 pt-3.5 sm:col-span-3">
-        <span className="text-xs font-medium text-muted-foreground">Guest notes</span>
-        <p className="whitespace-pre-wrap text-sm text-foreground/85">
-          {trip.guestNotes || <span className="text-muted-foreground">None</span>}
-        </p>
+      <div className="min-w-0">
+        {title ? <GroupTitle>{title}</GroupTitle> : null}
+        <InfoRow
+          label="Boat"
+          value={
+            <span className="min-w-0">
+              {isAdmin ? (
+                <Link
+                  href={`/admin/boats/${boat.boatId}`}
+                  className="underline-offset-4 hover:underline"
+                >
+                  {boat.boatName}
+                </Link>
+              ) : (
+                boat.boatName
+              )}
+              {boat.model && !boat.boatName.toLowerCase().includes(boat.model.toLowerCase()) ? (
+                <Muted> · {boat.model}</Muted>
+              ) : null}
+            </span>
+          }
+          action={boatMenu}
+        />
+        <InfoRow
+          label="Captain"
+          value={<CaptainControl tripId={trip.tripId} boat={boat} editable={editable} />}
+        />
+        <InfoRow
+          label="Crew"
+          value={<CrewControl tripId={trip.tripId} boat={boat} crew={crew} editable={editable} />}
+        />
       </div>
-      <div className="flex min-w-0 flex-col gap-1.5 rounded-2xl bg-glass-inset px-[18px] pb-4 pt-3.5 sm:col-span-3">
-        <label htmlFor={`staff-notes-${trip.tripId}`} className="text-xs font-medium text-muted-foreground">
-          Staff notes
-        </label>
-        {editable ? (
-          <Textarea
-            id={`staff-notes-${trip.tripId}`}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onBlur={() => void save()}
-            rows={3}
-            placeholder="Staff only"
-            className="resize-none rounded-xl border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0"
-          />
-        ) : (
-          <p className="whitespace-pre-wrap text-sm text-foreground/85">
-            {trip.staffNotes || <span className="text-muted-foreground">None</span>}
+
+      <div className="min-w-0">
+        {title ? <GroupTitle>{boat.boatName}</GroupTitle> : null}
+        <EditRow
+          label="When"
+          readOnly={!editable}
+          value={
+            <span>
+              {when}
+              {zone ? <Muted>{zone}</Muted> : null}
+              {length ? (
+                <span className="block text-xs font-medium text-muted-foreground">{length}</span>
+              ) : null}
+            </span>
+          }
+          initial={{ startsAt: boat.startsAt.toISOString(), endsAt: boat.endsAt.toISOString() }}
+          edit={(d, set) => (
+            <div className="grid gap-3">
+              <RowField
+                label="Start, the boat's local time"
+                htmlFor={`when-start-${boat.tripBoatId}`}
+              >
+                <DateTimePicker
+                  id={`when-start-${boat.tripBoatId}`}
+                  value={d.startsAt}
+                  onChange={(v) => set({ ...d, startsAt: v })}
+                  timeZone={tz}
+                />
+              </RowField>
+              <RowField label="End" htmlFor={`when-end-${boat.tripBoatId}`}>
+                <DateTimePicker
+                  id={`when-end-${boat.tripBoatId}`}
+                  value={d.endsAt}
+                  onChange={(v) => set({ ...d, endsAt: v })}
+                  timeZone={tz}
+                />
+              </RowField>
+            </div>
+          )}
+          onSave={(d) =>
+            save({
+              boats: [{ tripBoatId: boat.tripBoatId, startsAt: d.startsAt, endsAt: d.endsAt }],
+            })
+          }
+          onSaved={(d) => {
+            // A new length changes what the rate charges: a boat on its rate is
+            // repriced now; one priced by hand, or any boat on a booked trip, opens
+            // the price so staff check it (and choose whether to tell the guest).
+            const next = Date.parse(d.endsAt) - Date.parse(d.startsAt);
+            if (!canPrice || !priced || !Number.isFinite(next) || next === lengthMs) return;
+            if (onRate && !booked) void repriceFromRate();
+            else openPrice([boat.tripBoatId]);
+          }}
+        />
+        <EditRow
+          label="Guests"
+          readOnly={!editable}
+          value={<span className="tabular-nums">{boat.guestCount}</span>}
+          initial={String(boat.guestCount)}
+          edit={(d, set) => (
+            <Input
+              type="number"
+              min={1}
+              inputMode="numeric"
+              value={d}
+              onChange={(e) => set(e.target.value)}
+              aria-label="Guests"
+              className="sm:max-w-40"
+              autoFocus
+            />
+          )}
+          onSave={(d) => {
+            const guests = Number.parseInt(d, 10);
+            if (!(guests >= 1))
+              return Promise.resolve({ success: false, error: "Enter how many guests." });
+            return save({ boats: [{ tripBoatId: boat.tripBoatId, guestCount: guests }] });
+          }}
+        />
+        <EditRow
+          label="Pickup"
+          readOnly={!editable}
+          value={boat.pickupLocation || <Muted>Not set</Muted>}
+          initial={boat.pickupLocation ?? ""}
+          edit={(d, set) => (
+            <Input
+              value={d}
+              onChange={(e) => set(e.target.value)}
+              placeholder="Marina or dock"
+              aria-label="Pickup"
+              autoFocus
+            />
+          )}
+          onSave={(d) => save({ boats: [{ tripBoatId: boat.tripBoatId, pickupLocation: d }] })}
+        />
+        {boat.importClash ? (
+          <p className="mt-2 flex items-center gap-2 rounded-xl bg-warning-soft px-3 py-2.5 text-xs text-foreground">
+            <AlertTriangle className="size-3.5 shrink-0 text-warning" />
+            Clashes with an event on {boat.boatName}&apos;s own calendar. Check with the owner.
           </p>
-        )}
+        ) : null}
       </div>
+
+      <div className="min-w-0 lg:col-span-2">
+        <OwnerLine trip={trip} boat={boat} editable={editable} />
+      </div>
+
+      {dialog === "swap" ? (
+        <SwapBoatDialog
+          tripId={trip.tripId}
+          boat={boat}
+          open
+          onOpenChange={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === "drop" ? (
+        <DropBoatDialog
+          tripId={trip.tripId}
+          boat={boat}
+          open
+          onOpenChange={() => setDialog(null)}
+        />
+      ) : null}
     </>
   );
 }
 
-type BoatDraft = { startsAt: string; endsAt: string; guests: string; pickup: string };
-
-/** Edit trip: each boat's times, guests and pickup, the trip's notes and channel, and Add a boat. */
-function DetailsForm({ trip }: { trip: TripPageVM }) {
-  const run = useTripRunner();
-  const { registerSaver, markResized } = useTripEditMode();
-  const boats = activeBoats(trip);
-  const [drafts, setDrafts] = useState<Record<string, BoatDraft>>(() =>
-    Object.fromEntries(
-      boats.map((b) => [
-        b.tripBoatId,
-        {
-          startsAt: b.startsAt.toISOString(),
-          endsAt: b.endsAt.toISOString(),
-          guests: String(b.guestCount),
-          pickup: b.pickupLocation ?? "",
-        },
-      ])
-    )
-  );
-  const [occasion, setOccasion] = useState(trip.occasion ?? "");
-  const [guestNotes, setGuestNotes] = useState(trip.guestNotes ?? "");
-  const [staffNotes, setStaffNotes] = useState(trip.staffNotes ?? "");
-  const [channel, setChannel] = useState<Channel>(trip.channel);
-  const [adding, setAdding] = useState(false);
-
-  const save = useRef<() => Promise<{ ok: boolean }>>(async () => ({ ok: true }));
-  async function saveDetails(): Promise<{ ok: boolean }> {
-    const changedBoats = boats.flatMap((b) => {
-      const d = drafts[b.tripBoatId];
-      const patch: {
-        tripBoatId: string;
-        startsAt?: string;
-        endsAt?: string;
-        guestCount?: number;
-        pickupLocation?: string | null;
-      } = { tripBoatId: b.tripBoatId };
-      if (d.startsAt !== b.startsAt.toISOString()) patch.startsAt = d.startsAt;
-      if (d.endsAt !== b.endsAt.toISOString()) patch.endsAt = d.endsAt;
-      const guests = Number.parseInt(d.guests, 10);
-      if (Number.isFinite(guests) && guests !== b.guestCount) patch.guestCount = guests;
-      if (d.pickup.trim() !== (b.pickupLocation ?? "")) patch.pickupLocation = d.pickup;
-      return Object.keys(patch).length > 1 ? [patch] : [];
-    });
-    const input: Record<string, unknown> = { tripId: trip.tripId };
-    if (changedBoats.length > 0) input.boats = changedBoats;
-    if (occasion.trim() !== (trip.occasion ?? "")) input.occasion = occasion;
-    if (guestNotes.trim() !== (trip.guestNotes ?? "")) input.guestNotes = guestNotes;
-    if (staffNotes.trim() !== (trip.staffNotes ?? "")) input.staffNotes = staffNotes;
-    if (channel !== trip.channel) input.channel = channel;
-    if (Object.keys(input).length === 1) return { ok: true };
-    const r = await run((ack) => updateTripDetailsAction({ ...input, acknowledgeWarnings: ack }));
-    return { ok: r.ok };
-  }
-  useEffect(() => {
-    save.current = saveDetails;
-  });
-  useEffect(() => registerSaver("details", () => save.current()), [registerSaver]);
-
-  const setDraft = (id: string, patch: Partial<BoatDraft>) => {
-    setDrafts((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
-    if (patch.startsAt === undefined && patch.endsAt === undefined) return;
-    // A new length changes what the rate charges: the price form reprices it on Done.
-    const b = boats.find((x) => x.tripBoatId === id);
-    const d = { ...drafts[id], ...patch };
-    const length = Date.parse(d.endsAt) - Date.parse(d.startsAt);
-    if (b) {
-      markResized(
-        id,
-        Number.isFinite(length) && length !== b.endsAt.getTime() - b.startsAt.getTime()
-      );
-    }
-  };
-
+/** The trip's own facts: occasion, where it came in, and the two notes. */
+function AboutRows({ trip, editable }: { trip: TripPageVM; editable: boolean }) {
+  const save = useSaveDetails(trip.tripId);
   return (
-    <div className="space-y-6">
-      {boats.map((b) => {
-        const d = drafts[b.tripBoatId];
-        return (
-          <FormSection key={b.tripBoatId} title={b.boatName}>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>
-                  Start <span className="font-normal text-muted-foreground">boat&apos;s local time</span>
-                </Label>
-                <DateTimePicker
-                  value={d.startsAt}
-                  onChange={(v) => setDraft(b.tripBoatId, { startsAt: v })}
-                  timeZone={trip.timezone}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>End</Label>
-                <DateTimePicker
-                  value={d.endsAt}
-                  onChange={(v) => setDraft(b.tripBoatId, { endsAt: v })}
-                  timeZone={trip.timezone}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Guests</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={d.guests}
-                  onChange={(e) => setDraft(b.tripBoatId, { guests: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Pickup</Label>
-                <Input
-                  value={d.pickup}
-                  onChange={(e) => setDraft(b.tripBoatId, { pickup: e.target.value })}
-                  placeholder="Marina or dock"
-                />
-              </div>
-            </div>
-          </FormSection>
-        );
-      })}
-      <FormSection title="About the trip">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label>Occasion</Label>
+    <>
+      <div className="min-w-0">
+        <GroupTitle>About the trip</GroupTitle>
+        <EditRow
+          label="Occasion"
+          readOnly={!editable}
+          value={trip.occasion || <Muted>None</Muted>}
+          initial={trip.occasion ?? ""}
+          edit={(d, set) => (
             <Input
-              value={occasion}
-              onChange={(e) => setOccasion(e.target.value)}
+              value={d}
+              onChange={(e) => set(e.target.value)}
               placeholder="Birthday, bachelorette, sunset cruise"
+              aria-label="Occasion"
+              autoFocus
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Came in by</Label>
-            <Select value={channel} onValueChange={(v) => setChannel(v as Channel)}>
-              <SelectTrigger className="h-10">
+          )}
+          onSave={(d) => save({ occasion: d })}
+        />
+        <EditRow<Channel>
+          label="Came in by"
+          readOnly={!editable}
+          value={CHANNEL_LABELS[trip.channel]}
+          initial={trip.channel}
+          edit={(d, set) => (
+            <Select value={d} onValueChange={(v) => set(v as Channel)}>
+              <SelectTrigger aria-label="Came in by" className="sm:max-w-60">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -433,39 +458,57 @@ function DetailsForm({ trip }: { trip: TripPageVM }) {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-        </div>
-        <div className="space-y-1.5">
-          <Label>From the guest</Label>
-          <Textarea
-            value={guestNotes}
-            onChange={(e) => setGuestNotes(e.target.value)}
-            rows={2}
-            className="resize-none"
-            placeholder="What they asked for"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label>Staff notes</Label>
-          <Textarea
-            value={staffNotes}
-            onChange={(e) => setStaffNotes(e.target.value)}
-            rows={2}
-            className="resize-none"
-            placeholder="Staff only"
-          />
-        </div>
-      </FormSection>
-      <Button
-        type="button"
-        variant="glass"
-        className="h-11 w-full gap-1.5 border-0"
-        onClick={() => setAdding(true)}
-      >
-        <Plus className="size-4" />
-        Add a boat
-      </Button>
-      {adding ? <AddBoatDialog trip={trip} open={adding} onOpenChange={setAdding} /> : null}
-    </div>
+          )}
+          onSave={(d) => save({ channel: d })}
+        />
+      </div>
+      <div className="min-w-0">
+        <GroupTitle>Notes</GroupTitle>
+        <EditRow
+          label="From the guest"
+          stacked
+          readOnly={!editable}
+          value={
+            <p className="whitespace-pre-wrap text-foreground/90">
+              {trip.guestNotes || <Muted>None</Muted>}
+            </p>
+          }
+          initial={trip.guestNotes ?? ""}
+          edit={(d, set) => (
+            <Textarea
+              value={d}
+              onChange={(e) => set(e.target.value)}
+              rows={3}
+              placeholder="What they asked for"
+              aria-label="From the guest"
+              autoFocus
+            />
+          )}
+          onSave={(d) => save({ guestNotes: d })}
+        />
+        <EditRow
+          label="Staff notes"
+          stacked
+          readOnly={!editable}
+          value={
+            <p className="whitespace-pre-wrap text-foreground/90">
+              {trip.staffNotes || <Muted>Only staff see these</Muted>}
+            </p>
+          }
+          initial={trip.staffNotes ?? ""}
+          edit={(d, set) => (
+            <Textarea
+              value={d}
+              onChange={(e) => set(e.target.value)}
+              rows={3}
+              placeholder="Only staff see these"
+              aria-label="Staff notes"
+              autoFocus
+            />
+          )}
+          onSave={(d) => save({ staffNotes: d })}
+        />
+      </div>
+    </>
   );
 }

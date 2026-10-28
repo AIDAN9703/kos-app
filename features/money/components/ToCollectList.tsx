@@ -1,6 +1,8 @@
+import { HandCoins } from "lucide-react";
+import { AdminEmptyState } from "@/shared/admin/components/AdminEmptyState";
 import type { CollectGroupKey, CollectRow, ToCollect } from "../money.types";
 import { CopyTripLinkButton } from "./CopyTripLinkButton";
-import { dayLabel, MoneyChip, MoneyGroup, MoneyNote, MoneyRow } from "./MoneyRow";
+import { dayLabel, MoneyChip, MoneyGroup, MoneyRow } from "./MoneyRow";
 import { SendBalanceLinkButton } from "./SendBalanceLinkButton";
 
 const GROUPS: Record<CollectGroupKey, { title: string; tone: "bad" | "warn" | "neutral" }> = {
@@ -15,7 +17,11 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 function DueChip({ row }: { row: CollectRow }) {
   if (row.dueDate === null) return <MoneyChip tone="neutral">No due date</MoneyChip>;
   if (row.overdue) {
-    return <MoneyChip tone="bad">{row.days ? `Overdue ${plural(row.days, "day")}` : "Overdue"}</MoneyChip>;
+    return (
+      <MoneyChip tone="bad">
+        {row.days ? `Overdue ${plural(row.days, "day")}` : "Overdue"}
+      </MoneyChip>
+    );
   }
   if (row.days === 0) return <MoneyChip tone="warn">Due today</MoneyChip>;
   if (row.days === 1) return <MoneyChip tone="warn">Due tomorrow</MoneyChip>;
@@ -33,7 +39,15 @@ function DueChip({ row }: { row: CollectRow }) {
  * anywhere. With no email or texts on file, only Copy pay link.
  */
 export function ToCollectList({ data }: { data: ToCollect }) {
-  if (data.groups.length === 0) return <MoneyNote>Nothing to collect.</MoneyNote>;
+  if (data.groups.length === 0) {
+    return (
+      <AdminEmptyState
+        icon={HandCoins}
+        title="Nothing to collect"
+        description="Every booked trip is paid in full. What guests owe shows here, overdue first."
+      />
+    );
+  }
   return (
     <>
       {data.groups.map((group) => (
@@ -48,7 +62,9 @@ export function ToCollectList({ data }: { data: ToCollect }) {
               amountCents={row.balanceCents}
               action={
                 <>
-                  {row.send ? <SendBalanceLinkButton tripId={row.tripId} channels={row.send} /> : null}
+                  {row.send ? (
+                    <SendBalanceLinkButton tripId={row.tripId} channels={row.send} />
+                  ) : null}
                   <CopyTripLinkButton tripId={row.tripId} />
                 </>
               }

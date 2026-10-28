@@ -2,9 +2,8 @@
 
 import type { ReactNode } from "react";
 import { useQueryStates } from "nuqs";
-import { Plus } from "lucide-react";
+import { ListTitle } from "@/shared/admin/components/glass";
 import { FilterSearch, SegmentedPills } from "@/shared/admin/filters";
-import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
 import {
   PEOPLE_FILTER_LABELS,
@@ -42,7 +41,9 @@ function TogglePill({ on, label, onClick }: { on: boolean; label: string; onClic
         aria-hidden
         className={cn(
           "size-4 shrink-0 rounded-full border-[1.5px] transition-colors",
-          on ? "border-foreground bg-foreground shadow-[inset_0_0_0_3px_var(--glass-solid)]" : "border-muted-foreground/60"
+          on
+            ? "border-foreground bg-foreground shadow-[inset_0_0_0_3px_var(--glass-solid)]"
+            : "border-muted-foreground/60"
         )}
       />
       {label}
@@ -51,40 +52,42 @@ function TogglePill({ on, label, onClick }: { on: boolean; label: string; onClic
 }
 
 /**
- * The People toolbar (PORTALS 9.6): the title with a round gold + (Add
- * person), the search, then who to show (a pill per role, or the email list)
- * and the filters. `actions` sit on the right in place of the search (the
- * email list brings its own).
+ * The People toolbar (PORTALS 9.6): the title with a round gold + (New
+ * person, which opens Add person), the search, then who to show (a pill per
+ * role, or the email list) and the filters. `actions` sit on the right in
+ * place of the search (the email list brings its own).
  */
 export function PeopleToolbar({ actions }: { actions?: ReactNode }) {
-  const [filters, setFilters] = useQueryStates(peopleSearchParams, { clearOnDefault: true, shallow: false });
+  const [filters, setFilters] = useQueryStates(peopleSearchParams, {
+    clearOnDefault: true,
+    shallow: false,
+  });
   const view: View = filters.list === "email" ? "email" : filters.role;
   const emailList = view === "email";
 
   return (
     <div className="flex flex-col gap-3 pb-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">People</h1>
-          <Button
-            size="icon"
-            className="size-10 rounded-full"
-            aria-label="Add a person"
-            onClick={() => void setFilters({ new: 1 }, { shallow: true })}
-          >
-            <Plus className="size-4" />
-          </Button>
-        </div>
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-          {emailList ? null : (
+      {/* The search right after the +, as on Trips and Boats; the email list's buttons on the right. */}
+      <div className="flex flex-wrap items-center gap-2.5">
+        <ListTitle
+          title="People"
+          add={{
+            label: "New person",
+            onClick: () => void setFilters({ new: 1 }, { shallow: true }),
+          }}
+        />
+        {emailList ? null : (
+          <div className="flex min-w-[180px] flex-[1_1_180px]">
             <FilterSearch
               value={filters.search}
               onChange={(search) => void setFilters({ search, page: 1 })}
               placeholder="Search name, email or phone"
             />
-          )}
-          {actions}
-        </div>
+          </div>
+        )}
+        {actions ? (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -103,7 +106,11 @@ export function PeopleToolbar({ actions }: { actions?: ReactNode }) {
           />
         </div>
         {emailList ? null : (
-          <div role="group" aria-label="Filters" className="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]">
+          <div
+            role="group"
+            aria-label="Filters"
+            className="-mx-1 flex max-w-full gap-1.5 overflow-x-auto px-1 [scrollbar-width:none]"
+          >
             {PEOPLE_FILTERS.map((key) => (
               <TogglePill
                 key={key}

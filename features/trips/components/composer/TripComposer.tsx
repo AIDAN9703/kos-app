@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, Plus, Trash2 } from "lucide-react";
+import { Loader2, Plus, Trash2 } from "lucide-react";
 import { FreeBoats, useFreeBoats } from "@/features/availability/components/FreeBoats";
 import type { FindBoat, SlotQuery } from "@/features/availability/fleet.types";
 import type { RegionChoice } from "@/features/settings/settings.types";
@@ -12,8 +12,8 @@ import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/gl
 import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -24,11 +24,12 @@ import {
 import { Textarea } from "@/shared/components/ui/textarea";
 import { CHANNELS, type Channel, type StaffAnswerVia } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { formatBps, formatCents } from "@/shared/money/cents";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { formatBps, formatCents } from "@/shared/money/cents";
 import { createTripAction, convertInquiryAction, previewPriceAction } from "../../trip.actions";
 import { CHANNEL_LABELS } from "../../trip-presentation";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
+import { TogglePill } from "../shared/TogglePill";
 import { DollarField } from "../trip-page/fields";
 import { TripRunnerProvider, useTripRunner } from "../trip-page/TripRunner";
 import { ComposerCustomer } from "./ComposerCustomer";
@@ -121,7 +122,11 @@ function ComposerForm({
   // A failed preview, for the input it failed on: the panel says so instead of spinning.
   const [previewError, setPreviewError] = useState<{ key: string; message: string } | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
-  const [send, setSend] = useState({ email: true, sms: false, holdHours: data.policy.quoteHoldHours });
+  const [send, setSend] = useState({
+    email: true,
+    sms: false,
+    holdHours: data.policy.quoteHoldHours,
+  });
   // "I already have the owner's OK" (PORTALS 7.2.2): By phone or By text, a note if they like.
   const [ownerOk, setOwnerOk] = useState<{ on: boolean; via: StaffAnswerVia; note: string }>({
     on: false,
@@ -129,12 +134,18 @@ function ComposerForm({
     note: "",
   });
   const [busy, setBusy] = useState<"lead" | "send" | "save" | null>(null);
+  const holdChoices = [...new Set([data.policy.quoteHoldHours, ...HOLD_CHOICES])].sort(
+    (a, b) => a - b
+  );
   const v = data.viewer;
   const converting = data.inquiry !== null;
 
   const set = (patch: Partial<ComposerDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setBoat = (key: string, patch: Partial<BoatDraft>) =>
-    setDraft((d) => ({ ...d, boats: d.boats.map((b) => (b.key === key ? { ...b, ...patch } : b)) }));
+    setDraft((d) => ({
+      ...d,
+      boats: d.boats.map((b) => (b.key === key ? { ...b, ...patch } : b)),
+    }));
 
   // Free boats for the slot.
   const guests = slotGuests(draft);
@@ -152,7 +163,10 @@ function ComposerForm({
   const freeResult =
     freeState.status === "ready" || freeState.status === "loading" ? freeState.result : null;
   const known = useMemo(
-    () => new Map<string, FindBoat>([...(freeResult?.free ?? []), ...(freeResult?.busy ?? [])].map((b) => [b.boatId, b])),
+    () =>
+      new Map<string, FindBoat>(
+        [...(freeResult?.free ?? []), ...(freeResult?.busy ?? [])].map((b) => [b.boatId, b])
+      ),
     [freeResult]
   );
   const shownDraft: ComposerDraft = {
@@ -177,7 +191,11 @@ function ComposerForm({
           } else setPreviewError({ key: inputKey, message: r.error });
         })
         .catch(() => {
-          if (live) setPreviewError({ key: inputKey, message: "Couldn't price the trip. Try again in a moment." });
+          if (live)
+            setPreviewError({
+              key: inputKey,
+              message: "Couldn't price the trip. Try again in a moment.",
+            });
         });
     }, 350);
     return () => {
@@ -188,7 +206,8 @@ function ComposerForm({
 
   const ready = readyBoats(draft);
   const shown = ready.length > 0 ? (preview?.value ?? null) : null;
-  const failed = previewError !== null && previewError.key === inputKey ? previewError.message : null;
+  const failed =
+    previewError !== null && previewError.key === inputKey ? previewError.message : null;
   const stale = shown !== null && preview?.key !== inputKey && failed === null;
   const previews = Object.fromEntries(
     ready.map((r, i) => [r.boat.key, shown?.boats.find((b) => b.index === i)])
@@ -198,13 +217,19 @@ function ComposerForm({
   const unpriced =
     shown !== null &&
     ready.every((r, i) =>
-      r.boat.priceMode === "hand" ? r.boat.charter.trim() === "" : !shown.boats.find((x) => x.index === i)?.rate
+      r.boat.priceMode === "hand"
+        ? r.boat.charter.trim() === ""
+        : !shown.boats.find((x) => x.index === i)?.rate
     ) &&
     !hasExtras(draft);
-  const hard = (shown?.warnings ?? []).filter((w) => w.hard && !(unpriced && w.code === "NO_PRICE"));
+  const hard = (shown?.warnings ?? []).filter(
+    (w) => w.hard && !(unpriced && w.code === "NO_PRICE")
+  );
   const soft = (shown?.warnings ?? []).filter((w) => !w.hard);
 
-  const broker = draft.broughtByBrokerId ? (data.brokers.find((b) => b.id === draft.broughtByBrokerId) ?? null) : null;
+  const broker = draft.broughtByBrokerId
+    ? (data.brokers.find((b) => b.id === draft.broughtByBrokerId) ?? null)
+    : null;
   const where =
     v.canSeeEconomics && shown
       ? whereItGoes(shownDraft, shown, {
@@ -242,13 +267,19 @@ function ComposerForm({
       tripInput(assigned, {
         canSetOwnerPay: v.canSetOwnerPay,
         priced: !unpriced,
-        send: andSend ? { email: send.email && hasEmail, sms: send.sms, holdHours: send.holdHours } : null,
+        send: andSend
+          ? { email: send.email && hasEmail, sms: send.sms, holdHours: send.holdHours }
+          : null,
         ownerOk: ownerOk.on && asks.length > 0 ? { via: ownerOk.via, note: ownerOk.note } : null,
         acknowledgeWarnings: ack,
       });
     const r = data.inquiry
-      ? await run((ack) => convertInquiryAction({ inquiryId: data.inquiry!.id, trip: trip(ack) }), { refresh: false })
-      : await run((ack) => createTripAction({ customer: customerInput(draft), ...trip(ack) }), { refresh: false });
+      ? await run((ack) => convertInquiryAction({ inquiryId: data.inquiry!.id, trip: trip(ack) }), {
+          refresh: false,
+        })
+      : await run((ack) => createTripAction({ customer: customerInput(draft), ...trip(ack) }), {
+          refresh: false,
+        });
     setBusy(null);
     if (r.ok) router.replace(`${v.basePath}/${r.data.tripId}`);
   }
@@ -262,24 +293,41 @@ function ComposerForm({
       router.replace(r.data.href);
       return;
     }
-    toast({ title: "That didn't go through", description: r?.error ?? "Couldn't save the lead.", variant: "destructive" });
+    toast({
+      title: "That didn't go through",
+      description: r?.error ?? "Couldn't save the lead.",
+      variant: "destructive",
+    });
   }
 
   function pick(card: Parameters<typeof pickedFromCard>[0]) {
     if (draft.boats.some((b) => b.boat.id === card.boatId)) return;
     const boat = newBoat(pickedFromCard(card));
-    set({ boats: adding || draft.boats.length === 0 ? [...draft.boats, boat] : [...draft.boats.slice(0, -1), boat] });
+    set({
+      boats:
+        adding || draft.boats.length === 0
+          ? [...draft.boats, boat]
+          : [...draft.boats.slice(0, -1), boat],
+    });
     setAdding(false);
   }
 
   const leadPath = v.basePath === "/admin/trips" ? "/admin/trips/leads" : "/brokers/trips/leads";
-  const back = converting ? `${leadPath}/${data.inquiry!.id}` : v.basePath === "/admin/trips" ? "/admin/trips" : "/brokers";
+  const back = converting
+    ? `${leadPath}/${data.inquiry!.id}`
+    : v.basePath === "/admin/trips"
+      ? "/admin/trips"
+      : "/brokers";
   const goldLabel = kind === "lead" ? "Save lead" : sendLabel(shown, ownerOk.on);
   const goldDisabled = busy !== null || (kind === "lead" ? !customerOk : !canSend);
   const onGold = () => void (kind === "lead" ? saveLead() : saveTrip(true));
   const gold = (
-    <Button className="h-12 flex-[1_1_auto] gap-2 rounded-full px-6 text-[15px] font-semibold" onClick={onGold} disabled={goldDisabled}>
-      {busy === "lead" || busy === "send" ? <Loader2 className="size-4 animate-spin" /> : null}
+    <Button
+      className="h-11 flex-[1_1_auto] gap-2 rounded-full px-6 font-semibold"
+      onClick={onGold}
+      disabled={goldDisabled}
+    >
+      {busy === "lead" || busy === "send" ? <Loader2 className="animate-spin" /> : null}
       {goldLabel}
     </Button>
   );
@@ -293,7 +341,10 @@ function ComposerForm({
           converting ? (
             <span>
               From{" "}
-              <Link href={back} className="font-medium text-foreground/85 underline-offset-4 hover:underline">
+              <Link
+                href={back}
+                className="font-medium text-foreground/85 underline-offset-4 hover:underline"
+              >
                 the lead
               </Link>
             </span>
@@ -302,8 +353,16 @@ function ComposerForm({
       />
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="flex min-w-0 flex-col gap-5">
-          <ComposerCustomer customer={draft.customer} onChange={(customer) => set({ customer })} locked={converting} />
-          <WhenAndWho slot={draft.slot} onChange={(patch) => set({ slot: { ...draft.slot, ...patch } })} regions={regions} />
+          <ComposerCustomer
+            customer={draft.customer}
+            onChange={(customer) => set({ customer })}
+            locked={converting}
+          />
+          <WhenAndWho
+            slot={draft.slot}
+            onChange={(patch) => set({ slot: { ...draft.slot, ...patch } })}
+            regions={regions}
+          />
 
           <GlassPanel
             title="Free boats"
@@ -312,7 +371,7 @@ function ComposerForm({
                 <span className="text-[13px] text-muted-foreground">Pick the next boat</span>
               ) : null
             }
-            className="gap-4 p-5 md:p-6"
+            className="gap-4"
           >
             <FreeBoats
               state={freeState}
@@ -321,7 +380,11 @@ function ComposerForm({
               limit={9}
               action={{ kind: "pick", picked: draft.boats.map((b) => b.boat.id), onPick: pick }}
               onTry={(startMinute) => set({ slot: { ...draft.slot, startMinute } })}
-              idle={<p className="text-sm text-muted-foreground">Pick a day and the group to see the boats free then.</p>}
+              idle={
+                <p className="text-sm text-muted-foreground">
+                  Pick a day and the group to see the boats free then.
+                </p>
+              }
             />
             <PickedBoats
               boats={shownDraft.boats}
@@ -335,197 +398,232 @@ function ComposerForm({
                 type="button"
                 variant="glass"
                 aria-pressed={adding}
-                className="h-11 w-full gap-2 rounded-full border-0 font-semibold"
+                className="h-10 w-full gap-2 rounded-full border-0 font-semibold"
                 onClick={() => setAdding((a) => !a)}
               >
-                <Plus className="size-4" />
+                <Plus />
                 {adding ? "Cancel adding a boat" : "Add a boat"}
               </Button>
             ) : null}
           </GlassPanel>
 
-          <div className="grid grid-cols-1 gap-5 min-[1400px]:grid-cols-2">
-            <GlassPanel title="Add-ons and discount" className="gap-4 p-5 md:p-6">
-              {data.addOns.length > 0 ? (
+          <GlassPanel title="Add-ons and discount" className="gap-5">
+            {data.addOns.length > 0 ? (
+              <Field label="Add-ons">
                 <div role="group" aria-label="Add-ons" className="flex flex-wrap gap-2">
                   {data.addOns.map((a) => {
                     const on = draft.addOns.some((x) => x.addOnId === a.id);
                     return (
-                      <button
+                      <TogglePill
                         key={a.id}
-                        type="button"
-                        aria-pressed={on}
+                        on={on}
                         onClick={() =>
                           set({
                             addOns: on
                               ? draft.addOns.filter((x) => x.addOnId !== a.id)
-                              : [...draft.addOns, { key: nextKey("addon"), addOnId: a.id, label: "", quantity: "1", unit: "" }],
+                              : [
+                                  ...draft.addOns,
+                                  {
+                                    key: nextKey("addon"),
+                                    addOnId: a.id,
+                                    label: "",
+                                    quantity: "1",
+                                    unit: "",
+                                  },
+                                ],
                           })
                         }
-                        className={cn(
-                          "inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold ring-1 ring-inset transition-colors",
-                          on
-                            ? "bg-primary/20 text-primary-strong ring-primary/40"
-                            : "bg-glass-strong text-foreground ring-glass-border hover:bg-glass-inset"
-                        )}
                       >
-                        {on ? <Check className="size-4" aria-hidden /> : null}
                         {a.name}
-                        {a.defaultPriceCents !== null ? ` · ${formatCents(a.defaultPriceCents, { showZeroCents: false })}` : ""}
-                      </button>
+                        {a.defaultPriceCents !== null ? (
+                          <span className="font-medium text-muted-foreground">
+                            {formatCents(a.defaultPriceCents, { showZeroCents: false })}
+                          </span>
+                        ) : null}
+                      </TogglePill>
                     );
                   })}
                 </div>
-              ) : null}
-              {draft.other.map((o) => (
-                <div key={o.key} className="grid grid-cols-[minmax(0,1fr)_8rem_auto] items-center gap-2">
-                  <Input
-                    value={o.label}
-                    onChange={(e) =>
-                      set({ other: draft.other.map((x) => (x.key === o.key ? { ...x, label: e.target.value } : x)) })
-                    }
-                    placeholder="What it's for"
-                    className="h-10 rounded-full"
-                  />
-                  <DollarField
-                    value={o.amount}
-                    onChange={(amount) => set({ other: draft.other.map((x) => (x.key === o.key ? { ...x, amount } : x)) })}
-                  />
-                  <Button
-                    type="button"
-                    variant="glass"
-                    size="icon"
-                    className="size-9 rounded-full border-0 text-muted-foreground hover:text-destructive"
-                    aria-label="Remove line"
-                    onClick={() => set({ other: draft.other.filter((x) => x.key !== o.key) })}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ))}
-              <div className="flex flex-wrap items-end justify-between gap-4">
-                <DollarField
-                  label="Discount"
-                  value={draft.discount}
-                  onChange={(discount) => set({ discount })}
-                  placeholder="None"
-                  className="w-full max-w-[12rem]"
-                  hint={v.maxDiscountBps !== null ? `Up to ${formatBps(v.maxDiscountBps)}. More needs an admin.` : undefined}
-                />
-                <Button
-                  type="button"
-                  variant="glass"
-                  className="h-9 gap-1.5 rounded-full border-0 px-4 text-[13px] font-semibold"
-                  onClick={() => set({ other: [...draft.other, { key: nextKey("other"), label: "", amount: "" }] })}
-                >
-                  <Plus className="size-4" />
-                  Another line
-                </Button>
-              </div>
-            </GlassPanel>
-
-            <GlassPanel title="About" className="gap-4 p-5 md:p-6">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label>Channel</Label>
-                  <Select value={draft.channel} onValueChange={(c) => set({ channel: c as Channel })}>
-                    <SelectTrigger className="h-10 rounded-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CHANNELS.map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {CHANNEL_LABELS[c]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {draft.channel === "BOATSETTER" || draft.channel === "GETMYBOAT" ? (
-                    <p className="text-xs text-muted-foreground">Marketplace trips have no service fee.</p>
-                  ) : null}
-                </div>
-                <div className="space-y-1.5">
-                  <Label>Occasion</Label>
-                  <Input
-                    value={draft.occasion}
-                    onChange={(e) => set({ occasion: e.target.value })}
-                    placeholder="Birthday, bachelorette"
-                    className="h-10 rounded-full"
-                  />
-                </div>
-                {assignPicker ? (
-                  <div className="space-y-1.5">
-                    <Label>Assigned to</Label>
-                    <Select
-                      value={draft.staffUserId ?? NOBODY}
-                      onValueChange={(id) => set({ staffUserId: id === NOBODY ? null : id })}
+              </Field>
+            ) : null}
+            <Field label="Other lines">
+              {draft.other.length > 0 ? (
+                <ul className="flex flex-col gap-2">
+                  {draft.other.map((o) => (
+                    <li
+                      key={o.key}
+                      className="grid grid-cols-[minmax(0,1fr)_8rem_auto] items-start gap-2"
                     >
-                      <SelectTrigger className="h-10 rounded-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NOBODY}>Me</SelectItem>
-                        {staff
-                          .filter((s) => s.userId !== v.userId)
-                          .map((s) => (
-                            <SelectItem key={s.userId} value={s.userId}>
-                              {s.name}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
-                <div className="space-y-1.5">
-                  <Label>Brought by</Label>
+                      <Input
+                        value={o.label}
+                        onChange={(e) =>
+                          set({
+                            other: draft.other.map((x) =>
+                              x.key === o.key ? { ...x, label: e.target.value } : x
+                            ),
+                          })
+                        }
+                        placeholder="Champagne, a DJ"
+                        aria-label="What it's for"
+                      />
+                      <DollarField
+                        value={o.amount}
+                        onChange={(amount) =>
+                          set({
+                            other: draft.other.map((x) => (x.key === o.key ? { ...x, amount } : x)),
+                          })
+                        }
+                      />
+                      {/* Centred on the inputs' row, not their error lines. */}
+                      <span className="flex h-10 items-center">
+                        <Button
+                          type="button"
+                          variant="glass"
+                          size="icon"
+                          className="size-9 rounded-full border-0 text-muted-foreground hover:text-destructive"
+                          aria-label="Remove line"
+                          onClick={() => set({ other: draft.other.filter((x) => x.key !== o.key) })}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <Button
+                type="button"
+                variant="glass"
+                className="h-9 gap-1.5 self-start rounded-full border-0 px-4 text-[13px] font-semibold"
+                onClick={() =>
+                  set({ other: [...draft.other, { key: nextKey("other"), label: "", amount: "" }] })
+                }
+              >
+                <Plus />
+                Add a line
+              </Button>
+            </Field>
+            <DollarField
+              id="composer-discount"
+              label="Discount"
+              value={draft.discount}
+              onChange={(discount) => set({ discount })}
+              placeholder="None"
+              className="sm:max-w-xs"
+              hint={
+                v.maxDiscountBps !== null
+                  ? `Up to ${formatBps(v.maxDiscountBps)}. More needs an admin.`
+                  : undefined
+              }
+            />
+          </GlassPanel>
+
+          <GlassPanel title="About" className="gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field
+                label="Channel"
+                htmlFor="composer-channel"
+                hint={
+                  draft.channel === "BOATSETTER" || draft.channel === "GETMYBOAT"
+                    ? "Marketplace trips have no service fee."
+                    : undefined
+                }
+              >
+                <Select value={draft.channel} onValueChange={(c) => set({ channel: c as Channel })}>
+                  <SelectTrigger id="composer-channel">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CHANNELS.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {CHANNEL_LABELS[c]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Occasion" htmlFor="composer-occasion" optional>
+                <Input
+                  id="composer-occasion"
+                  value={draft.occasion}
+                  onChange={(e) => set({ occasion: e.target.value })}
+                  placeholder="Birthday, bachelorette"
+                />
+              </Field>
+              {assignPicker ? (
+                <Field label="Assigned to" htmlFor="composer-assigned">
                   <Select
-                    value={draft.broughtByBrokerId ?? NOBODY}
-                    onValueChange={(id) => set({ broughtByBrokerId: id === NOBODY ? null : id })}
+                    value={draft.staffUserId ?? NOBODY}
+                    onValueChange={(id) => set({ staffUserId: id === NOBODY ? null : id })}
                   >
-                    <SelectTrigger className="h-10 rounded-full">
+                    <SelectTrigger id="composer-assigned">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value={NOBODY}>KOS</SelectItem>
-                      {data.brokers.map((b) => (
-                        <SelectItem key={b.id} value={b.id}>
-                          {b.name}
-                        </SelectItem>
-                      ))}
+                      <SelectItem value={NOBODY}>Me</SelectItem>
+                      {staff
+                        .filter((s) => s.userId !== v.userId)
+                        .map((s) => (
+                          <SelectItem key={s.userId} value={s.userId}>
+                            {s.name}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
-                  {broker && v.canSeeEconomics ? (
-                    <p className="px-1 text-xs text-muted-foreground">
-                      {broker.isTeam ? "Team broker" : "Outside broker"} ·{" "}
-                      {broker.defaultCommissionBps === null
-                        ? "no rate set"
-                        : `${formatBps(broker.defaultCommissionBps)} of KOS keeps`}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label>From the guest</Label>
+                </Field>
+              ) : null}
+              <Field
+                label="Brought by"
+                htmlFor="composer-brought-by"
+                hint={
+                  broker && v.canSeeEconomics
+                    ? `${broker.isTeam ? "Team broker" : "Outside broker"} · ${
+                        broker.defaultCommissionBps === null
+                          ? "no rate set"
+                          : `${formatBps(broker.defaultCommissionBps)} of KOS keeps`
+                      }`
+                    : undefined
+                }
+              >
+                <Select
+                  value={draft.broughtByBrokerId ?? NOBODY}
+                  onValueChange={(id) => set({ broughtByBrokerId: id === NOBODY ? null : id })}
+                >
+                  <SelectTrigger id="composer-brought-by">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NOBODY}>KOS</SelectItem>
+                    {data.brokers.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="From the guest" htmlFor="composer-guest-notes" optional>
                 <Textarea
+                  id="composer-guest-notes"
                   value={draft.guestNotes}
                   onChange={(e) => set({ guestNotes: e.target.value })}
-                  rows={2}
-                  className="resize-none rounded-2xl"
-                  placeholder="What they asked for"
+                  rows={3}
+                  className="resize-none"
+                  placeholder="Wants a sunset cruise, bringing a cake"
                 />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Staff notes</Label>
+              </Field>
+              <Field label="Staff notes" htmlFor="composer-staff-notes" optional hint="Staff only.">
                 <Textarea
+                  id="composer-staff-notes"
                   value={draft.staffNotes}
                   onChange={(e) => set({ staffNotes: e.target.value })}
-                  rows={2}
-                  className="resize-none rounded-2xl"
-                  placeholder="Staff only"
+                  rows={3}
+                  className="resize-none"
+                  placeholder="Repeat guest, prefers Captain Rob"
                 />
-              </div>
-            </GlassPanel>
-          </div>
+              </Field>
+            </div>
+          </GlassPanel>
         </div>
 
         <div id="price" className="min-w-0 lg:sticky lg:top-6">
@@ -539,53 +637,57 @@ function ComposerForm({
             soft={soft}
             unpriced={unpriced}
             where={where}
-            broker={broker && v.canSeeEconomics ? { name: broker.name, rateBps: broker.defaultCommissionBps } : null}
+            broker={
+              broker && v.canSeeEconomics
+                ? { name: broker.name, rateBps: broker.defaultCommissionBps }
+                : null
+            }
           >
             <div className="flex flex-col gap-4">
               {kind !== "lead" ? (
                 <>
-                  <div role="group" aria-label={`Send to ${firstName} by`} className="flex flex-wrap items-center justify-between gap-3">
-                    <span className="text-sm font-semibold">Send to {firstName} by</span>
-                    <span className="flex gap-5 text-sm">
-                      <label className="flex items-center gap-2">
-                        <Checkbox
-                          checked={send.email && hasEmail}
-                          onCheckedChange={(c) => setSend((s) => ({ ...s, email: c === true }))}
-                          disabled={!hasEmail}
-                        />
+                  <Field
+                    label={`Send to ${firstName} by`}
+                    hint={send.sms ? "A text goes only if they agreed to texts." : undefined}
+                  >
+                    <div
+                      role="group"
+                      aria-label={`Send to ${firstName} by`}
+                      className="flex flex-wrap gap-2"
+                    >
+                      <TogglePill
+                        on={send.email && hasEmail}
+                        disabled={!hasEmail}
+                        onClick={() => setSend((s) => ({ ...s, email: !s.email }))}
+                      >
                         Email
-                      </label>
-                      <label className="flex items-center gap-2">
-                        <Checkbox checked={send.sms} onCheckedChange={(c) => setSend((s) => ({ ...s, sms: c === true }))} />
+                      </TogglePill>
+                      <TogglePill
+                        on={send.sms}
+                        onClick={() => setSend((s) => ({ ...s, sms: !s.sms }))}
+                      >
                         Text
-                      </label>
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <Label htmlFor="hold" className="text-sm font-semibold">
-                      Hold the date for
-                    </Label>
-                    <Select value={String(send.holdHours)} onValueChange={(h) => setSend((s) => ({ ...s, holdHours: Number(h) }))}>
-                      <SelectTrigger id="hold" className="h-10 w-36 rounded-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {[...new Set([data.policy.quoteHoldHours, ...HOLD_CHOICES])]
-                          .sort((a, b) => a - b)
-                          .map((h) => (
-                            <SelectItem key={h} value={String(h)}>
-                              {h < 48 ? `${h} hours` : `${h / 24} days`}
-                            </SelectItem>
-                          ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {send.sms ? (
-                    <p className="-mt-2 text-xs text-muted-foreground">A text goes only if they agreed to texts.</p>
-                  ) : null}
+                      </TogglePill>
+                    </div>
+                  </Field>
+                  <Field label="Hold the date for">
+                    {/* A phone scrolls the pills in their own row, not the page. */}
+                    <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+                      <SegmentedPills
+                        label="Hold the date for"
+                        size="sm"
+                        options={holdChoices.map((h) => ({
+                          value: String(h),
+                          label: h < 48 ? `${h} hours` : `${h / 24} days`,
+                        }))}
+                        value={String(send.holdHours)}
+                        onChange={(h) => setSend((s) => ({ ...s, holdHours: Number(h) }))}
+                      />
+                    </div>
+                  </Field>
                   {asks.length > 0 ? (
                     <div className="flex flex-col gap-3">
-                      <label className="flex items-center gap-2 text-sm font-semibold">
+                      <label className="flex items-center gap-2.5 text-sm font-medium text-foreground">
                         <Checkbox
                           checked={ownerOk.on}
                           onCheckedChange={(c) => setOwnerOk((o) => ({ ...o, on: c === true }))}
@@ -596,48 +698,53 @@ function ComposerForm({
                         <>
                           <SegmentedPills
                             label="How the owner said yes"
+                            size="sm"
                             options={OWNER_OK_VIAS}
                             value={ownerOk.via}
                             onChange={(via) => setOwnerOk((o) => ({ ...o, via }))}
                             className="self-start"
                           />
-                          <Input
-                            value={ownerOk.note}
-                            onChange={(e) => setOwnerOk((o) => ({ ...o, note: e.target.value }))}
-                            placeholder="Note (optional): Rob said yes at 11:05 AM"
-                            maxLength={1000}
-                            className="h-10 rounded-full"
-                            aria-label="Note about the owner's OK"
-                          />
+                          <Field label="Note" htmlFor="owner-ok-note" optional>
+                            <Input
+                              id="owner-ok-note"
+                              value={ownerOk.note}
+                              onChange={(e) => setOwnerOk((o) => ({ ...o, note: e.target.value }))}
+                              placeholder="Rob said yes at 11:05 AM"
+                              maxLength={1000}
+                            />
+                          </Field>
                         </>
                       ) : (
-                        <p className="-mt-1 text-xs text-muted-foreground">
-                          {asks.length === 1 ? asks[0] : "The owners"} {asks.length === 1 ? "is" : "are"} asked first. On
-                          a yes, {firstName} gets the quote and the hold starts.
+                        <p className="-mt-1 text-xs leading-relaxed text-muted-foreground">
+                          {asks.length === 1 ? asks[0] : "The owners"}{" "}
+                          {asks.length === 1 ? "is" : "are"} asked first. On a yes, {firstName} gets
+                          the quote and the hold starts.
                         </p>
                       )}
                     </div>
                   ) : null}
                 </>
               ) : null}
-              <div className="flex flex-wrap gap-2.5">
-                {/* Below lg the bottom bar carries the gold button: one on screen. */}
+              {/* Below lg the bottom bar carries the gold button: one on screen (a lead
+                  has nothing else here, so the row goes too). */}
+              <div className={cn("flex flex-wrap gap-2.5", kind === "lead" && "hidden lg:flex")}>
                 <div className="hidden lg:contents">{gold}</div>
                 {kind !== "lead" ? (
                   <Button
                     variant="glass"
-                    className="h-12 rounded-full border-0 px-6 text-[15px] font-semibold"
+                    className="h-11 rounded-full border-0 px-6 font-semibold"
                     onClick={() => void saveTrip(false)}
                     disabled={!canSave || busy !== null}
                   >
-                    {busy === "save" ? <Loader2 className="size-4 animate-spin" /> : null}
+                    {busy === "save" ? <Loader2 className="animate-spin" /> : null}
                     Save draft
                   </Button>
                 ) : null}
               </div>
               {!customerOk ? (
                 <p className="text-xs text-muted-foreground">
-                  Add the guest&apos;s name and an email or phone, or pick them from the people on file.
+                  Add the guest&apos;s name and an email or phone, or pick them from the people on
+                  file.
                 </p>
               ) : kind === "none" ? (
                 <p className="text-xs text-muted-foreground">Pick a boat to send the quote.</p>
@@ -649,7 +756,10 @@ function ComposerForm({
 
       {/* Phones: the total and the gold button ride along the bottom; the total opens the panel. */}
       <div className="sticky bottom-3 z-30 mt-5 flex flex-col gap-2.5 rounded-3xl p-3 glass-panel backdrop-blur-xl lg:hidden">
-        <a href="#price" className="flex h-8 items-center justify-between px-1.5 text-sm font-semibold">
+        <a
+          href="#price"
+          className="flex h-8 items-center justify-between px-1.5 text-sm font-semibold"
+        >
           <span>
             <span className="mr-2 font-medium text-muted-foreground">Total</span>
             <span className="tabular-nums">{shown ? formatCents(shown.totalCents) : "—"}</span>

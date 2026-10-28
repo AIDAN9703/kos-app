@@ -30,11 +30,12 @@ export function LeadFreeBoats({
         layout="rows"
         columns={2}
         limit={6}
-        idle={<p className="text-sm text-muted-foreground">Free boats show once they give a date.</p>}
+        idle={
+          <p className="text-sm text-muted-foreground">Free boats show once they give a date.</p>
+        }
         action={{
           kind: "link",
           label: "Use",
-          tone: "glass",
           href: (boat) =>
             newTripHref(
               {

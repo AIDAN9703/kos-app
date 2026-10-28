@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import Image from "next/image";
@@ -5,8 +6,11 @@ import Link from "next/link";
 import { Image as IKImage } from "@imagekit/next";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { getImageKitProps } from "@/shared/lib/utils/imagekit";
+import { BackButton } from "@/shared/admin/components/BackButton";
+import { GLASS_HERO_SIZES, GlassHero, GlassStat } from "@/shared/admin/components/glass";
 import { formatCents } from "@/shared/money/cents";
 import type { TripPageVM } from "../../trip-page.types";
+import { StageBadge } from "../shared/StageBadge";
 import { ContactBand } from "./ContactBand";
 import { NextButton } from "./NextButton";
 import { activeBoats } from "./trip-page-rules";
@@ -42,38 +46,53 @@ function headline(trip: TripPageVM): { label: string; cents: number; when: strin
   }
 }
 
-/** The boat's photo on the right, fading into the panel so the words sit on dark water. */
+/** The boat's photo, filling the hero's photo box (GlassHero fades it into the glass). */
 function HeaderPhoto({ src }: { src: string }) {
-  const className = "object-cover object-[50%_45%]";
+  const className = "absolute inset-0 h-full w-full object-cover object-[50%_45%]";
   const ik = src.includes("ik.imagekit.io/") ? getImageKitProps(src, "secondary") : null;
-  return (
-    <div aria-hidden className="absolute inset-y-0 right-0 w-full md:w-[64%]">
-      {ik ? (
-        <IKImage
-          src={ik.src}
-          alt=""
-          width={ik.width}
-          height={ik.height}
-          transformation={ik.transformation}
-          sizes="(min-width: 768px) 64vw, 100vw"
-          className={cn("absolute inset-0 h-full w-full", className)}
-        />
-      ) : (
-        <Image src={src} alt="" fill priority sizes="(min-width: 768px) 64vw, 100vw" className={className} />
-      )}
-      <div className="absolute inset-0 bg-linear-to-r from-background via-background/55 to-transparent" />
-      <div className="absolute inset-0 bg-linear-to-t from-background via-background/70 via-40% to-transparent" />
-    </div>
+  return ik ? (
+    <IKImage
+      src={ik.src}
+      alt=""
+      width={ik.width}
+      height={ik.height}
+      transformation={ik.transformation}
+      sizes={GLASS_HERO_SIZES}
+      className={className}
+    />
+  ) : (
+    <Image src={src} alt="" fill priority sizes={GLASS_HERO_SIZES} className={className} />
   );
 }
 
+/** The first boat (or "2 boats"), then ["Wed Oct 28", "9:00 AM–5:00 PM", "8 guests"]. */
+function summary(trip: TripPageVM): { boat: string; when: string[] } | null {
+  const boats = activeBoats(trip);
+  const first = boats[0];
+  if (!first) return null;
+  const tz = trip.timezone;
+  const sameDay =
+    formatInTimeZone(first.startsAt, tz, "yyyy-MM-dd") ===
+    formatInTimeZone(first.endsAt, tz, "yyyy-MM-dd");
+  const guests = boats.reduce((n, b) => n + b.guestCount, 0);
+  return {
+    boat: boats.length > 1 ? `${boats.length} boats · ${first.boatName} and more` : first.boatName,
+    when: [
+      formatInTimeZone(first.startsAt, tz, "EEE MMM d"),
+      `${formatInTimeZone(first.startsAt, tz, "h:mm a")}–${formatInTimeZone(first.endsAt, tz, sameDay ? "h:mm a" : "EEE h:mm a")}`,
+      `${guests} ${guests === 1 ? "guest" : "guests"}`,
+    ],
+  };
+}
+
 /**
- * The trip page's header (PORTALS 9.3, the booking page's design the user
- * chose): the boat's photo, the trip number above the guest's name (which
- * opens their person page), and only "Created X ago" under it. On the right,
- * the stage's one number and the verbs: the gold next step, Edit trip and
- * ⋯. Then the contact line. On a phone it stacks, and the gold button takes
- * the full width.
+ * The trip page's header (PORTALS 9.3, reworked 2026-10-28): the same glass
+ * as the panels under it, with the boat's photo fading in on the right.
+ * The back arrow, the trip's reference and stage, the guest's name (it
+ * opens their person page) and one summary line; then the stage's one
+ * number on the left and the verbs on the right: the gold next step and ⋯.
+ * The contact line runs along the bottom. On a phone it stacks, and the gold
+ * button takes the full width.
  */
 export function TripHeader({
   trip,
@@ -83,56 +102,84 @@ export function TripHeader({
   staff: { userId: string; name: string }[];
 }) {
   const head = headline(trip);
-  const photo = activeBoats(trip).find((b) => b.image)?.image ?? trip.boats.find((b) => b.image)?.image ?? null;
+  const photo =
+    activeBoats(trip).find((b) => b.image)?.image ?? trip.boats.find((b) => b.image)?.image ?? null;
   const name = trip.customer.name || "Unnamed guest";
-  const personHref = trip.viewer.basePath === "/admin/trips" ? `/admin/people/${trip.customer.id}` : null;
+  const isAdmin = trip.viewer.basePath === "/admin/trips";
+  const personHref = isAdmin ? `/admin/people/${trip.customer.id}` : null;
+  const facts = summary(trip);
 
   return (
-    <section aria-labelledby="trip-title" className="glass-panel relative isolate p-0">
-      {photo ? (
-        <div aria-hidden className="absolute inset-0 -z-10 overflow-hidden rounded-[inherit]">
-          <div className="absolute inset-0 bg-background" />
-          <HeaderPhoto src={photo} />
-        </div>
-      ) : null}
-      <div
-        className={cn(
-          "flex flex-wrap items-end justify-between gap-x-10 gap-y-5 px-4 pb-5 md:px-8",
-          photo ? "pt-36 md:pt-28" : "pt-6"
-        )}
-      >
-        <div className="flex min-w-0 flex-col gap-1">
-          <p className="text-sm font-semibold tracking-wide text-muted-foreground tabular-nums">{trip.tripRef}</p>
-          <h1 id="trip-title" className="truncate text-3xl font-semibold tracking-tight text-foreground md:text-[38px] md:leading-[1.15]">
-            {personHref ? (
-              <Link href={personHref} className="hover:underline">
-                {name}
-              </Link>
-            ) : (
-              name
-            )}
-          </h1>
-          <p className="text-[13px] text-muted-foreground">
-            Created <span className="tabular-nums">{formatDistanceToNowStrict(trip.createdAt)} ago</span>
-          </p>
-        </div>
-        <div className="flex w-full flex-col gap-3.5 sm:w-auto sm:items-end">
-          {head ? (
-            <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 [text-shadow:0_2px_16px_rgb(0_0_0/0.6)] sm:justify-end">
-              <span className="font-medium text-muted-foreground">{head.label}</span>
-              <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
-                {formatCents(head.cents)}
+    <GlassHero labelledBy="trip-title" photo={photo ? <HeaderPhoto src={photo} /> : null}>
+      <div className="flex flex-col gap-6 p-5 md:p-7">
+        <div className="flex items-start gap-3 md:gap-4">
+          <BackButton href={isAdmin ? "/admin/trips" : "/brokers"} />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span className="font-semibold tracking-wide tabular-nums text-foreground/80">
+                {trip.tripRef}
               </span>
-              {head.when ? <span className="font-medium text-foreground/85">· {head.when}</span> : null}
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center gap-2">
-            <NextButton trip={trip} className="basis-full sm:basis-auto" />
+              <StageBadge stage={trip.stage} />
+              {/* A phone puts "Created" on its own line, without the dot. */}
+              <span aria-hidden className="hidden sm:inline">
+                ·
+              </span>
+              <span className="basis-full sm:basis-auto">
+                Created{" "}
+                <span className="tabular-nums">
+                  {formatDistanceToNowStrict(trip.createdAt)} ago
+                </span>
+              </span>
+            </div>
+            <h1
+              id="trip-title"
+              className="truncate text-3xl font-semibold tracking-tight text-foreground md:text-[36px] md:leading-[1.15]"
+            >
+              {personHref ? (
+                <Link href={personHref} className="underline-offset-4 hover:underline">
+                  {name}
+                </Link>
+              ) : (
+                name
+              )}
+            </h1>
+            {facts ? (
+              <div className="text-[15px] leading-snug text-foreground/90">
+                <p className="font-medium text-foreground">{facts.boat}</p>
+                {/* Each part stays whole on a phone ("1 guest", not "1" then "guest"). */}
+                <p>
+                  {facts.when.map((part, i) => (
+                    <Fragment key={part}>
+                      {i > 0 ? " · " : null}
+                      <span className="whitespace-nowrap">{part}</span>
+                    </Fragment>
+                  ))}
+                </p>
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          {head ? (
+            <GlassStat
+              size="lg"
+              label={head.when ? `${head.label} · ${head.when}` : head.label}
+              value={formatCents(head.cents)}
+              className={cn(
+                "min-w-48",
+                head.label === "Balance overdue" && "ring-1 ring-warning/50"
+              )}
+            />
+          ) : (
+            <span />
+          )}
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            <NextButton trip={trip} className="min-w-0 flex-1 sm:flex-none" />
             <TripHeaderActions trip={trip} />
           </div>
         </div>
       </div>
       <ContactBand trip={trip} staff={staff} />
-    </section>
+    </GlassHero>
   );
 }

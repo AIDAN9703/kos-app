@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import { Label } from "@/shared/components/ui/label";
+import { Field } from "@/shared/components/ui/field";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { CANCEL_REASONS, type CancelReason } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
@@ -56,9 +56,10 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
 
   // Each owner's pay: their share of what was kept, until staff type their own.
   const total = trip.totalBeforeCreditsCents;
-  const owners = trip.viewer.canSetOwnerPay && total !== null
-    ? trip.boats.filter((b) => !b.ownerIsHouse && b.ownerPayCents !== null)
-    : [];
+  const owners =
+    trip.viewer.canSetOwnerPay && total !== null
+      ? trip.boats.filter((b) => !b.ownerIsHouse && b.ownerPayCents !== null)
+      : [];
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   const suggested = (ownerPayCents: number) =>
     cancellationOwnerShareCents({
@@ -84,7 +85,8 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
   );
   const blocked = trip.refundables.filter((p) => p.blocked && p.refundableCents > 0);
   const payment = (id: string) => trip.payments.find((p) => p.id === id);
-  const valid = cents !== null && plan.unplacedCents === 0 && ownerPay.every((o) => o.cents !== null);
+  const valid =
+    cents !== null && plan.unplacedCents === 0 && ownerPay.every((o) => o.cents !== null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -99,7 +101,10 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
         notifyOwners: ownerBoats.length > 0 && notifyOwners,
         refundCents: canRefund ? (cents ?? 0) : 0,
         sentPaymentIds: [...sent],
-        ownerPay: ownerPay.map((o) => ({ tripBoatId: o.boat.tripBoatId, ownerPayCents: o.cents ?? 0 })),
+        ownerPay: ownerPay.map((o) => ({
+          tripBoatId: o.boat.tripBoatId,
+          ownerPayCents: o.cents ?? 0,
+        })),
         idempotencyKey: key,
       })
     );
@@ -119,8 +124,7 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-2">
-            <Label>Why</Label>
+          <Field label="Why">
             <ReasonChips
               label="Why"
               options={CANCEL_REASONS}
@@ -128,20 +132,29 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
               value={reason}
               onChange={setReason}
             />
-          </div>
+          </Field>
 
           {canRefund ? (
             <div className="space-y-3">
               <DollarField
+                id="cancel-refund-amount"
                 label="Refund"
                 value={amount}
                 onChange={setAmount}
                 hint={
                   <span className="flex flex-wrap gap-x-3">
-                    <button type="button" className="text-primary-strong hover:underline" onClick={() => setAmount(centsToInput(everything))}>
+                    <button
+                      type="button"
+                      className="font-medium text-primary-strong hover:underline"
+                      onClick={() => setAmount(centsToInput(everything))}
+                    >
                       Everything, {formatCents(everything)}
                     </button>
-                    <button type="button" className="text-primary-strong hover:underline" onClick={() => setAmount("0")}>
+                    <button
+                      type="button"
+                      className="font-medium text-primary-strong hover:underline"
+                      onClick={() => setAmount("0")}
+                    >
                       Nothing
                     </button>
                   </span>
@@ -152,13 +165,22 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
                   {plan.parts.map((part) => {
                     const p = payment(part.paymentId);
                     const method = p?.method ? PAYMENT_METHOD_LABELS[p.method] : "Payment";
-                    const day = p?.receivedAt ? formatInTimeZone(p.receivedAt, trip.timezone, "MMM d") : null;
+                    const day = p?.receivedAt
+                      ? formatInTimeZone(p.receivedAt, trip.timezone, "MMM d")
+                      : null;
                     return (
-                      <li key={part.paymentId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3.5 py-2.5">
+                      <li
+                        key={part.paymentId}
+                        className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3.5 py-2.5"
+                      >
                         <span className="min-w-0">
-                          <span className="font-medium">{[method, day].filter(Boolean).join(" · ")}</span>
+                          <span className="font-medium">
+                            {[method, day].filter(Boolean).join(" · ")}
+                          </span>
                           <span className="block text-xs text-muted-foreground">
-                            {part.viaStripe ? "Back through Stripe" : `You send it back by ${method}`}
+                            {part.viaStripe
+                              ? "Back through Stripe"
+                              : `You send it back by ${method}`}
                           </span>
                         </span>
                         <span className="flex items-center gap-3">
@@ -178,7 +200,9 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
                               Sent already
                             </label>
                           ) : null}
-                          <span className="font-semibold tabular-nums">{formatCents(part.amountCents)}</span>
+                          <span className="font-semibold tabular-nums">
+                            {formatCents(part.amountCents)}
+                          </span>
                         </span>
                       </li>
                     );
@@ -187,14 +211,15 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
               ) : null}
               {plan.unplacedCents > 0 ? (
                 <p className="text-xs text-destructive">
-                  Up to {formatCents(plan.refundableCents)} can go back from this trip&apos;s payments.
+                  Up to {formatCents(plan.refundableCents)} can go back from this trip&apos;s
+                  payments.
                 </p>
               ) : null}
               {blocked.length > 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  {formatCents(blocked.reduce((s, p) => s + p.refundableCents, 0))} can&apos;t go back
-                  from here (a dispute is open, or the card payment isn&apos;t linked to Stripe):
-                  refund it in the Stripe Dashboard.
+                  {formatCents(blocked.reduce((s, p) => s + p.refundableCents, 0))} can&apos;t go
+                  back from here (a dispute is open, or the card payment isn&apos;t linked to
+                  Stripe): refund it in the Stripe Dashboard.
                 </p>
               ) : null}
             </div>
@@ -204,28 +229,12 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
             </p>
           )}
 
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={2}
-            className="resize-none rounded-xl"
-            placeholder="A note (optional)"
-          />
-          <label className="flex items-center gap-2.5 text-sm">
-            <Checkbox checked={notifyGuest} onCheckedChange={(c) => setNotifyGuest(c === true)} />
-            Tell the guest
-          </label>
-          {ownerBoats.length > 0 ? (
-            <label className="flex items-center gap-2.5 text-sm">
-              <Checkbox checked={notifyOwners} onCheckedChange={(c) => setNotifyOwners(c === true)} />
-              {ownerBoats.length === 1 ? `Tell ${ownerBoats[0].ownerLabel}` : "Tell the owners"}
-            </label>
-          ) : null}
           {ownerPay.length > 0 ? (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {ownerPay.map(({ boat, value }) => (
                 <DollarField
                   key={boat.tripBoatId}
+                  id={`cancel-owner-pay-${boat.tripBoatId}`}
                   label={`${boat.ownerLabel}'s pay · ${boat.boatName}`}
                   value={value}
                   onChange={(v) => setTyped((all) => ({ ...all, [boat.tripBoatId]: v }))}
@@ -235,11 +244,49 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
             </div>
           ) : null}
 
+          <Field label="Note" htmlFor="cancel-note" optional>
+            <Textarea
+              id="cancel-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              className="resize-none"
+              placeholder="Their flight was cancelled"
+            />
+          </Field>
+          <div className="flex flex-col gap-3">
+            <label className="flex items-center gap-2.5 text-sm">
+              <Checkbox checked={notifyGuest} onCheckedChange={(c) => setNotifyGuest(c === true)} />
+              Tell the guest
+            </label>
+            {ownerBoats.length > 0 ? (
+              <label className="flex items-center gap-2.5 text-sm">
+                <Checkbox
+                  checked={notifyOwners}
+                  onCheckedChange={(c) => setNotifyOwners(c === true)}
+                />
+                {ownerBoats.length === 1 ? `Tell ${ownerBoats[0].ownerLabel}` : "Tell the owners"}
+              </label>
+            ) : null}
+          </div>
+
+          {/* "Go back", not "Cancel", beside the Cancel trip button. */}
           <DialogFooter className="gap-2">
-            <Button type="button" variant="glass" className="border-0" onClick={onClose} disabled={busy}>
+            <Button
+              type="button"
+              variant="glass"
+              className="border-0"
+              onClick={onClose}
+              disabled={busy}
+            >
               Go back
             </Button>
-            <Button type="submit" variant="destructive" className="rounded-full px-5 font-semibold" disabled={busy || !valid}>
+            <Button
+              type="submit"
+              variant="destructive"
+              className="rounded-full px-5 font-semibold"
+              disabled={busy || !valid}
+            >
               {busy ? <Loader2 className="size-4 animate-spin" /> : "Cancel trip"}
             </Button>
           </DialogFooter>

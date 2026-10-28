@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
@@ -42,13 +43,20 @@ export interface MarkPaidTarget {
  * through payroll, staff record it here with the day and a reference. It pays
  * exactly the commissions listed, at what each comes to now.
  */
-export function MarkCommissionsPaidButton({ target, className }: { target: MarkPaidTarget; className?: string }) {
+export function MarkCommissionsPaidButton({
+  target,
+  className,
+}: {
+  target: MarkPaidTarget;
+  className?: string;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ paidOn: "", reference: "" });
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
+  const id = useId();
   const payroll = target.via === "PAYROLL";
 
   function openDialog() {
@@ -75,7 +83,9 @@ export function MarkCommissionsPaidButton({ target, className }: { target: MarkP
         router.refresh();
         return;
       }
-      toast({ title: `Marked ${formatCentsAsCurrency(target.amountCents)} paid to ${target.brokerName}` });
+      toast({
+        title: `Marked ${formatCentsAsCurrency(target.amountCents)} paid to ${target.brokerName}`,
+      });
       setOpen(false);
       router.refresh();
     });
@@ -93,7 +103,7 @@ export function MarkCommissionsPaidButton({ target, className }: { target: MarkP
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
         <DialogContent>
-          <form className="grid grid-cols-1 gap-4" onSubmit={submit}>
+          <form className="grid grid-cols-1 gap-5" onSubmit={submit}>
             <DialogHeader>
               <DialogTitle>
                 {target.label} · {target.brokerName}
@@ -107,40 +117,46 @@ export function MarkCommissionsPaidButton({ target, className }: { target: MarkP
                     : "No Zelle on file for them. Send it in your bank's app first."}
               </DialogDescription>
             </DialogHeader>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label className="grid grid-cols-1 gap-1.5 text-sm">
-                <span className="text-muted-foreground">{payroll ? "Paid on" : "Sent on"}</span>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field
+                label={payroll ? "Paid on" : "Sent on"}
+                htmlFor={`${id}-on`}
+                error={errors.paidOn?.[0]}
+              >
                 <Input
+                  id={`${id}-on`}
                   type="date"
                   value={form.paidOn}
                   onChange={(e) => setForm({ ...form, paidOn: e.target.value })}
                   aria-invalid={errors.paidOn ? true : undefined}
                 />
-                {errors.paidOn ? <span className="text-xs text-destructive">{errors.paidOn[0]}</span> : null}
-              </label>
-              <label className="grid grid-cols-1 gap-1.5 text-sm">
-                <span className="text-muted-foreground">
-                  {payroll ? "Reference (optional)" : "Confirmation number (optional)"}
-                </span>
+              </Field>
+              <Field
+                label={payroll ? "Reference" : "Confirmation number"}
+                htmlFor={`${id}-reference`}
+                optional
+                error={errors.reference?.[0]}
+              >
                 <Input
+                  id={`${id}-reference`}
                   value={form.reference}
                   onChange={(e) => setForm({ ...form, reference: e.target.value })}
+                  aria-invalid={errors.reference ? true : undefined}
                   maxLength={120}
                 />
-                {errors.reference ? <span className="text-xs text-destructive">{errors.reference[0]}</span> : null}
-              </label>
+              </Field>
             </div>
             <DialogFooter className="gap-2">
               <Button
                 type="button"
                 variant="glass"
-                className="border-0"
+                size="pill"
                 onClick={() => setOpen(false)}
                 disabled={pending}
               >
                 Cancel
               </Button>
-              <Button type="submit" className="rounded-full font-semibold" disabled={pending}>
+              <Button type="submit" size="pill" disabled={pending}>
                 {pending ? <Loader2 className="size-4 animate-spin" /> : null}
                 {target.label}
               </Button>

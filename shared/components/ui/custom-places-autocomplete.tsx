@@ -291,24 +291,25 @@ export function CustomPlacesAutocomplete({
 
       {isLoading && inputValue.length > 0 && (
         <div className="absolute right-3 top-1/2 -translate-y-1/2">
-          <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+          <Loader2 className="size-4 animate-spin text-muted-foreground" />
         </div>
       )}
 
+      {/* Themed like a Select's list, so it's right on the site and in the dark admin. */}
       {isOpen && predictions.length > 0 && (
-        <div className="absolute left-0 right-0 top-full mt-1 bg-white rounded-md shadow-lg border border-gray-200 z-[10000]">
-          <ul className="py-1">
+        <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground shadow-xl">
+          <ul>
             {predictions.map((prediction) => (
               <li
                 key={prediction.place_id}
-                className="px-4 py-2 text-left cursor-pointer hover:bg-light-main text-sm text-gray-900"
+                className="cursor-pointer rounded-lg px-2.5 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground"
                 onMouseDown={() => handlePredictionSelect(prediction)}
               >
                 {prediction.description}
               </li>
             ))}
           </ul>
-          <div className="py-1 px-4 text-right text-xs text-gray-500 border-t border-gray-200">
+          <div className="mt-1 border-t px-2.5 pt-1.5 pb-0.5 text-right text-xs text-muted-foreground">
             Powered by Google
           </div>
         </div>

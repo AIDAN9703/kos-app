@@ -21,11 +21,12 @@ import type { TripActionResult } from "../../trip-page.types";
  * fn(false); when the change only broke warnings (a boat outside its hours,
  * a captain over their passenger limit, a calendar clash), it asks
  * "continue anyway?" and calls fn(true), which sends acknowledgeWarnings.
- * Then it toasts the result and refreshes the page.
+ * Then it toasts the result and refreshes the page. `inlineError` skips the
+ * error toast for a caller that shows the error itself (a row being edited).
  */
 export type RunTripAction = <T>(
   fn: (acknowledgeWarnings: boolean) => Promise<TripActionResult<T>>,
-  opts?: { quiet?: boolean; refresh?: boolean }
+  opts?: { quiet?: boolean; refresh?: boolean; inlineError?: boolean }
 ) => Promise<{ ok: true; data: T } | { ok: false; error: string }>;
 
 const RunnerContext = createContext<RunTripAction | null>(null);
@@ -63,7 +64,13 @@ export function TripRunnerProvider({ children }: { children: ReactNode }) {
         if (opts.refresh !== false) router.refresh();
         return { ok: true, data: result.data };
       }
-      toast({ title: "That didn't go through", description: result.error, variant: "destructive" });
+      if (!opts.inlineError) {
+        toast({
+          title: "That didn't go through",
+          description: result.error,
+          variant: "destructive",
+        });
+      }
       return { ok: false, error: result.error };
     },
     [confirm, router, toast]
@@ -79,11 +86,16 @@ export function TripRunnerProvider({ children }: { children: ReactNode }) {
               <AlertTriangle className="size-4 text-warning" />
               Before you go on
             </DialogTitle>
-            <DialogDescription>These break a booking rule. You can still go ahead.</DialogDescription>
+            <DialogDescription>
+              These break a booking rule. You can still go ahead.
+            </DialogDescription>
           </DialogHeader>
           <ul className="space-y-2 text-sm">
             {(asking ?? []).map((w) => (
-              <li key={`${w.code}:${w.message}`} className="rounded-xl bg-warning-soft px-3 py-2 text-foreground">
+              <li
+                key={`${w.code}:${w.message}`}
+                className="rounded-xl bg-warning-soft px-3 py-2 text-foreground"
+              >
                 {w.message}
               </li>
             ))}

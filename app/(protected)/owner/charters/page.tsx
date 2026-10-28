@@ -12,7 +12,11 @@ import {
 } from "@/features/owner-dashboard/owner.data";
 
 const VIEWS = [
-  { key: "requests", label: "Requests", empty: "No requests right now. KOS asks you here before booking your boat." },
+  {
+    key: "requests",
+    label: "Requests",
+    empty: "No requests right now. KOS asks you here before booking your boat.",
+  },
   { key: "upcoming", label: "Upcoming", empty: "Nothing booked on your boats right now." },
   { key: "past", label: "Past", empty: "No completed charters yet." },
   { key: "cancelled", label: "Cancelled", empty: "No cancelled charters." },
@@ -20,10 +24,15 @@ const VIEWS = [
 
 type View = (typeof VIEWS)[number]["key"];
 
-const hrefFor = (key: View) => (key === "upcoming" ? "/owner/charters" : `/owner/charters?view=${key}`);
+const hrefFor = (key: View) =>
+  key === "upcoming" ? "/owner/charters" : `/owner/charters?view=${key}`;
 
 /** Charters (PORTALS 4.1): Requests · Upcoming · Past · Cancelled. Every row opens its charter page. */
-export default async function OwnerChartersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+export default async function OwnerChartersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   const [, params, owner, charters, requests] = await Promise.all([
     requireOwnerPortal(),
     searchParams,
@@ -47,33 +56,51 @@ export default async function OwnerChartersPage({ searchParams }: { searchParams
   const current = VIEWS.find((v) => v.key === view)!;
 
   return (
-    <GlassPage>
-      <GlassHeader
-        title="Charters"
-        actions={
+    <GlassPage compact>
+      {/* One centered column, like Overview and the charter page. */}
+      <div className="mx-auto w-full max-w-3xl">
+        <GlassHeader title="Charters" />
+        {/* The pills under the title, like the staff list pages. A big count can still
+            outgrow a phone: then they scroll in their own row, not the page. */}
+        <div className="-mx-1 mb-4 overflow-x-auto px-1 [scrollbar-width:none]">
           <SegmentedNav
             label="Show"
             activeHref={hrefFor(view)}
-            links={VIEWS.map((v) => ({ href: hrefFor(v.key), label: `${v.label} · ${counts[v.key]}` }))}
+            links={VIEWS.map((v) => ({
+              href: hrefFor(v.key),
+              label: v.label,
+              // No count on an empty tab.
+              count: counts[v.key] > 0 ? counts[v.key] : undefined,
+            }))}
+            // On a phone the pills share the row, like the portal's tabs, so all four fit.
+            fill
           />
-        }
-      />
-      {view === "requests" ? (
-        <div className="flex max-w-3xl flex-col gap-4">
-          {waiting.map((r) => (
-            <RequestCard key={r.tripBoatId} view={r} now={now} />
-          ))}
-          {answered.length > 0 || waiting.length === 0 ? (
-            <GlassPanel className="p-0">
-              <CharterList charters={answered} empty={current.empty} showMoney={owner.canSeeMoney} />
-            </GlassPanel>
-          ) : null}
         </div>
-      ) : (
-        <GlassPanel className="p-0">
-          <CharterList charters={groups[view]} empty={current.empty} showMoney={owner.canSeeMoney} />
-        </GlassPanel>
-      )}
+        {view === "requests" ? (
+          <div className="flex flex-col gap-4">
+            {waiting.map((r) => (
+              <RequestCard key={r.tripBoatId} view={r} now={now} />
+            ))}
+            {answered.length > 0 || waiting.length === 0 ? (
+              <GlassPanel className="p-0">
+                <CharterList
+                  charters={answered}
+                  empty={current.empty}
+                  showMoney={owner.canSeeMoney}
+                />
+              </GlassPanel>
+            ) : null}
+          </div>
+        ) : (
+          <GlassPanel className="p-0">
+            <CharterList
+              charters={groups[view]}
+              empty={current.empty}
+              showMoney={owner.canSeeMoney}
+            />
+          </GlassPanel>
+        )}
+      </div>
     </GlassPage>
   );
 }

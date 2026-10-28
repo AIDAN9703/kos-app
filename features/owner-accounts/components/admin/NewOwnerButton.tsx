@@ -1,16 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Loader2 } from "lucide-react";
-import { Button } from "@/shared/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/shared/components/ui/dialog";
+import { FormSheet } from "@/shared/components/FormSheet";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { createOwnerAccountAction } from "../../owner-accounts.actions";
 import type { OwnerAccountOption } from "../../owner-accounts.types";
@@ -35,6 +26,7 @@ export function NewOwnerDialog({
   const { toast } = useToast();
   const [values, setValues] = useState<OwnerFormValues>(EMPTY_OWNER);
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
+  const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [wasOpen, setWasOpen] = useState(open);
 
@@ -44,20 +36,19 @@ export function NewOwnerDialog({
     if (open) {
       setValues({ ...EMPTY_OWNER, name: initialName });
       setErrors({});
+      setError(null);
     }
   }
 
   function create(e: React.FormEvent) {
-    e.preventDefault();
     // The sheet renders in a portal, but React bubbles its submit to a form it sits in (the boat form).
     e.stopPropagation();
+    setError(null);
     startTransition(async () => {
       const result = await createOwnerAccountAction(ownerInput(values));
       if (!result.success || !result.data) {
         setErrors(result.fieldErrors ?? {});
-        if (!result.fieldErrors) {
-          toast({ title: "That didn't work", description: result.error, variant: "destructive" });
-        }
+        if (!result.fieldErrors) setError(result.error ?? "That didn't work.");
         return;
       }
       toast({ title: result.message ?? "Owner created" });
@@ -67,34 +58,19 @@ export function NewOwnerDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl">
-        <form onSubmit={create} className="grid gap-5">
-          <DialogHeader>
-            <DialogTitle>New owner</DialogTitle>
-            <DialogDescription>
-              Someone (or a business) whose boats KOS manages. Nobody needs a login yet: invite them
-              once their boats are moved over.
-            </DialogDescription>
-          </DialogHeader>
-          <OwnerForm values={values} onChange={setValues} errors={errors} />
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="glass"
-              className="border-0"
-              onClick={() => onOpenChange(false)}
-              disabled={pending}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" className="rounded-full" disabled={pending}>
-              {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-              Create owner
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <FormSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="New owner"
+      description="Someone (or a business) whose boats KOS manages. Nobody needs a login yet: invite them once their boats are moved over."
+      submitLabel="Create owner"
+      savingLabel="Creating…"
+      saving={pending}
+      error={error}
+      onSubmit={create}
+      size="lg"
+    >
+      <OwnerForm values={values} onChange={setValues} errors={errors} />
+    </FormSheet>
   );
 }

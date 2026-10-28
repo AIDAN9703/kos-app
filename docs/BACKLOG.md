@@ -12,6 +12,24 @@ to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7) on branch
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
 build, so nothing is blocked.
 
+- **The trip reference (asked 2026-10-28).** Today a trip shows as `KOS-1005`: the
+  `trip.number` column counts up from 1001. Proposed instead: a short random code like
+  `K7HQ2M` (6 letters and digits, no look-alikes such as 0/O or 1/I), stored as
+  `trip.public_id`, the way airlines and booking sites do it. It reads well on a call,
+  doesn't tell anyone how many trips KOS has run, and can't be guessed. One migration,
+  then every place that prints or searches the number (emails, texts, Stripe, the
+  search bar). Say yes, and what to call it on screen ("Trip K7HQ2M" or
+  "Confirmation K7HQ2M").
+
+- **Two looks from the UI pass (2026-10-28).** Read docs/UI-GUIDE.md for the rules the
+  pass set. Two calls are yours:
+  - Settings-style rows (`EditableField`) now show a quiet gray label over the value,
+    like every other row, instead of the gold label. The same component draws the
+    public `/profile/settings` page, so guests see it too. Keep it, or put gold back
+    (two class strings)?
+  - **Record payment** stays green on the trip's money card, as PORTALS 9.3 asked,
+    while every other second button is glass. Keep it green?
+
 - **The owner contact.** Should `owner_account.contact_email` and `contact_phone` follow
   the main owner once they sign in? Until you decide:
   - every email recipient, Managers too, gets the same answer link
@@ -230,17 +248,9 @@ section 13.
   - An owner who knows a never-asked trip boat's id can open its charter page.
 
 ### Left open by wave 5 (2026-10-27)
-- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
-  yet: there was no admin, broker or owner session. Look closely at:
-  - Money's four pills on a phone, To collect's rows with two buttons at `lg`, Report at
-    `md` and 1280, and Commissions' payroll and broker panels
-  - the owner face's Money (`OwnerPayoutsPanel`) and its wrapping chips
-  - the broker's top bar on a phone (the three pills take a second row), Earnings'
-    figures at `md`, and the broker Calendar's list by day
-  - Settings > Automations' chips and run line on a phone, and the Auto chip in the
-    timelines
-  - the Open as owner banner, Tell KOS, and the statement download
-  - the To go live Done chip, and the broker's history on their person page
+- **Look at the new screens in a browser:** done by the UI pass (2026-10-28) at 1440 and
+  375 for every admin, broker and owner page, except what needs data the trial DB
+  doesn't have (see the UI pass's list below) and the statement download.
 - **Try with the real services:**
   - a policy upload against the real ImageKit account. Nobody has confirmed it allows
     private files and signed links.
@@ -271,6 +281,39 @@ section 13.
   - Once the year turns, an earlier month's payroll list stops showing its paid lines.
   - 0093's header comment says it's safe to run again, but its `ADD COLUMN`s have no
     `IF NOT EXISTS`. It's applied, so it was left alone.
+
+### Left open by the UI pass (2026-10-28)
+- **Not seen with data,** because the trial DB has none: Send to guest in its quote and
+  balance modes, the price editor with two boats, broker Earnings and Commissions with
+  lines, an owner's open requests and flags, the answer link with a live token, and the
+  two-factor scan step. Each was checked in the code.
+- **Cleanup:** about 170 buttons still pass classes the new button sizes made
+  redundant (`border-0`, `rounded-full px-5 font-semibold`). Harmless; strip them in one
+  pass. A few still spell pill buttons as class strings (Today's Needs you, Next 7 days
+  and Recent money, Trip details, the price editor's Save and Cancel).
+- **tailwind-merge 2.6** doesn't know Tailwind v4's `w-(--x)`, so `cn()` keeps both
+  widths and the old one wins. Pickers use `w-[var(--…)]` until it's upgraded to v3 in
+  a change of its own.
+- **Marketing contacts keep their ⋯ column,** against the list rule, because it's the
+  only place to unsubscribe someone. Add Unsubscribe to the person page's Marketing
+  email row, then drop the column.
+- **Make a captain:** License expiry is still a native date input (`DatePicker` can't be
+  cleared yet), "USCG licensed" sits in its own bordered box, the notes use their
+  placeholder as a label, and both Make dialogs say "ACTIVE" in capitals.
+- **Earnings > By month:** the current month's bar is gold ("Sailed") even when its
+  money is only booked ahead.
+- **Where things live:** `TimelineEntry` (features/inquiries) and `Assignee` /
+  `ContactLine` (features/trips/components/shared) are used by trips, leads and people.
+  The composer's When and who could reuse the calendar's `SlotFields` pieces.
+- **EditRow** has no supported way to show a save error in the row's own Field;
+  `PayoutSetupCard` returns an empty error and shows its own (commented there).
+- **The blog editor's** publish date is still a native date-and-time input:
+  `DateTimePicker` works on a boat's clock and in 30-minute steps. The pass fixed the
+  bug that moved the time by the UTC offset on every save.
+- **The price editor's** "Total now" row sits between the fee and New total. Move it
+  under New total if it reads like a sum.
+- **On a phone the top bar** shows the menu button before the portal name, while the
+  keyboard reaches the name first.
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand

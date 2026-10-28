@@ -63,23 +63,42 @@ export function BrokerCommission({
       {canEdit ? (
         <EditableField
           label="Rate"
-          fields={[{ key: "commissionPercent", label: "Commission %", placeholder: "10" }]}
-          values={{ commissionPercent: broker.commissionBps === null ? "" : String(broker.commissionBps / 100) }}
+          fields={[
+            {
+              key: "commissionPercent",
+              label: "Commission %",
+              placeholder: "10",
+              inputMode: "decimal",
+              compact: true,
+            },
+          ]}
+          values={{
+            commissionPercent:
+              broker.commissionBps === null ? "" : String(broker.commissionBps / 100),
+          }}
           displayValue={rate}
-          description={rate ? undefined : "No usual rate: each trip's commission is set on the trip."}
+          description={
+            rate ? undefined : "No usual rate: each trip's commission is set on the trip."
+          }
           onSave={async (values) => {
             const parsed = parsePercentToBps(values.commissionPercent);
             if (!parsed.ok) {
-              return { success: false, error: parsed.message, fieldErrors: { commissionPercent: [parsed.message] } };
+              return {
+                success: false,
+                error: parsed.message,
+                fieldErrors: { commissionPercent: [parsed.message] },
+              };
             }
-            return updateBrokerAction(personId, broker.id, { commissionPercent: values.commissionPercent ?? "" });
+            return updateBrokerAction(personId, broker.id, {
+              commissionPercent: values.commissionPercent ?? "",
+            });
           }}
         />
       ) : (
         <ReadOnlyRow label="Rate">{rate ?? "Not set"}</ReadOnlyRow>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-4">
-        <p className="text-sm font-medium text-primary">Team or outside</p>
+        <p className="text-[13px] text-muted-foreground">Team or outside</p>
         {canEdit ? (
           <SegmentedPills
             label="Team or outside"
@@ -99,10 +118,14 @@ export function BrokerCommission({
       </div>
       <ReadOnlyRow label="How they're paid">{paidByLine(broker)}</ReadOnlyRow>
       <ReadOnlyRow label="Owed">
-        <span className="tabular-nums">{broker.owedCents > 0 ? usd(broker.owedCents) : "Nothing"}</span>
+        <span className="tabular-nums">
+          {broker.owedCents > 0 ? usd(broker.owedCents) : "Nothing"}
+        </span>
       </ReadOnlyRow>
       <ReadOnlyRow label="Paid this year">
-        <span className="tabular-nums">{broker.paidThisYearCents > 0 ? usd(broker.paidThisYearCents) : "Nothing yet"}</span>
+        <span className="tabular-nums">
+          {broker.paidThisYearCents > 0 ? usd(broker.paidThisYearCents) : "Nothing yet"}
+        </span>
       </ReadOnlyRow>
     </GlassPanel>
   );

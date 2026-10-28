@@ -35,9 +35,9 @@ export function ListingVisibilityButton({ boatId, live }: { boatId: string; live
       variant="glass"
       onClick={toggle}
       disabled={pending}
-      className="h-10 rounded-full px-5"
+      className="h-11 gap-1.5 border-0 px-5"
     >
-      {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+      {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
       {live ? "Hide listing" : "Show listing"}
     </Button>
   );

@@ -12,8 +12,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { Field, FieldGroup } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -25,6 +25,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { TRIP_COST_KINDS, type TripCostKind } from "@/shared/domain/values";
 import { formatBps, formatCents } from "@/shared/money/cents";
 import { useToast } from "@/shared/lib/hooks/use-toast";
+import { cn } from "@/shared/lib/utils/general-utils";
 import {
   setBroughtByAction,
   setOwnerPayAction,
@@ -58,7 +59,7 @@ function Footer({
   return (
     <DialogFooter className="gap-2">
       <Button type="button" variant="glass" className="border-0" onClick={onClose} disabled={busy}>
-        Go back
+        Cancel
       </Button>
       <Button type="submit" className="rounded-full px-5 font-semibold" disabled={busy || disabled}>
         {busy ? <Loader2 className="size-4 animate-spin" /> : label}
@@ -73,7 +74,15 @@ function Footer({
  * waiting on a cancellation goes on. It starts at the suggested share after a
  * cancellation, else what's set, else the rate's net.
  */
-export function OwnerPayDialog({ trip, boat, onClose }: { trip: TripPageVM; boat: Boat; onClose: () => void }) {
+export function OwnerPayDialog({
+  trip,
+  boat,
+  onClose,
+}: {
+  trip: TripPageVM;
+  boat: Boat;
+  onClose: () => void;
+}) {
   const run = useTripRunner();
   const [amount, setAmount] = useState(
     centsToInput(boat.suggestedOwnerPayCents ?? boat.ownerPayCents ?? boat.rateOwnerPayCents)
@@ -98,17 +107,23 @@ export function OwnerPayDialog({ trip, boat, onClose }: { trip: TripPageVM; boat
 
   const hints = [
     boat.suggestedOwnerPayCents !== null
-      ? { label: `Their share of what KOS kept, ${formatCents(boat.suggestedOwnerPayCents)}`, cents: boat.suggestedOwnerPayCents }
+      ? {
+          label: `Their share of what KOS kept, ${formatCents(boat.suggestedOwnerPayCents)}`,
+          cents: boat.suggestedOwnerPayCents,
+        }
       : null,
     boat.rateOwnerPayCents !== null
-      ? { label: `The rate's net, ${formatCents(boat.rateOwnerPayCents)}`, cents: boat.rateOwnerPayCents }
+      ? {
+          label: `The rate's net, ${formatCents(boat.rateOwnerPayCents)}`,
+          cents: boat.rateOwnerPayCents,
+        }
       : null,
   ].filter((h): h is { label: string; cents: number } => h !== null);
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>
               {boat.ownerLabel} gets on {trip.tripRef}
@@ -118,31 +133,46 @@ export function OwnerPayDialog({ trip, boat, onClose }: { trip: TripPageVM; boat
               decision: their payout follows it.
             </DialogDescription>
           </DialogHeader>
-          <DollarField label="Owner gets on this trip" value={amount} onChange={setAmount} placeholder="Leave blank to clear" />
-          {hints.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
-              {hints.map((h) => (
-                <Button
-                  key={h.label}
-                  type="button"
-                  variant="glass"
-                  size="sm"
-                  className="h-7 border-0 px-3 text-xs"
-                  onClick={() => setAmount(centsToInput(h.cents))}
-                >
-                  {h.label}
-                </Button>
-              ))}
-            </div>
-          ) : null}
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={2}
-            className="resize-none rounded-xl"
-            placeholder="Why this amount (optional)"
+          <div className="space-y-2">
+            <DollarField
+              id="owner-pay-amount"
+              label="Owner gets on this trip"
+              value={amount}
+              onChange={setAmount}
+              placeholder="Not set"
+              hint="Blank clears it."
+            />
+            {hints.length > 0 ? (
+              <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+                {hints.map((h) => (
+                  <button
+                    key={h.label}
+                    type="button"
+                    className="font-medium text-primary-strong hover:underline"
+                    onClick={() => setAmount(centsToInput(h.cents))}
+                  >
+                    {h.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <Field label="Why this amount" htmlFor="owner-pay-note" optional>
+            <Textarea
+              id="owner-pay-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              className="resize-none"
+              placeholder="Agreed with them by phone"
+            />
+          </Field>
+          <Footer
+            onClose={onClose}
+            busy={busy}
+            disabled={amount.trim() !== "" && cents === null}
+            label="Save"
           />
-          <Footer onClose={onClose} busy={busy} disabled={amount.trim() !== "" && cents === null} label="Save" />
         </form>
       </DialogContent>
     </Dialog>
@@ -195,17 +225,31 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
     for (const r of rows) {
       const cents = inputToCents(r.amount);
       if (cents === null) {
-        toast({ title: "Check the costs", description: "Every cost needs an amount.", variant: "destructive" });
+        toast({
+          title: "Check the costs",
+          description: "Every cost needs an amount.",
+          variant: "destructive",
+        });
         return;
       }
-      costs.push({ kind: r.kind, tripBoatId: r.tripBoatId, label: r.label, vendor: r.vendor, amountCents: cents });
+      costs.push({
+        kind: r.kind,
+        tripBoatId: r.tripBoatId,
+        label: r.label,
+        vendor: r.vendor,
+        amountCents: cents,
+      });
     }
     const captainCosts: { tripBoatId: string; cents: number | null }[] = [];
     for (const b of boats) {
       const text = captains[b.tripBoatId] ?? "";
       const cents = text.trim() === "" ? null : inputToCents(text);
       if (text.trim() !== "" && cents === null) {
-        toast({ title: "Check the captain cost", description: `${b.boatName}'s isn't an amount.`, variant: "destructive" });
+        toast({
+          title: "Check the captain cost",
+          description: `${b.boatName}'s isn't an amount.`,
+          variant: "destructive",
+        });
         return;
       }
       if (cents !== b.captainCostCents) captainCosts.push({ tripBoatId: b.tripBoatId, cents });
@@ -218,7 +262,13 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-2xl">
+      {/* Several boats add a "For" column to each cost, so the dialog is wider. */}
+      <DialogContent
+        className={cn(
+          "max-h-[90dvh] overflow-y-auto rounded-2xl",
+          boats.length > 1 ? "sm:max-w-4xl" : "sm:max-w-3xl"
+        )}
+      >
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Captain and costs</DialogTitle>
@@ -228,95 +278,139 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
             </DialogDescription>
           </DialogHeader>
 
-          {boats.length > 0 ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {boats.map((b) => (
-                <DollarField
-                  key={b.tripBoatId}
-                  label={b.captain ? `Captain ${b.captain.name} · ${b.boatName}` : `Captain · ${b.boatName}`}
-                  value={captains[b.tripBoatId] ?? ""}
-                  onChange={(v) => setCaptains((all) => ({ ...all, [b.tripBoatId]: v }))}
-                  placeholder="None"
-                />
-              ))}
-            </div>
-          ) : null}
-
-          <div className="space-y-2">
-            {rows.map((r) => (
-              <div key={r.key} className="grid grid-cols-2 items-center gap-2 sm:grid-cols-[8rem_1fr_1fr_8rem_auto]">
-                <Select value={r.kind} onValueChange={(v) => setRow(r.key, { kind: v as TripCostKind })}>
-                  <SelectTrigger className="h-9">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TRIP_COST_KINDS.map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {TRIP_COST_KIND_LABELS[k]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Input
-                  value={r.label}
-                  onChange={(e) => setRow(r.key, { label: e.target.value })}
-                  placeholder="What for"
-                  className="h-9"
-                />
-                <Input
-                  value={r.vendor}
-                  onChange={(e) => setRow(r.key, { vendor: e.target.value })}
-                  placeholder="Paid to"
-                  className="h-9"
-                />
-                <DollarField value={r.amount} onChange={(v) => setRow(r.key, { amount: v })} />
-                <div className="flex items-center gap-1">
-                  {boats.length > 1 ? (
-                    <Select
-                      value={r.tripBoatId ?? WHOLE_TRIP}
-                      onValueChange={(v) => setRow(r.key, { tripBoatId: v === WHOLE_TRIP ? null : v })}
-                    >
-                      <SelectTrigger className="h-9 w-28 text-xs">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={WHOLE_TRIP}>Whole trip</SelectItem>
-                        {boats.map((b) => (
-                          <SelectItem key={b.tripBoatId} value={b.tripBoatId}>
-                            {b.boatName}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-9 rounded-full text-muted-foreground hover:text-destructive"
-                    aria-label="Remove cost"
-                    onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
+          <div className="space-y-5">
+            {boats.length > 0 ? (
+              <FieldGroup title="Captain">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {boats.map((b) => (
+                    <DollarField
+                      key={b.tripBoatId}
+                      id={`captain-cost-${b.tripBoatId}`}
+                      label={b.captain ? `${b.captain.name} · ${b.boatName}` : b.boatName}
+                      value={captains[b.tripBoatId] ?? ""}
+                      onChange={(v) => setCaptains((all) => ({ ...all, [b.tripBoatId]: v }))}
+                      placeholder="None"
+                    />
+                  ))}
                 </div>
-              </div>
-            ))}
-            <Button
-              type="button"
-              variant="glass"
-              size="sm"
-              className="h-8 gap-1.5 border-0 px-3 text-xs"
-              onClick={() =>
-                setRows((all) => [
-                  ...all,
-                  { key: nextKey(), kind: "FUEL", tripBoatId: null, label: "", vendor: "", amount: "" },
-                ])
+              </FieldGroup>
+            ) : null}
+
+            <FieldGroup
+              title="Other costs"
+              aside={
+                <Button
+                  type="button"
+                  variant="glass"
+                  className="h-9 gap-1.5 border-0 px-4 text-[13px] font-semibold"
+                  onClick={() =>
+                    setRows((all) => [
+                      ...all,
+                      {
+                        key: nextKey(),
+                        kind: "FUEL",
+                        tripBoatId: null,
+                        label: "",
+                        vendor: "",
+                        amount: "",
+                      },
+                    ])
+                  }
+                >
+                  <Plus />
+                  Add a cost
+                </Button>
               }
             >
-              <Plus className="size-3.5" />
-              Add a cost
-            </Button>
+              {rows.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No fuel, dockage or crew costs yet.</p>
+              ) : (
+                <div className="divide-y divide-border">
+                  {rows.map((r) => (
+                    // Two columns on a phone, one line from sm up; the last
+                    // column holds the boat it's for (several boats) and Remove.
+                    <div
+                      key={r.key}
+                      className="grid grid-cols-2 items-start gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[8rem_minmax(0,1fr)_minmax(0,1fr)_8rem_auto]"
+                    >
+                      <Field label="Kind" htmlFor={`${r.key}-kind`}>
+                        <Select
+                          value={r.kind}
+                          onValueChange={(v) => setRow(r.key, { kind: v as TripCostKind })}
+                        >
+                          <SelectTrigger id={`${r.key}-kind`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {TRIP_COST_KINDS.map((k) => (
+                              <SelectItem key={k} value={k}>
+                                {TRIP_COST_KIND_LABELS[k]}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+                      <Field label="What for" htmlFor={`${r.key}-label`}>
+                        <Input
+                          id={`${r.key}-label`}
+                          value={r.label}
+                          onChange={(e) => setRow(r.key, { label: e.target.value })}
+                          placeholder="Dock top-up"
+                        />
+                      </Field>
+                      <Field label="Paid to" htmlFor={`${r.key}-vendor`}>
+                        <Input
+                          id={`${r.key}-vendor`}
+                          value={r.vendor}
+                          onChange={(e) => setRow(r.key, { vendor: e.target.value })}
+                          placeholder="Bayside Marina"
+                        />
+                      </Field>
+                      <DollarField
+                        id={`${r.key}-amount`}
+                        label="Amount"
+                        value={r.amount}
+                        onChange={(v) => setRow(r.key, { amount: v })}
+                      />
+                      <div className="col-span-2 flex items-end justify-end gap-2 self-end sm:col-span-1">
+                        {boats.length > 1 ? (
+                          <Field label="For" htmlFor={`${r.key}-boat`} className="w-36">
+                            <Select
+                              value={r.tripBoatId ?? WHOLE_TRIP}
+                              onValueChange={(v) =>
+                                setRow(r.key, { tripBoatId: v === WHOLE_TRIP ? null : v })
+                              }
+                            >
+                              <SelectTrigger id={`${r.key}-boat`}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value={WHOLE_TRIP}>Whole trip</SelectItem>
+                                {boats.map((b) => (
+                                  <SelectItem key={b.tripBoatId} value={b.tripBoatId}>
+                                    {b.boatName}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </Field>
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant="glass"
+                          size="icon"
+                          className="mb-0.5 size-9 shrink-0 rounded-full border-0 text-muted-foreground hover:text-destructive"
+                          aria-label="Remove cost"
+                          onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </FieldGroup>
           </div>
 
           <Footer onClose={onClose} busy={busy} label="Save" />
@@ -334,6 +428,7 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
   const [busy, setBusy] = useState(false);
   const pct = Number(deposit);
   const valid = deposit.trim() !== "" && Number.isFinite(pct) && pct >= 0 && pct <= 100;
+  const dueDays = trip.terms.balanceDueDays;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -353,17 +448,19 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Deposit and due date</DialogTitle>
             <DialogDescription>
-              The deposit reserves the trip until the due date; from then the whole balance is
-              due. Left blank, it&apos;s due {trip.terms.balanceDueDays} days before the trip.
+              The deposit reserves the trip until the due date; from then the whole balance is due.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="schedule-deposit">Deposit (%)</Label>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label="Deposit (%)"
+              htmlFor="schedule-deposit"
+              error={valid ? null : "A percent from 0 to 100."}
+            >
               <Input
                 id="schedule-deposit"
                 inputMode="decimal"
@@ -371,11 +468,20 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
                 onChange={(e) => setDeposit(e.target.value)}
                 aria-invalid={!valid}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="schedule-due">Balance due on</Label>
-              <Input id="schedule-due" type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} />
-            </div>
+            </Field>
+            <Field
+              label="Balance due on"
+              htmlFor="schedule-due"
+              optional
+              hint={`Left blank, it's due ${dueDays} ${dueDays === 1 ? "day" : "days"} before the trip.`}
+            >
+              <Input
+                id="schedule-due"
+                type="date"
+                value={dueOn}
+                onChange={(e) => setDueOn(e.target.value)}
+              />
+            </Field>
           </div>
           <Footer onClose={onClose} busy={busy} disabled={!valid} label="Save" />
         </form>
@@ -403,7 +509,10 @@ export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose:
     e.preventDefault();
     setBusy(true);
     const r = await run(() =>
-      setBroughtByAction({ tripId: trip.tripId, brokerId: brokerId === KOS_ITSELF ? null : brokerId })
+      setBroughtByAction({
+        tripId: trip.tripId,
+        brokerId: brokerId === KOS_ITSELF ? null : brokerId,
+      })
     );
     setBusy(false);
     if (r.ok) onClose();
@@ -412,22 +521,23 @@ export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose:
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Commission on {trip.tripRef}</DialogTitle>
             <DialogDescription>
               Only the broker who brought the guest earns it, as a share of what KOS keeps.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label>Brought by</Label>
+          <Field label="Brought by" htmlFor="commission-broker">
             <Select value={brokerId} onValueChange={setBrokerId}>
-              <SelectTrigger className="h-10 rounded-xl">
+              <SelectTrigger id="commission-broker">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={KOS_ITSELF}>KOS</SelectItem>
-                {current && !listed ? <SelectItem value={current.brokerId}>{current.name}</SelectItem> : null}
+                {current && !listed ? (
+                  <SelectItem value={current.brokerId}>{current.name}</SelectItem>
+                ) : null}
                 {trip.pickers.brokers.map((b) => (
                   <SelectItem key={b.id} value={b.id}>
                     {b.name}
@@ -435,7 +545,7 @@ export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose:
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
           {current && brokerId === current.brokerId ? (
             <p className="rounded-xl bg-glass-inset px-3 py-2.5 text-sm text-foreground">
               {current.rateBps !== null
@@ -443,13 +553,21 @@ export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose:
                 : `${current.name} has no rate yet. `}
               A booked trip keeps the rate it was booked at; a new rate is set on their page.{" "}
               {isAdmin ? (
-                <Link href={`/admin/people/${current.brokerId}`} className="font-medium text-primary-strong hover:underline">
+                <Link
+                  href={`/admin/people/${current.brokerId}`}
+                  className="font-medium text-primary-strong hover:underline"
+                >
                   Open {current.name}
                 </Link>
               ) : null}
             </p>
           ) : null}
-          <Footer onClose={onClose} busy={busy} disabled={brokerId === (current?.brokerId ?? KOS_ITSELF)} label="Save" />
+          <Footer
+            onClose={onClose}
+            busy={busy}
+            disabled={brokerId === (current?.brokerId ?? KOS_ITSELF)}
+            label="Save"
+          />
         </form>
       </DialogContent>
     </Dialog>

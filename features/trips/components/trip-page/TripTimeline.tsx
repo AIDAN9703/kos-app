@@ -22,7 +22,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
-import { AutoChip, timelineActor } from "@/features/jobs/components/AutoChip";
+import {
+  TimelineDay,
+  TimelineEntries,
+  TimelineEntry,
+  type MarkerTone,
+} from "@/features/inquiries/components/TimelineEntry";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
@@ -33,65 +38,65 @@ import { pageRights } from "./trip-page-rules";
  * The story so far (rule 14.4): the trip's events and every email and text
  * it sent, newest first, by day in the trip's time zone. Two tiers, so it
  * reads like a story: milestones (created, quoted, paid, confirmed, closed)
- * get full markers; notes, contacts, people and edits small ones. Families:
- * money green, messages sky, people violet, edits quiet.
+ * get full markers; notes, contacts, people and edits small ones. The
+ * markers and rows are the lead timeline's (TimelineEntry).
  */
 
 interface MarkerStyle {
   Icon: LucideIcon;
-  ring: string;
+  tone: MarkerTone;
   major?: boolean;
 }
 
-const MILESTONE = "border-foreground/50 text-foreground";
-const MONEY = "border-success/70 text-success";
-const COMMS = "border-info/60 text-info";
-const PEOPLE = "border-violet-500/50 text-violet-400";
-const PROBLEM = "border-destructive/70 text-destructive";
-const QUIET = "border-border text-muted-foreground";
+const MILESTONE = "milestone";
+const MONEY = "money";
+const COMMS = "comms";
+const PEOPLE = "people";
+const PROBLEM = "problem";
+const QUIET = "quiet";
 
 const STYLES: Record<string, MarkerStyle> = {
-  "trip.created": { Icon: Sparkles, ring: MILESTONE, major: true },
-  "trip.stage_changed": { Icon: Flag, ring: MILESTONE, major: true },
-  "trip.quote_sent": { Icon: Send, ring: MILESTONE, major: true },
-  "trip.balance_link_sent": { Icon: Send, ring: COMMS },
-  "trip.owner_confirmed": { Icon: Anchor, ring: MILESTONE, major: true },
-  "inquiry.converted": { Icon: Sparkles, ring: MILESTONE, major: true },
-  "payment.received": { Icon: DollarSign, ring: MONEY, major: true },
-  "payment.recorded": { Icon: DollarSign, ring: MONEY, major: true },
-  "payment.clearing": { Icon: DollarSign, ring: MONEY },
-  "payment.checkout_started": { Icon: DollarSign, ring: QUIET },
-  "payment.failed": { Icon: DollarSign, ring: PROBLEM, major: true },
-  "payment.corrected": { Icon: DollarSign, ring: PROBLEM },
-  "payment.on_closed_trip": { Icon: DollarSign, ring: PROBLEM, major: true },
-  "refund.issued": { Icon: DollarSign, ring: PROBLEM, major: true },
-  "refund.synced": { Icon: DollarSign, ring: PROBLEM },
-  "refund.failed": { Icon: DollarSign, ring: PROBLEM },
-  "refund.credit_set": { Icon: DollarSign, ring: QUIET },
-  "dispute.opened": { Icon: Flag, ring: PROBLEM, major: true },
-  "dispute.updated": { Icon: Flag, ring: PROBLEM },
-  "dispute.closed": { Icon: Flag, ring: PROBLEM, major: true },
-  "trip.slot_taken": { Icon: Flag, ring: PROBLEM, major: true },
-  "trip.import_clash": { Icon: CalendarClock, ring: PROBLEM },
-  "trip.priced": { Icon: DollarSign, ring: QUIET },
-  "trip.owner_pay_set": { Icon: DollarSign, ring: QUIET },
-  "trip.costs_changed": { Icon: DollarSign, ring: QUIET },
-  "trip.schedule_changed": { Icon: CalendarClock, ring: QUIET },
-  "trip.pay_later_set": { Icon: CalendarClock, ring: QUIET },
-  "trip.hold_extended": { Icon: CalendarClock, ring: QUIET },
-  "trip.hold_expired": { Icon: CalendarClock, ring: QUIET },
-  "trip.rescheduled": { Icon: CalendarClock, ring: QUIET },
-  "trip.boat_added": { Icon: ArrowLeftRight, ring: QUIET },
-  "trip.boat_swapped": { Icon: ArrowLeftRight, ring: QUIET },
-  "trip.boat_dropped": { Icon: ArrowLeftRight, ring: QUIET },
-  "trip.captain_assigned": { Icon: Anchor, ring: PEOPLE },
-  "trip.crew_changed": { Icon: Users, ring: PEOPLE },
-  "trip.claimed": { Icon: UserCog, ring: PEOPLE },
-  "trip.assigned": { Icon: UserCog, ring: PEOPLE },
-  "trip.brought_by_set": { Icon: UserCog, ring: PEOPLE },
-  "note.added": { Icon: FileText, ring: COMMS },
-  "contact.logged": { Icon: Phone, ring: COMMS },
-  "trip.details_changed": { Icon: Pencil, ring: QUIET },
+  "trip.created": { Icon: Sparkles, tone: MILESTONE, major: true },
+  "trip.stage_changed": { Icon: Flag, tone: MILESTONE, major: true },
+  "trip.quote_sent": { Icon: Send, tone: MILESTONE, major: true },
+  "trip.balance_link_sent": { Icon: Send, tone: COMMS },
+  "trip.owner_confirmed": { Icon: Anchor, tone: MILESTONE, major: true },
+  "inquiry.converted": { Icon: Sparkles, tone: MILESTONE, major: true },
+  "payment.received": { Icon: DollarSign, tone: MONEY, major: true },
+  "payment.recorded": { Icon: DollarSign, tone: MONEY, major: true },
+  "payment.clearing": { Icon: DollarSign, tone: MONEY },
+  "payment.checkout_started": { Icon: DollarSign, tone: QUIET },
+  "payment.failed": { Icon: DollarSign, tone: PROBLEM, major: true },
+  "payment.corrected": { Icon: DollarSign, tone: PROBLEM },
+  "payment.on_closed_trip": { Icon: DollarSign, tone: PROBLEM, major: true },
+  "refund.issued": { Icon: DollarSign, tone: PROBLEM, major: true },
+  "refund.synced": { Icon: DollarSign, tone: PROBLEM },
+  "refund.failed": { Icon: DollarSign, tone: PROBLEM },
+  "refund.credit_set": { Icon: DollarSign, tone: QUIET },
+  "dispute.opened": { Icon: Flag, tone: PROBLEM, major: true },
+  "dispute.updated": { Icon: Flag, tone: PROBLEM },
+  "dispute.closed": { Icon: Flag, tone: PROBLEM, major: true },
+  "trip.slot_taken": { Icon: Flag, tone: PROBLEM, major: true },
+  "trip.import_clash": { Icon: CalendarClock, tone: PROBLEM },
+  "trip.priced": { Icon: DollarSign, tone: QUIET },
+  "trip.owner_pay_set": { Icon: DollarSign, tone: QUIET },
+  "trip.costs_changed": { Icon: DollarSign, tone: QUIET },
+  "trip.schedule_changed": { Icon: CalendarClock, tone: QUIET },
+  "trip.pay_later_set": { Icon: CalendarClock, tone: QUIET },
+  "trip.hold_extended": { Icon: CalendarClock, tone: QUIET },
+  "trip.hold_expired": { Icon: CalendarClock, tone: QUIET },
+  "trip.rescheduled": { Icon: CalendarClock, tone: QUIET },
+  "trip.boat_added": { Icon: ArrowLeftRight, tone: QUIET },
+  "trip.boat_swapped": { Icon: ArrowLeftRight, tone: QUIET },
+  "trip.boat_dropped": { Icon: ArrowLeftRight, tone: QUIET },
+  "trip.captain_assigned": { Icon: Anchor, tone: PEOPLE },
+  "trip.crew_changed": { Icon: Users, tone: PEOPLE },
+  "trip.claimed": { Icon: UserCog, tone: PEOPLE },
+  "trip.assigned": { Icon: UserCog, tone: PEOPLE },
+  "trip.brought_by_set": { Icon: UserCog, tone: PEOPLE },
+  "note.added": { Icon: FileText, tone: COMMS },
+  "contact.logged": { Icon: Phone, tone: COMMS },
+  "trip.details_changed": { Icon: Pencil, tone: QUIET },
 };
 
 function styleFor(item: TimelineItem): MarkerStyle {
@@ -99,21 +104,16 @@ function styleFor(item: TimelineItem): MarkerStyle {
     const sms = (item.data as { channel?: string } | null)?.channel === "SMS";
     return {
       Icon: sms ? MessageSquare : Mail,
-      ring: item.messageStatus === "FAILED" ? PROBLEM : COMMS,
+      tone: item.messageStatus === "FAILED" ? PROBLEM : COMMS,
     };
   }
   return (
     STYLES[item.type] ??
-    (item.type.startsWith("owner_payout.") ? { Icon: DollarSign, ring: QUIET } : { Icon: Circle, ring: QUIET })
+    (item.type.startsWith("owner_payout.")
+      ? { Icon: DollarSign, tone: QUIET }
+      : { Icon: Circle, tone: QUIET })
   );
 }
-
-const MESSAGE_STATUS: Record<NonNullable<TimelineItem["messageStatus"]>, string> = {
-  SENDING: "Sending",
-  SENT: "Sent",
-  SKIPPED: "Not sent",
-  FAILED: "Failed",
-};
 
 /** Dollar amounts in a summary, bold. */
 function withAmounts(text: string): ReactNode {
@@ -154,23 +154,20 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
           ? "Today"
           : key === yesterday
             ? "Yesterday"
-            : formatInTimeZone(item.at, tz, key.slice(0, 4) === today.slice(0, 4) ? "EEE, MMM d" : "MMM d, yyyy");
+            : formatInTimeZone(
+                item.at,
+                tz,
+                key.slice(0, 4) === today.slice(0, 4) ? "EEE, MMM d" : "MMM d, yyyy"
+              );
       groups.push({ key, label, items: [item] });
     }
   }
 
   return (
-    <GlassPanel
-      title={
-        <span className="flex items-center gap-2 text-[15px]">
-          <History className="size-3.5 text-muted-foreground" />
-          Timeline
-        </span>
-      }
-      className={cn("gap-4 [--glass-fade:var(--glass)]", className)}
-    >
+    <GlassPanel title="Timeline" className={cn("gap-4 [--glass-fade:var(--glass)]", className)}>
       {rights.canEdit ? (
-        <div className="sticky bottom-0 z-30 order-last -mx-5 -mb-5 rounded-b-[inherit] bg-background/85 px-3 pb-3 pt-2 backdrop-blur-xl md:static md:order-none md:mx-0 md:mb-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+        // On a phone the dock is opaque: the timeline scrolls under it.
+        <div className="sticky bottom-0 z-30 order-last -mx-5 -mb-5 rounded-b-[inherit] border-t border-glass-border bg-glass-surface px-4 pb-4 pt-3 md:static md:order-none md:mx-0 md:mb-0 md:border-t-0 md:bg-transparent md:p-0">
           <ReplyBox
             target={{ kind: "trip", tripId: trip.tripId }}
             guestName={trip.customer.name}
@@ -192,85 +189,23 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
           <div className="space-y-5">
             {groups.map((group) => (
               <section key={group.key}>
-                <div className="mb-3 flex items-center gap-2 py-1.5">
-                  <span
-                    className={cn(
-                      "rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                      group.label === "Today"
-                        ? "bg-foreground/10 text-foreground"
-                        : "bg-muted text-muted-foreground"
-                    )}
-                  >
-                    {group.label}
-                  </span>
-                  <span className="h-px flex-1 bg-border/70" aria-hidden />
-                </div>
-                <div className="relative">
-                  <div
-                    className="absolute bottom-0 left-[15px] top-0 w-px bg-gradient-to-b from-transparent via-muted-foreground/30 to-transparent"
-                    aria-hidden
-                  />
-                  <ol className="space-y-4">
-                    {group.items.map((item) => {
-                      const { Icon, ring, major } = styleFor(item);
-                      const actor = timelineActor(item);
-                      return (
-                        <li key={`${item.kind}-${item.id}`} className="relative flex gap-3 py-1">
-                          <div className="flex w-8 shrink-0 justify-center">
-                            <span
-                              className={cn(
-                                "relative z-10 flex shrink-0 items-center justify-center rounded-full bg-glass-surface ring-4 ring-glass-surface",
-                                major ? "size-8 border-2" : "mt-0.5 size-6 border",
-                                ring
-                              )}
-                            >
-                              <Icon className={major ? "size-3.5" : "size-3"} />
-                            </span>
-                          </div>
-                          <div className="min-w-0 flex-1 pt-0.5">
-                            <p
-                              className={cn(
-                                "text-sm leading-snug text-foreground",
-                                major ? "font-semibold" : "font-medium"
-                              )}
-                            >
-                              <AutoChip item={item} />
-                              {withAmounts(item.summary)}
-                            </p>
-                            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
-                              <span className="tabular-nums">{formatInTimeZone(item.at, tz, "h:mm a")}</span>
-                              {actor ? (
-                                <>
-                                  <span aria-hidden>·</span>
-                                  <span className="truncate font-medium text-foreground/70">{actor}</span>
-                                </>
-                              ) : null}
-                              {item.messageStatus ? (
-                                <span
-                                  className={cn(
-                                    "rounded px-1 py-px text-[10px]",
-                                    item.messageStatus === "FAILED"
-                                      ? "bg-destructive-soft text-destructive"
-                                      : "bg-muted"
-                                  )}
-                                >
-                                  {MESSAGE_STATUS[item.messageStatus]}
-                                </span>
-                              ) : null}
-                            </p>
-                            {item.content ? (
-                              <div className="mt-1.5 rounded-lg bg-glass-inset px-2.5 py-1.5">
-                                <p className="whitespace-pre-wrap text-xs leading-relaxed text-foreground/90">
-                                  {item.content}
-                                </p>
-                              </div>
-                            ) : null}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                </div>
+                <TimelineDay label={group.label} />
+                <TimelineEntries>
+                  {group.items.map((item) => {
+                    const { Icon, tone, major } = styleFor(item);
+                    return (
+                      <TimelineEntry
+                        key={`${item.kind}-${item.id}`}
+                        item={item}
+                        icon={Icon}
+                        tone={tone}
+                        major={major}
+                        summary={withAmounts(item.summary)}
+                        time={formatInTimeZone(item.at, tz, "h:mm a")}
+                      />
+                    );
+                  })}
+                </TimelineEntries>
               </section>
             ))}
           </div>

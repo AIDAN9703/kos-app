@@ -3,11 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Filter } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/shared/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 interface FilterPopoverProps {
@@ -53,27 +49,24 @@ export function FilterPopover({
       <PopoverContent
         align="end"
         sideOffset={6}
+        // Off the screen's edge when the trigger sits at the left of a wrapped toolbar.
+        collisionPadding={16}
         className="w-[min(95vw,560px)] bg-popover p-0 text-popover-foreground"
       >
-        <div
-          className={cn(
-            "grid grid-cols-1 gap-4 p-4 sm:grid-cols-2",
-            contentClassName
-          )}
-        >
+        <div className={cn("grid grid-cols-1 gap-4 p-4 sm:grid-cols-2", contentClassName)}>
           {children}
         </div>
         <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-2.5">
           <Button
             variant="ghost"
-            size="sm"
+            size="pill-sm"
             onClick={onClearAll}
             disabled={activeCount === 0}
-            className="h-8 text-xs"
+            className="font-medium text-muted-foreground"
           >
             Clear all
           </Button>
-          <Button size="sm" onClick={() => setOpen(false)} className="h-8">
+          <Button size="pill-sm" onClick={() => setOpen(false)}>
             Done
           </Button>
         </div>

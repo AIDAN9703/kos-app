@@ -17,8 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { addDays, atLocalMinutes, localDate, type LocalDate } from "@/shared/domain/local-time";
@@ -69,11 +69,12 @@ export function BlockDatesDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
         <DialogHeader>
           <DialogTitle>Block dates</DialogTitle>
           <DialogDescription>
-            {boatName} can&apos;t be booked then. Times are on the boat&apos;s clock ({timezone.replace(/_/g, " ")}).
+            {boatName} can&apos;t be booked then. Times are on the boat&apos;s clock (
+            {timezone.replace(/_/g, " ")}).
           </DialogDescription>
         </DialogHeader>
         {open ? (
@@ -109,7 +110,9 @@ function BlockForm({
   const router = useRouter();
   const { toast } = useToast();
   const today = localDate(new Date(), timezone);
-  const [kind, setKind] = useState<BlockKind>(door.kinds.some((k) => k.kind === "MAINTENANCE") ? "MAINTENANCE" : door.kinds[0].kind);
+  const [kind, setKind] = useState<BlockKind>(
+    door.kinds.some((k) => k.kind === "MAINTENANCE") ? "MAINTENANCE" : door.kinds[0].kind
+  );
   const [allDay, setAllDay] = useState(true);
   const [startDate, setStartDate] = useState<LocalDate>(initialFrom ?? today);
   const [endDate, setEndDate] = useState<LocalDate>(initialTo ?? initialFrom ?? today);
@@ -130,7 +133,10 @@ function BlockForm({
     const start = timeToMinute(startTime);
     const end = timeToMinute(endTime);
     if (start === null || end === null) return null;
-    return { startsAt: atLocalMinutes(startDate, start, timezone), endsAt: atLocalMinutes(endDate, end, timezone) };
+    return {
+      startsAt: atLocalMinutes(startDate, start, timezone),
+      endsAt: atLocalMinutes(endDate, end, timezone),
+    };
   }
 
   function submit() {
@@ -163,27 +169,28 @@ function BlockForm({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <Label>What it&apos;s for</Label>
-        <SegmentedPills
-          label="Block kind"
-          size="sm"
-          options={door.kinds.map((o) => ({ value: o.kind, label: o.label }))}
-          value={kind}
-          onChange={(v) => setKind(v)}
-          className="max-w-full overflow-x-auto"
-        />
-      </div>
+    // min-w-0: the dialog is a grid, so the kind pills scroll in their row instead of widening it.
+    <div className="min-w-0 space-y-4">
+      <Field label="What it's for">
+        {/* A phone scrolls the pills in their own row, not the dialog. */}
+        <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+          <SegmentedPills
+            label="Block kind"
+            size="sm"
+            options={door.kinds.map((o) => ({ value: o.kind, label: o.label }))}
+            value={kind}
+            onChange={(v) => setKind(v)}
+          />
+        </div>
+      </Field>
 
-      <label className="flex items-center justify-between gap-3 rounded-xl bg-glass-inset px-3 py-2.5 text-sm">
-        <span className="text-foreground">All day</span>
+      <label className="flex items-center justify-between gap-3 text-sm font-medium text-foreground">
+        All day
         <Switch checked={allDay} onCheckedChange={setAllDay} />
       </label>
 
       <div className="grid grid-cols-2 gap-3">
-        <div className="space-y-1.5">
-          <Label htmlFor="block-start">From</Label>
+        <Field label="From" htmlFor="block-start">
           <Input
             id="block-start"
             type="date"
@@ -195,11 +202,15 @@ function BlockForm({
             }}
           />
           {!allDay ? (
-            <Input type="time" aria-label="Start time" value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+            <Input
+              type="time"
+              aria-label="Start time"
+              value={startTime}
+              onChange={(e) => setStartTime(e.target.value)}
+            />
           ) : null}
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="block-end">{allDay ? "Through" : "Until"}</Label>
+        </Field>
+        <Field label={allDay ? "Through" : "Until"} htmlFor="block-end">
           <Input
             id="block-end"
             type="date"
@@ -208,13 +219,17 @@ function BlockForm({
             onChange={(e) => setEndDate(e.target.value)}
           />
           {!allDay ? (
-            <Input type="time" aria-label="End time" value={endTime} onChange={(e) => setEndTime(e.target.value)} />
+            <Input
+              type="time"
+              aria-label="End time"
+              value={endTime}
+              onChange={(e) => setEndTime(e.target.value)}
+            />
           ) : null}
-        </div>
+        </Field>
       </div>
 
-      <div className="space-y-1.5">
-        <Label htmlFor="block-note">Note (team only)</Label>
+      <Field label="Note (team only)" htmlFor="block-note" optional>
         <Textarea
           id="block-note"
           rows={2}
@@ -222,15 +237,26 @@ function BlockForm({
           onChange={(e) => setNote(e.target.value)}
           placeholder="Engine service at the yard"
         />
-      </div>
+      </Field>
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
       <DialogFooter className="gap-2">
-        <Button type="button" variant="ghost" className="rounded-full" onClick={onDone} disabled={pending}>
+        <Button
+          type="button"
+          variant="glass"
+          className="border-0 px-5"
+          onClick={onDone}
+          disabled={pending}
+        >
           Cancel
         </Button>
-        <Button type="button" className="rounded-full px-5" onClick={submit} disabled={pending}>
+        <Button
+          type="button"
+          className="rounded-full px-5 font-semibold"
+          onClick={submit}
+          disabled={pending}
+        >
           {pending ? <Loader2 className="size-4 animate-spin" /> : "Block dates"}
         </Button>
       </DialogFooter>

@@ -5,14 +5,34 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { removeBoatBlockAction } from "@/features/availability/actions/blocks.actions";
-import { BlockDatesDialog, type BlockDoor } from "@/features/availability/components/BlockDatesDialog";
+import {
+  BlockDatesDialog,
+  type BlockDoor,
+} from "@/features/availability/components/BlockDatesDialog";
+import {
+  CalendarLegend,
+  ITEM_TEXT_TONES,
+  ITEM_TONES,
+} from "@/features/availability/components/CalendarKey";
 import { gridTitle, shiftGrid, type GridItem } from "@/features/availability/domain/fleet-calendar";
 import type { BoatFeedLink, ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
-import { boatMonthWeeks, formatBlockRange, type MonthCell, type MonthCellItem } from "@/features/boats/domain/boat-month";
+import {
+  boatMonthWeeks,
+  formatBlockRange,
+  type MonthCell,
+  type MonthCellItem,
+} from "@/features/boats/domain/boat-month";
 import { monthParam } from "@/features/boats/domain/boat-page";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
@@ -20,14 +40,6 @@ import { cn } from "@/shared/lib/utils/general-utils";
 import { ConnectedCalendars, type CalendarImportDoors } from "./ConnectedCalendars";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const HATCH = "[background-image:repeating-linear-gradient(135deg,var(--glass-strong)_0_5px,transparent_5px_11px)]";
-
-const CELL: Record<MonthCellItem["kind"], string> = {
-  trip: "bg-primary text-primary-foreground shadow-[0_10px_24px_-14px_var(--primary)] hover:bg-primary",
-  hold: "border-[1.5px] border-dashed border-primary/70 bg-primary/10",
-  block: HATCH,
-  import: HATCH,
-};
 
 /**
  * What the panel calls and where it links: staff's by default; the owner
@@ -50,8 +62,8 @@ const staffDoors = (boatId: string): BoatCalendarDoors => ({
 
 /**
  * The boat page's Calendar (PORTALS 9.8): the month on the boat's clock,
- * with its trips (gold), holds (dashed) and blocks and imported events
- * (hatched). Click a free day, or drag across days, to block them
+ * with its trips (gold), holds (dashed), blocks (hatched) and imported
+ * events (striped), in the Calendar's colors (CalendarKey). Click a free day, or drag across days, to block them
  * (BlockDatesDialog); a trip opens its page, a block opens to be lifted.
  * Under it, the calendars it's connected to and its export feed.
  */
@@ -146,7 +158,9 @@ export function BoatCalendarPanel({
           <MonthLink href={doors.monthHref(shiftGrid(month, "month", -1))} label="Previous month">
             <ChevronLeft className="size-4" />
           </MonthLink>
-          <span className="min-w-28 text-center text-sm font-medium text-foreground">{gridTitle(days, "month")}</span>
+          <span className="min-w-28 text-center text-sm font-medium text-foreground">
+            {gridTitle(days, "month")}
+          </span>
           <MonthLink href={doors.monthHref(shiftGrid(month, "month", 1))} label="Next month">
             <ChevronRight className="size-4" />
           </MonthLink>
@@ -176,28 +190,38 @@ export function BoatCalendarPanel({
                 "flex min-h-11 min-w-0 flex-col items-start justify-between gap-0.5 rounded-xl border border-transparent bg-glass-inset px-1.5 py-1.5 text-left text-[13px] font-semibold leading-tight text-foreground transition-colors hover:bg-glass-strong sm:min-h-[58px] sm:rounded-[14px] sm:px-2",
                 cell.past && "bg-glass-inset/50 text-muted-foreground",
                 cell.today && "border-foreground/50",
-                cell.top && CELL[cell.top.kind],
-                dragged && indexOf(cell) >= dragged[0] && indexOf(cell) <= dragged[1] && "bg-primary/25 ring-1 ring-inset ring-primary/60"
+                cell.top && ITEM_TONES[cell.top.kind],
+                dragged &&
+                  indexOf(cell) >= dragged[0] &&
+                  indexOf(cell) <= dragged[1] &&
+                  "bg-primary/25 ring-1 ring-inset ring-primary/60"
               )}
             >
               <span>{cell.day}</span>
               {cell.top ? (
-                <small className={cn("hidden w-full truncate text-[10.5px] font-semibold sm:block", cell.top.kind === "hold" && "text-primary")}>
+                <small
+                  className={cn(
+                    "hidden w-full truncate text-xs font-semibold sm:block",
+                    ITEM_TEXT_TONES[cell.top.kind]
+                  )}
+                >
                   {cell.top.text}
                 </small>
               ) : cell.today ? (
-                <small className="hidden text-[10.5px] font-semibold text-muted-foreground sm:block">Today</small>
+                <small className="hidden text-xs font-semibold text-muted-foreground sm:block">
+                  Today
+                </small>
               ) : null}
             </button>
           )
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
-        <Legend swatch="bg-primary">Trip</Legend>
-        <Legend swatch="border-[1.5px] border-dashed border-primary/70 bg-primary/10">Held</Legend>
-        <Legend swatch={cn("bg-glass-inset", HATCH)}>Blocked or booked elsewhere</Legend>
-        {canBlock ? <span className="sm:ml-auto">Click or drag days to block them</span> : null}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <CalendarLegend />
+        {canBlock ? (
+          <p className="text-xs text-muted-foreground">Click or drag days to block them.</p>
+        ) : null}
       </div>
 
       <ConnectedCalendars boatId={boatId} calendars={calendars} feed={feed} doors={doors.imports} />
@@ -216,27 +240,31 @@ export function BoatCalendarPanel({
           door={doors.block}
         />
       ) : null}
-      <PickedDialog item={picked} timezone={timezone} removeBlock={doors.removeBlock} onClose={() => setPicked(null)} />
+      <PickedDialog
+        item={picked}
+        timezone={timezone}
+        removeBlock={doors.removeBlock}
+        onClose={() => setPicked(null)}
+      />
     </GlassPanel>
   );
 }
 
-function MonthLink({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
+function MonthLink({
+  href,
+  label,
+  children,
+}: {
+  href: string;
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
-    <Button asChild variant="glass" size="sm" className="size-8 rounded-full p-0">
+    <Button asChild variant="glass" size="icon" className="size-9 rounded-full border-0">
       <Link href={href} scroll={false} aria-label={label}>
         {children}
       </Link>
     </Button>
-  );
-}
-
-function Legend({ swatch, children }: { swatch: string; children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span aria-hidden className={cn("inline-block size-3.5 rounded-[5px]", swatch)} />
-      {children}
-    </span>
   );
 }
 
@@ -266,38 +294,46 @@ function PickedDialog({
         onClose();
         router.refresh();
       } else {
-        toast({ title: "Couldn't remove the block", description: result.error, variant: "destructive" });
+        toast({
+          title: "Couldn't remove the block",
+          description: result.error,
+          variant: "destructive",
+        });
       }
     });
   }
 
   return (
     <Dialog open={item !== null} onOpenChange={(open) => !open && !removing && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
         {item ? (
           <>
             <DialogHeader>
               <DialogTitle>{item.kind === "import" ? "Booked elsewhere" : item.text}</DialogTitle>
-              <DialogDescription>{formatBlockRange(item.startsAt, item.endsAt, timezone)}</DialogDescription>
+              <DialogDescription>
+                {formatBlockRange(item.startsAt, item.endsAt, timezone)}
+              </DialogDescription>
             </DialogHeader>
             {item.kind === "import" ? (
               <p className="text-sm text-muted-foreground">
-                {item.text}, from a connected calendar: the boat can&apos;t be booked then. Change it in the calendar it came
-                from.
+                {item.text}, from a connected calendar: the boat can&apos;t be booked then. Change
+                it in the calendar it came from.
               </p>
             ) : null}
             {item.kind === "hold" ? (
-              <p className="text-sm text-muted-foreground">The date is held for a trip still being decided.</p>
+              <p className="text-sm text-muted-foreground">
+                The date is held for a trip still being decided.
+              </p>
             ) : null}
             {item.kind === "block" ? (
-              <div className="flex justify-end gap-2">
-                <Button variant="ghost" className="rounded-full" onClick={onClose} disabled={removing}>
+              <DialogFooter className="gap-2">
+                <Button variant="glass" size="pill" onClick={onClose} disabled={removing}>
                   Keep it
                 </Button>
-                <Button variant="destructive" className="rounded-full px-5" onClick={remove} disabled={removing}>
+                <Button variant="destructive" size="pill" onClick={remove} disabled={removing}>
                   {removing ? <Loader2 className="size-4 animate-spin" /> : "Remove block"}
                 </Button>
-              </div>
+              </DialogFooter>
             ) : null}
           </>
         ) : null}

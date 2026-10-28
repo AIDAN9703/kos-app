@@ -2,18 +2,13 @@
 
 import * as React from "react";
 import { format } from "date-fns";
-import { ChevronDownIcon } from "lucide-react";
 import { convertBoatDateTimeToUTC, formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 
 import { cn } from "@/shared/lib/utils/general-utils";
-import { Button } from "@/shared/components/ui/button";
 import { Calendar } from "@/shared/components/ui/calendar";
-import { Label } from "@/shared/components/ui/label";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/shared/components/ui/popover";
+import { Field } from "@/shared/components/ui/field";
+import { FieldButton } from "@/shared/components/ui/field-button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -106,19 +101,9 @@ export function DateTimePicker({
     <div className={cn("flex flex-col gap-3", className)}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <Button
-            id={id}
-            type="button"
-            variant="outline"
-            disabled={disabled}
-            className={cn(
-              "w-full justify-between font-normal",
-              !isValid && "text-muted-foreground"
-            )}
-          >
+          <FieldButton id={id} disabled={disabled} empty={!isValid}>
             {display}
-            <ChevronDownIcon className="h-4 w-4 shrink-0 opacity-50" />
-          </Button>
+          </FieldButton>
         </PopoverTrigger>
         <PopoverContent
           className="overflow-hidden p-0"
@@ -132,13 +117,7 @@ export function DateTimePicker({
             onSelect={onDateSelect}
             initialFocus
           />
-          <div className="border-t p-3">
-            <Label
-              htmlFor={id ? `${id}-time` : undefined}
-              className="mb-2 block px-1 text-sm"
-            >
-              Time
-            </Label>
+          <Field label="Time" htmlFor={id ? `${id}-time` : undefined} className="border-t p-3">
             <Select value={time} onValueChange={onTimeSelect}>
               <SelectTrigger id={id ? `${id}-time` : undefined}>
                 <SelectValue />
@@ -151,16 +130,10 @@ export function DateTimePicker({
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
         </PopoverContent>
       </Popover>
-      <input
-        type="hidden"
-        name={name}
-        value={value ?? ""}
-        required={required}
-        readOnly
-      />
+      <input type="hidden" name={name} value={value ?? ""} required={required} readOnly />
     </div>
   );
 }

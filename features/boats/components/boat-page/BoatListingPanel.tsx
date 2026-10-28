@@ -23,14 +23,20 @@ import {
 } from "@/shared/components/ui/dialog";
 import { ImageUpload } from "@/shared/components/ui/image-upload";
 import { Input } from "@/shared/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/shared/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/components/ui/select";
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { BoatAddOns } from "./BoatAddOns";
 import { BoatPhoto } from "./BoatPhoto";
-import { EditRow, RowField, saveError } from "./EditRow";
+import { EditRow, RowField, saveError } from "@/shared/components/EditRow";
 import { PhotoGrid } from "./PhotoGrid";
 
 /** The listing as the boat page edits it (the listing details of updateBoatSchema). */
@@ -63,7 +69,6 @@ export interface BoatListingValues {
   fuelIncluded: boolean;
 }
 
-const inputClass = "h-10 rounded-xl";
 const CHIPS_SHOWN = 5;
 
 /** A whole number typed in a row, or null when it's left empty; NaN for the door to refuse. */
@@ -71,7 +76,10 @@ const wholeOrNull = (text: string): number | null => (text.trim() === "" ? null 
 const textOrNull = (text: string): string | null => text.trim() || null;
 const join = (parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(" · ");
 
-const CHARTER: { key: "crewRequired" | "crewIncluded" | "dayCharter" | "termCharter" | "fuelIncluded"; label: string }[] = [
+const CHARTER: {
+  key: "crewRequired" | "crewIncluded" | "dayCharter" | "termCharter" | "fuelIncluded";
+  label: string;
+}[] = [
   { key: "crewIncluded", label: "Crew included" },
   { key: "crewRequired", label: "Needs a crew" },
   { key: "fuelIncluded", label: "Fuel included" },
@@ -86,7 +94,10 @@ const CHARTER: { key: "crewRequired" | "crewIncluded" | "dayCharter" | "termChar
  * and remove.
  */
 /** Saves one row's fields: staff's updateBoat by default, the owner portal's own door on /owner. */
-export type ListingSave = (boatId: string, patch: Record<string, unknown>) => Promise<ActionResponse<unknown>>;
+export type ListingSave = (
+  boatId: string,
+  patch: Record<string, unknown>
+) => Promise<ActionResponse<unknown>>;
 
 export function BoatListingPanel({
   boatId,
@@ -120,7 +131,13 @@ export function BoatListingPanel({
     <GlassPanel
       title="Listing"
       aside={
-        <Button type="button" variant="glass" size="sm" className="h-8 rounded-full px-3.5" onClick={() => setPhotosOpen(true)}>
+        <Button
+          type="button"
+          variant="glass"
+          size="sm"
+          className="h-8 rounded-full border-0 px-3.5"
+          onClick={() => setPhotosOpen(true)}
+        >
           {v.photos.length === 0 ? "Add photos" : `All ${v.photos.length} photos`}
         </Button>
       }
@@ -136,9 +153,14 @@ export function BoatListingPanel({
               aria-label={i === 0 ? "Cover photo: open all photos" : "Open all photos"}
               className="relative aspect-[4/3] overflow-hidden rounded-xl ring-1 ring-inset ring-glass-border"
             >
-              <BoatPhoto url={url} context="thumb" sizes="120px" className="absolute inset-0 size-full" />
+              <BoatPhoto
+                url={url}
+                context="thumb"
+                sizes="120px"
+                className="absolute inset-0 size-full"
+              />
               {i === 0 ? (
-                <span className="absolute bottom-1.5 left-1.5 rounded-full bg-dark-bg/70 px-2 py-0.5 text-[11px] font-semibold text-white">
+                <span className="absolute bottom-1.5 left-1.5 rounded-full bg-dark-bg/70 px-2 py-0.5 text-xs font-semibold text-white">
                   Cover
                 </span>
               ) : null}
@@ -156,16 +178,24 @@ export function BoatListingPanel({
         {staff ? (
           <EditRow
             label="Name"
-            value={v.displayTitle ? `${v.name} (shown as ${v.displayTitle})` : v.name}
+            value={
+              // "(shown as …)" only when guests see a different name.
+              v.displayTitle && v.displayTitle.trim() !== v.name.trim()
+                ? `${v.name} (shown as ${v.displayTitle})`
+                : v.name
+            }
             initial={{ name: v.name, displayTitle: v.displayTitle ?? "" }}
             onSave={(d) => save({ name: d.name.trim(), displayTitle: textOrNull(d.displayTitle) })}
             edit={(d, set) => (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <RowField label="Name">
-                  <Input value={d.name} onChange={(e) => set({ ...d, name: e.target.value })} className={inputClass} />
+                  <Input value={d.name} onChange={(e) => set({ ...d, name: e.target.value })} />
                 </RowField>
                 <RowField label="Shown to guests as (optional)">
-                  <Input value={d.displayTitle} onChange={(e) => set({ ...d, displayTitle: e.target.value })} className={inputClass} />
+                  <Input
+                    value={d.displayTitle}
+                    onChange={(e) => set({ ...d, displayTitle: e.target.value })}
+                  />
                 </RowField>
               </div>
             )}
@@ -178,7 +208,7 @@ export function BoatListingPanel({
           onSave={(category) => save({ category })}
           edit={(d, set) => (
             <Select value={d} onValueChange={(next) => set(next as BoatListingValues["category"])}>
-              <SelectTrigger className={inputClass} aria-label="Type">
+              <SelectTrigger aria-label="Type">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -194,9 +224,24 @@ export function BoatListingPanel({
         {staff ? (
           <EditRow
             label="Model"
-            value={join([[v.make, v.model].filter(Boolean).join(" "), v.yearBuilt ? String(v.yearBuilt) : null]) || "Not set"}
-            initial={{ make: v.make ?? "", model: v.model ?? "", year: v.yearBuilt ? String(v.yearBuilt) : "" }}
-            onSave={(d) => save({ make: textOrNull(d.make), model: textOrNull(d.model), yearBuilt: wholeOrNull(d.year) })}
+            value={
+              join([
+                [v.make, v.model].filter(Boolean).join(" "),
+                v.yearBuilt ? String(v.yearBuilt) : null,
+              ]) || "Not set"
+            }
+            initial={{
+              make: v.make ?? "",
+              model: v.model ?? "",
+              year: v.yearBuilt ? String(v.yearBuilt) : "",
+            }}
+            onSave={(d) =>
+              save({
+                make: textOrNull(d.make),
+                model: textOrNull(d.model),
+                yearBuilt: wholeOrNull(d.year),
+              })
+            }
             edit={(d, set) => (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <RowField label="Make">
@@ -205,14 +250,25 @@ export function BoatListingPanel({
                     catalog={catalog}
                     value={d.make}
                     onChange={(make) => set({ ...d, make, model: make === d.make ? d.model : "" })}
-                    className={inputClass}
                   />
                 </RowField>
                 <RowField label="Model">
-                  <ModelPicker mode="add" catalog={catalog} make={d.make} value={d.model} onChange={(model) => set({ ...d, model })} className={inputClass} />
+                  <ModelPicker
+                    mode="add"
+                    catalog={catalog}
+                    make={d.make}
+                    value={d.model}
+                    onChange={(model) => set({ ...d, model })}
+                  />
                 </RowField>
                 <RowField label="Year">
-                  <Input inputMode="numeric" value={d.year} onChange={(e) => set({ ...d, year: e.target.value })} className={inputClass} />
+                  <Input
+                    inputMode="numeric"
+                    value={d.year}
+                    placeholder="2019"
+                    onChange={(e) => set({ ...d, year: e.target.value })}
+                    className="tabular-nums"
+                  />
                 </RowField>
               </div>
             )}
@@ -225,18 +281,40 @@ export function BoatListingPanel({
             v.sleeps ? `sleeps ${v.sleeps}` : null,
             v.bathrooms ? `${v.bathrooms} head${v.bathrooms === 1 ? "" : "s"}` : null,
           ])}
-          initial={{ length: String(v.lengthFt), sleeps: v.sleeps ? String(v.sleeps) : "", bathrooms: v.bathrooms ? String(v.bathrooms) : "" }}
-          onSave={(d) => save({ lengthFt: Number(d.length), sleeps: wholeOrNull(d.sleeps), bathrooms: wholeOrNull(d.bathrooms) })}
+          initial={{
+            length: String(v.lengthFt),
+            sleeps: v.sleeps ? String(v.sleeps) : "",
+            bathrooms: v.bathrooms ? String(v.bathrooms) : "",
+          }}
+          onSave={(d) =>
+            save({
+              lengthFt: Number(d.length),
+              sleeps: wholeOrNull(d.sleeps),
+              bathrooms: wholeOrNull(d.bathrooms),
+            })
+          }
           edit={(d, set) => (
             <div className="grid grid-cols-3 gap-3">
               <RowField label="Length, ft">
-                <Input inputMode="numeric" value={d.length} onChange={(e) => set({ ...d, length: e.target.value })} className={inputClass} />
+                <Input
+                  inputMode="numeric"
+                  value={d.length}
+                  onChange={(e) => set({ ...d, length: e.target.value })}
+                />
               </RowField>
               <RowField label="Sleeps">
-                <Input inputMode="numeric" value={d.sleeps} onChange={(e) => set({ ...d, sleeps: e.target.value })} className={inputClass} />
+                <Input
+                  inputMode="numeric"
+                  value={d.sleeps}
+                  onChange={(e) => set({ ...d, sleeps: e.target.value })}
+                />
               </RowField>
               <RowField label="Heads">
-                <Input inputMode="numeric" value={d.bathrooms} onChange={(e) => set({ ...d, bathrooms: e.target.value })} className={inputClass} />
+                <Input
+                  inputMode="numeric"
+                  value={d.bathrooms}
+                  onChange={(e) => set({ ...d, bathrooms: e.target.value })}
+                />
               </RowField>
             </div>
           )}
@@ -260,10 +338,24 @@ export function BoatListingPanel({
         <EditRow
           label="Description"
           stacked
-          value={v.description ? <p className="line-clamp-2 text-[13px] text-foreground/85">{v.description}</p> : <span className="text-muted-foreground">No description yet</span>}
+          value={
+            v.description ? (
+              <p className="line-clamp-2">{v.description}</p>
+            ) : (
+              <span className="text-muted-foreground">No description yet</span>
+            )
+          }
           initial={v.description ?? ""}
           onSave={(text) => save({ description: textOrNull(text) })}
-          edit={(d, set) => <Textarea value={d} onChange={(e) => set(e.target.value)} className="min-h-32 rounded-xl" />}
+          edit={(d, set) => (
+            // A listing's description runs long: more lines than a note's box.
+            <Textarea
+              aria-label="Description"
+              value={d}
+              onChange={(e) => set(e.target.value)}
+              rows={6}
+            />
+          )}
         />
         {staff ? <LocationRow v={v} onSave={save} /> : null}
         {staff ? (
@@ -271,13 +363,21 @@ export function BoatListingPanel({
             label="Includes"
             stacked
             value={join(CHARTER.filter((c) => v[c.key]).map((c) => c.label)) || "Nothing yet"}
-            initial={Object.fromEntries(CHARTER.map((c) => [c.key, v[c.key]])) as Record<(typeof CHARTER)[number]["key"], boolean>}
+            initial={
+              Object.fromEntries(CHARTER.map((c) => [c.key, v[c.key]])) as Record<
+                (typeof CHARTER)[number]["key"],
+                boolean
+              >
+            }
             onSave={(d) => save(d)}
             edit={(d, set) => (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {CHARTER.map((c) => (
                   <label key={c.key} className="flex items-center gap-2 text-sm text-foreground">
-                    <Switch checked={d[c.key]} onCheckedChange={(on) => set({ ...d, [c.key]: on })} />
+                    <Switch
+                      checked={d[c.key]}
+                      onCheckedChange={(on) => set({ ...d, [c.key]: on })}
+                    />
                     {c.label}
                   </label>
                 ))}
@@ -292,24 +392,45 @@ export function BoatListingPanel({
             value={<Chips items={v.addOnNames} empty="None" />}
             initial={v.addOns}
             onSave={(boatAddOns) => save({ boatAddOns })}
-            edit={(d, set) => <BoatAddOns value={d} onChange={set} availableAddOns={availableAddOns} />}
+            edit={(d, set) => (
+              <BoatAddOns value={d} onChange={set} availableAddOns={availableAddOns} />
+            )}
           />
         ) : null}
         {staff ? (
           <EditRow
             label="Home page"
-            value={v.featured ? `Featured${v.featuredOrder ? `, #${v.featuredOrder}` : ""}` : "Not featured"}
-            initial={{ featured: v.featured, order: v.featuredOrder ? String(v.featuredOrder) : "" }}
-            onSave={(d) => save({ featured: d.featured, featuredOrder: d.featured ? wholeOrNull(d.order) : null })}
+            value={
+              v.featured
+                ? `Featured${v.featuredOrder ? `, #${v.featuredOrder}` : ""}`
+                : "Not featured"
+            }
+            initial={{
+              featured: v.featured,
+              order: v.featuredOrder ? String(v.featuredOrder) : "",
+            }}
+            onSave={(d) =>
+              save({
+                featured: d.featured,
+                featuredOrder: d.featured ? wholeOrNull(d.order) : null,
+              })
+            }
             edit={(d, set) => (
               <div className="flex flex-wrap items-end gap-4">
                 <label className="flex items-center gap-2 text-sm text-foreground">
-                  <Switch checked={d.featured} onCheckedChange={(featured) => set({ ...d, featured })} />
+                  <Switch
+                    checked={d.featured}
+                    onCheckedChange={(featured) => set({ ...d, featured })}
+                  />
                   In the featured fleet
                 </label>
                 {d.featured ? (
                   <RowField label="Order, 1 first" className="w-28">
-                    <Input inputMode="numeric" value={d.order} onChange={(e) => set({ ...d, order: e.target.value })} className={inputClass} />
+                    <Input
+                      inputMode="numeric"
+                      value={d.order}
+                      onChange={(e) => set({ ...d, order: e.target.value })}
+                    />
                   </RowField>
                 ) : null}
               </div>
@@ -320,15 +441,28 @@ export function BoatListingPanel({
           <EditRow
             label="Notes for staff"
             stacked
-            value={v.ownerNotes ? <p className="whitespace-pre-line text-[13px]">{v.ownerNotes}</p> : <span className="text-muted-foreground">None</span>}
+            value={
+              v.ownerNotes ? (
+                <p className="whitespace-pre-line">{v.ownerNotes}</p>
+              ) : (
+                <span className="text-muted-foreground">None</span>
+              )
+            }
             initial={v.ownerNotes ?? ""}
             onSave={(text) => save({ ownerNotes: textOrNull(text) })}
-            edit={(d, set) => <Textarea value={d} onChange={(e) => set(e.target.value)} className="min-h-24 rounded-xl" />}
+            edit={(d, set) => <Textarea value={d} onChange={(e) => set(e.target.value)} />}
           />
         ) : null}
       </div>
 
-      <PhotosDialog boatId={boatId} boatName={v.name} photos={v.photos} save={save} open={photosOpen} onOpenChange={setPhotosOpen} />
+      <PhotosDialog
+        boatId={boatId}
+        boatName={v.name}
+        photos={v.photos}
+        save={save}
+        open={photosOpen}
+        onOpenChange={setPhotosOpen}
+      />
     </GlassPanel>
   );
 }
@@ -339,17 +473,32 @@ function Chips({ items, empty }: { items: string[]; empty: string }) {
   return (
     <span className="flex flex-wrap gap-1.5">
       {items.slice(0, CHIPS_SHOWN).map((item) => (
-        <span key={item} className="rounded-full bg-glass-strong px-2.5 py-1 text-xs font-medium text-foreground">
+        <span
+          key={item}
+          className="rounded-full bg-glass-strong px-2.5 py-1 text-xs font-medium text-foreground"
+        >
           {item}
         </span>
       ))}
-      {more > 0 ? <span className="rounded-full bg-glass-inset px-2.5 py-1 text-xs text-muted-foreground">+{more}</span> : null}
+      {more > 0 ? (
+        <span className="rounded-full bg-glass-inset px-2.5 py-1 text-xs text-muted-foreground">
+          +{more}
+        </span>
+      ) : null}
     </span>
   );
 }
 
 /** A list of short items: type one and press Enter (or Add); x takes one out. */
-function ListEditor({ items, onChange, placeholder }: { items: string[]; onChange: (next: string[]) => void; placeholder: string }) {
+function ListEditor({
+  items,
+  onChange,
+  placeholder,
+}: {
+  items: string[];
+  onChange: (next: string[]) => void;
+  placeholder: string;
+}) {
   const [text, setText] = useState("");
   const add = () => {
     const item = text.trim();
@@ -361,7 +510,10 @@ function ListEditor({ items, onChange, placeholder }: { items: string[]; onChang
       {items.length > 0 ? (
         <span className="flex flex-wrap gap-1.5">
           {items.map((item) => (
-            <span key={item} className="inline-flex items-center gap-1 rounded-full bg-glass-strong py-1 pl-2.5 pr-1 text-xs font-medium text-foreground">
+            <span
+              key={item}
+              className="inline-flex items-center gap-1 rounded-full bg-glass-strong py-1 pl-2.5 pr-1 text-xs font-medium text-foreground"
+            >
               {item}
               <button
                 type="button"
@@ -386,9 +538,8 @@ function ListEditor({ items, onChange, placeholder }: { items: string[]; onChang
               add();
             }
           }}
-          className={inputClass}
         />
-        <Button type="button" variant="glass" className="h-10 rounded-full px-4" onClick={add}>
+        <Button type="button" variant="glass" size="pill" onClick={add}>
           Add
         </Button>
       </div>
@@ -408,19 +559,29 @@ function LocationRow({
     <EditRow
       label="Leaves from"
       value={v.locationLabel ?? <span className="text-warning">Not set</span>}
-      aside={v.locationCoordinates ? null : <span className="text-xs font-normal text-warning">No map point</span>}
+      aside={
+        v.locationCoordinates ? null : (
+          <span className="text-xs font-normal text-warning">No map point</span>
+        )
+      }
       initial={{ label: v.locationLabel ?? "", point: v.locationCoordinates }}
       onSave={(d) => onSave({ locationLabel: textOrNull(d.label), locationCoordinates: d.point })}
       edit={(d, set) => (
         <div className="flex flex-col gap-3">
           <RowField label="Marina, as guests see it">
-            <Input value={d.label} onChange={(e) => set({ ...d, label: e.target.value })} placeholder="Miami Beach Marina" className={inputClass} />
+            <Input
+              value={d.label}
+              onChange={(e) => set({ ...d, label: e.target.value })}
+              placeholder="Miami Beach Marina"
+            />
           </RowField>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted-foreground">Map point</span>
+          <RowField label="Map point">
             <CustomPlacesAutocomplete
               onPlaceSelected={(place) => {
-                set({ label: d.label || place.formatted_address, point: { lat: place.coordinates.lat, lng: place.coordinates.lng } });
+                set({
+                  label: d.label || place.formatted_address,
+                  point: { lat: place.coordinates.lat, lng: place.coordinates.lng },
+                });
                 setOpen(false);
               }}
               placeholder="Search for the marina"
@@ -430,12 +591,15 @@ function LocationRow({
               onFocus={() => setOpen(true)}
               onBlur={() => setTimeout(() => setOpen(false), 150)}
               className="w-full"
-              containerClassName="w-full"
+              // The suggestions list is placed against this box, so it opens under the input.
+              containerClassName="relative w-full"
             />
             <span className="text-xs text-muted-foreground tabular-nums">
-              {d.point ? `Set: ${d.point.lat.toFixed(5)}, ${d.point.lng.toFixed(5)}` : "No map point yet"}
+              {d.point
+                ? `Set: ${d.point.lat.toFixed(5)}, ${d.point.lng.toFixed(5)}`
+                : "No map point yet"}
             </span>
-          </div>
+          </RowField>
         </div>
       )}
     />
@@ -475,7 +639,10 @@ function PhotosDialog({
   function save() {
     start(async () => {
       setError(null);
-      const result = await savePatch({ mainImage: images[0] ?? null, galleryImages: images.slice(1) });
+      const result = await savePatch({
+        mainImage: images[0] ?? null,
+        galleryImages: images.slice(1),
+      });
       if (result.success) {
         toast({ title: "Photos saved" });
         onOpenChange(false);
@@ -522,16 +689,24 @@ function PhotosDialog({
             type="boat"
             entityId={boatId}
             entityName={boatName}
-            onUploadComplete={(url) => setImages((list) => (list.includes(url) ? list : [...list, url]))}
+            onUploadComplete={(url) =>
+              setImages((list) => (list.includes(url) ? list : [...list, url]))
+            }
             buttonText="Add photos"
             variant="glass"
+            className="border-0"
             multiple
           />
           <div className="flex gap-2">
-            <Button variant="ghost" className="rounded-full" onClick={() => onOpenChange(false)} disabled={pending}>
+            <Button
+              variant="glass"
+              size="pill"
+              onClick={() => onOpenChange(false)}
+              disabled={pending}
+            >
               Cancel
             </Button>
-            <Button className="rounded-full px-5" onClick={save} disabled={pending || !changed}>
+            <Button size="pill" onClick={save} disabled={pending || !changed}>
               {pending ? <Loader2 className="size-4 animate-spin" /> : "Save photos"}
             </Button>
           </div>

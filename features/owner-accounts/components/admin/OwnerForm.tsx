@@ -1,5 +1,7 @@
 "use client";
 
+import { SegmentedPills } from "@/shared/admin/filters";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { OWNER_KIND_LABELS } from "../../owner-accounts.constants";
@@ -28,31 +30,10 @@ export function ownerInput(v: OwnerFormValues) {
   return v;
 }
 
-const selectClass = "h-10 w-full rounded-md border border-input bg-background px-3 text-sm";
-
-function Field({
-  label,
-  htmlFor,
-  error,
-  children,
-  wide,
-}: {
-  label: string;
-  htmlFor: string;
-  error?: string;
-  children: React.ReactNode;
-  wide?: boolean;
-}) {
-  return (
-    <div className={wide ? "grid gap-1.5 sm:col-span-2" : "grid gap-1.5"}>
-      <label htmlFor={htmlFor} className="text-sm text-muted-foreground">
-        {label}
-      </label>
-      {children}
-      {error ? <p className="text-xs text-destructive">{error}</p> : null}
-    </div>
-  );
-}
+const KINDS = (Object.keys(OWNER_KIND_LABELS) as OwnerAccountKind[]).map((k) => ({
+  value: k,
+  label: OWNER_KIND_LABELS[k],
+}));
 
 /** Who the owner is, how to reach them, and how KOS pays them. */
 export function OwnerForm({
@@ -66,68 +47,88 @@ export function OwnerForm({
 }) {
   const set =
     <K extends keyof OwnerFormValues>(key: K) =>
-    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
       onChange({ ...values, [key]: e.target.value as OwnerFormValues[K] });
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Name" htmlFor="owner-name" error={errors.name?.[0]} wide>
+    <>
+      <Field label="Name" htmlFor="owner-name" required error={errors.name?.[0]}>
         <Input
           id="owner-name"
           value={values.name}
           onChange={set("name")}
           placeholder="Jane Smith, or Blue Water Charters LLC"
           maxLength={120}
+          aria-invalid={errors.name ? true : undefined}
         />
       </Field>
-      <Field label="Type" htmlFor="owner-kind">
-        <select id="owner-kind" value={values.kind} onChange={set("kind")} className={selectClass}>
-          {Object.entries(OWNER_KIND_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <div className="hidden sm:block" />
-      <Field label="Contact email" htmlFor="owner-email" error={errors.contactEmail?.[0]}>
-        <Input
-          id="owner-email"
-          type="email"
-          value={values.contactEmail}
-          onChange={set("contactEmail")}
-          placeholder="Where invites go"
+      <Field label="Type">
+        <SegmentedPills
+          label="Type"
+          size="sm"
+          className="self-start"
+          options={KINDS}
+          value={values.kind}
+          onChange={(kind) => onChange({ ...values, kind })}
         />
       </Field>
-      <Field label="Contact phone" htmlFor="owner-phone" error={errors.contactPhone?.[0]}>
-        <Input id="owner-phone" value={values.contactPhone} onChange={set("contactPhone")} />
-      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Contact email"
+          htmlFor="owner-email"
+          optional
+          hint="Where invites and requests go."
+          error={errors.contactEmail?.[0]}
+        >
+          <Input
+            id="owner-email"
+            type="email"
+            value={values.contactEmail}
+            onChange={set("contactEmail")}
+            placeholder="name@example.com"
+            aria-invalid={errors.contactEmail ? true : undefined}
+          />
+        </Field>
+        <Field
+          label="Contact phone"
+          htmlFor="owner-phone"
+          optional
+          error={errors.contactPhone?.[0]}
+        >
+          <Input
+            id="owner-phone"
+            type="tel"
+            value={values.contactPhone}
+            onChange={set("contactPhone")}
+            placeholder="+1 305 555 0123"
+            aria-invalid={errors.contactPhone ? true : undefined}
+          />
+        </Field>
+      </div>
       <Field
-        label="Zelle (if they're paid by Zelle)"
+        label="Zelle"
         htmlFor="owner-zelle"
+        optional
+        hint="The email or phone their Zelle uses, if they're paid by Zelle. Direct deposit is set up by the owner in their portal, on Stripe's site."
         error={errors.zelleContact?.[0]}
-        wide
       >
         <Input
           id="owner-zelle"
           value={values.zelleContact}
           onChange={set("zelleContact")}
-          placeholder="The email or phone their Zelle uses"
+          placeholder="jane@example.com"
           maxLength={200}
+          aria-invalid={errors.zelleContact ? true : undefined}
         />
       </Field>
-      <Field label="Notes (KOS only)" htmlFor="owner-notes" wide>
+      <Field label="Notes" htmlFor="owner-notes" optional hint="Only KOS sees these.">
         <Textarea
           id="owner-notes"
           value={values.adminNotes}
           onChange={set("adminNotes")}
-          className="min-h-20 resize-y"
           maxLength={2000}
         />
       </Field>
-      <p className="text-xs text-muted-foreground sm:col-span-2">
-        Direct deposit is set up by the owner in their portal, on Stripe&apos;s site.
-      </p>
-    </div>
+    </>
   );
 }

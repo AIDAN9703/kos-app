@@ -5,8 +5,9 @@ import Link from "next/link";
 import { layoutRow, type PlacedItem } from "@/features/availability/domain/fleet-calendar";
 import { dateLabel } from "@/features/availability/domain/slot";
 import type { FleetCalendarVM } from "@/features/availability/fleet.types";
+import { ITEM_TONES } from "@/features/availability/components/CalendarKey";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { ITEM_TONES, itemHref } from "./FleetGrid";
+import { itemHref } from "./FleetGrid";
 
 /**
  * The Calendar on a phone (PORTALS 9.5): a day list. Each day says how many
@@ -15,17 +16,23 @@ import { ITEM_TONES, itemHref } from "./FleetGrid";
  */
 export function CalendarDayList({ vm, dim }: { vm: FleetCalendarVM; dim: boolean }) {
   const days = useMemo(() => {
-    const out = vm.days.map((day) => ({ day, free: 0, items: [] as { placed: PlacedItem; boatName: string }[] }));
+    const out = vm.days.map((day) => ({
+      day,
+      free: 0,
+      items: [] as { placed: PlacedItem; boatName: string }[],
+    }));
     for (const row of vm.rows) {
       const { placed, busyDays } = layoutRow(row.items, vm.days, row.timezone);
       busyDays.forEach((busy, i) => {
         if (!busy) out[i].free += 1;
       });
       for (const p of placed) {
-        for (let i = p.first; i < p.first + p.span; i++) out[i].items.push({ placed: p, boatName: row.name });
+        for (let i = p.first; i < p.first + p.span; i++)
+          out[i].items.push({ placed: p, boatName: row.name });
       }
     }
-    for (const d of out) d.items.sort((a, b) => a.placed.item.startsAt.getTime() - b.placed.item.startsAt.getTime());
+    for (const d of out)
+      d.items.sort((a, b) => a.placed.item.startsAt.getTime() - b.placed.item.startsAt.getTime());
     return out;
   }, [vm]);
 
@@ -33,7 +40,12 @@ export function CalendarDayList({ vm, dim }: { vm: FleetCalendarVM; dim: boolean
     <ol className={cn("flex flex-col gap-4 transition-opacity", dim && "opacity-50")}>
       {days.map(({ day, free, items }) => (
         <li key={day} className="flex flex-col gap-2">
-          <h3 className={cn("px-1 text-[13px] font-semibold", day === vm.today ? "text-primary-strong" : "text-foreground/85")}>
+          <h3
+            className={cn(
+              "px-1 text-[13px] font-semibold",
+              day === vm.today ? "text-primary-strong" : "text-foreground/85"
+            )}
+          >
             {day === vm.today ? "Today" : dateLabel(day)} · {free} boat{free === 1 ? "" : "s"} free
           </h3>
           {items.length > 0 ? (
@@ -44,7 +56,9 @@ export function CalendarDayList({ vm, dim }: { vm: FleetCalendarVM; dim: boolean
                   <>
                     <span className="min-w-0 flex-1 truncate">
                       <span className="font-semibold">{placed.title}</span>
-                      {placed.sub ? <span className="text-muted-foreground"> · {placed.sub}</span> : null}
+                      {placed.sub ? (
+                        <span className="text-muted-foreground"> · {placed.sub}</span>
+                      ) : null}
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground">{boatName}</span>
                   </>

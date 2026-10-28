@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { SegmentedPills } from "@/shared/admin/filters";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import {
   Dialog,
@@ -14,12 +15,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
+import { MoneyInput } from "@/shared/components/ui/money-input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { markRefundSentAction } from "@/features/money/money.actions";
-import { PAYOUT_METHOD_LABELS, zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
+import {
+  PAYOUT_METHOD_LABELS,
+  zelleLabel,
+} from "@/features/owner-accounts/owner-accounts.constants";
 import { recordOwnerZellePayoutAction } from "../owner-payouts.actions";
 
 /** Owner pay sent by hand: a Zelle, or paid another way (before the app tracked payouts). */
@@ -81,6 +87,7 @@ export function MarkSentButton({
     notify: true,
   });
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
+  const id = useId();
   const refund = target.kind === "refund";
   const who = refund ? target.guestName : target.ownerName;
 
@@ -151,88 +158,87 @@ export function MarkSentButton({
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
         <DialogContent>
-          <form className="grid grid-cols-1 gap-4" onSubmit={submit}>
+          <form className="grid grid-cols-1 gap-5" onSubmit={submit}>
             <DialogHeader>
-              <DialogTitle>{refund ? `Mark the refund to ${who} sent` : `Mark sent to ${who}`}</DialogTitle>
+              <DialogTitle>
+                {refund ? `Mark the refund to ${who} sent` : `Mark sent to ${who}`}
+              </DialogTitle>
               <DialogDescription>
                 {target.tripLabel}. {how}
               </DialogDescription>
             </DialogHeader>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {refund ? null : (
-                <div className="grid grid-cols-1 gap-1.5 text-sm sm:col-span-2">
-                  <span className="text-muted-foreground">How it was paid</span>
-                  <div className="flex flex-wrap gap-2">
-                    {METHODS.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        aria-pressed={form.method === m}
-                        onClick={() => setForm({ ...form, method: m, notify: m === "ZELLE" })}
-                        className={cn(
-                          "h-9 rounded-full px-4 text-sm font-medium transition-colors",
-                          form.method === m
-                            ? "bg-foreground/15 text-foreground"
-                            : "bg-glass-inset text-muted-foreground hover:text-foreground"
-                        )}
-                      >
-                        {PAYOUT_METHOD_LABELS[m]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <label className="grid grid-cols-1 gap-1.5 text-sm">
-                <span className="text-muted-foreground">Amount ($)</span>
+            {refund ? null : (
+              <Field label="How it was paid">
+                <SegmentedPills<Method>
+                  label="How it was paid"
+                  value={form.method}
+                  onChange={(m) => setForm({ ...form, method: m, notify: m === "ZELLE" })}
+                  options={METHODS.map((m) => ({ value: m, label: PAYOUT_METHOD_LABELS[m] }))}
+                  className="self-start"
+                />
+              </Field>
+            )}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field
+                label="Amount"
+                htmlFor={refund ? undefined : `${id}-amount`}
+                error={amountError}
+              >
                 {refund ? (
-                  <span className="flex h-9 items-center text-base font-semibold tabular-nums text-foreground">
+                  <p className="flex h-10 items-center text-base font-semibold tabular-nums text-foreground">
                     {formatCentsAsCurrency(target.amountCents)}
-                  </span>
+                  </p>
                 ) : (
-                  <Input
-                    inputMode="decimal"
+                  <MoneyInput
+                    id={`${id}-amount`}
                     value={form.amount}
                     onChange={(e) => setForm({ ...form, amount: e.target.value })}
                     aria-invalid={amountError ? true : undefined}
-                    className="tabular-nums"
                   />
                 )}
-                {amountError ? <span className="text-xs text-destructive">{amountError}</span> : null}
-              </label>
-              <label className="grid grid-cols-1 gap-1.5 text-sm">
-                <span className="text-muted-foreground">Sent on</span>
+              </Field>
+              <Field label="Sent on" htmlFor={`${id}-on`} error={errors.paidOn?.[0]}>
                 <Input
+                  id={`${id}-on`}
                   type="date"
                   value={form.paidOn}
                   onChange={(e) => setForm({ ...form, paidOn: e.target.value })}
                   aria-invalid={errors.paidOn ? true : undefined}
                 />
-                {errors.paidOn ? <span className="text-xs text-destructive">{errors.paidOn[0]}</span> : null}
-              </label>
-              <label className="grid grid-cols-1 gap-1.5 text-sm sm:col-span-2">
-                <span className="text-muted-foreground">Confirmation number (optional)</span>
+              </Field>
+              <Field
+                label="Confirmation number"
+                htmlFor={`${id}-reference`}
+                optional
+                error={errors.reference?.[0]}
+                className="sm:col-span-2"
+              >
                 <Input
+                  id={`${id}-reference`}
                   value={form.reference}
                   onChange={(e) => setForm({ ...form, reference: e.target.value })}
                   maxLength={120}
                 />
-              </label>
-              <label className="flex items-center gap-2 text-sm text-muted-foreground sm:col-span-2">
-                <Checkbox checked={form.notify} onCheckedChange={(c) => setForm({ ...form, notify: c === true })} />
-                Email {who} that it&apos;s on its way
-              </label>
+              </Field>
             </div>
+            <label className="flex items-center gap-2.5 text-sm text-foreground">
+              <Checkbox
+                checked={form.notify}
+                onCheckedChange={(c) => setForm({ ...form, notify: c === true })}
+              />
+              Email {who} that it&apos;s on its way
+            </label>
             <DialogFooter className="gap-2">
               <Button
                 type="button"
                 variant="glass"
-                className="border-0"
+                size="pill"
                 onClick={() => setOpen(false)}
                 disabled={pending}
               >
                 Cancel
               </Button>
-              <Button type="submit" className="rounded-full font-semibold" disabled={pending}>
+              <Button type="submit" size="pill" disabled={pending}>
                 {pending ? <Loader2 className="size-4 animate-spin" /> : null}
                 Mark sent
               </Button>

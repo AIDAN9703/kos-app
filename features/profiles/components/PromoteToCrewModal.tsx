@@ -74,7 +74,7 @@ export function PromoteToCrewModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Promote to crew</DialogTitle>
           <DialogDescription>
@@ -104,11 +104,11 @@ export function PromoteToCrewModal({
               )}
             />
 
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button type="button" variant="destructive" onClick={() => onOpenChange(false)}>
+            <DialogFooter>
+              <Button type="button" variant="glass" size="pill" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
+              <Button type="submit" size="pill" disabled={form.formState.isSubmitting}>
                 {form.formState.isSubmitting ? "Saving…" : "Create crew profile"}
               </Button>
             </DialogFooter>

@@ -14,15 +14,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import { Label } from "@/shared/components/ui/label";
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
-import {
-  addTripBoatAction,
-  dropTripBoatAction,
-  swapTripBoatAction,
-} from "../../trip.actions";
+import { addTripBoatAction, dropTripBoatAction, swapTripBoatAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
 import { useTripRunner } from "./TripRunner";
 
@@ -50,7 +46,7 @@ function Footer({
       <Button
         type="submit"
         variant={destructive ? "destructive" : "default"}
-        className="rounded-full px-5"
+        className="rounded-full px-5 font-semibold"
         disabled={busy || disabled}
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : label}
@@ -96,16 +92,15 @@ export function SwapBoatDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Change {boat.boatName}</DialogTitle>
             <DialogDescription>
-              Same times and guests on another boat. Its owner needs to OK the trip, and a
-              confirmed trip goes back to Reserved.
+              Same times and guests on another boat. Its owner needs to OK the trip, and a confirmed
+              trip goes back to Reserved.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label>New boat</Label>
+          <Field label="New boat">
             <BoatSelect
               value={boatId}
               selectedBoat={picked}
@@ -115,12 +110,12 @@ export function SwapBoatDialog({
               }}
               placeholder="Pick a boat"
             />
-          </div>
+          </Field>
           <label className="flex items-start gap-3 text-sm">
             <Switch checked={reprice} onCheckedChange={setReprice} className="mt-0.5" />
-            <span>
+            <span className="font-medium">
               Price it from the new boat
-              <span className="block text-xs text-muted-foreground">
+              <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
                 Off keeps today&apos;s charter and cleaning amounts.
               </span>
             </span>
@@ -164,7 +159,7 @@ export function DropBoatDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Drop {boat.boatName}</DialogTitle>
             <DialogDescription>
@@ -172,13 +167,16 @@ export function DropBoatDialog({
               refund is a separate step, and the owner&apos;s pay waits until you decide it.
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Why is the boat dropped?"
-            rows={2}
-            className="resize-none rounded-xl"
-          />
+          <Field label="Why it's dropped" htmlFor="drop-boat-reason" required>
+            <Textarea
+              id="drop-boat-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="The owner's engine is down"
+              rows={2}
+              className="resize-none"
+            />
+          </Field>
           <Footer
             onCancel={() => onOpenChange(false)}
             busy={busy}
@@ -231,17 +229,16 @@ export function AddBoatDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-2xl sm:max-w-lg">
-        <form onSubmit={submit} className="space-y-4">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-lg">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Add a boat</DialogTitle>
             <DialogDescription>
-              Same guest, same trip, one payment. It&apos;s priced from the boat&apos;s rate when one
-              fits; change it from Edit trip.
+              Same guest, same trip, one payment. It&apos;s priced from the boat&apos;s rate when
+              one fits; change it with the pencil on Guest pays.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1.5">
-            <Label>Boat</Label>
+          <Field label="Boat">
             <BoatSelect
               value={boatId}
               selectedBoat={picked}
@@ -251,35 +248,44 @@ export function AddBoatDialog({
               }}
               placeholder="Pick a boat"
             />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Start" htmlFor="add-boat-start">
+              <DateTimePicker
+                id="add-boat-start"
+                value={startsAt}
+                onChange={setStartsAt}
+                timeZone={trip.timezone}
+              />
+            </Field>
+            <Field label="End" htmlFor="add-boat-end">
+              <DateTimePicker
+                id="add-boat-end"
+                value={endsAt}
+                onChange={setEndsAt}
+                timeZone={trip.timezone}
+              />
+            </Field>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Start</Label>
-              <DateTimePicker value={startsAt} onChange={setStartsAt} timeZone={trip.timezone} />
-            </div>
-            <div className="space-y-1.5">
-              <Label>End</Label>
-              <DateTimePicker value={endsAt} onChange={setEndsAt} timeZone={trip.timezone} />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
-            <div className="space-y-1.5">
-              <Label>Guests</Label>
+          {/* Guests is a short number, so it takes a narrow column. */}
+          <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
+            <Field label="Guests" htmlFor="add-boat-guests">
               <Input
+                id="add-boat-guests"
                 type="number"
                 min={1}
                 value={guests}
                 onChange={(e) => setGuests(e.target.value)}
               />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Pickup</Label>
+            </Field>
+            <Field label="Pickup" htmlFor="add-boat-pickup" optional>
               <Input
+                id="add-boat-pickup"
                 value={pickup}
                 onChange={(e) => setPickup(e.target.value)}
                 placeholder="Marina or dock"
               />
-            </div>
+            </Field>
           </div>
           <Footer
             onCancel={() => onOpenChange(false)}

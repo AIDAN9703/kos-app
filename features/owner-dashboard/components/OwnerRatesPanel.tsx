@@ -2,17 +2,27 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Pencil, Plus } from "lucide-react";
+import { Clock, Loader2, Plus } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { MoneyInput } from "@/shared/components/ui/money-input";
+import { EditRow, InfoRow, saveError } from "@/shared/components/EditRow";
 import { Button } from "@/shared/components/ui/button";
-import { Input } from "@/shared/components/ui/input";
+import { Field } from "@/shared/components/ui/field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/shared/components/ui/select";
 import type { RateUnit } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { cn } from "@/shared/lib/utils/general-utils";
+import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { setMyNetRatesAction } from "../owner.actions";
 import { rateLength } from "../owner-presentation";
 import type { OwnerRate } from "../owner.types";
+import { EmptyNote } from "./EmptyNote";
 
 /** Lengths an owner can add a rate for. */
 const ADDABLE: { unit: RateUnit; quantity: number }[] = [
@@ -34,12 +44,13 @@ function centsFrom(text: string): number | null {
 }
 
 const money = (cents: number) => formatCentsAsCurrency(cents, { showCents: cents % 100 !== 0 });
+const NOT_AN_AMOUNT = "Enter what you earn, in dollars.";
 
 /**
  * The boat's trip lengths and, for the Owner role, what KOS pays them for
- * each (their net), edited a row at a time. Managers see the lengths only.
- * New nets apply to trips booked from now on, and the KOS team is told.
- * What guests pay isn't shown here (Luke #12): the team sets it.
+ * each (their net), edited a row at a time with the pencil. Managers see the
+ * lengths only. New nets apply to trips booked from now on, and the KOS team
+ * is told. What guests pay isn't shown here (Luke #12): the team sets it.
  */
 export function OwnerRatesPanel({
   boatId,
@@ -53,193 +64,190 @@ export function OwnerRatesPanel({
   canEdit: boolean;
   className?: string;
 }) {
-  const router = useRouter();
   const { toast } = useToast();
-  const [pending, startTransition] = useTransition();
-  const [editing, setEditing] = useState<string | null>(null);
-  const [value, setValue] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState<string>("");
 
   // A turned-off length is taken too: adding it again would save a net it never uses.
   const taken = new Set(rates.map(lengthKey));
   const addable = ADDABLE.filter((r) => !taken.has(lengthKey(r)));
 
-  function open(key: string, cents: number | null) {
-    setEditing(key);
-    setValue(cents !== null ? String(cents / 100) : "");
-    setError(null);
-  }
-
-  function save(rate: { unit: RateUnit; quantity: number }) {
-    const cents = centsFrom(value);
-    if (cents === null) {
-      setError("Enter what you earn, in dollars.");
-      return;
-    }
-    startTransition(async () => {
-      const result = await setMyNetRatesAction({
-        boatId,
-        rates: [{ unit: rate.unit, quantity: rate.quantity, ownerNetCents: cents }],
-      });
-      if (!result.success) {
-        const fieldError = result.fieldErrors ? Object.values(result.fieldErrors)[0]?.[0] : null;
-        setError(fieldError ?? result.error ?? "That didn't save.");
-        return;
-      }
-      toast({ title: result.message ?? "Saved" });
-      setEditing(null);
-      setAdding("");
-      router.refresh();
+  async function saveNet(
+    rate: { unit: RateUnit; quantity: number },
+    text: string
+  ): Promise<ActionResponse<unknown>> {
+    const cents = centsFrom(text);
+    if (cents === null) return { success: false, error: NOT_AN_AMOUNT };
+    const result = await setMyNetRatesAction({
+      boatId,
+      rates: [{ unit: rate.unit, quantity: rate.quantity, ownerNetCents: cents }],
     });
-  }
-
-  // A render helper, not a component: a nested component would remount the input on every keystroke.
-  function editRow(rate: { unit: RateUnit; quantity: number }) {
-    return (
-      <form
-        className="flex flex-wrap items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save(rate);
-        }}
-      >
-        <div className="relative w-32">
-          <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted-foreground">
-            $
-          </span>
-          <Input
-            autoFocus
-            inputMode="decimal"
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            aria-label={`What you earn for ${rateLength(rate)}`}
-            aria-invalid={error ? true : undefined}
-            className={cn("h-9 pl-7 text-right tabular-nums", error && "border-destructive")}
-          />
-        </div>
-        <Button type="submit" className="h-9 rounded-full px-4" disabled={pending}>
-          {pending ? <Loader2 className="size-4 animate-spin" /> : null}
-          Save
-        </Button>
-        <Button
-          type="button"
-          variant="glass"
-          className="h-9 border-0 px-4"
-          disabled={pending}
-          onClick={() => {
-            setEditing(null);
-            setAdding("");
-          }}
-        >
-          Cancel
-        </Button>
-        {error ? <p className="w-full text-xs text-destructive">{error}</p> : null}
-      </form>
-    );
+    if (result.success) toast({ title: result.message ?? "Saved" });
+    return result;
   }
 
   return (
     <GlassPanel title={canEdit ? "Your rates" : "Trip lengths"} className={className}>
       {rates.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <EmptyNote icon={Clock} className="py-6">
           No trip lengths are set up for this boat yet.
-        </p>
+        </EmptyNote>
       ) : (
-        <ul className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
+        <div className="flex flex-col">
           {rates.map((r) => {
-            const key = lengthKey(r);
-            return (
-              <li key={r.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                <div className="min-w-0 flex-1">
-                  <p
-                    className={cn(
-                      "text-sm font-medium",
-                      r.isActive ? "text-foreground" : "text-muted-foreground"
-                    )}
-                  >
-                    {r.label || rateLength(r)}
-                  </p>
-                  {r.label && r.label !== rateLength(r) ? (
-                    <p className="text-xs text-muted-foreground">{rateLength(r)}</p>
-                  ) : null}
-                </div>
-                {!r.isActive ? (
-                  // Turned off by KOS (or unticked in the listing): only the team turns it back on.
-                  <span className="text-xs text-muted-foreground">
-                    Off: ask KOS to turn it back on
-                  </span>
-                ) : canEdit ? (
-                  editing === key ? (
-                    editRow(r)
-                  ) : (
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={cn(
-                          "text-sm tabular-nums",
-                          r.ownerNetCents !== null
-                            ? "font-semibold text-foreground"
-                            : "text-muted-foreground"
-                        )}
-                      >
-                        {r.ownerNetCents !== null ? money(r.ownerNetCents) : "Not set"}
+            const length = rateLength(r);
+            const label =
+              r.label && r.label !== length ? `${r.label} (${length})` : r.label || length;
+            if (!r.isActive || !canEdit) {
+              return (
+                <InfoRow
+                  key={r.id}
+                  label={label}
+                  value={
+                    r.isActive ? null : (
+                      // Turned off by KOS (or unticked in the listing): only the team turns it back on.
+                      <span className="text-[13px] font-normal text-muted-foreground">
+                        Off: ask KOS to turn it back on
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => open(key, r.ownerNetCents)}
-                        className="flex size-8 items-center justify-center rounded-full bg-glass-inset text-muted-foreground transition-colors hover:text-foreground"
-                        aria-label={`Change what you earn for ${rateLength(r)}`}
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                    </div>
+                    )
+                  }
+                />
+              );
+            }
+            return (
+              <EditRow
+                key={r.id}
+                label={label}
+                value={
+                  r.ownerNetCents !== null ? (
+                    <span className="tabular-nums">{money(r.ownerNetCents)}</span>
+                  ) : (
+                    <span className="font-normal text-muted-foreground">Not set</span>
                   )
-                ) : null}
-              </li>
+                }
+                initial={r.ownerNetCents !== null ? String(r.ownerNetCents / 100) : ""}
+                edit={(draft, set) => (
+                  <div className="w-full sm:w-44">
+                    <MoneyInput
+                      autoFocus
+                      placeholder="1250"
+                      value={draft}
+                      onChange={(e) => set(e.target.value)}
+                      aria-label={`What you earn for ${length}`}
+                    />
+                  </div>
+                )}
+                onSave={(draft) => saveNet(r, draft)}
+              />
             );
           })}
-        </ul>
+        </div>
       )}
 
-      {canEdit && addable.length > 0 ? (
-        adding ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <select
-              id="add-rate-length"
-              value={adding}
-              onChange={(e) => setAdding(e.target.value)}
-              className="h-9 rounded-full bg-glass-inset px-4 text-sm text-foreground ring-1 ring-glass-border ring-inset"
-              aria-label="Trip length"
-            >
-              {addable.map((r) => (
-                <option key={lengthKey(r)} value={lengthKey(r)}>
-                  {rateLength(r)}
-                </option>
-              ))}
-            </select>
-            {editRow(addable.find((r) => lengthKey(r) === adding) ?? addable[0])}
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setEditing(null);
-              setValue("");
-              setError(null);
-              setAdding(lengthKey(addable[0]));
-            }}
-            className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground hover:text-foreground"
-          >
-            <Plus className="size-4" /> Add a trip length
-          </button>
-        )
-      ) : null}
+      {canEdit && addable.length > 0 ? <AddLength addable={addable} save={saveNet} /> : null}
 
-      <p className="text-xs text-muted-foreground">
+      <p className="text-[13px] leading-relaxed text-muted-foreground">
         {canEdit
           ? "What KOS pays you for each trip. New rates apply to trips booked from now on: trips already priced keep theirs. The KOS team is told when you change one."
           : "The owner sets the rates for these lengths."}
       </p>
     </GlassPanel>
+  );
+}
+
+/** "Add a trip length": a length the boat doesn't have yet and what they earn for it. */
+function AddLength({
+  addable,
+  save,
+}: {
+  addable: { unit: RateUnit; quantity: number }[];
+  save: (
+    rate: { unit: RateUnit; quantity: number },
+    text: string
+  ) => Promise<ActionResponse<unknown>>;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [key, setKey] = useState(lengthKey(addable[0]));
+  const [amount, setAmount] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+
+  function close() {
+    setOpen(false);
+    setAmount("");
+    setError(null);
+  }
+
+  if (!open) {
+    return (
+      <Button
+        type="button"
+        variant="glass"
+        size="pill-sm"
+        className="gap-1.5 self-start"
+        onClick={() => {
+          setKey(lengthKey(addable[0]));
+          setOpen(true);
+        }}
+      >
+        <Plus aria-hidden />
+        Add a trip length
+      </Button>
+    );
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3 border-t border-glass-border pt-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const rate = addable.find((r) => lengthKey(r) === key) ?? addable[0];
+        setError(null);
+        start(async () => {
+          const result = await save(rate, amount);
+          if (!result.success) {
+            setError(saveError(result));
+            return;
+          }
+          close();
+          router.refresh();
+        });
+      }}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Trip length" htmlFor="add-rate-length">
+          <Select value={key} onValueChange={setKey}>
+            <SelectTrigger id="add-rate-length">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {addable.map((r) => (
+                <SelectItem key={lengthKey(r)} value={lengthKey(r)}>
+                  {rateLength(r)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field label="You earn" htmlFor="add-rate-net" error={error}>
+          <MoneyInput
+            id="add-rate-net"
+            autoFocus
+            placeholder="1250"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "add-rate-net-message" : undefined}
+          />
+        </Field>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button type="submit" size="pill-sm" disabled={pending}>
+          {pending ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+        </Button>
+        <Button type="button" size="pill-sm" variant="glass" disabled={pending} onClick={close}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }

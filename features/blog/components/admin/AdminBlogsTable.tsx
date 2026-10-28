@@ -13,6 +13,12 @@ import { BlogStatusChip } from "./BlogStatusChip";
 
 const columnHelper = createColumnHelper<BlogListItem>();
 
+/** Columns a phone leaves out, so the post, its status and date fit. */
+const PHONE_HIDDEN = {
+  headerClassName: "hidden md:table-cell",
+  cellClassName: "hidden md:table-cell",
+};
+
 /** The posts list. A row opens the post, where every change is made. */
 export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
   const router = useRouter();
@@ -25,7 +31,7 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
         cell: ({ row }) => {
           const post = row.original;
           return (
-            <div className="flex max-w-[26rem] items-center gap-3">
+            <div className="flex max-w-[12rem] items-center gap-3 sm:max-w-[26rem] xl:max-w-[36rem]">
               <div className="h-9 w-14 shrink-0 overflow-hidden rounded-lg bg-glass-inset ring-1 ring-glass-border">
                 {post.featuredImage ? (
                   <Image
@@ -41,9 +47,14 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
                   </div>
                 )}
               </div>
-              <span className="min-w-0 truncate text-sm font-medium text-foreground">{post.title}</span>
+              <span className="min-w-0 truncate text-sm font-medium text-foreground">
+                {post.title}
+              </span>
               {post.isFeatured && (
-                <Star className="h-3.5 w-3.5 shrink-0 fill-current text-warning" aria-label="Featured" />
+                <Star
+                  className="h-3.5 w-3.5 shrink-0 fill-current text-warning"
+                  aria-label="Featured"
+                />
               )}
             </div>
           );
@@ -51,31 +62,48 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
       }),
       columnHelper.accessor("status", {
         header: "Status",
+        // The last column on a phone (Date is hidden), so it takes the table's end padding there.
+        meta: { headerClassName: "pr-5 sm:pr-2", cellClassName: "pr-5 sm:pr-2" },
         cell: (info) => <BlogStatusChip status={info.getValue()} />,
       }),
       columnHelper.accessor("category", {
         header: "Category",
+        meta: PHONE_HIDDEN,
         cell: (info) => (
-          <span className="whitespace-nowrap text-sm text-muted-foreground">{BLOG_CATEGORY_LABELS[info.getValue()]}</span>
+          <span className="whitespace-nowrap text-sm text-muted-foreground">
+            {BLOG_CATEGORY_LABELS[info.getValue()]}
+          </span>
         ),
       }),
       columnHelper.accessor("author", {
         header: "Author",
+        meta: PHONE_HIDDEN,
         cell: (info) => (
-          <span className="whitespace-nowrap text-sm text-muted-foreground">{info.getValue() || "—"}</span>
+          <span className="whitespace-nowrap text-sm text-muted-foreground">
+            {info.getValue() || "—"}
+          </span>
         ),
       }),
       columnHelper.accessor("publishedAt", {
         header: "Date",
+        meta: { headerClassName: "hidden sm:table-cell", cellClassName: "hidden sm:table-cell" },
         cell: ({ row }) => {
           const post = row.original;
-          const date = post.status === "PUBLISHED" && post.publishedAt ? post.publishedAt : post.createdAt;
-          return <span className="whitespace-nowrap text-sm text-muted-foreground">{date ? formatDate(date) : "—"}</span>;
+          const date =
+            post.status === "PUBLISHED" && post.publishedAt ? post.publishedAt : post.createdAt;
+          return (
+            <span className="whitespace-nowrap text-sm text-muted-foreground">
+              {date ? formatDate(date) : "—"}
+            </span>
+          );
         },
       }),
       columnHelper.accessor("viewCount", {
         header: "Views",
-        cell: (info) => <span className="text-sm tabular-nums text-muted-foreground">{info.getValue() ?? 0}</span>,
+        meta: PHONE_HIDDEN,
+        cell: (info) => (
+          <span className="text-sm tabular-nums text-muted-foreground">{info.getValue() ?? 0}</span>
+        ),
       }),
     ],
     []

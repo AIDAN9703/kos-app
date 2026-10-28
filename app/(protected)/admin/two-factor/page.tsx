@@ -41,7 +41,7 @@ export default async function AdminTwoFactorPage({
         <GlassHeader
           title="Two-factor sign-in"
           meta={
-            <span className="glass-chip px-2.5 py-0.5 text-[11px] font-medium text-foreground">
+            <span className="glass-chip inline-flex h-6 items-center px-2.5 text-xs font-semibold text-foreground">
               {state.enrolled ? "On" : "Off"}
             </span>
           }

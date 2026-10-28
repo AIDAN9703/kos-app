@@ -42,8 +42,11 @@ export function FilterSelect<T extends string>({
       value={value || "all"}
       onValueChange={(v) => onChange(v === "all" ? null : (v as T))}
     >
-      <SelectTrigger className={`${width} h-9 border-border`}>
-        <SelectValue placeholder={placeholder} />
+      <SelectTrigger className={width}>
+        {/* The label as children: Radix fills SelectValue only after hydration. */}
+        <SelectValue placeholder={placeholder}>
+          {value ? formatLabel(value) : (allLabel ?? `All ${placeholder}`)}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="all">{allLabel ?? `All ${placeholder}`}</SelectItem>

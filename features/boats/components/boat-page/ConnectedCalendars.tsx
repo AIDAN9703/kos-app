@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { format, formatDistanceStrict } from "date-fns";
 import { Check, Copy, Loader2, RefreshCw, X } from "lucide-react";
@@ -27,7 +27,8 @@ import { Switch } from "@/shared/components/ui/switch";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { RowField, saveError } from "./EditRow";
+import { saveError } from "@/shared/components/EditRow";
+import { Field } from "@/shared/components/ui/field";
 
 /**
  * "synced 8 min ago", "hasn't synced since Tue", "paused", "waiting for the
@@ -39,15 +40,28 @@ function syncWords(cal: ExternalCalendarRow, now: Date | null): { text: string; 
   if (!cal.enabled) return { text: "paused", problem: false };
   if (cal.lastError) {
     if (!cal.lastSyncedAt) return { text: "hasn't synced yet", problem: true };
-    return { text: now ? `hasn't synced since ${format(cal.lastSyncedAt, "EEE")}` : "hasn't synced lately", problem: true };
+    return {
+      text: now ? `hasn't synced since ${format(cal.lastSyncedAt, "EEE")}` : "hasn't synced lately",
+      problem: true,
+    };
   }
   if (cal.lastSyncedAt) {
-    return { text: now ? `synced ${formatDistanceStrict(cal.lastSyncedAt, now)} ago` : "synced", problem: false };
+    return {
+      text: now ? `synced ${formatDistanceStrict(cal.lastSyncedAt, now)} ago` : "synced",
+      problem: false,
+    };
   }
   return { text: "waiting for the first sync", problem: false };
 }
 
-const row = "flex min-h-12 items-center gap-2.5 rounded-2xl bg-glass-inset py-1.5 pl-3.5 pr-2";
+/** One line of the list: hairline rows, the way every panel lists things. */
+function Row({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-12 items-center gap-2.5 border-t border-glass-border py-1.5 pl-1">
+      {children}
+    </div>
+  );
+}
 
 /**
  * Connected calendars (PORTALS 9.8, under the boat's calendar): the iCal
@@ -57,7 +71,10 @@ const row = "flex min-h-12 items-center gap-2.5 rounded-2xl bg-glass-inset py-1.
  */
 /** What the rows call: staff's actions by default, the owner portal's own on /owner (PORTALS 4.2). */
 export interface CalendarImportDoors {
-  add: (boatId: string, input: { name: string; icalUrl: string }) => Promise<ActionResponse<unknown>>;
+  add: (
+    boatId: string,
+    input: { name: string; icalUrl: string }
+  ) => Promise<ActionResponse<unknown>>;
   sync: (calendarId: string) => Promise<ActionResponse<unknown>>;
   setEnabled: (calendarId: string, enabled: boolean) => Promise<ActionResponse<unknown>>;
   remove: (calendarId: string) => Promise<ActionResponse<unknown>>;
@@ -87,6 +104,7 @@ export function ConnectedCalendars({
   const now = useNow(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [removing, setRemoving] = useState<ExternalCalendarRow | null>(null);
 
   async function run(id: string, action: () => Promise<ActionResponse<unknown>>, done: string) {
     setBusyId(id);
@@ -96,7 +114,11 @@ export function ConnectedCalendars({
         toast({ title: done, description: result.message });
         router.refresh();
       } else {
-        toast({ title: "Something went wrong", description: saveError(result), variant: "destructive" });
+        toast({
+          title: "Something went wrong",
+          description: saveError(result),
+          variant: "destructive",
+        });
       }
     } finally {
       setBusyId(null);
@@ -104,29 +126,51 @@ export function ConnectedCalendars({
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t border-glass-border pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[13px] font-semibold text-foreground">Connected calendars</h3>
-        <Button type="button" variant="glass" size="sm" className="h-8 rounded-full px-3.5" onClick={() => setConnecting(true)}>
+    <div className="flex flex-col border-t border-glass-border pt-3">
+      <div className="flex items-center justify-between gap-2 pb-2">
+        <h3 className="text-sm font-semibold text-foreground">Connected calendars</h3>
+        <Button
+          type="button"
+          variant="glass"
+          size="sm"
+          className="h-8 rounded-full border-0 px-3.5"
+          onClick={() => setConnecting(true)}
+        >
           Connect
         </Button>
       </div>
+      {calendars.length === 0 ? (
+        <p className="pb-2 text-[13px] text-muted-foreground">
+          None yet. Connect another site&apos;s calendar and its bookings block this boat.
+        </p>
+      ) : null}
       {calendars.map((cal) => {
         const words = syncWords(cal, now);
         const busy = busyId === cal.id;
         return (
-          <div key={cal.id} className={row}>
-            <span className="min-w-0 flex-1 truncate text-[13px]" title={cal.lastError ?? cal.icalUrl}>
+          <Row key={cal.id}>
+            <span
+              className="min-w-0 flex-1 truncate text-[13px]"
+              title={cal.lastError ?? cal.icalUrl}
+            >
               <span className="font-semibold text-foreground">{cal.name}</span>{" "}
-              <span className={cn(words.problem ? "font-medium text-destructive" : "text-muted-foreground")}>{words.text}</span>
+              <span
+                className={cn(
+                  words.problem ? "font-medium text-destructive" : "text-muted-foreground"
+                )}
+              >
+                {words.text}
+              </span>
             </span>
-            {busy ? <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" /> : null}
+            {busy ? (
+              <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
+            ) : null}
             {words.problem ? (
               <Button
                 type="button"
                 variant="glass"
                 size="sm"
-                className="h-8 shrink-0 gap-1.5 rounded-full px-3"
+                className="h-8 shrink-0 gap-1.5 rounded-full border-0 px-3"
                 disabled={busy}
                 onClick={() => run(cal.id, () => doors.sync(cal.id), "Synced")}
               >
@@ -146,20 +190,45 @@ export function ConnectedCalendars({
               type="button"
               disabled={busy}
               aria-label={`Remove ${cal.name}`}
-              onClick={() => {
-                if (window.confirm(`Remove "${cal.name}"? Its imported busy times go with it.`)) {
-                  void run(cal.id, () => doors.remove(cal.id), "Calendar removed");
-                }
-              }}
+              onClick={() => setRemoving(cal)}
               className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-glass-strong hover:text-foreground"
             >
               <X className="size-4" />
             </button>
-          </div>
+          </Row>
         );
       })}
       {feed ? <ExportFeed boatId={boatId} feed={feed} /> : null}
-      <ConnectDialog boatId={boatId} add={doors.add} open={connecting} onOpenChange={setConnecting} />
+      <ConnectDialog
+        boatId={boatId}
+        add={doors.add}
+        open={connecting}
+        onOpenChange={setConnecting}
+      />
+      <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
+        <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Remove {removing?.name}?</DialogTitle>
+            <DialogDescription>Its imported busy times go with it.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="glass" size="pill" onClick={() => setRemoving(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="pill"
+              onClick={() => {
+                const cal = removing;
+                setRemoving(null);
+                if (cal) void run(cal.id, () => doors.remove(cal.id), "Calendar removed");
+              }}
+            >
+              Remove
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -192,41 +261,72 @@ function ExportFeed({ boatId, feed }: { boatId: string; feed: BoatFeedLink }) {
       return;
     }
     start(async () => {
-      const result = await saveBoatBookingSettingsAction({ boatId, patch: { feedTokenVersion: feed.version + 1 } });
+      const result = await saveBoatBookingSettingsAction({
+        boatId,
+        patch: { feedTokenVersion: feed.version + 1 },
+      });
       setConfirming(false);
       if (result.success) {
-        toast({ title: "New link made", description: "The old link stops working. Share this one instead." });
+        toast({
+          title: "New link made",
+          description: "The old link stops working. Share this one instead.",
+        });
         router.refresh();
       } else {
-        toast({ title: "Couldn't make a new link", description: result.error, variant: "destructive" });
+        toast({
+          title: "Couldn't make a new link",
+          description: result.error,
+          variant: "destructive",
+        });
       }
     });
   }
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className={row}>
+    <div className="flex flex-col">
+      <Row>
         <span className="min-w-0 flex-1 truncate text-[13px]">
           <span className="font-semibold text-foreground">Export feed</span>{" "}
-          <span className="font-mono text-xs text-muted-foreground">{url.replace(/^https?:\/\//, "")}</span>
+          <span className="font-mono text-xs text-muted-foreground">
+            {url.replace(/^https?:\/\//, "")}
+          </span>
         </span>
-        <Button type="button" variant="glass" size="sm" className="h-8 shrink-0 gap-1.5 rounded-full px-3" onClick={copy}>
+        <Button
+          type="button"
+          variant="glass"
+          size="sm"
+          className="h-8 shrink-0 gap-1.5 rounded-full border-0 px-3"
+          onClick={copy}
+        >
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy link"}
         </Button>
-      </div>
+      </Row>
       <div className="flex flex-wrap items-center justify-end gap-2 px-1">
-        {confirming ? <span className="text-xs text-muted-foreground">Everyone using the current link loses it.</span> : null}
+        {confirming ? (
+          <span className="text-xs text-muted-foreground">
+            Everyone using the current link loses it.
+          </span>
+        ) : null}
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="h-7 rounded-full px-3 text-xs"
+          className={cn(
+            "h-8 rounded-full px-3 text-xs",
+            confirming && "text-destructive hover:text-destructive"
+          )}
           onClick={replace}
           onBlur={() => !pending && setConfirming(false)}
           disabled={pending}
         >
-          {pending ? <Loader2 className="size-3.5 animate-spin" /> : confirming ? "Make a new link" : "Replace link"}
+          {pending ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : confirming ? (
+            "Make a new link"
+          ) : (
+            "Replace link"
+          )}
         </Button>
       </div>
     </div>
@@ -283,29 +383,40 @@ function ConnectDialog({
         <DialogHeader>
           <DialogTitle>Connect a calendar</DialogTitle>
           <DialogDescription>
-            Its events block the boat, checked every hour. In Google Calendar: Settings, the calendar, Secret address in
-            iCal format.
+            Its events block the boat, checked every hour. In Google Calendar: Settings, the
+            calendar, Secret address in iCal format.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3">
-          <RowField label="Name">
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Boatsetter" className="h-10 rounded-xl" />
-          </RowField>
-          <RowField label="iCal link">
+        <div className="flex flex-col gap-4">
+          <Field label="Name" htmlFor="calendar-name">
             <Input
+              id="calendar-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Boatsetter"
+            />
+          </Field>
+          <Field label="iCal link" htmlFor="calendar-url">
+            <Input
+              id="calendar-url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://calendar.google.com/calendar/ical/…/basic.ics"
-              className="h-10 rounded-xl font-mono text-xs"
+              className="font-mono"
             />
-          </RowField>
+          </Field>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
         </div>
-        <DialogFooter>
-          <Button variant="ghost" className="rounded-full" onClick={() => onOpenChange(false)} disabled={pending}>
+        <DialogFooter className="gap-2">
+          <Button
+            variant="glass"
+            size="pill"
+            onClick={() => onOpenChange(false)}
+            disabled={pending}
+          >
             Cancel
           </Button>
-          <Button className="rounded-full px-5" onClick={connect} disabled={pending}>
+          <Button size="pill" onClick={connect} disabled={pending}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : "Connect"}
           </Button>
         </DialogFooter>

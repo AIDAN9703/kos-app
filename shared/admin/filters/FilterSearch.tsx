@@ -21,9 +21,9 @@ export function FilterSearch({ value, onChange, placeholder }: FilterSearchProps
         placeholder={placeholder}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full rounded-full border border-glass-border bg-glass-inset pl-10 pr-4 text-sm outline-none transition-colors placeholder:text-muted-foreground focus:bg-glass-strong focus:ring-1 focus:ring-glass-border"
+        // A pill like the toolbar's other controls, with the fields' gold focus ring.
+        className="h-10 w-full rounded-full border border-glass-border bg-glass-inset pl-10 pr-4 text-sm outline-none transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground focus:bg-glass-strong focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/20"
       />
     </div>
   );
 }
-

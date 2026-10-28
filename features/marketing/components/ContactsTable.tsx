@@ -22,7 +22,7 @@ import { unsubscribeContact } from "@/features/marketing/marketing.actions";
 const columnHelper = createColumnHelper<MarketingContactRow>();
 
 const CHIP =
-  "inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ring-glass-border";
+  "inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset ring-glass-border";
 
 function Status({ contact }: { contact: MarketingContactRow }) {
   return (
@@ -32,9 +32,7 @@ function Status({ contact }: { contact: MarketingContactRow }) {
       ) : (
         <span className={cn(CHIP, "text-muted-foreground")}>Unsubscribed</span>
       )}
-      {!contact.synced && (
-        <span className="text-[11px] text-muted-foreground">Waiting to sync</span>
-      )}
+      {!contact.synced && <span className="text-xs text-muted-foreground">Waiting to sync</span>}
     </div>
   );
 }
@@ -57,7 +55,10 @@ function consentLine(c: MarketingContactRow): string {
 /**
  * The marketing list: customers who agreed, or unsubscribed. A row opens the
  * person. Unsubscribing someone here (they asked) is recorded as the team's,
- * and reaches Resend with the next sync.
+ * and reaches Resend with the next sync. On a phone only Email and Status show.
+ *
+ * The ⋯ column stays until the person page's Marketing email row can
+ * unsubscribe; then Unsubscribe moves there and the column goes.
  */
 export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] }) {
   const router = useRouter();
@@ -72,12 +73,13 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
           <CopyableText
             value={info.getValue()}
             label="email"
-            className="-ml-0.5 max-w-[20rem] text-sm text-foreground"
+            className="-ml-0.5 max-w-[10rem] text-sm text-foreground sm:max-w-[20rem]"
           />
         ),
       }),
       columnHelper.accessor("name", {
         header: "Name",
+        meta: { headerClassName: "hidden md:table-cell", cellClassName: "hidden md:table-cell" },
         cell: (info) => (
           <span className="block max-w-[14rem] truncate text-sm text-muted-foreground">
             {info.getValue() || "—"}
@@ -86,6 +88,7 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
       }),
       columnHelper.accessor("source", {
         header: "List",
+        meta: { headerClassName: "hidden md:table-cell", cellClassName: "hidden md:table-cell" },
         cell: (info) => (
           <span className="whitespace-nowrap text-sm text-muted-foreground">
             {listLabel(info.getValue())}
@@ -99,6 +102,7 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
       columnHelper.display({
         id: "consent",
         header: "Consent",
+        meta: { headerClassName: "hidden lg:table-cell", cellClassName: "hidden lg:table-cell" },
         cell: ({ row }) => (
           <span
             className="block max-w-[22rem] truncate text-sm text-muted-foreground"
@@ -120,7 +124,7 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="size-8"
+                    className="size-9 rounded-full"
                     aria-label={`Actions for ${row.original.email}`}
                     disabled={busyId === row.original.customerId}
                   >

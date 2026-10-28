@@ -17,7 +17,10 @@ export function SearchButton() {
       className={cn(circleClass, "md:w-auto md:gap-2 md:pr-2 md:pl-3")}
     >
       <Search />
-      <kbd aria-hidden className="hidden rounded-full bg-glass-inset px-2 py-0.5 font-sans text-[11px] font-semibold md:block">
+      <kbd
+        aria-hidden
+        className="hidden rounded-full bg-glass-inset px-2 py-0.5 font-sans text-xs font-semibold md:block"
+      >
         ⌘K
       </kbd>
     </button>

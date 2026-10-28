@@ -1,5 +1,10 @@
 import type { TimelineItem } from "@/features/history/queries/events.reads";
-import { TIMELINE_CHIP_LABELS, timelineActorName, timelineChip, type TimelineChip } from "@/features/jobs/domain/auto-chip";
+import {
+  TIMELINE_CHIP_LABELS,
+  timelineActorName,
+  timelineChip,
+  type TimelineChip,
+} from "@/features/jobs/domain/auto-chip";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /** Auto violet and Owner pink, as Needs you's System and Owner chips. */
@@ -15,7 +20,7 @@ export function AutoChip({ item }: { item: TimelineItem }) {
   return (
     <span
       className={cn(
-        "mr-1.5 inline-flex h-5 translate-y-[-1px] items-center rounded-full px-2 align-middle text-[10px] font-semibold ring-1 ring-inset",
+        "mr-1.5 inline-flex h-5 translate-y-[-1px] items-center rounded-full px-2 align-middle text-xs font-semibold ring-1 ring-inset",
         CHIP_COLORS[chip]
       )}
     >
