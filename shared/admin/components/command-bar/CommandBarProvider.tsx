@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { NewOwnerDialog } from "@/features/owner-accounts/components/admin/NewOwnerButton";
-import { CommandBar } from "./CommandBar";
+import { CommandBar, type CommandBarPortal } from "./CommandBar";
 
 interface CommandBarApi {
   /** Opens search (also ⌘K or Ctrl+K). */
@@ -23,9 +23,16 @@ export function useCommandBar(): CommandBarApi {
 
 /**
  * Wraps the admin area: the search dialog, its shortcut, and the one New
- * owner sheet. A new owner opens on their page in People.
+ * owner sheet. A new owner opens on their page in People. The broker portal
+ * wraps its pages too (portal="broker"): its own search, and no New owner.
  */
-export function CommandBarProvider({ children }: { children: ReactNode }) {
+export function CommandBarProvider({
+  portal = "admin",
+  children,
+}: {
+  portal?: CommandBarPortal;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
   const [newOwnerOpen, setNewOwnerOpen] = useState(false);
@@ -51,12 +58,14 @@ export function CommandBarProvider({ children }: { children: ReactNode }) {
   return (
     <CommandBarContext.Provider value={api}>
       {children}
-      <CommandBar open={searchOpen} onOpenChange={setSearchOpen} onNewOwner={openNewOwner} />
-      <NewOwnerDialog
-        open={newOwnerOpen}
-        onOpenChange={setNewOwnerOpen}
-        onCreated={(owner) => router.push(`/admin/people/owners/${owner.id}`)}
-      />
+      <CommandBar portal={portal} open={searchOpen} onOpenChange={setSearchOpen} onNewOwner={openNewOwner} />
+      {portal === "admin" ? (
+        <NewOwnerDialog
+          open={newOwnerOpen}
+          onOpenChange={setNewOwnerOpen}
+          onCreated={(owner) => router.push(`/admin/people/owners/${owner.id}`)}
+        />
+      ) : null}
     </CommandBarContext.Provider>
   );
 }

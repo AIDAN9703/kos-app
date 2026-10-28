@@ -1,6 +1,11 @@
-import type { UseCase } from "@/shared/lib/use-case";
+import { logEvent } from "@/features/history/log";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { ParsedMarketplaceLead } from "../marketplace-email";
 import * as inboundWrites from "../queries/inbound-emails.writes";
+import { findStaffMember } from "../queries/inquiries.reads";
+import * as inquiryWrites from "../queries/inquiries.writes";
+import { lastStaffOfCustomer } from "../queries/lead-activity.reads";
 import { submitInquiry } from "./submit-inquiry";
 
 /** The excerpt staff see when an email couldn't be read automatically. */
@@ -24,10 +29,30 @@ export function marketplaceLeadMessage(
 }
 
 /**
+ * A marketplace lead goes to whoever last worked that guest (PORTALS 10.1
+ * row 2): the assigned person of their newest other trip or lead, while
+ * they're still an admin or a broker. The new-lead alert, sent after commit,
+ * then goes to them. Nobody: it stays unassigned, as before.
+ */
+async function assignToLastWorker(ctx: Ctx, inquiryId: string, customerId: string): Promise<void> {
+  const userId = await lastStaffOfCustomer(ctx.tx, customerId, inquiryId);
+  const member = userId ? await findStaffMember(ctx.tx, userId) : null;
+  if (!member) return;
+  await inquiryWrites.updateInquiry(ctx.tx, inquiryId, { staffUserId: member.userId, updatedAt: ctx.now });
+  await logEvent(ctx, {
+    inquiryId,
+    type: EVENT_TYPES.INQUIRY_ASSIGNED,
+    summary: `Inquiry assigned to ${member.name}, who worked with this guest before`,
+    before: { staffUserId: null, staffName: null },
+    after: { staffUserId: member.userId, staffName: member.name },
+  });
+}
+
+/**
  * Internal to ingestMarketplaceEmailFlow, not a door's to call: one parsed
  * marketplace email becomes one inquiry, in one transaction with its parse
- * status. The email row is locked first, so ingesting the same email twice
- * makes one inquiry.
+ * status, assigned to whoever last worked the guest. The email row is locked
+ * first, so ingesting the same email twice makes one inquiry.
  */
 export const recordMarketplaceLead: UseCase<
   {
@@ -43,7 +68,7 @@ export const recordMarketplaceLead: UseCase<
 
   const { lead, method } = input;
   const label = lead.channel === "BOATSETTER" ? "Boatsetter" : "GetMyBoat";
-  const { inquiryId } = await submitInquiry(ctx, {
+  const { inquiryId, customerId } = await submitInquiry(ctx, {
     contact: {
       name: lead.name ?? `${label} lead (needs review)`,
       email: lead.email,
@@ -60,6 +85,7 @@ export const recordMarketplaceLead: UseCase<
     guestCount: lead.guestCount,
     inboundEmailId: email.id,
   });
+  await assignToLastWorker(ctx, inquiryId, customerId);
   await inboundWrites.setInboundEmailOutcome(ctx.tx, email.id, { parseStatus: method });
   return { inquiryId, created: true };
 };

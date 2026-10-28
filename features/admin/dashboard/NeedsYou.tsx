@@ -6,7 +6,7 @@ import { Check, Clock, Loader2, Phone } from "lucide-react";
 import { useNeedsYou, useRefreshNeedsYou } from "@/features/admin/hooks/useNeedsYou";
 import { useNeedsYouScope } from "@/features/admin/hooks/useNeedsYouScope";
 import { useNow } from "@/features/admin/hooks/useNow";
-import { MarkSentButton } from "@/features/money/components/MarkSentButton";
+import { MarkSentButton } from "@/features/owner-payouts/components/MarkSentButton";
 import { forViewer, groupNeedsYou, timeLeft } from "@/features/reports/domain/needs-you";
 import type { NeedsYouRow, NeedsYouScope, NeedsYouVM } from "@/features/reports/today.types";
 import { TripRunnerProvider, useTripRunner } from "@/features/trips/components/trip-page/TripRunner";

@@ -9,6 +9,7 @@ import { getCaptainFacts } from "../queries/trip-boats.reads";
 import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getTripTimezone, getUserName } from "../queries/trips.reads";
 import { captainViolations, lockCaptains } from "./captain-checks";
+import { tellCaptainOff } from "./owner-answer-steps";
 import {
   assertOnTrip,
   confirmIfReady,
@@ -33,7 +34,9 @@ import {
  *
  * A new captain on the boat is sent the trip sheet and a calendar invite
  * after commit (captain.trip_assigned, PORTALS 10.1 row 25); the same
- * captain again (a new cost) isn't.
+ * captain again (a new cost) isn't. The captain replaced or removed is told
+ * they're off it (captain.trip_cancelled, "taken off"), read before the
+ * change and sent after commit.
  */
 export const assignCaptain: UseCase<
   {
@@ -71,6 +74,7 @@ export const assignCaptain: UseCase<
 
   if (input.captainUserId === null) {
     if (boat.captainUserId === null) return { tripConfirmed: false };
+    await tellCaptainOff(ctx, boat.id, "TAKEN_OFF");
     await updateTripBoat(ctx.tx, boat.id, { captainUserId: null, captainCostCents: null });
     await tripEvent(ctx, trip.id, {
       tripBoatId: boat.id,
@@ -106,6 +110,9 @@ export const assignCaptain: UseCase<
       : boat.captainUserId === captainUserId
         ? boat.captainCostCents
         : (facts?.defaultTripCostCents ?? null);
+  if (boat.captainUserId !== null && boat.captainUserId !== captainUserId) {
+    await tellCaptainOff(ctx, boat.id, "TAKEN_OFF");
+  }
   await updateTripBoat(ctx.tx, boat.id, { captainUserId, captainCostCents: costCents });
   await tripEvent(ctx, trip.id, {
     tripBoatId: boat.id,

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   clearingCents,
   hasOpenDispute,
+  keptCents,
   lostDisputeCents,
   paidCents,
   paymentStatus,
+  pendingRefundCents,
   receivedCents,
   refundableCents,
   refundedCents,
@@ -256,5 +258,36 @@ describe("paymentStatus", () => {
     expect(paymentStatus({ ...base, paidCents: 49_999, receivedCents: 49_999 })).toBe(
       "PARTLY_PAID"
     );
+  });
+});
+
+describe("keptCents", () => {
+  const two = [
+    payment({ id: "p1", amountCents: 60_000 }),
+    payment({ id: "p2", amountCents: 40_000, method: "ZELLE" }),
+  ];
+
+  it("is paid while nothing is on its way back", () => {
+    expect(keptCents({ payments: two, refunds: [], disputes: [] })).toBe(100_000);
+  });
+
+  it("leaves out a refund that isn't sent yet, card or Zelle, but paid still counts it", () => {
+    const refunds = [
+      refund({ id: "r1", paymentId: "p1", amountCents: 60_000 }),
+      refund({ id: "r2", paymentId: "p2", amountCents: 30_000, status: "PENDING", refundedAt: null }),
+    ];
+    expect(paidCents({ payments: two, refunds, disputes: [] })).toBe(40_000);
+    expect(pendingRefundCents(refunds)).toBe(30_000);
+    expect(keptCents({ payments: two, refunds, disputes: [] })).toBe(10_000);
+  });
+
+  it("counts a failed or cancelled refund as kept, and ignores corrections", () => {
+    const refunds = [
+      refund({ id: "r1", paymentId: "p1", amountCents: 10_000, status: "FAILED", refundedAt: null }),
+      refund({ id: "r2", paymentId: "p2", amountCents: 5_000, status: "CANCELLED", refundedAt: null }),
+      refund({ id: "c1", paymentId: "p2", amountCents: 1_000, kind: "CORRECTION", status: "PENDING", refundedAt: null }),
+    ];
+    expect(pendingRefundCents(refunds)).toBe(0);
+    expect(keptCents({ payments: two, refunds: refunds.slice(0, 2), disputes: [] })).toBe(100_000);
   });
 });

@@ -6,16 +6,19 @@ import {
   PAYOUT_METHOD_LABELS,
   zelleLabel,
 } from "@/features/owner-accounts/owner-accounts.constants";
+import { MarkSentButton } from "@/features/owner-payouts/components/MarkSentButton";
 import type {
   AutoRow,
   DecisionRow,
   PayGroupKey,
   ProblemRow,
+  RefundRow,
+  StripeShortRow,
   ToPay,
   ZelleRow,
 } from "../money.types";
-import { MarkSentButton } from "./MarkSentButton";
-import { dayLabel, MoneyChip, MoneyGroup, MoneyNote, MoneyRow, RowLink } from "./MoneyRow";
+import { dayLabel, money, MoneyChip, MoneyGroup, MoneyNote, MoneyRow, RowLink } from "./MoneyRow";
+import { UseSuggestedPayButton } from "./UseSuggestedPayButton";
 
 const GROUPS: Record<PayGroupKey, { title: string; tone: "warn" | "ok" | "info" | "bad" }> = {
   ZELLE: { title: "Send by Zelle", tone: "warn" },
@@ -29,6 +32,9 @@ const WHY: Record<DecisionRow["why"], string> = {
   DROPPED: "boat dropped",
   REFUNDED: "refunded before the trip",
 };
+
+/** KOS's balance in the Stripe Dashboard: where staff add money before a run. */
+const STRIPE_BALANCE_URL = "https://dashboard.stripe.com/balance/overview";
 
 /** The owner face (PORTALS 3.4: owner records live under People). */
 const ownerHref = (id: string) => `/admin/people/owners/${id}`;
@@ -92,6 +98,44 @@ function Zelle({ row }: { row: ZelleRow }) {
   );
 }
 
+/** A guest's refund paid back by hand: send it, then Mark sent. */
+function GuestRefund({ row }: { row: RefundRow }) {
+  return (
+    <MoneyRow
+      href={tripHref(row.tripId)}
+      title={row.guestName}
+      sub={
+        <>
+          <RowLink href={tripHref(row.tripId)}>{row.tripRef}</RowLink> · refund
+        </>
+      }
+      meta={
+        <>
+          {row.daysWaiting > 0 ? (
+            <MoneyChip tone={row.daysWaiting > 2 ? "bad" : "warn"}>Waiting {plural(row.daysWaiting, "day")}</MoneyChip>
+          ) : (
+            <MoneyChip tone="warn">Due today</MoneyChip>
+          )}
+          <span>Back by {row.method}</span>
+        </>
+      }
+      amountCents={row.amountCents}
+      action={
+        <MarkSentButton
+          target={{
+            kind: "refund",
+            refundId: row.refundId,
+            guestName: row.guestName,
+            tripLabel: `${row.tripRef}, refund promised ${dayLabel(row.sinceOn, "EEE, MMM d")}`,
+            method: row.method,
+            amountCents: row.amountCents,
+          }}
+        />
+      }
+    />
+  );
+}
+
 function Auto({ row }: { row: AutoRow }) {
   return (
     <MoneyRow
@@ -125,8 +169,36 @@ function Decision({ row }: { row: DecisionRow }) {
       meta={<span>{row.suggestedCents !== null ? "Suggested owner pay" : "Owner pay to decide"}</span>}
       amountCents={row.suggestedCents}
       action={
+        row.suggestedCents !== null ? (
+          <>
+            <Button asChild variant="glass" className="h-10 border-0 px-5 font-semibold">
+              <Link href={tripHref(row.tripId)}>Set</Link>
+            </Button>
+            <UseSuggestedPayButton tripId={row.tripId} tripBoatId={row.tripBoatId} cents={row.suggestedCents} />
+          </>
+        ) : (
+          <Button asChild className="h-10 rounded-full px-5 font-semibold">
+            <Link href={tripHref(row.tripId)}>Set owner pay</Link>
+          </Button>
+        )
+      }
+    />
+  );
+}
+
+/** KOS's Stripe balance can't cover the next run's direct deposits (PORTALS 9.9). */
+function StripeShort({ row }: { row: StripeShortRow }) {
+  return (
+    <MoneyRow
+      href={STRIPE_BALANCE_URL}
+      external
+      title={`Stripe balance is ${money(row.shortCents)} short for ${dayLabel(row.runOn, "EEEE")}'s direct deposits`}
+      sub={`${money(row.dueCents)} due ${dayLabel(row.runOn)} · ${money(row.availableCents)} available`}
+      action={
         <Button asChild className="h-10 rounded-full px-5 font-semibold">
-          <Link href={tripHref(row.tripId)}>Set owner pay</Link>
+          <a href={STRIPE_BALANCE_URL} target="_blank" rel="noopener noreferrer">
+            Open Stripe
+          </a>
         </Button>
       }
     />
@@ -166,10 +238,11 @@ function Problem({ row }: { row: ProblemRow }) {
 }
 
 /**
- * To pay: owner pay someone has to send or look at (PORTALS 9.9, 8.7). Send
- * by Zelle has Mark sent; direct deposit goes out on its own and only says
- * when; a decision opens the trip, where owner pay is set; a failed payout
- * opens the owner.
+ * To pay: money someone has to send or look at (PORTALS 9.9, 8.7). Send by
+ * Zelle has Mark sent, for owners and for guests' refunds paid back by hand;
+ * direct deposit goes out on its own and only says when; a decision takes
+ * the suggested pay in place (Use $480) or opens the trip (Set); problems
+ * open Stripe (the balance is short) or the owner (a failed payout).
  */
 export function ToPayList({ data }: { data: ToPay }) {
   const hasZelle = data.groups.some((g) => g.key === "ZELLE");
@@ -184,12 +257,16 @@ export function ToPayList({ data }: { data: ToPay }) {
             switch (row.kind) {
               case "ZELLE":
                 return <Zelle key={row.key} row={row} />;
+              case "REFUND":
+                return <GuestRefund key={row.key} row={row} />;
               case "AUTO":
                 return <Auto key={row.key} row={row} />;
               case "DECISION":
                 return <Decision key={row.key} row={row} />;
               case "FAILED":
                 return <Problem key={row.key} row={row} />;
+              case "STRIPE_SHORT":
+                return <StripeShort key={row.key} row={row} />;
             }
           })}
         </MoneyGroup>

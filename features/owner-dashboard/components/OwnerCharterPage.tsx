@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { CalendarPlus, Info, Phone } from "lucide-react";
+import { CalendarPlus, Info } from "lucide-react";
 import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { buildIcs } from "@/shared/lib/calendar/ics";
@@ -19,6 +19,7 @@ import { BOAT_FALLBACK_IMAGE, tripLength } from "../owner-presentation";
 import type { LastPayout, PayoutWords } from "../payout-words";
 import { AnswerButtons } from "./AnswerButtons";
 import { LinkAnswerPanel } from "./LinkAnswerPanel";
+import { ReportProblem } from "./ReportProblem";
 import { ToneChip } from "./ToneChip";
 
 /**
@@ -187,16 +188,10 @@ export function OwnerCharterPage({
       ) : null}
 
       <GlassPanel>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-medium text-foreground">Problem with this charter?</p>
-          <a
-            href={`tel:${kosPhone.replace(/[^\d+]/g, "")}`}
-            className="flex h-10 items-center gap-2 rounded-full border border-glass-border bg-glass-strong px-4 text-sm font-semibold text-foreground transition-[filter] hover:brightness-125"
-          >
-            <Phone aria-hidden className="size-4" />
-            Tell KOS · {kosPhone}
-          </a>
-        </div>
+        <ReportProblem
+          via={frame.kind === "portal" ? { kind: "portal", tripBoatId: v.tripBoatId } : { kind: "link", token: frame.token }}
+          kosPhone={kosPhone}
+        />
       </GlassPanel>
     </div>
   );

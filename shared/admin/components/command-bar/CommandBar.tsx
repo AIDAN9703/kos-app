@@ -24,6 +24,9 @@ import {
   ADMIN_QUICK_ACTIONS,
   ADMIN_SETTINGS_HREF,
   ADMIN_SETTINGS_TABS,
+  BROKER_NAV_ITEMS,
+  BROKER_QUICK_ACTIONS,
+  type AdminQuickAction,
 } from "@/shared/lib/constants/navigation-data";
 import { matchCommands } from "./commands";
 
@@ -74,8 +77,37 @@ const PAGES: PageRow[] = [
   { label: "Assistant", href: "/admin/assistant", icon: Sparkles, keywords: "ask kos ai chat", always: true },
 ];
 
-async function fetchHits(query: string, signal: AbortSignal): Promise<AdminSearchHit[]> {
-  const response = await fetch(`/api/admin/search?q=${encodeURIComponent(query)}`, { signal });
+export type CommandBarPortal = "admin" | "broker";
+
+/**
+ * What each portal's bar searches and offers. The broker's (PORTALS 5.1):
+ * their own and the unassigned trips and leads, their three pages and New
+ * trip or lead; no Ask KOS (the Assistant reads the whole company).
+ */
+const BARS: Record<
+  CommandBarPortal,
+  { searchUrl: string; pages: PageRow[]; actions: AdminQuickAction[]; ask: boolean; placeholder: string; about: string }
+> = {
+  admin: {
+    searchUrl: "/api/admin/search",
+    pages: PAGES,
+    actions: ADMIN_QUICK_ACTIONS,
+    ask: true,
+    placeholder: "Search trips, people, boats or an amount",
+    about: "Find a trip, lead, person, owner or boat, go to a page, start something new, or ask KOS.",
+  },
+  broker: {
+    searchUrl: "/api/brokers/search",
+    pages: BROKER_NAV_ITEMS.map((p) => ({ label: p.label, href: p.href, icon: p.icon, keywords: p.keywords, always: true })),
+    actions: BROKER_QUICK_ACTIONS,
+    ask: false,
+    placeholder: "Search your trips and leads",
+    about: "Find one of your trips or leads, go to a page, or start something new.",
+  },
+};
+
+async function fetchHits(url: string, query: string, signal: AbortSignal): Promise<AdminSearchHit[]> {
+  const response = await fetch(`${url}?q=${encodeURIComponent(query)}`, { signal });
   if (!response.ok) throw Object.assign(new Error("Search failed"), { status: response.status });
   const data: { results: AdminSearchHit[] } = await response.json();
   return data.results;
@@ -131,17 +163,21 @@ const groupClass = "p-0 pb-2 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-headin
  * Search (PORTALS 3.3): trips by number, guest or amount, leads, people (one
  * hit per person), owners and boats, ranked by the server; then the pages
  * and the + actions that match; and last, "Ask KOS", which opens the
- * Assistant with the question typed in.
+ * Assistant with the question typed in. The broker portal's bar (5.1) finds
+ * only their trips and leads (BARS).
  */
 export function CommandBar({
+  portal = "admin",
   open,
   onOpenChange,
   onNewOwner,
 }: {
+  portal?: CommandBarPortal;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onNewOwner: () => void;
 }) {
+  const bar = BARS[portal];
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -155,8 +191,8 @@ export function CommandBar({
   const typed = query.trim();
   const settled = useSettled(typed, 150);
   const search = useQuery({
-    queryKey: ["admin", "search", settled],
-    queryFn: ({ signal }) => fetchHits(settled, signal),
+    queryKey: [portal, "search", settled],
+    queryFn: ({ signal }) => fetchHits(bar.searchUrl, settled, signal),
     enabled: open && settled.length >= 2,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
@@ -173,10 +209,10 @@ export function CommandBar({
   const groups = current ? hitGroups : [];
   const staleGroups = pending ? hitGroups : [];
   const pages = useMemo(
-    () => (typed ? matchCommands(typed, PAGES) : PAGES.filter((p) => p.always)),
-    [typed]
+    () => (typed ? matchCommands(typed, bar.pages) : bar.pages.filter((p) => p.always)),
+    [typed, bar.pages]
   );
-  const actions = useMemo(() => matchCommands(typed, ADMIN_QUICK_ACTIONS), [typed]);
+  const actions = useMemo(() => matchCommands(typed, bar.actions), [typed, bar.actions]);
 
   // The top row is selected as the rows change, so Enter opens the best hit.
   // While a search is pending, the Searching row is: Enter waits for the hits.
@@ -185,7 +221,7 @@ export function CommandBar({
     : (groups[0]?.hits[0] && `${groups[0].hits[0].kind}:${groups[0].hits[0].id}`) ||
       (pages[0] && `page:${pages[0].label}`) ||
       (actions[0] && `new:${actions[0].label}`) ||
-      (typed ? "ask" : "");
+      (typed && bar.ask ? "ask" : "");
   const [lastFirst, setLastFirst] = useState(first);
   if (first !== lastFirst) {
     setLastFirst(first);
@@ -201,14 +237,12 @@ export function CommandBar({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="top-[12vh] w-[calc(100vw-2rem)] max-w-xl translate-y-0 gap-0 overflow-hidden rounded-3xl border-glass-border bg-glass-solid p-0 sm:rounded-3xl [&>button:last-child]:hidden">
         <DialogTitle className="sr-only">Search</DialogTitle>
-        <DialogDescription className="sr-only">
-          Find a trip, lead, person, owner or boat, go to a page, start something new, or ask KOS.
-        </DialogDescription>
+        <DialogDescription className="sr-only">{bar.about}</DialogDescription>
         <Command shouldFilter={false} loop value={selected} onValueChange={setSelected} className="rounded-none bg-transparent">
           <CommandInput
             value={query}
             onValueChange={setQuery}
-            placeholder="Search trips, people, boats or an amount"
+            placeholder={bar.placeholder}
             className="h-14 text-base"
           />
           <CommandList className="max-h-[min(60vh,460px)] p-2">
@@ -285,7 +319,7 @@ export function CommandBar({
               </CommandGroup>
             ) : null}
 
-            {typed ? (
+            {typed && bar.ask ? (
               <CommandGroup className={groupClass}>
                 <Row
                   value="ask"

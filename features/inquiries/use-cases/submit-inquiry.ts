@@ -8,6 +8,7 @@ import { getCustomer } from "@/features/customers/queries/customers.reads";
 import { logEvent } from "@/features/history/log";
 import { alertTeam } from "@/features/messaging/alerts";
 import { sendMessage } from "@/features/messaging/send";
+import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { LocalDate } from "@/shared/domain/local-time";
@@ -141,6 +142,8 @@ export const submitInquiry: UseCase<
   const durationHours = positiveOrNull("durationHours", input.durationHours);
   const durationDays = positiveOrNull("durationDays", input.durationDays);
   const budgetCents = positiveOrNull("budgetCents", input.budgetCents, true);
+  // A switched-off region takes no new leads (Settings > Regions).
+  await assertRegionTakesNew(ctx.tx, input.regionId, "leads", ctx.actor.kind === "STAFF" ? "staff" : "public");
 
   let customerId: string;
   if (input.customerId) {

@@ -33,7 +33,7 @@ import type { PayoutMethod } from "@/shared/domain/values";
 import { AccessDenied } from "@/shared/lib/errors";
 import {
   cancellationOwnerShareCents,
-  paidCents,
+  keptCents,
   payoutHold,
   payoutPosition,
   payoutReleasable,
@@ -304,13 +304,13 @@ export async function payoutFactsForTripBoat(
 function suggestionFor(
   hold: PayoutHold | null,
   ownerPayCents: number | null,
-  money: { totalBeforeCreditsCents: number; paidCents: number } | undefined
+  money: { totalBeforeCreditsCents: number; keptCents: number } | undefined
 ): number | null {
   if (hold !== "CANCELLED_AWAITING_DECISION" || ownerPayCents === null || !money) return null;
   return cancellationOwnerShareCents({
     ownerPayCents,
     totalBeforeCreditsCents: money.totalBeforeCreditsCents,
-    keptCents: Math.max(0, money.paidCents),
+    keptCents: Math.max(0, money.keptCents),
   });
 }
 
@@ -380,12 +380,12 @@ async function loadLines(q: Queryable, where: SQL | undefined, now: Date): Promi
         .map((r) => r.tripId)
     ),
   ];
-  const money = new Map<string, { totalBeforeCreditsCents: number; paidCents: number }>();
+  const money = new Map<string, { totalBeforeCreditsCents: number; keptCents: number }>();
   if (cancelledTrips.length > 0) {
     for (const [tripId, f] of await loadTripMoneyFacts(q, cancelledTrips)) {
       money.set(tripId, {
         totalBeforeCreditsCents: totalBeforeCreditsCents(f.lines),
-        paidCents: paidCents(f),
+        keptCents: keptCents(f),
       });
     }
   }

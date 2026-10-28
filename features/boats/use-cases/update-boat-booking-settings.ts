@@ -1,6 +1,7 @@
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { moveTripBoatBusy } from "@/features/availability/use-cases/move-trip-boat-busy";
 import { logEvent } from "@/features/history/log";
+import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { OWNER_APPROVALS, REGION_IDS } from "@/shared/domain/values";
@@ -122,6 +123,8 @@ function definedOnly(patch: BoatBookingPatch): BoatBookingPatch {
  * approval, live.
  * - Instant Book needs a pre-approved owner (PORTALS 7.1, a CHECK).
  * - A live boat needs a region (the boat_live_requires_region CHECK).
+ * - A boat can't move into a switched-off region, or go live in one
+ *   (assertRegionTakesNew). One already there keeps its other settings.
  * - Turning on a listing an owner made approves it in the same step: there
  *   is no review queue (rule 3.4), and the CHECK needs it approved to be live.
  * - A new markup moves every guest price that follows the owner's net (3.2).
@@ -139,6 +142,16 @@ export const updateBoatBookingSettings: UseCase<
   await lockTripsToRepad(ctx, input.boatId, input.patch.turnaroundMinutes);
   const boat = await lockBoat(ctx.tx, input.boatId);
   checkPatch(boat, input.patch);
+  const movingIn = input.patch.regionId != null && input.patch.regionId !== boat.regionId;
+  const goingLive = input.patch.active === true && !boat.active;
+  if (movingIn || goingLive) {
+    await assertRegionTakesNew(
+      ctx.tx,
+      input.patch.regionId ?? boat.regionId,
+      "boats",
+      ctx.actor.kind === "STAFF" ? "staff" : "public"
+    );
+  }
   const userId = actorFields(ctx.actor).actorUserId;
 
   const approving =

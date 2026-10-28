@@ -149,3 +149,6 @@ export function whatHappened(v: OwnerCharterView, o: { lastPayout?: LastPayout |
   if (o.lastPayout?.status === "PAID") lines.push({ key: "paid", text: "Paid", at: o.lastPayout.at });
   return lines;
 }
+
+/** "Problem with this charter? Tell KOS": the longest note the owner can send. */
+export const REPORT_PROBLEM_MAX = 2000;

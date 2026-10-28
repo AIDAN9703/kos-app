@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { requireOwner } from "@/shared/lib/utils/auth-utils";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { FleetGrid } from "@/features/owner-dashboard/components/FleetGrid";
 import { NoBoatsYet } from "@/features/owner-dashboard/components/NoBoatsYet";
 import { buildOwnerAnalytics } from "@/features/owner-dashboard/owner-analytics";
 import { attentionItems } from "@/features/owner-dashboard/owner-insights";
-import { getMyBoats, getMyCharters } from "@/features/owner-dashboard/owner.data";
+import { getMyBoats, getMyCharters, requireOwnerPortal } from "@/features/owner-dashboard/owner.data";
 
 export default async function OwnerBoatsPage() {
-  await requireOwner();
+  await requireOwnerPortal();
   const [boats, charters] = await Promise.all([getMyBoats(), getMyCharters()]);
   const live = boats.filter((b) => b.active).length;
   const { byBoat } = buildOwnerAnalytics(charters, boats);

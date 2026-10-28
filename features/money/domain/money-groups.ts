@@ -15,7 +15,10 @@ import type {
   CollectRow,
   DecisionRow,
   PayGroup,
+  PayRow,
   ProblemRow,
+  RefundRow,
+  StripeShortRow,
   ToCollect,
   ToPay,
   ZelleRow,
@@ -49,6 +52,8 @@ export interface BalanceFact {
   /** Worked out in the trip's own zone, as `timezone` here. */
   overdue: boolean;
   timezone: string;
+  /** How the guest can be sent the balance link (an email, or texts they agreed to). */
+  contact?: { email: boolean; sms: boolean } | null;
 }
 
 const COLLECT_ORDER: CollectGroupKey[] = ["OVERDUE", "THIS_WEEK", "LATER"];
@@ -95,6 +100,7 @@ export function groupToCollect(balances: readonly BalanceFact[], now: Date): ToC
         dueDate: b.dueDate,
         overdue: b.overdue,
         days,
+        send: b.contact && (b.contact.email || b.contact.sms) ? b.contact : null,
       };
     })
     .sort(byCollectUrgency);
@@ -156,6 +162,19 @@ export interface FailedPayoutFact {
   sentAt: Date;
 }
 
+/** A guest refund paid back by hand that nobody has marked sent (a PENDING refund with no Stripe id). */
+export interface PendingRefundFact {
+  refundId: string;
+  tripId: string;
+  tripRef: string;
+  guestName: string;
+  /** How it goes back, in words: "Zelle", "cash", "check". */
+  method: string;
+  amountCents: number;
+  createdAt: Date;
+  timezone: string;
+}
+
 const DECISION_WHY: Partial<Record<PayoutHold, DecisionRow["why"]>> = {
   CANCELLED_AWAITING_DECISION: "CANCELLED",
   DROPPED_AWAITING_DECISION: "DROPPED",
@@ -170,22 +189,70 @@ function releaseRun(endsAt: Date, timezone: string, now: Date): Date {
 }
 
 /**
+ * What the next daily run tops up from KOS's own Stripe balance: the part of
+ * each direct deposit it releases that isn't already held in the owner's
+ * Stripe (uncovered), for the lines due at that run (or overdue). Pure.
+ */
+export function nextRunTopUpCents(lines: readonly PayLineFact[], now: Date): number {
+  const next = nextPayoutRun(now).getTime();
+  return sum(
+    lines
+      .filter(
+        (l) =>
+          !l.isHouse &&
+          l.autoPaid &&
+          l.hold === null &&
+          l.position.uncoveredCents > 0 &&
+          releaseRun(l.endsAt, l.timezone, now).getTime() <= next
+      )
+      .map((l) => l.position.uncoveredCents)
+  );
+}
+
+/**
+ * The Stripe-balance-short problem (PORTALS 9.9, 10.1 row 33): the next
+ * run's top-ups are more than KOS's available balance. Null when it's
+ * enough, or when the balance couldn't be read.
+ */
+export function stripeShortRow(
+  dueCents: number,
+  availableCents: number | null,
+  now: Date,
+  teamTimezone: string
+): StripeShortRow | null {
+  if (availableCents === null || dueCents <= 0 || dueCents <= availableCents) return null;
+  return {
+    key: "stripe-short",
+    kind: "STRIPE_SHORT",
+    dueCents,
+    availableCents,
+    shortCents: dueCents - availableCents,
+    runOn: localDate(nextPayoutRun(now), teamTimezone),
+  };
+}
+
+/**
  * Owner pay in four groups, each only with rows:
  * 1. Send by Zelle: trips over, nothing holding them, that the daily run
  *    doesn't pay (Zelle, or no direct deposit yet), with money left to send.
- *    Soonest due first.
+ *    Soonest due first. Guests' refunds paid back by hand join it, longest
+ *    waiting first, after the owners who are late.
  * 2. Going automatically: direct deposit still to reach the owner, for trips
  *    ending within AUTO_HORIZON_DAYS. Soonest release first.
  * 3. Waiting on a decision: owner pay held after a cancellation, a dropped
  *    boat or a refund before the trip. Soonest trip first.
- * 4. Problems: failed payouts, newest first. Their trip boats aren't also
- *    listed as going automatically: the payout has to be looked at first.
+ * 4. Problems: KOS's Stripe balance short for the next run first, then
+ *    failed payouts, newest first. Their trip boats aren't also listed as
+ *    going automatically: the payout has to be looked at first.
  * KOS fleet is never paid out, so its lines are left out.
  */
 export function groupToPay(input: {
   lines: readonly PayLineFact[];
   owners: ReadonlyMap<string, OwnerPayFact>;
   failed: readonly FailedPayoutFact[];
+  refunds?: readonly PendingRefundFact[];
+  /** The next run's balance problem (stripeShortRow), when there is one. */
+  stripeShort?: StripeShortRow | null;
   now: Date;
 }): ToPay {
   const { lines, owners, failed, now } = input;
@@ -215,6 +282,7 @@ export function groupToPay(input: {
           ...base(l),
           key: `decision-${l.tripBoatId}`,
           kind: "DECISION",
+          tripBoatId: l.tripBoatId,
           why,
           suggestedCents: l.suggestedAfterCancelCents,
         },
@@ -264,6 +332,29 @@ export function groupToPay(input: {
     (a, b) =>
       b.daysLate - a.daysLate || b.amountCents - a.amountCents || a.tripRef.localeCompare(b.tripRef)
   );
+  const refundRows: RefundRow[] = (input.refunds ?? [])
+    .map((r) => {
+      const sinceOn = localDate(r.createdAt, r.timezone);
+      return {
+        key: `refund-${r.refundId}`,
+        kind: "REFUND" as const,
+        refundId: r.refundId,
+        tripId: r.tripId,
+        tripRef: r.tripRef,
+        guestName: r.guestName,
+        method: r.method,
+        amountCents: r.amountCents,
+        sinceOn,
+        daysWaiting: Math.max(0, diffDays(localDate(now, r.timezone), sinceOn)),
+      };
+    })
+    .sort((a, b) => b.daysWaiting - a.daysWaiting || a.tripRef.localeCompare(b.tripRef));
+  // Owners already late first, then guests' refunds, then owners not late yet.
+  const send: (ZelleRow | RefundRow)[] = [
+    ...zelle.filter((z) => z.daysLate > 0),
+    ...refundRows,
+    ...zelle.filter((z) => z.daysLate <= 0),
+  ];
   const autoRows = auto
     .sort((a, b) => a.releasesAt - b.releasesAt || a.row.ownerName.localeCompare(b.row.ownerName))
     .map((a) => a.row);
@@ -290,21 +381,19 @@ export function groupToPay(input: {
       sentOn: localDate(f.sentAt, f.timezone),
     }));
 
+  const problemRows: PayRow[] = [...(input.stripeShort ? [input.stripeShort] : []), ...problems];
+  const sendCents = sum(send.map((r) => r.amountCents));
   const all: PayGroup[] = [
-    { key: "ZELLE", rows: zelle, totalCents: sum(zelle.map((r) => r.amountCents)) },
+    { key: "ZELLE", rows: send, totalCents: sendCents },
     { key: "AUTO", rows: autoRows, totalCents: sum(autoRows.map((r) => r.amountCents)) },
     {
       key: "DECISION",
       rows: decisionRows,
       totalCents: sum(decisionRows.map((r) => r.suggestedCents ?? 0)),
     },
-    { key: "PROBLEMS", rows: problems, totalCents: sum(problems.map((r) => r.amountCents)) },
+    { key: "PROBLEMS", rows: problemRows, totalCents: sum(problems.map((r) => r.amountCents)) },
   ];
   const groups = all.filter((g) => g.rows.length > 0);
 
-  return {
-    groups,
-    zelleCents: sum(zelle.map((r) => r.amountCents)),
-    zelleCount: zelle.length,
-  };
+  return { groups, zelleCents: sendCents, zelleCount: send.length };
 }

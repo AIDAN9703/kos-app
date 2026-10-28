@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { DefaultUserAvatarFallback } from "@/shared/lib/utils/user-utils";
+import { exitOwnerViewAction } from "../owner.actions";
 import type { OwnerView } from "../owner.types";
 
 /**
@@ -86,12 +87,20 @@ export function OwnerAccountMenu({
           </>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild className="cursor-pointer gap-2">
-          <Link href="/profile">
+        {view.viewOnly ? (
+          // "Open as owner": Exit ends the read-only view and goes back to the owner face.
+          <DropdownMenuItem className="cursor-pointer gap-2" onSelect={() => start(() => exitOwnerViewAction())}>
             <LogOut className="size-4" />
-            Exit
-          </Link>
-        </DropdownMenuItem>
+            Back to admin
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem asChild className="cursor-pointer gap-2">
+            <Link href="/profile">
+              <LogOut className="size-4" />
+              Exit
+            </Link>
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

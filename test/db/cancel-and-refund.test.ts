@@ -11,7 +11,7 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { StaffActor } from "@/shared/lib/auth/actor";
 import { RuleError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { paidCents, payoutHold, tripTotalCents } from "@/shared/money";
+import { keptCents, paidCents, payoutHold, tripTotalCents } from "@/shared/money";
 import {
   DEPOSIT_CENTS,
   eventsOf,
@@ -81,7 +81,7 @@ async function creditsOf(tripId: string) {
  * sent it. Each part lowers the price, as a cancellation refund does.
  */
 describe("Cancel and refund", () => {
-  it("cancels, refunds the card through Stripe and leaves the Zelle part to send", async () => {
+  it("cancels, refunds the card through Stripe and leaves the Zelle part pending, to send", async () => {
     const { staff, trip, cardId, zelleId } = await paidByCardAndZelle();
 
     const done = await cancelAndRefundFlow(
@@ -105,16 +105,23 @@ describe("Cancel and refund", () => {
 
     expect(await tripRow(trip.tripId)).toMatchObject({ stage: "CANCELLED", cancelReason: "GUEST" });
     const rows = await refundsOf([cardId, zelleId]);
-    expect(rows.map((r) => [r.paymentId, r.amountCents, r.status, r.reason])).toEqual([
-      [cardId, DEPOSIT_CENTS, "SUCCEEDED", "CANCELLATION"],
+    const byPayment = (id: string) => rows.find((r) => r.paymentId === id);
+    expect([cardId, zelleId].map((id) => [byPayment(id)?.amountCents, byPayment(id)?.status, byPayment(id)?.reason])).toEqual([
+      [DEPOSIT_CENTS, "SUCCEEDED", "CANCELLATION"],
+      // The Zelle part is a pending refund until staff Mark sent it (Money > To pay).
+      [BALANCE_CENTS, "PENDING", "CANCELLATION"],
     ]);
+    expect(byPayment(zelleId)?.refundedAt).toBeNull();
+    expect(done.toSend[0].refundId).toBe(byPayment(zelleId)?.id);
     expect(outside.stripeCalls.filter((c) => c.startsWith("refunds.create"))).toHaveLength(1);
-    // The card part lowers the price by itself; the Zelle part is still KOS's until it's sent.
-    expect(await creditsOf(trip.tripId)).toEqual([-DEPOSIT_CENTS]);
+    // Both parts lower the price; the Zelle part still counts as paid until it's sent, but never as kept.
+    expect(await creditsOf(trip.tripId)).toEqual([-DEPOSIT_CENTS, -BALANCE_CENTS].sort((a, b) => a - b));
     expect(await money(trip.tripId)).toEqual({
-      totalCents: TOTAL_CENTS - DEPOSIT_CENTS,
+      totalCents: TOTAL_CENTS - DEPOSIT_CENTS - BALANCE_CENTS,
       paidCents: BALANCE_CENTS,
     });
+    const facts = await loadOneTripMoneyFacts(db, trip.tripId);
+    expect(facts && keptCents(facts)).toBe(0);
 
     // The cancellation says what's left to send, and the guest hears about both.
     const [cancelled] = (await eventsOf(trip.tripId, EVENT_TYPES.STAGE_CHANGED)).filter(
@@ -122,7 +129,9 @@ describe("Cancel and refund", () => {
     );
     expect(cancelled.summary).toContain("to send back by Zelle");
     expect(await messagesKeyed(`trip_cancelled:${trip.tripId}`)).toHaveLength(1);
-    expect(await messagesKeyed(`refund_issued:${rows[0].id}`)).toHaveLength(1);
+    expect(await messagesKeyed(`refund_issued:${byPayment(cardId)?.id}`)).toHaveLength(1);
+    // Nothing is said about the Zelle part until it's marked sent.
+    expect(await messagesKeyed(`refund_issued:${byPayment(zelleId)?.id}`)).toHaveLength(0);
   });
 
   it("records a Zelle part staff already sent back, so everything is refunded", async () => {

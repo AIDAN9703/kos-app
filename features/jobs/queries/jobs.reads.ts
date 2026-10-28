@@ -1,8 +1,8 @@
-import { and, asc, eq, gt, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { boats, ownerAccounts, ownerPayouts, regions, tripBoats, trips } from "@/database/schema";
+import { boats, ownerAccounts, ownerPayouts, regions, tripBoats, trips, users } from "@/database/schema";
 import { boatTimezoneSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
-import type { TripStage } from "@/shared/domain/values";
+import type { OwnerDeclineReason, TripStage } from "@/shared/domain/values";
 
 /**
  * What the jobs read that no other module's queries cover: boats whose
@@ -170,4 +170,83 @@ export async function statementPayouts(
     )
     .orderBy(asc(ownerPayouts.paidAt), asc(ownerPayouts.id));
   return rows.flatMap((r) => (r.paidAt ? [{ ...r, paidAt: r.paidAt }] : []));
+}
+
+/** The stages a no can still be acted on in: the trip is open. */
+const OPEN_STAGES: TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"];
+
+export interface UnhandledDecline {
+  tripId: string;
+  tripNumber: number;
+  tripBoatId: string;
+  boatName: string;
+  startsAt: Date;
+  endsAt: Date;
+  /** The boat's time zone (boatTimezoneSql). */
+  timezone: string;
+  ownerName: string;
+  ownerIsHouse: boolean;
+  declinedAt: Date;
+  declineReason: OwnerDeclineReason | null;
+  /** The assigned person's name, if any. */
+  assigneeName: string | null;
+}
+
+/**
+ * Owners' noes nobody has acted on (PORTALS 7.7.6): the boat is still on an
+ * open trip that hasn't started, and the no still stands. Offering another
+ * boat drops this one, Mark lost closes the trip, and asking again or
+ * answering for the owner clears the no, so each takes it off this list.
+ * Declined before `declinedBefore`, oldest first.
+ */
+export async function unhandledDeclines(
+  q: Queryable,
+  now: Date,
+  declinedBefore: Date
+): Promise<UnhandledDecline[]> {
+  const rows = await q
+    .select({
+      tripId: trips.id,
+      tripNumber: trips.number,
+      tripBoatId: tripBoats.id,
+      boatName,
+      startsAt: tripBoats.startsAt,
+      endsAt: tripBoats.endsAt,
+      timezone: boatTimezoneSql,
+      ownerName: ownerAccounts.name,
+      ownerIsHouse: ownerAccounts.isHouse,
+      declinedAt: tripBoats.ownerDeclinedAt,
+      declineReason: tripBoats.ownerDeclineReason,
+      assigneeName: sql<string | null>`(select coalesce(nullif(trim(u.name), ''), u.email) from "user" u where u.id = ${trips.staffUserId})`,
+    })
+    .from(tripBoats)
+    .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, tripBoats.ownerAccountId))
+    .where(
+      and(
+        isNull(tripBoats.removedAt),
+        isNotNull(tripBoats.ownerDeclinedAt),
+        lt(tripBoats.ownerDeclinedAt, declinedBefore),
+        gt(tripBoats.startsAt, now),
+        inArray(trips.stage, OPEN_STAGES)
+      )
+    )
+    .orderBy(asc(tripBoats.ownerDeclinedAt), asc(tripBoats.id));
+  return rows.flatMap((r) => (r.declinedAt ? [{ ...r, declinedAt: r.declinedAt }] : []));
+}
+
+/** Every admin who can sign in (not banned), lowercased, each once: who "all admins" is. */
+export async function activeAdminEmails(q: Queryable): Promise<string[]> {
+  const rows = await q
+    .select({ email: users.email })
+    .from(users)
+    .where(
+      and(
+        sql`'admin' = ANY(string_to_array(${users.role}, ','))`,
+        sql`${users.banned} IS NOT TRUE`
+      )
+    )
+    .orderBy(asc(users.email));
+  return [...new Set(rows.map((r) => r.email.trim().toLowerCase()).filter(Boolean))];
 }

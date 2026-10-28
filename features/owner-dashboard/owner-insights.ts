@@ -1,6 +1,8 @@
 import { addDays, differenceInCalendarDays, format } from "date-fns";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
+import type { RateUnit } from "@/shared/domain/values";
 import { charterDayKeys } from "./owner-analytics";
+import { rateLength } from "./owner-presentation";
 import type { OwnerBoat } from "./owner.types";
 
 /**
@@ -19,15 +21,31 @@ export interface AttentionItem {
   cta: string;
 }
 
+/** A boat's problems beyond the boat itself (owner-attention.reads). */
+export interface OwnerBoatProblems {
+  boatId: string;
+  /** Live rates with no owner net: KOS can't ask about a trip at that length. */
+  ratesWithoutNet: { unit: RateUnit; quantity: number }[];
+  /** The names of connected calendars that are on and whose last sync failed. */
+  brokenCalendars: string[];
+}
+
+/** "4 hours", "4 hours and 1 day", "4 hours, 8 hours and 1 day". */
+function listWords(words: string[]): string {
+  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
 /**
  * Needs attention (PORTALS 4.1): problems only, each with the one thing to
  * do about it. `money` (the Owner role only): how they're paid, and a payout
- * their bank returned.
+ * their bank returned. `problems`: rates with no net (the door gives them to
+ * the Owner role only) and calendars that stopped syncing.
  */
 export function attentionItems(
   boats: OwnerBoat[],
   now: Date = new Date(),
-  money?: { payoutMethodSet: boolean; payoutFailed: boolean }
+  money?: { payoutMethodSet: boolean; payoutFailed: boolean },
+  problems: readonly OwnerBoatProblems[] = []
 ): AttentionItem[] {
   const items: AttentionItem[] = [];
   if (money && !money.payoutMethodSet) {
@@ -80,6 +98,26 @@ export function attentionItems(
           cta: "Upload the new policy",
         });
       }
+    }
+
+    const found = problems.find((p) => p.boatId === boat.id);
+    for (const name of found?.brokenCalendars ?? []) {
+      items.push({
+        id: `${boat.id}:calendar:${name}`,
+        tone: "warning",
+        title: `${boat.name}'s calendar "${name}" stopped syncing`,
+        href: `/owner/boats/${boat.id}?tab=calendar`,
+        cta: "Check the link",
+      });
+    }
+    if (found && found.ratesWithoutNet.length > 0) {
+      items.push({
+        id: `${boat.id}:nets`,
+        tone: "action",
+        title: `Set what you earn for ${boat.name}'s ${listWords(found.ratesWithoutNet.map(rateLength))}`,
+        href: `/owner/boats/${boat.id}?tab=rates`,
+        cta: "Set your rates",
+      });
     }
   }
   const order = { warning: 0, action: 1 } as const;

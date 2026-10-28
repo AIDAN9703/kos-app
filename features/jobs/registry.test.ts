@@ -20,6 +20,8 @@ const m = vi.hoisted(() => {
     runDailyPayoutsFlow: vi.fn(),
     notConfirmedAlerts: flow("notConfirmed"),
     ownerAskJobs: flow("ownerAsks"),
+    ownerDeclineEscalations: flow("ownerDeclines"),
+    closeStaleLeads: vi.fn(),
     tripDetailsEmails: flow("tripDetails"),
     balanceReminders: flow("balance"),
     thankYouEmails: flow("thankYou"),
@@ -38,6 +40,9 @@ vi.mock("@/features/availability/use-cases/sync-all-external-calendars.flow", ()
 }));
 vi.mock("@/features/inquiries/use-cases/alert-replies-due.flow", () => ({
   alertRepliesDueFlow: m.alertRepliesDueFlow,
+}));
+vi.mock("@/features/inquiries/use-cases/close-stale-leads", () => ({
+  closeStaleLeads: m.closeStaleLeads,
 }));
 vi.mock("@/features/marketing/resend-sync.flow", () => ({
   syncCustomersToResendFlow: m.syncCustomersToResendFlow,
@@ -66,6 +71,7 @@ vi.mock("./jobs/insurance-reminders", () => ({ insuranceReminders: m.insuranceRe
 vi.mock("./jobs/monthly-statements", () => ({ monthlyStatements: m.monthlyStatements }));
 vi.mock("./jobs/not-confirmed-alerts", () => ({ notConfirmedAlerts: m.notConfirmedAlerts }));
 vi.mock("./jobs/owner-asks", () => ({ ownerAskJobs: m.ownerAskJobs }));
+vi.mock("./jobs/owner-declines", () => ({ ownerDeclineEscalations: m.ownerDeclineEscalations }));
 vi.mock("./jobs/thank-you", () => ({ thankYouEmails: m.thankYouEmails }));
 vi.mock("./jobs/trip-details", () => ({ tripDetailsEmails: m.tripDetailsEmails }));
 
@@ -86,6 +92,7 @@ describe("JOBS", () => {
       "reply-alerts",
       "not-confirmed-alerts",
       "owner-asks",
+      "owner-declines",
       "trip-details",
       "balance-reminders",
       "thank-you",
@@ -96,6 +103,7 @@ describe("JOBS", () => {
       "stripe-reconcile",
       "monthly-statements",
       "captain-tomorrow",
+      "close-stale-leads",
     ]);
     expect(names("calendar-sync")).toEqual(["calendar-sync"]);
     expect(names("marketing-sync")).toEqual(["marketing-sync"]);
@@ -128,6 +136,18 @@ describe("JOBS", () => {
     });
   });
 
+  it("closes quiet leads in the daily job as a CRON use case", async () => {
+    m.runUseCase.mockResolvedValue({ closed: 3, failed: 0 });
+    const step = JOBS.daily.find((s) => s.name === "close-stale-leads")!;
+    expect(await step.run(NOW)).toEqual({ ok: true, counts: { closed: 3, failed: 0 } });
+    expect(m.runUseCase).toHaveBeenCalledWith(
+      m.closeStaleLeads,
+      {},
+      { kind: "CRON", job: "close-stale-leads" },
+      { now: NOW }
+    );
+  });
+
   it("reports a batch step not ok when one of its trips failed", async () => {
     m.runUseCase.mockResolvedValue({ completed: 2, failed: 1 });
     expect(await JOBS.tick[2].run(NOW)).toEqual({
@@ -139,7 +159,7 @@ describe("JOBS", () => {
   it("passes the clock to every flow step", async () => {
     for (const job of ["tick", "daily", "calendar-sync"] as const) {
       for (const step of JOBS[job]) {
-        if (["sweep-holds", "complete-trips", "lose-expired"].includes(step.name)) continue;
+        if (["sweep-holds", "complete-trips", "lose-expired", "close-stale-leads"].includes(step.name)) continue;
         await step.run(NOW);
       }
     }
@@ -147,6 +167,8 @@ describe("JOBS", () => {
       m.expireStaleCheckoutsFlow,
       m.alertRepliesDueFlow,
       m.notConfirmedAlerts,
+      m.ownerAskJobs,
+      m.ownerDeclineEscalations,
       m.tripDetailsEmails,
       m.balanceReminders,
       m.thankYouEmails,

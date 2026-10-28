@@ -50,6 +50,7 @@ export const MESSAGE_CHANNELS = ["EMAIL", "SMS"] as const;
 export const MESSAGE_STATUSES = ["SENDING", "SENT", "SKIPPED", "FAILED"] as const;
 export const COMMISSION_ROLES = ["BROUGHT", "WORKED"] as const;
 export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
+export const COMMISSION_PAID_VIAS = ["ZELLE", "PAYROLL"] as const;                         // commission.paid_via
 // The owner's answer (PORTALS 7, 12.1).
 export const OWNER_APPROVALS = ["ASK", "PRE_APPROVED"] as const;                            // boat.owner_approval
 export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO only with a yes
@@ -90,6 +91,7 @@ export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 export type CommissionRole = (typeof COMMISSION_ROLES)[number];
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
+export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
 export type OwnerApproval = (typeof OWNER_APPROVALS)[number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
 export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];

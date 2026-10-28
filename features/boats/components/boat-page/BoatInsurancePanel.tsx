@@ -36,7 +36,9 @@ const staffSave: InsuranceSave = (boatId, patch) =>
  * days and red once it has (trips can't be booked after it), the policy's
  * details and the policy itself (a PDF or a photo). The date is the boat's
  * local day; the door stores the end of it. The owner portal passes its own
- * save.
+ * save. The policy is a private file: View the policy opens it through
+ * /api/boats/[id]/insurance, which checks who's asking and signs a link
+ * that expires.
  */
 export function BoatInsurancePanel({
   boatId,
@@ -104,7 +106,7 @@ export function BoatInsurancePanel({
             value={
               document ? (
                 <a
-                  href={document}
+                  href={`/api/boats/${boatId}/insurance`}
                   target="_blank"
                   rel="noreferrer"
                   className="font-medium text-foreground underline underline-offset-4"
@@ -127,10 +129,8 @@ export function BoatInsurancePanel({
                   className="rounded-full"
                   onUploadComplete={(url) => set(url)}
                 />
-                {draft ? (
-                  <a href={draft} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground underline">
-                    Uploaded file
-                  </a>
+                {draft && draft !== document ? (
+                  <span className="text-sm text-muted-foreground">File uploaded</span>
                 ) : null}
               </div>
             )}

@@ -23,9 +23,18 @@ function day(value: string | null): string | null {
  * The Calendar pill (PORTALS 9.5): Find a free boat on top, then the boats ×
  * days grid. With Find on (?date=), the free boats show as cards with their
  * prices (the one home for them); the grid keeps every boat, and a free day
- * clicked starts a trip at Find's time, length and group.
+ * clicked starts a trip at Find's time, length and group. The admin's
+ * /admin/calendar and the broker portal's /brokers/calendar (5.1): the doors
+ * scope it to the viewer.
  */
-export async function FleetCalendarScreen({ params }: { params: Params }) {
+export async function FleetCalendarScreen({
+  params,
+  path = "/admin/calendar",
+}: {
+  params: Params;
+  /** This page's address, to come back to after signing in. */
+  path?: string;
+}) {
   const findDate = day(params.date);
   const owner = params.owner && UUID.test(params.owner) ? params.owner : null;
 
@@ -43,7 +52,7 @@ export async function FleetCalendarScreen({ params }: { params: Params }) {
         size: params.size,
       });
     } catch (error) {
-      if (error instanceof AccessDenied) pageError("/admin/calendar")(error);
+      if (error instanceof AccessDenied) pageError(path)(error);
       if (!(error instanceof UserFacingError)) console.error("[Calendar] Find a free boat failed", error);
       findError = error instanceof UserFacingError ? error.message : "Couldn't find free boats.";
     }
@@ -57,7 +66,7 @@ export async function FleetCalendarScreen({ params }: { params: Params }) {
       ownerAccountId: owner,
       size: params.size,
       boatIds: null,
-    }).catch(pageError("/admin/calendar")),
+    }).catch(pageError(path)),
     getRegionChoices(),
   ]);
 

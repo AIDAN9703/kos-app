@@ -59,6 +59,12 @@ export interface MoneyCardFacts extends TripMoneyFacts {
     payoutOn: LocalDate | null;
     /** The local day it was paid out, once it was. */
     paidOutOn: LocalDate | null;
+    /**
+     * After the trip, where the pay stands in admin's payout words (PORTALS
+     * 8.7, "held in their Stripe · releases Sun Nov 8"); null says the
+     * method and day instead.
+     */
+    payoutWords?: string | null;
     /** The pay waits on a staff decision (a cancel, a dropped boat, a refund before the trip). */
     awaitingDecision?: boolean;
   })[];
@@ -335,7 +341,8 @@ function leftLine(f: MoneyCardFacts, money: TripMoney): MoneyCardLine {
     line({ key: "left", kind: "LEFT", strong: true, ...l });
 
   if (f.stage === "LOST" || f.stage === "CANCELLED") {
-    return left({ label: "Kept", amountCents: money.paidCents, detail: detailOf(aside) });
+    // A refund on its way back (a card one Stripe hasn't confirmed, a Zelle not sent yet) isn't kept.
+    return left({ label: "Kept", amountCents: money.paidCents - pendingRefunds, detail: detailOf(aside) });
   }
   if (money.refundDueCents > 0) {
     return left({
@@ -389,18 +396,22 @@ function ownerLine(b: Boat, manyBoats: boolean): MoneyCardLine {
     return line({ ...base, amountCents: 0, detail: detailOf([dropped, "Not set"]) });
   }
   const method = b.payoutMethod;
-  const when = b.paidOutOn
-    ? `paid ${dayLabel(b.paidOutOn)}`
-    : b.payoutOn && method !== "OUTSIDE_APP"
-      ? `${method === "ZELLE" ? "due" : "releases"} ${dayLabel(b.payoutOn)}`
-      : null;
+  const when =
+    b.payoutWords ??
+    (b.paidOutOn
+      ? `paid ${dayLabel(b.paidOutOn)}`
+      : b.payoutOn && method !== "OUTSIDE_APP"
+        ? `${method === "ZELLE" ? "due" : "releases"} ${dayLabel(b.payoutOn)}`
+        : null);
   if (b.awaitingDecision) {
-    return line({ ...base, amountCents: outgoing(b.ownerPayCents), detail: detailOf([dropped, "Waiting on a decision"]) });
+    return line({ ...base, amountCents: outgoing(b.ownerPayCents), detail: detailOf([dropped, "Decide owner pay"]) });
   }
+  // "Zelle due Sun Nov 8" names the method itself.
+  const how = method && !when?.startsWith("Zelle") ? PAYOUT_WORDS[method] : null;
   return line({
     ...base,
     amountCents: outgoing(b.ownerPayCents),
-    detail: detailOf([dropped, b.payNote, method && PAYOUT_WORDS[method], when]),
+    detail: detailOf([dropped, b.payNote, how, when]),
     moves: b.paidOutOn
       ? { what: "PAID_OUT", on: b.paidOutOn }
       : b.payoutOn
@@ -462,7 +473,7 @@ function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine {
   if (rate === null && live.length === 0) {
     return line({ ...base, detail: "Brought it · No rate set" });
   }
-  // The broker's live rate stands in until wave 5 locks commissions: still an estimate once done.
+  // Locked when the trip is done; a Completed trip still reads "estimate" only before that.
   const estimate = econ.commissionEstimated && f.stage === "COMPLETED" && "estimate";
   const paid = live.length > 0 && live.every((c) => c.status === "PAID");
   const owed = !paid && (BOOKED_STAGES.includes(f.stage) || f.stage === "CANCELLED");
@@ -495,6 +506,23 @@ function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine {
   });
 }
 
+/**
+ * The broker's own line (8.3): an estimate until the trip is done, then the
+ * locked amount, owed until it's paid; a Lost trip pays none.
+ */
+function brokerCommissionDetail(i: MoneyCardInput, econ: TripEconomics, open: boolean): string | null {
+  const f = i.facts;
+  const live = f.commissions.filter((c) => c.status !== "CANCELLED");
+  if (i.broughtBy?.rateBps === null && live.length === 0) return "No rate set";
+  if (f.stage === "LOST") return null;
+  if (econ.commissionEstimated) {
+    return open ? "estimate until the trip is done" : f.stage === "COMPLETED" ? "estimate until it's locked" : null;
+  }
+  if (live.length > 0 && live.every((c) => c.status === "PAID")) return "paid";
+  const payableOn = i.broughtBy?.payableOn ?? null;
+  return payableOn ? `owed, payable ${dayLabel(payableOn)}` : "owed";
+}
+
 /** The money card's lines for one trip (PORTALS 8.1). */
 export function moneyCard(i: MoneyCardInput): MoneyCard {
   const f = i.facts;
@@ -509,16 +537,7 @@ export function moneyCard(i: MoneyCardInput): MoneyCard {
         kind: "COMMISSION",
         label: "Your commission",
         amountCents: econ.commissionCents,
-        detail:
-          i.broughtBy.rateBps === null && !f.commissions.some((c) => c.status !== "CANCELLED")
-            ? "No rate set"
-            : !econ.commissionEstimated
-              ? null
-              : open
-                ? "estimate until the trip is done"
-                : f.stage === "COMPLETED"
-                  ? "estimate until it's locked"
-                  : null,
+        detail: brokerCommissionDetail(i, econ, open),
       })
     : null;
 

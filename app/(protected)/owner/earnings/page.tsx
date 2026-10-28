@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation";
-import { requireOwner } from "@/shared/lib/utils/auth-utils";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import { sumCents } from "@/shared/money";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { EarningsChart } from "@/features/owner-dashboard/components/EarningsChart";
+import { StatementDownload } from "@/features/owner-dashboard/components/StatementDownload";
 import { ToneChip } from "@/features/owner-dashboard/components/ToneChip";
 import {
   buildMonthly,
@@ -15,7 +15,13 @@ import {
 } from "@/features/owner-dashboard/owner-analytics";
 import { payoutAmount } from "@/features/owner-dashboard/owner-presentation";
 import { charterPayoutWords } from "@/features/owner-dashboard/payout-words";
-import { getMyBoats, getMyCharters, getMyOwnerView } from "@/features/owner-dashboard/owner.data";
+import {
+  getMyBoats,
+  getMyCharters,
+  getMyOwnerView,
+  requireOwnerPortal,
+} from "@/features/owner-dashboard/owner.data";
+import { statementMonthOptions } from "@/features/owner-dashboard/statement-months";
 import { PayoutSetupCard } from "@/features/owner-payouts/components/PayoutSetupCard";
 import { getMyPayoutSetup, getMyPayouts, syncMyDirectDeposit } from "@/features/owner-payouts/owner-payouts.data";
 
@@ -26,14 +32,17 @@ import { getMyPayoutSetup, getMyPayouts, syncMyDirectDeposit } from "@/features/
  * charter carries one payout word and its sentence (8.7).
  */
 export default async function OwnerEarningsPage({ searchParams }: { searchParams: Promise<{ stripe?: string }> }) {
-  await requireOwner();
+  await requireOwnerPortal();
   const [view, { stripe }] = await Promise.all([getMyOwnerView(), searchParams]);
   if (!view.canSeeMoney) redirect("/owner");
   const [boats, charters, setup, payouts] = await Promise.all([
     getMyBoats(),
     getMyCharters(),
     // Back from Stripe's setup pages: read where it stands (what we have if Stripe is down).
-    stripe === "return" ? syncMyDirectDeposit().catch(() => getMyPayoutSetup()) : getMyPayoutSetup(),
+    // Never in "Open as owner": it's read-only.
+    stripe === "return" && !view.viewOnly
+      ? syncMyDirectDeposit().catch(() => getMyPayoutSetup())
+      : getMyPayoutSetup(),
     getMyPayouts(),
   ]);
   const now = new Date();
@@ -45,7 +54,14 @@ export default async function OwnerEarningsPage({ searchParams }: { searchParams
   const how = { method: setup.payoutMethod, bankLast4: setup.stripeBankLast4 };
   const setUp =
     setup.payoutMethod === "ZELLE" ? Boolean(setup.zelleContact) : setup.payoutMethod === "STRIPE" && setup.stripeReady;
-  const thisMonth = formatBoatLocal(now, boats[0]?.timezone ?? "America/New_York", "yyyy-MM");
+  const timezone = boats[0]?.timezone ?? "America/New_York";
+  const thisMonth = formatBoatLocal(now, timezone, "yyyy-MM");
+  const booked = charters.filter((c) => c.status !== "REQUEST");
+  const statementMonths = statementMonthOptions({
+    now,
+    timezone,
+    earliest: booked.length > 0 ? new Date(Math.min(...booked.map((c) => c.startsAt.getTime()))) : null,
+  });
   const setupCard = <PayoutSetupCard setup={setup} linkExpired={stripe === "refresh"} />;
 
   return (
@@ -163,6 +179,8 @@ export default async function OwnerEarningsPage({ searchParams }: { searchParams
             </div>
           )}
         </GlassPanel>
+
+        <StatementDownload months={statementMonths} />
 
         {setUp ? setupCard : null}
       </div>

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, ilike, inArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import {
   boatMakes,
@@ -207,18 +207,39 @@ export async function searchBoats(q: Queryable, text: string, limit: number): Pr
 const OWING_STAGES: TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"];
 
 /**
- * The trips a deposit could be for: every visible trip that can still owe
- * money, changed since `since` (a completed trip can still owe its balance),
- * newest first, at most `limit`.
+ * Where the last page of tripsThatCanOwe ended: the next page starts after
+ * it. The time is Postgres's own text, to the microsecond (a Date keeps only
+ * milliseconds, which could skip a trip changed in the same millisecond).
  */
-export async function tripsThatCanOwe(q: Queryable, since: Date, limit: number): Promise<string[]> {
+export interface OwingCursor {
+  updatedAt: string;
+  id: string;
+}
+
+/**
+ * One page of the trips a deposit could be for: every visible trip that can
+ * still owe money (a completed trip can still owe its balance), however old,
+ * most recently changed first, at most `limit`, after `after` when given.
+ * The caller pages through until it has its hits: money is summed in
+ * TypeScript (shared/money), so SQL can't pick the matching trips itself.
+ */
+export async function tripsThatCanOwe(
+  q: Queryable,
+  limit: number,
+  after?: OwingCursor
+): Promise<{ ids: string[]; next: OwingCursor | null }> {
+  const where = [eq(trips.hiddenUntilPaid, false), inArray(trips.stage, OWING_STAGES)];
+  if (after) {
+    where.push(sql`(${trips.updatedAt}, ${trips.id}) < (${after.updatedAt}::timestamptz, ${after.id}::uuid)`);
+  }
   const rows = await q
-    .select({ id: trips.id })
+    .select({ id: trips.id, updatedAt: sql<string>`${trips.updatedAt}::text` })
     .from(trips)
-    .where(and(eq(trips.hiddenUntilPaid, false), inArray(trips.stage, OWING_STAGES), gte(trips.updatedAt, since)))
+    .where(and(...where))
     .orderBy(desc(trips.updatedAt), desc(trips.id))
     .limit(limit);
-  return rows.map((r) => r.id);
+  const last = rows.at(-1);
+  return { ids: rows.map((r) => r.id), next: rows.length === limit && last ? last : null };
 }
 
 /** Money that has landed or is landing: what a matching bank deposit would be. */

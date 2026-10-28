@@ -79,6 +79,10 @@ export interface GridItem {
   note: string | null;
   /** A trip clashing with an imported calendar (or the imported event it clashes with). */
   clash: boolean;
+  /** A hold while the boat's owner is asked (PORTALS 7.5): "Owner asked", not "Quote sent". */
+  ownerAsked?: boolean;
+  /** Another staff member's trip, on a broker's Calendar (5.1): "Booked", with no guest and no link. */
+  notYours?: boolean;
 }
 
 export interface PlacedItem {
@@ -89,7 +93,7 @@ export interface PlacedItem {
   lane: number;
   /** The bold line: "10a–2p", "Held for Omar", "Owner using it", "Boatsetter". */
   title: string;
-  /** The muted line, or null: the guest, "Quote sent", "2p–6p". */
+  /** The muted line, or null: the guest, "Quote sent", "Owner asked", "2p–6p". */
   sub: string | null;
   /** The whole thing in words, for hover and screen readers. */
   label: string;
@@ -137,6 +141,7 @@ export function itemText(item: GridItem, timezone: string): Pick<PlacedItem, "ti
   const clash = item.clash ? " · clashes with an imported calendar" : "";
   switch (item.kind) {
     case "trip": {
+      if (item.notYours) return { title: span, sub: "Booked", label: `Booked, ${span}${clash}` };
       const who = item.tripId ? (guest ?? item.tripRef) : "Checkout";
       return {
         title: span,
@@ -145,7 +150,7 @@ export function itemText(item: GridItem, timezone: string): Pick<PlacedItem, "ti
       };
     }
     case "hold": {
-      const why = (item.busyKind && HOLD_WORDS[item.busyKind]) || "Held";
+      const why = item.ownerAsked ? "Owner asked" : (item.busyKind && HOLD_WORDS[item.busyKind]) || "Held";
       const title = guest ? `Held for ${guest}` : "Held";
       return { title, sub: why, label: `${title} · ${why}, ${span}${clash}` };
     }

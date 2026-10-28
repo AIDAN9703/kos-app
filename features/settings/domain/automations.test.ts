@@ -62,7 +62,7 @@ describe("buildAutomations", () => {
         },
       },
       { job: "daily", startedAt, finishedAt: null, ok: null, error: null, result: { steps: {} } },
-    ]);
+    ], { now: new Date("2026-10-26T05:00:00Z"), scheduled: false });
 
     expect(view.map((j) => [j.job, j.title, j.lastRun?.state ?? null])).toEqual([
       ["tick", "Trips and messages", "failed"],
@@ -81,8 +81,33 @@ describe("buildAutomations", () => {
   });
 
   it("names a job or step it doesn't know from its key", () => {
-    const [job] = buildAutomations([{ name: "new-thing", steps: ["do-stuff"] }], []);
+    const [job] = buildAutomations([{ name: "new-thing", steps: ["do-stuff"] }], [], {
+      now: startedAt,
+      scheduled: true,
+    });
     expect([job.title, job.steps[0].label, job.lastRun]).toEqual(["New thing", "Do stuff", null]);
+    expect([job.nextRunLabel, job.late]).toEqual([null, false]);
+  });
+
+  it("gives the next run and flags a late job only where the schedule runs the jobs", () => {
+    const runs = [
+      { job: "tick", startedAt, finishedAt: startedAt, ok: true, error: null, result: { steps: {} } },
+      { job: "daily", startedAt, finishedAt: startedAt, ok: true, error: null, result: { steps: {} } },
+    ];
+    // 45 minutes on: the tick (every 15) is late, the daily isn't.
+    const now = new Date(startedAt.getTime() + 45 * 60_000);
+    const scheduled = buildAutomations(jobs, runs, { now, scheduled: true });
+    expect(scheduled.map((j) => [j.job, j.late, j.nextRunLabel])).toEqual([
+      ["tick", true, "Mon, Oct 26, 1:30 AM ET"],
+      ["daily", false, "Mon, Oct 26, 9:00 AM ET"],
+      ["owner-payouts", false, "Mon, Oct 26, 11:00 AM ET"],
+    ]);
+    const local = buildAutomations(jobs, runs, { now, scheduled: false });
+    expect(local.map((j) => [j.late, j.nextRunLabel])).toEqual([
+      [false, null],
+      [false, null],
+      [false, null],
+    ]);
   });
 });
 

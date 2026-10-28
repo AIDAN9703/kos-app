@@ -25,3 +25,16 @@ export async function membershipsForUser(q: Queryable, userId: string): Promise<
     .where(eq(ownerAccountMembers.userId, userId))
     .orderBy(asc(ownerAccountMembers.role), asc(sql`lower(${ownerAccounts.name})`));
 }
+
+/**
+ * One owner account as the portal shows it to its Owner, for an admin's
+ * read-only "Open as owner" (PORTALS 9.7). Null when there's no such account.
+ */
+export async function ownerAccountAsOwner(q: Queryable, accountId: string): Promise<OwnerMembership | null> {
+  const [row] = await q
+    .select({ accountId: ownerAccounts.id, accountName: ownerAccounts.name, isHouse: ownerAccounts.isHouse })
+    .from(ownerAccounts)
+    .where(eq(ownerAccounts.id, accountId))
+    .limit(1);
+  return row ? { ...row, role: "OWNER" } : null;
+}

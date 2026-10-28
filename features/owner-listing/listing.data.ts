@@ -4,6 +4,7 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { resolveMakeAndModel } from "@/features/boat-catalog/boat-catalog.service";
 import { ensureAccountFor } from "@/features/owner-accounts/owner-accounts.service";
+import { assertRegionTakesNew } from "@/features/settings/use-cases";
 import { ownerActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -143,6 +144,10 @@ export async function saveListingStep(boatId: string, step: EditableStep, input:
       const draft = await listingService.getDraft(me.id, boatId);
       if (!draft) throw notYours();
       // Once KOS has turned the listing on, its region is the team's to change.
+      // A new listing can't go into a switched-off region.
+      if (draft.status !== "APPROVED" && regionId !== draft.regionId) {
+        await assertRegionTakesNew(db, regionId, "boats", "public");
+      }
       return listingService.updateDraft(
         me.id,
         boatId,

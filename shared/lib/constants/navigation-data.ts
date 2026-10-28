@@ -280,7 +280,23 @@ export const ADMIN_QUICK_ACTIONS: AdminQuickAction[] = [
   { label: "New person", href: "/admin/people?new=1", icon: UserPlus, keywords: "customer guest user broker captain crew staff" },
 ];
 
-/** The broker portal (/brokers): their trips and leads in one list (PORTALS 5.1), and nothing of the company's. */
+/**
+ * The broker portal (/brokers, PORTALS 5.1): their trips and leads in one
+ * list, the fleet Calendar with Find a free boat, and their Earnings.
+ * Nothing of the company's.
+ */
 export const BROKER_NAV_ITEMS: AdminNavItem[] = [
   { label: "Trips", href: "/brokers", icon: Route, alsoActiveFor: ["/brokers/trips"], keywords: "leads inquiries" },
+  { label: "Calendar", href: "/brokers/calendar", icon: CalendarDays, keywords: "schedule availability free boat" },
+  { label: "Earnings", href: "/brokers/earnings", icon: Banknote, keywords: "commission paid owed money" },
+];
+
+/** The broker's + (5.1): one door, so it's a link, not a menu. */
+export const BROKER_QUICK_ACTIONS: (AdminQuickAction & { href: string })[] = [
+  {
+    label: "New trip or lead",
+    href: "/brokers/trips/new",
+    icon: Route,
+    keywords: "booking quote charter lead inquiry question log",
+  },
 ];

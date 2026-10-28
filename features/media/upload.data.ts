@@ -4,6 +4,7 @@ import { uploadImageFlow } from "@/features/media/use-cases";
 import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
 import { assertCan, assertSignedIn, can } from "@/shared/lib/utils/auth-utils";
 import { mayAddPhotosTo } from "@/features/owner-listing/listing.data";
+import { insuranceFolder } from "./domain/insurance-file";
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
@@ -54,7 +55,8 @@ export async function uploadImage(input: {
       if (!can(me, { boat: ["edit"] }) && !(await mayAddPhotosTo(me.id, entityId))) {
         throw new AccessDenied();
       }
-      folder = `/boats/${entityId}/insurance`;
+      // Private: only a signed link opens it (insurance-document.data.ts).
+      folder = insuranceFolder(entityId);
       tags.push(`boat_${entityId}`);
       break;
     }
@@ -81,5 +83,6 @@ export async function uploadImage(input: {
     fileName: `${type}_${Date.now()}.${file.name.split(".").pop()}`,
     folder,
     tags,
+    isPrivate: type === "insurance",
   });
 }

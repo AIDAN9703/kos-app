@@ -24,8 +24,9 @@ import { newTripHref } from "../composer/composer-href";
  * photo and name (opening the boat), then a column per day. Trips are gold,
  * holds dashed, blocks hatched and imported events striped; one that clashes
  * with an imported calendar has a red ring. Click an empty day to start a
- * trip there; admins drag across a row to block days. From md up: phones get
- * the day list.
+ * trip there; admins drag across a row to block days. In the broker portal
+ * boats don't open and other people's trips are "Booked" (calendar-scope).
+ * From md up: phones get the day list.
  */
 
 /** The tone of each kind of item (and the legend's swatches). */
@@ -45,19 +46,24 @@ const TITLE_TONES: Record<GridItemKind, string> = {
   import: "text-info",
 };
 
+/** Where the grid's links go (FleetCalendarVM): the portal's trips, and whether boats open. */
+export type GridLinks = Pick<FleetCalendarVM, "tripsBase" | "opensBoats">;
+
 /**
  * Where an item opens: a trip or hold its trip; a block or an import the
- * boat page's calendar, at the month of `day` (its first day on the grid).
+ * boat page's calendar, at the month of `day` (its first day on the grid),
+ * for viewers who open boats. A broker's blocks, imports and other people's
+ * trips open nothing.
  */
-export function itemHref(p: PlacedItem, day: LocalDate): string | null {
+export function itemHref(p: PlacedItem, day: LocalDate, links: GridLinks): string | null {
   if (p.item.kind === "trip" || p.item.kind === "hold") {
-    return p.item.tripId ? `/admin/trips/${p.item.tripId}` : null;
+    return p.item.tripId ? `${links.tripsBase}/${p.item.tripId}` : null;
   }
-  return boatCalendarHref(p.item.boatId, day);
+  return links.opensBoats ? boatCalendarHref(p.item.boatId, day) : null;
 }
 
-function GridItemPill({ placed, day }: { placed: PlacedItem; day: LocalDate }) {
-  const href = itemHref(placed, day);
+function GridItemPill({ placed, day, links }: { placed: PlacedItem; day: LocalDate; links: GridLinks }) {
+  const href = itemHref(placed, day, links);
   const style: CSSProperties = {
     gridColumn: `${placed.first + 2} / span ${placed.span}`,
     gridRow: placed.lane + 1,
@@ -91,6 +97,32 @@ export interface GridSlot {
   guests: number;
 }
 
+/** The row's first cell: the boat's photo and name, opening the boat for viewers who may. */
+function BoatName({ row, lanes, opens }: { row: FleetCalendarRow; lanes: number; opens: boolean }) {
+  const className = "group sticky left-0 z-20 flex min-w-0 items-center gap-2.5 bg-glass-surface py-2 pl-3 pr-2";
+  const style = { gridColumn: 1, gridRow: `1 / span ${lanes}` };
+  const body = (
+    <>
+      <BoatThumb image={row.image} sizes="32px" className="size-8 rounded-[10px]" />
+      <span className="min-w-0">
+        <span className={cn("block truncate text-sm font-semibold leading-tight", opens && "group-hover:text-primary-strong")}>
+          {row.name}
+        </span>
+        {row.model ? <span className="block truncate text-xs text-muted-foreground">{row.model}</span> : null}
+      </span>
+    </>
+  );
+  return opens ? (
+    <Link href={`/admin/boats/${row.boatId}`} className={className} style={style}>
+      {body}
+    </Link>
+  ) : (
+    <div className={className} style={style}>
+      {body}
+    </div>
+  );
+}
+
 interface Drag {
   boatId: string;
   from: number;
@@ -102,6 +134,7 @@ function BoatRow({
   days,
   dayWords,
   today,
+  links,
   drag,
   onCellDown,
   onCellEnter,
@@ -109,6 +142,7 @@ function BoatRow({
 }: {
   row: FleetCalendarRow;
   days: LocalDate[];
+  links: GridLinks;
   /** "Thu Nov 5", for each day's label. */
   dayWords: string[];
   today: LocalDate;
@@ -127,19 +161,7 @@ function BoatRow({
         gridTemplateRows: `repeat(${lanes}, minmax(${lanes === 1 ? 64 : 44}px, auto))`,
       }}
     >
-      <Link
-        href={`/admin/boats/${row.boatId}`}
-        className="group sticky left-0 z-20 flex min-w-0 items-center gap-2.5 bg-glass-surface py-2 pl-3 pr-2"
-        style={{ gridColumn: 1, gridRow: `1 / span ${lanes}` }}
-      >
-        <BoatThumb image={row.image} sizes="32px" className="size-8 rounded-[10px]" />
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold leading-tight group-hover:text-primary-strong">
-            {row.name}
-          </span>
-          {row.model ? <span className="block truncate text-xs text-muted-foreground">{row.model}</span> : null}
-        </span>
-      </Link>
+      <BoatName row={row} lanes={lanes} opens={links.opensBoats} />
       {days.map((day, index) => {
         const inDrag = dragged !== null && index >= dragged[0] && index <= dragged[1];
         return (
@@ -161,7 +183,7 @@ function BoatRow({
         );
       })}
       {placed.map((p) => (
-        <GridItemPill key={`${p.item.kind}-${p.item.id}`} placed={p} day={days[p.first]} />
+        <GridItemPill key={`${p.item.kind}-${p.item.id}`} placed={p} day={days[p.first]} links={links} />
       ))}
     </div>
   );
@@ -196,15 +218,18 @@ export function FleetGrid({
     (row: FleetCalendarRow, index: number) => {
       const day = vm.days[index];
       router.push(
-        newTripHref({
-          boatId: row.boatId,
-          startsAt: atLocalMinutes(day, slot?.startMinute ?? DEFAULT_START_MINUTE, row.timezone),
-          length: slot?.length ?? null,
-          guests: slot?.guests ?? null,
-        })
+        newTripHref(
+          {
+            boatId: row.boatId,
+            startsAt: atLocalMinutes(day, slot?.startMinute ?? DEFAULT_START_MINUTE, row.timezone),
+            length: slot?.length ?? null,
+            guests: slot?.guests ?? null,
+          },
+          vm.tripsBase
+        )
       );
     },
-    [router, slot, vm.days]
+    [router, slot, vm.days, vm.tripsBase]
   );
 
   // A drag ends wherever the mouse is let go: one day is a click, more open Block dates.
@@ -291,6 +316,7 @@ export function FleetGrid({
               days={vm.days}
               dayWords={dayWords}
               today={vm.today}
+              links={vm}
               drag={drag?.boatId === row.boatId ? drag : null}
               onCellDown={onCellDown}
               onCellEnter={onCellEnter}

@@ -1,3 +1,4 @@
+import { syncTripCommission } from "@/features/commissions/use-cases/sync-trip-commission";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { RuleError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
@@ -19,6 +20,8 @@ export const setBroughtBy: UseCase<{ tripId: string; brokerId: string | null }, 
     throw new RuleError([{ code: "NO_BROKER", message: "That broker doesn't exist.", hard: true }]);
   }
   await updateTrip(ctx.tx, trip.id, { broughtByBrokerId: input.brokerId });
+  // The old broker's unpaid commission goes; a booked trip's new one is written at their rate.
+  await syncTripCommission(ctx, { tripId: trip.id });
   await tripEvent(ctx, trip.id, {
     type: EVENT_TYPES.BROUGHT_BY_SET,
     summary: name ? `Brought in by ${name}` : "Brought in by KOS",

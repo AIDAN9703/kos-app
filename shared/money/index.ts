@@ -7,6 +7,7 @@ export * from "./schedule";
 export * from "./refunds";
 export * from "./owner";
 export * from "./revenue";
+export * from "./commission";
 export * from "./receipt";
 export * from "./trip-money";
 export * from "./margin";

@@ -515,14 +515,16 @@ function calendarBoatFilter(f: {
   );
 }
 
-const CALENDAR_TRIP_STAGES: TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"];
+// Requested: only while the owner's ask holds the date (PORTALS 7.5); a request with no hold isn't on it.
+const CALENDAR_TRIP_STAGES: TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"];
 const BOOKED: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED"];
 
 /**
  * Trips, holds, blocks and imported events in the range, by start. Booked
  * trips show as TRIP (completed ones too, after their busy row is swept); a
- * Quoted trip shows as HOLD while its hold lasts; a hidden Instant Book trip
- * shows only as busy time, with no trip or guest on it.
+ * Quoted trip, or a Requested one whose owner is asked, shows as HOLD while
+ * its hold lasts (`ownerAsked` while the ask is open); a hidden Instant Book
+ * trip shows only as busy time, with no trip or guest on it.
  */
 export async function listCalendar(
   q: Queryable,
@@ -544,6 +546,9 @@ export async function listCalendar(
       endsAt: tripBoats.endsAt,
       busyKind: busyTimes.kind,
       busyExpiresAt: busyTimes.expiresAt,
+      ownerAskedAt: tripBoats.ownerAskedAt,
+      ownerConfirmedAt: tripBoats.ownerConfirmedAt,
+      ownerDeclinedAt: tripBoats.ownerDeclinedAt,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
@@ -625,6 +630,8 @@ export async function listCalendar(
       stage: r.hidden ? null : r.stage,
       busyKind: r.busyKind,
       label: r.hidden ? "Checkout in progress" : `${ref} · ${r.customerName}`,
+      ownerAsked:
+        !booked && r.ownerAskedAt !== null && r.ownerConfirmedAt === null && r.ownerDeclinedAt === null,
     });
   }
   for (const b of blockRows) {

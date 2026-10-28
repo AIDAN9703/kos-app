@@ -19,6 +19,8 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   "lose-expired": "Close past unpaid trips",
   "reply-alerts": "Reply-due alerts",
   "not-confirmed-alerts": "Not-confirmed alerts",
+  "owner-asks": "Owner asks and reminders",
+  "owner-declines": "Escalate an owner's no",
   "trip-details": "Trip details emails",
   "balance-reminders": "Balance reminders",
   "thank-you": "Thank-you emails",
@@ -26,6 +28,8 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   "insurance-reminders": "Insurance reminders",
   "stripe-reconcile": "Stripe reconcile",
   "monthly-statements": "Monthly statements",
+  "captain-tomorrow": "Captains' trip-tomorrow notices",
+  "close-stale-leads": "Close quiet leads",
   "calendar-sync": "Import boat calendars",
   "marketing-sync": "Send consent changes to Resend",
   "owner-payouts": "Release owner pay",
@@ -55,4 +59,39 @@ export function jobSchedule(job: string): string {
 /** A step's name: "Release expired holds". A step not listed here reads as its key in words. */
 export function stepLabel(step: string): string {
   return STEP_LABELS[step] ?? capitalized(keyWords(step));
+}
+
+/**
+ * When each job runs, as vercel.json schedules it, in UTC: every
+ * `everyMinutes`, starting `offsetMinutes` into the cycle ("0 13 * * *" is
+ * every 1440 minutes, 780 in). job-words.test.ts checks it against vercel.json.
+ */
+export const JOB_CADENCE: Readonly<Record<string, { everyMinutes: number; offsetMinutes: number }>> = {
+  tick: { everyMinutes: 15, offsetMinutes: 0 },
+  daily: { everyMinutes: 1440, offsetMinutes: 13 * 60 },
+  "calendar-sync": { everyMinutes: 60, offsetMinutes: 0 },
+  "marketing-sync": { everyMinutes: 60, offsetMinutes: 30 },
+  "owner-payouts": { everyMinutes: 1440, offsetMinutes: 15 * 60 },
+};
+
+const MINUTE_MS = 60_000;
+
+/** The job's next scheduled start after `now`; null for a job with no schedule here. */
+export function nextRunAt(job: string, now: Date): Date | null {
+  const cadence = JOB_CADENCE[job];
+  if (!cadence) return null;
+  const { everyMinutes, offsetMinutes } = cadence;
+  const minutes = Math.floor(now.getTime() / MINUTE_MS);
+  const cycle = Math.floor((minutes - offsetMinutes) / everyMinutes) + 1;
+  return new Date((cycle * everyMinutes + offsetMinutes) * MINUTE_MS);
+}
+
+/**
+ * When a job that last started at `lastStartedAt` counts as late (PORTALS
+ * 10.1 row 42): twice its interval with no run since. Null for a job with no
+ * schedule here.
+ */
+export function jobLateAt(job: string, lastStartedAt: Date): Date | null {
+  const cadence = JOB_CADENCE[job];
+  return cadence ? new Date(lastStartedAt.getTime() + 2 * cadence.everyMinutes * MINUTE_MS) : null;
 }

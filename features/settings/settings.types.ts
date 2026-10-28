@@ -47,6 +47,10 @@ export interface AutomationJob {
   job: string;
   title: string;
   schedule: string;
+  /** "Tue, Oct 27, 3:00 PM ET"; null where the schedule doesn't run the jobs (anywhere but production). */
+  nextRunLabel: string | null;
+  /** No run in twice its interval, where the schedule runs it (PORTALS 10.1 row 42). */
+  late: boolean;
   lastRun: {
     /** "Mon, Oct 26, 12:44 AM ET" */
     startedLabel: string;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { commissionAmountCents, tripEconomics } from "./revenue";
+import { commissionAmountCents } from "./commission";
+import { tripEconomics } from "./revenue";
 import type { BoatMoneyFact, LineFact, PaymentFact, TripMoneyFacts } from "./types";
 
 const line = (

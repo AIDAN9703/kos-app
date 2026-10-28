@@ -44,6 +44,11 @@ vi.mock("@/features/inquiries/queries/inquiries.reads", () => ({
   },
 }));
 
+// Who last worked the guest (a marketplace lead's assignee); the DB test covers the read.
+vi.mock("@/features/inquiries/queries/lead-activity.reads", () => ({
+  lastStaffOfCustomer: async () => null,
+}));
+
 vi.mock("@/features/inquiries/queries/inquiries.writes", () => ({
   insertInquiry: async (_tx: unknown, row: Record<string, unknown>) => {
     const id = `inq-${store.nextId++}`;

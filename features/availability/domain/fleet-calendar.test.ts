@@ -143,6 +143,15 @@ describe("itemText", () => {
     expect(itemText({ ...hold, guestName: null, busyKind: "TRIP" }, MIAMI).title).toBe("Held");
   });
 
+  it("reads a hold while the owner is asked as Owner asked, not Quote sent (PORTALS 7.5)", () => {
+    const hold = item({ id: "h", ...at, kind: "hold", busyKind: "QUOTE_HOLD", guestName: "Omar Haddad", ownerAsked: true });
+    expect(itemText(hold, MIAMI)).toEqual({
+      title: "Held for Omar",
+      sub: "Owner asked",
+      label: "Held for Omar · Owner asked, 10a–2p",
+    });
+  });
+
   it("reads a block by its note or kind, and an import by its summary", () => {
     const block = item({ id: "k", ...at, kind: "block", tripId: null, busyKind: "OWNER_USE" });
     expect(itemText(block, MIAMI)).toMatchObject({ title: "Owner using it", sub: "10a–2p" });

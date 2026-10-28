@@ -1,6 +1,7 @@
 import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { events, messages, users } from "@/database/schema";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { ActorKind, MessageStatus } from "@/shared/domain/values";
 
 /** One line of a timeline: an event row or a message row (rule 14.4). */
@@ -22,7 +23,8 @@ type TimelineSubject =
   | { tripId: string }
   | { inquiryId: string }
   | { customerId: string }
-  | { ownerAccountId: string };
+  | { ownerAccountId: string }
+  | { brokerId: string };
 
 const DEFAULT_LIMIT = 200;
 
@@ -101,6 +103,13 @@ function subjectFilters(s: TimelineSubject): { event: SQL; message: SQL } {
       message: eq(messages.customerId, s.customerId),
     };
   }
+  if ("brokerId" in s) {
+    // Events have no broker column: a broker's edits carry data.brokerId (broker.changed).
+    return {
+      event: sql`${events.type} = ${EVENT_TYPES.BROKER_CHANGED} and ${events.data}->>'brokerId' = ${s.brokerId}`,
+      message: sql`false`,
+    };
+  }
   return {
     event: eq(events.ownerAccountId, s.ownerAccountId),
     message: eq(messages.ownerAccountId, s.ownerAccountId),
@@ -108,8 +117,8 @@ function subjectFilters(s: TimelineSubject): { event: SQL; message: SQL } {
 }
 
 /**
- * The event and message rows of a trip, an inquiry, a customer or an owner,
- * newest first (rule 14.4). A message sits at the time it was first tried;
+ * The event and message rows of a trip, an inquiry, a customer, an owner or
+ * a broker (their edits only), newest first (rule 14.4). A message sits at the time it was first tried;
  * its status (sent, skipped, failed) is on the item. One use case's events
  * are 1 ms apart (logEvent), so they read in the order they were written.
  */

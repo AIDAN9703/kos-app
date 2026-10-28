@@ -1,6 +1,7 @@
 import type { CollectGroupKey, CollectRow, ToCollect } from "../money.types";
 import { CopyTripLinkButton } from "./CopyTripLinkButton";
 import { dayLabel, MoneyChip, MoneyGroup, MoneyNote, MoneyRow } from "./MoneyRow";
+import { SendBalanceLinkButton } from "./SendBalanceLinkButton";
 
 const GROUPS: Record<CollectGroupKey, { title: string; tone: "bad" | "warn" | "neutral" }> = {
   OVERDUE: { title: "Overdue", tone: "bad" },
@@ -27,8 +28,9 @@ function DueChip({ row }: { row: CollectRow }) {
 
 /**
  * To collect: what guests still owe on booked trips, overdue first. A row
- * opens the trip; its button copies the guest's trip link, where they pay
- * what's left (sending it from the app comes in wave 2).
+ * opens the trip. Send link sends the guest their trip link to pay what's
+ * left (email, and text when they agreed); Copy pay link copies it to paste
+ * anywhere. With no email or texts on file, only Copy pay link.
  */
 export function ToCollectList({ data }: { data: ToCollect }) {
   if (data.groups.length === 0) return <MoneyNote>Nothing to collect.</MoneyNote>;
@@ -44,7 +46,12 @@ export function ToCollectList({ data }: { data: ToCollect }) {
               sub={row.tripRef}
               meta={<DueChip row={row} />}
               amountCents={row.balanceCents}
-              action={<CopyTripLinkButton tripId={row.tripId} />}
+              action={
+                <>
+                  {row.send ? <SendBalanceLinkButton tripId={row.tripId} channels={row.send} /> : null}
+                  <CopyTripLinkButton tripId={row.tripId} />
+                </>
+              }
             />
           ))}
         </MoneyGroup>

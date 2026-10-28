@@ -1,11 +1,15 @@
-import { requireOwner } from "@/shared/lib/utils/auth-utils";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedNav } from "@/shared/admin/filters/SegmentedPills";
 import { CharterList } from "@/features/owner-dashboard/components/CharterList";
 import { RequestCard } from "@/features/owner-dashboard/components/RequestCard";
 import { splitCharters } from "@/features/owner-dashboard/owner-analytics";
 import { waitingOnYou } from "@/features/owner-dashboard/owner-charter-page";
-import { getMyCharters, getMyOwnerView, getMyRequests } from "@/features/owner-dashboard/owner.data";
+import {
+  getMyCharters,
+  getMyOwnerView,
+  getMyRequests,
+  requireOwnerPortal,
+} from "@/features/owner-dashboard/owner.data";
 
 const VIEWS = [
   { key: "requests", label: "Requests", empty: "No requests right now. KOS asks you here before booking your boat." },
@@ -21,7 +25,7 @@ const hrefFor = (key: View) => (key === "upcoming" ? "/owner/charters" : `/owner
 /** Charters (PORTALS 4.1): Requests · Upcoming · Past · Cancelled. Every row opens its charter page. */
 export default async function OwnerChartersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   const [, params, owner, charters, requests] = await Promise.all([
-    requireOwner(),
+    requireOwnerPortal(),
     searchParams,
     getMyOwnerView(),
     getMyCharters(),

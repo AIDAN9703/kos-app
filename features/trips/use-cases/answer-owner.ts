@@ -93,7 +93,7 @@ export const answerByLink: UseCase<{ token: string } & OwnerAnswer, AnswerOutcom
 };
 
 /** The trip boat a link names, locked, once its token is checked against it as it is now. */
-async function lockLinkedBoat(ctx: Ctx, token: string) {
+export async function lockLinkedBoat(ctx: Ctx, token: string) {
   if (ctx.actor.kind !== "SYSTEM") throw new AccessDenied("Only the answer link can do that.", 403);
   const tripBoatId = tripBoatIdOfToken(token);
   if (!tripBoatId) throw new AccessDenied("That link doesn't work any more.", 404);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pickableRegions, regionNameIn, regionOffBlocker } from "./regions";
+import { pickableRegions, regionClosedMessage, regionNameIn, regionOffBlocker } from "./regions";
 
 describe("regionOffBlocker", () => {
   it("lets a region with no live boats be turned off", () => {
@@ -54,5 +54,21 @@ describe("regionNameIn", () => {
     ];
     expect(regionNameIn(regions, "greece")).toBe("Greece");
     expect(regionNameIn([], "chicago")).toBe("chicago");
+  });
+});
+
+describe("regionClosedMessage", () => {
+  it("lets new records into a region that's on, or none", () => {
+    expect(regionClosedMessage({ name: "Miami", isActive: true }, "trips", "staff")).toBeNull();
+    expect(regionClosedMessage(null, "leads", "public")).toBeNull();
+  });
+
+  it("refuses new records in an off region, and tells staff where to turn it on", () => {
+    expect(regionClosedMessage({ name: "Greece", isActive: false }, "boats", "public")).toBe(
+      "KOS isn't taking new boats in Greece right now."
+    );
+    expect(regionClosedMessage({ name: "Greece", isActive: false }, "leads", "staff")).toBe(
+      "KOS isn't taking new leads in Greece right now. Turn it on in Settings > Regions first."
+    );
   });
 });

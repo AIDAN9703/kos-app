@@ -42,6 +42,7 @@ import {
   cancellationOwnerShareCents,
   charterFromRates,
   depositCents,
+  keptCents,
   moneyCard,
   payoutHold,
   refundableCents,
@@ -54,8 +55,7 @@ import {
   type RateFact,
 } from "@/shared/money";
 import { refundablePayments } from "@/shared/money/refund-split";
-import { attentionFlagsFor } from "./board.searchParams";
-import { attentionFlags, DECISION_HOLDS } from "./domain/attention";
+import { attentionFlags, attentionFlagsFor, DECISION_HOLDS } from "./domain/attention";
 import { checkBoatWindow } from "./domain/boat-rules";
 import { confirmationGaps } from "./domain/confirmation";
 import { hideOwnerNames } from "./domain/hide-owners";
@@ -290,7 +290,7 @@ function buildTripPage(
     }
   );
   const totalBefore = totalBeforeCreditsCents(facts.lines);
-  const kept = Math.max(0, money.paidCents);
+  const kept = Math.max(0, keptCents(facts)); // refunds not sent yet aren't kept
 
   // The money card (PORTALS 8.1): the brought broker at their rate, the owners' payout days.
   const broker = extras.broker;
@@ -300,6 +300,7 @@ function buildTripPage(
     broker: broker
       ? { name: broker.name, isTeam: broker.isTeam, defaultCommissionBps: broker.defaultCommissionBps }
       : null,
+    commissions: facts.commissions,
     boats: data.boats,
     timezone: data.timezone,
   });
@@ -387,7 +388,7 @@ function buildTripPage(
             name: data.broughtBy.name,
             // The rate and team flag are economics: admins, or the broker who brought it.
             isTeam: econ || ownBroker ? (broker?.isTeam ?? false) : null,
-            rateBps: econ || ownBroker ? (broker?.defaultCommissionBps ?? null) : null,
+            rateBps: econ || ownBroker ? (cardBroker?.rateBps ?? null) : null,
           }
         : null,
     regionId: trip.regionId as TripPageVM["regionId"],

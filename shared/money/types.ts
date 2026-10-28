@@ -73,8 +73,15 @@ export interface CostFact {
 }
 
 export interface CommissionFact {
+  /** The last worked-out amount: final once locked on a Completed trip, or paid. */
   amountCents: Cents;
   status: CommissionStatus;
+  /** The broker's rate, frozen on the trip when it was booked; null (or absent) for a fixed amount. */
+  rateBps?: Bps | null;
+  /** When the trip's close (Completed or Cancelled) locked it. */
+  lockedAt?: Date | null;
+  /** The region-local day it's payable, set when it's locked. */
+  payableOn?: LocalDate | null;
 }
 
 /** The trip's payment terms, as snapshotted on the trip. */

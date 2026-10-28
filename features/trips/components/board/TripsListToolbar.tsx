@@ -24,11 +24,21 @@ import { CHANNELS } from "@/shared/domain/values";
 import { CHANNEL_LABELS } from "../../trip-presentation";
 import type { StaffOption } from "./AssignedCell";
 
-const SCOPES: SegmentedOption<"mine" | "unassigned" | null>[] = [
-  { value: "mine", label: "Mine" },
-  { value: "unassigned", label: "Unassigned" },
-  { value: null, label: "Everyone" },
-];
+type Scope = "mine" | "unassigned" | null;
+
+/** A broker's list is only ever theirs and the unassigned (PORTALS 5.1), so both together are "All", not "Everyone". */
+const SCOPES: Record<"admin" | "broker", SegmentedOption<Scope>[]> = {
+  admin: [
+    { value: "mine", label: "Mine" },
+    { value: "unassigned", label: "Unassigned" },
+    { value: null, label: "Everyone" },
+  ],
+  broker: [
+    { value: "mine", label: "Mine" },
+    { value: "unassigned", label: "Unassigned" },
+    { value: null, label: "All" },
+  ],
+};
 
 const TIME_LABELS = { upcoming: "Upcoming", past: "Past" } as const;
 
@@ -39,6 +49,7 @@ const TIME_LABELS = { upcoming: "Upcoming", past: "Past" } as const;
  * active filters sit under it as chips. Pills scroll sideways on a phone.
  */
 export function TripsListToolbar({
+  portal = "admin",
   counts,
   lane,
   newHref,
@@ -46,6 +57,7 @@ export function TripsListToolbar({
   regions,
   choices,
 }: {
+  portal?: "admin" | "broker";
   counts: Record<Lane, number>;
   /** The lane shown ("all" while a search looks across every lane). */
   lane: Lane | "all";
@@ -113,7 +125,7 @@ export function TripsListToolbar({
             value={filters.search}
             // Typing a search looks across every lane (9.2); a lane picked after narrows it.
             onChange={(search) => update(filters.search === "" && search !== "" ? { search, lane: null } : { search })}
-            placeholder="Search every trip and lead"
+            placeholder={portal === "broker" ? "Search your trips and leads" : "Search every trip and lead"}
           />
         </div>
 
@@ -130,7 +142,7 @@ export function TripsListToolbar({
         <div className="-mx-1 max-w-full shrink-0 overflow-x-auto px-1 [scrollbar-width:none]">
           <SegmentedPills
             label="Assigned to"
-            options={SCOPES}
+            options={SCOPES[portal]}
             value={filters.scope}
             onChange={(scope) => update({ scope, staff: null })}
           />

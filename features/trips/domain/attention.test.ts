@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_POLICY } from "@/shared/domain/policy";
 import type { TripStage } from "@/shared/domain/values";
 import type { TripMoney } from "@/shared/money/trip-money";
-import { attentionFlags } from "./attention";
+import { ATTENTION_FLAGS, attentionFlags, attentionFlagsFor } from "./attention";
 
 const money = (m: Partial<TripMoney> = {}): TripMoney => ({
   totalCents: 200_000,
@@ -248,5 +248,15 @@ describe("attentionFlags", () => {
       "DISPUTE_OPEN",
       "IMPORT_CLASH",
     ]);
+  });
+});
+
+describe("attentionFlagsFor", () => {
+  it("gives admins every flag, and keeps the owner-pay flags from anyone who doesn't see economics", () => {
+    expect(attentionFlagsFor(true)).toEqual([...ATTENTION_FLAGS]);
+    const broker = attentionFlagsFor(false);
+    expect(broker).not.toContain("OWNER_PAY_MISSING");
+    expect(broker).not.toContain("OWNER_PAY_DECISION");
+    expect(broker).toHaveLength(ATTENTION_FLAGS.length - 2);
   });
 });

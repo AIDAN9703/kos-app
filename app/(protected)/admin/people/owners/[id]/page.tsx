@@ -17,6 +17,7 @@ import { OwnerDetailsPanel } from "@/features/owner-accounts/components/admin/Ow
 import { OwnerFaceHeader } from "@/features/owner-accounts/components/admin/OwnerFaceHeader";
 import { OwnerWaitingPanel } from "@/features/owner-accounts/components/admin/OwnerWaitingPanel";
 import { TeamPanel } from "@/features/owner-accounts/components/TeamPanel";
+import { getKeptByKosThisMonth } from "@/features/money/money.data";
 import { OwnerPayoutsPanel } from "@/features/owner-payouts/components/OwnerPayoutsPanel";
 import { getOwnerPayouts } from "@/features/owner-payouts/owner-payouts.data";
 import { getOwnerFaceExtras } from "@/features/people/owner-face.data";
@@ -33,11 +34,12 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
   const [{ id }, session] = await Promise.all([params, requireAuth()]);
   const account = await getOwnerAccount(id);
   if (!account) notFound();
-  const [movable, owners, payouts, extras] = await Promise.all([
+  const [movable, owners, payouts, extras, keptByKos] = await Promise.all([
     listMovableBoats(),
     listOwnerAccountOptions(),
     getOwnerPayouts(account.id),
     getOwnerFaceExtras(account.id),
+    account.isHouse ? getKeptByKosThisMonth() : null,
   ]);
   const now = new Date();
 
@@ -66,6 +68,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
             isHouse={account.isHouse}
             setup={account}
             payouts={payouts}
+            keptByKos={keptByKos}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-4 xl:col-span-5">

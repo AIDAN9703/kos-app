@@ -98,8 +98,9 @@ export interface LeadHeaderProps {
  * The lead face's header (PORTALS 9.3): the trip page's anatomy with "Lead"
  * where the number goes. The boat they asked about behind it, their name
  * (to their person page) and only "Created X ago" under it; on the right
- * the budget, one gold button (Reply, then Build the trip) and ⋯ with Close
- * and Reopen. Under it, one line: email · phone · Assigned to.
+ * one gold button (Reply, then Build the trip) and ⋯ with Close and Reopen.
+ * Under it, one line: email · phone · Assigned to. The budget shows once, in
+ * the money card (LeadFaceScreen).
  */
 export function LeadHeader(p: LeadHeaderProps) {
   const { pending, run } = useRun();

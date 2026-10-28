@@ -4,6 +4,7 @@ import {
   type ImportClash,
 } from "@/features/availability/queries/imported-events.reads";
 import { revertCheckoutHold } from "@/features/availability/use-cases/revert-checkout-hold";
+import { syncTripCommission } from "@/features/commissions/use-cases/sync-trip-commission";
 import { logEvent, type EventInput } from "@/features/history/log";
 import { alertTeam, type TeamAlert } from "@/features/messaging/alerts";
 import { sendMessage } from "@/features/messaging/send";
@@ -148,6 +149,8 @@ export async function moveStage(
 ): Promise<string> {
   assertMove(trip.stage, to, { receivedCents: o.receivedCents });
   await updateTrip(ctx.tx, trip.id, { ...o.patch, stage: to });
+  // Booked freezes the broker's rate, done locks the commission, Lost cancels it (PORTALS 10.1 row 34).
+  await syncTripCommission(ctx, { tripId: trip.id });
   return logEvent(ctx, {
     tripId: trip.id,
     type: EVENT_TYPES.STAGE_CHANGED,

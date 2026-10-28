@@ -1,6 +1,7 @@
 import { sweepExpiredHolds } from "@/features/availability/use-cases/sweep-expired-holds";
 import { syncAllExternalCalendarsFlow } from "@/features/availability/use-cases/sync-all-external-calendars.flow";
 import { alertRepliesDueFlow } from "@/features/inquiries/use-cases/alert-replies-due.flow";
+import { closeStaleLeads } from "@/features/inquiries/use-cases/close-stale-leads";
 import { syncCustomersToResendFlow } from "@/features/marketing/resend-sync.flow";
 import { retryFailedMessagesFlow } from "@/features/messaging/send";
 import { runDailyPayoutsFlow } from "@/features/owner-payouts/use-cases/run-daily-payouts.flow";
@@ -17,6 +18,7 @@ import { insuranceReminders } from "./jobs/insurance-reminders";
 import { monthlyStatements } from "./jobs/monthly-statements";
 import { notConfirmedAlerts } from "./jobs/not-confirmed-alerts";
 import { ownerAskJobs } from "./jobs/owner-asks";
+import { ownerDeclineEscalations } from "./jobs/owner-declines";
 import { thankYouEmails } from "./jobs/thank-you";
 import { tripDetailsEmails } from "./jobs/trip-details";
 
@@ -60,6 +62,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("reply-alerts", alertRepliesDueFlow),
     flowStep("not-confirmed-alerts", notConfirmedAlerts),
     flowStep("owner-asks", ownerAskJobs),
+    flowStep("owner-declines", ownerDeclineEscalations),
     flowStep("trip-details", tripDetailsEmails),
     flowStep("balance-reminders", balanceReminders),
     flowStep("thank-you", thankYouEmails),
@@ -71,6 +74,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("stripe-reconcile", reconcileStripeFlow),
     flowStep("monthly-statements", monthlyStatements),
     flowStep("captain-tomorrow", captainTomorrowNotices),
+    transactionStep("close-stale-leads", closeStaleLeads),
   ],
   /** Hourly: the iCal import, then flagImportClashes (both inside the flow). */
   "calendar-sync": [flowStep("calendar-sync", syncAllExternalCalendarsFlow)],

@@ -2,13 +2,17 @@ import "server-only";
 
 import { z } from "zod";
 import { db } from "@/database/client";
+import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import type { CalendarItem } from "@/features/trips/board.types";
+import { openableTrips } from "@/features/trips/domain/staff-scope";
+import { tripStaffOf } from "@/features/trips/queries/trip-staff.reads";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { listCalendar } from "@/features/trips/queries/trip-views.reads";
 import { localDate } from "@/shared/domain/local-time";
 import { REGION_IDS } from "@/shared/domain/values";
-import { parseOrThrow } from "@/shared/lib/errors";
+import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import { scopeGridItem } from "./domain/calendar-scope";
 import {
   GRID_RANGES,
   gridDays,
@@ -24,9 +28,16 @@ import { findImportClashes } from "./queries/imported-events.reads";
 
 /**
  * The Calendar pill (PORTALS 9.5): boats as rows, days as columns, with
- * every trip, hold, block and imported event on them. Guests' names are on
- * it, so it needs trip:view-all (admins). With Find on, the page passes the
- * free boats' ids, in fit order, and the rows are just those.
+ * every trip, hold, block and imported event on them. With Find on, the page
+ * passes the free boats' ids, in fit order, and the rows are just those.
+ *
+ * Admins see everything. A broker (5.1) gets the same grid, read-only:
+ * - guests' names and links only on their own and the unassigned trips;
+ *   anyone else's read "Booked" or "Held" (scopeGridItem)
+ * - no block notes or imported summaries
+ * - owners' names (the owner filter) only for a team broker; an outside
+ *   broker's ?owner is ignored, as in Find a free boat
+ * - trips open, and new ones start, under /brokers/trips; boats don't open.
  */
 
 const localDay = z
@@ -59,14 +70,17 @@ const KINDS: Record<CalendarItem["kind"], GridItemKind> = {
  * default. Completed trips are on it; Lost and Cancelled ones aren't.
  */
 export async function getFleetCalendar(raw: unknown): Promise<FleetCalendarVM> {
-  const user = await assertCan({ trip: ["view-all"] });
+  const user = await assertCan({ trip: ["view"] });
+  if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
   const input = parseOrThrow(inputSchema, raw);
+  const viewer = { userId: user.id, viewAll: can(user, { trip: ["view-all"] }) };
+  const seesOwners = viewer.viewAll || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const today = localDate(new Date(), DEFAULT_TIMEZONE);
   const range = input.range ?? "14";
   const days = gridDays(input.from ?? today, range);
   const read = gridReadRange(days);
   const regionId = input.regionId ?? null;
-  const ownerAccountId = input.ownerAccountId ?? null;
+  const ownerAccountId = seesOwners ? (input.ownerAccountId ?? null) : null;
   const size = input.size ?? null;
 
   const items = await listCalendar(db, read, {
@@ -96,27 +110,34 @@ export async function getFleetCalendar(raw: unknown): Promise<FleetCalendarVM> {
       .map((b) => ({ boatId: b.boatId, startsAt: b.startsAt, busyUntil: b.busyUntil }))
   );
   const clashing = clashingItemIds({ trips: items, busy, imports });
-  const guests = await listTripGuestNames(
-    db,
-    items.flatMap((i) => (i.tripId ? [i.tripId] : []))
-  );
+  const tripIds = items.flatMap((i) => (i.tripId ? [i.tripId] : []));
+  const opens = viewer.viewAll
+    ? new Set(tripIds)
+    : openableTrips(tripIds, await tripStaffOf(db, tripIds), viewer);
+  const guests = await listTripGuestNames(db, [...opens]);
 
   const byBoat = new Map<string, GridItem[]>();
   for (const i of items) {
-    const gridItem: GridItem = {
-      id: i.id,
-      boatId: i.boatId,
-      kind: KINDS[i.kind],
-      startsAt: i.startsAt,
-      endsAt: i.endsAt,
-      tripId: i.tripId,
-      tripRef: i.tripRef,
-      guestName: i.tripId ? (guests.get(i.tripId) ?? null) : null,
-      busyKind: i.busyKind,
-      // A block's own note; an imported event's summary is its label.
-      note: i.kind === "BLOCK" ? (notes.get(i.id) ?? null) : i.kind === "IMPORTED" ? i.label : null,
-      clash: clashing.has(i.id),
-    };
+    const gridItem: GridItem = scopeGridItem(
+      {
+        id: i.id,
+        boatId: i.boatId,
+        kind: KINDS[i.kind],
+        startsAt: i.startsAt,
+        endsAt: i.endsAt,
+        tripId: i.tripId,
+        tripRef: i.tripRef,
+        guestName: i.tripId ? (guests.get(i.tripId) ?? null) : null,
+        busyKind: i.busyKind,
+        // A block's own note; an imported event's summary is its label.
+        note:
+          i.kind === "BLOCK" ? (notes.get(i.id) ?? null) : i.kind === "IMPORTED" ? i.label : null,
+        clash: clashing.has(i.id),
+        ownerAsked: i.ownerAsked ?? false,
+      },
+      viewer,
+      opens
+    );
     byBoat.set(i.boatId, [...(byBoat.get(i.boatId) ?? []), gridItem]);
   }
 
@@ -134,7 +155,9 @@ export async function getFleetCalendar(raw: unknown): Promise<FleetCalendarVM> {
       timezone: b.timezone,
       items: byBoat.get(b.id) ?? [],
     })),
-    owners: await listBoatOwners(db),
+    owners: seesOwners ? await listBoatOwners(db) : [],
     canBlock: can(user, { boat: ["block"] }),
+    tripsBase: user.isAdmin ? "/admin/trips" : "/brokers/trips",
+    opensBoats: user.isAdmin,
   };
 }

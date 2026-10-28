@@ -444,3 +444,19 @@ export async function relinkLegacyDispute(
     .returning({ id: disputes.id });
   return moved.length > 0;
 }
+
+/**
+ * A hand refund (Zelle, cash, check) staff marked sent: PENDING → SUCCEEDED
+ * with the day it went out. Only a refund with no Stripe id moves here.
+ * Returns false when it wasn't pending any more (a double click).
+ */
+export async function settleHandRefund(tx: Tx, refundId: string, refundedAt: Date): Promise<boolean> {
+  const rows = await tx
+    .update(refunds)
+    .set({ status: "SUCCEEDED", refundedAt, updatedAt: sql`now()` })
+    .where(
+      and(eq(refunds.id, refundId), eq(refunds.status, "PENDING"), isNull(refunds.stripeRefundId))
+    )
+    .returning({ id: refunds.id });
+  return rows.length > 0;
+}

@@ -2,15 +2,21 @@ import { tool } from "ai";
 import { formatInTimeZone } from "date-fns-tz";
 import { z } from "zod";
 
-import { relativeTo, splitAttentionLabel } from "@/features/admin/attention";
+import { relativeTo } from "@/features/admin/attention";
 import { listInquiries } from "@/features/inquiries/inquiries.data";
+import { LANES, LANE_LABELS, tripLane } from "@/features/pipeline/domain/lanes";
+import { WAITING_ON, WAITING_ON_LABELS } from "@/features/pipeline/domain/next-move";
+import { PAID_LABELS } from "@/features/pipeline/domain/row-words";
+import { getPipeline } from "@/features/pipeline/pipeline.data";
+import type { NextCell, PipelineRow } from "@/features/pipeline/pipeline.types";
 import {
-  getFleetLeaders,
-  getNeedsAttention,
-  getOutstandingBalances,
-  getMonthlyTrend,
-} from "@/features/reports/reports.data";
-import type { BoardRow } from "@/features/trips/board.types";
+  NEEDS_YOU_GROUP_LABELS,
+  NEEDS_YOU_KIND_LABELS,
+  needsYouGroup,
+} from "@/features/reports/domain/needs-you";
+import { getNeedsYou } from "@/features/reports/needs-you.data";
+import { getFleetLeaders, getMonthlyTrend } from "@/features/reports/reports.data";
+import { getNextSevenDays } from "@/features/reports/today.data";
 import { getTripPage } from "@/features/trips/trip.data";
 import {
   ATTENTION_FLAG_LABELS,
@@ -21,17 +27,17 @@ import {
   PAYMENT_STATUS_LABELS,
   STAGE_LABELS,
 } from "@/features/trips/trip-presentation";
-import { getTripsBoard } from "@/features/trips/trips-board.data";
 import { parseTripRef } from "@/shared/domain/trip-ref";
-import { INQUIRY_STATUSES, REGION_IDS, TRIP_STAGES, type TripStage } from "@/shared/domain/values";
+import { INQUIRY_STATUSES, REGION_IDS } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
 
 /**
  * The assistant's toolbox: the admin's own doors, thinly wrapped. Every tool
- * runs the same access-checked reads the board, the trip page, the inbox and
- * the desk use; the model never touches the database and never writes.
- * Outputs are pre-formatted (money as dollars, times in each trip's own
- * zone) so the model reports numbers instead of working them out.
+ * runs the same access-checked reads the screens use (the Trips list with
+ * its lanes and Next column, the trip page, the leads, Today's Next 7 days
+ * and Needs you, the reports); the model never touches the database and
+ * never writes. Outputs are pre-formatted (money as dollars, times in each
+ * trip's own zone) so the model reports numbers instead of working them out.
  */
 
 const money = (cents: number | null | undefined) => (cents == null ? null : formatCents(cents));
@@ -40,88 +46,76 @@ const money = (cents: number | null | undefined) => (cents == null ? null : form
 const COMPANY_TIMEZONE = "America/New_York";
 const companyTime = (at: Date) => formatInTimeZone(at, COMPANY_TIMEZONE, "EEE MMM d, yyyy · h:mm a zzz");
 
-const OPEN: TripStage[] = ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"];
+/** The Next cell in words: the move, and whose it is (Us, Owner or Guest). */
+function nextWords(cell: NextCell): { next: string | null; whoseMove: string | null } {
+  switch (cell.kind) {
+    case "none":
+      return { next: null, whoseMove: null };
+    case "ready":
+      return { next: cell.label, whoseMove: null };
+    case "chip":
+      return { next: cell.label, whoseMove: WAITING_ON_LABELS[cell.party] };
+    default:
+      return { next: cell.label, whoseMove: WAITING_ON_LABELS.us };
+  }
+}
 
-function boardSummary(row: BoardRow) {
+/** One row of the Trips list, as the page shows it. */
+function rowSummary(row: PipelineRow) {
   return {
-    tripId: row.tripId,
-    ref: row.tripRef,
-    link: `/admin/trips/${row.tripId}`,
-    customer: row.customerName,
-    stage: STAGE_LABELS[row.stage],
-    boats: row.boats.map((b) => ({
-      boat: b.name,
-      when: formatBoatWhen(b.startsAt, b.endsAt, row.timezone, { zone: true, year: true }),
-    })),
-    region: row.regionId,
-    assignedTo: row.staffName,
-    total: money(row.totalCents),
-    paid: money(row.paidCents),
-    balance: money(row.balanceCents),
-    paymentStatus: PAYMENT_STATUS_LABELS[row.paymentStatus],
-    balanceDue: row.dueDate,
-    holdExpires: row.holdExpiresAt ? formatInTimeZone(row.holdExpiresAt, row.timezone, "EEE MMM d · h:mm a zzz") : null,
-    needsAttention: row.attention.map((f) => ATTENTION_FLAG_LABELS[f]),
+    kind: row.kind,
+    id: row.id,
+    ref: row.ref,
+    link: row.href,
+    source: row.source,
+    guest: row.guestName,
+    what: row.title,
+    when: row.detail,
+    ...nextWords(row.next),
+    total: row.budget ? undefined : money(row.totalCents),
+    budget: row.budget ? money(row.totalCents) : undefined,
+    paid: row.paid ? PAID_LABELS[row.paid] : null,
+    kosKeeps: money(row.kosKeepsCents) ?? undefined,
+    assignedTo: row.assigned?.name ?? null,
   };
 }
 
-/** Departures whose crew and owner confirmations are read (one trip page each). */
-const GAPS_CHECKED = 20;
-/** Trip pages read at a time, so a long list doesn't take every database connection. */
-const GAPS_AT_ONCE = 5;
-
-/**
- * What each trip still lacks before it sails, from its trip page: the boats
- * with no captain, the boats the owner hasn't confirmed, and the balance
- * still owed. A trip that can't be read is left out.
- */
-async function departureGaps(tripIds: string[]) {
-  const out = new Map<string, { noCaptain: string[]; ownerNotConfirmed: string[]; balanceOwed: string | null }>();
-  for (let i = 0; i < tripIds.length; i += GAPS_AT_ONCE) {
-    const pages = await Promise.all(tripIds.slice(i, i + GAPS_AT_ONCE).map((id) => getTripPage(id).catch(() => null)));
-    for (const t of pages) {
-      if (!t) continue;
-      const boats = t.boats.filter((b) => b.removedAt === null);
-      out.set(t.tripId, {
-        noCaptain: boats.filter((b) => b.captain === null).map((b) => b.boatName),
-        ownerNotConfirmed: boats.filter((b) => b.ownerConfirmedAt === null).map((b) => b.boatName),
-        balanceOwed: t.money.balanceCents > 0 ? money(t.money.balanceCents) : null,
-      });
-    }
-  }
-  return out;
+/** The trip a reference like KOS-1042 names, through the Trips list's search. */
+async function tripIdForRef(ref: string): Promise<string | null> {
+  const number = parseTripRef(ref);
+  if (number === null) return null;
+  const found = await getPipeline({ search: ref, limit: 10 }, "admin");
+  return found.rows.find((r) => r.kind === "trip" && parseTripRef(r.ref) === number)?.id ?? null;
 }
 
 export const assistantTools = {
   search_trips: tool({
     description:
-      "Search trips by customer name, email, phone, boat name or reference (KOS-1042). Filter by stage and by whether the trip is still to sail or already sailed. Returns up to `limit` trips with money, stage and what needs attention.",
+      "Search the Trips list: every lead and trip in one list, as the Trips page shows it. Filter by lane, by whose move it is, by dates still to come or past, by region. Each row says its Next move and whose move it is, the total (or a lead's budget), how it's paid, and who it's assigned to.",
     inputSchema: z.object({
-      query: z.string().max(200).optional().describe("Free text: customer name, email, phone, boat name or KOS-1234"),
-      stages: z
-        .array(z.enum(TRIP_STAGES))
+      query: z.string().max(200).optional().describe("Free text: guest name, email, phone, boat name or KOS-1234. A search looks across every lane."),
+      lane: z
+        .enum(LANES)
         .optional()
         .describe(
-          "REQUESTED = asked, not priced yet; QUOTED = priced and sent; RESERVED = booked (deposit or more received, or reserved without payment); CONFIRMED = boats and captains confirmed; COMPLETED = sailed; LOST = closed with nothing received; CANCELLED = closed after money was received. Omit for open trips (Requested to Confirmed)."
+          "open = new + quoted + booked (the default); new = new leads and requests not priced yet; quoted = priced and sent, dates held; booked = Reserved or Confirmed; done = sailed; closed = lost or cancelled."
         ),
-      all: z.boolean().optional().describe("true = every stage, closed ones included (ignored when stages is given)"),
+      waitingOn: z.enum(WAITING_ON).optional().describe("Whose move it is: us (KOS), owner, or guest"),
       time: z.enum(["upcoming", "past"]).optional().describe("Trip dates relative to now"),
       region: z.enum(REGION_IDS).optional(),
       limit: z.number().int().min(1).max(50).default(15),
     }),
-    execute: async ({ query, stages, all, time, region, limit }) => {
-      const now = new Date();
-      const result = await getTripsBoard({
-        stages: stages ?? (all ? undefined : OPEN),
-        text: query?.trim() || undefined,
-        regionId: region,
-        from: time === "upcoming" ? now : undefined,
-        to: time === "past" ? now : undefined,
-        sort: time === "past" ? "created" : "start",
-        page: 1,
-        pageSize: limit,
-      });
-      return { totalMatching: result.total, trips: result.rows.map(boardSummary) };
+    execute: async ({ query, lane, waitingOn, time, region, limit }) => {
+      const result = await getPipeline(
+        { search: query ?? "", lane, waiting: waitingOn, time, region, page: 1, limit },
+        "admin"
+      );
+      return {
+        lane: result.lane === "all" ? "every lane (a search)" : LANE_LABELS[result.lane],
+        totalMatching: result.total,
+        laneCounts: Object.fromEntries(LANES.map((l) => [LANE_LABELS[l], result.counts[l]])),
+        rows: result.rows.map(rowSummary),
+      };
     },
   }),
 
@@ -133,12 +127,10 @@ export const assistantTools = {
     }),
     execute: async ({ trip }) => {
       let tripId = trip.trim();
-      const number = parseTripRef(tripId);
-      if (number !== null) {
-        const found = await getTripsBoard({ text: tripId, page: 1, pageSize: 5 });
-        const match = found.rows.find((r) => parseTripRef(r.tripRef) === number);
-        if (!match) return { error: `No trip ${tripId}` };
-        tripId = match.tripId;
+      if (parseTripRef(tripId) !== null) {
+        const found = await tripIdForRef(tripId);
+        if (!found) return { error: `No trip ${tripId}` };
+        tripId = found;
       } else if (!z.string().uuid().safeParse(tripId).success) {
         return { error: "Give a trip id or a reference like KOS-1042" };
       }
@@ -150,6 +142,7 @@ export const assistantTools = {
         tripId: t.tripId,
         ref: t.tripRef,
         link: `/admin/trips/${t.tripId}`,
+        lane: LANE_LABELS[tripLane(t.stage)],
         stage: STAGE_LABELS[t.stage],
         nextStep: t.next.kind === "none" ? null : t.next.label,
         needsAttention: t.attention.map((f) => ATTENTION_FLAG_LABELS[f]),
@@ -292,57 +285,46 @@ export const assistantTools = {
 
   upcoming_departures: tool({
     description:
-      "Booked trips (Reserved or Confirmed) out now or leaving in the next N days, soonest first. For the first 20 it also lists what each still lacks: boats with no captain, boats the owner hasn't confirmed, and money still owed. Times are in each trip's own zone.",
-    inputSchema: z.object({ days: z.number().int().min(1).max(90).default(7) }),
-    execute: async ({ days }) => {
-      const now = new Date();
-      const result = await getTripsBoard({
-        stages: ["RESERVED", "CONFIRMED"],
-        from: now,
-        to: new Date(now.getTime() + days * 86_400_000),
-        sort: "start",
-        page: 1,
-        pageSize: 100,
-      });
-      const gaps = await departureGaps(result.rows.slice(0, GAPS_CHECKED).map((r) => r.tripId));
+      "Today's Next 7 days: every booked boat leaving today through the sixth day after, by day, with its readiness (the owner's OK, the captain, the money). For later dates, use search_trips with lane booked and time upcoming.",
+    inputSchema: z.object({}),
+    execute: async () => {
+      const { days, nextDeparture } = await getNextSevenDays();
       return {
-        count: result.total,
-        gapsChecked: Math.min(result.rows.length, GAPS_CHECKED),
-        trips: result.rows.map((row) => {
-          const starts = row.boats.map((b) => b.startsAt.getTime());
-          const first = starts.length > 0 ? new Date(Math.min(...starts)) : null;
-          return {
-            ...boardSummary(row),
-            startsIn: first ? relativeTo(first, now) : null,
-            stillLacks: gaps.get(row.tripId) ?? undefined,
-          };
-        }),
+        nextDeparture,
+        days: days.map((d) => ({
+          day: d.label,
+          boats: d.rows.map((r) => ({
+            ref: r.tripRef,
+            link: `/admin/trips/${r.tripId}`,
+            time: r.time,
+            boat: r.boatName,
+            guest: r.customerName,
+            guests: r.guests,
+            ready: r.chips.filter((c) => !c.missing).map((c) => c.label),
+            stillLacks: r.chips.filter((c) => c.missing).map((c) => c.label),
+          })),
+        })),
       };
     },
   }),
 
   action_queue: tool({
     description:
-      "What needs a person right now: Needs attention (money that landed without reserving, refunds due, overdue balances, trips starting soon that aren't confirmed, holds expiring, calendar clashes, disputes, owner pay to decide, replies due, insurance expiring, failed owner payouts), plus the booked trips that still owe money.",
+      "Needs you, as Today and the bell show it: one row per job (replies due, owners to answer, captains to assign, money to collect or refund, failed sends and jobs), soonest first, grouped Now, Today and This week, with who it's assigned to.",
     inputSchema: z.object({}),
     execute: async () => {
-      const now = new Date();
-      const [attention, balances] = await Promise.all([getNeedsAttention(), getOutstandingBalances()]);
+      const { rows, generatedAt, waitingOnOwners } = await getNeedsYou();
       return {
-        needsAttention: attention.slice(0, 40).map((a) => {
-          const { kind, subject } = splitAttentionLabel(a.label);
-          return { kind, about: subject, link: a.href, when: `${companyTime(a.at)} (${relativeTo(a.at, now)})` };
-        }),
-        moreNotShown: Math.max(0, attention.length - 40),
-        balancesToCollect: balances.slice(0, 25).map((b) => ({
-          ref: b.tripRef,
-          link: `/admin/trips/${b.tripId}`,
-          customer: b.customerName,
-          balance: money(b.balanceCents),
-          due: b.dueDate,
-          overdue: b.overdue || undefined,
+        waitingOnOwners,
+        needsYou: rows.slice(0, 40).map((r) => ({
+          group: NEEDS_YOU_GROUP_LABELS[needsYouGroup(r, generatedAt)],
+          kind: NEEDS_YOU_KIND_LABELS[r.kind],
+          what: r.detail ? `${r.title} · ${r.detail}` : r.title,
+          link: r.href,
+          when: `${companyTime(r.at)} (${relativeTo(r.at, generatedAt)})`,
+          assignedTo: r.assignee?.name ?? null,
         })),
-        balancesTotal: balances.length,
+        moreNotShown: Math.max(0, rows.length - 40),
       };
     },
   }),

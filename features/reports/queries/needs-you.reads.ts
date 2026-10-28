@@ -38,8 +38,10 @@ import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { LocalDate } from "@/shared/domain/local-time";
 import {
   failedJobFacts,
+  lateJobFacts,
   type Assignee,
   type FailedJobFacts,
+  type LateJobFacts,
   type FailedMessageFacts,
   type FailedStripeEventFacts,
   type GuestContact,
@@ -431,6 +433,23 @@ export async function failedJobRuns(q: Queryable, now: Date): Promise<FailedJobF
 }
 
 /**
+ * What the jobs' latest runs say (one read of latestJobRuns): those that
+ * failed in the last week, and, where the schedule runs them (`scheduled`),
+ * those with no run in twice their interval.
+ */
+export async function jobHealth(
+  q: Queryable,
+  now: Date,
+  scheduled: boolean
+): Promise<{ failed: FailedJobFacts[]; late: LateJobFacts[] }> {
+  const latest = await latestJobRuns(q);
+  return {
+    failed: failedJobFacts(latest, new Date(now.getTime() - SYSTEM_LOOKBACK_DAYS * DAY_MS)),
+    late: scheduled ? lateJobFacts(latest, now) : [],
+  };
+}
+
+/**
  * Everything Needs you is built from, for one viewer's scope. `economics`:
  * they see owner pay (the suggestion on an owner pay decision). `admin`:
  * they see the payouts to send, what failed and owners' phones. One query at a time: q may
@@ -441,7 +460,7 @@ export async function needsYouFacts(
   scope: StaffScope,
   now: Date,
   policy: Policy,
-  o: { economics: boolean; admin: boolean }
+  o: { economics: boolean; admin: boolean; cronsScheduled?: boolean }
 ): Promise<NeedsYouFacts> {
   const facts: NeedsYouFacts = {
     trips: await tripFlags(q, scope, now, policy, o.economics),
@@ -454,6 +473,7 @@ export async function needsYouFacts(
     messages: [],
     stripeEvents: [],
     jobs: [],
+    lateJobs: [],
   };
   if (!o.admin) return facts;
   facts.zelle = await zelleDue(q, now);
@@ -469,6 +489,8 @@ export async function needsYouFacts(
   facts.insurance = await insuranceExpiring(q, now);
   facts.messages = await failedMessages(q, now);
   facts.stripeEvents = await failingStripeEvents(q, now);
-  facts.jobs = await failedJobRuns(q, now);
+  const health = await jobHealth(q, now, o.cronsScheduled ?? false);
+  facts.jobs = health.failed;
+  facts.lateJobs = health.late;
   return facts;
 }

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
 import type { GoLiveItem, GoLiveStep } from "@/features/boats/domain/boat-page";
 import { GlassPanel } from "@/shared/admin/components/glass";
@@ -71,17 +71,12 @@ export function GoLivePanel({
               s.done ? "bg-glass-inset text-muted-foreground" : "bg-warning-soft text-foreground"
             )}
           >
-            <span
-              aria-hidden
-              className={cn(
-                "grid size-5 shrink-0 place-items-center rounded-full",
-                s.done ? "bg-success-soft text-success" : "ring-1 ring-inset ring-warning/60"
-              )}
-            >
-              {s.done ? <Check className="size-3" /> : null}
-            </span>
             <span className="min-w-0 flex-1">{s.label}</span>
-            {s.done ? null : (
+            {s.done ? (
+              <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-success-soft px-2.5 text-xs font-semibold text-success ring-1 ring-inset ring-success/40">
+                Done
+              </span>
+            ) : (
               <a href={WHERE[s.step].href} className="shrink-0 text-xs font-semibold underline underline-offset-4">
                 {WHERE[s.step].action}
               </a>

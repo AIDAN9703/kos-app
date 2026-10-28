@@ -22,6 +22,8 @@ export const EVENT_TYPES = {
   OWNER_DATE_TAKEN: "trip.owner_date_taken",
   /** The owner was told about a booking, a change or a cancel. */
   OWNER_TOLD: "trip.owner_told",
+  /** "Problem with this charter? Tell KOS" from the owner's charter page. */
+  OWNER_REPORTED_PROBLEM: "trip.owner_reported_problem",
   CAPTAIN_ASSIGNED: "trip.captain_assigned",
   CREW_CHANGED: "trip.crew_changed",
   OWNER_PAY_SET: "trip.owner_pay_set",
@@ -55,6 +57,9 @@ export const EVENT_TYPES = {
   PAYOUT_RECORDED: "owner_payout.recorded",
   PAYOUT_VOIDED: "owner_payout.voided",
   PAYOUT_FAILED: "owner_payout.failed",
+  /** A broker's commission was written at booking, locked, cancelled or worked out again (PORTALS 12.3). */
+  COMMISSION_COMPUTED: "commission.computed",
+  COMMISSION_PAID: "commission.paid",
   INQUIRY_RECEIVED: "inquiry.received",
   INQUIRY_CLAIMED: "inquiry.claimed",
   INQUIRY_ASSIGNED: "inquiry.assigned",
@@ -73,6 +78,8 @@ export const EVENT_TYPES = {
   BOAT_UNBLOCKED: "boat.unblocked",
   BOAT_OWNER_MOVED: "boat.owner_moved",
   ROLES_CHANGED: "user.roles_changed",
+  /** A broker's rate, team, contact or notes changed (data.brokerId: the broker's timeline). */
+  BROKER_CHANGED: "broker.changed",
   SETTINGS_CHANGED: "settings.changed",
 } as const;
 

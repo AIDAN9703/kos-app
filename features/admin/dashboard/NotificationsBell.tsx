@@ -54,14 +54,24 @@ function BellRow({ row, now }: { row: NeedsYouRow; now: Date }) {
  * same list as Today (one cache), with Today's Mine or Everyone. The badge
  * counts them, red when anything is in Now. Opening it reads the list again.
  * Its rows open the record; the buttons that do the job are on Today.
+ *
+ * In the broker portal (PORTALS 5.1, 3.3) the list is the broker's own
+ * to-dos (the door gives only those), and with no Today page the bell is
+ * the whole list: This week too, every row, no Mine or Everyone.
  */
-export function NotificationsBell() {
+export function NotificationsBell({ portal = "admin" }: { portal?: "admin" | "broker" }) {
+  const broker = portal === "broker";
   const { data, isPending, isError, refetch } = useNeedsYou();
   const now = useNow(data?.generatedAt ?? null);
-  const [scope] = useNeedsYouScope(data?.viewerUserId);
+  const [savedScope] = useNeedsYouScope(data?.viewerUserId);
+  const scope = broker ? "everyone" : savedScope;
   const rows = data && now ? forViewer(data.rows, scope, data.viewerUserId) : [];
   const badge = now ? bellBadge(rows, now) : { count: 0, urgent: false };
-  const groups = now ? groupNeedsYou(rows, now, PER_GROUP, ["now", "today"]) : [];
+  const groups = now
+    ? broker
+      ? groupNeedsYou(rows, now, Infinity)
+      : groupNeedsYou(rows, now, PER_GROUP, ["now", "today"])
+    : [];
   const more = groups.reduce((n, g) => n + g.more.length, 0);
   const later = rows.length - badge.count;
 
@@ -136,12 +146,14 @@ export function NotificationsBell() {
           </div>
         )}
 
-        <Link
-          href="/admin#needs-you"
-          className="block border-t border-border px-4 py-2.5 text-center text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          {more + later > 0 ? `Open Today · ${more + later} more` : "Open Today"}
-        </Link>
+        {broker ? null : (
+          <Link
+            href="/admin#needs-you"
+            className="block border-t border-border px-4 py-2.5 text-center text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            {more + later > 0 ? `Open Today · ${more + later} more` : "Open Today"}
+          </Link>
+        )}
       </PopoverContent>
     </Popover>
   );

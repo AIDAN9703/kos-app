@@ -1,4 +1,3 @@
-import { requireOwner } from "@/shared/lib/utils/auth-utils";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { ComingUp } from "@/features/owner-dashboard/components/ComingUp";
 import { FourWeekOutlook } from "@/features/owner-dashboard/components/FourWeekOutlook";
@@ -10,11 +9,13 @@ import { chartersWithin, splitCharters } from "@/features/owner-dashboard/owner-
 import { waitingOnYou } from "@/features/owner-dashboard/owner-charter-page";
 import { attentionItems, buildOutlook } from "@/features/owner-dashboard/owner-insights";
 import {
+  getMyBoatProblems,
   getMyBoats,
   getMyCharters,
   getMyOutlookBusy,
   getMyOwnerView,
   getMyRequests,
+  requireOwnerPortal,
 } from "@/features/owner-dashboard/owner.data";
 import { getMyPayoutSetup, getMyPayouts } from "@/features/owner-payouts/owner-payouts.data";
 
@@ -24,13 +25,14 @@ import { getMyPayoutSetup, getMyPayouts } from "@/features/owner-payouts/owner-p
  * "You'd earn" on a request card, for the Owner role. One column.
  */
 export default async function OwnerOverviewPage() {
-  await requireOwner();
-  const [view, boats, charters, requests, busy] = await Promise.all([
+  await requireOwnerPortal();
+  const [view, boats, charters, requests, busy, problems] = await Promise.all([
     getMyOwnerView(),
     getMyBoats(),
     getMyCharters(),
     getMyRequests(),
     getMyOutlookBusy(),
+    getMyBoatProblems(),
   ]);
 
   if (boats.length === 0) {
@@ -52,7 +54,7 @@ export default async function OwnerOverviewPage() {
   const now = new Date();
   const { upcoming } = splitCharters(charters, now);
   const waiting = waitingOnYou(requests);
-  const attention = attentionItems(boats, now, money);
+  const attention = attentionItems(boats, now, money, problems);
   const outlook = buildOutlook(boats, busy, now);
   const heroPhoto =
     boats.find((b) => b.active && b.mainImage)?.mainImage ?? boats.find((b) => b.mainImage)?.mainImage ?? null;

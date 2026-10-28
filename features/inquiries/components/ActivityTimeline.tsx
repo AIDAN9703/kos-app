@@ -20,6 +20,7 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { MessageStatus } from "@/shared/domain/values";
 import { cn } from "@/shared/lib/utils/general-utils";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import { AutoChip, timelineActor } from "@/features/jobs/components/AutoChip";
 import { TEAM_TIMEZONE } from "./inquiry-presentation";
 
 /**
@@ -205,17 +206,18 @@ export function ActivityTimeline({
                                 major ? "font-semibold" : "font-medium"
                               )}
                             >
+                              <AutoChip item={item} />
                               {item.summary}
                             </p>
                             <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
                               <span className="tabular-nums" title={item.at.toISOString()}>
                                 {formatInTimeZone(item.at, TEAM_TIMEZONE, "h:mm a")}
                               </span>
-                              {item.actorName ? (
+                              {timelineActor(item) ? (
                                 <>
                                   <span aria-hidden>·</span>
                                   <span className="truncate font-medium text-foreground/70">
-                                    {item.actorName}
+                                    {timelineActor(item)}
                                   </span>
                                 </>
                               ) : null}

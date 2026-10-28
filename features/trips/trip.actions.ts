@@ -314,13 +314,13 @@ export async function markTripLostAction(raw: unknown): Promise<TripActionResult
   });
 }
 
-/** "Cancelled. $1,669.04 went back to the card. Send $1,669.04 back by Zelle, then refund it from the payment." */
+/** "Trip cancelled. $1,669.04 refunded. Send $1,669.04 back by Zelle, then Mark sent in Money > To pay." */
 function cancelledWords(r: Awaited<ReturnType<typeof tripDoor.cancelAndRefund>>): string {
   const back = r.stripeCents + r.recordedCents;
   const parts = ["Trip cancelled."];
   if (back > 0) parts.push(`${formatCents(back)} refunded.`);
   for (const t of r.toSend) {
-    parts.push(`Send ${formatCents(t.amountCents)} back by ${t.method}, then refund it from that payment.`);
+    parts.push(`Send ${formatCents(t.amountCents)} back by ${t.method}, then Mark sent in Money > To pay.`);
   }
   for (const p of r.problems) parts.push(p);
   return parts.join(" ");

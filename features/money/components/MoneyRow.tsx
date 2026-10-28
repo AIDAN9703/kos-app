@@ -89,17 +89,20 @@ export function RowLink({ href, children }: { href: string; children: ReactNode 
 /**
  * One row. The whole row opens `href`; links and buttons inside it sit above
  * that link. `action` is the one thing to do (or a note, like a release
- * date); a row with nothing to do just opens its record.
+ * date); a row with nothing to do just opens its record. Without `href`
+ * (a record the viewer can't open) it's text; `external` opens it in a new tab.
  */
 export function MoneyRow({
   href,
+  external,
   title,
   sub,
   meta,
   amountCents,
   action,
 }: {
-  href: string;
+  href?: string;
+  external?: boolean;
   title: ReactNode;
   sub?: ReactNode;
   meta?: ReactNode;
@@ -109,17 +112,31 @@ export function MoneyRow({
   return (
     <li
       className={cn(
-        "relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2.5 rounded-2xl bg-glass-inset px-4 py-3 transition-colors hover:bg-glass-strong",
-        "lg:min-h-[72px] lg:grid-cols-[minmax(0,1fr)_minmax(0,18rem)_7rem_14rem] lg:items-center lg:gap-x-5 lg:py-2.5 lg:pl-[18px] lg:pr-3"
+        "relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2.5 rounded-2xl bg-glass-inset px-4 py-3 transition-colors",
+        href && "hover:bg-glass-strong",
+        "lg:min-h-[72px] lg:grid-cols-[minmax(0,1fr)_minmax(0,17rem)_7rem_16rem] lg:items-center lg:gap-x-5 lg:py-2.5 lg:pl-[18px] lg:pr-3"
       )}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
-        <Link
-          href={href}
-          className="truncate text-[15px] font-semibold text-foreground after:absolute after:inset-0 after:rounded-2xl"
-        >
-          {title}
-        </Link>
+        {href && external ? (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[15px] font-semibold text-foreground after:absolute after:inset-0 after:rounded-2xl"
+          >
+            {title}
+          </a>
+        ) : href ? (
+          <Link
+            href={href}
+            className="truncate text-[15px] font-semibold text-foreground after:absolute after:inset-0 after:rounded-2xl"
+          >
+            {title}
+          </Link>
+        ) : (
+          <p className="truncate text-[15px] font-semibold text-foreground">{title}</p>
+        )}
         {sub ? <p className="truncate text-[13px] text-muted-foreground">{sub}</p> : null}
       </div>
       {meta ? (

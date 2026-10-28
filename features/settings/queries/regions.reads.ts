@@ -1,4 +1,4 @@
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { boats, regions } from "@/database/schema";
 import type { RegionChoice, RegionRow } from "@/features/settings/settings.types";
@@ -40,4 +40,17 @@ export async function countLiveBoats(q: Queryable, regionId: RegionId): Promise<
     .from(boats)
     .where(and(eq(boats.regionId, regionId), eq(boats.active, true)));
   return row?.n ?? 0;
+}
+
+/** The regions' names and whether each is on, by id (missing ids are left out). */
+export async function getRegionStates(
+  q: Queryable,
+  ids: readonly RegionId[]
+): Promise<Map<RegionId, { name: string; isActive: boolean }>> {
+  if (ids.length === 0) return new Map();
+  const rows = await q
+    .select({ id: regions.id, name: regions.name, isActive: regions.isActive })
+    .from(regions)
+    .where(inArray(regions.id, [...new Set(ids)]));
+  return new Map(rows.map((r) => [r.id as RegionId, { name: r.name, isActive: r.isActive }]));
 }

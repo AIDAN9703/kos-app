@@ -39,7 +39,7 @@ export function CalendarDayList({ vm, dim }: { vm: FleetCalendarVM; dim: boolean
           {items.length > 0 ? (
             <ul className="flex flex-col gap-1.5">
               {items.map(({ placed, boatName }) => {
-                const href = itemHref(placed, day);
+                const href = itemHref(placed, day, vm);
                 const body = (
                   <>
                     <span className="min-w-0 flex-1 truncate">

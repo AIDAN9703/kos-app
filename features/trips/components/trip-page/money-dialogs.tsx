@@ -439,9 +439,9 @@ export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose:
           {current && brokerId === current.brokerId ? (
             <p className="rounded-xl bg-glass-inset px-3 py-2.5 text-sm text-foreground">
               {current.rateBps !== null
-                ? `${formatBps(current.rateBps)} of KOS keeps, ${current.name}'s rate. `
+                ? `${formatBps(current.rateBps)} of KOS keeps on this trip. `
                 : `${current.name} has no rate yet. `}
-              A trip can&apos;t have its own rate yet: it&apos;s set on their page.{" "}
+              A booked trip keeps the rate it was booked at; a new rate is set on their page.{" "}
               {isAdmin ? (
                 <Link href={`/admin/people/${current.brokerId}`} className="font-medium text-primary-strong hover:underline">
                   Open {current.name}

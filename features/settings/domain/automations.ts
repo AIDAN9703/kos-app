@@ -1,5 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { jobSchedule, jobTitle, keyWords, stepLabel } from "@/features/jobs/domain/job-words";
+import { jobLateAt, jobSchedule, jobTitle, keyWords, nextRunAt, stepLabel } from "@/features/jobs/domain/job-words";
 import type { AutomationJob, AutomationStep } from "@/features/settings/settings.types";
 import { formatCents } from "@/shared/money";
 
@@ -67,19 +67,26 @@ export function teamTime(at: Date): string {
 
 /**
  * Every job, in the registry's order with its steps in theirs, with what
- * its last run did. A job that has never run has no last run.
+ * its last run did, and when it runs next. A job that has never run has no
+ * last run. `scheduled`: the schedule runs the jobs here (cronsRunHere);
+ * elsewhere nothing is next and nothing is late.
  */
 export function buildAutomations(
   jobs: readonly { name: string; steps: readonly string[] }[],
-  runs: readonly JobRunFacts[]
+  runs: readonly JobRunFacts[],
+  o: { now: Date; scheduled: boolean }
 ): AutomationJob[] {
   return jobs.map(({ name, steps }) => {
     const run = runs.find((r) => r.job === name) ?? null;
     const outcomes = run ? readSteps(run.result) : new Map<string, StepOutcome>();
+    const next = o.scheduled ? nextRunAt(name, o.now) : null;
+    const lateAt = run ? jobLateAt(name, run.startedAt) : null;
     return {
       job: name,
       title: jobTitle(name),
       schedule: jobSchedule(name),
+      nextRunLabel: next ? teamTime(next) : null,
+      late: o.scheduled && lateAt !== null && lateAt.getTime() <= o.now.getTime(),
       lastRun: run
         ? {
             startedLabel: teamTime(run.startedAt),

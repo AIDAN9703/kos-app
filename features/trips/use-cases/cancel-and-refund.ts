@@ -25,7 +25,8 @@ export interface CancelAndRefundInput {
   refundCents: number;
   /**
    * Payments paid by hand (Zelle, cash, a check) whose part staff already
-   * sent back: recorded now. The other hand-paid parts are left to send.
+   * sent back: recorded now. The other hand-paid parts are saved as pending
+   * refunds, to send and then Mark sent from Money > To pay.
    */
   sentPaymentIds: string[];
   /**
@@ -42,8 +43,8 @@ export interface CancelAndRefundResult {
   toStripe: { refundId: string; paymentIntentId: string; amountCents: number }[];
   /** Hand-paid parts recorded as sent back. */
   recordedCents: number;
-  /** Hand-paid parts staff still have to send back, by method: "Zelle $1,669.04". */
-  toSend: { paymentId: string; amountCents: number; method: string }[];
+  /** Hand-paid parts staff still have to send back, by method: "Zelle $1,669.04", each a pending refund. */
+  toSend: { paymentId: string; amountCents: number; method: string; refundId: string }[];
 }
 
 /**
@@ -54,10 +55,11 @@ export interface CancelAndRefundResult {
  * the price as a cancellation refund does (rule 9.1).
  *
  * Card parts are saved PENDING here and sent to Stripe by the flow after
- * commit. A hand-paid part (Zelle back) is recorded only when staff ticked
- * that they sent it; otherwise it's said on the cancellation ("$1,669.04 to
- * send back by Zelle") and refunded from the payment once sent. Money has no
- * To pay row for guests yet (wave 5).
+ * commit. A hand-paid part (Zelle back) is recorded as sent when staff ticked
+ * that they sent it; otherwise it's a PENDING refund, said on the
+ * cancellation ("$1,669.04 to send back by Zelle"), listed on Money > To pay
+ * and settled there by Mark sent (markRefundSent). Pending, it's no longer
+ * counted as kept (keptCents), so the owners' shares leave it out.
  *
  * Owner pay decided in the dialog is set once the trip is cancelled
  * (setOwnerPay), at the same moment, so it isn't left waiting on a decision.
@@ -104,7 +106,7 @@ export const cancelAndRefund: UseCase<CancelAndRefundInput, CancelAndRefundResul
     const method = rows.find((p) => p.id === paymentId)?.method;
     return method ? PAYMENT_METHOD_LABELS[method] : "hand";
   };
-  const toSend = plan.parts
+  const unsent = plan.parts
     .filter((p) => !p.viaStripe && !sent.has(p.paymentId))
     .map((p) => ({ paymentId: p.paymentId, amountCents: p.amountCents, method: methodOf(p.paymentId) }));
 
@@ -115,8 +117,8 @@ export const cancelAndRefund: UseCase<CancelAndRefundInput, CancelAndRefundResul
     notifyGuest: input.notifyGuest,
     notifyOwners: input.notifyOwners ?? true,
     alsoSay:
-      toSend.length > 0
-        ? toSend.map((t) => `${formatCents(t.amountCents)} to send back by ${t.method}`).join(", ")
+      unsent.length > 0
+        ? unsent.map((t) => `${formatCents(t.amountCents)} to send back by ${t.method}`).join(", ")
         : null,
   });
 
@@ -130,9 +132,10 @@ export const cancelAndRefund: UseCase<CancelAndRefundInput, CancelAndRefundResul
   }
 
   const toStripe: CancelAndRefundResult["toStripe"] = [];
+  const toSend: CancelAndRefundResult["toSend"] = [];
   const recorded: number[] = [];
   for (const part of plan.parts) {
-    if (!part.viaStripe && !sent.has(part.paymentId)) continue;
+    const notSentYet = !part.viaStripe && !sent.has(part.paymentId);
     const prep = await prepareRefund(ctx, {
       paymentId: part.paymentId,
       amountCents: part.amountCents,
@@ -141,7 +144,13 @@ export const cancelAndRefund: UseCase<CancelAndRefundInput, CancelAndRefundResul
       creditCents: part.creditCents,
       notifyGuest: input.notifyGuest,
       idempotencyKey: `${input.idempotencyKey}:${part.paymentId}`,
+      notSentYet,
     });
+    if (notSentYet) {
+      const what = unsent.find((u) => u.paymentId === part.paymentId);
+      if (what) toSend.push({ ...what, refundId: prep.refundId });
+      continue;
+    }
     if (prep.stripe) {
       toStripe.push({
         refundId: prep.refundId,

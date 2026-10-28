@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { jobTitle, stepLabel } from "@/features/jobs/domain/job-words";
+import { jobLateAt, jobSchedule, jobTitle, stepLabel } from "@/features/jobs/domain/job-words";
+import { declineEscalatesAt } from "@/features/jobs/domain/working-hours";
 import { HIDDEN_OWNER, ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import { lastLocalDay, payoutDay } from "@/features/owner-payouts/domain/payout-date";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
@@ -59,6 +60,7 @@ export const NEEDS_YOU_TYPES = {
   MESSAGE_FAILED: { kind: "system", alwaysNow: true, adminOnly: true },
   STRIPE_EVENT_FAILED: { kind: "system", alwaysNow: true, adminOnly: true },
   JOB_FAILED: { kind: "system", alwaysNow: true, adminOnly: true },
+  JOB_LATE: { kind: "system", alwaysNow: true, adminOnly: true },
 } as const satisfies Record<string, { kind: NeedsYouKind; alwaysNow: boolean; adminOnly: boolean }>;
 
 export type NeedsYouType = keyof typeof NEEDS_YOU_TYPES;
@@ -153,6 +155,12 @@ export interface NeedsYouRow {
   /** A phone for the glass Call button, when there's someone to call. Admins' rows only. */
   call: string | null;
   tripId: string | null;
+  /**
+   * Gone to all admins (an owner's no nobody acted on within 4 working
+   * hours, PORTALS 7.7.6): it's in every admin's Mine, not only the
+   * assigned person's.
+   */
+  escalated: boolean;
 }
 
 // ── Facts (what the reads gather) ───────────────────────────────────────────
@@ -287,6 +295,14 @@ export interface FailedJobFacts {
   failedSteps: string[];
 }
 
+/** A scheduled job with no run in twice its interval (PORTALS 10.1 row 42). */
+export interface LateJobFacts {
+  job: string;
+  lastStartedAt: Date;
+  /** When it became late (jobLateAt). */
+  lateAt: Date;
+}
+
 /** A job's latest run, as job-runs.reads' latestJobRuns gives it (a skipped run is passed over there). */
 export interface LatestJobRunFacts {
   id: string;
@@ -308,6 +324,7 @@ export interface NeedsYouFacts {
   messages: FailedMessageFacts[];
   stripeEvents: FailedStripeEventFacts[];
   jobs: FailedJobFacts[];
+  lateJobs: LateJobFacts[];
 }
 
 export interface NeedsYouOptions {
@@ -423,13 +440,27 @@ export function failedJobFacts(latest: readonly LatestJobRunFacts[], since: Date
     }));
 }
 
+/**
+ * The scheduled jobs whose latest run started more than twice their interval
+ * ago (jobLateAt), as of `now`. Only jobs with a schedule here; a job that
+ * has never run isn't late, it's new (Settings > Automations says so).
+ */
+export function lateJobFacts(latest: readonly LatestJobRunFacts[], now: Date): LateJobFacts[] {
+  return latest.flatMap((r) => {
+    const lateAt = jobLateAt(r.job, r.startedAt);
+    return lateAt && lateAt.getTime() <= now.getTime()
+      ? [{ job: r.job, lastStartedAt: r.startedAt, lateAt }]
+      : [];
+  });
+}
+
 // ── Building rows ───────────────────────────────────────────────────────────
 
 function row(
   type: NeedsYouType,
   subject: string,
-  r: Omit<NeedsYouRow, "id" | "type" | "kind" | "deadline" | "call" | "tripId"> &
-    Partial<Pick<NeedsYouRow, "deadline" | "call" | "tripId">>
+  r: Omit<NeedsYouRow, "id" | "type" | "kind" | "deadline" | "call" | "tripId" | "escalated"> &
+    Partial<Pick<NeedsYouRow, "deadline" | "call" | "tripId" | "escalated">>
 ): NeedsYouRow {
   return {
     id: `${type}:${subject}`,
@@ -438,6 +469,7 @@ function row(
     deadline: false,
     call: null,
     tripId: null,
+    escalated: false,
     ...r,
   };
 }
@@ -683,6 +715,7 @@ function ownerRow(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow | null {
           .join(" · "),
         at: job.at,
         action: offer,
+        escalated: o.now.getTime() >= declineEscalatesAt(job.at, o.timezone).getTime(),
       });
     }
     case "DATE_TAKEN":
@@ -860,6 +893,22 @@ function jobRow(j: FailedJobFacts, o: NeedsYouOptions): NeedsYouRow {
   });
 }
 
+/** "Owner payouts didn't run", from its last run; it opens Automations, as a failed run's row does. */
+function lateJobRow(j: LateJobFacts, o: NeedsYouOptions): NeedsYouRow {
+  const href = "/admin/settings/automations";
+  const schedule = jobSchedule(j.job);
+  return row("JOB_LATE", j.job, {
+    title: `${jobTitle(j.job)} didn't run`,
+    detail: [`Last ran ${dayTime(j.lastStartedAt, o.timezone)}`, schedule ? `due ${schedule.toLowerCase()}` : null]
+      .filter(Boolean)
+      .join(" · "),
+    href,
+    at: j.lateAt,
+    assignee: null,
+    action: open("Open Automations", href),
+  });
+}
+
 /** The rows about a boat's missing OK or captain (gapRows). */
 const GAP_TYPES: readonly NeedsYouType[] = [
   "OWNER_OK",
@@ -886,6 +935,7 @@ export function buildNeedsYouRows(f: NeedsYouFacts, o: NeedsYouOptions): NeedsYo
     ...f.messages.flatMap((m) => messageRow(m, o) ?? []),
     ...f.stripeEvents.map(stripeEventRow),
     ...f.jobs.map((j) => jobRow(j, o)),
+    ...f.lateJobs.map((j) => lateJobRow(j, o)),
   ];
   const gapTrips = new Set(rows.filter((r) => GAP_TYPES.includes(r.type)).map((r) => r.tripId));
   const seen = new Set<string>();
@@ -957,13 +1007,19 @@ export function forBroker(rows: readonly NeedsYouRow[], brokerUserId: string): N
     .map((r) => (r.call === null ? r : { ...r, call: null }));
 }
 
-/** Mine: the rows assigned to the viewer. Everyone: all of them. */
+/**
+ * Mine: the rows assigned to the viewer, and those gone to all admins
+ * (`escalated`; a broker's rows were cut to their own by forBroker first).
+ * Everyone: all of them.
+ */
 export function forViewer(
   rows: readonly NeedsYouRow[],
   scope: NeedsYouScope,
   viewerUserId: string
 ): NeedsYouRow[] {
-  return scope === "mine" ? rows.filter((r) => r.assignee?.userId === viewerUserId) : [...rows];
+  return scope === "mine"
+    ? rows.filter((r) => r.escalated || r.assignee?.userId === viewerUserId)
+    : [...rows];
 }
 
 /** The bell's badge: how many rows are in Now and Today, and whether any is in Now (red). */

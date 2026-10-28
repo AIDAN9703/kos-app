@@ -36,4 +36,6 @@ export interface CalendarItem {
   stage: TripStage | null;
   busyKind: BusyKind | null;
   label: string;
+  /** A HOLD while the boat's owner is asked and hasn't answered (PORTALS 7.5): it reads "Owner asked". */
+  ownerAsked?: boolean;
 }

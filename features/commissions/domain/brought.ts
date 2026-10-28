@@ -1,17 +1,17 @@
 import { payoutDay } from "@/features/owner-payouts/domain/payout-date";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { MoneyCardBroker } from "@/shared/money/money-card";
-import type { Bps } from "@/shared/money/types";
+import type { Bps, CommissionFact } from "@/shared/money/types";
 
 /**
  * The commission the broker who brought a trip earns, as the money card
  * shows it (PORTALS 8.2, 8.3, open question 4). BROUGHT only: whoever
  * brought the guest earns it; working a trip earns nothing yet.
  *
- * Shown, not stored: commission rows are written and locked in wave 5. Until
- * then the rate is the broker's own rate (their person page), since a trip
- * can't carry a rate of its own, and it's payable the day after the trip,
- * the same local day the owner is paid (payout-date.ts).
+ * Once the trip is booked its commission row carries the rate frozen then
+ * (syncTripCommission), and once it's locked the day it's payable. Before
+ * that, the broker's own rate (their person page) stands in, payable the
+ * day after the trip, the same local day the owner is paid (payout-date.ts).
  */
 
 export interface BroughtBroker {
@@ -34,14 +34,17 @@ export function commissionPayableOn(
 /** The money card's broker: who brought it, their rate on this trip, and when it's payable. */
 export function broughtCommission(i: {
   broker: BroughtBroker | null;
+  /** The trip's commission rows: the live one carries the frozen rate and the payable day. */
+  commissions?: readonly CommissionFact[];
   boats: readonly { endsAt: Date; removedAt: Date | null }[];
   timezone: string;
 }): MoneyCardBroker | null {
   if (!i.broker) return null;
+  const row = i.commissions?.find((c) => c.status !== "CANCELLED") ?? null;
   return {
     name: i.broker.name,
     isTeam: i.broker.isTeam,
-    rateBps: i.broker.defaultCommissionBps,
-    payableOn: commissionPayableOn(i.boats, i.timezone),
+    rateBps: row ? (row.rateBps ?? null) : i.broker.defaultCommissionBps,
+    payableOn: row?.payableOn ?? commissionPayableOn(i.boats, i.timezone),
   };
 }

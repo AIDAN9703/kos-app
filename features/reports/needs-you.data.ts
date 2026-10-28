@@ -4,6 +4,7 @@ import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
+import { cronsRunHere } from "@/features/jobs/schedule";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { buildNeedsYouRows, forBroker, waitingOnOwners } from "./domain/needs-you";
@@ -15,12 +16,13 @@ import type { NeedsYouVM } from "./today.types";
  * Waiting on owners and Zelle to send, and the bell (GET
  * /api/admin/notifications). Any staff member may ask (trip:view):
  * - An admin sees every row, including owner pay to send, failed payouts,
- *   insurance and what failed (messages, Stripe events, job runs).
+ *   insurance and what failed (messages, Stripe events, job runs), and, where
+ *   the schedule runs the jobs (cronsRunHere), a job that didn't run.
  * - A broker sees only the rows assigned to them: no owner pay, nothing
  *   admin-only, and never an owner's phone (forBroker, whatever the reads
  *   gave). An outside broker reads "the owner" for every owner's name;
  *   a team broker, whose rows are all their own trips, sees names (5.1).
- *   Brokers have no bell yet (wave 5); the API is open to them.
+ *   The broker portal's bell reads it too.
  * Read once per request, so the hero and the block share it.
  */
 export const getNeedsYou = cache(async (): Promise<NeedsYouVM> => {
@@ -32,6 +34,7 @@ export const getNeedsYou = cache(async (): Promise<NeedsYouVM> => {
   const facts = await needsYouFacts(db, { userId: user.id, viewAll }, now, policy, {
     economics: can(user, { trip: ["view-economics"] }),
     admin,
+    cronsScheduled: cronsRunHere(),
   });
   const seesOwners = viewAll || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const rows = buildNeedsYouRows(facts, {

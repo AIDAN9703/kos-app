@@ -2,19 +2,23 @@ import { notFound } from "next/navigation";
 import { KOS_CONTACT_PHONE } from "@/features/messaging/templates/draft";
 import { OwnerCharterPage } from "@/features/owner-dashboard/components/OwnerCharterPage";
 import { charterPayoutWords, lastPayoutFor } from "@/features/owner-dashboard/payout-words";
-import { getMyCharters, getMyCharterView, getMyOwnerView } from "@/features/owner-dashboard/owner.data";
+import {
+  getMyCharters,
+  getMyCharterView,
+  getMyOwnerView,
+  requireOwnerPortal,
+} from "@/features/owner-dashboard/owner.data";
 import { getMyPayoutSetup, getMyPayouts } from "@/features/owner-payouts/owner-payouts.data";
 import { BackButton } from "@/shared/admin/components/BackButton";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { AccessDenied } from "@/shared/lib/errors";
-import { requireOwner } from "@/shared/lib/utils/auth-utils";
 
 /**
  * One charter in the owner portal (PORTALS 9.11): the shared charter page,
  * answering through the portal door. Another owner's charter is a 404.
  */
 export default async function OwnerCharterRoute({ params }: { params: Promise<{ tripBoatId: string }> }) {
-  const [, { tripBoatId }] = await Promise.all([requireOwner(), params]);
+  const [, { tripBoatId }] = await Promise.all([requireOwnerPortal(), params]);
   const [owner, view] = await Promise.all([
     getMyOwnerView(),
     getMyCharterView(tripBoatId).catch((error: unknown) => {

@@ -5,6 +5,7 @@ import {
   buildNeedsYouRows,
   failedJobFacts,
   failedStepNames,
+  lateJobFacts,
   forBroker,
   forViewer,
   groupNeedsYou,
@@ -51,6 +52,7 @@ function facts(over: Partial<NeedsYouFacts> = {}): NeedsYouFacts {
     messages: [],
     stripeEvents: [],
     jobs: [],
+    lateJobs: [],
     ...over,
   };
 }
@@ -625,6 +627,22 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
     });
   });
 
+  it("puts a no nobody acted on into every admin's Mine after 4 working hours (7.7.6)", () => {
+    const declined = (ms: number) =>
+      buildNeedsYouRows(
+        facts({ gaps: [gap({ ...requested, declinedAt: at(ms), declineReason: "OWNER_USE", assignee: SOFIA })] }),
+        OPTS
+      );
+    // 11 AM: escalates at 3 PM. 7 AM: the clock starts at 9, so 1 PM.
+    expect(declined(-H)[0].escalated).toBe(false);
+    expect(declined(-5 * H)[0].escalated).toBe(false);
+    // Yesterday 9 AM: it went to everyone at 1 PM yesterday.
+    const [late] = declined(-27 * H);
+    expect(late.escalated).toBe(true);
+    expect(forViewer([late], "mine", LUKE.userId).map((r) => r.id)).toEqual(["OWNER_DECLINED:tb1"]);
+    expect(forViewer(declined(-H), "mine", LUKE.userId)).toEqual([]);
+  });
+
   it("turns a late yes that found the date taken into Offer another boat", () => {
     const [r] = buildNeedsYouRows(facts({ gaps: [gap({ ...requested, dateTakenAt: at(-H / 2) })] }), OPTS);
     expect(r).toMatchObject({
@@ -726,6 +744,32 @@ describe("failedJobFacts", () => {
     expect(failedJobFacts([{ ...run, ok: true }], since)).toEqual([]);
     expect(failedJobFacts([{ ...run, finishedAt: null, ok: null }], since)).toEqual([]);
     expect(failedJobFacts([{ ...run, startedAt: at(-8 * D) }], since)).toEqual([]);
+  });
+});
+
+describe("lateJobFacts and the late row (PORTALS 10.1 row 42)", () => {
+  const run = { id: "r1", job: "owner-payouts", startedAt: at(-2 * D - H), finishedAt: at(-2 * D), ok: true, result: {} };
+
+  it("flags a job with no run in twice its interval, and only a job with a schedule", () => {
+    expect(lateJobFacts([run], NOW)).toEqual([
+      { job: "owner-payouts", lastStartedAt: at(-2 * D - H), lateAt: at(-H) },
+    ]);
+    expect(lateJobFacts([{ ...run, startedAt: at(-D) }], NOW)).toEqual([]);
+    expect(lateJobFacts([{ ...run, job: "new-thing" }], NOW)).toEqual([]);
+  });
+
+  it("reads as a System row in Now that opens Automations, for admins only", () => {
+    const [r] = buildNeedsYouRows(facts({ lateJobs: lateJobFacts([run], NOW) }), OPTS);
+    expect(r).toMatchObject({
+      id: "JOB_LATE:owner-payouts",
+      kind: "system",
+      title: "Owner payouts didn't run",
+      detail: "Last ran Tue Nov 3, 11:00 AM · due every day",
+      href: "/admin/settings/automations",
+      action: { do: "open", label: "Open Automations" },
+    });
+    expect(needsYouGroup(r, NOW)).toBe("now");
+    expect(NEEDS_YOU_TYPES.JOB_LATE.adminOnly).toBe(true);
   });
 });
 

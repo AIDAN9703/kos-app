@@ -118,7 +118,7 @@ export default async function PersonPage({
             <BrokerCommission personId={person.id} broker={person.broker} canEdit={person.can.editCommission} />
           ) : null}
           {person.owners.length > 0 ? <PersonOwners owners={person.owners} /> : null}
-          {person.customer ? (
+          {person.customer || person.broker || person.timeline.length > 0 ? (
             <ActivityTimeline items={person.timeline} now={now} emptyText="Changes to them will show here." />
           ) : null}
         </div>

@@ -25,12 +25,12 @@ import {
   getMyBoatMonth,
   getMyOwnerView,
   listMyCalendars,
+  requireOwnerPortal,
 } from "@/features/owner-dashboard/owner.data";
 import { ListingVisibilityButton } from "@/features/owner-listing/components/ListingVisibilityButton";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { SegmentedNav } from "@/shared/admin/filters/SegmentedPills";
 import { localDate } from "@/shared/domain/local-time";
-import { requireOwner } from "@/shared/lib/utils/auth-utils";
 
 const pill =
   "flex h-10 items-center gap-1.5 rounded-full px-5 text-sm font-semibold transition-[filter] hover:brightness-110";
@@ -48,7 +48,7 @@ export default async function OwnerBoatPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [, { id }, query] = await Promise.all([requireOwner(), params, searchParams]);
+  const [, { id }, query] = await Promise.all([requireOwnerPortal(), params, searchParams]);
   // Scoped to the signed-in owner: another owner's boat id is a 404.
   const [view, boat] = await Promise.all([getMyOwnerView(), getMyBoat(id)]);
   if (!boat) notFound();

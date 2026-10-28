@@ -5,7 +5,7 @@ import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import type { InquiryRow } from "@/features/inquiries/inquiry.types";
 import { listInquiriesByIds } from "@/features/inquiries/queries/inquiries.reads";
 import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
-import { attentionFlagsFor } from "@/features/trips/board.searchParams";
+import { attentionFlagsFor } from "@/features/trips/domain/attention";
 import type { BoardRow } from "@/features/trips/board.types";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";

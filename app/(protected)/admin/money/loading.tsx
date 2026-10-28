@@ -6,7 +6,7 @@ export default function MoneyLoading() {
     <GlassPage compact>
       <div className="mb-4 flex flex-wrap items-center gap-4">
         <div className="h-8 w-28 flex-1 animate-pulse rounded-full bg-glass-inset sm:max-w-40" />
-        <div className="h-10 w-72 animate-pulse rounded-full bg-glass-inset" />
+        <div className="h-10 w-full max-w-[34rem] animate-pulse rounded-full bg-glass-inset" />
       </div>
       <div className="flex flex-col gap-5">
         {[0, 1].map((i) => (

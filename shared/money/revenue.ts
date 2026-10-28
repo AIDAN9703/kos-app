@@ -1,5 +1,6 @@
-import { mulBps, sumCents } from "./cents";
-import { paidCents } from "./paid";
+import { commissionAmountCents, tripCommissions } from "./commission";
+import { sumCents } from "./cents";
+import { keptCents } from "./paid";
 import { tripTotalCents } from "./lines";
 import type { Bps, Cents, TripMoneyFacts } from "./types";
 
@@ -14,8 +15,8 @@ export interface TripEconomics {
   kosKeepsCents: Cents;
   commissionCents: Cents;
   /**
-   * No commission is recorded, so commissionCents is the brought broker's
-   * rate of KOS keeps: an estimate until commissions are locked (wave 5).
+   * Some of commissionCents is an estimate: a booked trip's commission before
+   * it's locked, or, with no commission row, the brought broker's own rate.
    */
   commissionEstimated: boolean;
   stripeFeesCents: Cents;
@@ -23,11 +24,13 @@ export interface TripEconomics {
 }
 
 /**
- * - gross: the total; what was kept (paid) when CANCELLED; 0 when LOST
+ * - gross: the total; what was kept (keptCents: paid, less refunds not sent
+ *   yet) when CANCELLED; 0 when LOST
  * - KOS keeps = gross − tax − owner pay − captain cost − add-on costs − trip costs
- * - commission: the recorded commissions (not CANCELLED); with none, the
- *   brought broker's rate of KOS keeps when `broughtRateBps` is given (PORTALS
- *   8.2, open question 4: only the broker who brought it earns, for now)
+ * - commission: the recorded commissions (not CANCELLED), each as
+ *   commissionDue has it (its frozen rate of KOS keeps until locked); with
+ *   none, the brought broker's rate of KOS keeps when `broughtRateBps` is given
+ *   (PORTALS 8.2, open question 4: only the broker who brought it earns)
  * - KOS net = KOS keeps − commission − Stripe fees
  *
  * A LOST trip never sailed and was never paid, so it carries no costs either:
@@ -43,7 +46,7 @@ export function tripEconomics(
 ): TripEconomics {
   const lost = f.stage === "LOST";
   const counted = (cents: Cents): Cents => (lost ? 0 : cents);
-  const grossCents = lost ? 0 : f.stage === "CANCELLED" ? paidCents(f) : tripTotalCents(f.lines);
+  const grossCents = lost ? 0 : f.stage === "CANCELLED" ? keptCents(f) : tripTotalCents(f.lines);
   const taxCents = counted(
     sumCents(f.lines.filter((l) => l.kind === "TAX").map((l) => l.amountCents))
   );
@@ -57,11 +60,11 @@ export function tripEconomics(
     grossCents - taxCents - ownerPayCents - captainCostCents - addOnCostCents - tripCostCents;
   const recorded = f.commissions.filter((c) => c.status !== "CANCELLED");
   const rate = o.broughtRateBps ?? null;
-  const commissionEstimated = recorded.length === 0 && rate !== null;
+  const rows = tripCommissions(recorded, { stage: f.stage, kosKeepsCents });
+  const fromRate = recorded.length === 0 && rate !== null;
+  const commissionEstimated = fromRate || rows.estimated;
   const commissionCents = counted(
-    commissionEstimated
-      ? commissionAmountCents(kosKeepsCents, rate)
-      : sumCents(recorded.map((c) => c.amountCents))
+    fromRate ? commissionAmountCents(kosKeepsCents, rate) : rows.totalCents
   );
   const stripeFeesCents = sumCents(
     f.payments.filter((p) => p.state === "SUCCEEDED").map((p) => p.stripeFeeCents ?? 0)
@@ -79,9 +82,4 @@ export function tripEconomics(
     stripeFeesCents,
     kosNetCents: kosKeepsCents - commissionCents - stripeFeesCents,
   };
-}
-
-/** A broker's share of KOS keeps on the trip (rule 2.6). Nothing on a loss. */
-export function commissionAmountCents(kosKeepsCents: Cents, rateBps: Bps): Cents {
-  return mulBps(Math.max(0, kosKeepsCents), rateBps);
 }

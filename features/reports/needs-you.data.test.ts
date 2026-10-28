@@ -110,6 +110,7 @@ function leakyFacts(): NeedsYouFacts {
     messages: [],
     stripeEvents: [],
     jobs: [{ runId: "r1", job: "tick", startedAt: soon(-0.1), failedSteps: [] }],
+    lateJobs: [{ job: "daily", lastStartedAt: soon(-3), lateAt: soon(-1) }],
   };
 }
 
@@ -128,7 +129,7 @@ describe("getNeedsYou", () => {
       { userId: BROKER.id, viewAll: false },
       expect.any(Date),
       expect.anything(),
-      { economics: false, admin: false }
+      { economics: false, admin: false, cronsScheduled: false }
     );
   });
 
@@ -164,12 +165,12 @@ describe("getNeedsYou", () => {
       { userId: ADMIN.id, viewAll: true },
       expect.any(Date),
       expect.anything(),
-      { economics: true, admin: true }
+      { economics: true, admin: true, cronsScheduled: false }
     );
     expect(vm.rows.find((r) => r.id === "OWNER_OK:tb1")?.call).toBe("+13055550142");
     expect(vm.waitingOnOwners).toBe(2);
     expect(vm.rows.map((r) => r.type)).toEqual(
-      expect.arrayContaining(["ZELLE_DUE", "INSURANCE_EXPIRING", "JOB_FAILED"])
+      expect.arrayContaining(["ZELLE_DUE", "INSURANCE_EXPIRING", "JOB_FAILED", "JOB_LATE"])
     );
   });
 });

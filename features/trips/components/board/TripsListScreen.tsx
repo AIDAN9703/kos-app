@@ -35,6 +35,7 @@ export async function TripsListScreen({
       <AdminListShell
         toolbar={
           <TripsListToolbar
+            portal={portal}
             counts={vm.counts}
             lane={vm.lane}
             newHref={`${vm.tripsBase}/new`}

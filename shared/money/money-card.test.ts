@@ -501,7 +501,7 @@ describe("moneyCard: where it goes", () => {
     // Owner pay still to decide says so, not when it releases.
     expect(find(cancelled.whereItGoes, "OWNER")).toMatchObject({
       amountCents: -300_000,
-      detail: "Waiting on a decision",
+      detail: "Decide owner pay",
     });
   });
 
@@ -516,7 +516,54 @@ describe("moneyCard: where it goes", () => {
       moves: { what: "PAID", on: null },
     });
     expect(find(c.whereItGoes, "KOS_NET").amountCents).toBe(48_808 - 9_000 - 4_870);
-    expect(c.forBroker).toMatchObject({ amountCents: 9_000, detail: null });
+    expect(c.forBroker).toMatchObject({ amountCents: 9_000, detail: "paid" });
+  });
+
+  it("works a booked trip's commission out at the rate frozen on it, as an estimate", () => {
+    // The row froze 15% at booking; the broker's own rate is 20% now.
+    const c = card(
+      kos1042({ commissions: [{ amountCents: 0, status: "OWED", rateBps: 1500, lockedAt: null, payableOn: null }] }),
+      "2026-11-01",
+      { ...coastline, rateBps: 1500 }
+    );
+    expect(find(c.whereItGoes, "COMMISSION")).toMatchObject({
+      amountCents: -7_321, // 15% of $488.08 = $73.212
+      detail: "Brought it · 15% of KOS keeps · owed, payable Sun Nov 8 by Zelle",
+    });
+    expect(c.forBroker).toMatchObject({ amountCents: 7_321, detail: "estimate until the trip is done" });
+  });
+
+  it("shows the locked amount once the trip is done: no longer an estimate", () => {
+    const locked = { amountCents: 9_762, status: "OWED" as const, rateBps: 2000, lockedAt: new Date("2026-11-07T19:00:00Z"), payableOn: "2026-11-08" };
+    // A refund after the lock doesn't move it.
+    const c = card(
+      kos1042({ stage: "COMPLETED", commissions: [locked], lines: [...kos1042().lines, line("CHARTER", -10_000)] }),
+      "2026-11-08"
+    );
+    expect(find(c.whereItGoes, "COMMISSION")).toMatchObject({
+      amountCents: -9_762,
+      detail: "Brought it · 20% of KOS keeps · owed, payable Sun Nov 8 by Zelle",
+    });
+    expect(c.forBroker).toMatchObject({ amountCents: 9_762, detail: "owed, payable Sun Nov 8" });
+  });
+
+  it("works a cancelled trip's commission out on what KOS kept, owed once locked", () => {
+    const c = card(
+      kos1042({
+        stage: "CANCELLED",
+        closedAt: new Date("2026-10-25T12:00:00Z"),
+        payments: [deposit],
+        boats: [kismet({ ownerPayCents: 0, captainCostCents: null })],
+        commissions: [{ amountCents: 0, status: "OWED", rateBps: 2000, lockedAt: new Date("2026-10-25T12:00:00Z"), payableOn: "2026-10-26" }],
+      }),
+      "2026-11-01",
+      { ...coastline, payableOn: "2026-10-26" }
+    );
+    // KOS kept the $1,669.04 deposit, less the Seabob vendor's $200: 20% of $1,469.04.
+    expect(c.forBroker).toMatchObject({ amountCents: 29_381, detail: "owed, payable Mon Oct 26" });
+    expect(find(c.whereItGoes, "COMMISSION").detail).toBe(
+      "Brought it · 20% of KOS keeps · owed, payable Mon Oct 26 by Zelle"
+    );
   });
 
   it("pays team brokers through payroll", () => {

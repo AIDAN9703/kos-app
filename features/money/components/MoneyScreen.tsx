@@ -1,11 +1,14 @@
+import { CommissionsTab } from "@/features/commissions/components/CommissionsTab";
+import { getCommissionsOwedCents } from "@/features/commissions/commissions.data";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { SegmentedNav } from "@/shared/admin/filters";
 import { AccessDenied } from "@/shared/lib/errors";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
-import { getMoneyToCollect, getMoneyToPay } from "../money.data";
+import { getMoneyReport, getMoneyToCollect, getMoneyToPay } from "../money.data";
 import type { MoneyTab } from "../money.types";
 import { moneyTabHref } from "./money-search-params";
 import { MoneyNote } from "./MoneyRow";
+import { ReportTab } from "./ReportTab";
 import { ToCollectList } from "./ToCollectList";
 import { ToPayList } from "./ToPayList";
 
@@ -22,19 +25,22 @@ async function load<T>(work: Promise<T>, what: string): Promise<Loaded<T>> {
   }
 }
 
-/** A tab's total, in whole dollars: "To collect · $9,804". */
-const withTotal = (label: string, cents: number | null) =>
-  cents ? `${label} · ${formatCentsAsCurrency(cents, { showCents: false })}` : label;
+/** A tab's total: "To collect · $9,804" in whole dollars, a commission total to the cent. */
+const withTotal = (label: string, cents: number | null, showCents = false) =>
+  cents ? `${label} · ${formatCentsAsCurrency(cents, { showCents })}` : label;
 
 /**
- * Money (PORTALS 9.9, wave 1): To collect and To pay, as pill tabs that
- * carry their totals. Commissions and Report join in wave 5. The groups are
- * glass panels of rows, each only when it has rows, most urgent first.
+ * Money (PORTALS 9.9): To collect, To pay, Commissions and Report, as pill
+ * tabs that carry their totals. The lists are glass panels of rows, each
+ * only when it has rows, most urgent first. Only the open tab's list is
+ * built in full; To pay asks Stripe for the balance only when it's open.
  */
-export async function MoneyScreen({ tab }: { tab: MoneyTab }) {
-  const [collect, pay] = await Promise.all([
+export async function MoneyScreen({ tab, month }: { tab: MoneyTab; month: string | null }) {
+  const [collect, pay, commissions, report] = await Promise.all([
     load(getMoneyToCollect(), "To collect"),
-    load(getMoneyToPay(), "To pay"),
+    load(getMoneyToPay({ checkStripe: tab === "pay" }), "To pay"),
+    load(getCommissionsOwedCents(), "commissions owed"),
+    tab === "report" ? load(getMoneyReport(month), "the report") : Promise.resolve(null),
   ]);
 
   return (
@@ -55,6 +61,11 @@ export async function MoneyScreen({ tab }: { tab: MoneyTab }) {
                   href: moneyTabHref("pay"),
                   label: withTotal("To pay", pay.ok ? pay.data.zelleCents : null),
                 },
+                {
+                  href: moneyTabHref("commissions"),
+                  label: withTotal("Commissions", commissions.ok ? commissions.data : null, true),
+                },
+                { href: moneyTabHref("report"), label: "Report" },
               ]}
             />
           </div>
@@ -67,10 +78,18 @@ export async function MoneyScreen({ tab }: { tab: MoneyTab }) {
           ) : (
             <MoneyNote retryHref={moneyTabHref("collect")}>Couldn&apos;t load what guests owe.</MoneyNote>
           )
-        ) : pay.ok ? (
-          <ToPayList data={pay.data} />
+        ) : tab === "pay" ? (
+          pay.ok ? (
+            <ToPayList data={pay.data} />
+          ) : (
+            <MoneyNote retryHref={moneyTabHref("pay")}>Couldn&apos;t load what there is to pay.</MoneyNote>
+          )
+        ) : tab === "commissions" ? (
+          <CommissionsTab searchParams={{ month: month ?? undefined }} />
+        ) : report?.ok ? (
+          <ReportTab report={report.data} />
         ) : (
-          <MoneyNote retryHref={moneyTabHref("pay")}>Couldn&apos;t load owner pay.</MoneyNote>
+          <MoneyNote retryHref={moneyTabHref("report")}>Couldn&apos;t load the report.</MoneyNote>
         )}
       </div>
     </GlassPage>

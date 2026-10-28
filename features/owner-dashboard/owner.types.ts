@@ -30,6 +30,8 @@ export interface OwnerView {
   canSeeMoney: boolean;
   /** Every owner they belong to, for the switcher. */
   memberships: OwnerMembership[];
+  /** An admin's read-only "Open as owner" (PORTALS 9.7): the portal as its Owner sees it. */
+  viewOnly: boolean;
 }
 
 export interface OwnerBoat {

@@ -6,7 +6,7 @@ import { BOOKED_STAGES } from "@/shared/domain/values";
 import {
   cancellationOwnerShareCents,
   formatCents,
-  paidCents,
+  keptCents,
   splitProportionally,
   sumCents,
   totalBeforeCreditsCents,
@@ -195,7 +195,7 @@ export function cancellationSuggestions(
   waiting: ReadonlySet<string>
 ): { tripBoatId: string; cents: Cents }[] {
   const totalBefore = totalBeforeCreditsCents(facts.lines);
-  const kept = Math.max(0, paidCents(facts));
+  const kept = Math.max(0, keptCents(facts));
   return facts.boats.flatMap((b) =>
     waiting.has(b.tripBoatId) && !b.ownerIsHouse && b.ownerPayCents !== null
       ? [

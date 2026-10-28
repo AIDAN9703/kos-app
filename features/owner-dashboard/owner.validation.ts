@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { boatCategoryEnum } from "@/database/schema/enums";
 import { OWNER_APPROVALS, RATE_UNITS } from "@/shared/domain/values";
+import { REPORT_PROBLEM_MAX } from "./owner-charter-page";
 import { OWNER_BLOCK_KINDS } from "./owner-presentation";
 
 /** What the owner portal's doors accept. */
@@ -90,3 +91,19 @@ export const setMyNetRatesSchema = z.object({
     .min(1, "Enter at least one rate")
     .max(30),
 });
+
+/** Earnings' "Download a monthly statement": a month, "2026-10". */
+export const statementMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Pick a month.");
+
+/** "Problem with this charter? Tell KOS": what's wrong, in the owner's words. */
+const problemMessage = z
+  .string()
+  .trim()
+  .min(1, "Write what's wrong first.")
+  .max(REPORT_PROBLEM_MAX, `Keep it under ${REPORT_PROBLEM_MAX} characters.`);
+
+/** From the portal's charter page. */
+export const reportProblemSchema = z.object({ tripBoatId: uuid("Charter"), message: problemMessage }).strict();
+
+/** From the answer link (the token names the charter). */
+export const reportProblemByLinkSchema = z.object({ message: problemMessage }).strict();

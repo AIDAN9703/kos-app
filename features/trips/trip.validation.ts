@@ -5,20 +5,16 @@ import {
   CHECKOUT_OPTIONS,
   CONTACT_METHODS,
   LOST_REASONS,
-  REGION_IDS,
   OWNER_DECLINE_REASONS,
   STAFF_ANSWER_VIAS,
   TRIP_COST_KINDS,
-  TRIP_STAGES,
 } from "@/shared/domain/values";
-import type { AttentionFlag } from "./domain/attention";
 import type {
   AddOnSelection,
   CreateTripInput,
   GuestTripInput,
   PriceTripInput,
   TripBoatInput,
-  TripListFilters,
 } from "./trip.types";
 
 /**
@@ -320,43 +316,6 @@ export const logTripContactSchema = z.object({
   summary: required(5000, "Say what was discussed."),
 });
 
-const ATTENTION_FLAGS = [
-  "PAID_NOT_RESERVED",
-  "REFUND_DUE",
-  "BALANCE_OVERDUE",
-  "NOT_CONFIRMED_SOON",
-  "HOLD_EXPIRING",
-  "OWNER_PAY_MISSING",
-  "OWNER_PAY_DECISION",
-  "REFUND_NEEDS_REVIEW",
-  "DISPUTE_OPEN",
-  "IMPORT_CLASH",
-  "PAYMENT_ON_CLOSED_TRIP",
-] as const satisfies readonly AttentionFlag[];
-
-/** A list in a query string: "A,B" or ["A", "B"]. */
-const listOf = <T extends [string, ...string[]]>(values: T) =>
-  z.preprocess(
-    (v) => (typeof v === "string" ? v.split(",").filter(Boolean) : v),
-    z.array(z.enum(values))
-  );
-
-/** The board's filters, from search params or a form: numbers and dates may come as strings. */
-export const tripListFiltersSchema = z.object({
-  stages: listOf([...TRIP_STAGES]).optional(),
-  staff: z.union([z.enum(["me", "unassigned"]), id]).optional(),
-  regionId: z.enum(REGION_IDS).optional(),
-  from: when.optional(),
-  to: when.optional(),
-  text: line(200).optional(),
-  boatId: id.optional(),
-  customerId: id.optional(),
-  attention: z.enum(ATTENTION_FLAGS).optional(),
-  sort: z.enum(["start", "created", "updated"]).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(25),
-});
-
 /** A guest's request to book or Instant Book: one boat, and add-ons picked from the boat's list. */
 export const guestTripSchema = z.object({
   boat: tripBoatInputSchema,
@@ -383,5 +342,4 @@ export type _SchemasFit = [
   Assert<Fits<z.output<typeof priceTripSchema>, PriceTripInput>>,
   Assert<Fits<z.output<typeof createTripSchema>, CreateTripInput>>,
   Assert<Fits<z.output<typeof guestTripSchema>, GuestTripInput>>,
-  Assert<Fits<z.output<typeof tripListFiltersSchema>, TripListFilters>>,
 ];

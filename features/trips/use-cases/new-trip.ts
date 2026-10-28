@@ -5,6 +5,7 @@ import { findImportClashes } from "@/features/availability/queries/imported-even
 import type { CustomerRow } from "@/features/customers/customer.types";
 import { customerForGuest } from "@/features/customers/use-cases/customer-for-guest";
 import { recordConsent } from "@/features/customers/use-cases/record-consent";
+import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { RegionId, TripStage } from "@/shared/domain/values";
 import {
@@ -31,7 +32,10 @@ import {
 
 /** What creating a trip shares between staff and guests. Not in the barrel. */
 
-/** The trip's boats and their facts; one region for the whole trip (rule 7.2). */
+/**
+ * The trip's boats and their facts; one region for the whole trip (rule 7.2).
+ * A boat in a switched-off region refuses the new trip (REGION_OFF).
+ */
 export async function boatsForNewTrip(
   ctx: Ctx,
   boats: readonly TripBoatInput[]
@@ -48,6 +52,12 @@ export async function boatsForNewTrip(
     throw new RuleError([{ code: "NO_BOAT", message: "That boat doesn't exist.", hard: true }]);
   }
   const all = facts as BoatRuleFacts[];
+  await assertRegionTakesNew(
+    ctx.tx,
+    all.map((f) => f.regionId),
+    "trips",
+    ctx.actor.kind === "STAFF" ? "staff" : "public"
+  );
   return { facts: all, regionId: all.find((f) => f.regionId !== null)?.regionId ?? null };
 }
 

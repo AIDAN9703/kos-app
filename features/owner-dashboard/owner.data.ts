@@ -1,5 +1,6 @@
 import "server-only";
 
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/database/client";
 import { gridDays, gridReadRange, type GridItem } from "@/features/availability/domain/fleet-calendar";
@@ -13,16 +14,27 @@ import { getBoatCalendarFacts, listBusy } from "@/features/availability/queries/
 import * as availabilityUseCases from "@/features/availability/use-cases";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import * as boatUseCases from "@/features/boats/use-cases";
-import { assertMyOwnerRole, getMyOwnerContext } from "@/features/owner-accounts/owner-access";
+import {
+  assertMyOwnerRole,
+  endOwnerView,
+  getMyOwnerContext,
+  isViewingAsOwner,
+  startOwnerView,
+} from "@/features/owner-accounts/owner-access";
+import type { TemplateData } from "@/features/messaging/templates";
+import { ownerMonthStatement } from "@/features/jobs/jobs/statement-rows";
 import type { PayoutLine } from "@/features/owner-payouts/payout.types";
 import { payoutLines } from "@/features/owner-payouts/queries/payouts.reads";
 import { listCalendar, listOwnerTripBoats } from "@/features/trips/queries/trip-views.reads";
 import { BLOCK_KINDS, type BlockKind } from "@/shared/domain/values";
-import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
+import { systemActor } from "@/shared/lib/auth/actor";
+import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
+import { requireAuth, type AppSession } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { ownerCharterStatus, ownerPayState } from "./owner-presentation";
 import { boatTitles, getOwnerBoat, listOwnerBoats } from "./queries/owner-boats.reads";
+import { ownerBoatProblems, type OwnerBoatProblems } from "./queries/owner-attention.reads";
 import { droppedOwnerTripBoats, paidToOwnerByTripBoat } from "./queries/owner-charters.reads";
 import type {
   OwnerBoat,
@@ -36,9 +48,13 @@ import {
   connectMyCalendarSchema,
   myChartersSchema,
   myListingSchema,
+  reportProblemByLinkSchema,
+  reportProblemSchema,
   setMyBoatApprovalSchema,
   setMyNetRatesSchema,
+  statementMonthSchema,
 } from "./owner.validation";
+import * as ownerUseCases from "./use-cases";
 import type { OutlookBusy } from "./owner-insights";
 import { ownerAnswerState } from "@/features/trips/domain/owner-ask";
 import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
@@ -56,21 +72,61 @@ import * as tripUseCases from "@/features/trips/use-cases";
  * same boats and charters with every money figure left out (rule 11.5).
  */
 
+/**
+ * The portal's pages: someone in an owner account, or an admin in "Open as
+ * owner" (PORTALS 9.7). Everyone else goes to /profile; proxy.ts and
+ * requireAuth handle sign-in.
+ */
+export async function requireOwnerPortal(): Promise<AppSession> {
+  const session = await requireAuth();
+  if (session.user.isOwner || (await isViewingAsOwner())) return session;
+  redirect("/profile");
+}
+
 /** Which owner the portal shows, and what this person may see of it. */
 export async function getMyOwnerView(): Promise<OwnerView> {
-  const { current, memberships, canSeeMoney } = await getMyOwnerContext();
+  const { current, memberships, canSeeMoney, viewOnly } = await getMyOwnerContext();
   return {
     accountId: current.accountId,
     accountName: current.accountName,
     role: current.role,
     canSeeMoney,
     memberships,
+    viewOnly,
   };
+}
+
+/**
+ * "Open as owner" on the owner face (PORTALS 9.7): admins only. The portal
+ * then shows that owner as its Owner sees it, and refuses every write.
+ */
+export async function openAsOwner(accountId: string): Promise<void> {
+  await startOwnerView(accountId);
+}
+
+/** Back to admin from "Open as owner": the owner face it came from, or the owners list. */
+export async function exitOwnerView(): Promise<string> {
+  const accountId = await endOwnerView();
+  return accountId ? `/admin/people/owners/${accountId}` : "/admin/people?role=owner";
 }
 
 export async function getMyBoats(): Promise<OwnerBoat[]> {
   const { current } = await getMyOwnerContext();
   return listOwnerBoats(db, current.accountId);
+}
+
+/**
+ * Needs attention's boat problems (PORTALS 4.1): calendars that stopped
+ * syncing, for everyone on the account; rates with no net only for the Owner
+ * role, who sees and sets nets (a Manager gets none).
+ */
+export async function getMyBoatProblems(): Promise<OwnerBoatProblems[]> {
+  const { current, canSeeMoney } = await getMyOwnerContext();
+  if (current.isHouse) return [];
+  const problems = await ownerBoatProblems(db, current.accountId);
+  return problems
+    .map((p) => (canSeeMoney ? p : { ...p, ratesWithoutNet: [] }))
+    .filter((p) => p.ratesWithoutNet.length > 0 || p.brokenCalendars.length > 0);
 }
 
 /** How far ahead the boat page lists blocks. */
@@ -342,6 +398,7 @@ export async function getMyBoatMonth(
       busyKind: i.busyKind,
       note: i.kind === "BLOCK" ? (notes.get(i.id) ?? null) : i.kind === "IMPORTED" ? i.label : null,
       clash: false,
+      ownerAsked: i.ownerAsked ?? false,
     })),
   };
 }
@@ -445,4 +502,41 @@ export async function updateMyBoatListing(boatId: string, raw: unknown): Promise
     },
     ctx.actor
   );
+}
+
+// ── Earnings' statement download (PORTALS 9.12) ──
+
+/**
+ * One month's statement for the owner being looked at: the same statement
+ * the 1st's email carries (owner.monthly_statement), for the Owner role. A
+ * month that isn't over everywhere yet is refused.
+ */
+export async function getMyStatement(rawMonth: unknown): Promise<TemplateData["owner.monthly_statement"]> {
+  const { current } = await assertMyOwnerRole();
+  const month = parseOrThrow(statementMonthSchema, rawMonth);
+  const statement = await ownerMonthStatement({
+    ownerAccountId: current.accountId,
+    ownerName: current.accountName,
+    month,
+    now: new Date(),
+  });
+  if (!statement) throw new UserFacingError("That month isn't over yet.");
+  return statement;
+}
+
+// ── "Problem with this charter? Tell KOS" (PORTALS 9.11) ──
+
+/** From the portal's charter page: Owners and Managers alike. */
+export async function reportCharterProblem(raw: unknown): Promise<{ eventId: string }> {
+  const ctx = await getMyOwnerContext();
+  const input = parseOrThrow(reportProblemSchema, raw);
+  return runUseCase(ownerUseCases.reportCharterProblem, input, ctx.actor);
+}
+
+const LINK = systemActor("owner-link");
+
+/** From the answer link, /o/[token]: no session, the token is the key. */
+export async function reportProblemByLink(token: string, raw: unknown): Promise<{ eventId: string }> {
+  const input = parseOrThrow(reportProblemByLinkSchema, raw);
+  return runUseCase(ownerUseCases.reportProblemByLink, { token: token.trim(), ...input }, LINK);
 }

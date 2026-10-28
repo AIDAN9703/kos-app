@@ -74,7 +74,7 @@ function AmountOn({ cents, trips }: { cents: number; trips: number }) {
  * The top of Today (PORTALS 9.1): this sail month's booked value (Reserved,
  * Confirmed and Completed trips) with its trend, over the fleet photo, and
  * four chips, each opening where it came from:
- * - KOS keeps this month (Money's Report comes in wave 5, so it opens nothing yet)
+ * - KOS keeps this month → Money, Report
  * - To collect: guests' balances still owed → Money, To collect
  * - Waiting on owners: owner boats without their owner's OK → Trips,
  *   Waiting on: Owner
@@ -120,7 +120,11 @@ export function DeskHero({
 
         {/* Fixed-width chips from the left; the photo keeps the right. 2×2 on phones. */}
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-[repeat(4,minmax(0,200px))]">
-          <GlassStat size="lg" label={`KOS keeps, ${name}`} value={formatCentsCompact(numbers.kosKeepsCents)} />
+          <StatLink
+            href="/admin/money?tab=report"
+            label={`KOS keeps, ${name}`}
+            value={formatCentsCompact(numbers.kosKeepsCents)}
+          />
           <StatLink
             href="/admin/money?tab=collect"
             label="To collect"

@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { AutoRow, DecisionRow, ProblemRow, ZelleRow } from "../money.types";
+import type { AutoRow, DecisionRow, ProblemRow, RefundRow, StripeShortRow, ZelleRow } from "../money.types";
 import {
   AUTO_HORIZON_DAYS,
   groupToCollect,
   groupToPay,
+  nextRunTopUpCents,
+  stripeShortRow,
   type BalanceFact,
   type FailedPayoutFact,
   type OwnerPayFact,
   type PayLineFact,
+  type PendingRefundFact,
 } from "./money-groups";
 
 const MIAMI = "America/New_York";
@@ -334,7 +337,110 @@ describe("groupToPay", () => {
   });
 
   it("names an owner it couldn't load plainly", () => {
-    const [row] = pay([line({ tripBoatId: "x", ownerAccountId: "gone" })]).groups[0].rows;
+    const [row] = pay([line({ tripBoatId: "x", ownerAccountId: "gone" })]).groups[0].rows as ZelleRow[];
     expect(row.ownerName).toBe("Owner");
+  });
+});
+
+describe("Send the balance link on To collect", () => {
+  it("says how to reach the guest, or nothing when there's no way", () => {
+    const rows = groupToCollect(
+      [
+        balance({ tripId: "email", contact: { email: true, sms: false } }),
+        balance({ tripId: "text", contact: { email: false, sms: true } }),
+        balance({ tripId: "none", contact: { email: false, sms: false } }),
+        balance({ tripId: "unknown" }),
+      ],
+      NOW
+    ).groups.flatMap((g) => g.rows);
+    const send = Object.fromEntries(rows.map((r) => [r.tripId, r.send]));
+    expect(send).toEqual({
+      email: { email: true, sms: false },
+      text: { email: false, sms: true },
+      none: null,
+      unknown: null,
+    });
+  });
+});
+
+function refund(over: Partial<PendingRefundFact> & { refundId: string }): PendingRefundFact {
+  return {
+    tripId: "trip-1031",
+    tripRef: "KOS-1031",
+    guestName: "Ben Carter",
+    method: "Zelle",
+    amountCents: 1_669_04,
+    // Mon Nov 2, 10:00 AM EST.
+    createdAt: at("2026-11-02T15:00:00Z"),
+    timezone: MIAMI,
+    ...over,
+  };
+}
+
+describe("guests' hand refunds on To pay", () => {
+  it("lists them under Send by Zelle, after owners already late, and counts them in the total", () => {
+    const result = groupToPay({
+      lines: [
+        line({ tripBoatId: "late", endsAt: at("2026-11-02T19:00:00Z") }),
+        line({ tripBoatId: "today" }),
+      ],
+      owners: OWNERS,
+      failed: [],
+      refunds: [refund({ refundId: "r1" })],
+      now: NOW,
+    });
+    const [send] = result.groups;
+    expect(send.key).toBe("ZELLE");
+    expect(send.rows.map((r) => r.key)).toEqual(["zelle-late", "refund-r1", "zelle-today"]);
+    expect(send.rows[1] as RefundRow).toMatchObject({
+      kind: "REFUND",
+      guestName: "Ben Carter",
+      method: "Zelle",
+      sinceOn: "2026-11-02",
+      daysWaiting: 3,
+    });
+    expect(result.zelleCount).toBe(3);
+    expect(result.zelleCents).toBe(2 * 1_850_00 + 1_669_04);
+  });
+});
+
+describe("Stripe balance short", () => {
+  // Sat Nov 7, 10:00 AM–2:00 PM EST: the run releases it Sun Nov 8.
+  const sat = { startsAt: at("2026-11-07T15:00:00Z"), endsAt: at("2026-11-07T19:00:00Z") };
+  const SAT_EVENING = at("2026-11-07T23:00:00Z");
+
+  it("adds up what the next run tops up from KOS's balance: direct deposit only, nothing held", () => {
+    const lines = [
+      line({ tripBoatId: "a", autoPaid: true, ...sat, position: { unpaidCents: 2_400_00, uncoveredCents: 1_200_00, pendingCents: 0 } }),
+      line({ tripBoatId: "b", autoPaid: true, ...sat, position: { unpaidCents: 3_100_00, uncoveredCents: 3_100_00, pendingCents: 0 } }),
+      // Zelle, held by a dispute, KOS fleet, fully held, and next week's: none of them.
+      line({ tripBoatId: "zelle", ...sat }),
+      line({ tripBoatId: "held", autoPaid: true, ...sat, hold: "DISPUTE_OPEN" }),
+      line({ tripBoatId: "fleet", autoPaid: true, ...sat, isHouse: true }),
+      line({ tripBoatId: "covered", autoPaid: true, ...sat, position: { unpaidCents: 1_000_00, uncoveredCents: 0, pendingCents: 0 } }),
+      line({ tripBoatId: "later", autoPaid: true, startsAt: at("2026-11-12T15:00:00Z"), endsAt: at("2026-11-12T19:00:00Z") }),
+    ];
+    expect(nextRunTopUpCents(lines, SAT_EVENING)).toBe(4_300_00);
+  });
+
+  it("is a problem only when the balance can't cover it", () => {
+    expect(stripeShortRow(5_500_00, 4_300_00, SAT_EVENING, MIAMI)).toEqual({
+      key: "stripe-short",
+      kind: "STRIPE_SHORT",
+      dueCents: 5_500_00,
+      availableCents: 4_300_00,
+      shortCents: 1_200_00,
+      runOn: "2026-11-08",
+    } satisfies StripeShortRow);
+    expect(stripeShortRow(5_500_00, 5_500_00, SAT_EVENING, MIAMI)).toBeNull();
+    expect(stripeShortRow(0, 0, SAT_EVENING, MIAMI)).toBeNull();
+    // The balance couldn't be read: say nothing rather than guess.
+    expect(stripeShortRow(5_500_00, null, SAT_EVENING, MIAMI)).toBeNull();
+  });
+
+  it("goes first under Problems", () => {
+    const short = stripeShortRow(5_500_00, 4_300_00, SAT_EVENING, MIAMI);
+    const result = groupToPay({ lines: [], owners: OWNERS, failed: [failure({ payoutId: "p" })], stripeShort: short, now: NOW });
+    expect(result.groups[0].rows.map((r) => r.kind)).toEqual(["STRIPE_SHORT", "FAILED"]);
   });
 });

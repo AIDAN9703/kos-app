@@ -255,7 +255,10 @@ export async function getPersonPage(rawId: string): Promise<PersonPageResult> {
       ? brokerVM(brokerRow, await brokerCommissionTotals(db, brokerRow.id, teamDay(yearOf(today))))
       : null;
 
-  const timeline = customer ? await listTimeline(db, { customerId: customer.id }) : [];
+  // Their guest record's timeline, and a broker's edits (rate, team, contact).
+  const customerTimeline = customer ? await listTimeline(db, { customerId: customer.id }) : [];
+  const brokerTimeline = brokerRow ? await listTimeline(db, { brokerId: brokerRow.id }) : [];
+  const timeline = [...customerTimeline, ...brokerTimeline].sort((a, b) => b.at.getTime() - a.at.getTime());
 
   const name =
     customer?.name.trim() ||

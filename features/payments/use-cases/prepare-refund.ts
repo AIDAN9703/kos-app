@@ -31,7 +31,9 @@ import { alertIfFullyRefunded } from "./record-refund-result";
  * method) and its credit line.
  *
  * A manual refund is staff sending the money back themselves (a Zelle back),
- * so it is done when recorded. creditCents (0 … the refund) is how much of it
+ * so it is done when recorded, unless `notSentYet`: then it's PENDING until
+ * staff mark it sent (markRefundSent), and nothing is said to the guest
+ * before that. Either way the money is no longer KOS's (keptCents). creditCents (0 … the refund) is how much of it
  * lowers the price. Left out, it follows from why the refund is given
  * (refundCreditCents, rule 9.1): nothing for money paid twice or taken by
  * mistake, otherwise the refund less whatever was overpaid. The idempotency
@@ -47,6 +49,8 @@ export const prepareRefund: UseCase<
     creditCents?: number;
     notifyGuest: boolean;
     idempotencyKey: string;
+    /** A Zelle, cash or check refund staff haven't sent yet: PENDING until Mark sent. */
+    notSentYet?: boolean;
   },
   { refundId: string; stripe: { paymentIntentId: string } | null }
 > = async (ctx, input) => {
@@ -86,17 +90,19 @@ export const prepareRefund: UseCase<
       totalBeforeCents: totalBefore,
     });
 
+  const toSend = !viaStripe && input.notSentYet === true;
+  const done = !viaStripe && !toSend;
   const refund = await insertRefund(ctx.tx, {
     paymentId: payment.id,
     kind: "REFUND",
     amountCents: input.amountCents,
-    status: viaStripe ? "PENDING" : "SUCCEEDED",
+    status: done ? "SUCCEEDED" : "PENDING",
     reason: input.reason,
     note: input.note ?? null,
     needsReview: false,
     decidedByUserId: actorFields(ctx.actor).actorUserId,
     idempotencyKey: input.idempotencyKey,
-    refundedAt: viaStripe ? null : ctx.now,
+    refundedAt: done ? ctx.now : null,
   });
   if (!refund.created) {
     // A double click: the first refund, and Stripe again with the same key if it never answered.
@@ -137,26 +143,26 @@ export const prepareRefund: UseCase<
     tripId: trip.id,
     type: EVENT_TYPES.REFUND_ISSUED,
     summary:
-      `Refund ${viaStripe ? "sent to Stripe" : "recorded"}: ${formatCents(input.amountCents)}` +
+      `Refund ${viaStripe ? "sent to Stripe" : toSend ? "to send back" : "recorded"}: ${formatCents(input.amountCents)}` +
       (creditCents > 0 ? `, price lowered by ${formatCents(creditCents)}` : ", price unchanged"),
     content: input.note ?? null,
     before: { totalCents: totalBefore, paidCents: paidBefore },
     after: {
       totalCents: totalBefore - creditCents,
-      paidCents: viaStripe ? paidBefore : paidBefore - input.amountCents,
+      paidCents: done ? paidBefore - input.amountCents : paidBefore,
       creditCents,
     },
-    data: { refundId: refund.id, paymentId: payment.id, reason: input.reason, viaStripe },
+    data: { refundId: refund.id, paymentId: payment.id, reason: input.reason, viaStripe, notSentYet: toSend },
   });
 
   // A manual refund is done now; a Stripe one is checked when Stripe answers (recordRefundResult).
-  if (!viaStripe) await alertIfFullyRefunded(ctx, trip, paidBefore);
+  if (done) await alertIfFullyRefunded(ctx, trip, paidBefore);
 
   const sessions = await cancelOpenCheckouts(ctx.tx, trip.id); // what's owed changed
   if (sessions.length > 0) ctx.after(() => expireCheckoutSessionsFlow(sessions));
   // A Stripe refund's email waits for Stripe's answer (refundPaymentFlow).
-  if (!viaStripe && input.notifyGuest)
-    ctx.after(() => sendRefundIssuedFlow({ refundId: refund.id }));
+  // A hand refund not sent yet is told to the guest when it's marked sent.
+  if (done && input.notifyGuest) ctx.after(() => sendRefundIssuedFlow({ refundId: refund.id }));
 
   const intent = payment.stripePaymentIntentId;
   return { refundId: refund.id, stripe: viaStripe && intent ? { paymentIntentId: intent } : null };

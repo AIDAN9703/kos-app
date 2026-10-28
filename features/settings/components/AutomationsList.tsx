@@ -2,8 +2,9 @@ import type { AutomationJob, AutomationStep } from "@/features/settings/settings
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
 
-const STATE_CHIP: Record<"ok" | "failed" | "running" | "waiting", { label: string; className: string }> = {
+const STATE_CHIP: Record<"ok" | "failed" | "running" | "waiting" | "late", { label: string; className: string }> = {
   ok: { label: "OK", className: "bg-success-soft text-success ring-success/40" },
+  late: { label: "Late", className: "bg-warning-soft text-warning ring-warning/40" },
   failed: { label: "Failed", className: "bg-destructive-soft text-destructive ring-destructive/40" },
   running: { label: "Running", className: "bg-info-soft text-info ring-info/40" },
   waiting: { label: "Not run", className: "bg-glass-strong text-muted-foreground ring-glass-border" },
@@ -35,9 +36,22 @@ function StepRow({ step }: { step: AutomationStep }) {
   );
 }
 
+/** "Every 15 minutes · Last ran Mon, Oct 26, 12:44 AM ET · Next Mon, Oct 26, 1:00 AM ET" */
+function runLine(job: AutomationJob): string {
+  return [
+    job.schedule || null,
+    job.lastRun ? `Last ran ${job.lastRun.startedLabel}` : "Hasn't run yet",
+    job.nextRunLabel ? `Next ${job.nextRunLabel}` : "Not scheduled here",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /**
- * Settings > Automations (PORTALS 10.3): each scheduled job's last run and
- * what every step did. Nobody has to watch it: failures go to the bell.
+ * Settings > Automations (PORTALS 10.3): each scheduled job's last run, its
+ * result, what every step did, and the next run. Nobody has to watch it:
+ * failures and late jobs go to the bell. Off production nothing runs on a
+ * schedule, so there's no next run.
  */
 export function AutomationsList({ jobs }: { jobs: AutomationJob[] }) {
   return (
@@ -46,13 +60,16 @@ export function AutomationsList({ jobs }: { jobs: AutomationJob[] }) {
         <GlassPanel
           key={job.job}
           title={job.title}
-          aside={job.lastRun ? <StateChip state={job.lastRun.state} /> : null}
+          aside={
+            job.lastRun || job.late ? (
+              <span className="flex items-center gap-1.5">
+                {job.late ? <StateChip state="late" /> : null}
+                {job.lastRun ? <StateChip state={job.lastRun.state} /> : null}
+              </span>
+            ) : null
+          }
         >
-          <p className="text-xs text-muted-foreground">
-            {job.schedule}
-            {job.schedule ? " · " : ""}
-            {job.lastRun ? `Last ran ${job.lastRun.startedLabel}` : "Hasn't run yet"}
-          </p>
+          <p className="text-xs leading-5 text-muted-foreground">{runLine(job)}</p>
           {job.lastRun ? (
             <ul className="flex flex-col gap-1.5">
               {job.steps.map((step) => (

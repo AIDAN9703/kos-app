@@ -17,6 +17,7 @@ export { expireStaleCheckoutsFlow } from "./expire-stale-checkouts.flow";
 export { recordManualPayment } from "./record-manual-payment";
 export { correctPayment } from "./correct-payment";
 export { prepareRefund } from "./prepare-refund";
+export { markRefundSent } from "./mark-refund-sent";
 export { recordRefundResult } from "./record-refund-result";
 export { refundPaymentFlow, sendRefundToStripeFlow } from "./refund-payment.flow";
 export { applyRefundList } from "./apply-refund-list";

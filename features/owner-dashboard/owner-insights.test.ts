@@ -74,6 +74,39 @@ describe("Needs attention: problems only (PORTALS 4.1)", () => {
     expect(attentionItems([boat()], NOW, { payoutMethodSet: true, payoutFailed: false })).toEqual([]);
   });
 
+  it("flags a calendar that stopped syncing and the lengths with no net", () => {
+    const items = attentionItems([boat()], NOW, undefined, [
+      {
+        boatId: "kismet",
+        ratesWithoutNet: [
+          { unit: "HOUR", quantity: 4 },
+          { unit: "HOUR", quantity: 8 },
+          { unit: "DAY", quantity: 1 },
+        ],
+        brokenCalendars: ["Google"],
+      },
+    ]);
+    expect(items).toEqual([
+      {
+        id: "kismet:calendar:Google",
+        tone: "warning",
+        title: 'Kismet\'s calendar "Google" stopped syncing',
+        href: "/owner/boats/kismet?tab=calendar",
+        cta: "Check the link",
+      },
+      {
+        id: "kismet:nets",
+        tone: "action",
+        title: "Set what you earn for Kismet's 4 hours, 8 hours and 1 day",
+        href: "/owner/boats/kismet?tab=rates",
+        cta: "Set your rates",
+      },
+    ]);
+    expect(attentionItems([boat()], NOW, undefined, [{ boatId: "other", ratesWithoutNet: [], brokenCalendars: ["X"] }])).toEqual(
+      []
+    );
+  });
+
   it("leaves out what isn't a problem (a listing with KOS, a hidden boat)", () => {
     expect(attentionItems([boat({ managedBy: "OWNER", listingStatus: "IN_REVIEW", active: false })], NOW)).toEqual([]);
   });

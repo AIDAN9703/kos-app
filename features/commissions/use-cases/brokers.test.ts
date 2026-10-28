@@ -8,12 +8,14 @@ const mocks = vi.hoisted(() => ({
   insertBroker: vi.fn(),
   updateBroker: vi.fn(),
   getBroker: vi.fn(),
+  logEvent: vi.fn(),
 }));
 vi.mock("../queries/brokers.writes", () => ({
   insertBroker: mocks.insertBroker,
   updateBroker: mocks.updateBroker,
 }));
 vi.mock("../queries/brokers.reads", () => ({ getBroker: mocks.getBroker }));
+vi.mock("@/features/history/log", () => ({ logEvent: mocks.logEvent }));
 
 const { createBroker } = await import("./create-broker");
 const { updateBroker } = await import("./update-broker");
@@ -96,6 +98,26 @@ describe("updateBroker", () => {
     mocks.getBroker.mockResolvedValue(record());
     await updateBroker(ctx(admin), { brokerId: "b-1", patch: { defaultCommissionBps: 1000, isTeam: true } });
     expect(mocks.updateBroker).toHaveBeenCalledWith(tx, "b-1", { isTeam: true, defaultCommissionBps: 1000 });
+  });
+
+  it("logs what changed on the broker's timeline, and nothing when nothing did", async () => {
+    mocks.getBroker.mockResolvedValue(record());
+    await updateBroker(ctx(admin), { brokerId: "b-1", patch: { defaultCommissionBps: 1000, isTeam: false } });
+    expect(mocks.logEvent).toHaveBeenCalledWith(expect.anything(), {
+      subjectUserId: "admin-1",
+      type: "broker.changed",
+      summary: "Broker changed on Coastline Concierge: rate set to 10%",
+      before: { defaultCommissionBps: null },
+      after: { defaultCommissionBps: 1000 },
+      data: { brokerId: "b-1" },
+    });
+    mocks.logEvent.mockClear();
+    await updateBroker(ctx(admin), { brokerId: "b-1", patch: { isTeam: false } });
+    expect(mocks.logEvent).not.toHaveBeenCalled();
+
+    mocks.getBroker.mockResolvedValue(record({ userId: "u-1" }));
+    await updateBroker(ctx(admin), { brokerId: "b-1", patch: { isTeam: true } });
+    expect(mocks.logEvent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ subjectUserId: "u-1" }));
   });
 
   it("clears the rate with null", async () => {

@@ -103,7 +103,7 @@ function tripScope(scope: StaffScope | undefined): SQL | undefined {
   return or(eq(trips.staffUserId, scope.userId), isNull(trips.staffUserId));
 }
 
-interface ReportTrip {
+export interface ReportTrip {
   id: string;
   number: number;
   stage: TripStage;
@@ -191,7 +191,7 @@ async function reportTimezone(q: Queryable, regionId: RegionId | undefined): Pro
  * cancelled, and that `keep` accepts. SQL takes a two-day margin either
  * side, since zones differ; money facts load only for the trips kept.
  */
-async function sailingIn(
+export async function sailingIn(
   q: Queryable,
   months: string[],
   timezone: string,

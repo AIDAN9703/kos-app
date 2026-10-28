@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
-import { requireOwner } from "@/shared/lib/utils/auth-utils";
 import {
   cancelMyInviteAction,
   inviteToMyOwnerAction,
@@ -10,7 +9,7 @@ import {
 } from "@/features/owner-accounts/owner-accounts.actions";
 import { getMyTeam } from "@/features/owner-accounts/owner-accounts.data";
 import { TeamPanel } from "@/features/owner-accounts/components/TeamPanel";
-import { getMyOwnerView } from "@/features/owner-dashboard/owner.data";
+import { getMyOwnerView, requireOwnerPortal } from "@/features/owner-dashboard/owner.data";
 
 /**
  * The people who can see this owner's boats: Owners (everything, money
@@ -18,7 +17,7 @@ import { getMyOwnerView } from "@/features/owner-dashboard/owner.data";
  * reached from the account menu (PORTALS 4.1).
  */
 export default async function OwnerTeamPage() {
-  const session = await requireOwner();
+  const session = await requireOwnerPortal();
   const view = await getMyOwnerView();
   if (view.role !== "OWNER") redirect("/owner");
   const team = await getMyTeam();

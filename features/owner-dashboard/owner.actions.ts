@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 import * as ownerDoor from "./owner.data";
@@ -129,4 +129,33 @@ export async function updateMyBoatListingAction(boatId: string, patch: unknown) 
     (r) => (r.changed ? "Saved. It's live." : "No changes to save."),
     boatId
   );
+}
+
+// ── "Problem with this charter? Tell KOS" (PORTALS 9.11) ──
+
+export async function reportCharterProblemAction(raw: unknown) {
+  return run(() => ownerDoor.reportCharterProblem(raw), "Couldn't send that to KOS.", "Sent. KOS will be in touch.");
+}
+
+export async function reportProblemByLinkAction(token: string, raw: unknown) {
+  try {
+    const data = await ownerDoor.reportProblemByLink(token, raw);
+    return { success: true, data, message: "Sent. KOS will be in touch." } satisfies ActionResponse<typeof data>;
+  } catch (error) {
+    unstable_rethrow(error);
+    return actionError(error, "Couldn't send that to KOS.");
+  }
+}
+
+// ── "Open as owner" (PORTALS 9.7) ──
+
+/** The owner face's Open as owner: admins only; opens the portal, read-only. */
+export async function openAsOwnerAction(accountId: string) {
+  await ownerDoor.openAsOwner(accountId);
+  redirect("/owner");
+}
+
+/** Back to admin: ends the read-only view and returns to the owner face. */
+export async function exitOwnerViewAction() {
+  redirect(await ownerDoor.exitOwnerView());
 }

@@ -6,6 +6,7 @@ import {
   moneyCardFacts,
   netWords,
   ownerPayoutOn,
+  ownerPayoutWords,
   paidOutOn,
   type MoneyCardSource,
 } from "./money-card-facts";
@@ -262,5 +263,56 @@ describe("moneyCardFacts", () => {
       })
     );
     expect(f.lines.map((l) => l.label)).toEqual(["Charter · Kismet · 4 hours", "Cleaning · Kismet", null]);
+  });
+});
+
+describe("ownerPayoutWords (admin's payout words on the card, PORTALS 8.7)", () => {
+  const AFTER = new Date("2026-11-08T12:00:00Z");
+  const base = {
+    ownerPayCents: 240_000,
+    isHouse: false,
+    method: "STRIPE" as const,
+    endsAt: ENDS,
+    timezone: NY,
+    now: AFTER,
+    hold: null,
+    payouts: [],
+    payoutOn: "2026-11-08",
+    paidOutOn: null,
+  };
+  const payout = (status: "PAID" | "HELD" | "PENDING" | "FAILED", amountCents = 240_000) => ({
+    amountCents,
+    reversedCents: 0,
+    status,
+    paidAt: status === "PAID" ? new Date("2026-11-09T15:00:00Z") : null,
+  });
+
+  it("says nothing before the trip ends, for KOS fleet, or while a decision holds it", () => {
+    expect(ownerPayoutWords({ ...base, now: NOW })).toBeNull();
+    expect(ownerPayoutWords({ ...base, isHouse: true })).toBeNull();
+    expect(ownerPayoutWords({ ...base, hold: "CANCELLED_AWAITING_DECISION" })).toBeNull();
+  });
+
+  it("says a dispute holds it at any time", () => {
+    expect(ownerPayoutWords({ ...base, now: NOW, hold: "DISPUTE_OPEN" })).toBe("held: dispute");
+  });
+
+  it("says where the pay is once the trip is over", () => {
+    expect(ownerPayoutWords({ ...base, payouts: [payout("HELD", 120_000)] })).toBe(
+      "held in their Stripe · releases Sun Nov 8"
+    );
+    expect(ownerPayoutWords({ ...base, method: "ZELLE" })).toBe("Zelle due Sun Nov 8");
+    expect(ownerPayoutWords({ ...base, payouts: [payout("PENDING")] })).toBe("payout in flight");
+    expect(ownerPayoutWords({ ...base, payouts: [payout("PAID")], paidOutOn: "2026-11-09" })).toBe("paid Nov 9");
+    expect(ownerPayoutWords({ ...base, payouts: [payout("FAILED")] })).toBe("payout failed");
+  });
+
+  it("puts them on the Owner gets line without naming Zelle twice", () => {
+    const card = moneyCardFacts(source({ now: AFTER, boats: [{ ...kismet(), payoutMethod: "ZELLE" }] }));
+    expect(card.boats[0].payoutWords).toBe("Zelle due Sun Nov 8");
+    const owner = moneyCard({ facts: card, today: "2026-11-08", timezone: NY, broughtBy: null }).whereItGoes.find(
+      (l) => l.kind === "OWNER"
+    );
+    expect(owner?.detail).toBe("4-hour net · Zelle due Sun Nov 8");
   });
 });

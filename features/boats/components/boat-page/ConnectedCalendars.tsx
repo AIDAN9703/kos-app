@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { format, formatDistanceToNowStrict } from "date-fns";
+import { format, formatDistanceStrict } from "date-fns";
 import { Check, Copy, Loader2, RefreshCw, X } from "lucide-react";
 import {
   addExternalCalendar,
@@ -10,6 +10,7 @@ import {
   setExternalCalendarEnabled,
   syncExternalCalendarNow,
 } from "@/features/availability/actions/external-calendar.actions";
+import { useNow } from "@/features/admin/hooks/useNow";
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
 import type { BoatFeedLink, ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
 import { Button } from "@/shared/components/ui/button";
@@ -28,16 +29,21 @@ import type { ActionResponse } from "@/shared/lib/types/types";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { RowField, saveError } from "./EditRow";
 
-/** "synced 8 min ago", "hasn't synced since Tue", "paused", "waiting for the first sync". */
-function syncWords(cal: ExternalCalendarRow): { text: string; problem: boolean } {
+/**
+ * "synced 8 min ago", "hasn't synced since Tue", "paused", "waiting for the
+ * first sync". The times depend on the browser's clock and zone, so the
+ * server render (and the first browser render, to match it) leaves them out:
+ * `now` is null until the page is hydrated (useNow).
+ */
+function syncWords(cal: ExternalCalendarRow, now: Date | null): { text: string; problem: boolean } {
   if (!cal.enabled) return { text: "paused", problem: false };
   if (cal.lastError) {
-    return {
-      text: cal.lastSyncedAt ? `hasn't synced since ${format(cal.lastSyncedAt, "EEE")}` : "hasn't synced yet",
-      problem: true,
-    };
+    if (!cal.lastSyncedAt) return { text: "hasn't synced yet", problem: true };
+    return { text: now ? `hasn't synced since ${format(cal.lastSyncedAt, "EEE")}` : "hasn't synced lately", problem: true };
   }
-  if (cal.lastSyncedAt) return { text: `synced ${formatDistanceToNowStrict(cal.lastSyncedAt)} ago`, problem: false };
+  if (cal.lastSyncedAt) {
+    return { text: now ? `synced ${formatDistanceStrict(cal.lastSyncedAt, now)} ago` : "synced", problem: false };
+  }
   return { text: "waiting for the first sync", problem: false };
 }
 
@@ -78,6 +84,7 @@ export function ConnectedCalendars({
 }) {
   const router = useRouter();
   const { toast } = useToast();
+  const now = useNow(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
 
@@ -105,7 +112,7 @@ export function ConnectedCalendars({
         </Button>
       </div>
       {calendars.map((cal) => {
-        const words = syncWords(cal);
+        const words = syncWords(cal, now);
         const busy = busyId === cal.id;
         return (
           <div key={cal.id} className={row}>

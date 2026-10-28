@@ -5,18 +5,30 @@ import type { TripMoney } from "@/shared/money/trip-money";
 import type { Cents } from "@/shared/money/types";
 import type { ConfirmationGap } from "./confirmation";
 
-export type AttentionFlag =
-  | "PAID_NOT_RESERVED"
-  | "REFUND_DUE"
-  | "BALANCE_OVERDUE"
-  | "NOT_CONFIRMED_SOON"
-  | "HOLD_EXPIRING"
-  | "OWNER_PAY_MISSING"
-  | "OWNER_PAY_DECISION"
-  | "REFUND_NEEDS_REVIEW"
-  | "DISPUTE_OPEN"
-  | "IMPORT_CLASH"
-  | "PAYMENT_ON_CLOSED_TRIP";
+/** Every attention flag, in the order the labels list them. */
+export const ATTENTION_FLAGS = [
+  "PAID_NOT_RESERVED",
+  "REFUND_DUE",
+  "BALANCE_OVERDUE",
+  "NOT_CONFIRMED_SOON",
+  "HOLD_EXPIRING",
+  "OWNER_PAY_MISSING",
+  "OWNER_PAY_DECISION",
+  "REFUND_NEEDS_REVIEW",
+  "DISPUTE_OPEN",
+  "IMPORT_CLASH",
+  "PAYMENT_ON_CLOSED_TRIP",
+] as const;
+
+export type AttentionFlag = (typeof ATTENTION_FLAGS)[number];
+
+/** Owner-pay flags: only for viewers who see the company's economics (trip:view-economics, section 9). */
+const ECONOMICS_FLAGS: readonly AttentionFlag[] = ["OWNER_PAY_MISSING", "OWNER_PAY_DECISION"];
+
+/** The attention flags a viewer may see on rows and filter by. */
+export function attentionFlagsFor(canSeeEconomics: boolean): AttentionFlag[] {
+  return canSeeEconomics ? [...ATTENTION_FLAGS] : ATTENTION_FLAGS.filter((f) => !ECONOMICS_FLAGS.includes(f));
+}
 
 /** A quote's hold is "expiring" in its last 12 hours. */
 const HOLD_EXPIRING_HOURS = 12;

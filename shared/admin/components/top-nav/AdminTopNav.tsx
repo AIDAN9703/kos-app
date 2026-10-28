@@ -46,7 +46,7 @@ function isCurrent(pathname: string, page: AdminNavItem, home: string) {
  * - below md: the first page (Today) stays, the others open from a round
  *   menu button, and the controls stay. Below sm the logo gives way too:
  *   Today is the way home. A portal with only a few pages and no gear (the
- *   broker portal's two) keeps every pill inline instead: a sheet would
+ *   broker portal's three) keeps every pill inline instead: a sheet would
  *   only add a tap.
  */
 export function AdminTopNav({

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { OpenAsOwnerButton } from "@/features/owner-dashboard/components/OpenAsOwnerButton";
 import { ContactBand } from "@/features/people/components/ContactBand";
 import { PersonRoleChips, PersonTag } from "@/features/people/components/PersonRoleChips";
 import { BackButton } from "@/shared/admin/components/BackButton";
@@ -82,6 +83,7 @@ export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
           </p>
           <ContactBand email={account.contactEmail} phone={account.contactPhone} />
         </div>
+        {account.isHouse ? null : <OpenAsOwnerButton accountId={account.id} />}
       </div>
       {noContact ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-destructive/10 px-4 py-3 ring-1 ring-inset ring-destructive/30">

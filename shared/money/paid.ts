@@ -30,6 +30,17 @@ export function refundedCents(r: readonly RefundFact[]): Cents {
   );
 }
 
+/**
+ * Refunds on their way back to the guest: PENDING refunds of kind REFUND. A
+ * card refund is pending until Stripe answers; a Zelle, cash or check refund
+ * is pending until staff mark it sent.
+ */
+export function pendingRefundCents(r: readonly RefundFact[]): Cents {
+  return sumCents(
+    r.filter((x) => x.kind === "REFUND" && x.status === "PENDING").map((x) => x.amountCents)
+  );
+}
+
 /** Chargebacks KOS lost. An open dispute still counts as paid. */
 export function lostDisputeCents(d: readonly DisputeFact[]): Cents {
   return sumCents(d.filter((x) => x.status === "LOST").map((x) => x.amountCents));
@@ -38,6 +49,15 @@ export function lostDisputeCents(d: readonly DisputeFact[]): Cents {
 /** Paid = received − refunded − lost disputes (rule 8.5). */
 export function paidCents(f: Pick<TripMoneyFacts, "payments" | "refunds" | "disputes">): Cents {
   return receivedCents(f) - refundedCents(f.refunds) - lostDisputeCents(f.disputes);
+}
+
+/**
+ * What KOS keeps of the guest's money: paid less the refunds already on
+ * their way back. A cancelled trip's KOS keeps, and an owner's share of
+ * it, count this, so a refund that isn't sent yet is never counted as kept.
+ */
+export function keptCents(f: Pick<TripMoneyFacts, "payments" | "refunds" | "disputes">): Cents {
+  return paidCents(f) - pendingRefundCents(f.refunds);
 }
 
 /**

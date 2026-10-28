@@ -2,7 +2,9 @@ import "server-only";
 
 import { cache } from "react";
 
+import { db } from "@/database/client";
 import { boatService } from "@/features/boats/boat.service";
+import { assertRegionTakesNew } from "@/features/settings/use-cases";
 import {
   createBoatSchema,
   updateBoatSchema,
@@ -105,10 +107,14 @@ export async function getBoatDetail(id: string): Promise<BoatDetail | null> {
   return isUuid(id) ? boatService.getBoatDetail(id) : null;
 }
 
-/** A new boat from the New boat sheet, hidden until staff finish it on its boat page and turn it on. */
+/**
+ * A new boat from the New boat sheet, hidden until staff finish it on its
+ * boat page and turn it on. A switched-off region takes no new boats.
+ */
 export async function createBoat(raw: unknown): Promise<{ id: string }> {
   await assertCan({ boat: ["edit"] });
   const input = parseOrThrow(createBoatSchema, raw);
+  await assertRegionTakesNew(db, input.regionId, "boats", "staff");
   return boatService.createBoat(input);
 }
 

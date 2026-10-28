@@ -1,7 +1,9 @@
 /**
  * Turning a region off takes it out of the region lists the data layer
  * reads (the statement run's time zones, the dashboard's regions) and out of
- * every region picker. Trips, leads and boats keep their region either way.
+ * every region picker, and the server refuses new trips, leads and boats
+ * there (regionClosedMessage). Trips, leads and boats already in it keep
+ * their region either way.
  */
 
 /**
@@ -26,4 +28,22 @@ export function regionOffBlocker(region: { name: string; liveBoatCount: number }
   const n = region.liveBoatCount;
   if (n <= 0) return null;
   return `${region.name} has ${n} live boat${n === 1 ? "" : "s"}. Hide ${n === 1 ? "it" : "them"} or move ${n === 1 ? "it" : "them"} to another region first.`;
+}
+
+/** What a switched-off region refuses: a new record of this kind there. */
+export type RegionNewRecord = "trips" | "leads" | "boats";
+
+/**
+ * Why a new trip, lead or boat can't go into the region, or null when it can.
+ * Only an off region refuses; an unknown or empty region is checked elsewhere.
+ * Staff are told where to turn it back on.
+ */
+export function regionClosedMessage(
+  region: { name: string; isActive: boolean } | null,
+  what: RegionNewRecord,
+  audience: "staff" | "public"
+): string | null {
+  if (!region || region.isActive) return null;
+  const why = `KOS isn't taking new ${what} in ${region.name} right now.`;
+  return audience === "staff" ? `${why} Turn it on in Settings > Regions first.` : why;
 }

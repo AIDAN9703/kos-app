@@ -138,6 +138,9 @@ export async function loadTripMoneyFacts(
       tripId: commissions.tripId,
       amountCents: commissions.amountCents,
       status: commissions.status,
+      rateBps: commissions.rateBps,
+      lockedAt: commissions.lockedAt,
+      payableOn: commissions.payableOn,
     })
     .from(commissions)
     .where(inArray(commissions.tripId, ids));
@@ -177,7 +180,10 @@ export async function loadTripMoneyFacts(
 /**
  * What payoutHold reads about one trip boat, from its trip's money facts. The
  * last refund is the latest SUCCEEDED refund of kind REFUND (a correction
- * never received anything, so it can't have been refunded).
+ * never received anything, so it can't have been refunded), at when it was
+ * given: the earlier of when it was made and when it went out. A hand refund
+ * marked sent days after the cancel was given at the cancel, so owner pay
+ * decided with the cancel stays decided.
  */
 export function payoutHoldFactsFrom(
   facts: TripMoneyFacts,
@@ -187,7 +193,7 @@ export function payoutHoldFactsFrom(
   if (!boat) return null;
   const lastRefundAt = facts.refunds
     .filter((r) => r.kind === "REFUND" && r.status === "SUCCEEDED")
-    .map((r) => r.refundedAt ?? r.createdAt)
+    .map((r) => (r.refundedAt && r.refundedAt.getTime() < r.createdAt.getTime() ? r.refundedAt : r.createdAt))
     .reduce<Date | null>(
       (max, at) => (max === null || at.getTime() > max.getTime() ? at : max),
       null

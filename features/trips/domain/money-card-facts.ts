@@ -1,4 +1,10 @@
 import { autoPayoutDate } from "@/features/owner-accounts/owner-accounts.constants";
+import { ownerPayState } from "@/features/owner-dashboard/owner-presentation";
+import {
+  adminPayoutWords,
+  inSentence,
+  lastPayoutStatus,
+} from "@/features/owner-payouts/domain/admin-payout-words";
 import { payoutDay } from "@/features/owner-payouts/domain/payout-date";
 import { localDate, type LocalDate } from "@/shared/domain/local-time";
 import type {
@@ -107,6 +113,60 @@ export function ownerPayoutOn(i: {
   return localDate(autoPayoutDate(i.endsAt, i.timezone, i.now), i.timezone);
 }
 
+/**
+ * Once the trip is over, where the owner's pay stands in admin's payout
+ * words (PORTALS 8.7): "held in their Stripe · releases Sun Nov 8", "Zelle
+ * due Sun Nov 8", "payout in flight", "paid Nov 9", "payout failed". Null
+ * before the trip ends (the card says the method and day), for KOS fleet,
+ * with no owner pay, and while a decision holds it (the card says so
+ * itself). An open dispute holds it at any time: "held: dispute".
+ */
+export function ownerPayoutWords(i: {
+  ownerPayCents: Cents | null;
+  isHouse: boolean;
+  method: PayoutMethod | null;
+  endsAt: Date;
+  timezone: string;
+  now: Date;
+  hold: PayoutHold | null;
+  payouts: MoneyCardSource["boats"][number]["payouts"];
+  payoutOn: LocalDate | null;
+  paidOutOn: LocalDate | null;
+}): string | null {
+  if (i.isHouse || i.ownerPayCents === null) return null;
+  if (i.hold === "DISPUTE_OPEN") return "held: dispute";
+  if (i.endsAt.getTime() > i.now.getTime() || (i.hold !== null && STOPPED.includes(i.hold))) return null;
+  const net = (status: PayoutStatus) =>
+    sumCents(i.payouts.filter((p) => p.status === status).map((p) => p.amountCents - p.reversedCents));
+  const owed = i.ownerPayCents;
+  const paid = net("PAID");
+  const held = net("HELD");
+  const pending = net("PENDING");
+  const payState = ownerPayState(
+    {
+      hold: i.hold,
+      position: {
+        owedCents: owed,
+        paidCents: paid,
+        heldCents: held,
+        pendingCents: pending,
+        unpaidCents: owed - paid,
+        uncoveredCents: owed - paid - held - pending,
+      },
+      endsAt: i.endsAt,
+    },
+    i.now
+  );
+  const words = adminPayoutWords({
+    payState,
+    autoPaid: i.method === "STRIPE",
+    payoutOn: i.payoutOn,
+    paidOn: i.paidOutOn,
+    lastStatus: lastPayoutStatus(i.payouts.map((p) => ({ ...p, createdAt: null }))),
+  });
+  return words ? inSentence(words.text) : null;
+}
+
 /** "4 hours", "1 hour", "2.5 hours", "3 days": how long a boat is out. */
 export function lengthWords(startsAt: Date, endsAt: Date): string | null {
   const hours = Math.round(((endsAt.getTime() - startsAt.getTime()) / 3_600_000) * 2) / 2;
@@ -167,6 +227,16 @@ export function moneyCardFacts(s: MoneyCardSource): MoneyCardFacts {
     boats: f.boats.map((b) => {
       const extra = s.boats.find((x) => x.tripBoatId === b.tripBoatId);
       const done = paidOutOn(b.ownerPayCents, extra?.payouts ?? [], s.timezone);
+      const payoutOn =
+        done === null && b.ownerPayCents !== null && !b.ownerIsHouse
+          ? ownerPayoutOn({
+              method: extra?.payoutMethod ?? null,
+              endsAt: b.endsAt,
+              timezone: s.timezone,
+              now: s.now,
+              hold: extra?.payoutHold ?? null,
+            })
+          : null;
       return {
         ...b,
         boatName: extra?.boatName ?? "",
@@ -177,16 +247,19 @@ export function moneyCardFacts(s: MoneyCardSource): MoneyCardFacts {
         awaitingDecision:
           !b.ownerIsHouse && extra?.payoutHold != null && DECISION_HOLDS.includes(extra.payoutHold),
         paidOutOn: done,
-        payoutOn:
-          done === null && b.ownerPayCents !== null && !b.ownerIsHouse
-            ? ownerPayoutOn({
-                method: extra?.payoutMethod ?? null,
-                endsAt: b.endsAt,
-                timezone: s.timezone,
-                now: s.now,
-                hold: extra?.payoutHold ?? null,
-              })
-            : null,
+        payoutOn,
+        payoutWords: ownerPayoutWords({
+          ownerPayCents: b.ownerPayCents,
+          isHouse: b.ownerIsHouse,
+          method: extra?.payoutMethod ?? null,
+          endsAt: b.endsAt,
+          timezone: s.timezone,
+          now: s.now,
+          hold: extra?.payoutHold ?? null,
+          payouts: extra?.payouts ?? [],
+          payoutOn,
+          paidOutOn: done,
+        }),
       };
     }),
   };

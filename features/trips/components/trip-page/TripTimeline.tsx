@@ -22,6 +22,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import { AutoChip, timelineActor } from "@/features/jobs/components/AutoChip";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
@@ -212,6 +213,7 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
                   <ol className="space-y-4">
                     {group.items.map((item) => {
                       const { Icon, ring, major } = styleFor(item);
+                      const actor = timelineActor(item);
                       return (
                         <li key={`${item.kind}-${item.id}`} className="relative flex gap-3 py-1">
                           <div className="flex w-8 shrink-0 justify-center">
@@ -232,16 +234,15 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
                                 major ? "font-semibold" : "font-medium"
                               )}
                             >
+                              <AutoChip item={item} />
                               {withAmounts(item.summary)}
                             </p>
                             <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted-foreground">
                               <span className="tabular-nums">{formatInTimeZone(item.at, tz, "h:mm a")}</span>
-                              {item.actorName ? (
+                              {actor ? (
                                 <>
                                   <span aria-hidden>·</span>
-                                  <span className="truncate font-medium text-foreground/70">
-                                    {item.actorName}
-                                  </span>
+                                  <span className="truncate font-medium text-foreground/70">{actor}</span>
                                 </>
                               ) : null}
                               {item.messageStatus ? (

@@ -164,12 +164,15 @@ export function CalendarView({
                   kind: "link",
                   label: "New trip",
                   href: (b) =>
-                    newTripHref({
-                      boatId: b.boatId,
-                      startsAt: b.startsAt,
-                      length: find?.query.length ?? length,
-                      guests: find?.query.guests ?? null,
-                    }),
+                    newTripHref(
+                      {
+                        boatId: b.boatId,
+                        startsAt: b.startsAt,
+                        length: find?.query.length ?? length,
+                        guests: find?.query.guests ?? null,
+                      },
+                      vm.tripsBase
+                    ),
                 }}
                 onTry={(m) => void setParams({ at: formatStartMinute(m) })}
               />
@@ -240,15 +243,18 @@ export function CalendarView({
                 width="w-40 rounded-full bg-glass-inset px-4"
                 renderLabel={(s) => BOAT_SIZE_LABELS[s]}
               />
-              <FilterSelect
-                value={params.owner}
-                onChange={(owner) => void setParams({ owner })}
-                options={vm.owners.map((o) => o.id)}
-                placeholder="All owners"
-                allLabel="All owners"
-                width="w-48 rounded-full bg-glass-inset px-4"
-                renderLabel={(id) => vm.owners.find((o) => o.id === id)?.name ?? "Owner"}
-              />
+              {/* No owners for an outside broker (PORTALS 5.1): no names, so no filter. */}
+              {vm.owners.length > 0 ? (
+                <FilterSelect
+                  value={params.owner}
+                  onChange={(owner) => void setParams({ owner })}
+                  options={vm.owners.map((o) => o.id)}
+                  placeholder="All owners"
+                  allLabel="All owners"
+                  width="w-48 rounded-full bg-glass-inset px-4"
+                  renderLabel={(id) => vm.owners.find((o) => o.id === id)?.name ?? "Owner"}
+                />
+              ) : null}
             </div>
             <ul aria-label="Key" className="hidden flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground md:flex">
               {LEGEND.map((k) => (

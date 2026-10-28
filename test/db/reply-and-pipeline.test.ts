@@ -9,7 +9,7 @@ import { nextFor } from "@/features/pipeline/domain/next-move";
 import { tripNextFacts } from "@/features/pipeline/pipeline-rows";
 import { listPipelineItems, loadTripNextExtras } from "@/features/pipeline/queries/pipeline.reads";
 import { replyToTripGuest } from "@/features/pipeline/use-cases";
-import { attentionFlagsFor } from "@/features/trips/board.searchParams";
+import { attentionFlagsFor } from "@/features/trips/domain/attention";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
