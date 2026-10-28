@@ -19,6 +19,7 @@ import { bookingOpsService } from "@/features/bookings/services/booking-ops.serv
 import { bookingPricingService } from "@/features/bookings/services/booking-pricing.service";
 import { bookingStatusService } from "@/features/bookings/services/booking-status.service";
 import { bookingService } from "@/features/bookings/services/booking.service";
+import { expireOpenCheckouts } from "@/features/payments/open-checkouts.service";
 import { netPaidCents, paymentService } from "@/features/payments/payment.service";
 import { UserFacingError } from "@/shared/lib/errors";
 import { sendPaymentReceivedEmail } from "@/shared/lib/services/email.service";
@@ -281,6 +282,8 @@ export async function recordManualPayment(bookingId: string, rawInput: unknown):
     paidCents: newRecordedTotal,
     clientPaid: newRecordedTotal >= targetCents,
   });
+  // A card checkout opened before this payment would now charge too much.
+  await expireOpenCheckouts(bookingId).catch((e) => console.error("Expiring open checkouts failed:", e));
 
   if (waivesNow) {
     await bookingEventsService.logEvent({

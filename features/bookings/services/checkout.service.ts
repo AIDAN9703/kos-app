@@ -52,6 +52,9 @@ const formatTripDate = (d: Date) =>
 async function loadParty(bookingId: string): Promise<{ party: Party; boats: ChargeableBoat[] }> {
   const party = await bookingService.getChargeableParty(bookingId);
   if (!party || party.length === 0) throw new Error(`Booking not found: ${bookingId}`);
+  if (party[0].booking.bookingStatus === "CANCELLED") {
+    throw new Error("This booking was cancelled — there's nothing to pay.");
+  }
 
   // Only a priced, dated deal can be charged — an INQUIRY row never is.
   if (!party[0].booking.startDateTime) {

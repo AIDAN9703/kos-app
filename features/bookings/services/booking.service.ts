@@ -444,9 +444,10 @@ class BookingService {
 
   /**
    * The chargeable charter party for a booking: the booking itself plus every
-   * group sibling, each with its boat and pricing. Lead booking (the one
-   * whose id was passed) comes first. Single bookings return a party of one —
-   * checkout treats both identically.
+   * group sibling still sailing, each with its boat and pricing. A cancelled
+   * sibling has left the party: it's never charged, shown or totaled. Lead
+   * booking (the one whose id was passed) comes first. Single bookings return
+   * a party of one — checkout treats both identically.
    */
   async getChargeableParty(bookingId: string) {
     const [lead] = await db.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1);
@@ -456,7 +457,12 @@ class BookingService {
       ? await db
           .select()
           .from(bookings)
-          .where(eq(bookings.bookingGroupId, lead.bookingGroupId))
+          .where(
+            and(
+              eq(bookings.bookingGroupId, lead.bookingGroupId),
+              or(eq(bookings.id, bookingId), ne(bookings.bookingStatus, "CANCELLED"))
+            )
+          )
           .orderBy(bookings.startDateTime)
       : [lead];
 
@@ -516,10 +522,13 @@ class BookingService {
     if (!first.publishedAt) return null;
 
     if (first.bookingGroupId) {
+      // A boat cancelled out of the party is gone from the guest's page and charge.
       const groupBookings = await db
         .select()
         .from(bookings)
-        .where(eq(bookings.bookingGroupId, first.bookingGroupId))
+        .where(
+          and(eq(bookings.bookingGroupId, first.bookingGroupId), ne(bookings.bookingStatus, "CANCELLED"))
+        )
         .orderBy(bookings.startDateTime);
       return groupBookings;
     }
@@ -779,7 +788,7 @@ class BookingService {
       bookingGroupId: bookings.bookingGroupId,
       bookingGroupName: bookingGroups.name,
       // Party size: how many boats sail under this booking's group (1 = solo).
-      bookingGroupSize: sql<number>`CASE WHEN ${bookings.bookingGroupId} IS NOT NULL THEN (SELECT COUNT(*)::int FROM ${bookings} AS party WHERE party.booking_group_id = ${bookings.bookingGroupId}) ELSE NULL END`,
+      bookingGroupSize: sql<number>`CASE WHEN ${bookings.bookingGroupId} IS NOT NULL THEN (SELECT COUNT(*)::int FROM ${bookings} AS party WHERE party.booking_group_id = ${bookings.bookingGroupId} AND party.booking_status <> 'CANCELLED') ELSE NULL END`,
       boatName: boats.name,
       boatCategory: boats.category,
       boatMainImage: boats.mainImage,

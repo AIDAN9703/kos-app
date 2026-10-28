@@ -45,7 +45,10 @@ export function CharterPartyCard({
   /** "/admin/bookings" or "/brokers/deals". */
   basePath: string;
 }) {
-  const partyTotalCents = members.reduce((sum, m) => sum + (m.totalAmountCents ?? 0), 0);
+  // Viewed from a cancelled boat, that boat is listed but isn't part of the bill.
+  const partyTotalCents = members
+    .filter((m) => m.bookingStatus !== "CANCELLED")
+    .reduce((sum, m) => sum + (m.totalAmountCents ?? 0), 0);
 
   return (
     <GlassPanel

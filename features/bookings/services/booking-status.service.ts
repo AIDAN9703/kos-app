@@ -15,6 +15,7 @@ import { eq } from "drizzle-orm";
 import { bookingEventsService } from "@/features/bookings/services/booking-events.service";
 import { bookingExpenseLineService } from "@/features/bookings/services/booking-expense-line.service";
 import { reverseForCancelledBooking } from "@/features/owner-accounts/owner-payouts.service";
+import { expireOpenCheckouts } from "@/features/payments/open-checkouts.service";
 import type { BookingStatus, BookingStatusHistory } from "@/database/types";
 import { UserFacingError } from "@/shared/lib/errors";
 
@@ -209,6 +210,9 @@ class BookingStatusService {
     });
     // Any share already moved to a direct deposit owner comes back to KOS.
     await reverseForCancelledBooking(bookingId);
+    // A checkout the guest already opened still lists this boat. Close it so
+    // they can't pay for it; the cancel stands even if Stripe is unreachable.
+    await expireOpenCheckouts(bookingId).catch((e) => console.error("Expiring open checkouts failed:", e));
     return history;
   }
 
