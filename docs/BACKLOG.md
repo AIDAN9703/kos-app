@@ -25,8 +25,9 @@ section 13.
 - Then try the rest: Today and the bell, search, People and the owner face, Money,
   Settings, Trips and the lead face, Reply, the trip page and its money card, Cancel and
   refund, Calendar and Find a free boat, the captain picker, the Boats list and the boat
-  page, New boat and Set owner, the guest's trips, the owner portal. Waves 1 to 3's lists
-  of what to look at closely are below.
+  page, New boat and Set owner, the guest's trips, owner confirmation (ask an owner on a
+  test account, answer by the link and in the portal), the owner portal. Waves 1 to 4's
+  lists of what to look at closely are below.
 
 ### Before the cutover
 - **Build the maintenance switch.** A small commit on `clean-branch`: `MAINTENANCE=1`
@@ -175,8 +176,6 @@ section 13.
   - Calendar at 1280 and `md`, with Find on, and the phone's list by day
   - the captain picker
   - Cancel and refund, with the owners' pay fields
-- **Tell the owner, in Cancel and refund.** Not built: there's no message to owners about
-  a cancel. It needs a template, its send, a sample and tests (PORTALS 10.1 row 17).
 - **Hand refunds not sent yet.** On a cancel, a Zelle, cash or check part staff haven't
   ticked as sent is only a note. There's no pending state for a hand refund, so the money
   card's Kept, and a later owner-pay suggestion (a broker's cancel, or an old row), still
@@ -188,16 +187,14 @@ section 13.
     and pay it.
   - **Luke:** does a cancelled trip pay commission? The card shows an estimate on what
     KOS kept.
-- **Owner names reach outside brokers** in two places still: timeline event summaries,
-  and Needs you's "Answer for {owner}" rows. Free boats, Trips and the trip page hide
-  them.
 - **The lead face shows the budget twice:** in the header, where a trip's total goes, and
   in the money card. Drop one if that counts as duplication.
 - **Money > To collect** still has only Copy pay link. Send the balance link is on the
   trip page, Trips and Needs you.
 - **KOS fleet's owner face** doesn't read "Kept by KOS" in Money yet (PORTALS 13.3 moved
   it to wave 2; it wasn't done).
-- **No notice to a captain taken off a boat,** or whose trip is cancelled.
+- **No notice to a captain replaced in the picker.** Since wave 4, a captain is told when
+  the trip is cancelled or their boat is dropped.
 - **The assistant reads the old board.** Its tools use `getTripsBoard` (stages, not
   lanes). That door is kept only for them.
 - **Two KOS fleet trip boats on `redesign` carry owner pay.** The money rules now ignore
@@ -239,13 +236,8 @@ section 13.
 - **+ → New owner** still opens the old New owner sheet, with no boat and no Ask or
   Pre-approved choice. PORTALS 9.8 says it should be the Set owner sheet, but the choice
   is per boat. It needs a decision.
-- **Move boats on the owner face** doesn't touch `owner_approval`. A boat moved to KOS
-  fleet that way can keep Ask. It's harmless until wave 4 asks owners. The Set owner
-  sheet does set it.
 - **Fill nets marks every rate it fills "Set by hand",** since it keeps today's guest
   price. Later margin changes won't move those prices. Is that what you want?
-- **The insurance document.** The boat page edits the end date and the policy details,
-  but there's no column for a file. Wave 4's owner insurance upload needs one.
 - **Small leftovers:**
   - The To go live checklist marks done items with a small green tinted circle holding
     a check. That's borderline against the "no tinted icon circles" rule.
@@ -253,10 +245,55 @@ section 13.
     cause a hydration warning near a minute boundary, as the old component's could.
   - The boat page's two reads (`listBoatTripBoatsIn`, `getBoatPageExtras`) have no
     database test.
-- **Docs still to update:** BUSINESS-RULES doesn't describe Ask or Pre-approved, or how an
-  owner answered (PORTALS 12.6, §16 and 6.3).
+- **Docs still to update:** BUSINESS-RULES now has Ask or Pre-approved and how an owner
+  answers (6.3, 11.4, 11.5, since wave 4). The rest of PORTALS 12.6 isn't in yet: the
+  Request to book row in §5, the Requested row in §6, 6.7, 10.1, 11.2, §14's owner and
+  captain messages, and §16 (the answer window, the fleet share, the cleaning fee).
 - **How 0091 would reach prod** (PORTALS 13.2) wasn't worked out: the redesign is a
   trial. It matters only if a cutover is planned.
+
+### Left open by wave 4 (2026-10-27)
+- **Try an ask end to end.** Nobody has outside the database tests. Off production the
+  owner's email lands in Resend's test inbox, so the link can be opened from there: the
+  ask, a yes by link, a no with Block these dates, and no answer (which needs the tick to
+  run). A real text needs `ALLOW_REAL_SMS=1`, which lets texts reach real guests too, so
+  try that only on a throwaway copy where every phone is yours.
+- **Look at the new screens in a browser** at 1280px, `md` and phone width. Nobody has
+  yet: there was no admin or owner session. Look closely at:
+  - the owner line's wrapping, and the Offer another boat dialog
+  - the composer's "I already have the owner's OK" tick on the phone's bottom bar
+  - Overview's request cards on a phone, and the outlook's sideways scroll
+  - the charter page, including Can't do it alone on a booked Pre-approved charter
+  - `/o/[token]` on a phone, and the glass invite page with the sign-in form inside it
+  - the owner boat page's calendar, and its Listing tab
+- **Owner contact: waits on Aidan** (as in wave 3). Every email recipient, Managers
+  too, gets the same link. Whoever ticks "Text me future requests" turns texts on for the
+  account's contact phone, which may not be theirs.
+- **A no isn't escalated** to all admins after 4 working hours (PORTALS 7.7.6).
+- **The timeline's Auto and Owner chips** (PORTALS 9.3) aren't built.
+- **The owner's Notifications setting** (text consent) and **Contact details** in the
+  account menu aren't built. Contact waits on the decision above.
+- **Earnings' "Download a monthly statement"** isn't built. It should reuse
+  `features/jobs/jobs/statement.ts` through an owner door.
+- **"Problem with this charter? Tell KOS"** is only a call link. Nothing is logged and
+  nobody is alerted. The charter page's "Time changed" and booked-date lines aren't
+  shown either.
+- **Holds still read "Quote sent"** on the calendars, not "Owner asked".
+- **Needs attention** doesn't flag a rate with no net, or a calendar that stopped
+  syncing.
+- **Admin's side of the payout words** (PORTALS 8.7): `OwnerPayoutsPanel` and the money
+  card still use their own words.
+- **The insurance document is public:** it's an ImageKit URL like the photos, not a
+  private or signed file.
+- **Edge cases, low priority:**
+  - An owner who said no with Block these dates and then says yes gets "That date was
+    taken in the meantime", because their own block refuses the hold. Staff are alerted
+    and can answer for them.
+  - On a Requested trip with several Ask boats, one owner's yes holds the whole trip
+    again. A slot that lapsed on another boat can turn that yes into "date taken".
+  - An owner who knows a never-asked trip boat's id can open its charter page.
+- **Database tests still missing:** the owner portal's doors (`blockMyDates`,
+  `updateMyBoatListing`) and wave 3's two boat-page reads.
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand

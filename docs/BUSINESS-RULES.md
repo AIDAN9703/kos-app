@@ -152,9 +152,19 @@ There are three ways, and all three make the same kind of record: a **trip**.
   changes it in place: there are no versions or options.
 - **6.2** A trip isn't Reserved without money, unless an admin marks it **pay later**,
   with a reason (a corporate client paying by invoice, say).
-- **6.3** **Confirming.** For each boat, staff record the owner's OK (by phone or text,
-  with a note) and assign a captain. If a trip isn't Confirmed 48 hours before it starts
-  ❓, staff are alerted.
+- **6.3** **Confirming.** For each boat, the owner's OK is recorded and a captain is
+  assigned. Each boat is **Ask** or **Pre-approved**, and the owner can switch it on
+  their boat in the portal:
+  - **Ask:** the owner is asked on every trip, and has a set time to answer yes or no,
+    by the link they're sent or in the portal. Staff can answer for them, saying
+    whether it came by phone or by text, with a note if they like. The guest can pay
+    only after the yes.
+  - **Pre-approved:** the owner isn't asked. The OK is recorded automatically when the
+    trip is Reserved, and the owner is told, with a way to say they can't do it. Every
+    Instant Book boat is Pre-approved.
+  - **KOS fleet** boats are always Pre-approved.
+
+  If a trip isn't Confirmed 48 hours before it starts ❓, staff are alerted.
 - **6.4** Changing the boat or the time on a Confirmed trip sends it back to Reserved
   until it's reconfirmed.
 - **6.5** A trip becomes Completed automatically once it ends, and never before. Staff
@@ -254,11 +264,11 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **11.3** Every payment to an owner is recorded. That includes the ones made before the
   app tracked payouts, recorded as "paid outside the app", so no old trip ever shows as
   owed.
-- **11.4** Staff confirm each trip with the owner or company and record it. (Owners
-  confirming in the portal can come later.)
+- **11.4** Owners confirm each trip themselves, by the link they're sent or in the
+  portal, or staff record it for them (6.3).
 - **11.5** **The owner portal** is optional. Owners see their boats, calendar, upcoming
   trips ❓, earnings and payouts. They edit their boat details and net rates (3.4) and
-  block dates. Managers an owner adds see no money.
+  block dates. Managers an owner adds see no money, but can answer requests.
 - **11.6** Each owner gets a monthly statement. 1099s go through Stripe ⚖️.
 - **11.7** An owner agreement (rates, payout timing, cancellations, insurance) comes
   later. Until then, these rules apply.

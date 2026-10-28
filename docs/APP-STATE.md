@@ -1,6 +1,6 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-10-27** for what wave 3 of `docs/PORTALS.md` changed, **2026-10-26**
+_Last checked: **2026-10-27** for what waves 3 and 4 of `docs/PORTALS.md` changed, **2026-10-26**
 for waves 0, 1 and 2, and **2026-10-23** for the rest, against the code on branch `redesign` (the worktree
 `/Users/aidan/kos-app-redesign`) and the Neon `redesign` database. Claims here were
 checked in the code, not assumed. Update the date when you check again._
@@ -24,8 +24,8 @@ checked in the code, not assumed. Update the date when you check again._
 - **What has been checked**
   - On 2026-10-23, after the old code was deleted and the cleanup that followed:
     typecheck passes, lint has no errors (3 warnings), and all 1,189 unit tests in 80
-    files pass. The build last ran on 2026-10-27, for PORTALS wave 3.
-  - The database tests (43 in 16 files, last run 2026-10-27 for wave 3) cover the money
+    files pass. The build last ran on 2026-10-27, for PORTALS wave 4.
+  - The database tests (67 in 19 files, last run 2026-10-27 for wave 4) cover the money
     and messaging paths:
     - a payment recorded twice, two guests on one slot, an Instant Book that expires, a
       refund that fails, a Zelle payment below the deposit, owner pay after a
@@ -34,6 +34,9 @@ checked in the code, not assumed. Update the date when you check again._
       captain notices, and what a broker sees on a trip page
     - since wave 3: the Set owner sheet's save (a new owner, a sale, a correction, the
       approval and the nets)
+    - since wave 4: owner confirmation (the ask, quiet hours, short notice, the
+      reminder and the deadline, a yes, a no, a late yes, the link, AUTO, asking again
+      on a change), what staff see of it, and the owner portal's saves
   - The data move was rehearsed on throwaway copies, with made-up hard cases and without.
     On the `redesign` database, money per month matches before and after.
 - **What hasn't**
@@ -86,6 +89,19 @@ checked in the code, not assumed. Update the date when you check again._
     out.
   - The gate: typecheck passes, lint has no errors (3 warnings), 1,667 unit tests in 125
     files pass, the build passes, and all 43 database tests pass. Nobody has opened the
+    new screens in a browser yet.
+- **Wave 4 is built too** (`docs/PORTALS.md` 13.6, 2026-10-27):
+  - Owner confirmation: owners of Ask boats are asked by email (and text, if they agreed),
+    answer by a link at `/o/[token]` or in the portal, and the guest pays only after the
+    yes (section 6)
+  - what staff see of it: the owner line, Answer for, Ask again, Offer another boat, and
+    Needs you rows for a no or no answer
+  - the owner portal rebuilt in glass: Overview with Waiting on you, Charters with
+    Requests and a charter page, the boat page's tabs, and Earnings (section 6)
+  - Migration 0092 stores the insurance policy's document (section 13).
+  - **Not done:** no real owner has been asked, and no smoke pass ran.
+  - The gate: typecheck passes, lint has no errors (3 warnings), 1,789 unit tests in 134
+    files pass, the build passes, and all 67 database tests pass. Nobody has opened the
     new screens in a browser yet.
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
@@ -213,6 +229,8 @@ trips (PORTALS 9.2).
 - **Each boat:** its time, guests and pickup, the captain, the crew and the captain's
   cost. **The owner line:** the owner (linked to their page), their phone for admins, and
   their OK ("Said yes · Oct 18, 4:10 PM", or the time left and Answer for {owner}).
+  Since wave 4 it also offers Ask again, and after a no, Offer another boat and (admins,
+  "Not at this price") Change pay and ask again.
 - **The money card** (section 5): Guest pays, each payment, what's left, and for admins
   where the money goes.
 - **The timeline:** events and messages together, with the reply box on top (Email,
@@ -238,8 +256,9 @@ trips (PORTALS 9.2).
 - **Instant Book** (on boats that allow it). The guest picks a time and pays the deposit
   or the full price. The time is held for 35 minutes while they're in checkout. Paying
   enough makes the trip Reserved. A checkout they don't finish leaves nothing behind.
-- **Request to book** (every other boat). It makes a Requested trip. Staff check with the
-  owner, then send the quote or decline.
+- **Request to book** (every other boat). It makes a Requested trip. On an Ask boat
+  whose rate has a net, the owner is asked at once, and their yes sends the quote (since
+  wave 4, section 6). Otherwise staff send the quote or decline.
 - **My trips** (`/profile/trips`). Each trip shows its boats and times, the price lines,
   the payments, what's left and when it's due, and that gratuity isn't included (4.3).
   - **Pay** offers the deposit or the full price before the due date, the full price from
@@ -393,23 +412,67 @@ what's held, the extra is pulled back at once.
       (suggested from its guest price)
     - Invite to the portal, for a new owner
 
-    A guest price set by hand, or one with no net before, stays as it is. Move boats on
-    the face doesn't change Ask or Pre-approved.
+    A guest price set by hand, or one with no net before, stays as it is. Since wave 4,
+    Move boats on the face asks for Ask or Pre-approved too, unless the boats move to
+    KOS fleet.
 
 **Ask or Pre-approved** (`boat.owner_approval`, since 0091). Each boat says whether its
 owner is asked before a booking.
 - KOS fleet boats are always Pre-approved. So is every Instant Book boat: the database
   checks it, and the boat page refuses Ask while Instant Book is on.
 - It's a booking rule on the boat page, and a required choice on the New boat and Set
-  owner sheets.
-- Nothing asks owners yet (PORTALS wave 4). Staff still record each owner's OK with
-  Answer for {owner}, now saying whether it came by phone or by text. The note is
-  optional.
+  owner sheets. Owners can switch it on their boat page's Rates and rules ("Ask me
+  before each booking").
 
-**The owner portal** (`/owner`)
-- Tabs: Overview, My boats and Charters, plus Earnings and Team for the Owner role.
+**Owner confirmation** (since wave 4, PORTALS section 7)
+- **KOS fleet and Pre-approved boats** are never asked. Their OK is recorded as
+  automatic when the trip is Reserved, and a Pre-approved owner is told by
+  `owner.new_booking`, with a "Can't do it" link.
+- **Ask boats** are asked on every trip:
+  - a website Request to book, at once
+  - a staff trip, when staff press Ask {owner} and send. Staff who already have the OK
+    tick "I already have the owner's OK" and the button reads Send the quote.
+  - a booked trip whose time, length, boat or owner pay changes, and Ask again
+- **Who:** email to the account's Owner and Manager members (not deactivated ones), or
+  the contact email with none. A text to the contact phone only if the account agreed to
+  texts and hasn't replied STOP. Managers' asks don't show the pay.
+- **The deadline:** the Settings value "Owner's answer window" (default 24 hours) more
+  than 7 days out, 8 hours from 2 to 7 days, 2 hours under 48 hours, and never later
+  than 3 hours before the start. A reminder goes halfway. Texts wait for 8 AM to 9 PM,
+  boat-local, unless it's short notice, when staff are alerted with the owner's phone too.
+  Under 3 hours to go, staff get "Call {owner} now" instead.
+- **The date is held** while the owner decides, until 2 hours after the deadline.
+- **The link** (`/o/[token]`) needs no login. It works until the trip starts and dies when
+  the owner is asked again, or the boat or its owner changes. A bad link says "This link
+  doesn't work." with KOS's phone.
+- **A yes** sends the quote to the guest, and Pay unlocks. Until then the guest's trip
+  page says "Confirming your date with the boat." A late yes takes the date only if it's
+  still free.
+- **A no** has a reason, and blocks the dates for Booked elsewhere, Using it myself and
+  Maintenance unless the owner unticks it. Staff get an email and a Needs you row, and a
+  website request's guest is told.
+- **No answer** by the deadline is a Needs you row with Answer for, Ask again and Offer
+  another boat.
+- **Staff answer for the owner** from the trip page, yes or no, saying whether it came by
+  phone or by text. The note is optional.
+- **Owners are told** of a booking, a change, a cancel or a dropped boat, a date
+  released, and an answer staff recorded for them, by email.
+
+**The owner portal** (`/owner`, rebuilt in the admin glass theme in wave 4)
+- Tabs: Overview, My boats and Charters, plus Earnings for the Owner role. Team, the
+  owner switcher and Exit are in the account menu.
+- **Overview:** Waiting on you (request cards with Yes and Can't do it), Coming up,
+  Needs attention (problems only), and the 4-week outlook.
+- **Charters:** Requests, Upcoming, Past and Cancelled. Each opens its charter page,
+  `/owner/charters/[tripBoatId]`, the same page the link opens.
+- **The boat page:** Calendar (with Connect a calendar), Rates and rules (Owner role),
+  and Listing, where owners edit photos, specs, features, the description and insurance,
+  with the policy's document.
+- **Earnings:** next payout, booked ahead, by month, by boat and the statement, with one
+  set of payout words.
 - Owners see each trip's date, time, boat, guest count and occasion. No guest contact
-  details and no guest price (Luke #12). Managers see no money (11.5).
+  details and no guest price (Luke #12). Managers see no money (11.5), but can answer
+  requests.
 - Owners block dates, and remove only the blocks their own people made.
 - Owners set their net rates. Staff get a notice asking them to check the margin (3.4).
 - Each owner gets a monthly statement on the 1st (not KOS fleet), and insurance
@@ -468,8 +531,9 @@ review queue (3.4).
 | Guests | We got your question; we got your request; the quote with the trip link; payment received (the receipt); payment clearing; payment failed; trip confirmed; the balance went up; balance reminder; balance due; trip details 48 hours before, with "gratuity isn't included"; thank you, 1 to 3 days after (with a review link when `GUEST_REVIEW_URL` is set); trip cancelled; refund issued; account invite |
 | Sign-in | Sign-in code, verify email, reset password, change email |
 | Guests, from staff | Reply (staff's own words, by email or text, from a lead or a trip); the balance link, sent now |
-| Owners | You've been paid; portal invite; insurance expiring; monthly statement |
-| Captains | You're the captain (the trip sheet and an .ics invite, when assigned); tomorrow's trip (the day before) |
+| Guests, since wave 4 | We got your request now says when they'll hear from the boat; the boat can't do it (a website request the owner said no to); your trip's time changed (a booked trip) |
+| Owners | You've been paid; portal invite; insurance expiring; monthly statement. Since wave 4: can you do this trip, and its reminder (email, and text if they agreed); new booking; trip changed; trip cancelled; what staff recorded for you; date released |
+| Captains | You're the captain (the trip sheet and an .ics invite, when assigned, and again on a new time); tomorrow's trip (the day before); since wave 4, the trip is cancelled or you're off it (the boat was dropped) |
 | The team | One alert layout: new inquiries and requests, payments, trips not confirmed 48 hours before, overdue balances, calendar clashes, payout problems, refunds to review, disputes (rule 14.5) |
 
 **How it behaves**
@@ -484,7 +548,13 @@ review queue (3.4).
   `ADMIN_ALERT_EMAIL`. A broker's copy links to the broker portal's pages.
 - **Captain notices** go by email, and by text when the captain has a phone and hasn't
   turned texts off. They don't need a guest's text consent. Assigning again sends again,
-  and a new time is reminded again. No notice goes when a captain is taken off.
+  and a new time is reminded again. Since wave 4 a captain is told when the trip is
+  cancelled or their boat is dropped. A captain replaced in the picker still isn't told.
+- **Owner texts** (since wave 4) need the owner account's own consent
+  (`sms_consent_at`), from the answer page's "Text me future requests" or staff's Agreed
+  to texts on the owner face. STOP from an owner's phone sets `sms_opted_out_at`. Only
+  the ask and its reminder are texted, between 8 AM and 9 PM boat-local unless it's short
+  notice.
 - **A message that failed for good** (5 tries, or still failing after 48 hours) is a
   System row in Needs you for a week, when it was about a trip, a lead, an owner or a
   guest.
@@ -507,7 +577,7 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 
 | Job | When | What it does |
 |---|---|---|
-| `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Sends trip details, balance reminders and thank-yous. Retries failed messages. |
+| `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Sends trip details, balance reminders and thank-yous. Retries failed messages. |
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
 | `marketing-sync` | Hourly, at :30 | Sends consent changes to Resend. Nobody is added automatically. |
@@ -657,7 +727,9 @@ later waves are marked.
     the same trips.
   - Zelle to send → Money > To pay
 - **Needs you:** one row per job, with one button that does it or opens the record.
-  - The jobs: a lead or request to reply to, a missing owner OK (Answer for {owner}), no
+  - The jobs: a lead or request to reply to, a missing owner OK (Answer for {owner}),
+    since wave 4 an owner's no or no answer, a late yes on a taken date, and short
+    notice (Offer another boat, Answer for, or "Call {owner} now"), no
     captain within 7 days, an overdue balance (Send {guest} the balance link), a quote
     whose hold ends soon (Nudge), Zelle
     owner pay due (Mark sent), and what failed (messages, Stripe events, job runs).
@@ -799,7 +871,7 @@ This is the dev data after the move. It's small. Prod has never been read.
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0091 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0092 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.
@@ -810,7 +882,9 @@ purpose), and closed trip 1002's stale checkout.
 
 Since 2026-10-27: 0091 added the owner's answer columns (PORTALS 12.1). Its backfills
 made the 3 recorded OKs by phone, and KOS fleet and Instant Book boats Pre-approved. No
-boat has changed owner: Luke's list isn't in.
+boat has changed owner: Luke's list isn't in. Then 0092 added
+`boat.insurance_document_url` (PORTALS 13.6), empty on every boat. No owner has been
+asked on this database.
 
 The journal's 0088 row holds the hash of an earlier draft of the file. The schema
 matches the final file, and nothing reads the hash.
@@ -829,7 +903,6 @@ These were left out of the rebuild on purpose (ARCHITECTURE section 13, #32).
 - **Trip credits** after weather (9.4).
 - **A captain view** with upcoming trips and check-in (12.4). Captains have only a simple
   list in their profile today.
-- **Owners confirming trips in the portal** (11.4). Staff confirm each boat for now.
 
 Other things that aren't there yet:
 - Euros for Greece (Luke #9). Everything is in US dollars.
@@ -849,8 +922,10 @@ Other things that aren't there yet:
   lanes' order load every candidate row. Fine at KOS's size.
 - A Zelle, cash or check refund from Cancel and refund that staff haven't sent yet is
   recorded nowhere the money rules read. The money card's Kept still counts it.
-- Nobody tells the owner when a trip is cancelled, or a captain when they're taken off a
-  boat. No such message exists yet.
+- A captain replaced by another in the picker isn't told. Owners and captains are told of
+  a cancel or a dropped boat since wave 4.
+- An owner's no isn't sent on to all admins after 4 working hours (PORTALS 7.7). The
+  assigned person's Needs you row and email are all there is.
 - A trip a payment left at Reserved because its captain is double-booked is still
   confirmed if staff record an owner's OK again before swapping the captain. The confirm
   step itself doesn't check for clashes.

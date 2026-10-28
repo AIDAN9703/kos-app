@@ -1538,13 +1538,22 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
 export const setOwnerPay: UseCase<{ tripBoatId: string; ownerPayCents: number | null; note?: string | null }, void>;   // stamps owner_pay_set_at; after: settleTripBoatPayoutFlow
 export const setTripCosts: UseCase<{ tripId: string; costs: Parameters<typeof replaceCosts>[2]; captainCosts?: { tripBoatId: string; cents: number | null }[] }, void>;
 export const setPaymentSchedule: UseCase<{ tripId: string; depositBps?: number; balanceDueOn?: LocalDate | null }, void>;   // trip:set-schedule
-export const sendQuote: UseCase<{ tripId: string; email: boolean; sms: boolean; holdHours?: number; acknowledgeWarnings?: boolean }, { holdExpiresAt: Date }>;
-  // REQUESTED→QUOTED or re-send; priced; owner pay set on non-house boats; QUOTE_HOLD; after: guest.trip_link
+export const sendQuote: UseCase<QuoteInput & { ownerOk?: { via: StaffAnswerVia; note?: string | null } | null }, { holdExpiresAt: Date | null; askedOwners: string[] }>;
+  // QuoteInput = { tripId; email; sms; holdHours?; acknowledgeWarnings? }. PORTALS wave 4: a Requested trip with an
+  // Ask boat and no yes (and no ownerOk) asks the owners instead (holdExpiresAt null); the last yes quotes it.
+  // Otherwise quoteTrip: REQUESTED→QUOTED or re-send; priced; owner pay set on non-house boats; QUOTE_HOLD; after: guest.trip_link
+// features/trips/use-cases/answer-owner.ts (PORTALS 7, wave 4); OwnerAnswer = { answer: "YES" } | { answer: "NO"; reason; blockDates? }
+export const answerByLink: UseCase<{ token: string } & OwnerAnswer, AnswerOutcome>;                                  // /o/[token], no login
+export const answerInPortal: UseCase<{ tripBoatId: string } & OwnerAnswer, AnswerOutcome>;                           // Owner or Manager
+export const answerForOwner: UseCase<{ tripBoatId: string; via: StaffAnswerVia; note?: string | null } & OwnerAnswer, AnswerOutcome>;   // trip:confirm
+export const askOwnerAgain: UseCase<{ tripBoatId: string }, { asked: boolean; dueAt: Date | null }>;                  // a fresh link; the old one dies
+export const agreeToTextsByLink: UseCase<{ token: string }, { changed: boolean }>;
+export const recordOwnerNoAnswer: UseCase<{ tripBoatId: string; askedAt: Date }, { logged: boolean }>;              // internal: the tick's owner-asks step
 export const extendQuoteHold: UseCase<{ tripId: string; hours: number }, { expiresAt: Date }>;
 export const reserveIfPaid: UseCase<{ tripId: string; via: "payment" | "manual_payment" | "pay_later"; asOf?: Date }, ReserveOutcome>;   // internal (4.2)
   // asOf: when "needed to reserve" is judged (default ctx.now); recordCheckoutPayment passes the payment's createdAt
 export const reserveWithoutPayment: UseCase<{ tripId: string; reason: string }, ReserveOutcome>;                    // trip:pay-later (6.2)
-export const confirmTripBoat: UseCase<{ tripBoatId: string; via?: StaffAnswerVia; note?: string | null }, { tripConfirmed: boolean }>;   // via defaults to PHONE; after confirm: guest.trip_confirmed
+export const confirmTripBoat: UseCase<{ tripBoatId: string; via?: StaffAnswerVia; note?: string | null }, { tripConfirmed: boolean }>;   // a yes through answerForOwner (via defaults to PHONE); no door since wave 4
 export const assignCaptain: UseCase<{ tripBoatId: string; captainUserId: string | null; costCents?: number | null; acknowledgeWarnings?: boolean }, { tripConfirmed: boolean }>;
 export const setCrew: UseCase<{ tripBoatId: string; crew: { userId: string; role: string | null }[] }, void>;
 export const markTripLost: UseCase<{ tripId: string; reason: LostReason; note?: string | null }, void>;              // nothing received; releases dates; expires checkouts
@@ -1904,13 +1913,14 @@ Each door has a matching `*.actions.ts`.
 | `features/trips/trips-board.data.ts` (W3-1) | `getTripsBoard(raw)`, `getBoardCounts()`, `claimTripFromBoard(id)`, `assignTripFromBoard(id, userId)`, `getAssignableStaff()` |
 | `features/inquiries/inquiries.data.ts` (W3-1) | `listInquiries(raw)`, `getInquiryPage(id)`, `logInquiry(raw)`, `claimInquiry(id)`, `assignInquiry(id, userId)`, `recordInquiryReply(raw)`, `addInquiryNote(raw)`, `closeInquiry(raw)`, `reopenInquiry(id)`, `convertInquiry(raw)` |
 | `features/customers/customers.data.ts` (W3-1) | `listCustomers(raw)`, `getCustomerPage(id)`, `updateCustomer(raw)`, `searchCustomersForComposer(text)` |
-| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `confirmTripBoat(raw)`, `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `setBroughtBy(raw)`, `addTripNote(raw)`, `logTripContact(raw)` |
+| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `setBroughtBy(raw)`, `addTripNote(raw)`, `logTripContact(raw)` |
 | `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
 | `features/trips/my-trips.data.ts` (W3-3) | `listMyTrips()`, `getMyTrip(id)`, `resolveLegacyQuoteLink(token)`, `returnFromCheckout(tripId, sessionId)` |
 | `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option)`, `startInstantBook(raw)`, `requestToBook(raw)`, `quoteBoatPrice(raw)`, `verifyLegacyCheckout(sessionId)` |
 | `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
-| `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)` |
+| `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |
+| `features/trips/owner-answer.data.ts` (PORTALS wave 4) | `getOwnerAnswerPage(token)`, `answerByLink(token, raw)`, `agreeToTextsByLink(token)`: the `/o/[token]` door, no session; a bad or old token is a 404 |
 | `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getMonthlyTrend(raw)`, `getNeedsAttention()`, `getRecentActivity()`, `getFleetLeaders()`, `getNotifications()`, `getOutstandingBalances()` |
 | `features/trips/calendar.data.ts` (W3-5) | `getStaffCalendar(raw)` → `{ trips: CalendarItem[]; busy: BusyRow[]; imports: ImportClash[] }` |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |

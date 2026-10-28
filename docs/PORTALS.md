@@ -1586,7 +1586,7 @@ way.
 | **1. Shell, Today, People** (built 2026-10-26, 13.3) | <ul><li>Six labelled pills, the gear's Settings tabs, the + menu, search with one hit per person and Ask KOS, the bell</li><li>Today: the hero kept, Needs you, Next 7 days, Recent money</li><li>People list, person page, owner face at `/admin/people/owners/[id]`</li><li>Brokers without a login; the broker % row</li><li>All the redirects in 3.4</li></ul> | <ul><li>`/admin/customers/**`, `/admin/users/**`, `/admin/owners/**` pages (redirects stay); the Boats "Owners" button</li><li>The Inquiries, Customers, Users, Add-ons, Blog Posts, Marketing and Assistant pills</li><li>Marketing > Contacts</li><li>`CustomerDetailsCard` / `UserDetailsCard` and `CustomerTrips` / `UserRecords` duplicates</li><li>`DeskCalendar`, the hero's region pills, `NeedsAttention`</li><li>The Owners page paragraph about the Stripe balance</li><li>Filler eyebrows ("Customer", "Boats", "House account", "Inquiry")</li></ul> | About 1 week |
 | **2. Trips, the trip page, the money card, Calendar** (built 2026-10-26, 13.4) | <ul><li>Trips over leads and trips, with lanes and the Next column</li><li>The lead face; one New door; in-app Reply (email, text)</li><li>The trip header with the gold button; the owner line with phone and link</li><li>**The money card**, with the label rename done everywhere at once (screens, `reports.data.ts`, `report-figures.ts`, `dashboard.reads.ts`, the assistant's tools, the CSV export, the docs) and the code rename in 2.2</li><li>Commission computed (BROUGHT only) on the card</li><li>Send the balance link; one Cancel and refund dialog</li><li>The Calendar pill and Find a free boat, shared with the composer's Free boats; the 8% warning</li><li>A captain picker that shows who's free; captain notices</li></ul> | <ul><li>`InquiriesScreen`, `InquiryScreen`, `LogInquirySheet`, "Log a reply"</li><li>`EconomicsPanel`, `BreakdownPanel`, `PaymentsPanel` and `SendToGuest` as separate cards</li><li>The text-only `StatusLine` "Next:"</li><li>The Trips board calendar view</li><li>"Who brought it" in ⋯</li><li>Per-payment refunds on cancel; the "Lowers the price by" field (it becomes a closed "Why" choice)</li><li>The "Charter value" label</li></ul> | About 2 weeks |
 | **3. Boats on one page, and the owner move** (built 2026-10-27 except the data move, 13.5) | <ul><li>First: how its migration reaches prod (13.2)</li><li>Migration 0091 (12.1)</li><li>One boat page: click-to-block calendar, rates and money with Fill nets, booking rules with Owner approval, other calendars, listing, trips, insurance</li><li>The New boat sheet; the **Set owner sheet** (Ask or Pre-approved required)</li><li>Ops filters on the Boats list</li><li>**Then the data move:** Luke's list applied with the sheet (the rename to KOS fleet was done in wave 0); invites to the owners who want the portal</li></ul> | <ul><li>`BoatShowcase` (heat map, "Next on the calendar")</li><li>`/admin/boats/[id]/edit` and its three forms (`BookingSettingsForm`, `RatesEditor`, the Card-based `admin-create-edit-boat-form` with its `CardDescription` subtitles)</li><li>The long `/admin/boats/create` form; `/admin/boats/[id]/calendar` (redirect)</li><li>The public-search filters on the Boats list</li><li>House-as-placeholder: afterwards the fleet holds 2 boats, not 223</li></ul> | About 1 week, plus Luke's list |
-| **4. Owner confirmation and the owner portal** | <ul><li>Ask, remind, deadline, quiet hours and short notice in `tick`; the hold on Requested trips; late yes; decline with blocks</li><li>`/o/[token]`; the owner, guest and captain templates</li><li>AUTO for fleet (turned on now) and pre-approved boats; asking again on changes; owner notices</li><li>Overview with Waiting on you; Charters with Requests and the charter page</li><li>The owner boat page tabs: calendar with holds and imports and Connect a calendar; Rates and rules with "Ask me"; Listing in glass for every boat, insurance upload</li><li>Earnings with one set of payout words; Team in the account menu; the glass invite page; the payout nudge</li><li>`OWNER_STAGES` widened to asks</li></ul> | <ul><li>`OwnerOkDialog` as the only path (it becomes Answer for the owner, note optional)</li><li>"Request a change" → /contact</li><li>The Team tab</li><li>Money stats on Overview and per-boat money in `FleetRows`</li><li>`PAY_NOTES`, `PAY_STATE_HELP` and `statusChip` drift, and help in `title` tooltips</li><li>The cream theme for editing live boats</li><li>The Team page's "Invite a captain" subtitle</li></ul> | About 1.5 weeks |
+| **4. Owner confirmation and the owner portal** (built 2026-10-27 except the 4-hour escalation and the statement download, 13.6) | <ul><li>Ask, remind, deadline, quiet hours and short notice in `tick`; the hold on Requested trips; late yes; decline with blocks</li><li>`/o/[token]`; the owner, guest and captain templates</li><li>AUTO for fleet (turned on now) and pre-approved boats; asking again on changes; owner notices</li><li>Overview with Waiting on you; Charters with Requests and the charter page</li><li>The owner boat page tabs: calendar with holds and imports and Connect a calendar; Rates and rules with "Ask me"; Listing in glass for every boat, insurance upload</li><li>Earnings with one set of payout words; Team in the account menu; the glass invite page; the payout nudge</li><li>`OWNER_STAGES` widened to asks</li></ul> | <ul><li>`OwnerOkDialog` as the only path (it becomes Answer for the owner, note optional)</li><li>"Request a change" → /contact</li><li>The Team tab</li><li>Money stats on Overview and per-boat money in `FleetRows`</li><li>`PAY_NOTES`, `PAY_STATE_HELP` and `statusChip` drift, and help in `title` tooltips</li><li>The cream theme for editing live boats</li><li>The Team page's "Invite a captain" subtitle</li></ul> | About 1.5 weeks |
 | **5. Money, commission payouts, broker portal** | <ul><li>`/admin/money`: To collect, To pay (Zelle list, Stripe-balance-short), Commissions, Report with CSV</li><li>Commission locking and payouts (Zelle Mark paid, monthly payroll list)</li><li>Broker portal: Trips, Calendar, Earnings, bell, search, +</li><li>Automation health in the bell; Settings > Automations</li></ul> | <ul><li>The "Owed now" column and the due-now list in `OwnerPayoutsPanel` (they move to Money)</li><li>"Commissions only when above 0"</li><li>`/brokers/inquiries` (redirect)</li></ul> | About 1 week |
 | **Later** | Everything in 10.5 | — | — |
 
@@ -2308,6 +2308,207 @@ them:
     per boat, so this needs a decision.
   - The owner face's Move boats doesn't touch `owner_approval`. A boat moved to KOS
     fleet that way can keep Ask. It's harmless until wave 4 asks owners.
+
+### 13.6 Wave 4, built (2026-10-27)
+On `redesign`, not live. The gate is green: typecheck, lint with no errors (the same 3
+warnings), 1,789 unit tests in 134 files, the build, and all 67 database tests in 19
+files on a throwaway copy. Migration 0092 is applied to the `redesign` database, and the
+fixture rehearsal runs through it. Two things haven't happened, and BACKLOG section 1
+lists them:
+- Nobody has opened the new screens in a browser. There was no admin or owner session.
+- **No real owner has been asked.** `ALLOW_REAL_SMS` was never set and no cron endpoint
+  was called. The ask, reminder, deadline and message paths were proved by database
+  tests on throwaway copies. Off production, owner email goes to Resend's test inbox.
+
+**What was done: owner confirmation (section 7)**
+- **Which boats ask (7.1).** A boat set to Ask, whose owner isn't KOS fleet. KOS fleet and
+  Pre-approved boats get their OK as `AUTO` when the trip is Reserved. The pure rules are
+  in `features/trips/domain/owner-ask.ts`.
+- **When (7.2):**
+  - a website Request to book on an Ask boat, at once
+  - a staff trip, when staff press **Ask {owner} and send**. The owner's yes sends the
+    quote by itself. With "I already have the owner's OK" ticked (By phone or By text, an
+    optional note), the button reads **Send the quote**.
+  - a booked trip whose time, length, boat or owner pay changes: the OK is cleared and
+    the owner is asked again with a "Changed:" line. A Confirmed trip goes back to
+    Reserved.
+  - **Ask again**, which kills the old link
+- **Who is asked (7.3)** is one function, `ownerRecipients`
+  (`features/owner-accounts/queries/owner-recipients.reads.ts`, with the pure
+  `pickOwnerRecipients`):
+  - Email goes to the account's Owner and Manager members, leaving out deactivated ones.
+    With nobody left, it goes to the account's contact email.
+  - A text goes to the contact phone, only when `sms_consent_at` is set and
+    `sms_opted_out_at` isn't.
+  - Managers get the ask without the pay.
+- **The window (7.4):** `owner_answer_hours` more than 7 days out (Settings > Quotes and
+  alerts, "Owner's answer window", default 24), 8 hours from 2 to 7 days, 2 hours under
+  48 hours.
+  - The reminder goes at the halfway point. The deadline is never later than 3 hours
+    before the start.
+  - Texts go only from 8 AM to 9 PM, boat-local. An ask in quiet hours emails at once,
+    texts at 8 AM, and starts its window at 8 AM.
+  - **Short notice** (8 AM would pass the cap): both go at once, the deadline is the
+    cap, and staff are alerted with the owner's phone.
+  - Under 3 hours to the start, nothing goes by link. Staff get "Call {owner} now".
+  - The tiers, the cap, quiet hours and the 2-hour grace are `RULES` in
+    `shared/domain/policy.ts`.
+- **The hold (7.5).** The ask puts a `QUOTE_HOLD` on the Requested trip boat until the
+  deadline plus 2 hours. A yes turns it into the normal quote hold. When it runs out, the
+  sweeper logs "No answer from {owner}; date released".
+- **The link, `/o/[token]` (7.3, 9.11).** An HMAC (`features/trips/domain/owner-link.ts`)
+  over the trip boat, its boat, its owner and `owner_asked_at`, with no token table. It
+  works until the start. A bad or old link gets "This link doesn't work." with KOS's
+  phone, and no data. The page is the charter page in answer mode, with "Text me future
+  requests".
+- **A yes (7.6)** records `owner_confirmed_at`, `owner_answered_via` and who answered.
+  A Requested trip moves to Quoted, the quote goes to the guest, and Pay unlocks. On a
+  booked trip with a captain, it confirms the trip.
+- **A no (7.7)** records the reason: Booked elsewhere, Using it myself, Maintenance, Not
+  at this price, or Other.
+  - "Block these dates" is ticked by default for the first three. It adds a `BLOCK`,
+    `OWNER_USE` or `MAINTENANCE` row.
+  - The hold is released and the assigned person is emailed. A website request's guest
+    gets `guest.request_declined`.
+- **No answer (7.8):** at the deadline the timeline logs "No answer from {owner}", once
+  per ask. **A late yes** retakes the date if it's free. Otherwise the page says the date
+  was taken, `trip.owner_date_taken` is logged and staff are alerted.
+- **The guest meanwhile (7.9):** `guest.request_received` says when they'll hear. Their
+  trip page shows the price with Pay locked, "Confirming your date with the boat.", and
+  checkout refuses too.
+- **After payment (7.11):** owners of booked trips get `owner.new_booking` (not KOS
+  fleet). A Pre-approved owner's has a "Can't do it" link, and their charter page offers
+  Can't do it alone.
+- **Owners are told** with `owner.trip_changed`, `owner.trip_cancelled`,
+  `owner.answer_recorded` and `owner.date_released`. Only the ask and its reminder are
+  texted.
+- **Captains and guests on a change:** `captain.trip_cancelled` when the trip is cancelled
+  or the boat dropped, `captain.trip_assigned` again with the new invite on a new time,
+  and `guest.trip_rescheduled` on a booked trip.
+- **The tick** runs a new `owner-asks` step after the not-confirmed alerts: held texts at
+  8 AM, reminders and deadlines.
+- **Events:** `trip.owner_asked`, `trip.owner_declined`, `trip.owner_no_answer`,
+  `trip.owner_date_taken` and `trip.owner_told`.
+
+**What was done: staff (7.10)**
+- **The owner line** on the trip page comes from one pure rule, `ownerJob`
+  (`features/trips/domain/owner-job.ts`). It shows where the OK stands and offers:
+  - **Ask again**
+  - **Answer for {owner}:** yes or no, the reason and Block these dates for a no, By phone
+    or By text, and an optional note. KOS fleet can only record a yes.
+  - **Change pay and ask again** (admins, after "Not at this price")
+  - **Offer another boat:** Free boats for the same slot and group. Picking one swaps the
+    boat, reprices it and asks its owner.
+- **Needs you and the bell** have rows for no answer, a no, a late yes on a taken date,
+  and short notice or "Call now". Nothing shows while the clock runs. Today's hero counts
+  Waiting on owners.
+- **Cancel and refund** has a "Tell {owner}" tick, on by default.
+- **The owner face** has Agreed to texts (a switch on the Details row) and Ask again on
+  Waiting on them.
+- **Outside brokers** see "the owner" in place of owner names on the timeline, in Needs
+  you, and in Ask and send's message.
+- **Move boats** on the owner face now asks for Ask or Pre-approved, unless the boats move
+  to KOS fleet, which saves Pre-approved.
+
+**What was done: the owner portal (section 4, 9.10–9.12)**
+- **Tabs:** Overview, My boats, Charters, and Earnings for the Owner role. Team, the owner
+  switcher and Exit are in the account menu.
+- **Overview:** the hero, Waiting on you (request cards with the two answers), Coming up,
+  Needs attention, and the 4-week outlook. No money stats.
+- **Charters:** Requests, Upcoming, Past and Cancelled. Each opens
+  `/owner/charters/[tripBoatId]`, the same page as the link, with what happened. Another
+  owner's charter is a 404. Requests never count in earnings or the statement.
+- **The boat page** has three tabs:
+  - **Calendar:** trips, holds, blocks and imports, with Connect a calendar. Owners can
+    connect, pause and remove calendars on their own boats.
+  - **Rates and rules** (Owner role), with "Ask me before each booking"
+  - **Listing**, in glass for every boat, with the insurance policy's document
+- **Earnings:** next payout, booked ahead, by month, by boat and the statement, in one set
+  of payout words (`features/owner-dashboard/payout-words.ts`, 8.7).
+- **The invite page** is in glass, at the same URL.
+- **Migration `0092_boat_insurance_document`** adds `boat.insurance_document_url`.
+
+**Gone**
+- The staff `confirmTripBoat` door, action and schema. Answer for is the only path, and
+  the `confirmTripBoat` use case now calls it.
+- The Team tab; `FleetRows` and the money on Overview; `PayoutsList`, `BlocksPanel`,
+  `BookedCalendar` and `OwnerSwitcher`; `PAY_NOTES`, `PAY_STATE_HELP`, `payStateHelp`,
+  `PAY_STATE_TONES`, `payoutSummary`, `CHIP_TONE_CLASSES` and `countdown`.
+- The cream List your boat flow for a live boat: it redirects to the Listing tab.
+
+**The interim decisions** (the lead's, for this wave)
+
+| The spec | Wave 4 | Until |
+|---|---|---|
+| Who an ask goes to (7.3) | One function, `ownerRecipients`. The contact model is unchanged. | Aidan decides whether the contact follows the main owner |
+| KOS fleet AUTO only after the owner move (7.12) | On now. 223 of 224 boats on `redesign` are KOS fleet, so they never ask. | Luke's list |
+| Prove it (10.6) | Database tests on throwaway copies only. No real text, no cron call. | A smoke pass |
+| Migrations | One, 0092, for the insurance document | — |
+| Out of scope | Luke's list and moving boats; + → New owner; Fill nets' "Set by hand"; the money tabs, commissions and the broker portal (wave 5) | Aidan, Luke, wave 5 |
+
+**Where it differs from the spec**
+- **The link never shows pay.** Every email recipient gets the same link, so pay shows
+  only in the Owner-role email and text and in the portal.
+- **The HMAC covers the boat and the owner too,** so a swap or an owner move also kills
+  old links. An old link gets the bad-link page, not "This charter changed".
+- **A text held through quiet hours** goes at 8 AM without the "Changed:" line.
+- **When an owner has no email or phone,** the short-notice alert goes out too.
+- **A no on a booked trip** adds no block, because the trip keeps its dates.
+- **A new owner pay** on a trip the owner knew about clears the OK and asks again.
+- **Send the quote on a Requested trip** with an Ask boat and no yes asks the owner. It
+  doesn't ask again while an ask is out; Ask again does.
+- **`owner.trip_cancelled`** also goes when an asked trip is marked Lost. Nothing goes for
+  a charter that has started, or one the owner said no to.
+- **No new captain template for a new time:** `captain.trip_assigned` goes again.
+- **"No answer"** is logged once per ask with a key in the event's data, so no column was
+  needed.
+- **The link's secret** is `OWNER_LINK_SECRET`, else `BETTER_AUTH_SECRET` or
+  `AUTH_SECRET`, with a fixed secret off production.
+- **The owner line** reads "Asked 40 min ago · answer by 6:00 PM", without "by text and
+  email": the channels aren't stored on the trip boat.
+- **Offer another boat** on Needs you and Trips opens the trip page with
+  `?offer=<tripBoatId>`, not a dialog on Today.
+- **The declined row** offers Offer another boat. Mark lost stays in the trip page's ⋯,
+  and the row doesn't show the amount paid.
+- **Short notice and "Call now"** are one Now row type, with Answer for as the gold
+  button.
+- **Older data:** an Ask boat quoted or booked with no ask out, and a fleet or
+  Pre-approved boat booked without its `AUTO` OK, keep wave 2's not-confirmed rule.
+- **Waiting on owners** counts asked, overdue and never-asked owner boats, one per trip.
+  Declines don't count.
+- **The owner's phone** stays admins-only, so brokers' rows have no Call.
+- **Overview drops "Your boats"**, and My boats' cards lost their money.
+- **Needs attention shows problems only:** insurance ending, no payout method, a returned
+  payout, and a self-listed draft or changes requested. A rate with no net and a
+  calendar that stopped syncing aren't built. Its buttons are glass, so a request card's
+  yes stays the one gold button.
+- **Payout words** add Sending (a pending payout) and Dispute. A refund before the trip
+  reads "On hold", which 8.7 doesn't cover.
+- **"Problem with this charter? Tell KOS"** is a call link to KOS's phone. Nothing is
+  logged.
+- **What happened** on the charter page is worked out from the answer and the stage. The
+  booked date and "Time changed" lines aren't shown.
+- **The owner's Listing tab** edits photos, type, size, features, safety, description and
+  insurance. Name, make and model, Leaves from, Includes, add-ons and staff notes stay
+  staff-only.
+- **The boat page** drops its stats and its charter lists: charters are on Charters, and
+  trips show on Calendar.
+- **The account menu** opens from an avatar, as in admin, so there's no Exit pill. It has
+  no Notifications or Contact details.
+- **The owner calendar** has no export feed, and Coming up has no captain chip.
+- **The insurance document** is a public ImageKit URL under `/boats/<id>/insurance`, like
+  photos. It isn't a private file.
+
+**What moved**
+- **Not built, in no wave yet:**
+  - A no's escalation to all admins after 4 working hours (7.7.6)
+  - The timeline's Auto and Owner chips (9.3)
+  - The owner's Notifications setting (text consent) and Contact details
+  - Earnings' "Download a monthly statement"
+  - "Tell KOS" as a logged report with an alert, and the "Time changed" lines
+  - Holds that read "Owner asked": the calendars still read "Quote sent"
+- **Waits on Aidan:** the contact. Until then, whoever ticks "Text me future requests" on
+  a shared link turns texts on for the account's contact phone.
 
 ---
 
