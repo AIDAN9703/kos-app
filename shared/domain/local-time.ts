@@ -66,6 +66,11 @@ export function startOfLocalDay(d: LocalDate, timezone: string): Date {
   return atLocalMinutes(d, 0, timezone);
 }
 
+/** The last second of the day on that clock: insurance that ends "on" a date covers it. */
+export function endOfLocalDay(d: LocalDate, timezone: string): Date {
+  return new Date(startOfLocalDay(addDays(d, 1), timezone).getTime() - 1000);
+}
+
 /**
  * The moment the wall clock in the zone shows `minutes` after the date's
  * midnight. 1440 is the next midnight, and negative values count back. A time

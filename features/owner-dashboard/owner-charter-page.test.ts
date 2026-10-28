@@ -1,0 +1,170 @@
+import { describe, expect, it } from "vitest";
+import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
+import {
+  answerByLine,
+  answeredLine,
+  canAnswer,
+  canDeclineOnly,
+  charterParty,
+  charterStatusLine,
+  charterWhen,
+  lateLine,
+  waitingOnYou,
+  whatHappened,
+} from "./owner-charter-page";
+
+// KOS-1055: Sat Nov 28, 11:00 AM–3:00 PM EST at Miami Beach Marina (PORTALS 9.10–9.11).
+const TZ = "America/New_York";
+const ASKED = new Date("2026-11-05T19:15:00Z");
+const DUE = new Date("2026-11-06T19:15:00Z");
+
+function view(over: Partial<OwnerCharterView> = {}, answer: Partial<OwnerCharterView["answer"]> = {}): OwnerCharterView {
+  return {
+    tripBoatId: "tb-1",
+    tripRef: "KOS-1055",
+    stage: "REQUESTED",
+    boatId: "boat-1",
+    boatName: "Kismet",
+    boatImage: null,
+    startsAt: new Date("2026-11-28T16:00:00Z"),
+    endsAt: new Date("2026-11-28T20:00:00Z"),
+    timezone: TZ,
+    localWhen: "Sat, Nov 28 · 11:00 AM – 3:00 PM EST",
+    guestCount: 8,
+    occasion: "Anniversary",
+    place: "Miami Beach Marina",
+    captainFirstName: null,
+    payCents: null,
+    answer: {
+      state: "WAITING",
+      askedAt: ASKED,
+      dueAt: DUE,
+      answerBy: "Fri 2:15 PM",
+      dueSoon: false,
+      answeredAt: null,
+      via: null,
+      answeredBy: null,
+      declineReason: null,
+      ...answer,
+    },
+    closed: false,
+    textsOn: false,
+    ...over,
+  };
+}
+
+describe("the charter's words", () => {
+  it("reads the time and party as the mockups do", () => {
+    expect(charterWhen(view())).toBe("Sat Nov 28 · 11:00 AM–3:00 PM");
+    expect(charterParty(view())).toBe("8 guests · Anniversary");
+    expect(charterParty({ guestCount: 1, occasion: null })).toBe("1 guest");
+  });
+
+  it("gives both days for a charter over midnight", () => {
+    expect(charterWhen(view({ endsAt: new Date("2026-11-29T15:00:00Z") }))).toBe(
+      "Sat Nov 28, 11:00 AM – Sun Nov 29, 10:00 AM"
+    );
+  });
+
+  it("says the deadline as today, tomorrow or the weekday", () => {
+    expect(answerByLine(DUE, TZ, new Date("2026-11-05T20:00:00Z"))).toBe("Answer by tomorrow 2:15 PM");
+    expect(answerByLine(DUE, TZ, new Date("2026-11-06T13:00:00Z"))).toBe("Answer by today 2:15 PM");
+    expect(answerByLine(DUE, TZ, new Date("2026-11-04T13:00:00Z"))).toBe("Answer by Fri 2:15 PM");
+  });
+
+  it("says a late yes still goes through while the date is free", () => {
+    expect(lateLine(view())).toBe("A yes still goes through while Nov 28 is free.");
+  });
+});
+
+describe("what can be answered (Waiting on you)", () => {
+  it("keeps open asks waiting or late, nothing else", () => {
+    const waiting = view();
+    const late = view({}, { state: "LATE" });
+    const yes = view({}, { state: "YES", answeredAt: ASKED, via: "LINK" });
+    const closed = view({ closed: true });
+    expect(canAnswer(waiting)).toBe(true);
+    expect(canAnswer(late)).toBe(true);
+    expect(canAnswer(yes)).toBe(false);
+    expect(canAnswer(closed)).toBe(false);
+    expect(waitingOnYou([waiting, yes, late, closed])).toEqual([waiting, late]);
+  });
+
+  it("lets a pre-approved owner told of a booking still say Can't do it (7.11)", () => {
+    const told = view({ stage: "RESERVED" }, { state: "YES", answeredAt: ASKED, via: "AUTO" });
+    expect(canDeclineOnly(told)).toBe(true);
+    expect(canAnswer(told)).toBe(false);
+    expect(canDeclineOnly(view({ stage: "RESERVED" }, { state: "YES", answeredAt: ASKED, via: "LINK" }))).toBe(false);
+    expect(canDeclineOnly(view({ stage: "RESERVED", closed: true }, { state: "YES", via: "AUTO" }))).toBe(false);
+    expect(canDeclineOnly(view({ stage: "RESERVED" }, { state: "NO", via: "LINK" }))).toBe(false);
+  });
+});
+
+describe("charterStatusLine (9.11)", () => {
+  it("asks for an answer while waiting, with the deadline", () => {
+    expect(charterStatusLine(view())).toEqual({
+      text: "Waiting on your answer · by Fri 2:15 PM",
+      tone: "warning",
+      answer: true,
+    });
+    expect(charterStatusLine(view({}, { state: "LATE" })).text).toBe("The answer window has passed");
+  });
+
+  it("says where a booked charter stands", () => {
+    expect(charterStatusLine(view({ stage: "RESERVED" }, { state: "YES" })).text).toBe(
+      "Booked: the guest paid the deposit"
+    );
+    expect(charterStatusLine(view({ stage: "CONFIRMED" }, { state: "YES" })).text).toBe(
+      "Confirmed: guest paid, captain assigned"
+    );
+    expect(charterStatusLine(view({ stage: "COMPLETED" })).text).toBe("Done");
+    expect(charterStatusLine(view({ stage: "CANCELLED" }), { deciding: true }).text).toBe(
+      "Cancelled · KOS is settling your share"
+    );
+  });
+
+  it("says a yes waits on the guest, and a closed request is closed", () => {
+    expect(charterStatusLine(view({}, { state: "YES" })).text).toBe("You said yes · waiting on the guest to pay");
+    expect(charterStatusLine(view({ stage: "LOST" })).text).toBe("This request is closed");
+  });
+});
+
+describe("answeredLine (an answer link opened again)", () => {
+  const at = new Date("2026-11-05T20:10:00Z");
+  it("names the staff member who recorded it", () => {
+    expect(answeredLine(view({}, { state: "YES", answeredAt: at, via: "PHONE", answeredBy: "Ana" }))).toBe(
+      "Ana at KOS recorded your yes at 3:10 PM."
+    );
+  });
+  it("says the owner's own answer", () => {
+    expect(answeredLine(view({}, { state: "NO", answeredAt: at, via: "LINK" }))).toBe("You said no at 3:10 PM.");
+    expect(answeredLine(view())).toBeNull();
+  });
+});
+
+describe("whatHappened is owner-safe", () => {
+  it("lists the ask, the answer, the booking and the payout", () => {
+    const v = view(
+      { stage: "COMPLETED", captainFirstName: "Dan" },
+      { state: "YES", answeredAt: new Date("2026-11-05T20:10:00Z"), via: "LINK" }
+    );
+    const lines = whatHappened(v, {
+      lastPayout: { status: "PAID", method: "STRIPE", at: new Date("2026-11-29T15:00:00Z") },
+    });
+    expect(lines.map((l) => l.text)).toEqual([
+      "KOS asked you",
+      "You said yes",
+      "Booked",
+      "Capt. Dan assigned",
+      "Done",
+      "Paid",
+    ]);
+    // Nothing about the guest: the view has no guest fields to leak.
+    expect(JSON.stringify(lines)).not.toMatch(/guest/i);
+  });
+
+  it("doesn't say KOS asked a pre-approved owner", () => {
+    const v = view({ stage: "RESERVED" }, { state: "YES", answeredAt: ASKED, via: "AUTO" });
+    expect(whatHappened(v).map((l) => l.text)).toEqual(["Pre-approved: no answer needed", "Booked"]);
+  });
+});

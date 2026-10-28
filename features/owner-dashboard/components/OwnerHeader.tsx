@@ -4,35 +4,32 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import {
-  CalendarDays,
-  LayoutDashboard,
-  LogOut,
-  Ship,
-  Users,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
+import { CalendarDays, LayoutDashboard, Ship, Wallet, type LucideIcon } from "lucide-react";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { OwnerSwitcher } from "@/features/owner-accounts/components/OwnerSwitcher";
 import { OWNER_TABS, isOwnerTabActive, type OwnerTabIcon } from "../owner.nav";
 import type { OwnerView } from "../owner.types";
+import { OwnerAccountMenu } from "./OwnerAccountMenu";
 
 const ICONS: Record<OwnerTabIcon, LucideIcon> = {
   overview: LayoutDashboard,
   boats: Ship,
   charters: CalendarDays,
   earnings: Wallet,
-  team: Users,
 };
 
 /**
  * The portal's top bar, in the admin's glass language: logo and the owner's
  * name on the left (a switcher for people in several owners), the tabs as
- * labelled pills (the current one gold), and Exit back to the customer
- * account. Below lg the tabs get their own row and scroll.
+ * labelled pills (the current one gold), and the account menu (Team, the
+ * owner switcher, Exit). Below lg the tabs get their own row and scroll.
  */
-export function OwnerHeader({ view }: { view: OwnerView }) {
+export function OwnerHeader({
+  view,
+  user,
+}: {
+  view: OwnerView;
+  user: { name: string; email: string; image: string | null };
+}) {
   const tabs = OWNER_TABS.filter((tab) => !tab.ownersOnly || view.role === "OWNER");
   const pathname = usePathname();
   const nav = useRef<HTMLElement>(null);
@@ -68,13 +65,9 @@ export function OwnerHeader({ view }: { view: OwnerView }) {
             >
               Owner portal
             </Link>
-            {view.memberships.length > 1 ? (
-              <OwnerSwitcher current={view.accountId} memberships={view.memberships} />
-            ) : (
-              <span className="block h-4 truncate text-xs text-muted-foreground">
-                {view.accountName}
-              </span>
-            )}
+            <span className="block h-4 truncate text-xs text-muted-foreground">
+              {view.accountName}
+            </span>
           </span>
         </div>
 
@@ -105,13 +98,9 @@ export function OwnerHeader({ view }: { view: OwnerView }) {
           })}
         </nav>
 
-        <Link
-          href="/profile"
-          className="ml-auto flex h-11 shrink-0 items-center gap-2 rounded-full border border-glass-border bg-glass-strong px-5 text-sm font-semibold text-foreground outline-none transition-[filter] hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring lg:ml-0 lg:justify-self-end"
-        >
-          <LogOut aria-hidden className="size-4" />
-          Exit
-        </Link>
+        <div className="ml-auto flex shrink-0 items-center lg:ml-0 lg:justify-self-end">
+          <OwnerAccountMenu view={view} user={user} />
+        </div>
       </div>
     </header>
   );

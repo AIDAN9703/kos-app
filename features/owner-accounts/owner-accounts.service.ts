@@ -228,6 +228,8 @@ export async function getAccountForAdmin(id: string): Promise<OwnerAccountDetail
     isHouse: account.isHouse,
     contactEmail: account.contactEmail,
     contactPhone: account.contactPhone,
+    smsConsentAt: account.smsConsentAt,
+    smsOptedOutAt: account.smsOptedOutAt,
     ...payoutSetupFrom(account),
     adminNotes: account.adminNotes,
     createdAt: account.createdAt,

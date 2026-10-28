@@ -76,6 +76,10 @@ export interface OwnerAccountDetail extends OwnerPayoutSetup {
   isHouse: boolean;
   contactEmail: string | null;
   contactPhone: string | null;
+  /** Agreed to texts (PORTALS 7.3): asks go by text too while set and not opted out. */
+  smsConsentAt: Date | null;
+  /** They texted STOP; cleared when they text START. */
+  smsOptedOutAt: Date | null;
   adminNotes: string | null;
   createdAt: Date;
   boats: OwnerAccountBoat[];

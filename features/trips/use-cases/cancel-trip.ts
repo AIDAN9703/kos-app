@@ -15,6 +15,8 @@ import {
   queueGuestMessage,
   requireStaff,
 } from "./trip-helpers";
+import { getTripOwnerAskFacts } from "../queries/owner-asks.reads";
+import { tellCaptainOff, tellOwnerOff } from "./owner-answer-steps";
 
 /**
  * Closes a trip that received money. Needs trip:cancel-paid.
@@ -30,6 +32,8 @@ export const cancelTrip: UseCase<
     reason: CancelReason;
     note?: string | null;
     notifyGuest: boolean;
+    /** Each owner who knew of it, and each captain, hears it's off (default on). */
+    notifyOwners?: boolean;
     /** Said after the summary (Cancel and refund: what's still to send back by hand). */
     alsoSay?: string | null;
   },
@@ -40,6 +44,8 @@ export const cancelTrip: UseCase<
   assertVisible(trip);
   await lockTripBoats(ctx.tx, trip.id);
   const { money } = await moneyNow(ctx, trip.id);
+  const booked = trip.stage === "RESERVED" || trip.stage === "CONFIRMED";
+  const told = input.notifyOwners ?? true ? await getTripOwnerAskFacts(ctx.tx, trip.id) : [];
   const note = input.note?.trim() || null;
   await cancelCheckouts(ctx, trip);
   await moveStage(ctx, trip, "CANCELLED", {
@@ -58,6 +64,10 @@ export const cancelTrip: UseCase<
     data: { reason: input.reason, paidCents: money.paidCents, notifyGuest: input.notifyGuest },
   });
   await releaseTripDates(ctx, { tripId: trip.id });
+  for (const f of told) {
+    await tellOwnerOff(ctx, f, { dropped: false, booked });
+    await tellCaptainOff(ctx, f.tripBoatId, "CANCELLED");
+  }
   if (input.notifyGuest) {
     const data = await emailData(ctx, trip.id);
     queueGuestMessage(ctx, {

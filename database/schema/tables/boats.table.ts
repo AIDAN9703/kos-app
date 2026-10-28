@@ -113,7 +113,9 @@ export const boats = pgTable("boat",{
     hullId: text("hull_id"),
     insuranceInfo: text("insurance_info"),    // Simplified insurance fields
     insuranceExpiry: timestamp("insurance_expiry", { mode: "date", withTimezone: true }),
-    
+    /** The current policy document (PDF or photo), in the app's upload storage (PORTALS 4.2). */
+    insuranceDocumentUrl: text("insurance_document_url"),
+
     // Availability
     minRentalHours: integer("min_rental_hours"), // Added minimum rental hours
     /** Operating hours, in minutes after local midnight. Both empty means no limit. */

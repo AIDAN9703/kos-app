@@ -3,8 +3,10 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
-import { confirmTripBoatAction } from "@/features/trips/trip.actions";
+import { blocksByDefault, declineBlockKind, DECLINE_REASON_STAFF } from "@/features/trips/domain/owner-ask";
+import { answerForOwnerAction } from "@/features/trips/trip.actions";
 import { Button } from "@/shared/components/ui/button";
+import { Checkbox } from "@/shared/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -15,11 +17,22 @@ import {
 } from "@/shared/components/ui/dialog";
 import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
 import { Textarea } from "@/shared/components/ui/textarea";
-import type { StaffAnswerVia, TripStage } from "@/shared/domain/values";
+import { cn } from "@/shared/lib/utils/general-utils";
+import {
+  OWNER_DECLINE_REASONS,
+  type OwnerDeclineReason,
+  type StaffAnswerVia,
+  type TripStage,
+} from "@/shared/domain/values";
 
 const VIA_OPTIONS: { value: StaffAnswerVia; label: string }[] = [
   { value: "PHONE", label: "By phone" },
   { value: "TEXT", label: "By text" },
+];
+
+const ANSWER_OPTIONS: { value: "YES" | "NO"; label: string }[] = [
+  { value: "YES", label: "Yes" },
+  { value: "NO", label: "No" },
 ];
 
 /** The boat whose owner staff answer for. */
@@ -29,23 +42,27 @@ export interface AnswerForOwnerTarget {
   stage: TripStage;
   /** The owner as staff say it (ownerShortName): "Harbor Line", "KOS fleet". */
   ownerLabel: string;
+  /** KOS fleet has no one to say no: only its OK is recorded. */
+  fleet?: boolean;
   /** "KOS-1051 · Lady Grey · Sat Nov 14". */
   detail: string;
 }
 
-/** What happens once every boat is ready: a quote still has to be paid first. */
-function afterWords(stage: TripStage): string {
-  return stage === "QUOTED"
-    ? "Once it's paid, and every boat has its OK and a captain, the trip is confirmed and the guest is told."
-    : "Once every boat has its OK and a captain, the trip is confirmed and the guest is told.";
+/** What a yes does next: on a Requested trip the quote goes to the guest. */
+function yesWords(stage: TripStage): string {
+  if (stage === "REQUESTED") return "On a yes, the guest gets the quote and the hold starts.";
+  if (stage === "QUOTED") return "Once it's paid, and every boat has its OK and a captain, the trip is confirmed.";
+  return "Once every boat has its OK and a captain, the trip is confirmed.";
 }
 
 /**
- * Answer for the owner (PORTALS 2.2): staff record the yes an owner gave by
- * phone or text (owner_answered_via), with an optional note (rule 6.3, 0091). One dialog for Needs you
- * and the owner face, so the job reads the same on both. Calls the trip
- * page's action through its runner (a TripRunnerProvider above it): warnings
- * asked about, a toast, the page refreshed.
+ * Answer for the owner (PORTALS 2.2, 7.6–7.7): staff record the yes or the no
+ * an owner gave by phone or text (owner_answered_via), with an optional note.
+ * A no takes a reason, and for the first three "Block these dates" starts
+ * ticked. One dialog for the trip page, Trips, Needs you and the owner face,
+ * so the job reads the same everywhere. Calls the trip page's action through
+ * its runner (a TripRunnerProvider above it): warnings asked about, a toast,
+ * the page refreshed.
  */
 export function AnswerForOwnerDialog({
   target,
@@ -59,15 +76,30 @@ export function AnswerForOwnerDialog({
   onDone?: () => void;
 }) {
   const run = useTripRunner();
+  const [answer, setAnswer] = useState<"YES" | "NO">("YES");
+  const [reason, setReason] = useState<OwnerDeclineReason | null>(null);
+  const [block, setBlock] = useState(true);
   const [via, setVia] = useState<StaffAnswerVia>("PHONE");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const no = answer === "NO" && !target.fleet;
+  const canBlock = reason !== null && declineBlockKind(reason) !== null;
+
+  function pickReason(r: OwnerDeclineReason) {
+    setReason(r);
+    setBlock(blocksByDefault(r));
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (no && !reason) return;
     setBusy(true);
+    const base = { tripBoatId: target.tripBoatId, via, note };
     const r = await run(() =>
-      confirmTripBoatAction(target.tripId, { tripBoatId: target.tripBoatId, via, note })
+      answerForOwnerAction(
+        target.tripId,
+        no ? { ...base, answer: "NO", reason, blockDates: canBlock && block } : { ...base, answer: "YES" }
+      )
     );
     setBusy(false);
     if (r.ok) {
@@ -83,39 +115,58 @@ export function AnswerForOwnerDialog({
           <DialogHeader>
             <DialogTitle>Answer for {target.ownerLabel}</DialogTitle>
             <DialogDescription>
-              {target.detail}. {afterWords(target.stage)}
+              {target.detail}. {no ? "The date is released for this trip." : yesWords(target.stage)}
             </DialogDescription>
           </DialogHeader>
-          <SegmentedPills
-            label={`How ${target.ownerLabel} said yes`}
-            options={VIA_OPTIONS}
-            value={via}
-            onChange={setVia}
-          />
+          <div className="flex flex-wrap gap-2">
+            {target.fleet ? null : (
+              <SegmentedPills label={`What ${target.ownerLabel} said`} options={ANSWER_OPTIONS} value={answer} onChange={setAnswer} />
+            )}
+            <SegmentedPills label={`How ${target.ownerLabel} answered`} options={VIA_OPTIONS} value={via} onChange={setVia} />
+          </div>
+          {no ? (
+            <div className="space-y-3">
+              <div role="radiogroup" aria-label="Why not" className="flex flex-wrap gap-2">
+                {OWNER_DECLINE_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    role="radio"
+                    aria-checked={reason === r}
+                    onClick={() => pickReason(r)}
+                    className={cn(
+                      "h-9 rounded-full px-4 text-sm font-medium transition-colors",
+                      reason === r
+                        ? "bg-glass-strong text-foreground shadow-sm ring-1 ring-inset ring-glass-border"
+                        : "glass-chip text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {DECLINE_REASON_STAFF[r]}
+                  </button>
+                ))}
+              </div>
+              {canBlock ? (
+                <label className="flex items-center gap-2.5 text-sm">
+                  <Checkbox checked={block} onCheckedChange={(c) => setBlock(c === true)} />
+                  Block these dates on the boat&apos;s calendar
+                </label>
+              ) : null}
+            </div>
+          ) : null}
           <Textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Note (optional): called Mike, he's in for Saturday"
+            placeholder={no ? "Note (optional): Mike has a family trip that weekend" : "Note (optional): called Mike, he's in for Saturday"}
             rows={3}
             maxLength={1000}
             className="resize-none rounded-xl"
           />
           <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="glass"
-              className="border-0"
-              onClick={() => onOpenChange(false)}
-              disabled={busy}
-            >
+            <Button type="button" variant="glass" className="border-0" onClick={() => onOpenChange(false)} disabled={busy}>
               Cancel
             </Button>
-            <Button
-              type="submit"
-              className="rounded-full px-5 font-semibold"
-              disabled={busy}
-            >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+            <Button type="submit" className="rounded-full px-5 font-semibold" disabled={busy || (no && !reason)}>
+              {busy ? <Loader2 className="size-4 animate-spin" /> : no ? "Record the no" : "Record the yes"}
             </Button>
           </DialogFooter>
         </form>

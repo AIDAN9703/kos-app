@@ -1,0 +1,271 @@
+import { formatInTimeZone } from "date-fns-tz";
+import {
+  addDays,
+  atLocalMinutes,
+  localDate,
+  minutesAfterLocalMidnight,
+} from "@/shared/domain/local-time";
+import { RULES } from "@/shared/domain/policy";
+import type {
+  BlockKind,
+  OwnerAnswerVia,
+  OwnerApproval,
+  OwnerDeclineReason,
+} from "@/shared/domain/values";
+
+/**
+ * Owner confirmation (PORTALS 7): which boats ask, the answer window, quiet
+ * hours, short notice, the hold, and what each viewer reads. Pure: the
+ * clock and the time zone come in.
+ */
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/** How a boat's OK is recorded (7.1): KOS fleet and pre-approved boats on their own. */
+export type OwnerAskMode = "AUTO" | "ASK";
+
+export function ownerAskMode(b: { ownerIsHouse: boolean; ownerApproval: OwnerApproval }): OwnerAskMode {
+  return b.ownerIsHouse || b.ownerApproval === "PRE_APPROVED" ? "AUTO" : "ASK";
+}
+
+/** A boat still on the trip whose owner must say yes, and hasn't. */
+export function needsOwnerYes(b: {
+  ownerIsHouse: boolean;
+  ownerApproval: OwnerApproval;
+  ownerConfirmedAt: Date | null;
+  removedAt: Date | null;
+}): boolean {
+  return b.removedAt === null && b.ownerConfirmedAt === null && ownerAskMode(b) === "ASK";
+}
+
+/**
+ * The pay-after-yes rule (7, 14.1): on an Ask boat the guest pays only after
+ * the owner says yes. Only the first payment waits: a booked trip whose OK was
+ * cleared by a change keeps taking the balance (7.2.3, the guest isn't
+ * touched). The guest's words, or null when paying is fine.
+ */
+export function ownerPayLock(
+  boats: readonly {
+    ownerIsHouse: boolean;
+    ownerApproval: OwnerApproval;
+    ownerConfirmedAt: Date | null;
+    removedAt: Date | null;
+  }[],
+  receivedCents: number
+): string | null {
+  if (receivedCents > 0) return null;
+  return boats.some(needsOwnerYes) ? "Confirming your date with the boat." : null;
+}
+
+/** How long the owner has, by how soon the trip starts (7.4). */
+export function answerWindowHours(untilStartMs: number, baseHours: number): number {
+  if (untilStartMs > RULES.ownerAnswerFarDays * DAY_MS) return baseHours;
+  if (untilStartMs >= RULES.ownerAnswerNearWithinHours * HOUR_MS) return RULES.ownerAnswerMidHours;
+  return RULES.ownerAnswerNearHours;
+}
+
+/** Texts to owners go only from 8 AM to 9 PM on the boat's clock (7.4). */
+export function inQuietHours(at: Date, timezone: string): boolean {
+  const minutes = minutesAfterLocalMidnight(at, timezone);
+  return minutes < RULES.ownerTextFromHour * 60 || minutes >= RULES.ownerTextUntilHour * 60;
+}
+
+/** The next 8 AM on the boat's clock (today's when it's before 8, else tomorrow's). */
+export function quietHoursEnd(at: Date, timezone: string): Date {
+  const today = localDate(at, timezone);
+  const from = RULES.ownerTextFromHour * 60;
+  const day = minutesAfterLocalMidnight(at, timezone) < from ? today : addDays(today, 1);
+  return atLocalMinutes(day, from, timezone);
+}
+
+/** The latest an answer can be due: 3 hours before the start. */
+export function answerCap(startsAt: Date): Date {
+  return new Date(startsAt.getTime() - RULES.ownerAnswerCapHours * HOUR_MS);
+}
+
+export type OwnerAskPlan =
+  /** Under 3 hours to the start: nothing goes by link; staff call (7.4). */
+  | { kind: "CALL" }
+  | {
+      kind: "ASK";
+      /** When the clock starts: now, or 8 AM for an ask made in quiet hours. */
+      windowStartsAt: Date;
+      dueAt: Date;
+      /** The reminder, halfway through the window (7.8). */
+      remindAt: Date;
+      /** The date is held to the deadline plus 2 hours (7.5). */
+      holdUntil: Date;
+      /** Short notice: email and text at once, quiet hours or not, and staff alerted. */
+      urgent: boolean;
+    };
+
+/**
+ * When an ask made now is due, and how it goes (7.4):
+ * - the window shrinks as the trip gets closer (answerWindowHours)
+ * - it never ends later than 3 hours before the start
+ * - made in quiet hours, its window starts at 8 AM (the email still goes at once)
+ * - unless starting at 8 AM would run past the cap: then it's urgent, due at the cap
+ */
+export function planOwnerAsk(i: {
+  now: Date;
+  startsAt: Date;
+  timezone: string;
+  baseHours: number;
+}): OwnerAskPlan {
+  const cap = answerCap(i.startsAt);
+  if (i.now.getTime() >= cap.getTime()) return { kind: "CALL" };
+  const windowMs = answerWindowHours(i.startsAt.getTime() - i.now.getTime(), i.baseHours) * HOUR_MS;
+  let windowStartsAt = i.now;
+  let urgent = false;
+  if (inQuietHours(i.now, i.timezone)) {
+    const eight = quietHoursEnd(i.now, i.timezone);
+    if (eight.getTime() + windowMs > cap.getTime()) urgent = true;
+    else windowStartsAt = eight;
+  }
+  const dueAt = new Date(
+    urgent ? cap.getTime() : Math.min(windowStartsAt.getTime() + windowMs, cap.getTime())
+  );
+  return {
+    kind: "ASK",
+    windowStartsAt,
+    dueAt,
+    remindAt: halfway(windowStartsAt, dueAt),
+    holdUntil: new Date(dueAt.getTime() + RULES.ownerHoldGraceHours * HOUR_MS),
+    urgent,
+  };
+}
+
+function halfway(from: Date, to: Date): Date {
+  return new Date(from.getTime() + Math.max(0, to.getTime() - from.getTime()) / 2);
+}
+
+/**
+ * An ask's schedule worked out again from what's stored (owner_asked_at and
+ * owner_answer_due_at), for the job: when its window started, the reminder,
+ * and whether it was urgent. The window's start and urgency depend only on
+ * when it was asked and the start; the deadline is the stored one, so a later
+ * change to the setting moves nothing.
+ */
+export function askSchedule(a: {
+  askedAt: Date;
+  dueAt: Date;
+  startsAt: Date;
+  timezone: string;
+}): { windowStartsAt: Date; remindAt: Date; urgent: boolean } {
+  const plan = planOwnerAsk({
+    now: a.askedAt,
+    startsAt: a.startsAt,
+    timezone: a.timezone,
+    baseHours: RULES.ownerAnswerMidHours,
+  });
+  const planned = plan.kind === "ASK" ? plan.windowStartsAt : a.askedAt;
+  const windowStartsAt = planned.getTime() < a.dueAt.getTime() ? planned : a.askedAt;
+  return {
+    windowStartsAt,
+    remindAt: halfway(windowStartsAt, a.dueAt),
+    urgent: plan.kind === "ASK" && plan.urgent,
+  };
+}
+
+/** May a text to the owner go now? Short notice overrides quiet hours. */
+export function ownerTextAllowed(now: Date, timezone: string, urgent: boolean): boolean {
+  return urgent || !inQuietHours(now, timezone);
+}
+
+/** Where an owner's answer stands, for every viewer. */
+export type OwnerAnswerState = "NOT_ASKED" | "WAITING" | "LATE" | "YES" | "NO";
+
+export function ownerAnswerState(
+  b: {
+    ownerAnswerDueAt: Date | null;
+    ownerConfirmedAt: Date | null;
+    ownerDeclinedAt: Date | null;
+  },
+  now: Date
+): OwnerAnswerState {
+  if (b.ownerConfirmedAt) return "YES";
+  if (b.ownerDeclinedAt) return "NO";
+  if (!b.ownerAnswerDueAt) return "NOT_ASKED";
+  return now.getTime() >= b.ownerAnswerDueAt.getTime() ? "LATE" : "WAITING";
+}
+
+/** The reason chips, as the owner reads them (9.11). */
+export const DECLINE_REASON_LABELS: Record<OwnerDeclineReason, string> = {
+  BOOKED_ELSEWHERE: "Booked elsewhere",
+  OWNER_USE: "Using it myself",
+  MAINTENANCE: "Maintenance",
+  PRICE: "Not at this price",
+  OTHER: "Other",
+};
+
+/** The same reasons as staff read them: "Bayview can't do KOS-1055 · Owner using it". */
+export const DECLINE_REASON_STAFF: Record<OwnerDeclineReason, string> = {
+  ...DECLINE_REASON_LABELS,
+  OWNER_USE: "Owner using it",
+};
+
+/** The block a no adds for its slot (7.7), when the owner keeps the tick. */
+const DECLINE_BLOCK: Record<OwnerDeclineReason, BlockKind | null> = {
+  BOOKED_ELSEWHERE: "BLOCK",
+  OWNER_USE: "OWNER_USE",
+  MAINTENANCE: "MAINTENANCE",
+  PRICE: null,
+  OTHER: null,
+};
+
+export function declineBlockKind(reason: OwnerDeclineReason): BlockKind | null {
+  return DECLINE_BLOCK[reason];
+}
+
+/** "Block these dates on my calendar" starts ticked for the first three reasons. */
+export function blocksByDefault(reason: OwnerDeclineReason): boolean {
+  return DECLINE_BLOCK[reason] !== null;
+}
+
+/** "said yes by link", "Ana recorded it by phone": how an answer came. */
+export const ANSWER_VIA_WORDS: Record<OwnerAnswerVia, string> = {
+  LINK: "by link",
+  PORTAL: "in the portal",
+  PHONE: "by phone",
+  TEXT: "by text",
+  AUTO: "pre-approved",
+};
+
+/**
+ * Who sees the owner's pay on an ask (4.3): the Owner role and the account's
+ * contact; a manager never does, request cards and texts included.
+ */
+export function askShowsPay(role: "OWNER" | "MANAGER" | "CONTACT"): boolean {
+  return role !== "MANAGER";
+}
+
+/** "11 AM", "11:30 AM". */
+function clock(at: Date, timezone: string): string {
+  return formatInTimeZone(at, timezone, formatInTimeZone(at, timezone, "mm") === "00" ? "h a" : "h:mm a");
+}
+
+/** "Sat Nov 28, 11 AM–3 PM", on the boat's clock: the short time a text carries. */
+export function textWhen(startsAt: Date, endsAt: Date, timezone: string): string {
+  return `${formatInTimeZone(startsAt, timezone, "EEE MMM d")}, ${clock(startsAt, timezone)}–${clock(endsAt, timezone)}`;
+}
+
+/** "Fri 2:15 PM": the owner's deadline on the boat's clock. */
+export function answerByWords(dueAt: Date, timezone: string): string {
+  return formatInTimeZone(dueAt, timezone, "EEE h:mm a");
+}
+
+/** "was Sat Nov 7, 10 AM–2 PM, now Sat Nov 7, 1–5 PM" when the time moved, else null. */
+export function changedWords(
+  before: { startsAt: Date; endsAt: Date },
+  after: { startsAt: Date; endsAt: Date },
+  timezone: string
+): string | null {
+  if (
+    before.startsAt.getTime() === after.startsAt.getTime() &&
+    before.endsAt.getTime() === after.endsAt.getTime()
+  ) {
+    return null;
+  }
+  return `was ${textWhen(before.startsAt, before.endsAt, timezone)}, now ${textWhen(after.startsAt, after.endsAt, timezone)}`;
+}

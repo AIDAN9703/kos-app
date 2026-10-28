@@ -8,6 +8,7 @@ import { captainTemplates, type CaptainTripSheet } from "./captain";
 import { draftToText, type EmailAttachment } from "./draft";
 import { gsmSafe } from "./format";
 import { guestTemplates, type Built } from "./guest";
+import { ownerTemplates, type OwnerCharterNote } from "./owner";
 import { draftToHtml } from "./layout";
 
 /**
@@ -40,8 +41,18 @@ export type TemplateName =
   | "owner.invite"
   | "owner.insurance_expiring"
   | "owner.monthly_statement"
+  | "owner.confirm_request"
+  | "owner.confirm_reminder"
+  | "owner.new_booking"
+  | "owner.trip_changed"
+  | "owner.trip_cancelled"
+  | "owner.answer_recorded"
+  | "owner.date_released"
+  | "guest.request_declined"
+  | "guest.trip_rescheduled"
   | "captain.trip_assigned"
   | "captain.trip_tomorrow"
+  | "captain.trip_cancelled"
   | "team.alert";
 
 /** One owner payout line on owner.paid and owner.monthly_statement. */
@@ -65,7 +76,15 @@ export interface TemplateData {
     /** The reply promise (RULES.inquiryReplyHours). */
     replyWithinHours: number;
   };
-  "guest.request_received": { trip: TripEmailData };
+  "guest.request_received": {
+    trip: TripEmailData;
+    /** ISO: the owner's deadline on an Ask boat ("You'll hear by 6:00 PM", PORTALS 7.9). */
+    hearBy?: string | null;
+  };
+  /** The owner can't do a website request (PORTALS 7.7). `day`: "Nov 28". */
+  "guest.request_declined": { trip: TripEmailData; boatName: string; day: string };
+  /** A booked trip's time changed. `was`: the old time, worded ("Sat, Nov 7 · 10:00 AM – 2:00 PM EST"). */
+  "guest.trip_rescheduled": { trip: TripEmailData; was: string };
   "guest.trip_link": {
     trip: TripEmailData;
     /** ISO time. */
@@ -153,6 +172,31 @@ export interface TemplateData {
   };
   /** The day before, from the daily job. */
   "captain.trip_tomorrow": { sheet: CaptainTripSheet };
+  /** The trip is off for this captain: cancelled, or their boat dropped or swapped off. */
+  "captain.trip_cancelled": { sheet: CaptainTripSheet; why: "CANCELLED" | "TAKEN_OFF" };
+  /**
+   * An owner's ask (PORTALS 7.3) and its reminder (7.8). `answerBy` is worded on
+   * the boat's clock ("Fri 2:15 PM"); `changed` says what moved when it's asked
+   * again ("was Sat 10 AM–2 PM, now Sat 1–5 PM").
+   */
+  "owner.confirm_request": { charter: OwnerCharterNote; answerBy: string; changed: string | null };
+  "owner.confirm_reminder": { charter: OwnerCharterNote; answerBy: string; changed: string | null };
+  /** A guest paid (7.11). `canDecline`: a pre-approved boat, told with "Can't do it". */
+  "owner.new_booking": { charter: OwnerCharterNote; canDecline: boolean };
+  /** A pre-approved boat's booked charter changed (7.11). */
+  "owner.trip_changed": { charter: OwnerCharterNote; changed: string };
+  /** Cancelled, or the boat dropped (10.1 row 17). `booked`: the guest had paid. */
+  "owner.trip_cancelled": { charter: OwnerCharterNote; dropped: boolean; booked: boolean };
+  /** Staff answered for the owner from a call or a text. `reason`: the no's, in the owner's words. */
+  "owner.answer_recorded": {
+    charter: OwnerCharterNote;
+    answer: "YES" | "NO";
+    via: "PHONE" | "TEXT";
+    recordedBy: string | null;
+    reason: string | null;
+  };
+  /** The quote hold ran out after the owner's yes (10.1 row 19). Email only. */
+  "owner.date_released": { charter: OwnerCharterNote };
   /** A staff member's reply from a lead or a trip (PORTALS 6.1 b): their words, as written. */
   "guest.reply": { text: string; tripRef: string | null };
   "team.alert": TeamAlert;
@@ -185,6 +229,7 @@ const TEMPLATES: { [K in TemplateName]: (data: TemplateData[K]) => Built } = {
   ...guestTemplates,
   ...accountTemplates,
   ...captainTemplates,
+  ...ownerTemplates,
 };
 
 /** Every template name, for checking a stored message row before a retry renders it. */

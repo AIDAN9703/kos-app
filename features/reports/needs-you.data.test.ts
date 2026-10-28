@@ -14,6 +14,7 @@ import { NEEDS_YOU_TYPES } from "./domain/needs-you";
 const mocks = vi.hoisted(() => ({
   user: null as SessionUser | null,
   needsYouFacts: vi.fn(),
+  teamBroker: false,
 }));
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
@@ -21,6 +22,9 @@ vi.mock("@/features/app-settings/queries/policy.reads", () => ({
   getPolicy: async () => ({ notConfirmedAlertHours: 48, quoteHoldHours: 48 }) as unknown as Policy,
 }));
 vi.mock("@/features/reports/queries/needs-you.reads", () => ({ needsYouFacts: mocks.needsYouFacts }));
+vi.mock("@/features/commissions/queries/brokers.reads", () => ({
+  getBrokerOfUser: async () => ({ isTeam: mocks.teamBroker }),
+}));
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
   return {
@@ -74,6 +78,12 @@ function leakyFacts(): NeedsYouFacts {
     owner: { accountId: "o1", name: "Harbor Line", isHouse: false, phone: "+13055550142" },
     ownerOk: false,
     hasCaptain: true,
+    ownerApproval: "ASK" as const,
+    askedAt: null,
+    dueAt: null,
+    declinedAt: null,
+    declineReason: null,
+    dateTakenAt: null,
   };
   return {
     trips: [],
@@ -104,6 +114,7 @@ function leakyFacts(): NeedsYouFacts {
 }
 
 beforeEach(() => {
+  mocks.teamBroker = false;
   mocks.needsYouFacts.mockReset();
   mocks.needsYouFacts.mockResolvedValue(leakyFacts());
 });
@@ -128,6 +139,21 @@ describe("getNeedsYou", () => {
     expect(vm.rows.every((r) => r.call === null)).toBe(true);
     expect(vm.rows.some((r) => NEEDS_YOU_TYPES[r.type].adminOnly)).toBe(false);
     expect(vm.rows[0].href).toBe("/brokers/trips/t1");
+    // Only their own trip counts toward Waiting on owners.
+    expect(vm.waitingOnOwners).toBe(1);
+  });
+
+  it("names the owner to a team broker, and reads 'the owner' to an outside one (PORTALS 5.1)", async () => {
+    mocks.user = BROKER;
+    expect((await getNeedsYou()).rows[0]).toMatchObject({
+      title: "Waiting on the owner's OK",
+      action: { label: "Answer for the owner", ownerName: "the owner" },
+    });
+    mocks.teamBroker = true;
+    expect((await getNeedsYou()).rows[0]).toMatchObject({
+      title: "Waiting on Harbor Line's OK",
+      action: { label: "Answer for Harbor Line" },
+    });
   });
 
   it("gives an admin every row, with the owner's phone to call", async () => {
@@ -141,6 +167,7 @@ describe("getNeedsYou", () => {
       { economics: true, admin: true }
     );
     expect(vm.rows.find((r) => r.id === "OWNER_OK:tb1")?.call).toBe("+13055550142");
+    expect(vm.waitingOnOwners).toBe(2);
     expect(vm.rows.map((r) => r.type)).toEqual(
       expect.arrayContaining(["ZELLE_DUE", "INSURANCE_EXPIRING", "JOB_FAILED"])
     );

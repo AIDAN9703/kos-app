@@ -10,6 +10,7 @@ describe("DEFAULT_POLICY", () => {
       quoteHoldHours: 48,
       balanceReminderDays: 3,
       notConfirmedAlertHours: 48,
+      ownerAnswerHours: 24,
       brokerMaxDiscountBps: 1000,
       priceRoundingCents: 500,
       mailingAddress: null,
@@ -39,6 +40,14 @@ describe("RULES", () => {
       marketplaceServiceFeeBps: 0,
       messageRetryLimit: 5,
       processingStaleDays: 7,
+      ownerAnswerFarDays: 7,
+      ownerAnswerMidHours: 8,
+      ownerAnswerNearWithinHours: 48,
+      ownerAnswerNearHours: 2,
+      ownerAnswerCapHours: 3,
+      ownerTextFromHour: 8,
+      ownerTextUntilHour: 21,
+      ownerHoldGraceHours: 2,
     });
     expect(Object.isFrozen(RULES)).toBe(true);
   });

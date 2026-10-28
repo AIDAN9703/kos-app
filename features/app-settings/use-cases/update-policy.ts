@@ -42,6 +42,12 @@ const NUMBERS: Record<
     label: "Not-confirmed alert",
     show: (n) => `${plural(n, "hour")} before the trip`,
   },
+  ownerAnswerHours: {
+    min: 2,
+    max: 72,
+    label: "Owner's answer window",
+    show: (n) => plural(n, "hour"),
+  },
   brokerMaxDiscountBps: { min: 0, max: 10000, label: "Broker discount limit", show: percent },
   priceRoundingCents: {
     min: 1,

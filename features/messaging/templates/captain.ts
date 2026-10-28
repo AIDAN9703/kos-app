@@ -158,6 +158,22 @@ export const captainTemplates = {
       `KOS Yachts: tomorrow you're the captain for ${sheet.tripRef} on ${sheet.boatName}, ` +
       `${sheet.localWhen}. ${smsWhere(sheet)}`,
   }),
+
+  /** The trip was cancelled, or the captain's boat taken off it or given another captain (wave 2's leftover). */
+  "captain.trip_cancelled": ({ sheet, why }: TemplateData["captain.trip_cancelled"]): Built => {
+    const what =
+      why === "CANCELLED" ? "is cancelled" : "no longer needs you as its captain";
+    return {
+      email: captainEmail(
+        sheet,
+        `Off — ${sheet.tripRef}, ${sheet.boatName}`,
+        `${sheet.tripRef} on ${sheet.boatName}, ${sheet.localWhen}, ${what}.`,
+        [strong(sheet.tripRef), " on ", strong(sheet.boatName), ` ${what}. Your time is free again.`],
+        { notBooked: false, closing: "Delete the calendar invite we sent for it." }
+      ),
+      sms: `KOS Yachts: ${sheet.tripRef} on ${sheet.boatName}, ${sheet.localWhen}, ${what}. Your time is free again.`,
+    };
+  },
 } satisfies {
   [K in keyof TemplateData as K extends `captain.${string}` ? K : never]: (
     d: TemplateData[K]

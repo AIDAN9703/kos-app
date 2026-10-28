@@ -540,7 +540,9 @@ export async function makeBoat(
 /**
  * A staff trip on one boat, priced from its rate and quoted (QUOTE_HOLD for
  * `holdHours`), through createTrip as the composer would. The guest is a new
- * customer with an email and no account.
+ * customer with an email and no account. On an owner's boat that asks, staff
+ * tick "I already have the owner's OK" (by phone), as before wave 4 every
+ * quote went straight out; test/db/owner-confirmation.test.ts covers asking.
  */
 export async function makeQuotedTrip(
   staff: StaffActor,
@@ -556,6 +558,7 @@ export async function makeQuotedTrip(
       boats: [{ boatId, ...window, guestCount: 6 }],
       channel: "PHONE",
       send: { email: false, sms: false, holdHours: o.holdHours },
+      ownerOk: { via: "PHONE" },
     },
     staff,
     { now: o.now }

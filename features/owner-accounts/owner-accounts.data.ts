@@ -28,6 +28,7 @@ import {
   ownerAccountSchema,
   ownerRoleSchema,
   setBoatOwnerSchema,
+  textsAgreedSchema,
 } from "./owner-accounts.validation";
 import * as accountUseCases from "./use-cases";
 
@@ -168,15 +169,23 @@ export async function moveBoatsToOwner(
 ): Promise<{ movedTrips: number }> {
   const me = await assertCan({ owner: ["edit"] });
   const toOwnerAccountId = id(accountId, "Owner");
-  const { boatIds, mode } = parseOrThrow(moveBoatsSchema, input);
+  const { boatIds, mode, ownerApproval } = parseOrThrow(moveBoatsSchema, input);
   const useCase =
     mode === "sale" ? accountUseCases.changeBoatOwner : accountUseCases.correctBoatOwner;
   const { movedTripBoatIds } = await runUseCase(
     useCase,
-    { boatIds, toOwnerAccountId },
+    { boatIds, toOwnerAccountId, ownerApproval },
     staffActor(me)
   );
   return { movedTrips: movedTripBoatIds.length };
+}
+
+/** Agreed to texts (PORTALS 7.3, 9.7): staff tick it after a call, or untick it. */
+export async function setOwnerTextsAgreed(accountId: string, input: unknown): Promise<{ changed: boolean }> {
+  const me = await assertCan({ owner: ["edit"] });
+  const ownerAccountId = id(accountId, "Owner");
+  const { agreed } = parseOrThrow(textsAgreedSchema, input);
+  return runUseCase(accountUseCases.setOwnerTextsAgreed, { ownerAccountId, agreed }, staffActor(me));
 }
 
 /**

@@ -1,6 +1,6 @@
 import type { CustomerRef } from "@/features/customers/customer.types";
 import type { trips, tripBoats, tripCosts, tripLines } from "@/database/schema";
-import type { Channel, RegionId, TripStage } from "@/shared/domain/values";
+import type { Channel, RegionId, StaffAnswerVia, TripStage } from "@/shared/domain/values";
 import type { AttentionFlag } from "./domain/attention";
 
 export type TripRow = typeof trips.$inferSelect;
@@ -68,6 +68,12 @@ export interface CreateTripInput {
     }[];
   };
   send?: { email: boolean; sms: boolean; holdHours?: number } | null;
+  /**
+   * "I already have the owner's OK" (PORTALS 7.2.2): recorded for every Ask
+   * boat with the send, so the quote goes now. Without it, sending asks the
+   * owners first (Ask {owner} and send).
+   */
+  ownerOk?: { via: StaffAnswerVia; note?: string | null } | null;
   acknowledgeWarnings?: boolean;
 }
 

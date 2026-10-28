@@ -2,16 +2,22 @@
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { formatInTimeZone } from "date-fns-tz";
 import { Loader2 } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
+import { Switch } from "@/shared/components/ui/switch";
 import { EditableField } from "@/shared/components/EditableField";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { refreshOwnerDirectDepositAction } from "@/features/owner-payouts/owner-payouts.actions";
-import { deleteOwnerAccountAction, updateOwnerAccountAction } from "../../owner-accounts.actions";
+import {
+  deleteOwnerAccountAction,
+  setOwnerTextsAgreedAction,
+  updateOwnerAccountAction,
+} from "../../owner-accounts.actions";
 import { OWNER_KIND_LABELS, zelleLabel } from "../../owner-accounts.constants";
 import type { OwnerAccountDetail, OwnerAccountKind } from "../../owner-accounts.types";
 
@@ -25,6 +31,16 @@ function Row({ label, children, aside }: { label: string; children: React.ReactN
       {aside}
     </div>
   );
+}
+
+/** Owner dates read on KOS's home clock. */
+const HOME_ZONE = "America/New_York";
+
+/** Agreed to texts, in words (PORTALS 9.7): "Yes · Oct 2", "Texted STOP · Oct 5", "No". */
+function textsLine(a: OwnerAccountDetail): string {
+  const day = (d: Date) => formatInTimeZone(d, HOME_ZONE, "MMM d");
+  if (a.smsOptedOutAt) return `Texted STOP · ${day(a.smsOptedOutAt)}`;
+  return a.smsConsentAt ? `Yes · ${day(a.smsConsentAt)}` : "No";
 }
 
 /** How they're paid, in words: the bank Stripe pays, Zelle, or not set up. */
@@ -64,6 +80,19 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
       toast(
         result.success
           ? { title: "Saved" }
+          : { title: "That didn't save", description: result.error, variant: "destructive" }
+      );
+      if (result.success) router.refresh();
+    });
+  }
+
+  /** Ticked after a call (PORTALS 7.3): asks then go by text too, while they haven't texted STOP. */
+  function setTexts(agreed: boolean) {
+    startTransition(async () => {
+      const result = await setOwnerTextsAgreedAction(account.id, { agreed });
+      toast(
+        result.success
+          ? { title: agreed ? "Agreed to texts" : "Texts off" }
           : { title: "That didn't save", description: result.error, variant: "destructive" }
       );
       if (result.success) router.refresh();
@@ -155,6 +184,19 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
             values={{ zelleContact: account.zelleContact ? zelleLabel(account.zelleContact) : null }}
             onSave={save}
           />
+          <Row
+            label="Agreed to texts"
+            aside={
+              <Switch
+                checked={account.smsConsentAt !== null && account.smsOptedOutAt === null}
+                onCheckedChange={setTexts}
+                disabled={pending || account.smsOptedOutAt !== null || !account.contactPhone}
+                aria-label="Agreed to texts"
+              />
+            }
+          >
+            {textsLine(account)}
+          </Row>
         </>
       )}
       <EditableField

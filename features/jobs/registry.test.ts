@@ -19,6 +19,7 @@ const m = vi.hoisted(() => {
     syncCustomersToResendFlow: flow("resend"),
     runDailyPayoutsFlow: vi.fn(),
     notConfirmedAlerts: flow("notConfirmed"),
+    ownerAskJobs: flow("ownerAsks"),
     tripDetailsEmails: flow("tripDetails"),
     balanceReminders: flow("balance"),
     thankYouEmails: flow("thankYou"),
@@ -64,6 +65,7 @@ vi.mock("./jobs/captain-tomorrow", () => ({ captainTomorrowNotices: m.captainTom
 vi.mock("./jobs/insurance-reminders", () => ({ insuranceReminders: m.insuranceReminders }));
 vi.mock("./jobs/monthly-statements", () => ({ monthlyStatements: m.monthlyStatements }));
 vi.mock("./jobs/not-confirmed-alerts", () => ({ notConfirmedAlerts: m.notConfirmedAlerts }));
+vi.mock("./jobs/owner-asks", () => ({ ownerAskJobs: m.ownerAskJobs }));
 vi.mock("./jobs/thank-you", () => ({ thankYouEmails: m.thankYouEmails }));
 vi.mock("./jobs/trip-details", () => ({ tripDetailsEmails: m.tripDetailsEmails }));
 
@@ -83,6 +85,7 @@ describe("JOBS", () => {
       "lose-expired",
       "reply-alerts",
       "not-confirmed-alerts",
+      "owner-asks",
       "trip-details",
       "balance-reminders",
       "thank-you",

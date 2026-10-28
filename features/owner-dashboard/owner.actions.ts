@@ -59,3 +59,74 @@ export async function setMyNetRatesAction(raw: unknown) {
     boatIdOf(raw)
   );
 }
+
+/** Yes, I can / Can't do it on a request (PORTALS 9.10). */
+export async function answerMyRequestAction(raw: unknown) {
+  return run(
+    () => ownerDoor.answerMyRequest(raw),
+    "Couldn't save your answer.",
+    (r) =>
+      r.outcome === "YES"
+        ? "Thanks. KOS will take it from here."
+        : r.outcome === "NO"
+          ? r.blocked
+            ? "Thanks. The dates are blocked on your calendar."
+            : "Thanks. KOS will take it from here."
+          : r.outcome === "DATE_TAKEN"
+            ? "That date was taken in the meantime. KOS will be in touch."
+            : r.outcome === "ALREADY"
+              ? "Your answer is already in."
+              : "That charter is closed."
+  );
+}
+
+// ── The boat page (PORTALS 4.2) ──
+
+export async function connectMyCalendarAction(boatId: string, input: { name: string; icalUrl: string }) {
+  return run(
+    () => ownerDoor.connectMyCalendar({ boatId, ...input }),
+    "Couldn't connect that calendar.",
+    (r) => (r.syncError ? `Connected, but it didn't sync: ${r.syncError}` : "Calendar connected."),
+    boatId
+  );
+}
+
+export async function syncMyCalendarAction(calendarId: string) {
+  return run(
+    () => ownerDoor.syncMyCalendar(calendarId),
+    "Couldn't sync that calendar.",
+    (r) => `${r.eventCount} ${r.eventCount === 1 ? "event" : "events"} imported.`
+  );
+}
+
+export async function setMyCalendarEnabledAction(calendarId: string, enabled: boolean) {
+  return run(
+    () => ownerDoor.setMyCalendarEnabled(calendarId, enabled),
+    "Couldn't change that calendar.",
+    enabled ? "Sync resumed." : "Sync paused."
+  );
+}
+
+export async function removeMyCalendarAction(calendarId: string) {
+  return run(() => ownerDoor.removeMyCalendar(calendarId), "Couldn't remove that calendar.", "Calendar removed.");
+}
+
+/** "Ask me before each booking", on or off. */
+export async function setMyBoatApprovalAction(raw: unknown) {
+  return run(
+    () => ownerDoor.setMyBoatApproval(raw),
+    "Couldn't save that.",
+    (r) => (r.changed ? "Saved. It applies to new requests." : "No change to save."),
+    boatIdOf(raw)
+  );
+}
+
+/** One listing row (photos, details, insurance): live at once, logged for the team. */
+export async function updateMyBoatListingAction(boatId: string, patch: unknown) {
+  return run(
+    () => ownerDoor.updateMyBoatListing(boatId, patch),
+    "Couldn't save that.",
+    (r) => (r.changed ? "Saved. It's live." : "No changes to save."),
+    boatId
+  );
+}

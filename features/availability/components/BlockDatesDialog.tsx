@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { addBoatBlockAction } from "@/features/availability/actions/blocks.actions";
 import { BLOCK_KIND_OPTIONS, timeToMinute } from "@/features/boats/boat-presentation";
 import { SegmentedPills } from "@/shared/admin/filters";
+import type { ActionResponse } from "@/shared/lib/types/types";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -29,6 +30,23 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
  * viewer's is. The block is padded by the boat's turnaround like any busy
  * time, and refused when a trip, a hold or another block is there.
  */
+/**
+ * Who saves the block, and the kinds offered: staff's door and all four by
+ * default; the owner portal passes its own (Using it, Maintenance, Blocked).
+ */
+export interface BlockDoor {
+  save: (input: {
+    boatId: string;
+    kind: BlockKind;
+    startsAt: string;
+    endsAt: string;
+    note: string | null;
+  }) => Promise<ActionResponse<unknown>>;
+  kinds: readonly { kind: BlockKind; label: string }[];
+}
+
+export const STAFF_BLOCK_DOOR: BlockDoor = { save: addBoatBlockAction, kinds: BLOCK_KIND_OPTIONS };
+
 export function BlockDatesDialog({
   boatId,
   boatName,
@@ -37,6 +55,7 @@ export function BlockDatesDialog({
   onOpenChange,
   initialFrom,
   initialTo,
+  door = STAFF_BLOCK_DOOR,
 }: {
   boatId: string;
   boatName: string;
@@ -46,6 +65,7 @@ export function BlockDatesDialog({
   /** The days to start with (the Calendar's drag across a row); today when left out. */
   initialFrom?: LocalDate;
   initialTo?: LocalDate;
+  door?: BlockDoor;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -62,6 +82,7 @@ export function BlockDatesDialog({
             timezone={timezone}
             initialFrom={initialFrom}
             initialTo={initialTo}
+            door={door}
             onDone={() => onOpenChange(false)}
           />
         ) : null}
@@ -75,18 +96,20 @@ function BlockForm({
   timezone,
   initialFrom,
   initialTo,
+  door,
   onDone,
 }: {
   boatId: string;
   timezone: string;
   initialFrom?: LocalDate;
   initialTo?: LocalDate;
+  door: BlockDoor;
   onDone: () => void;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const today = localDate(new Date(), timezone);
-  const [kind, setKind] = useState<BlockKind>("MAINTENANCE");
+  const [kind, setKind] = useState<BlockKind>(door.kinds.some((k) => k.kind === "MAINTENANCE") ? "MAINTENANCE" : door.kinds[0].kind);
   const [allDay, setAllDay] = useState(true);
   const [startDate, setStartDate] = useState<LocalDate>(initialFrom ?? today);
   const [endDate, setEndDate] = useState<LocalDate>(initialTo ?? initialFrom ?? today);
@@ -122,7 +145,7 @@ function BlockForm({
     }
     setError(null);
     startTransition(async () => {
-      const result = await addBoatBlockAction({
+      const result = await door.save({
         boatId,
         kind,
         startsAt: w.startsAt.toISOString(),
@@ -146,7 +169,7 @@ function BlockForm({
         <SegmentedPills
           label="Block kind"
           size="sm"
-          options={BLOCK_KIND_OPTIONS.map((o) => ({ value: o.kind, label: o.label }))}
+          options={door.kinds.map((o) => ({ value: o.kind, label: o.label }))}
           value={kind}
           onChange={(v) => setKind(v)}
           className="max-w-full overflow-x-auto"

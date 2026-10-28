@@ -19,6 +19,8 @@ export interface CancelAndRefundInput {
   note?: string | null;
   /** The guest is emailed that it's cancelled, and about each refund. */
   notifyGuest: boolean;
+  /** Tell the owner (and the captain): owner.trip_cancelled (default on, PORTALS 10.1 row 17). */
+  notifyOwners?: boolean;
   /** The one refund amount; 0 keeps everything. */
   refundCents: number;
   /**
@@ -111,6 +113,7 @@ export const cancelAndRefund: UseCase<CancelAndRefundInput, CancelAndRefundResul
     reason: input.reason,
     note: input.note,
     notifyGuest: input.notifyGuest,
+    notifyOwners: input.notifyOwners ?? true,
     alsoSay:
       toSend.length > 0
         ? toSend.map((t) => `${formatCents(t.amountCents)} to send back by ${t.method}`).join(", ")

@@ -1,36 +1,17 @@
-import Image from "next/image";
 import Link from "next/link";
-import { Clock, PartyPopper, Users } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import { countdown } from "../owner-insights";
-import {
-  BOAT_FALLBACK_IMAGE,
-  guestsLabel,
-  payoutSummary,
-  tripLength,
-  tripTimeRange,
-} from "../owner-presentation";
+import { charterParty, charterWhen } from "../owner-charter-page";
+import { charterStatus, tripTimeRange } from "../owner-presentation";
 import type { OwnerCharter } from "../owner.types";
-import { CharterList } from "./CharterList";
+import { ToneChip } from "./ToneChip";
 
 /**
- * The next charter as a feature card (photo, countdown, when, how many, the
- * occasion, what it earns), then the few after it as rows.
+ * Coming up (PORTALS 9.10): the next charter featured, then three rows.
+ * Every one opens its charter page. No money: that lives on Earnings.
  */
-export function ComingUp({
-  charters,
-  photos,
-  showMoney,
-  className,
-}: {
-  charters: OwnerCharter[];
-  /** Boat id → cover photo. */
-  photos: Map<string, string | null>;
-  /** Managers don't see what a charter earns. */
-  showMoney: boolean;
-  className?: string;
-}) {
+export function ComingUp({ charters, className }: { charters: OwnerCharter[]; className?: string }) {
   const [next, ...rest] = charters;
   return (
     <GlassPanel
@@ -40,71 +21,58 @@ export function ComingUp({
         charters.length > 0 ? (
           <Link
             href="/owner/charters"
-            className="text-xs font-medium text-muted-foreground hover:text-foreground"
+            className="flex h-8 items-center rounded-full border border-glass-border bg-glass-strong px-3.5 text-xs font-semibold text-foreground transition-[filter] hover:brightness-125"
           >
-            All charters →
+            All charters
           </Link>
         ) : null
       }
     >
       {next ? (
         <>
-          <article className="grid grid-cols-1 overflow-hidden rounded-2xl bg-glass-inset ring-1 ring-glass-border ring-inset sm:grid-cols-[200px_minmax(0,1fr)]">
-            <div className="relative aspect-[16/9] sm:aspect-auto">
-              <Image
-                src={photos.get(next.boatId) || BOAT_FALLBACK_IMAGE}
-                alt=""
-                fill
-                sizes="200px"
-                className="object-cover"
-              />
-              <span className="absolute top-3 left-3 rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground shadow-[0_6px_18px_-6px_var(--primary)]">
-                {countdown(next.startsAt)}
+          <Link
+            href={`/owner/charters/${next.id}`}
+            className="group flex flex-col gap-2.5 rounded-2xl border border-glass-border bg-glass-inset p-4 transition-[filter] hover:brightness-125"
+          >
+            <span className="flex flex-col gap-0.5">
+              <span className="text-base font-semibold text-foreground">
+                {charterWhen({ startsAt: next.startsAt, endsAt: next.endsAt, timezone: next.timezone })}
               </span>
-            </div>
-            <div className="flex flex-col gap-3 p-5">
-              <div>
-                <p className="text-xs text-muted-foreground">{next.boatName}</p>
-                <p className="mt-0.5 text-xl font-semibold tracking-tight text-foreground">
-                  {formatBoatLocal(next.startsAt, next.timezone, "EEEE, MMMM d")}
-                </p>
-              </div>
-              <ul className="space-y-1.5 text-sm text-muted-foreground">
-                <li className="flex items-center gap-2">
-                  <Clock aria-hidden className="size-4 shrink-0" />
-                  {[tripTimeRange(next), tripLength(next)].join(" · ")}
-                </li>
-                <li className="flex items-center gap-2">
-                  <Users aria-hidden className="size-4 shrink-0" />
-                  {guestsLabel(next.guests)}
-                </li>
-                {next.occasion ? (
-                  <li className="flex items-center gap-2">
-                    <PartyPopper aria-hidden className="size-4 shrink-0" />
-                    <span className="truncate">{next.occasion}</span>
-                  </li>
-                ) : null}
-              </ul>
-              {showMoney ? (
-                <div className="mt-auto flex items-end justify-between border-t border-glass-border pt-3">
-                  <span className="text-xs text-muted-foreground">Your earnings</span>
-                  <span className="text-lg font-semibold text-foreground tabular-nums">
-                    {payoutSummary(next).amount ?? "To be set"}
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          </article>
+              <span className="text-sm text-muted-foreground">
+                {next.boatName} · {charterParty({ guestCount: next.guests, occasion: next.occasion })}
+              </span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <ToneChip tone={charterStatus(next).tone}>{charterStatus(next).label}</ToneChip>
+              <ChevronRight aria-hidden className="ml-auto size-4 text-muted-foreground" />
+            </span>
+          </Link>
           {rest.length > 0 ? (
-            <div className="-mx-5 -mb-5 mt-1 border-t border-glass-border">
-              <CharterList charters={rest.slice(0, 3)} empty="" showMoney={showMoney} />
-            </div>
+            <ul className="flex flex-col divide-y divide-glass-border">
+              {rest.slice(0, 3).map((c) => {
+                const status = charterStatus(c);
+                return (
+                  <li key={c.id} className="relative flex flex-col gap-0.5 px-1 py-2.5">
+                    <span className="flex items-center justify-between gap-3">
+                      <Link
+                        href={`/owner/charters/${c.id}`}
+                        className="font-semibold text-foreground after:absolute after:inset-0 hover:underline"
+                      >
+                        {formatBoatLocal(c.startsAt, c.timezone, "EEE MMM d")} · {c.boatName}
+                      </Link>
+                      <ToneChip tone={status.tone}>{status.label}</ToneChip>
+                    </span>
+                    <span className="text-[13px] text-muted-foreground">
+                      {tripTimeRange(c)} · {charterParty({ guestCount: c.guests, occasion: c.occasion })}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
           ) : null}
         </>
       ) : (
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          Nothing booked yet. New charters show up here the moment they&apos;re booked.
-        </p>
+        <p className="py-8 text-center text-sm text-muted-foreground">Your first charter will show here.</p>
       )}
     </GlassPanel>
   );

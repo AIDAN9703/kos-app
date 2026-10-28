@@ -65,3 +65,16 @@ export function likePattern(text: string): string {
 export function uniqueIds(ids: readonly string[]): string[] {
   return [...new Set(ids)];
 }
+
+/**
+ * When a late yes on this trip boat found the date taken (the newest
+ * trip.owner_date_taken event), or null. ownerJob counts it only after the
+ * boat's last ask. Use it in a query that selects from `trip_boat` (not aliased).
+ */
+export const ownerDateTakenAtSql: SQL<Date | null> = sql<Date | null>`(
+  select max(e.created_at)
+    from event e
+   where e.trip_boat_id = "trip_boat"."id"
+     and e.type = 'trip.owner_date_taken')`.mapWith((v: string | Date | null) =>
+  v === null ? null : new Date(v)
+);

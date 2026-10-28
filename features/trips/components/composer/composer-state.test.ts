@@ -10,7 +10,9 @@ import {
   pickedFromCard,
   previewInput,
   readyBoats,
+  ownersToAsk,
   saveKind,
+  sendLabel,
   tripInput,
   whereItGoes,
   withSlotParams,
@@ -229,6 +231,22 @@ describe("tripInput", () => {
     ]);
     expect(t.send).toEqual({ email: true, sms: false, holdHours: 48 });
     expect(t.occasion).toBe("Birthday");
+    expect(t.ownerOk).toBeNull();
+  });
+
+  it("carries the owner's OK staff already have, only with a send", () => {
+    const ok = { via: "TEXT" as const, note: "  Rob said yes at 11:05 AM " };
+    const send = { email: true, sms: false, holdHours: 48 };
+    const base = { canSetOwnerPay: true, priced: true, acknowledgeWarnings: false };
+    expect(tripInput(draft(), { ...base, send, ownerOk: ok }).ownerOk).toEqual({
+      via: "TEXT",
+      note: "Rob said yes at 11:05 AM",
+    });
+    expect(tripInput(draft(), { ...base, send, ownerOk: { via: "PHONE", note: " " } }).ownerOk).toEqual({
+      via: "PHONE",
+      note: null,
+    });
+    expect(tripInput(draft(), { ...base, send: null, ownerOk: ok }).ownerOk).toBeNull();
   });
 
   it("saves an unpriced trip without a price", () => {
@@ -287,6 +305,20 @@ describe("leads and the guest", () => {
   });
 });
 
+describe("sendLabel (PORTALS 9.4)", () => {
+  const boat = (asksOwner: boolean, ownerLabel: string) => ({ asksOwner, ownerLabel }) as PricePreview["boats"][number];
+  it("asks the owner first on an Ask boat, unless staff already have the OK", () => {
+    expect(sendLabel({ boats: [boat(true, "Bayview")] }, false)).toBe("Ask Bayview and send");
+    expect(sendLabel({ boats: [boat(true, "Bayview")] }, true)).toBe("Send the quote");
+    expect(sendLabel({ boats: [boat(false, "KOS fleet")] }, false)).toBe("Send the quote");
+    expect(sendLabel({ boats: [boat(true, "Bayview"), boat(true, "Harbor Line")] }, false)).toBe(
+      "Ask the owners and send"
+    );
+    expect(sendLabel(null, false)).toBe("Send the quote");
+    expect(ownersToAsk({ boats: [boat(true, "Bayview"), boat(true, "Bayview")] })).toEqual(["Bayview"]);
+  });
+});
+
 describe("whereItGoes", () => {
   // PORTALS 8.1: Kismet for 4 hours with a Seabob, Captain Dan's $250, Coastline at 20%.
   const preview: PricePreview = {
@@ -297,6 +329,8 @@ describe("whereItGoes", () => {
         timezone: MIAMI,
         capacity: 12,
         ownerIsHouse: false,
+        asksOwner: true,
+        ownerLabel: "Bayview",
         rate: null,
         charter: { unitCents: 276_000, quantity: 1, fromRate: true },
         cleaningCents: 15_000,

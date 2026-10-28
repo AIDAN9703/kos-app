@@ -7,7 +7,8 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 
 interface ImageUploadProps {
   onUploadComplete: (imageUrl: string) => void;
-  type: "profile" | "boat" | "misc";
+  /** "insurance": a boat's policy, a PDF or a photo. */
+  type: "profile" | "boat" | "misc" | "insurance";
   entityId?: string;
   entityName?: string;
   buttonText?: string;
@@ -40,10 +41,13 @@ export function ImageUpload({
 
     // Validate file types
     for (const file of Array.from(files)) {
-      if (!file.type.startsWith("image/")) {
+      if (!file.type.startsWith("image/") && !(type === "insurance" && file.type === "application/pdf")) {
         toast({
           title: "Invalid file type",
-          description: "Please select only image files (JPEG, PNG, etc.)",
+          description:
+            type === "insurance"
+              ? "Pick a PDF or a photo of the policy."
+              : "Please select only image files (JPEG, PNG, etc.)",
           variant: "destructive",
         });
         return;
@@ -102,7 +106,7 @@ export function ImageUpload({
 
       toast({
         title: "Upload successful",
-        description: `Successfully uploaded ${files.length} image${files.length > 1 ? "s" : ""}`,
+        description: `Successfully uploaded ${files.length} ${type === "insurance" ? "file" : "image"}${files.length > 1 ? "s" : ""}`,
       });
     } catch (error) {
       console.error("Error uploading images:", error);
@@ -159,7 +163,7 @@ export function ImageUpload({
       </Button>
       <input
         type="file"
-        accept="image/*"
+        accept={type === "insurance" ? "image/*,application/pdf" : "image/*"}
         className="hidden"
         onChange={handleFileChange}
         ref={fileInputRef}

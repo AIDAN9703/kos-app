@@ -12,7 +12,7 @@ import {
   SlotTakenError,
   type RuleViolation,
 } from "@/shared/lib/errors";
-import type { UseCase } from "@/shared/lib/use-case";
+import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { checkBoatWindow } from "../domain/boat-rules";
 import { NO_OWNER_ANSWER } from "../domain/confirmation";
 import { draftLines } from "../domain/pricing";
@@ -23,22 +23,28 @@ import { getLines } from "../queries/trip-lines.reads";
 import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
 import { getTripTimezone } from "../queries/trips.reads";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
-import { CHANNEL_LABELS } from "../trip-presentation";
-import type { TripRow } from "../trip.types";
+import { CHANNEL_LABELS, formatBoatWhen } from "../trip-presentation";
+import type { TripBoatRow, TripRow } from "../trip.types";
 import { captainViolations, lockCaptains } from "./captain-checks";
 import { retryReserve } from "./retry-reserve";
 import {
   assertOpenTrip,
   assertVisible,
   cancelCheckouts,
+  emailData,
   moneyNow,
   moveStage,
+  queueGuestMessage,
   recordAcceptedImportClashes,
   requireStaff,
   tripEvent,
   type AcceptedImportClashes,
 } from "./trip-helpers";
 import { loadPricingBoats, priceInputFromLines, writePricedLines } from "./trip-pricing";
+import { captainAssignedKey } from "@/features/crew/domain/captain-sheet";
+import { sendCaptainAssignedFlow } from "@/features/crew/use-cases/captain-notices.flow";
+import { changedWords } from "../domain/owner-ask";
+import { askAfterChange } from "./owner-answer-steps";
 
 type BoatChange = {
   tripBoatId: string;
@@ -290,6 +296,53 @@ export const updateTripDetails: UseCase<
     // The checkout's description and the due date can both move with the dates.
     await cancelCheckouts(ctx, trip);
     await retryReserve(ctx, trip.id);
+    await tellAboutNewTimes(ctx, trip, planned.filter((p) => p.moved), timezone);
   }
   return { backToReserved };
 };
+
+/**
+ * A new time (PORTALS 7.2.3, 10.1 row 16): each moved boat's owner is asked
+ * again with what changed (or a pre-approved owner told), its captain gets
+ * the trip sheet and invite again, and a booked trip's guest hears the new time.
+ */
+async function tellAboutNewTimes(
+  ctx: Ctx,
+  trip: TripRow,
+  moved: { boat: TripBoatRow; startsAt: Date; endsAt: Date }[],
+  timezone: string
+): Promise<void> {
+  await askAfterChange(
+    ctx,
+    trip.id,
+    moved.map((p) => ({
+      tripBoatId: p.boat.id,
+      changed: changedWords(p.boat, p, timezone),
+      wasAsked: p.boat.ownerAskedAt !== null,
+    }))
+  );
+  for (const p of moved) {
+    const captainUserId = p.boat.captainUserId;
+    if (!captainUserId) continue;
+    const notice = {
+      tripBoatId: p.boat.id,
+      captainUserId,
+      dedupeKey: captainAssignedKey(p.boat.id, captainUserId, ctx.now),
+      issuedAt: ctx.now.toISOString(),
+    };
+    ctx.after(() => sendCaptainAssignedFlow(notice));
+  }
+  if (trip.stage !== "RESERVED" && trip.stage !== "CONFIRMED") return;
+  const was = moved
+    .map((p) => formatBoatWhen(p.boat.startsAt, p.boat.endsAt, timezone, { zone: true }))
+    .join("; ");
+  const data = await emailData(ctx, trip.id);
+  queueGuestMessage(ctx, {
+    template: "guest.trip_rescheduled",
+    data: { trip: data, was },
+    dedupeKey: `trip_rescheduled:${trip.id}:${ctx.now.toISOString()}`,
+    trip: data,
+    customerId: trip.customerId,
+    sms: true,
+  });
+}

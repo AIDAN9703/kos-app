@@ -56,6 +56,12 @@ const extras: TripNextExtras = {
       ownerOk: true,
       hasCaptain: true,
       ownerPayCents: null,
+      ownerApproval: "ASK",
+      askedAt: null,
+      dueAt: null,
+      declinedAt: null,
+      declineReason: null,
+      dateTakenAt: null,
     },
     {
       tripBoatId: "tb-0",
@@ -67,6 +73,12 @@ const extras: TripNextExtras = {
       ownerOk: false,
       hasCaptain: false,
       ownerPayCents: 50_000,
+      ownerApproval: "ASK",
+      askedAt: null,
+      dueAt: null,
+      declinedAt: null,
+      declineReason: null,
+      dateTakenAt: null,
     },
   ],
 };
@@ -127,7 +139,20 @@ describe("nextCell", () => {
     expect(nextCell(verb("ANSWER_FOR_OWNER", true), { href: "/admin/trips/t-1", trip })).toEqual({
       kind: "answer",
       label: "Label",
-      target: { tripId: "t-1", tripBoatId: "tb-1", stage: "QUOTED", ownerLabel: "Bayview", detail: "KOS-1042 · Kismet · Sat Nov 14" },
+      target: {
+        tripId: "t-1",
+        tripBoatId: "tb-1",
+        stage: "QUOTED",
+        ownerLabel: "Bayview",
+        fleet: false,
+        detail: "KOS-1042 · Kismet · Sat Nov 14",
+      },
+    });
+    // Offer another boat opens the trip page with Free boats for the slot (?offer=).
+    expect(nextCell(verb("OFFER_ANOTHER_BOAT", true), { href: "/admin/trips/t-1", trip })).toEqual({
+      kind: "link",
+      label: "Label",
+      href: "/admin/trips/t-1?offer=tb-1",
     });
     expect(nextCell(verb("ANSWER_FOR_OWNER", true), { href: "/h", trip: { ...trip, startsAt: null } })).toMatchObject({
       target: { detail: "KOS-1042 · Kismet" },

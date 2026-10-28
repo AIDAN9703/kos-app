@@ -8,6 +8,8 @@ import type { ImportClash } from "../queries/imported-events.reads";
 vi.mock("@/database/client", () => ({ db: {} }));
 vi.mock("@/features/trips/queries/trips.writes", () => ({ lockTrip: vi.fn() }));
 vi.mock("@/features/history/log", () => ({ logEvent: vi.fn(async () => "event-1") }));
+// No owner was asked about these holds (owner confirmation's wording has DB tests).
+vi.mock("@/features/trips/queries/owner-asks.reads", () => ({ getOwnerAskFacts: vi.fn(async () => []) }));
 vi.mock("./log-expired-holds.flow", () => ({ logExpiredHoldsFlow: vi.fn(async () => undefined) }));
 vi.mock("../queries/busy-time.reads", () => ({
   listTripBoatSlots: vi.fn(),

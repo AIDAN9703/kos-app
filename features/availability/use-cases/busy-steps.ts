@@ -68,6 +68,18 @@ export function assertMayBlock(actor: Actor, boatOwnerAccountId: string): void {
   requireActorCan(actor, { boat: ["block"] });
 }
 
+/**
+ * Who may connect, pause or remove a boat's imported calendars: staff with
+ * boat:edit, or the boat's owner account (owners and managers, PORTALS 4.2).
+ */
+export function assertMayManageCalendars(actor: Actor, boatOwnerAccountId: string): void {
+  if (actor.kind === "OWNER") {
+    if (actor.ownerAccountId !== boatOwnerAccountId) throw new AccessDenied("That calendar isn't there.", 404);
+    return;
+  }
+  requireActorCan(actor, { boat: ["edit"] });
+}
+
 export const BLOCK_LABELS: Record<BlockKind, string> = {
   OWNER_USE: "owner use",
   MAINTENANCE: "maintenance",

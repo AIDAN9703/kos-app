@@ -190,6 +190,7 @@ export const createTrip: UseCase<
       sms: input.send.sms,
       holdHours: input.send.holdHours,
       acknowledgeWarnings: input.acknowledgeWarnings,
+      ownerOk: input.ownerOk,
     });
   }
   return { tripId: trip.id, number: trip.number, warnings };

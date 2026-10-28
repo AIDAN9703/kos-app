@@ -4,9 +4,10 @@ import { buildOwnerAnalytics, buildStatement } from "./owner-analytics";
 import {
   charterStatus,
   ownerCharterStatus,
+  ownerBoatTab,
+  ownerBoatTabs,
   ownerPayState,
-  payoutSummary,
-  payStateHelp,
+  payoutAmount,
   rateLength,
   tripLength,
   tripTimeRange,
@@ -41,6 +42,16 @@ describe("ownerCharterStatus", () => {
     expect(ownerCharterStatus("QUOTED")).toBeNull();
     expect(ownerCharterStatus("LOST")).toBeNull();
   });
+
+  it("shows a request once the owner was asked or answered (PORTALS 4.1), and keeps it out of earnings", () => {
+    const none = { askedAt: null, confirmedAt: null, declinedAt: null };
+    expect(ownerCharterStatus("REQUESTED", none)).toBeNull();
+    expect(ownerCharterStatus("REQUESTED", { ...none, askedAt: PAST })).toBe("REQUEST");
+    expect(ownerCharterStatus("QUOTED", { ...none, confirmedAt: PAST })).toBe("REQUEST");
+    expect(ownerCharterStatus("RESERVED", { ...none, askedAt: PAST })).toBe("BOOKED");
+    const request = charter({ status: "REQUEST", stage: "REQUESTED", startsAt: new Date("2099-01-01") });
+    expect(buildStatement([request])).toEqual([]);
+  });
 });
 
 describe("ownerPayState", () => {
@@ -56,9 +67,9 @@ describe("ownerPayState", () => {
     );
   });
 
-  it("is on hold during a dispute or after a refund before the trip", () => {
+  it("tells a dispute from a refund before the trip", () => {
     const p = position({ owedCents: 100_00 });
-    expect(ownerPayState({ ...base, hold: "DISPUTE_OPEN", position: p }, NOW)).toBe("ON_HOLD");
+    expect(ownerPayState({ ...base, hold: "DISPUTE_OPEN", position: p }, NOW)).toBe("DISPUTE");
     expect(ownerPayState({ ...base, hold: "REFUNDED_BEFORE_TRIP", position: p }, NOW)).toBe(
       "ON_HOLD"
     );
@@ -90,7 +101,7 @@ describe("ownerPayState", () => {
     expect(ownerPayState({ ...base, endsAt: FUTURE, position: p }, NOW)).toBe("BOOKED");
   });
 
-  it("is on its way when held or pending after the trip, else to be paid", () => {
+  it("is held in Stripe, then sending to the bank, after the trip, else to be paid", () => {
     expect(
       ownerPayState({ ...base, position: position({ owedCents: 100_00, heldCents: 100_00 }) }, NOW)
     ).toBe("HELD");
@@ -99,37 +110,16 @@ describe("ownerPayState", () => {
         { ...base, position: position({ owedCents: 100_00, pendingCents: 40_00 }) },
         NOW
       )
+    ).toBe("SENDING");
+    expect(
+      ownerPayState(
+        { ...base, position: position({ owedCents: 100_00, heldCents: 60_00, pendingCents: 40_00 }) },
+        NOW
+      )
     ).toBe("HELD");
     expect(
       ownerPayState({ ...base, position: position({ owedCents: 100_00, paidCents: 30_00 }) }, NOW)
     ).toBe("TO_BE_PAID");
-  });
-});
-
-describe("payStateHelp", () => {
-  // KOS-1042: Sat Nov 7, 10:00 AM–2:00 PM EST in Miami (PORTALS 8.6).
-  const kismet = { endsAt: new Date("2026-11-07T19:00:00Z"), timezone: "America/New_York" };
-  const booking = new Date("2026-10-19T14:00:00Z");
-
-  it("prints the date the run pays booked and held pay, never 'the day after'", () => {
-    expect(payStateHelp("BOOKED", kismet, booking)).toBe(
-      "The trip is ahead. KOS pays you Sun, Nov 8."
-    );
-    expect(payStateHelp("HELD", kismet, new Date("2026-11-07T22:00:00Z"))).toBe(
-      "Set aside in your Stripe account. It goes to your bank Sun, Nov 8."
-    );
-    // Held past its run (Stripe said not yet): the next run's date, not a past one.
-    expect(payStateHelp("HELD", kismet, new Date("2026-11-09T16:00:00Z"))).toBe(
-      "Set aside in your Stripe account. It goes to your bank Tue, Nov 10."
-    );
-  });
-
-  it("keeps the undated words for the other states", () => {
-    expect(payStateHelp("PAID", kismet, booking)).toBe("In your bank.");
-    expect(payStateHelp("NONE", kismet, booking)).toBe("Nothing is owed for this trip.");
-    for (const state of ["TO_BE_PAID", "PAID_TO_PREVIOUS", "DECIDING", "ON_HOLD"] as const) {
-      expect(payStateHelp(state, kismet, booking)).not.toMatch(/day after/);
-    }
   });
 });
 
@@ -151,11 +141,12 @@ function charter(over: Partial<OwnerCharter> = {}): OwnerCharter {
     paidOutCents: 0,
     heldCents: 0,
     payState: "BOOKED",
+    answer: { state: "YES", askedAt: null, dueAt: null, answeredAt: null, via: "AUTO", declineReason: null },
     ...over,
   };
 }
 
-describe("charterStatus and payoutSummary", () => {
+describe("charterStatus and payoutAmount", () => {
   it("says booked, confirmed, completed or cancelled", () => {
     expect(charterStatus(charter(), NOW).label).toBe("Booked");
     expect(charterStatus(charter({ confirmed: true }), NOW).label).toBe("Confirmed");
@@ -163,22 +154,36 @@ describe("charterStatus and payoutSummary", () => {
     expect(charterStatus(charter({ status: "CANCELLED" }), NOW).label).toBe("Cancelled");
   });
 
-  it("shows no amount while the team decides, or for a manager", () => {
-    expect(payoutSummary(charter({ payoutCents: null, payState: "DECIDING" }))).toEqual({
-      amount: null,
-      note: "Being confirmed",
-    });
-    expect(payoutSummary(charter({ payoutCents: null, payState: null })).amount).toBeNull();
+  it("words a request by the owner's answer", () => {
+    const request = (state: OwnerCharter["answer"]["state"]) =>
+      charterStatus(charter({ status: "REQUEST", answer: { ...charter().answer, state } }), NOW).label;
+    expect(request("WAITING")).toBe("Waiting on you");
+    expect(request("LATE")).toBe("Answer late");
+    expect(request("YES")).toBe("You said yes");
+    expect(request("NO")).toBe("You said no");
   });
 
-  it("shows a part payment", () => {
-    expect(payoutSummary(charter({ payState: "TO_BE_PAID", paidOutCents: 200_00 })).note).toBe(
-      "$200 paid"
-    );
-    expect(payoutSummary(charter({ payState: "PAID" }))).toEqual({
-      amount: "$1,200",
-      note: "Paid",
-    });
+  it("shows no amount while the team decides, or for a manager", () => {
+    expect(payoutAmount(charter({ payoutCents: null, payState: "DECIDING" }))).toBeNull();
+    expect(payoutAmount(charter({ payState: "DECIDING" }))).toBeNull();
+    expect(payoutAmount(charter({ payoutCents: null, payState: null }))).toBeNull();
+    expect(payoutAmount(charter({ payState: "PAID" }))).toBe("$1,200");
+  });
+});
+
+describe("the owner's boat page tabs (PORTALS 4.2)", () => {
+  it("gives Rates and rules to the Owner role only", () => {
+    expect(ownerBoatTabs("OWNER").map((t) => t.key)).toEqual(["calendar", "rates", "listing"]);
+    expect(ownerBoatTabs("MANAGER").map((t) => t.key)).toEqual(["calendar", "listing"]);
+  });
+
+  it("opens the asked-for tab the viewer may see, else the calendar", () => {
+    expect(ownerBoatTab("listing", "MANAGER")).toBe("listing");
+    expect(ownerBoatTab("rates", "OWNER")).toBe("rates");
+    expect(ownerBoatTab("rates", "MANAGER")).toBe("calendar");
+    expect(ownerBoatTab(["listing"], "OWNER")).toBe("listing");
+    expect(ownerBoatTab(undefined, "OWNER")).toBe("calendar");
+    expect(ownerBoatTab("money", "OWNER")).toBe("calendar");
   });
 });
 

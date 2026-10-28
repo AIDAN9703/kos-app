@@ -123,6 +123,9 @@ describe("consent", () => {
     expect(requiredConsent({ channel: "SMS", audience: "guest" })).toBe("sms");
     expect(requiredConsent({ channel: "EMAIL", audience: "guest" })).toBe(null);
     expect(requiredConsent({ channel: "SMS", audience: "team" })).toBe(null);
+    // Owners agree to texts on their owner account (PORTALS 7.3).
+    expect(requiredConsent({ channel: "SMS", audience: "owner" })).toBe("sms");
+    expect(requiredConsent({ channel: "EMAIL", audience: "owner" })).toBe(null);
     // A captain's work texts need no guest consent; their own setting is checked before sending.
     expect(requiredConsent({ channel: "SMS", audience: "crew" })).toBe(null);
     expect(

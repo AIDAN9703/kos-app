@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { boatMakes, boatModels, boats, regions } from "@/database/schema";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
-import type { RegionId } from "@/shared/domain/values";
+import type { OwnerApproval, RegionId } from "@/shared/domain/values";
 import type { OwnerBoat, OwnerBoatDetail } from "../owner.types";
 
 /**
@@ -69,7 +69,19 @@ export async function getOwnerBoat(
   boatId: string
 ): Promise<Omit<OwnerBoatDetail, "rates" | "blocks"> | null> {
   const [row] = await q
-    .select({ ...boatColumns, description: boats.description })
+    .select({
+      ...boatColumns,
+      description: boats.description,
+      features: boats.features,
+      safetyEquipment: boats.safetyEquipment,
+      galleryImages: boats.galleryImages,
+      sleeps: boats.sleeps,
+      bathrooms: boats.bathrooms,
+      insuranceInfo: boats.insuranceInfo,
+      insuranceDocumentUrl: boats.insuranceDocumentUrl,
+      ownerApproval: boats.ownerApproval,
+      instantBook: boats.instantBook,
+    })
     .from(boats)
     .leftJoin(regions, eq(regions.id, boats.regionId))
     .leftJoin(boatMakes, eq(boatMakes.id, boats.makeId))
@@ -77,8 +89,32 @@ export async function getOwnerBoat(
     .where(and(eq(boats.id, boatId), eq(boats.ownerAccountId, ownerAccountId)))
     .limit(1);
   if (!row) return null;
-  const { description, ...boat } = row;
-  return { ...toOwnerBoat(boat), description };
+  const {
+    description,
+    features,
+    safetyEquipment,
+    galleryImages,
+    sleeps,
+    bathrooms,
+    insuranceInfo,
+    insuranceDocumentUrl,
+    ownerApproval,
+    instantBook,
+    ...boat
+  } = row;
+  return {
+    ...toOwnerBoat(boat),
+    description,
+    features,
+    safetyEquipment: safetyEquipment ?? [],
+    photos: [boat.mainImage, ...(galleryImages ?? [])].filter((p): p is string => Boolean(p)),
+    sleeps,
+    bathrooms,
+    insuranceInfo,
+    insuranceDocumentUrl,
+    ownerApproval: ownerApproval as OwnerApproval,
+    instantBook,
+  };
 }
 
 /** Boat id → the name owners and guests see (the listing title when there is one). */

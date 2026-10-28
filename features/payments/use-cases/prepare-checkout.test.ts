@@ -14,6 +14,10 @@ const m = vi.hoisted(() => ({
   getTripHold: vi.fn(),
   logEvent: vi.fn(),
 }));
+// No Ask boat on these trips: the pay-after-yes gate has its own DB test.
+vi.mock("@/features/trips/queries/owner-asks.reads", () => ({
+  getTripOwnerAskFacts: vi.fn(async () => []),
+}));
 vi.mock("@/features/trips/queries/trips.writes", () => ({ lockTrip: m.lockTrip }));
 vi.mock("@/features/payments/queries/payments.reads", () => ({
   getPaymentTripContext: m.getPaymentTripContext,

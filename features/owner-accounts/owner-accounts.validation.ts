@@ -79,6 +79,8 @@ export const moveBoatsSchema = z.object({
   mode: z.enum(["sale", "correction"], {
     errorMap: () => ({ message: "Say whether the boat was sold or filed under the wrong owner" }),
   }),
+  /** Ask or Pre-approved (PORTALS 7.1): required unless the boats move to KOS fleet. */
+  ownerApproval: z.enum(OWNER_APPROVALS).optional(),
 });
 
 /** A calendar day (YYYY-MM-DD), kept as midday UTC so it reads as that day across US time zones. */
@@ -153,3 +155,6 @@ export const setBoatOwnerSchema = z
   });
 
 export type SetBoatOwnerValues = z.infer<typeof setBoatOwnerSchema>;
+
+/** "Agreed to texts" on the owner face (PORTALS 7.3): ticked after a call, or unticked. */
+export const textsAgreedSchema = z.object({ agreed: z.boolean() });

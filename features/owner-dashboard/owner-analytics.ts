@@ -1,4 +1,5 @@
 import { addDays, addMonths, format, startOfMonth } from "date-fns";
+import { autoPayoutDate } from "@/features/owner-accounts/owner-accounts.constants";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { sumCents } from "@/shared/money";
 import type {
@@ -21,9 +22,11 @@ const OCCUPANCY_WINDOW_DAYS = 30;
 
 /**
  * Charters that count toward earnings and activity: booked and completed
- * ones, and a cancelled one whose owner keeps a share (rule 9.3).
+ * ones, and a cancelled one whose owner keeps a share (rule 9.3). A request
+ * isn't booked yet, so it never counts (PORTALS 9.10: no money until booked).
  */
 function isEarning(c: OwnerCharter): boolean {
+  if (c.status === "REQUEST") return false;
   return c.status !== "CANCELLED" || (c.payoutCents ?? 0) > 0;
 }
 
@@ -84,7 +87,7 @@ function buildKpis(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): Own
   const paidOutCents = earning.reduce((s, c) => s + c.paidOutCents, 0);
   // Owed once the trip is over and nothing holds it, the same rule KOS pays by.
   const owedCents = earning
-    .filter((c) => c.payState === "TO_BE_PAID" || c.payState === "HELD")
+    .filter((c) => c.payState === "TO_BE_PAID" || c.payState === "HELD" || c.payState === "SENDING")
     .reduce((s, c) => s + Math.max(0, (c.payoutCents ?? 0) - c.paidOutCents), 0);
 
   return {
@@ -179,12 +182,13 @@ export function buildOwnerAnalytics(
   };
 }
 
-/** Upcoming / past / cancelled split for the charters page, each in reading order. */
+/** Requests / upcoming / past / cancelled split for the charters page, each in reading order. */
 export function splitCharters(charters: OwnerCharter[], now: Date = new Date()) {
   return {
+    requests: charters.filter((c) => c.status === "REQUEST" && c.startsAt >= now),
     upcoming: charters.filter((c) => isUpcomingCharter(c, now)),
     past: charters
-      .filter((c) => c.status !== "CANCELLED" && !isUpcomingCharter(c, now))
+      .filter((c) => c.status !== "CANCELLED" && c.status !== "REQUEST" && !isUpcomingCharter(c, now))
       .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime()),
     cancelled: charters
       .filter((c) => c.status === "CANCELLED")
@@ -199,6 +203,8 @@ export function splitCharters(charters: OwnerCharter[], now: Date = new Date()) 
  */
 export function buildStatement(charters: OwnerCharter[]): StatementMonth[] {
   const rows = charters
+    // A request isn't on the statement until it's booked.
+    .filter((c) => c.status !== "REQUEST")
     .filter((c) => c.status !== "CANCELLED" || (c.payState !== null && c.payState !== "NONE"))
     .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
   const months = new Map<string, { label: string; rows: OwnerCharter[] }>();
@@ -217,4 +223,64 @@ export function buildStatement(charters: OwnerCharter[]): StatementMonth[] {
     totalCents: sumCents(m.rows.map((c) => c.payoutCents ?? 0)),
     rows: m.rows,
   }));
+}
+
+/** Booked charters starting in the next `days` days (the Overview hero's "Charters, next 90 days"). */
+export function chartersWithin(charters: OwnerCharter[], now: Date, days: number): number {
+  const end = addDays(now, days);
+  return charters.filter((c) => isUpcomingCharter(c, now) && c.startsAt < end).length;
+}
+
+/** Pay states the daily run still has to pay out: the ones a payout date applies to. */
+const STILL_TO_PAY = new Set<OwnerCharter["payState"]>(["BOOKED", "TO_BE_PAID", "HELD"]);
+
+/**
+ * The next payout (PORTALS 9.12): the earliest payout day among charters
+ * still to be paid, and what it pays in all. Days are on each boat's clock.
+ */
+export function nextPayout(
+  charters: OwnerCharter[],
+  now: Date
+): { amountCents: number; on: Date; timezone: string } | null {
+  const due = new Map<string, { on: Date; timezone: string; cents: number[] }>();
+  for (const c of charters) {
+    if (!STILL_TO_PAY.has(c.payState) || c.payoutCents === null) continue;
+    const left = c.payoutCents - c.paidOutCents;
+    if (left <= 0) continue;
+    const on = autoPayoutDate(c.endsAt, c.timezone, now);
+    const key = formatBoatLocal(on, c.timezone, "yyyy-MM-dd");
+    const day = due.get(key) ?? { on, timezone: c.timezone, cents: [] };
+    day.cents.push(left);
+    due.set(key, day);
+  }
+  const first = [...due.keys()].sort()[0];
+  if (!first) return null;
+  const day = due.get(first)!;
+  return { amountCents: sumCents(day.cents), on: day.on, timezone: day.timezone };
+}
+
+/** Earnings by boat (PORTALS 9.12): paid on this year's charters, and booked ahead. */
+export function earningsByBoat(
+  charters: OwnerCharter[],
+  boats: Pick<OwnerBoat, "id" | "name" | "make" | "model">[],
+  now: Date
+): { boatId: string; boatName: string; model: string | null; paidThisYearCents: number; bookedAheadCents: number }[] {
+  const year = String(now.getFullYear());
+  return boats
+    .map((b) => {
+      const mine = charters.filter((c) => c.boatId === b.id && isEarning(c));
+      return {
+        boatId: b.id,
+        boatName: b.name,
+        model: [b.make, b.model].filter(Boolean).join(" ") || null,
+        paidThisYearCents: sumCents(
+          mine.filter((c) => formatBoatLocal(c.startsAt, c.timezone, "yyyy") === year).map((c) => c.paidOutCents)
+        ),
+        bookedAheadCents: sumCents(
+          mine.filter((c) => isUpcomingCharter(c, now)).map((c) => c.payoutCents ?? 0)
+        ),
+      };
+    })
+    .filter((b) => b.paidThisYearCents > 0 || b.bookedAheadCents > 0)
+    .sort((a, b) => b.paidThisYearCents + b.bookedAheadCents - (a.paidThisYearCents + a.bookedAheadCents));
 }

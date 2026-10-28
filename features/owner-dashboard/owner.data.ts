@@ -1,6 +1,14 @@
 import "server-only";
 
+import { z } from "zod";
 import { db } from "@/database/client";
+import { gridDays, gridReadRange, type GridItem } from "@/features/availability/domain/fleet-calendar";
+import {
+  getExternalCalendar,
+  listExternalCalendars as readExternalCalendars,
+} from "@/features/availability/queries/imported-events.reads";
+import type { ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
+import { endOfLocalDay, type LocalDate } from "@/shared/domain/local-time";
 import { getBoatCalendarFacts, listBusy } from "@/features/availability/queries/busy-time.reads";
 import * as availabilityUseCases from "@/features/availability/use-cases";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
@@ -8,8 +16,7 @@ import * as boatUseCases from "@/features/boats/use-cases";
 import { assertMyOwnerRole, getMyOwnerContext } from "@/features/owner-accounts/owner-access";
 import type { PayoutLine } from "@/features/owner-payouts/payout.types";
 import { payoutLines } from "@/features/owner-payouts/queries/payouts.reads";
-import { listOwnerTripBoats } from "@/features/trips/queries/trip-views.reads";
-import { addDays, atLocalMinutes, startOfLocalDay } from "@/shared/domain/local-time";
+import { listCalendar, listOwnerTripBoats } from "@/features/trips/queries/trip-views.reads";
 import { BLOCK_KINDS, type BlockKind } from "@/shared/domain/values";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -17,8 +24,29 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
 import { ownerCharterStatus, ownerPayState } from "./owner-presentation";
 import { boatTitles, getOwnerBoat, listOwnerBoats } from "./queries/owner-boats.reads";
 import { droppedOwnerTripBoats, paidToOwnerByTripBoat } from "./queries/owner-charters.reads";
-import type { OwnerBoat, OwnerBoatDetail, OwnerCharter, OwnerView } from "./owner.types";
-import { blockMyDatesSchema, myChartersSchema, setMyNetRatesSchema } from "./owner.validation";
+import type {
+  OwnerBoat,
+  OwnerBoatDetail,
+  OwnerCharter,
+  OwnerCharterAnswer,
+  OwnerView,
+} from "./owner.types";
+import {
+  blockMyDatesSchema,
+  connectMyCalendarSchema,
+  myChartersSchema,
+  myListingSchema,
+  setMyBoatApprovalSchema,
+  setMyNetRatesSchema,
+} from "./owner.validation";
+import type { OutlookBusy } from "./owner-insights";
+import { ownerAnswerState } from "@/features/trips/domain/owner-ask";
+import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
+import { ownerCharterView } from "@/features/trips/owner-charter-view";
+import { getOwnerAskFact, listOwnerRequests } from "@/features/trips/queries/owner-asks.reads";
+import { getUserName } from "@/features/trips/queries/trips.reads";
+import { answerInPortalSchema } from "@/features/trips/trip.validation";
+import * as tripUseCases from "@/features/trips/use-cases";
 
 /**
  * The owner portal's doors: one owner's fleet, charters, blocks and net
@@ -131,7 +159,7 @@ export async function getMyCharters(raw?: unknown): Promise<OwnerCharter[]> {
 
   const charters: OwnerCharter[] = [];
   for (const r of rows) {
-    const status = droppedIds.has(r.tripBoatId) ? "CANCELLED" : ownerCharterStatus(r.stage);
+    const status = droppedIds.has(r.tripBoatId) ? "CANCELLED" : ownerCharterStatus(r.stage, r.answer);
     if (!status) continue;
     const line = lines.get(r.tripBoatId);
     const position = line?.position ?? r.payout;
@@ -159,37 +187,44 @@ export async function getMyCharters(raw?: unknown): Promise<OwnerCharter[]> {
       paidOutCents: canSeeMoney ? paidToYouCents : 0,
       heldCents: canSeeMoney ? (position ? position.heldCents + position.pendingCents : 0) : 0,
       payState,
+      answer: {
+        state: ownerAnswerState(
+          {
+            ownerAnswerDueAt: r.answer?.dueAt ?? null,
+            ownerConfirmedAt: r.answer?.confirmedAt ?? null,
+            ownerDeclinedAt: r.answer?.declinedAt ?? null,
+          },
+          now
+        ),
+        askedAt: r.answer?.askedAt ?? null,
+        dueAt: r.answer?.dueAt ?? null,
+        answeredAt: r.answer?.confirmedAt ?? r.answer?.declinedAt ?? null,
+        via: r.answer?.via ?? null,
+        declineReason: (r.answer?.declineReason as OwnerCharterAnswer["declineReason"]) ?? null,
+      },
     });
   }
   return charters;
 }
 
-/** "HH:mm" → minutes after midnight. */
-const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
-
 /**
- * Blocks dates on one of the owner's boats, on the boat's clock: whole days
- * (the last one included), or from one time to another. Owners and managers
- * alike (rule 11.5). A block over a trip or another block is refused.
+ * Blocks dates on one of the owner's boats: Using it, Maintenance or Blocked
+ * (the block sheet works out the moments on the boat's clock). Owners and
+ * managers alike (rule 11.5). A block over a trip or another block is refused.
  */
 export async function blockMyDates(raw: unknown): Promise<{ blockId: string }> {
   const ctx = await getMyOwnerContext();
   const input = parseOrThrow(blockMyDatesSchema, raw);
-  const boat = await getBoatCalendarFacts(db, input.boatId);
-  if (!boat || boat.ownerAccountId !== ctx.current.accountId) {
-    throw new AccessDenied("That boat isn't one of yours.", 404);
-  }
-  const tz = boat.timezone;
-  const allDay = input.allDay || !input.fromTime || !input.toTime;
-  const startsAt = allDay
-    ? startOfLocalDay(input.fromDate, tz)
-    : atLocalMinutes(input.fromDate, minutesOf(input.fromTime!), tz);
-  const endsAt = allDay
-    ? startOfLocalDay(addDays(input.toDate, 1), tz)
-    : atLocalMinutes(input.toDate, minutesOf(input.toTime!), tz);
+  const boat = await myBoatFacts(ctx.current.accountId, input.boatId);
   return runUseCase(
     availabilityUseCases.addBlock,
-    { boatId: boat.boatId, kind: input.kind, startsAt, endsAt, note: input.note ?? null },
+    {
+      boatId: boat.boatId,
+      kind: input.kind,
+      startsAt: input.startsAt,
+      endsAt: input.endsAt,
+      note: input.note ?? null,
+    },
     ctx.actor
   );
 }
@@ -216,4 +251,198 @@ export async function setMyNetRates(raw: unknown): Promise<{ staffNotified: bool
   const boat = await getOwnerBoat(db, ctx.current.accountId, input.boatId);
   if (!boat) throw new AccessDenied("That boat isn't one of yours.", 404);
   return runUseCase(boatUseCases.ownerSetNetRates, input, ctx.actor);
+}
+
+// ── Owner confirmation (PORTALS 7, 9.10–9.11) ──
+
+/** The view of one charter for whoever is looking: pay for the Owner role only (4.3). */
+async function charterViewFor(
+  f: NonNullable<Awaited<ReturnType<typeof getOwnerAskFact>>>,
+  seesPay: boolean,
+  now: Date
+): Promise<OwnerCharterView> {
+  const [captainName, answeredBy] = await Promise.all([
+    f.captainUserId ? getUserName(db, f.captainUserId) : null,
+    f.ownerConfirmedByUserId ? getUserName(db, f.ownerConfirmedByUserId) : null,
+  ]);
+  return ownerCharterView(f, { now, seesPay, captainName, answeredBy });
+}
+
+/**
+ * Waiting on you (Overview) and Charters > Requests: the asks waiting on the
+ * owner being looked at, soonest first. Owners and managers alike; only
+ * Owners see what they'd earn.
+ */
+export async function getMyRequests(): Promise<OwnerCharterView[]> {
+  const { current, canSeeMoney } = await getMyOwnerContext();
+  const now = new Date();
+  const asks = await listOwnerRequests(db, current.accountId, now);
+  const views: OwnerCharterView[] = [];
+  for (const f of asks) views.push(await charterViewFor(f, canSeeMoney, now));
+  return views;
+}
+
+/** One charter of the owner being looked at, for its page. Another owner's is "not found". */
+export async function getMyCharterView(tripBoatId: string): Promise<OwnerCharterView> {
+  const { current, canSeeMoney } = await getMyOwnerContext();
+  const f = isUuid(tripBoatId) ? await getOwnerAskFact(db, tripBoatId) : null;
+  if (!f || f.ownerAccountId !== current.accountId || f.hiddenUntilPaid) {
+    throw new AccessDenied("That charter isn't there.", 404);
+  }
+  return charterViewFor(f, canSeeMoney, new Date());
+}
+
+/** Yes, I can, or Can't do it, from the portal (answerInPortal). Managers may answer. */
+export async function answerMyRequest(raw: unknown): Promise<tripUseCases.AnswerOutcome> {
+  const { actor } = await getMyOwnerContext();
+  const input = parseOrThrow(answerInPortalSchema, raw);
+  return runUseCase(tripUseCases.answerInPortal, input, actor);
+}
+
+// ── The owner's boat page (PORTALS 4.2) and the 4-week outlook (9.10) ──
+
+/** One of the owner's boats, by id, or "not found". */
+async function myBoatFacts(ownerAccountId: string, boatId: string) {
+  const boat = isUuid(boatId) ? await getBoatCalendarFacts(db, boatId) : null;
+  if (!boat || boat.ownerAccountId !== ownerAccountId) {
+    throw new AccessDenied("That boat isn't one of yours.", 404);
+  }
+  return boat;
+}
+
+const GRID_KINDS = { TRIP: "trip", HOLD: "hold", BLOCK: "block", IMPORTED: "import" } as const;
+
+/**
+ * The boat's month for its Calendar tab: trips gold, holds dashed, blocks
+ * hatched, imports outlined. No guest names (Luke #12): a trip opens the
+ * owner's charter page.
+ */
+export async function getMyBoatMonth(
+  boatId: string,
+  month: LocalDate
+): Promise<{ days: LocalDate[]; items: GridItem[] }> {
+  const { current } = await getMyOwnerContext();
+  const boat = await myBoatFacts(current.accountId, boatId);
+  const days = gridDays(month, "month");
+  const items = await listCalendar(db, gridReadRange(days), { boatIds: [boat.boatId] });
+  const notes = new Map(
+    (await listBusy(db, [boat.boatId], gridReadRange(days))).map((b) => [b.id, b.note])
+  );
+  return {
+    days,
+    items: items.map((i) => ({
+      id: i.id,
+      boatId: i.boatId,
+      kind: GRID_KINDS[i.kind],
+      startsAt: i.startsAt,
+      endsAt: i.endsAt,
+      tripId: i.tripId,
+      tripRef: i.tripRef,
+      guestName: null,
+      busyKind: i.busyKind,
+      note: i.kind === "BLOCK" ? (notes.get(i.id) ?? null) : i.kind === "IMPORTED" ? i.label : null,
+      clash: false,
+    })),
+  };
+}
+
+/** What's busy on the owner's boats over the next four weeks (the outlook). */
+export async function getMyOutlookBusy(): Promise<OutlookBusy[]> {
+  const { current } = await getMyOwnerContext();
+  const now = new Date();
+  const items = await listCalendar(
+    db,
+    { from: new Date(now.getTime() - 86_400_000), to: new Date(now.getTime() + 30 * 86_400_000) },
+    { ownerAccountIds: [current.accountId] }
+  );
+  return items.map((i) => ({
+    boatId: i.boatId,
+    kind: GRID_KINDS[i.kind],
+    startsAt: i.startsAt,
+    endsAt: i.endsAt,
+  }));
+}
+
+/** The boat's connected calendars (Connect a calendar moves from admin-only to owners). */
+export async function listMyCalendars(boatId: string): Promise<ExternalCalendarRow[]> {
+  const { current } = await getMyOwnerContext();
+  const boat = await myBoatFacts(current.accountId, boatId);
+  return readExternalCalendars(db, boat.boatId);
+}
+
+/** Connects a Boatsetter or GetMyBoat iCal link; its first sync runs right after. */
+export async function connectMyCalendar(raw: unknown): Promise<{ calendarId: string; syncError: string | null }> {
+  const ctx = await getMyOwnerContext();
+  const input = parseOrThrow(connectMyCalendarSchema, raw);
+  const boat = await myBoatFacts(ctx.current.accountId, input.boatId);
+  const { id } = await runUseCase(
+    availabilityUseCases.addExternalCalendar,
+    { boatId: boat.boatId, name: input.name, icalUrl: input.icalUrl },
+    ctx.actor
+  );
+  const after = (await readExternalCalendars(db, boat.boatId)).find((c) => c.id === id);
+  return { calendarId: id, syncError: after?.lastError ?? null };
+}
+
+/** One of the owner's connected calendars, or "not found". */
+async function myCalendar(ownerAccountId: string, calendarId: string) {
+  const calendar = isUuid(calendarId) ? await getExternalCalendar(db, calendarId) : null;
+  if (!calendar) throw new AccessDenied("That calendar isn't there.", 404);
+  await myBoatFacts(ownerAccountId, calendar.boatId);
+  return calendar;
+}
+
+export async function syncMyCalendar(calendarId: string): Promise<{ eventCount: number }> {
+  const { current } = await getMyOwnerContext();
+  await myCalendar(current.accountId, calendarId);
+  const { eventCount } = await availabilityUseCases.syncExternalCalendarFlow(calendarId);
+  return { eventCount };
+}
+
+export async function setMyCalendarEnabled(calendarId: string, enabled: unknown): Promise<void> {
+  const ctx = await getMyOwnerContext();
+  await myCalendar(ctx.current.accountId, calendarId);
+  await runUseCase(
+    availabilityUseCases.setExternalCalendarEnabled,
+    { calendarId, enabled: parseOrThrow(z.boolean(), enabled) },
+    ctx.actor
+  );
+}
+
+export async function removeMyCalendar(calendarId: string): Promise<void> {
+  const ctx = await getMyOwnerContext();
+  await myCalendar(ctx.current.accountId, calendarId);
+  await runUseCase(availabilityUseCases.removeExternalCalendar, { calendarId }, ctx.actor);
+}
+
+/** "Ask me before each booking", on or off: the Owner role (Rates and rules). */
+export async function setMyBoatApproval(raw: unknown): Promise<{ changed: boolean }> {
+  const ctx = await assertMyOwnerRole();
+  const input = parseOrThrow(setMyBoatApprovalSchema, raw);
+  await myBoatFacts(ctx.current.accountId, input.boatId);
+  return runUseCase(boatUseCases.ownerSetApproval, input, ctx.actor);
+}
+
+/**
+ * One listing row from the Listing tab (photos, description, specs,
+ * features, insurance), on any of the owner's boats, live at once (rule 3.4).
+ * Owners and managers alike.
+ */
+export async function updateMyBoatListing(boatId: string, raw: unknown): Promise<{ changed: boolean }> {
+  const ctx = await getMyOwnerContext();
+  const boat = await myBoatFacts(ctx.current.accountId, boatId);
+  const { insuranceExpiry, ...patch } = parseOrThrow(myListingSchema, raw);
+  return runUseCase(
+    boatUseCases.ownerUpdateListing,
+    {
+      boatId: boat.boatId,
+      patch: {
+        ...patch,
+        ...(insuranceExpiry !== undefined
+          ? { insuranceExpiry: insuranceExpiry === null ? null : endOfLocalDay(insuranceExpiry, boat.timezone) }
+          : {}),
+      },
+    },
+    ctx.actor
+  );
 }

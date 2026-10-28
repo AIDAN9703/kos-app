@@ -29,6 +29,8 @@ export function guestNextStep(trip: MyTripVM): string {
     case "REQUESTED":
       return "Next: we check the date with the owner and email you the link to pay, usually within 24 hours.";
     case "QUOTED": {
+      // PORTALS 7.9: on an Ask boat Pay waits for the owner's yes.
+      if (trip.payLock) return `${trip.payLock} We'll email you as soon as you can pay.`;
       if (money.clearingCents > 0) {
         return "Your bank payment is clearing. Your date is held while it does, which can take a few days.";
       }

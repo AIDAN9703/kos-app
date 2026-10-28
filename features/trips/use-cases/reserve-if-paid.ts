@@ -9,6 +9,7 @@ import { formatCents } from "@/shared/money";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
 import type { ReserveOutcome } from "../trip.types";
 import { captainClashesOnTrip } from "./captain-checks";
+import { onTripReserved } from "./owner-answer-steps";
 import {
   adminTripUrl,
   confirmIfReady,
@@ -45,6 +46,8 @@ const VIA_LABELS = {
  *   checked; a clash is logged and alerted, never refused (5.3). From
  *   Requested, each captain's other trips are checked too (5.5): a clash is
  *   recorded on the stage change and alerted, never refused.
+ * - KOS fleet and pre-approved boats get their OK on their own (AUTO), and
+ *   each owner with a yes is told it's booked (onTripReserved, PORTALS 7.11).
  * - Then confirmIfReady, under the same lock: when staff recorded every
  *   boat's owner OK and captain before the money landed, the trip is
  *   Confirmed now (rule 6.3), guest.trip_confirmed goes after commit, and
@@ -177,6 +180,8 @@ export const reserveIfPaid: UseCase<
 
   // The owner's OK and the captains may have come first: reserving completes the
   // confirmation, unless a captain is double-booked.
+  // KOS fleet and pre-approved boats get their OK now, and owners hear it's booked (PORTALS 7.11).
+  await onTripReserved(ctx, trip.id);
   if (captainClashes.length === 0 && (await confirmIfReady(ctx, trip.id))) return "confirmed";
   return "reserved";
 };

@@ -219,7 +219,11 @@ describe("sendMessage", () => {
       marketingUnsubscribedAt: null,
     });
     expect(await sendMessage(guestText)).toBe("skipped");
-    expect(mocks.getRecipientConsent).toHaveBeenCalledWith({ name: "db" }, guestText.links);
+    expect(mocks.getRecipientConsent).toHaveBeenCalledWith(
+      { name: "db" },
+      guestText.links,
+      "guest"
+    );
     expect(finished()).toMatchObject({ status: "SKIPPED", skippedReason: "no_sms_consent" });
     expect(mocks.sendSms).not.toHaveBeenCalled();
   });

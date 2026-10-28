@@ -1,5 +1,5 @@
 import type { TrendMonth } from "@/features/admin/dashboard.types";
-import { waitingOnOwners, zelleToSend } from "@/features/reports/domain/needs-you";
+import { zelleToSend } from "@/features/reports/domain/needs-you";
 import { getNeedsYou } from "@/features/reports/needs-you.data";
 import { getDeskNumbers, getMonthlyTrend } from "@/features/reports/reports.data";
 import { getNextSevenDays, getRecentMoney } from "@/features/reports/today.data";
@@ -39,7 +39,7 @@ export async function HeroBlock() {
     <DeskHero
       numbers={numbers}
       trend={byMonth(trend)}
-      waitingOnOwners={needs ? waitingOnOwners(needs.rows) : null}
+      waitingOnOwners={needs ? needs.waitingOnOwners : null}
       zelle={needs ? zelleToSend(needs.rows) : null}
     />
   );

@@ -20,6 +20,7 @@ export const updatePolicySchema = z
     quoteHoldHours: whole("The quote hold", 1, 336),
     balanceReminderDays: whole("The balance reminder", 0, 30),
     notConfirmedAlertHours: whole("The not-confirmed alert", 1, 336),
+    ownerAnswerHours: whole("The owner's answer window", 2, 72),
     brokerMaxDiscountBps: whole("The broker discount limit", 0, 10000),
     priceRoundingCents: whole("The guest price rounding", 1, 10000),
     mailingAddress: z.string().max(500, "Keep the address under 500 characters.").nullable(),

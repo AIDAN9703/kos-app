@@ -13,5 +13,6 @@ export default async function ResumeListingPage({
   const [, { boatId }] = await Promise.all([requireAuth(), params]);
   const draft = await getMyListing(boatId);
   if (!draft) notFound();
+  if (draft.status === "APPROVED") redirect(`/owner/boats/${draft.id}?tab=listing`);
   redirect(listingStepHref(draft.id, resumeStep(draft)));
 }

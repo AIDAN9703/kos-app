@@ -11,9 +11,8 @@ import { getBrokerOfUser, listBrokers } from "@/features/commissions/queries/bro
 import { getCustomer } from "@/features/customers/queries/customers.reads";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { assertInquiryAccess } from "@/features/inquiries/inquiry-access";
-import { ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
-import { nextFor, timeLeftWords } from "@/features/pipeline/domain/next-move";
-import { ownerOkDue } from "@/features/reports/domain/needs-you";
+import { HIDDEN_OWNER, ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
+import { nextFor } from "@/features/pipeline/domain/next-move";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { atLocalMinutes, localDate, type LocalDate } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
@@ -21,6 +20,7 @@ import { formatTripRef } from "@/shared/domain/trip-ref";
 import {
   CHANNELS,
   MARKETPLACE_CHANNELS,
+  OPEN_STAGES,
   type CancelReason,
   type Channel,
   type LostReason,
@@ -58,9 +58,12 @@ import { attentionFlagsFor } from "./board.searchParams";
 import { attentionFlags, DECISION_HOLDS } from "./domain/attention";
 import { checkBoatWindow } from "./domain/boat-rules";
 import { confirmationGaps } from "./domain/confirmation";
+import { hideOwnerNames } from "./domain/hide-owners";
+import { ownerAskMode } from "./domain/owner-ask";
+import { ownerJob, ownerLineWords } from "./domain/owner-job";
 import { moneyCardFacts } from "./domain/money-card-facts";
 import { discountOverLimit, draftLines, type PriceInput } from "./domain/pricing";
-import { getBoatRuleFacts, getTripBoat } from "./queries/trip-boats.reads";
+import { getBoatAskFacts, getBoatRuleFacts, getTripBoat } from "./queries/trip-boats.reads";
 import { getAddOnPrices } from "./queries/trip-lines.reads";
 import { DEFAULT_TIMEZONE } from "./queries/trip-sql";
 import { getTripPageExtras, type TripPageExtras } from "./queries/trip-page-extras.reads";
@@ -75,7 +78,8 @@ import {
   addTripNoteSchema,
   assignCaptainSchema,
   cancelAndRefundSchema,
-  confirmTripBoatSchema,
+  answerForOwnerSchema,
+  askOwnerAgainSchema,
   createTripSchema,
   dropTripBoatSchema,
   extendQuoteHoldSchema,
@@ -157,29 +161,27 @@ function stripeDashboardUrl(paymentIntentId: string | null): string | null {
   return `${base}/payments/${paymentIntentId}`;
 }
 
-/** The trip page's view model, from what getTripPageData read and the pure rules. */
-/**
- * Whether the boat's owner OK is a job now (ownerOkDue, as Trips' Next and
- * Needs you), and for an owner's boat the time left to answer: the owner
- * line's countdown (9.3). A KOS fleet boat needs no OK until it's booked
- * and close.
- */
-function ownerAnswer(
-  b: { ownerIsHouse: boolean; startsAt: Date; ownerConfirmedAt: Date | null; removedAt: Date | null },
-  stage: TripStage,
-  now: Date,
-  notConfirmedAlertHours: number,
-  timezone: string
-): { ownerOkDue: boolean; ownerAnswerLeft: string | null } {
-  const due =
-    b.ownerConfirmedAt === null &&
-    b.removedAt === null &&
-    ownerOkDue({ stage, isHouse: b.ownerIsHouse, startsAt: b.startsAt }, now, notConfirmedAlertHours);
-  if (!due || b.ownerIsHouse) return { ownerOkDue: due, ownerAnswerLeft: null };
-  const by = new Date(b.startsAt.getTime() - notConfirmedAlertHours * 3_600_000);
-  return { ownerOkDue: true, ownerAnswerLeft: timeLeftWords(by, now, timezone) };
+type PageBoat = TripPageData["boats"][number];
+
+/** A boat's owner answer as ownerJob reads it (PORTALS 7.10). */
+function ownerJobFacts(b: PageBoat, extras: TripPageExtras, stage: TripStage) {
+  const x = extras.boats.get(b.id);
+  return {
+    stage,
+    ownerIsHouse: b.ownerIsHouse,
+    ownerApproval: x?.ownerApproval ?? ("ASK" as const),
+    startsAt: b.startsAt,
+    removedAt: b.removedAt,
+    ownerOk: b.ownerConfirmedAt !== null,
+    askedAt: b.ownerAskedAt,
+    dueAt: b.ownerAnswerDueAt,
+    declinedAt: b.ownerDeclinedAt,
+    declineReason: b.ownerDeclineReason,
+    dateTakenAt: x?.dateTakenAt ?? null,
+  };
 }
 
+/** The trip page's view model, from what getTripPageData read and the pure rules. */
 function buildTripPage(
   data: TripPageData,
   extras: TripPageExtras,
@@ -194,6 +196,15 @@ function buildTripPage(
   const econ = viewer.canSeeEconomics;
   const ownerOf = (b: { ownerName: string; ownerIsHouse: boolean }) =>
     ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
+  // Outside brokers read "the owner" on the timeline too (its summaries carry names).
+  const forViewer = (items: TimelineItem[]) =>
+    seesOwners
+      ? items
+      : hideOwnerNames(
+          items,
+          data.boats.filter((b) => !b.ownerIsHouse).map((b) => b.ownerName),
+          data.boats.map((b) => b.boatName)
+        );
   const isAdmin = viewer.basePath === "/admin/trips";
   const today = localDate(now, data.timezone);
   const money = tripMoney(facts, today);
@@ -259,6 +270,7 @@ function buildTripPage(
       boats: [...active]
         .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
         .map((b) => ({
+          ...ownerJobFacts(b, extras, trip.stage),
           tripBoatId: b.id,
           boatName: b.boatName,
           startsAt: b.startsAt,
@@ -400,6 +412,8 @@ function buildTripPage(
     },
     boats: data.boats.map((b) => {
       const hold = holds.get(b.id) ?? null;
+      const answerFacts = ownerJobFacts(b, extras, trip.stage);
+      const job = ownerJob(answerFacts, now, policy.notConfirmedAlertHours);
       const { charter, rateCharter } = rateCharterFor(b.rates, b.startsAt, b.endsAt);
       const rateOwnerPay = econ
         ? suggestedOwnerPayCents({ isHouse: b.ownerIsHouse, charter })
@@ -425,7 +439,23 @@ function buildTripPage(
         ownerConfirmedBy: b.ownerConfirmedByName,
         ownerAnsweredVia: b.ownerAnsweredVia,
         ownerConfirmationNote: b.ownerConfirmationNote,
-        ...ownerAnswer(b, trip.stage, now, policy.notConfirmedAlertHours, data.timezone),
+        ownerApproval: answerFacts.ownerApproval,
+        ownerJob: job.kind,
+        ownerDeclineReason: b.ownerDeclinedAt ? b.ownerDeclineReason : null,
+        ownerStatus: ownerLineWords({
+          job,
+          ownerIsHouse: b.ownerIsHouse,
+          ownerApproval: answerFacts.ownerApproval,
+          ownerConfirmedAt: b.ownerConfirmedAt,
+          ownerAnsweredVia: b.ownerAnsweredVia,
+          confirmedBy: b.ownerConfirmedByName?.trim().split(/\s+/)[0] || null,
+          askedAt: b.ownerAskedAt,
+          holdExpiresAt: trip.stage === "REQUESTED" ? holdExpiresAt : null,
+          open:
+            OPEN_STAGES.includes(trip.stage) && b.removedAt === null && b.startsAt.getTime() > now.getTime(),
+          now,
+          timezone: data.timezone,
+        }),
         removedAt: b.removedAt,
         removedReason: b.removedReason,
         ownerPayCents: econ ? b.ownerPayCents : null,
@@ -525,7 +555,7 @@ function buildTripPage(
             evidenceDueAt: d.evidenceDueAt,
           })),
       })),
-    timeline: econ ? data.timeline : timelineWithoutEconomics(data.timeline),
+    timeline: forViewer(econ ? data.timeline : timelineWithoutEconomics(data.timeline)),
     viewer,
     pickers,
   };
@@ -774,6 +804,13 @@ export async function previewPrice(raw: unknown): Promise<PricePreview> {
     db,
     input.boats.map((b) => b.boatId)
   );
+  const askFacts = await getBoatAskFacts(
+    db,
+    input.boats.map((b) => b.boatId)
+  );
+  // Outside brokers read "the owner" (5.1); a team broker composes their own trip.
+  const seesOwners =
+    can(user, { trip: ["view-all"] }) || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const warnings: RuleViolation[] = [];
   const boats = input.boats.map((b) => facts.get(b.boatId));
   const known = boats.filter((f): f is NonNullable<typeof f> => f !== undefined);
@@ -867,12 +904,18 @@ export async function previewPrice(raw: unknown): Promise<PricePreview> {
         });
       }
     }
+    const ask = askFacts.get(b.boatId);
     previewBoats.push({
       index,
       boatName: f.name,
       timezone: f.timezone,
       capacity: f.capacity,
       ownerIsHouse: f.ownerIsHouse,
+      asksOwner: ask ? ownerAskMode(ask) === "ASK" : false,
+      ownerLabel: ownerShortName(
+        ownerNameFor(ask?.ownerName ?? "", f.ownerIsHouse, seesOwners),
+        f.ownerIsHouse
+      ),
       rate: rateCharter,
       charter: charter
         ? { unitCents: charter.unitCents, quantity: charter.quantity, fromRate: charter.fromRate }
@@ -1075,10 +1118,17 @@ export async function setPaymentSchedule(raw: unknown): Promise<void> {
   await runUseCase(tripUseCases.setPaymentSchedule, input, staffActor(user));
 }
 
-export async function sendQuote(raw: unknown): Promise<{ holdExpiresAt: Date }> {
+export async function sendQuote(
+  raw: unknown
+): Promise<{ holdExpiresAt: Date | null; askedOwners: string[] }> {
   const input = parseOrThrow(sendQuoteSchema, raw);
   const { user } = await assertTripAccess(input.tripId, "send");
-  return runUseCase(tripUseCases.sendQuote, input, staffActor(user));
+  const sent = await runUseCase(tripUseCases.sendQuote, input, staffActor(user));
+  if (sent.askedOwners.length === 0) return sent;
+  // Outside brokers read "the owner" (5.1): the toast names who was asked.
+  const seesOwners =
+    can(user, { trip: ["view-all"] }) || (await getBrokerOfUser(db, user.id))?.isTeam === true;
+  return seesOwners ? sent : { ...sent, askedOwners: [HIDDEN_OWNER] };
 }
 
 export async function extendQuoteHold(raw: unknown): Promise<{ expiresAt: Date }> {
@@ -1093,10 +1143,18 @@ export async function reserveWithoutPayment(raw: unknown): Promise<ReserveOutcom
   return runUseCase(tripUseCases.reserveWithoutPayment, input, staffActor(user));
 }
 
-export async function confirmTripBoat(raw: unknown): Promise<{ tripConfirmed: boolean }> {
-  const input = parseOrThrow(confirmTripBoatSchema, raw);
+/** Answer for the owner, yes or no (PORTALS 2.2, 7): trip:confirm, as Record the OK was. */
+export async function answerForOwner(raw: unknown): Promise<tripUseCases.AnswerOutcome> {
+  const input = parseOrThrow(answerForOwnerSchema, raw);
   const { user } = await assertTripBoatAccess(input.tripBoatId, "confirm");
-  return runUseCase(tripUseCases.confirmTripBoat, input, staffActor(user));
+  return runUseCase(tripUseCases.answerForOwner, input, staffActor(user));
+}
+
+/** Ask again (7.2.4): a fresh link to the owner, the old one dead. */
+export async function askOwnerAgain(raw: unknown): Promise<{ asked: boolean; dueAt: Date | null }> {
+  const input = parseOrThrow(askOwnerAgainSchema, raw);
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "confirm");
+  return runUseCase(tripUseCases.askOwnerAgain, input, staffActor(user));
 }
 
 export async function assignCaptain(raw: unknown): Promise<{ tripConfirmed: boolean }> {

@@ -160,6 +160,13 @@ export interface OwnerWaitingRow {
   timezone: string;
   guestCount: number;
   occasion: string | null;
+  /** "Asked 40 min ago · answer by Fri 2:15 PM", "No answer by 6:00 PM" (ownerLineWords). */
+  status: string;
+  /** Past its deadline, or short notice: the status reads amber. */
+  late: boolean;
+  /** A fresh link can go (canAskAgain). */
+  canAskAgain: boolean;
+  fleet: boolean;
 }
 
 /** What the owner face adds to the owner's record: who's waiting on them, and their timeline. */

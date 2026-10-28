@@ -46,6 +46,9 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
   const [sent, setSent] = useState<ReadonlySet<string>>(new Set());
   const [note, setNote] = useState("");
   const [notifyGuest, setNotifyGuest] = useState(true);
+  // Tell the owner (PORTALS 10.1 row 17): owner.trip_cancelled to each owner who knew of it.
+  const [notifyOwners, setNotifyOwners] = useState(true);
+  const ownerBoats = trip.boats.filter((b) => b.removedAt === null && !b.ownerIsHouse);
   const [busy, setBusy] = useState(false);
   const cents = amount.trim() === "" ? 0 : inputToCents(amount);
   const canRefund = trip.viewer.canRefund;
@@ -93,6 +96,7 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
         reason,
         note,
         notifyGuest,
+        notifyOwners: ownerBoats.length > 0 && notifyOwners,
         refundCents: canRefund ? (cents ?? 0) : 0,
         sentPaymentIds: [...sent],
         ownerPay: ownerPay.map((o) => ({ tripBoatId: o.boat.tripBoatId, ownerPayCents: o.cents ?? 0 })),
@@ -211,6 +215,12 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
             <Checkbox checked={notifyGuest} onCheckedChange={(c) => setNotifyGuest(c === true)} />
             Tell the guest
           </label>
+          {ownerBoats.length > 0 ? (
+            <label className="flex items-center gap-2.5 text-sm">
+              <Checkbox checked={notifyOwners} onCheckedChange={(c) => setNotifyOwners(c === true)} />
+              {ownerBoats.length === 1 ? `Tell ${ownerBoats[0].ownerLabel}` : "Tell the owners"}
+            </label>
+          ) : null}
           {ownerPay.length > 0 ? (
             <div className="space-y-3">
               {ownerPay.map(({ boat, value }) => (

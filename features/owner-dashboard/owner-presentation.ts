@@ -1,5 +1,4 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { autoPayoutDate } from "@/features/owner-accounts/owner-accounts.constants";
 import type { BlockKind, RateUnit, TripStage } from "@/shared/domain/values";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import type { PayoutHold, PayoutPosition } from "@/shared/money";
@@ -14,8 +13,18 @@ const STATUS_BY_STAGE: Partial<Record<TripStage, OwnerCharterStatus>> = {
   CANCELLED: "CANCELLED",
 };
 
-/** How the portal groups a trip's stage; null for stages owners don't see (requests, quotes, lost). */
-export function ownerCharterStatus(stage: TripStage): OwnerCharterStatus | null {
+/**
+ * How the portal groups a trip's stage. A Requested or Quoted trip shows
+ * only once the owner was asked or answered (a request, PORTALS 4.1); null
+ * for the stages owners don't see (an unasked quote, lost).
+ */
+export function ownerCharterStatus(
+  stage: TripStage,
+  answer?: { askedAt: Date | null; confirmedAt: Date | null; declinedAt: Date | null }
+): OwnerCharterStatus | null {
+  if (stage === "REQUESTED" || stage === "QUOTED") {
+    return answer && (answer.askedAt || answer.confirmedAt || answer.declinedAt) ? "REQUEST" : null;
+  }
   return STATUS_BY_STAGE[stage] ?? null;
 }
 
@@ -37,7 +46,8 @@ export function ownerPayState(
   if (i.hold === "CANCELLED_AWAITING_DECISION" || i.hold === "DROPPED_AWAITING_DECISION") {
     return "DECIDING";
   }
-  if (i.hold === "DISPUTE_OPEN" || i.hold === "REFUNDED_BEFORE_TRIP") return "ON_HOLD";
+  if (i.hold === "DISPUTE_OPEN") return "DISPUTE";
+  if (i.hold === "REFUNDED_BEFORE_TRIP") return "ON_HOLD";
   const p = i.position;
   if (!p || p.owedCents <= 0) return "NONE";
   if (p.paidCents >= p.owedCents) {
@@ -45,7 +55,8 @@ export function ownerPayState(
     return toYou < p.owedCents ? "PAID_TO_PREVIOUS" : "PAID";
   }
   if (i.endsAt.getTime() > now.getTime()) return "BOOKED";
-  if (p.heldCents + p.pendingCents > 0) return "HELD";
+  if (p.heldCents > 0) return "HELD";
+  if (p.pendingCents > 0) return "SENDING";
   return "TO_BE_PAID";
 }
 
@@ -56,79 +67,31 @@ export type ChipTone = "success" | "info" | "warning" | "muted" | "destructive";
 
 /** Owner-facing words for a charter's state. */
 export function charterStatus(
-  c: Pick<OwnerCharter, "status" | "confirmed" | "endsAt">,
+  c: Pick<OwnerCharter, "status" | "confirmed" | "endsAt"> & { answer?: Pick<OwnerCharter["answer"], "state"> },
   now: Date = new Date()
 ): { label: string; tone: ChipTone } {
   if (c.status === "CANCELLED") return { label: "Cancelled", tone: "destructive" };
+  if (c.status === "REQUEST") {
+    switch (c.answer?.state) {
+      case "YES":
+        return { label: "You said yes", tone: "info" };
+      case "NO":
+        return { label: "You said no", tone: "muted" };
+      case "LATE":
+        return { label: "Answer late", tone: "warning" };
+      default:
+        return { label: "Waiting on you", tone: "warning" };
+    }
+  }
   if (c.status === "COMPLETED" || c.endsAt < now) return { label: "Completed", tone: "muted" };
   return c.confirmed ? { label: "Confirmed", tone: "success" } : { label: "Booked", tone: "info" };
 }
 
-const PAY_NOTES: Record<OwnerPayState, string> = {
-  BOOKED: "Booked",
-  TO_BE_PAID: "To be paid",
-  HELD: "On its way",
-  PAID: "Paid",
-  PAID_TO_PREVIOUS: "Paid to the previous owner",
-  DECIDING: "Being confirmed",
-  ON_HOLD: "On hold",
-  NONE: "—",
-};
-
-/** What the undated pay states mean. BOOKED and HELD carry the payout date (payStateHelp). */
-const PAY_STATE_HELP: Record<Exclude<OwnerPayState, "BOOKED" | "HELD">, string> = {
-  TO_BE_PAID: "The trip is over. KOS pays you within a day or two.",
-  PAID: "In your bank.",
-  PAID_TO_PREVIOUS:
-    "KOS paid this trip to the boat's previous owner. Ask the KOS team if that's not right.",
-  DECIDING:
-    "The trip was cancelled, or your boat was taken off it. The KOS team is confirming your share.",
-  ON_HOLD: "A payment problem on this trip is being sorted out. KOS will be in touch.",
-  NONE: "Nothing is owed for this trip.",
-};
-
-/**
- * What a charter's pay state means, for a tooltip or a line under the table.
- * Booked and held pay print the date the run pays it (autoPayoutDate, in the
- * trip's zone), never "the day after".
- */
-export function payStateHelp(
-  state: OwnerPayState,
-  c: Pick<OwnerCharter, "endsAt" | "timezone">,
-  now: Date = new Date()
-): string {
-  if (state !== "BOOKED" && state !== "HELD") return PAY_STATE_HELP[state];
-  const on = formatInTimeZone(autoPayoutDate(c.endsAt, c.timezone, now), c.timezone, "EEE, MMM d");
-  return state === "BOOKED"
-    ? `The trip is ahead. KOS pays you ${on}.`
-    : `Set aside in your Stripe account. It goes to your bank ${on}.`;
-}
-
-export const PAY_STATE_TONES: Record<OwnerPayState, ChipTone> = {
-  BOOKED: "info",
-  TO_BE_PAID: "warning",
-  HELD: "info",
-  PAID: "success",
-  PAID_TO_PREVIOUS: "muted",
-  DECIDING: "muted",
-  ON_HOLD: "warning",
-  NONE: "muted",
-};
-
-/** "$1,250" and "Paid" / "To be paid" / "Booked"; no amount while the team decides it. */
-export function payoutSummary(c: Pick<OwnerCharter, "payoutCents" | "paidOutCents" | "payState">): {
-  amount: string | null;
-  note: string;
-} {
+/** The charter's pay as a whole-dollar amount; null while the team decides it, or for a manager. */
+export function payoutAmount(c: Pick<OwnerCharter, "payoutCents" | "payState">): string | null {
   const state = c.payState ?? "NONE";
-  if (c.payoutCents === null || state === "NONE" || state === "DECIDING") {
-    return { amount: null, note: PAY_NOTES[state] };
-  }
-  const partly = state === "TO_BE_PAID" && c.paidOutCents > 0;
-  return {
-    amount: formatCentsAsWholeDollars(c.payoutCents),
-    note: partly ? `${formatCentsAsWholeDollars(c.paidOutCents)} paid` : PAY_NOTES[state],
-  };
+  if (c.payoutCents === null || state === "NONE" || state === "DECIDING") return null;
+  return formatCentsAsWholeDollars(c.payoutCents);
 }
 
 /** "yacht" → "Yacht", "JET_SKI" → "Jet ski". */
@@ -195,15 +158,34 @@ export function rateLength(r: { unit: RateUnit; quantity: number }): string {
   return `${r.quantity} ${word}${r.quantity === 1 ? "" : "s"}`;
 }
 
-export const BLOCK_KIND_LABELS: Record<BlockKind, string> = {
-  OWNER_USE: "Owner use",
-  MAINTENANCE: "Maintenance",
-  WEATHER: "Weather",
-  BLOCK: "Blocked",
-};
+/** What an owner blocks dates for, in the block sheet (PORTALS 4.2). */
+export const OWNER_BLOCK_OPTIONS = [
+  { kind: "OWNER_USE", label: "Using it" },
+  { kind: "MAINTENANCE", label: "Maintenance" },
+  { kind: "BLOCK", label: "Blocked" },
+] as const satisfies readonly { kind: BlockKind; label: string }[];
 
-/** The reasons an owner picks from when blocking dates. */
-export const OWNER_BLOCK_KINDS = [
-  "OWNER_USE",
-  "MAINTENANCE",
-] as const satisfies readonly BlockKind[];
+export const OWNER_BLOCK_KINDS = OWNER_BLOCK_OPTIONS.map((o) => o.kind) as [
+  (typeof OWNER_BLOCK_OPTIONS)[number]["kind"],
+  ...(typeof OWNER_BLOCK_OPTIONS)[number]["kind"][],
+];
+
+/** The owner's boat page tabs (PORTALS 4.2, `?tab=`). Rates and rules is for the Owner role. */
+export const OWNER_BOAT_TABS = [
+  { key: "calendar", label: "Calendar", ownersOnly: false },
+  { key: "rates", label: "Rates and rules", ownersOnly: true },
+  { key: "listing", label: "Listing", ownersOnly: false },
+] as const;
+
+export type OwnerBoatTab = (typeof OWNER_BOAT_TABS)[number]["key"];
+
+/** The tabs this viewer gets: managers see no Rates and rules (no money, 4.3). */
+export function ownerBoatTabs(role: "OWNER" | "MANAGER") {
+  return OWNER_BOAT_TABS.filter((t) => !t.ownersOnly || role === "OWNER");
+}
+
+/** The tab a `?tab=` asks for, if this viewer may see it; the calendar otherwise. */
+export function ownerBoatTab(raw: unknown, role: "OWNER" | "MANAGER"): OwnerBoatTab {
+  const value = Array.isArray(raw) ? raw[0] : raw;
+  return ownerBoatTabs(role).find((t) => t.key === value)?.key ?? "calendar";
+}

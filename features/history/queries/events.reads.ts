@@ -12,6 +12,8 @@ export interface TimelineItem {
   summary: string;
   content: string | null;
   actorName: string | null;
+  /** Who acted, for an event: an owner's own answer reads as the owner to viewers who don't see owners. */
+  actorKind?: ActorKind;
   data: unknown;
   messageStatus?: MessageStatus;
 }
@@ -62,6 +64,7 @@ function toEventItem(r: {
     summary: r.summary,
     content: r.content,
     actorName: r.userName?.trim() || r.userEmail || NO_USER_NAMES[r.actorKind] || null,
+    actorKind: r.actorKind,
     data: r.data,
   };
 }
@@ -187,6 +190,28 @@ export async function hasReplyWithKey(
     .select({ id: events.id })
     .from(events)
     .where(and(on, sql`${events.data}->>'replyKey' = ${replyKey}`))
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
+ * Whether the trip's timeline has an event of this type whose data carries
+ * this value (a job's once-per-thing key: "No answer from Bayview" once per ask).
+ */
+export async function hasTripEventWith(
+  q: Queryable,
+  f: { tripId: string; type: string; field: string; value: string }
+): Promise<boolean> {
+  const [row] = await q
+    .select({ id: events.id })
+    .from(events)
+    .where(
+      and(
+        eq(events.tripId, f.tripId),
+        eq(events.type, f.type),
+        sql`${events.data}->>${f.field} = ${f.value}`
+      )
+    )
     .limit(1);
   return row !== undefined;
 }

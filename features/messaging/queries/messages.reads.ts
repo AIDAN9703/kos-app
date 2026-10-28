@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, lt, not, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { customers, inquiries, messages, trips, users } from "@/database/schema";
+import { customers, inquiries, messages, ownerAccounts, trips, users } from "@/database/schema";
 import type { MessageChannel } from "@/shared/domain/values";
 import { parseRoles } from "@/shared/lib/auth/permissions";
 import type { ConsentFacts } from "../deliver";
@@ -87,13 +87,26 @@ const consentColumns = {
 };
 
 /**
- * The consent of the customer a message is for: the linked customer, else the
- * trip's, else the inquiry's. Null when the message names no customer.
+ * The consent of whoever a message is for. Owner mail reads its owner
+ * account's text consent (PORTALS 7.3: owners agree to texts on their own,
+ * and STOP sets sms_opted_out_at); it has no marketing consent. Everyone
+ * else: the linked customer, else the trip's, else the inquiry's. Null when
+ * the message names neither.
  */
 export async function getRecipientConsent(
   q: Queryable,
-  links: OutgoingMessage["links"]
+  links: OutgoingMessage["links"],
+  audience: OutgoingMessage["audience"] = "guest"
 ): Promise<ConsentFacts | null> {
+  if (audience === "owner") {
+    if (!links.ownerAccountId) return null;
+    const [owner] = await q
+      .select({ smsConsentAt: ownerAccounts.smsConsentAt, smsOptedOutAt: ownerAccounts.smsOptedOutAt })
+      .from(ownerAccounts)
+      .where(eq(ownerAccounts.id, links.ownerAccountId))
+      .limit(1);
+    return owner ? { ...owner, marketingConsentAt: null, marketingUnsubscribedAt: null } : null;
+  }
   let where: SQL;
   if (links.customerId) where = eq(customers.id, links.customerId);
   else if (links.tripId) {

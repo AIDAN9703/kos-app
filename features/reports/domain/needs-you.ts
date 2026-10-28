@@ -1,8 +1,9 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { jobTitle, stepLabel } from "@/features/jobs/domain/job-words";
-import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
+import { HIDDEN_OWNER, ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import { lastLocalDay, payoutDay } from "@/features/owner-payouts/domain/payout-date";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
+import { awaitsOwner, declineWords, ownerJob, type OwnerJobFacts } from "@/features/trips/domain/owner-job";
 import {
   diffDays,
   localDate,
@@ -10,7 +11,7 @@ import {
   addDays,
   type LocalDate,
 } from "@/shared/domain/local-time";
-import type { TripStage } from "@/shared/domain/values";
+import type { OwnerApproval, OwnerDeclineReason, TripStage } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money";
 
 /**
@@ -20,9 +21,9 @@ import { formatCents } from "@/shared/money";
  * which (Mine or Everyone). Pure and client-safe: the page, the bell and the
  * door all ask it, so they can't disagree.
  *
- * To add a kind of row (wave 4's "owner didn't answer", wave 5's "Stripe
- * balance short"): add its type to NEEDS_YOU_TYPES, its facts to
- * NeedsYouFacts, and a builder in buildNeedsYouRows.
+ * To add a kind of row (wave 5's "Stripe balance short"): add its type to
+ * NEEDS_YOU_TYPES, its facts to NeedsYouFacts, and a builder in
+ * buildNeedsYouRows.
  */
 
 export type NeedsYouKind = "guest" | "owner" | "crew" | "money" | "system";
@@ -37,6 +38,10 @@ export const NEEDS_YOU_TYPES = {
   REQUEST_REPLY: { kind: "guest", alwaysNow: false, adminOnly: false },
   HOLD_EXPIRING: { kind: "guest", alwaysNow: false, adminOnly: false },
   OWNER_OK: { kind: "owner", alwaysNow: false, adminOnly: false },
+  OWNER_NO_ANSWER: { kind: "owner", alwaysNow: true, adminOnly: false },
+  OWNER_DECLINED: { kind: "owner", alwaysNow: true, adminOnly: false },
+  OWNER_DATE_TAKEN: { kind: "owner", alwaysNow: true, adminOnly: false },
+  OWNER_CALL: { kind: "owner", alwaysNow: true, adminOnly: false },
   IMPORT_CLASH: { kind: "owner", alwaysNow: true, adminOnly: false },
   INSURANCE_EXPIRING: { kind: "owner", alwaysNow: false, adminOnly: true },
   NO_CAPTAIN: { kind: "crew", alwaysNow: false, adminOnly: false },
@@ -202,7 +207,7 @@ export interface RequestFacts {
   assignee: Assignee | null;
 }
 
-/** A boat on an upcoming quoted or booked trip that still lacks the owner's OK or a captain. */
+/** A boat on an upcoming open trip that still lacks the owner's OK or a captain. */
 export interface TripBoatGapFacts {
   tripId: string;
   tripRef: string;
@@ -215,6 +220,13 @@ export interface TripBoatGapFacts {
   ownerOk: boolean;
   hasCaptain: boolean;
   assignee: Assignee | null;
+  /** Where the owner's answer stands (ownerJob): Ask or Pre-approved, the ask and its deadline, a no. */
+  ownerApproval: OwnerApproval;
+  askedAt: Date | null;
+  dueAt: Date | null;
+  declinedAt: Date | null;
+  declineReason: OwnerDeclineReason | null;
+  dateTakenAt: Date | null;
 }
 
 /** Owner pay to send by hand (Zelle): the trip is over and the daily run won't pay it. */
@@ -308,6 +320,11 @@ export interface NeedsYouOptions {
   quoteHoldHours: number;
   /** For rows with no trip (leads, system): the home zone. */
   timezone: string;
+  /**
+   * Owners by name (admins, and team brokers on their own rows); otherwise
+   * "the owner" (PORTALS 5.1). Defaults to true.
+   */
+  seesOwners?: boolean;
 }
 
 // ── Words ───────────────────────────────────────────────────────────────────
@@ -603,49 +620,117 @@ export function ownerOkDue(
     : OWNER_OK_STAGES.includes(b.stage);
 }
 
+/** A gap's owner answer as ownerJob reads it. */
+function jobFacts(g: TripBoatGapFacts): OwnerJobFacts {
+  return { ...g, ownerIsHouse: g.owner.isHouse };
+}
+
+/** "The owner didn't answer": a sentence that starts with a hidden owner. */
+function sentence(s: string): string {
+  return s.startsWith(HIDDEN_OWNER) ? `T${s.slice(1)}` : s;
+}
+
+/**
+ * The owner's job on a boat, as a row (ownerJob, PORTALS 7.7–7.10). Nothing
+ * while an ask's clock runs; then, in Now:
+ * - "Harbor Line didn't answer", with Answer for and Call
+ * - "Harbor Line can't do KOS-1051", or a late yes that found the date taken,
+ *   with Offer another boat (the trip page opens Free boats for the slot)
+ * - "Call Harbor Line now" under 3 hours to go, or "Short notice: call Harbor
+ *   Line" for an ask due at the cap
+ * And "Waiting on Harbor Line's OK" for a boat with no ask out (a KOS fleet
+ * or pre-approved boat booked before wave 4), due the not-confirmed window
+ * before the start. The Call button shows the owner's phone when the reads
+ * gave it (admins only).
+ */
+function ownerRow(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow | null {
+  const job = ownerJob(jobFacts(g), o.now, o.notConfirmedAlertHours);
+  if (job.kind === "NONE" || (job.kind === "WAITING" && !job.shortNotice)) return null;
+  const href = `${o.base}/trips/${g.tripId}`;
+  const ownerName = ownerShortName(ownerNameFor(g.owner.name, g.owner.isHouse, o.seesOwners ?? true), g.owner.isHouse);
+  const where = `${g.tripRef} · ${g.boatName} · ${dayLabel(g.startsAt, g.timezone)}`;
+  const answer: NeedsYouAction = {
+    do: "answer-for-owner",
+    label: `Answer for ${ownerName}`,
+    tripId: g.tripId,
+    tripBoatId: g.tripBoatId,
+    stage: g.stage,
+    boatName: g.boatName,
+    ownerName,
+    fleet: g.owner.isHouse,
+  };
+  const offer = open("Offer another boat", `${href}?offer=${g.tripBoatId}`);
+  const call = g.owner.isHouse || o.base !== "/admin" ? null : g.owner.phone;
+  const base = { href, assignee: g.assignee, tripId: g.tripId };
+  switch (job.kind) {
+    case "NO_ANSWER":
+      return row("OWNER_NO_ANSWER", g.tripBoatId, {
+        ...base,
+        title: sentence(`${ownerName} didn't answer`),
+        detail: where,
+        at: job.dueAt,
+        deadline: false,
+        action: answer,
+        call,
+      });
+    case "DECLINED": {
+      const why = declineWords(job.reason);
+      return row("OWNER_DECLINED", g.tripBoatId, {
+        ...base,
+        title: sentence(`${ownerName} can't do ${g.tripRef}`),
+        detail: [g.boatName, dayLabel(g.startsAt, g.timezone), why ? why.charAt(0).toUpperCase() + why.slice(1) : null]
+          .filter(Boolean)
+          .join(" · "),
+        at: job.at,
+        action: offer,
+      });
+    }
+    case "DATE_TAKEN":
+      return row("OWNER_DATE_TAKEN", g.tripBoatId, {
+        ...base,
+        title: sentence(`${ownerName} said yes too late`),
+        detail: `${where} · the date was taken`,
+        at: job.at,
+        action: offer,
+      });
+    case "WAITING":
+    case "CALL":
+      return row("OWNER_CALL", g.tripBoatId, {
+        ...base,
+        title:
+          job.kind === "CALL"
+            ? `Call ${ownerName} now`
+            : `Short notice: call ${ownerName}`,
+        detail: `${g.tripRef} · ${g.boatName} · trip at ${dayTime(g.startsAt, g.timezone)}`,
+        at: job.dueAt,
+        deadline: job.kind === "WAITING",
+        action: answer,
+        call,
+      });
+    case "ANSWER":
+      return row("OWNER_OK", g.tripBoatId, {
+        ...base,
+        title: sentence(`Waiting on ${ownerName}'s OK`),
+        detail: where,
+        at: job.dueAt,
+        action: answer,
+        call,
+      });
+  }
+}
+
 /**
  * A boat's missing OK and captain, as rows:
- * - The owner's OK, when ownerOkDue: due the not-confirmed window before the
- *   start. The Call button shows the owner's phone when the reads gave it
- *   (admins only).
+ * - The owner's job (ownerRow).
  * - A captain: on booked trips within 7 days, due a day before the start.
  */
 function gapRows(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow[] {
   if (g.startsAt.getTime() <= o.now.getTime()) return [];
   const href = `${o.base}/trips/${g.tripId}`;
   const out: NeedsYouRow[] = [];
-  const window = o.notConfirmedAlertHours * HOUR_MS;
   const untilStart = g.startsAt.getTime() - o.now.getTime();
-
-  const askOwner = ownerOkDue(
-    { stage: g.stage, isHouse: g.owner.isHouse, startsAt: g.startsAt },
-    o.now,
-    o.notConfirmedAlertHours
-  );
-  if (!g.ownerOk && askOwner) {
-    const ownerName = ownerShortName(g.owner.name, g.owner.isHouse);
-    out.push(
-      row("OWNER_OK", g.tripBoatId, {
-        title: `Waiting on ${ownerName}'s OK`,
-        detail: `${g.tripRef} · ${g.boatName} · ${dayLabel(g.startsAt, g.timezone)}`,
-        href,
-        at: new Date(g.startsAt.getTime() - window),
-        assignee: g.assignee,
-        action: {
-          do: "answer-for-owner",
-          label: `Answer for ${ownerName}`,
-          tripId: g.tripId,
-          tripBoatId: g.tripBoatId,
-          stage: g.stage,
-          boatName: g.boatName,
-          ownerName,
-          fleet: g.owner.isHouse,
-        },
-        call: g.owner.isHouse || o.base !== "/admin" ? null : g.owner.phone,
-        tripId: g.tripId,
-      })
-    );
-  }
+  const owner = ownerRow(g, o);
+  if (owner) out.push(owner);
   if (!g.hasCaptain && BOOKED.includes(g.stage) && untilStart <= CAPTAIN_WINDOW_DAYS * DAY_MS) {
     out.push(
       row("NO_CAPTAIN", g.tripBoatId, {
@@ -775,6 +860,16 @@ function jobRow(j: FailedJobFacts, o: NeedsYouOptions): NeedsYouRow {
   });
 }
 
+/** The rows about a boat's missing OK or captain (gapRows). */
+const GAP_TYPES: readonly NeedsYouType[] = [
+  "OWNER_OK",
+  "OWNER_NO_ANSWER",
+  "OWNER_DECLINED",
+  "OWNER_DATE_TAKEN",
+  "OWNER_CALL",
+  "NO_CAPTAIN",
+];
+
 /**
  * Every row, from the facts. One row per job: a trip's "not confirmed" is
  * dropped when its missing OK or captain has its own row.
@@ -792,9 +887,7 @@ export function buildNeedsYouRows(f: NeedsYouFacts, o: NeedsYouOptions): NeedsYo
     ...f.stripeEvents.map(stripeEventRow),
     ...f.jobs.map((j) => jobRow(j, o)),
   ];
-  const gapTrips = new Set(
-    rows.filter((r) => r.type === "OWNER_OK" || r.type === "NO_CAPTAIN").map((r) => r.tripId)
-  );
+  const gapTrips = new Set(rows.filter((r) => GAP_TYPES.includes(r.type)).map((r) => r.tripId));
   const seen = new Set<string>();
   return rows
     .filter((r) => !(r.type === "NOT_CONFIRMED_SOON" && gapTrips.has(r.tripId)))
@@ -889,11 +982,20 @@ export function bellBadge(
   return { count, urgent };
 }
 
-/** The hero's "Waiting on owners": trips with an owner's boat still without its OK. */
-export function waitingOnOwners(rows: readonly NeedsYouRow[]): number {
-  // One per trip, as Trips' Waiting-on Owner filter lists them.
+/**
+ * The hero's "Waiting on owners" (PORTALS 7.10): trips with an owner's boat
+ * still waiting on the owner's answer (awaitsOwner: asked, overdue, or never
+ * asked), one per trip, as Trips' Waiting on Owner lists them. From the facts,
+ * since a running ask has no row.
+ */
+export function waitingOnOwners(
+  gaps: readonly TripBoatGapFacts[],
+  o: Pick<NeedsYouOptions, "now" | "notConfirmedAlertHours">
+): number {
   return new Set(
-    rows.filter((r) => r.action.do === "answer-for-owner" && !r.action.fleet).map((r) => r.tripId ?? r.id)
+    gaps
+      .filter((g) => awaitsOwner(ownerJob(jobFacts(g), o.now, o.notConfirmedAlertHours), g.owner.isHouse))
+      .map((g) => g.tripId)
   ).size;
 }
 

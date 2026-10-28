@@ -72,13 +72,14 @@ export interface ConsentFacts {
 
 /**
  * The consent a message needs: the one asked for, and for every text to a
- * guest, SMS consent (rule 14.1), whether or not the caller asked.
+ * guest (rule 14.1) or an owner (PORTALS 7.3, the owner account's own
+ * consent), SMS consent, whether or not the caller asked.
  */
 export function requiredConsent(
   m: Pick<OutgoingMessage, "channel" | "audience" | "requireConsent">
 ): "sms" | "marketing" | null {
   if (m.requireConsent) return m.requireConsent;
-  return m.channel === "SMS" && m.audience === "guest" ? "sms" : null;
+  return m.channel === "SMS" && (m.audience === "guest" || m.audience === "owner") ? "sms" : null;
 }
 
 /**

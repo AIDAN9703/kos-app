@@ -31,13 +31,13 @@ import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { latestJobRuns } from "@/features/jobs/queries/job-runs.reads";
 import { zelleToSendCents } from "@/features/owner-payouts/domain/zelle";
 import { failedOwnerPayouts, unsettledLines } from "@/features/owner-payouts/queries/payouts.reads";
-import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
+import { ownerDateTakenAtSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
+import { OPEN_STAGES } from "@/shared/domain/values";
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { LocalDate } from "@/shared/domain/local-time";
 import {
   failedJobFacts,
-  OWNER_OK_STAGES,
   type Assignee,
   type FailedJobFacts,
   type FailedMessageFacts,
@@ -229,8 +229,9 @@ async function requestsToAnswer(q: Queryable, scope: StaffScope): Promise<Reques
 }
 
 /**
- * Boats on upcoming quoted or booked trips still missing the owner's OK or a
- * captain. The owner's phone only with `ownerContact` (admins).
+ * Boats on upcoming open trips still missing the owner's OK or a captain,
+ * with where the owner's answer stands (ownerJob: a Requested trip's ask, no
+ * answer, a no). The owner's phone only with `ownerContact` (admins).
  */
 async function tripBoatGaps(
   q: Queryable,
@@ -249,6 +250,12 @@ async function tripBoatGaps(
       ownerConfirmedAt: tripBoats.ownerConfirmedAt,
       captainUserId: tripBoats.captainUserId,
       boatName: boats.name,
+      ownerApproval: boats.ownerApproval,
+      askedAt: tripBoats.ownerAskedAt,
+      dueAt: tripBoats.ownerAnswerDueAt,
+      declinedAt: tripBoats.ownerDeclinedAt,
+      declineReason: tripBoats.ownerDeclineReason,
+      dateTakenAt: ownerDateTakenAtSql,
       ownerAccountId: ownerAccounts.id,
       ownerName: ownerAccounts.name,
       ownerIsHouse: ownerAccounts.isHouse,
@@ -264,7 +271,7 @@ async function tripBoatGaps(
     .leftJoin(staff, eq(staff.id, trips.staffUserId))
     .where(
       and(
-        inArray(trips.stage, [...OWNER_OK_STAGES]),
+        inArray(trips.stage, [...OPEN_STAGES]),
         eq(trips.hiddenUntilPaid, false),
         isNull(tripBoats.removedAt),
         gt(tripBoats.startsAt, now),
@@ -289,6 +296,12 @@ async function tripBoatGaps(
     ownerOk: r.ownerConfirmedAt !== null,
     hasCaptain: r.captainUserId !== null,
     assignee: assigneeOf(r),
+    ownerApproval: r.ownerApproval,
+    askedAt: r.askedAt,
+    dueAt: r.dueAt,
+    declinedAt: r.declinedAt,
+    declineReason: r.declineReason,
+    dateTakenAt: r.dateTakenAt,
   }));
 }
 

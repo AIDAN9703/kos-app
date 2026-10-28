@@ -73,6 +73,8 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
       }
       case "SEND_QUOTE":
       case "SEND_QUOTE_AGAIN":
+      // The send asks the owner first; the quote goes to the guest on their yes (PORTALS 7.2.2).
+      case "ASK_AND_SEND":
         if (!rights.editOpen || (!channels.email && !channels.sms)) return null;
         return async () => {
           setBusy(true);
@@ -93,6 +95,10 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
       case "ANSWER_FOR_OWNER": {
         const id = next.boat?.tripBoatId;
         return rights.editOpen && id ? () => open({ kind: "answer-for-owner", tripBoatId: id }) : null;
+      }
+      case "OFFER_ANOTHER_BOAT": {
+        const id = next.boat?.tripBoatId;
+        return rights.editOpen && id ? () => open({ kind: "offer-boat", tripBoatId: id }) : null;
       }
       case "ASSIGN_CAPTAIN": {
         const id = next.boat?.tripBoatId;

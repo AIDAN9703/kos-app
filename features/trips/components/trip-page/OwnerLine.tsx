@@ -1,37 +1,114 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { formatInTimeZone } from "date-fns-tz";
-import { Check, Phone } from "lucide-react";
+import { Check, Loader2, Phone } from "lucide-react";
 import { PersonRoleChips } from "@/features/people/components/PersonRoleChips";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { Button } from "@/shared/components/ui/button";
+import { cn } from "@/shared/lib/utils/general-utils";
+import { answersForOwner, canAskAgain, needsAnotherBoat, type OwnerLineTone } from "../../domain/owner-job";
+import { askOwnerAgainAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
+import type { NextVerb } from "@/features/pipeline/domain/next-move";
 import { useTripDialogs } from "./TripDialogs";
 import { useTripEditMode } from "./TripEditMode";
+import { useTripRunner } from "./TripRunner";
 
 type Boat = TripPageVM["boats"][number];
 
+const TONE: Record<OwnerLineTone, string> = {
+  ok: "font-semibold text-success",
+  wait: "font-medium text-foreground",
+  late: "font-semibold text-warning",
+  no: "font-semibold text-destructive",
+  muted: "text-muted-foreground",
+};
+
+const lineButton = "h-8 border-0 px-3.5 text-xs";
+
 /**
- * The owner line under a boat (PORTALS 9.3): who owns it (their owner face),
- * their phone for admins (tap to call, or copy), and where their OK stands:
- * "Said yes · Oct 18, 4:10 PM", or no answer yet with the time left and
- * Answer for {owner} (the dialog Needs you and the owner face use). Until
- * wave 4 asks owners on its own, staff record the yes the owner gave them.
- * A KOS fleet boat needs no OK until it's booked and close (ownerOkDue).
- * When the header's gold button already answers for this boat, the line
- * leaves it to the header.
+ * The owner line under a boat (PORTALS 9.3, 7.10): who owns it (their owner
+ * face, for admins), their phone for admins (tap to call, or copy), and where
+ * their OK stands, in ownerLineWords' words: "Said yes by link · Oct 18,
+ * 4:10 PM", "Asked 40 min ago · answer by 6:00 PM", "No answer by 6:00 PM ·
+ * date held until 8:00 PM", "Said no: not at this price", "KOS fleet · no OK
+ * needed". Its buttons follow ownerJob: Ask again and Answer for {owner}
+ * while an answer is out; after a no, Change pay and ask again (admins, for
+ * "Not at this price") and Offer another boat. A step the header's gold
+ * button already does for this boat is left to the header. Brokers get the
+ * same line on their trips (they keep trip:confirm), without the phone.
  */
 export function OwnerLine({ trip, boat, editable }: { trip: TripPageVM; boat: Boat; editable: boolean }) {
   const open = useTripDialogs();
+  const run = useTripRunner();
   const { editing } = useTripEditMode();
+  const [asking, setAsking] = useState(false);
   const isAdmin = trip.viewer.basePath === "/admin/trips";
   const name = boat.ownerIsHouse ? boat.ownerLabel : boat.ownerName;
   const phone = boat.ownerPhone;
   const next = trip.next;
-  const inHeader =
-    !editing && next.kind === "do" && next.verb === "ANSWER_FOR_OWNER" && next.boat?.tripBoatId === boat.tripBoatId;
-  const fleetFree = boat.ownerIsHouse && !boat.ownerOkDue;
+  const job = { kind: boat.ownerJob };
+  const inHeader = (verb: NextVerb) =>
+    !editing && next.kind === "do" && next.verb === verb && next.boat?.tripBoatId === boat.tripBoatId;
+  const live = editable && boat.removedAt === null;
+
+  const answer =
+    live && answersForOwner(job) && !inHeader("ANSWER_FOR_OWNER") ? (
+      <Button
+        key="answer"
+        variant="glass"
+        size="sm"
+        className={lineButton}
+        onClick={() => open({ kind: "answer-for-owner", tripBoatId: boat.tripBoatId })}
+      >
+        Answer for {boat.ownerLabel}
+      </Button>
+    ) : null;
+  const askAgain =
+    live && canAskAgain(job, boat.ownerIsHouse) ? (
+      <Button
+        key="ask"
+        variant="glass"
+        size="sm"
+        className={lineButton}
+        disabled={asking}
+        onClick={async () => {
+          setAsking(true);
+          await run(() => askOwnerAgainAction(trip.tripId, { tripBoatId: boat.tripBoatId }));
+          setAsking(false);
+        }}
+      >
+        {asking ? <Loader2 className="size-3.5 animate-spin" /> : null}
+        Ask again
+      </Button>
+    ) : null;
+  const changePay =
+    live && boat.ownerJob === "DECLINED" && boat.ownerDeclineReason === "PRICE" && trip.viewer.canSetOwnerPay ? (
+      <Button
+        key="pay"
+        variant="glass"
+        size="sm"
+        className={lineButton}
+        onClick={() => open({ kind: "owner-pay", tripBoatId: boat.tripBoatId })}
+      >
+        Change pay and ask again
+      </Button>
+    ) : null;
+  const offer =
+    live && needsAnotherBoat(job) && !inHeader("OFFER_ANOTHER_BOAT") ? (
+      <Button
+        key="offer"
+        variant="glass"
+        size="sm"
+        className={lineButton}
+        onClick={() => open({ kind: "offer-boat", tripBoatId: boat.tripBoatId })}
+      >
+        Offer another boat
+      </Button>
+    ) : null;
+  // While the clock runs Ask again comes first; once it's staff's job, Answer for does.
+  const buttons = boat.ownerJob === "WAITING" ? [askAgain, answer] : [answer, askAgain, changePay, offer];
 
   return (
     <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-glass-inset px-4 py-2.5 text-sm sm:col-span-6 md:px-[18px]">
@@ -59,35 +136,11 @@ export function OwnerLine({ trip, boat, editable }: { trip: TripPageVM; boat: Bo
         </span>
       ) : null}
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 sm:ml-auto">
-        {boat.ownerConfirmedAt ? (
-          <span className="flex min-w-0 items-center gap-1.5 font-semibold text-success">
-            <Check className="size-4 shrink-0" />
-            Said yes
-            <span className="font-medium text-muted-foreground">
-              · {formatInTimeZone(boat.ownerConfirmedAt, trip.timezone, "MMM d, h:mm a")}
-              {boat.ownerAnsweredVia === "PHONE" || boat.ownerAnsweredVia === "TEXT"
-                ? ` · by ${boat.ownerAnsweredVia === "PHONE" ? "phone" : "text"}`
-                : ""}
-              {boat.ownerConfirmedBy ? ` · ${boat.ownerConfirmedBy} answered for them` : ""}
-            </span>
-          </span>
-        ) : fleetFree ? (
-          <span className="text-muted-foreground">No OK needed</span>
-        ) : (
-          <span className="text-muted-foreground">
-            No answer yet{boat.ownerAnswerLeft ? ` · ${boat.ownerAnswerLeft}` : ""}
-          </span>
-        )}
-        {editable && !boat.ownerConfirmedAt && !fleetFree && !inHeader ? (
-          <Button
-            variant="glass"
-            size="sm"
-            className="h-8 border-0 px-3.5 text-xs"
-            onClick={() => open({ kind: "answer-for-owner", tripBoatId: boat.tripBoatId })}
-          >
-            Answer for {boat.ownerLabel}
-          </Button>
-        ) : null}
+        <span className={cn("flex min-w-0 items-center gap-1.5", TONE[boat.ownerStatus.tone])}>
+          {boat.ownerStatus.tone === "ok" ? <Check className="size-4 shrink-0" /> : null}
+          {boat.ownerStatus.text}
+        </span>
+        {buttons}
       </span>
       {boat.ownerConfirmationNote ? (
         <p className="basis-full text-xs text-muted-foreground">{boat.ownerConfirmationNote}</p>

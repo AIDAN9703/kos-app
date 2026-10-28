@@ -39,6 +39,8 @@ import {
   writePricedBoats,
   writePricedLines,
 } from "./trip-pricing";
+import { getOwnerAskFact } from "../queries/owner-asks.reads";
+import { askAfterChange, tellOwnerOff } from "./owner-answer-steps";
 
 /**
  * Moves a trip boat to another boat. The owner snapshot changes; after commit, money held by the
@@ -116,6 +118,8 @@ export const swapTripBoat: UseCase<
   // The row moves with the boat id (the composite FK cascades), and every row
   // blocks in the constraint: the new boat's lapsed holds go first. Other
   // trips' are logged after commit, so their trip rows aren't locked here.
+  // The owner the boat leaves hears it's off; read before the swap (10.1 row 17).
+  const before = await getOwnerAskFact(ctx.tx, boat.id);
   await clearExpiredHolds(ctx, [facts.boatId], trip.id);
   await updateTripBoat(ctx.tx, boat.id, {
     boatId: facts.boatId,
@@ -193,5 +197,13 @@ export const swapTripBoat: UseCase<
     });
   }
   if (ownerChanged) ctx.after(() => reclaimFromPreviousOwnersFlow([boat.id]));
+  const booked = trip.stage === "RESERVED" || trip.stage === "CONFIRMED";
+  if (before && before.ownerAccountId !== facts.ownerAccountId) {
+    await tellOwnerOff(ctx, before, { dropped: true, booked });
+  }
+  // The new boat's owner is asked, or its OK recorded on its own (PORTALS 7.2.3).
+  await askAfterChange(ctx, trip.id, [
+    { tripBoatId: boat.id, changed: null, wasAsked: before?.ownerAskedAt != null },
+  ]);
   await retryReserve(ctx, trip.id);
 };

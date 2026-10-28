@@ -1,0 +1,151 @@
+import { formatInTimeZone } from "date-fns-tz";
+import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
+import type { ChipTone } from "./owner-presentation";
+import type { LastPayout } from "./payout-words";
+
+/**
+ * The owner's charter page and answer link (PORTALS 9.10–9.11): the status
+ * line, the answer states and the owner-safe "What happened". Pure,
+ * client-safe. Nothing here reads a guest's contact or price: the view has
+ * neither.
+ */
+
+/** "Sat Nov 28 · 11:00 AM–3:00 PM" on the boat's clock (a multi-day charter shows both days). */
+export function charterWhen(v: { startsAt: Date; endsAt: Date; timezone: string }): string {
+  const at = (d: Date, p: string) => formatInTimeZone(d, v.timezone, p);
+  const sameDay = at(v.startsAt, "yyyy-MM-dd") === at(new Date(v.endsAt.getTime() - 1), "yyyy-MM-dd");
+  if (!sameDay) return `${at(v.startsAt, "EEE MMM d, h:mm a")} – ${at(v.endsAt, "EEE MMM d, h:mm a")}`;
+  return `${at(v.startsAt, "EEE MMM d")} · ${at(v.startsAt, "h:mm a")}–${at(v.endsAt, "h:mm a")}`;
+}
+
+/** "8 guests · Anniversary". */
+export function charterParty(v: { guestCount: number; occasion: string | null }): string {
+  return [`${v.guestCount} ${v.guestCount === 1 ? "guest" : "guests"}`, v.occasion].filter(Boolean).join(" · ");
+}
+
+/** The request can still be answered: asked, no yes or no yet, and the charter still open. */
+export function canAnswer(v: Pick<OwnerCharterView, "answer" | "closed">): boolean {
+  return !v.closed && (v.answer.state === "WAITING" || v.answer.state === "LATE");
+}
+
+/**
+ * A pre-approved owner told of a booking or a change may still say Can't do
+ * it (PORTALS 7.11): owner.new_booking and owner.trip_changed link here.
+ */
+export function canDeclineOnly(v: Pick<OwnerCharterView, "answer" | "closed">): boolean {
+  return !v.closed && v.answer.state === "YES" && v.answer.via === "AUTO";
+}
+
+/** Waiting on you (Overview) and Requests (Charters): the asks still to answer. */
+export function waitingOnYou<T extends Pick<OwnerCharterView, "answer" | "closed">>(views: T[]): T[] {
+  return views.filter(canAnswer);
+}
+
+/** "Answer by tomorrow 2:15 PM", "Answer by today 6:00 PM", "Answer by Fri 2:15 PM". */
+export function answerByLine(dueAt: Date, timezone: string, now: Date): string {
+  const day = (d: Date) => formatInTimeZone(d, timezone, "yyyy-MM-dd");
+  const time = formatInTimeZone(dueAt, timezone, "h:mm a");
+  const tomorrow = new Date(now.getTime() + 86_400_000);
+  if (day(dueAt) === day(now)) return `Answer by today ${time}`;
+  if (day(dueAt) === day(tomorrow)) return `Answer by tomorrow ${time}`;
+  return `Answer by ${formatInTimeZone(dueAt, timezone, "EEE")} ${time}`;
+}
+
+export interface StatusLine {
+  text: string;
+  tone: ChipTone;
+  /** Show Yes, I can and Can't do it under it. */
+  answer: boolean;
+}
+
+/** The charter page's status line, one sentence (9.11). `deciding`: KOS is settling the owner's share. */
+export function charterStatusLine(v: OwnerCharterView, o: { deciding?: boolean } = {}): StatusLine {
+  const a = v.answer;
+  if (v.stage === "CANCELLED") {
+    return { text: o.deciding ? "Cancelled · KOS is settling your share" : "Cancelled", tone: "destructive", answer: false };
+  }
+  if (v.stage === "COMPLETED") return { text: "Done", tone: "muted", answer: false };
+  if (v.stage === "CONFIRMED") return { text: "Confirmed: guest paid, captain assigned", tone: "success", answer: false };
+  if (v.stage === "RESERVED") {
+    if (a.state === "NO") return { text: "You said you can't do it. KOS is on it.", tone: "warning", answer: false };
+    return { text: "Booked: the guest paid the deposit", tone: "info", answer: false };
+  }
+  if (v.stage === "LOST" || v.closed) {
+    return { text: "This request is closed", tone: "muted", answer: false };
+  }
+  switch (a.state) {
+    case "WAITING":
+      return { text: `Waiting on your answer${a.answerBy ? ` · by ${a.answerBy}` : ""}`, tone: "warning", answer: true };
+    case "LATE":
+      return { text: "The answer window has passed", tone: "warning", answer: true };
+    case "YES":
+      return { text: "You said yes · waiting on the guest to pay", tone: "info", answer: false };
+    case "NO":
+      return { text: "You said you can't do it", tone: "muted", answer: false };
+    case "NOT_ASKED":
+      return { text: "Not booked yet", tone: "muted", answer: false };
+  }
+}
+
+/**
+ * Who recorded the answer, for a link opened again (9.11): "Ana at KOS
+ * recorded your yes at 3:10 PM." or "You said no at 9:02 AM." Null while
+ * there's no answer.
+ */
+export function answeredLine(v: OwnerCharterView): string | null {
+  const a = v.answer;
+  if ((a.state !== "YES" && a.state !== "NO") || !a.answeredAt) return null;
+  const at = formatInTimeZone(a.answeredAt, v.timezone, "h:mm a");
+  const word = a.state === "YES" ? "yes" : "no";
+  if ((a.via === "PHONE" || a.via === "TEXT") && a.answeredBy) {
+    return `${a.answeredBy} at KOS recorded your ${word} at ${at}.`;
+  }
+  if (a.via === "PHONE" || a.via === "TEXT") return `KOS recorded your ${word} at ${at}.`;
+  if (a.via === "AUTO") return null;
+  return `You said ${word} at ${at}.`;
+}
+
+/** "A yes still goes through while Nov 28 is free." under a late request. */
+export function lateLine(v: Pick<OwnerCharterView, "startsAt" | "timezone">): string {
+  return `A yes still goes through while ${formatInTimeZone(v.startsAt, v.timezone, "MMM d")} is free.`;
+}
+
+export interface HappenedLine {
+  key: string;
+  text: string;
+  at: Date | null;
+}
+
+/**
+ * What happened, owner-safe only (9.11): the ask, the answer, the booking,
+ * the end, and the payout. No guest names, no prices, no staff notes.
+ */
+export function whatHappened(v: OwnerCharterView, o: { lastPayout?: LastPayout | null } = {}): HappenedLine[] {
+  const lines: HappenedLine[] = [];
+  const a = v.answer;
+  if (a.askedAt && a.via !== "AUTO") lines.push({ key: "asked", text: "KOS asked you", at: a.askedAt });
+  if (a.state === "YES" && a.answeredAt) {
+    lines.push({
+      key: "yes",
+      text: a.via === "AUTO" ? "Pre-approved: no answer needed" : a.via === "PHONE" || a.via === "TEXT" ? "KOS recorded your yes" : "You said yes",
+      at: a.answeredAt,
+    });
+  }
+  if (a.state === "NO" && a.answeredAt) {
+    lines.push({
+      key: "no",
+      text: a.via === "PHONE" || a.via === "TEXT" ? "KOS recorded your no" : "You said you can't do it",
+      at: a.answeredAt,
+    });
+  }
+  if (v.stage === "RESERVED" || v.stage === "CONFIRMED" || v.stage === "COMPLETED") {
+    lines.push({ key: "booked", text: "Booked", at: null });
+  }
+  if (v.stage === "CONFIRMED" || v.stage === "COMPLETED") {
+    lines.push({ key: "captain", text: v.captainFirstName ? `Capt. ${v.captainFirstName} assigned` : "Captain assigned", at: null });
+  }
+  if (v.stage === "COMPLETED") lines.push({ key: "done", text: "Done", at: v.endsAt });
+  if (v.stage === "CANCELLED") lines.push({ key: "cancelled", text: "Cancelled", at: null });
+  if (o.lastPayout?.status === "PAID") lines.push({ key: "paid", text: "Paid", at: o.lastPayout.at });
+  return lines;
+}

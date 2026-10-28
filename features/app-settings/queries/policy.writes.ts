@@ -13,6 +13,7 @@ const PATCHABLE = [
   "quoteHoldHours",
   "balanceReminderDays",
   "notConfirmedAlertHours",
+  "ownerAnswerHours",
   "brokerMaxDiscountBps",
   "priceRoundingCents",
   "mailingAddress",

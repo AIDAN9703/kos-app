@@ -15,6 +15,13 @@ export const EVENT_TYPES = {
   PAY_LATER_SET: "trip.pay_later_set",
   SCHEDULE_CHANGED: "trip.schedule_changed",
   OWNER_CONFIRMED: "trip.owner_confirmed",
+  /** Owner confirmation (PORTALS 7): an ask, a no, no answer by the deadline, a late yes too late. */
+  OWNER_ASKED: "trip.owner_asked",
+  OWNER_DECLINED: "trip.owner_declined",
+  OWNER_NO_ANSWER: "trip.owner_no_answer",
+  OWNER_DATE_TAKEN: "trip.owner_date_taken",
+  /** The owner was told about a booking, a change or a cancel. */
+  OWNER_TOLD: "trip.owner_told",
   CAPTAIN_ASSIGNED: "trip.captain_assigned",
   CREW_CHANGED: "trip.crew_changed",
   OWNER_PAY_SET: "trip.owner_pay_set",
@@ -60,6 +67,7 @@ export const EVENT_TYPES = {
   CONSENT_CHANGED: "customer.consent_changed",
   BOAT_RATES_CHANGED: "boat.rates_changed",
   BOAT_OWNER_RATES_CHANGED: "boat.owner_rates_changed",
+  BOAT_OWNER_LISTING_CHANGED: "boat.owner_listing_changed",
   BOAT_SETTINGS_CHANGED: "boat.settings_changed",
   BOAT_BLOCKED: "boat.blocked",
   BOAT_UNBLOCKED: "boat.unblocked",

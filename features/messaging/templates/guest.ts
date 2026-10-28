@@ -1,3 +1,4 @@
+import { formatInTimeZone } from "date-fns-tz";
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { CancelReason, PaymentMethod } from "@/shared/domain/values";
 import { tripTotalCents } from "@/shared/money";
@@ -36,6 +37,12 @@ import { guestReply } from "./reply";
 export interface Built {
   email: EmailDraft;
   sms: string;
+}
+
+/** An ISO time as "Fri 6:00 PM", on the trip's clock. */
+function hearByWords(iso: string, timezone: string): string {
+  const at = new Date(iso);
+  return formatInTimeZone(at, timezone, "EEE h:mm a");
 }
 
 const NEED_US_SOONER = `Need us sooner? Call or text ${KOS_CONTACT_PHONE}.`;
@@ -204,26 +211,79 @@ export const guestTemplates = {
     };
   },
 
-  "guest.request_received": ({ trip }: TemplateData["guest.request_received"]): Built => ({
+  "guest.request_received": ({ trip, hearBy }: TemplateData["guest.request_received"]): Built => {
+    // PORTALS 7.9: the owner's deadline, worded on the trip's clock ("6:00 PM").
+    const by = hearBy ? hearByWords(hearBy, trip.timezone) : null;
+    return {
+      email: guestEmail(
+        trip.customerName,
+        `We received your request — ${boatLabel(trip)}`,
+        by
+          ? `We're checking with the boat. You'll hear by ${by}.`
+          : "We're checking the boat and will send you the link to book.",
+        [
+          paragraph(
+            by
+              ? [
+                  "Thanks for your request to book ",
+                  strong(boatLabel(trip)),
+                  ". We're checking with the boat. You'll hear by ",
+                  strong(by),
+                  ", with the link to review the price and pay to book.",
+                ]
+              : [
+                  "Thanks for your request to book ",
+                  strong(boatLabel(trip)),
+                  ". We're checking with the boat and will send you the link to review the price and pay to book.",
+                ]
+          ),
+          tripBox(trip),
+          nextSteps([
+            "We check the boat is free for your time.",
+            "You get a link to review the full price and pay to book.",
+            NEED_US_SOONER,
+          ]),
+        ]
+      ),
+      sms: by
+        ? `KOS Yachts: we received your request for ${boatLabel(trip)} (${trip.tripRef}). We're checking with the boat. You'll hear by ${by}.`
+        : `KOS Yachts: we received your request for ${boatLabel(trip)} (${trip.tripRef}). We'll send you the link to book shortly.`,
+    };
+  },
+
+  /** The owner can't do a website request (PORTALS 7.7): KOS looks for another boat. */
+  "guest.request_declined": ({ trip, boatName, day }: TemplateData["guest.request_declined"]): Built => ({
     email: guestEmail(
       trip.customerName,
-      `We received your request — ${boatLabel(trip)}`,
-      "We're checking the boat and will send you the link to book.",
+      `${boatName} can't make it on ${day}`,
+      "Our team is finding you options and will be in touch today.",
       [
         paragraph([
-          "Thanks for your request to book ",
-          strong(boatLabel(trip)),
-          ". We're checking with the boat and will send you the link to review the price and pay to book.",
+          strong(boatName),
+          ` can't make it on ${day}. Our team is finding you options and will be in touch today.`,
         ]),
+        paragraph("Nothing was charged."),
         tripBox(trip),
-        nextSteps([
-          "We check the boat is free for your time.",
-          "You get a link to review the full price and pay to book.",
-          NEED_US_SOONER,
-        ]),
+        { kind: "list", title: null, items: [QUESTIONS, NEED_US_SOONER] },
       ]
     ),
-    sms: `KOS Yachts: we received your request for ${boatLabel(trip)} (${trip.tripRef}). We'll send you the link to book shortly.`,
+    sms: `KOS Yachts: ${boatName} can't make it on ${day}. Our team is finding you options and will be in touch today. Nothing was charged.`,
+  }),
+
+  /** A booked trip's time changed (PORTALS 10.1 row 16). */
+  "guest.trip_rescheduled": ({ trip, was }: TemplateData["guest.trip_rescheduled"]): Built => ({
+    email: guestEmail(
+      trip.customerName,
+      `Your trip ${trip.tripRef} has a new time`,
+      `Your trip on ${boatLabel(trip)} moved. It was ${was}.`,
+      [
+        paragraph(["Your trip on ", strong(boatLabel(trip)), ` has a new time. It was ${was}.`]),
+        tripBox(trip),
+        openTrip(trip),
+        { kind: "list", title: null, items: ["Not what you agreed? Reply to this email.", NEED_US_SOONER] },
+      ]
+    ),
+    sms: `KOS Yachts: your trip ${trip.tripRef} has a new time: ${trip.boats[0]?.localWhen ?? "see your trip"}. It was ${was}.`,
   }),
 
   "guest.trip_link": (d: TemplateData["guest.trip_link"]): Built => {

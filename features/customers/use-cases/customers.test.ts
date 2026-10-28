@@ -27,6 +27,9 @@ function sameDigits(stored: string | null, digits: string): boolean {
   return s === digits || s === `1${digits}` || `1${s}` === digits;
 }
 
+vi.mock("@/features/owner-accounts/queries/owner-accounts.writes", () => ({
+  setOwnerSmsOptOutByPhone: vi.fn(async () => []),
+}));
 vi.mock("@/features/customers/queries/customers.reads", () => ({
   getCustomer: async (_q: unknown, id: string) => store.customers.find((c) => c.id === id) ?? null,
   findCustomerByEmail: async (_q: unknown, email: string) =>
@@ -547,17 +550,21 @@ describe("recordSmsKeyword", () => {
     seed({ id: "c-3", phone: "+13055559999" });
     expect(await recordSmsKeyword(ctx(), { phone: "+13055551234", keyword: "STOP" })).toEqual({
       customers: 2,
+      owners: 0,
     });
     expect(await recordSmsKeyword(ctx(), { phone: "+13055551234", keyword: "STOP" })).toEqual({
       customers: 0,
+      owners: 0,
     });
     expect(store.customers.map((c) => c.smsOptedOutAt)).toEqual([now, now, null]);
     expect(await recordSmsKeyword(ctx(), { phone: "3055551234", keyword: "START" })).toEqual({
       customers: 2,
+      owners: 0,
     });
     expect(store.events).toHaveLength(4);
     expect(await recordSmsKeyword(ctx(), { phone: "12", keyword: "STOP" })).toEqual({
       customers: 0,
+      owners: 0,
     });
   });
 });

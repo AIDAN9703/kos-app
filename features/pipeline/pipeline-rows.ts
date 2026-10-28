@@ -67,6 +67,12 @@ export function tripNextFacts(
       ownerOk: b.ownerOk,
       hasCaptain: b.hasCaptain,
       ownerPayMissing: !b.ownerIsHouse && b.ownerPayCents === null,
+      ownerApproval: b.ownerApproval,
+      askedAt: b.askedAt,
+      dueAt: b.dueAt,
+      declinedAt: b.declinedAt,
+      declineReason: b.declineReason,
+      dateTakenAt: b.dateTakenAt,
     })),
     decisionOwner: owners.length === 1 ? owners[0] : null,
   };
@@ -107,6 +113,8 @@ interface CellContext {
 const SENDS: Partial<Record<NextVerb, "quote" | "balance">> = {
   SEND_QUOTE: "quote",
   SEND_QUOTE_AGAIN: "quote",
+  // The send asks the owner first; the quote goes on their yes (PORTALS 7.2.2).
+  ASK_AND_SEND: "quote",
   SEND_BALANCE_LINK: "balance",
 };
 
@@ -150,6 +158,10 @@ export function nextCell(next: Next, c: CellContext): NextCell {
       return t.unassigned ? { kind: "chip", party: "us", label: "Claim it first" } : adminChip(next.label);
     }
   }
+  // Offer another boat opens the trip page with Free boats for the same slot.
+  if (next.boat && next.verb === "OFFER_ANOTHER_BOAT") {
+    return { kind: "link", label: next.label, href: `${c.href}?offer=${next.boat.tripBoatId}` };
+  }
   if (t && next.boat && next.verb === "ANSWER_FOR_OWNER") {
     const when = t.startsAt ? ` · ${dayLabel(t.startsAt, t.timezone)}` : "";
     return {
@@ -160,6 +172,7 @@ export function nextCell(next: Next, c: CellContext): NextCell {
         tripBoatId: next.boat.tripBoatId,
         stage: t.stage,
         ownerLabel: next.boat.ownerName,
+        fleet: next.boat.fleet,
         detail: `${t.ref} · ${next.boat.boatName}${when}`,
       },
     };

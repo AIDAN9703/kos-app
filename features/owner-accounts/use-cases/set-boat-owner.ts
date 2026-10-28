@@ -94,7 +94,11 @@ export const setBoatOwner: UseCase<SetBoatOwnerInput, SetBoatOwnerOutput> = asyn
       });
     }
     const move = input.mode === "sale" ? changeBoatOwner : correctBoatOwner;
-    ({ movedTripBoatIds } = await move(ctx, { boatIds: [current.id], toOwnerAccountId: target.id }));
+    ({ movedTripBoatIds } = await move(ctx, {
+      boatIds: [current.id],
+      toOwnerAccountId: target.id,
+      ownerApproval,
+    }));
   }
 
   await updateBoatBookingSettings(ctx, { boatId: current.id, patch: { ownerApproval } });

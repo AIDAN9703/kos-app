@@ -4,6 +4,7 @@ import type {
 } from "@/features/owner-accounts/owner-accounts.types";
 import type {
   BlockKind,
+  OwnerApproval,
   PayoutMethod,
   PayoutStatus,
   RateUnit,
@@ -81,30 +82,57 @@ export interface OwnerBlock {
 
 export interface OwnerBoatDetail extends OwnerBoat {
   description: string | null;
+  features: string[];
+  safetyEquipment: string[];
+  /** Cover first, then the gallery. */
+  photos: string[];
+  sleeps: number | null;
+  bathrooms: number | null;
+  insuranceInfo: string | null;
+  /** The uploaded policy (PDF or photo). */
+  insuranceDocumentUrl: string | null;
+  /** Ask before each booking, or pre-approved (Rates and rules, PORTALS 4.2). */
+  ownerApproval: OwnerApproval;
+  instantBook: boolean;
   rates: OwnerRate[];
   /** Blocks that haven't ended yet, soonest first. */
   blocks: OwnerBlock[];
 }
 
 /** The owner's charters as the portal groups them. */
-export type OwnerCharterStatus = "BOOKED" | "COMPLETED" | "CANCELLED";
+/** REQUEST: asked (or answered) but not booked yet (PORTALS 4.1, Charters > Requests). */
+export type OwnerCharterStatus = "REQUEST" | "BOOKED" | "COMPLETED" | "CANCELLED";
+
+/** Where the owner's answer stands on one charter (PORTALS 7, 9.10–9.11). */
+export interface OwnerCharterAnswer {
+  state: "NOT_ASKED" | "WAITING" | "LATE" | "YES" | "NO";
+  askedAt: Date | null;
+  dueAt: Date | null;
+  answeredAt: Date | null;
+  via: "LINK" | "PORTAL" | "PHONE" | "TEXT" | "AUTO" | null;
+  declineReason: "BOOKED_ELSEWHERE" | "OWNER_USE" | "MAINTENANCE" | "PRICE" | "OTHER" | null;
+}
 
 /**
  * Where the owner's pay for one charter stands, in the owner's words:
  * - BOOKED: the trip is ahead
  * - TO_BE_PAID: the trip is over and KOS still owes it
- * - HELD: in the owner's Stripe balance, or on its way there, released to their bank
+ * - HELD: in the owner's Stripe balance, released to their bank on the payout date
+ * - SENDING: on its way to their bank
  * - PAID: in their bank
  * - PAID_TO_PREVIOUS: KOS paid it to the boat's previous owner (it was moved to them since)
  * - DECIDING: the trip was cancelled (or the boat dropped from it) and the team is confirming the owner's share
- * - ON_HOLD: a payment problem on the trip is being sorted out first
+ * - DISPUTE: a card dispute is open on the trip
+ * - ON_HOLD: the guest was refunded before the trip, and the team is settling the share
  * - NONE: nothing is owed for it
  */
 export type OwnerPayState =
   | "BOOKED"
   | "TO_BE_PAID"
   | "HELD"
+  | "SENDING"
   | "PAID"
+  | "DISPUTE"
   | "PAID_TO_PREVIOUS"
   | "DECIDING"
   | "ON_HOLD"
@@ -137,11 +165,15 @@ export interface OwnerCharter {
   heldCents: number;
   /** Null for a manager. */
   payState: OwnerPayState | null;
+  /** The owner's answer: the request card, the charter page's status line. */
+  answer: OwnerCharterAnswer;
 }
 
 /** One payout row as the owner sees it, with the trip it was for. */
 export interface OwnerPayoutRow {
   id: string;
+  /** The charter it pays (the trip boat). */
+  tripBoatId: string;
   /**
    * What reached them (less anything pulled back); negative for a correction.
    * For a REVERSED row (all of it returned to KOS), the amount that went back.
@@ -245,4 +277,13 @@ export interface OwnerTripRow {
   /** Null for a MANAGER, who sees no money. */
   ownerPayCents: number | null;
   payout: PayoutPosition | null;
+  /** The owner's answer columns (0091). Null on rows that don't read them. */
+  answer?: {
+    askedAt: Date | null;
+    dueAt: Date | null;
+    confirmedAt: Date | null;
+    declinedAt: Date | null;
+    via: OwnerCharterAnswer["via"];
+    declineReason: string | null;
+  };
 }

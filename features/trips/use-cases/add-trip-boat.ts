@@ -30,6 +30,7 @@ import {
   writePricedBoats,
   writePricedLines,
 } from "./trip-pricing";
+import { askAfterChange } from "./owner-answer-steps";
 
 /**
  * Adds a boat to the trip, holding its dates like the others.
@@ -169,5 +170,7 @@ export const addTripBoat: UseCase<
       summary: "Back to Reserved: a boat was added (confirm it with its owner)",
     });
   }
+  // Its owner is asked, or its OK recorded on its own (PORTALS 7.2.3).
+  await askAfterChange(ctx, trip.id, [{ tripBoatId, changed: null, wasAsked: false }]);
   return { tripBoatId };
 };

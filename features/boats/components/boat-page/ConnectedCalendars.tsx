@@ -49,14 +49,32 @@ const row = "flex min-h-12 items-center gap-2.5 rounded-2xl bg-glass-inset py-1.
  * switch and remove; Connect adds one. Then the boat's export feed (busy
  * times only), to copy or replace.
  */
+/** What the rows call: staff's actions by default, the owner portal's own on /owner (PORTALS 4.2). */
+export interface CalendarImportDoors {
+  add: (boatId: string, input: { name: string; icalUrl: string }) => Promise<ActionResponse<unknown>>;
+  sync: (calendarId: string) => Promise<ActionResponse<unknown>>;
+  setEnabled: (calendarId: string, enabled: boolean) => Promise<ActionResponse<unknown>>;
+  remove: (calendarId: string) => Promise<ActionResponse<unknown>>;
+}
+
+const STAFF_IMPORT_DOORS: CalendarImportDoors = {
+  add: addExternalCalendar,
+  sync: syncExternalCalendarNow,
+  setEnabled: setExternalCalendarEnabled,
+  remove: removeExternalCalendar,
+};
+
 export function ConnectedCalendars({
   boatId,
   calendars,
   feed,
+  doors = STAFF_IMPORT_DOORS,
 }: {
   boatId: string;
   calendars: ExternalCalendarRow[];
-  feed: BoatFeedLink;
+  /** The export feed; null leaves it out (the owner portal). */
+  feed: BoatFeedLink | null;
+  doors?: CalendarImportDoors;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -103,7 +121,7 @@ export function ConnectedCalendars({
                 size="sm"
                 className="h-8 shrink-0 gap-1.5 rounded-full px-3"
                 disabled={busy}
-                onClick={() => run(cal.id, () => syncExternalCalendarNow(cal.id), "Synced")}
+                onClick={() => run(cal.id, () => doors.sync(cal.id), "Synced")}
               >
                 <RefreshCw className="size-3.5" />
                 Retry
@@ -114,7 +132,7 @@ export function ConnectedCalendars({
               disabled={busy}
               aria-label={`Sync ${cal.name}`}
               onCheckedChange={(on) =>
-                run(cal.id, () => setExternalCalendarEnabled(cal.id, on), on ? "Sync resumed" : "Sync paused")
+                run(cal.id, () => doors.setEnabled(cal.id, on), on ? "Sync resumed" : "Sync paused")
               }
             />
             <button
@@ -123,7 +141,7 @@ export function ConnectedCalendars({
               aria-label={`Remove ${cal.name}`}
               onClick={() => {
                 if (window.confirm(`Remove "${cal.name}"? Its imported busy times go with it.`)) {
-                  void run(cal.id, () => removeExternalCalendar(cal.id), "Calendar removed");
+                  void run(cal.id, () => doors.remove(cal.id), "Calendar removed");
                 }
               }}
               className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-glass-strong hover:text-foreground"
@@ -133,8 +151,8 @@ export function ConnectedCalendars({
           </div>
         );
       })}
-      <ExportFeed boatId={boatId} feed={feed} />
-      <ConnectDialog boatId={boatId} open={connecting} onOpenChange={setConnecting} />
+      {feed ? <ExportFeed boatId={boatId} feed={feed} /> : null}
+      <ConnectDialog boatId={boatId} add={doors.add} open={connecting} onOpenChange={setConnecting} />
     </div>
   );
 }
@@ -209,7 +227,17 @@ function ExportFeed({ boatId, feed }: { boatId: string; feed: BoatFeedLink }) {
 }
 
 /** Connect: an iCal link whose events block the boat, checked again every hour. */
-function ConnectDialog({ boatId, open, onOpenChange }: { boatId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+function ConnectDialog({
+  boatId,
+  add,
+  open,
+  onOpenChange,
+}: {
+  boatId: string;
+  add: CalendarImportDoors["add"];
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [name, setName] = useState("");
@@ -224,7 +252,7 @@ function ConnectDialog({ boatId, open, onOpenChange }: { boatId: string; open: b
     }
     start(async () => {
       setError(null);
-      const result = await addExternalCalendar(boatId, { name, icalUrl: url });
+      const result = await add(boatId, { name, icalUrl: url });
       if (!result.success) {
         setError(saveError(result));
         return;

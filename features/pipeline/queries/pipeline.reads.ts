@@ -3,10 +3,16 @@ import type { Queryable } from "@/database/client";
 import { boats, customers, inquiries, ownerAccounts, tripBoats, trips } from "@/database/schema";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import { leadListConditions } from "@/features/inquiries/queries/inquiries.reads";
-import { DEFAULT_TIMEZONE, firstStartSql, isUuid, uniqueIds } from "@/features/trips/queries/trip-sql";
+import {
+  DEFAULT_TIMEZONE,
+  firstStartSql,
+  isUuid,
+  ownerDateTakenAtSql,
+  uniqueIds,
+} from "@/features/trips/queries/trip-sql";
 import { hasActiveBoat, listConditions } from "@/features/trips/queries/trips.reads";
 import { localDate } from "@/shared/domain/local-time";
-import type { BookedVia, Channel, RegionId } from "@/shared/domain/values";
+import type { BookedVia, Channel, OwnerApproval, OwnerDeclineReason, RegionId } from "@/shared/domain/values";
 import { leadLane, tripLane, type ItemLane } from "../domain/lanes";
 
 /**
@@ -161,6 +167,13 @@ export interface TripNextExtras {
     ownerOk: boolean;
     hasCaptain: boolean;
     ownerPayCents: number | null;
+    /** Where the owner's answer stands (ownerJob). */
+    ownerApproval: OwnerApproval;
+    askedAt: Date | null;
+    dueAt: Date | null;
+    declinedAt: Date | null;
+    declineReason: OwnerDeclineReason | null;
+    dateTakenAt: Date | null;
   }[];
 }
 
@@ -193,6 +206,12 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
       ownerConfirmedAt: tripBoats.ownerConfirmedAt,
       captainUserId: tripBoats.captainUserId,
       ownerPayCents: tripBoats.ownerPayCents,
+      ownerApproval: boats.ownerApproval,
+      askedAt: tripBoats.ownerAskedAt,
+      dueAt: tripBoats.ownerAnswerDueAt,
+      declinedAt: tripBoats.ownerDeclinedAt,
+      declineReason: tripBoats.ownerDeclineReason,
+      dateTakenAt: ownerDateTakenAtSql,
     })
     .from(tripBoats)
     .innerJoin(boats, eq(boats.id, tripBoats.boatId))
@@ -220,6 +239,12 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
           ownerOk: b.ownerConfirmedAt !== null,
           hasCaptain: b.captainUserId !== null,
           ownerPayCents: b.ownerPayCents,
+          ownerApproval: b.ownerApproval,
+          askedAt: b.askedAt,
+          dueAt: b.dueAt,
+          declinedAt: b.declinedAt,
+          declineReason: b.declineReason,
+          dateTakenAt: b.dateTakenAt,
         })),
     });
   }

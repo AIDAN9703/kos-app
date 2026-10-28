@@ -14,7 +14,8 @@ import { getMyOwnerView } from "@/features/owner-dashboard/owner.data";
 
 /**
  * The people who can see this owner's boats: Owners (everything, money
- * included) and Managers (boats, calendar and charters). Owners only.
+ * included) and Managers (boats, calendar and charters). Owners only,
+ * reached from the account menu (PORTALS 4.1).
  */
 export default async function OwnerTeamPage() {
   const session = await requireOwner();
@@ -24,10 +25,7 @@ export default async function OwnerTeamPage() {
 
   return (
     <GlassPage>
-      <GlassHeader
-        title="Team"
-        meta={<span>Invite a captain or boat manager to see the boats and charters.</span>}
-      />
+      <GlassHeader title="Team" />
       <div className="max-w-3xl">
         <TeamPanel
           title={view.accountName}

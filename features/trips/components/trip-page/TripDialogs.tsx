@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { CaptainPicker } from "@/features/crew/components/CaptainPicker";
 import { ClassifyRefundDialog } from "@/features/payments/components/staff/ClassifyRefundDialog";
@@ -14,6 +15,7 @@ import { AnswerForOwnerDialog } from "../AnswerForOwnerDialog";
 import { CancelRefundDialog } from "./CancelRefundDialog";
 import { LostDialog, MoveOrRefundDialog, PayLaterDialog } from "./close-dialogs";
 import { CommissionDialog, CostsDialog, OwnerPayDialog, ScheduleDialog } from "./money-dialogs";
+import { OfferBoatDialog } from "./OfferBoatDialog";
 import { useTripRunner } from "./TripRunner";
 
 /**
@@ -33,6 +35,7 @@ export type TripDialog =
   | { kind: "classify"; refundId: string }
   | { kind: "cancel-refund" }
   | { kind: "answer-for-owner"; tripBoatId: string }
+  | { kind: "offer-boat"; tripBoatId: string }
   | { kind: "captain"; tripBoatId: string }
   | { kind: "move-or-refund" }
   | { kind: "lost" }
@@ -53,9 +56,29 @@ export function TripDialogsProvider({ trip, children }: { trip: TripPageVM; chil
   return (
     <DialogsContext.Provider value={open}>
       {children}
+      <OpenFromLink trip={trip} open={open} />
       {dialog ? <Host trip={trip} dialog={dialog} close={close} open={open} /> : null}
     </DialogsContext.Provider>
   );
+}
+
+/**
+ * ?offer=<tripBoatId> (Needs you's and Trips' Offer another boat) opens that
+ * dialog once, and leaves the address clean.
+ */
+function OpenFromLink({ trip, open }: { trip: TripPageVM; open: (d: TripDialog) => void }) {
+  const params = useSearchParams();
+  const router = useRouter();
+  const path = usePathname();
+  const offer = params.get("offer");
+  useEffect(() => {
+    if (!offer) return;
+    if (trip.boats.some((b) => b.tripBoatId === offer && b.removedAt === null)) {
+      open({ kind: "offer-boat", tripBoatId: offer });
+    }
+    router.replace(path, { scroll: false });
+  }, [offer, trip.boats, open, router, path]);
+  return null;
 }
 
 function Host({
@@ -114,10 +137,15 @@ function Host({
             tripBoatId: b.tripBoatId,
             stage: trip.stage,
             ownerLabel: b.ownerLabel,
+            fleet: b.ownerIsHouse,
             detail: `${trip.tripRef} · ${b.boatName} · ${formatInTimeZone(b.startsAt, trip.timezone, "EEE MMM d")}`,
           }}
         />
       );
+    }
+    case "offer-boat": {
+      const b = boat(dialog.tripBoatId);
+      return b ? <OfferBoatDialog trip={trip} boat={b} onClose={close} /> : null;
     }
     case "captain": {
       const b = boat(dialog.tripBoatId);

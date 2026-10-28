@@ -9,7 +9,7 @@ import {
 } from "@/features/availability/domain/slot";
 import type { FreeBoatCard } from "@/features/availability/fleet.types";
 import { localDate, minutesAfterLocalMidnight, type LocalDate } from "@/shared/domain/local-time";
-import type { Channel, RegionId } from "@/shared/domain/values";
+import type { Channel, RegionId, StaffAnswerVia } from "@/shared/domain/values";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { inputToCents } from "../trip-page/money-input";
 
@@ -263,6 +263,8 @@ export function tripInput(
     /** False saves the trip unpriced (no boat has a price yet): staff price it on its page. */
     priced: boolean;
     send: { email: boolean; sms: boolean; holdHours: number } | null;
+    /** "I already have the owner's OK" (PORTALS 7.2.2): the quote goes now, the OK recorded. */
+    ownerOk?: { via: StaffAnswerVia; note: string } | null;
     acknowledgeWarnings: boolean;
   }
 ) {
@@ -291,6 +293,7 @@ export function tripInput(
         }
       : undefined,
     send: o.send,
+    ownerOk: o.send && o.ownerOk ? { via: o.ownerOk.via, note: o.ownerOk.note.trim() || null } : null,
     acknowledgeWarnings: o.acknowledgeWarnings,
   };
 }
@@ -413,10 +416,26 @@ export function whereItGoes(
 
 export type SaveKind = "lead" | "quote" | "none";
 
+/** The owners who must say yes before the quote goes (Ask boats), as staff say them. */
+export function ownersToAsk(preview: Pick<PricePreview, "boats"> | null): string[] {
+  return [...new Set((preview?.boats ?? []).filter((b) => b.asksOwner).map((b) => b.ownerLabel))];
+}
+
+/**
+ * The gold button's words for a quote (PORTALS 9.4): "Ask Bayview and send"
+ * when a boat asks its owner, else "Send the quote", as it is once "I
+ * already have the owner's OK" is ticked.
+ */
+export function sendLabel(preview: Pick<PricePreview, "boats"> | null, haveOwnersOk: boolean): string {
+  const owners = ownersToAsk(preview);
+  if (haveOwnersOk || owners.length === 0) return "Send the quote";
+  return `Ask ${owners.length === 1 ? owners[0] : "the owners"} and send`;
+}
+
 /**
  * What the gold button does (PORTALS 9.4): "Save lead" with no boat yet
- * (not when the trip comes from a lead already), else "Send the quote".
- * Asking the owner first ("Ask Bayview and send") is wave 4.
+ * (not when the trip comes from a lead already), else send the quote
+ * (sendLabel's words: asking the owner first on an Ask boat).
  */
 export function saveKind(d: ComposerDraft, converting: boolean): SaveKind {
   if (d.boats.length > 0) return "quote";

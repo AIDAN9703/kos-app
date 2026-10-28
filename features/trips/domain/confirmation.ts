@@ -49,13 +49,15 @@ export const NO_OWNER_ANSWER = {
 } as const;
 
 /**
- * Staff answering yes for the owner (Answer for the owner, PORTALS 2.2): how
- * the owner said it, and the note, now optional (0091). A yes clears any no.
+ * A yes from the owner (PORTALS 7.6): by link or in the portal, or staff
+ * answering for them by phone or text (Answer for the owner, 2.2). How they
+ * said it, who recorded it (null for the link), and the note, now optional
+ * (0091). A yes clears any no.
  */
 export function staffOwnerYes(i: {
   at: Date;
-  userId: string;
-  via: StaffAnswerVia;
+  userId: string | null;
+  via: StaffAnswerVia | "LINK" | "PORTAL";
   note: string | null | undefined;
 }) {
   return {

@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import { chartersWithin, earningsByBoat, nextPayout } from "./owner-analytics";
+import { attentionItems, buildOutlook } from "./owner-insights";
+import type { OwnerBoat, OwnerCharter } from "./owner.types";
+
+const TZ = "America/New_York";
+// Thu Nov 5, 2026, 9 AM in Miami (PORTALS 9.10's mockup day).
+const NOW = new Date("2026-11-05T14:00:00Z");
+
+function boat(over: Partial<OwnerBoat> = {}): OwnerBoat {
+  return {
+    id: "kismet",
+    name: "Kismet",
+    category: "YACHT",
+    active: true,
+    managedBy: "KOS",
+    listingStatus: "APPROVED",
+    reviewNote: null,
+    insuranceExpiry: null,
+    photoCount: 8,
+    mainImage: null,
+    locationLabel: null,
+    regionId: "miami",
+    timezone: TZ,
+    capacity: 12,
+    lengthFt: 55,
+    make: "Azimut",
+    model: "55",
+    yearBuilt: 2019,
+    ...over,
+  };
+}
+
+function charter(over: Partial<OwnerCharter> = {}): OwnerCharter {
+  return {
+    id: "tb-1",
+    tripRef: "KOS-1042",
+    boatId: "kismet",
+    boatName: "Kismet",
+    timezone: TZ,
+    stage: "RESERVED",
+    status: "BOOKED",
+    confirmed: false,
+    startsAt: new Date("2026-11-07T15:00:00Z"),
+    endsAt: new Date("2026-11-07T19:00:00Z"),
+    guests: 10,
+    occasion: "Birthday",
+    payoutCents: 2_400_00,
+    paidOutCents: 0,
+    heldCents: 0,
+    payState: "BOOKED",
+    answer: { state: "YES", askedAt: null, dueAt: null, answeredAt: null, via: "AUTO", declineReason: null },
+    ...over,
+  };
+}
+
+describe("Needs attention: problems only (PORTALS 4.1)", () => {
+  it("says the insurance ends, with the one thing to do", () => {
+    const items = attentionItems([boat({ insuranceExpiry: new Date("2026-12-01T12:00:00Z") })], NOW);
+    expect(items).toEqual([
+      {
+        id: "kismet:insurance",
+        tone: "warning",
+        title: "Kismet's insurance ends Dec 1",
+        href: "/owner/boats/kismet?tab=listing#insurance",
+        cta: "Upload the new policy",
+      },
+    ]);
+  });
+
+  it("asks the Owner role to choose how they're paid, and flags a returned payout", () => {
+    const items = attentionItems([boat()], NOW, { payoutMethodSet: false, payoutFailed: true });
+    expect(items.map((i) => i.title)).toEqual(["Your bank returned a payout", "Choose how KOS pays you"]);
+    expect(attentionItems([boat()], NOW, { payoutMethodSet: true, payoutFailed: false })).toEqual([]);
+  });
+
+  it("leaves out what isn't a problem (a listing with KOS, a hidden boat)", () => {
+    expect(attentionItems([boat({ managedBy: "OWNER", listingStatus: "IN_REVIEW", active: false })], NOW)).toEqual([]);
+  });
+});
+
+describe("the 4-week outlook (PORTALS 9.10)", () => {
+  it("marks booked over held over blocked, by the boat's day, and counts open weekend days", () => {
+    const outlook = buildOutlook(
+      [boat()],
+      [
+        // Sat Nov 7: a trip and a block the same day; the trip wins.
+        { boatId: "kismet", kind: "block", startsAt: new Date("2026-11-07T05:00:00Z"), endsAt: new Date("2026-11-08T05:00:00Z") },
+        { boatId: "kismet", kind: "trip", startsAt: new Date("2026-11-07T15:00:00Z"), endsAt: new Date("2026-11-07T19:00:00Z") },
+        // Sat Nov 14: held for a request.
+        { boatId: "kismet", kind: "hold", startsAt: new Date("2026-11-14T18:00:00Z"), endsAt: new Date("2026-11-14T22:00:00Z") },
+        // Fri Nov 20: imported from Boatsetter, counted as blocked.
+        { boatId: "kismet", kind: "import", startsAt: new Date("2026-11-20T15:00:00Z"), endsAt: new Date("2026-11-20T19:00:00Z") },
+        // Another owner's boat: not on this row.
+        { boatId: "other", kind: "trip", startsAt: new Date("2026-11-08T15:00:00Z"), endsAt: new Date("2026-11-08T19:00:00Z") },
+      ],
+      NOW
+    );
+    expect(outlook.days).toHaveLength(28);
+    expect(outlook.days[0]).toMatchObject({ key: "2026-11-05", today: true, month: "Nov" });
+    const [row] = outlook.boats;
+    expect(row.states).toEqual({ "2026-11-07": "booked", "2026-11-14": "held", "2026-11-20": "blocked" });
+    // 12 Fri–Sun days from Nov 5 to Dec 2, less the three busy ones.
+    expect(row.openWeekendDays).toBe(9);
+    expect(outlook.openWeekendDays).toBe(9);
+  });
+
+  it("leaves hidden boats off", () => {
+    expect(buildOutlook([boat({ active: false })], [], NOW).boats).toEqual([]);
+  });
+});
+
+describe("Earnings: next payout, by boat, charters ahead (PORTALS 9.12)", () => {
+  it("adds up the earliest payout day", () => {
+    const charters = [
+      charter(),
+      charter({ id: "tb-2", boatId: "solstice", payoutCents: 3_000_00, startsAt: new Date("2026-11-21T15:00:00Z"), endsAt: new Date("2026-11-21T19:00:00Z") }),
+      charter({ id: "tb-3", payState: "PAID", paidOutCents: 2_400_00 }),
+    ];
+    const next = nextPayout(charters, NOW);
+    expect(next?.amountCents).toBe(2_400_00);
+    expect(next && next.on.toISOString().slice(0, 10)).toBe("2026-11-08");
+    expect(nextPayout([charter({ payState: "DECIDING" })], NOW)).toBeNull();
+  });
+
+  it("splits paid this year from booked ahead, per boat", () => {
+    const rows = earningsByBoat(
+      [
+        charter(),
+        charter({
+          id: "tb-0",
+          status: "COMPLETED",
+          stage: "COMPLETED",
+          payState: "PAID",
+          paidOutCents: 1_800_00,
+          payoutCents: 1_800_00,
+          startsAt: new Date("2026-10-10T15:00:00Z"),
+          endsAt: new Date("2026-10-10T19:00:00Z"),
+        }),
+        charter({ id: "tb-r", status: "REQUEST", payState: null }),
+      ],
+      [boat(), boat({ id: "solstice", name: "Solstice" })],
+      NOW
+    );
+    expect(rows).toEqual([
+      { boatId: "kismet", boatName: "Kismet", model: "Azimut 55", paidThisYearCents: 1_800_00, bookedAheadCents: 2_400_00 },
+    ]);
+  });
+
+  it("counts booked charters in the next 90 days", () => {
+    expect(chartersWithin([charter(), charter({ id: "x", startsAt: new Date("2027-03-01T15:00:00Z") })], NOW, 90)).toBe(1);
+  });
+});

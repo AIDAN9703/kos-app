@@ -1,42 +1,31 @@
 import { redirect } from "next/navigation";
 import { requireOwner } from "@/shared/lib/utils/auth-utils";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
-import { GlassHeader, GlassPage, GlassPanel, GlassStat } from "@/shared/admin/components/glass";
-import { CHIP_TONE_CLASSES } from "@/features/owner-dashboard/components/CharterList";
+import { sumCents } from "@/shared/money";
+import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { EarningsChart } from "@/features/owner-dashboard/components/EarningsChart";
-import { PayoutsList } from "@/features/owner-dashboard/components/PayoutsList";
+import { ToneChip } from "@/features/owner-dashboard/components/ToneChip";
 import {
   buildMonthly,
   buildOwnerAnalytics,
   buildStatement,
+  earningsByBoat,
+  nextPayout,
 } from "@/features/owner-dashboard/owner-analytics";
-import {
-  PAY_STATE_TONES,
-  payoutSummary,
-  payStateHelp,
-  tripLength,
-} from "@/features/owner-dashboard/owner-presentation";
+import { payoutAmount } from "@/features/owner-dashboard/owner-presentation";
+import { charterPayoutWords } from "@/features/owner-dashboard/payout-words";
 import { getMyBoats, getMyCharters, getMyOwnerView } from "@/features/owner-dashboard/owner.data";
 import { PayoutSetupCard } from "@/features/owner-payouts/components/PayoutSetupCard";
-import {
-  getMyPayoutSetup,
-  getMyPayouts,
-  syncMyDirectDeposit,
-} from "@/features/owner-payouts/owner-payouts.data";
+import { getMyPayoutSetup, getMyPayouts, syncMyDirectDeposit } from "@/features/owner-payouts/owner-payouts.data";
 
 /**
- * Earnings, Airbnb-style: the headline money, the months behind and the
- * months already booked ahead, each boat's share, how KOS pays them, a
- * statement of every charter with what it pays and where that stands, and
- * every payout. Owners only: managers never see the money.
+ * Earnings (PORTALS 9.12), the Owner role only: how they're paid (at the top
+ * until it's set up), the next payout, paid this year and booked ahead, the
+ * months behind and ahead, each boat, and a statement by month where every
+ * charter carries one payout word and its sentence (8.7).
  */
-export default async function OwnerEarningsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ stripe?: string }>;
-}) {
+export default async function OwnerEarningsPage({ searchParams }: { searchParams: Promise<{ stripe?: string }> }) {
   await requireOwner();
   const [view, { stripe }] = await Promise.all([getMyOwnerView(), searchParams]);
   if (!view.canSeeMoney) redirect("/owner");
@@ -44,161 +33,148 @@ export default async function OwnerEarningsPage({
     getMyBoats(),
     getMyCharters(),
     // Back from Stripe's setup pages: read where it stands (what we have if Stripe is down).
-    stripe === "return"
-      ? syncMyDirectDeposit().catch(() => getMyPayoutSetup())
-      : getMyPayoutSetup(),
+    stripe === "return" ? syncMyDirectDeposit().catch(() => getMyPayoutSetup()) : getMyPayoutSetup(),
     getMyPayouts(),
   ]);
   const now = new Date();
-  const { kpis, byBoat } = buildOwnerAnalytics(charters, boats, now);
-  const timeline = buildMonthly(charters, now, 11, 3);
   const year = now.getFullYear();
-
-  // The statement: every charter that pays (or paid), newest first, grouped by month.
+  const { kpis } = buildOwnerAnalytics(charters, boats, now);
+  const next = nextPayout(charters, now);
+  const byBoat = earningsByBoat(charters, boats, now);
   const months = buildStatement(charters);
-  const maxShare = Math.max(...byBoat.map((b) => b.sharePercent), 1);
+  const how = { method: setup.payoutMethod, bankLast4: setup.stripeBankLast4 };
+  const setUp =
+    setup.payoutMethod === "ZELLE" ? Boolean(setup.zelleContact) : setup.payoutMethod === "STRIPE" && setup.stripeReady;
+  const thisMonth = formatBoatLocal(now, boats[0]?.timezone ?? "America/New_York", "yyyy-MM");
+  const setupCard = <PayoutSetupCard setup={setup} linkExpired={stripe === "refresh"} />;
 
   return (
     <GlassPage>
       <GlassHeader title="Earnings" />
-
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          <GlassStat
-            size="lg"
-            label={`Earned in ${year}`}
-            value={formatCentsAsWholeDollars(kpis.earningsThisYearCents)}
-          />
-          <GlassStat
-            size="lg"
-            label={`Paid in ${year}`}
-            value={formatCentsAsWholeDollars(kpis.paidThisYearCents)}
-          />
-          <GlassStat
-            size="lg"
-            label="Owed to you"
-            value={
-              <span className={payouts.owedNowCents > 0 ? "text-primary-strong" : undefined}>
-                {formatCentsAsWholeDollars(payouts.owedNowCents)}
+        {setUp ? null : setupCard}
+
+        <GlassPanel>
+          <p className="text-sm text-muted-foreground">Next payout</p>
+          <p className="flex flex-wrap items-baseline gap-x-2 text-foreground">
+            <span className="text-4xl font-semibold tracking-tight tabular-nums">
+              {next ? formatCentsAsWholeDollars(next.amountCents) : "—"}
+            </span>
+            {next ? (
+              <span className="text-base font-medium text-muted-foreground">
+                · {formatBoatLocal(next.on, next.timezone, "EEE MMM d")}
               </span>
-            }
-          />
-          <GlassStat
-            size="lg"
-            label="Booked ahead"
-            value={formatCentsAsWholeDollars(kpis.bookedAheadCents)}
-          />
-        </div>
+            ) : null}
+          </p>
+          <div className="grid grid-cols-1 gap-2.5 sm:max-w-md sm:grid-cols-2">
+            <Chip label={`Paid in ${year}`} value={formatCentsAsWholeDollars(kpis.paidThisYearCents)} />
+            <Chip label="Booked ahead" value={formatCentsAsWholeDollars(kpis.bookedAheadCents)} />
+          </div>
+        </GlassPanel>
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-          <EarningsChart monthly={timeline} title="By month" className="xl:col-span-8" />
-          <GlassPanel title={`By boat, ${year}`} className="xl:col-span-4">
-            <ul className="space-y-4">
-              {byBoat.map((b) => (
-                <li key={b.boatId}>
-                  <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="truncate font-medium text-foreground">{b.boatName}</span>
-                    <span className="shrink-0 font-semibold text-foreground tabular-nums">
-                      {b.earningsCents > 0 ? formatCentsAsWholeDollars(b.earningsCents) : "—"}
-                    </span>
-                  </div>
-                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-glass-inset">
-                    <div
-                      className="h-full rounded-full bg-primary"
-                      style={{ width: `${(b.sharePercent / maxShare) * 100}%` }}
-                    />
-                  </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {b.charters} {b.charters === 1 ? "charter" : "charters"} · {b.hours} hours on
-                    the water
-                  </p>
-                </li>
-              ))}
-            </ul>
+          <EarningsChart monthly={buildMonthly(charters, now, 11, 3)} title="By month" className="xl:col-span-8" />
+          <GlassPanel title="By boat" className="xl:col-span-4">
+            {byBoat.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No earnings yet.</p>
+            ) : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-muted-foreground">
+                    <th className="pb-2 font-medium">Boat</th>
+                    <th className="pb-2 text-right font-medium">Paid in {year}</th>
+                    <th className="pb-2 text-right font-medium">Booked ahead</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-glass-border">
+                  {byBoat.map((b) => (
+                    <tr key={b.boatId}>
+                      <td className="py-2.5">
+                        <span className="block font-medium text-foreground">{b.boatName}</span>
+                        {b.model ? <span className="block text-xs text-muted-foreground">{b.model}</span> : null}
+                      </td>
+                      <td className="py-2.5 text-right font-semibold text-foreground tabular-nums">
+                        {formatCentsAsWholeDollars(b.paidThisYearCents)}
+                      </td>
+                      <td className="py-2.5 text-right text-foreground tabular-nums">
+                        {formatCentsAsWholeDollars(b.bookedAheadCents)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </GlassPanel>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-          <PayoutSetupCard
-            setup={setup}
-            linkExpired={stripe === "refresh"}
-            className="xl:col-span-7"
-          />
-          <PayoutsList payouts={payouts} className="xl:col-span-5" />
-        </div>
-
-        <GlassPanel title="Statement" className="p-0">
+        <GlassPanel title="Statement">
           {months.length === 0 ? (
-            <p className="px-5 pb-8 text-center text-sm text-muted-foreground">
-              Every charter shows here with what it pays you and whether it&apos;s been paid.
-            </p>
+            <p className="py-6 text-center text-sm text-muted-foreground">No charters yet. Your first earnings will show here.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead>
-                  <tr className="border-y border-glass-border text-left text-xs text-muted-foreground">
-                    <th className="px-5 py-2.5 font-medium">Date</th>
-                    <th className="py-2.5 font-medium">Boat</th>
-                    <th className="py-2.5 font-medium">Trip</th>
-                    <th className="py-2.5 text-right font-medium">Your earnings</th>
-                    <th className="px-5 py-2.5 text-right font-medium">Status</th>
-                  </tr>
-                </thead>
-                {months.map((month) => (
-                  <tbody key={month.key} className="divide-y divide-glass-border">
-                    <tr className="bg-glass-inset">
-                      <th
-                        colSpan={3}
-                        scope="rowgroup"
-                        className="px-5 py-2 text-left text-xs font-semibold text-foreground"
-                      >
-                        {month.label}
-                      </th>
-                      <td className="py-2 text-right text-xs font-semibold text-foreground tabular-nums">
-                        {formatCentsAsWholeDollars(month.totalCents)}
-                      </td>
-                      <td />
-                    </tr>
-                    {month.rows.map((c) => {
-                      const payout = payoutSummary(c);
-                      const state = c.payState ?? "NONE";
-                      return (
-                        <tr key={c.id}>
-                          <td className="px-5 py-3 text-foreground tabular-nums">
-                            {formatBoatLocal(c.startsAt, c.timezone, "EEE, MMM d")}
-                          </td>
-                          <td className="py-3 text-foreground">
-                            {c.boatName}
-                            <span className="block text-xs text-muted-foreground tabular-nums">
-                              {c.tripRef}
-                              {c.status === "CANCELLED" ? " · Cancelled" : ""}
-                            </span>
-                          </td>
-                          <td className="py-3 text-muted-foreground">{tripLength(c)}</td>
-                          <td className="py-3 text-right font-semibold text-foreground tabular-nums">
-                            {payout.amount ?? "—"}
-                          </td>
-                          <td className="px-5 py-3 text-right">
-                            <span
-                              title={payStateHelp(state, c, now)}
-                              className={cn(
-                                "rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ring-1 ring-inset",
-                                CHIP_TONE_CLASSES[PAY_STATE_TONES[state]]
-                              )}
-                            >
-                              {payout.note}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                ))}
-              </table>
+            <div className="flex flex-col gap-5">
+              {months.map((month) => {
+                const paid = sumCents(month.rows.map((c) => c.paidOutCents));
+                const ahead = sumCents(month.rows.filter((c) => c.payState === "BOOKED").map((c) => c.payoutCents ?? 0));
+                const sameYear = month.key.startsWith(String(year));
+                return (
+                  <section key={month.key} aria-label={month.label}>
+                    <header className="flex items-baseline justify-between gap-3 border-b border-glass-border pb-2">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        {sameYear ? month.label.split(" ")[0] : month.label}
+                      </h3>
+                      <span className="text-xs text-muted-foreground tabular-nums">
+                        {[
+                          paid > 0 ? `${formatCentsAsWholeDollars(paid)} paid` : null,
+                          ahead > 0 || month.key >= thisMonth ? `${formatCentsAsWholeDollars(ahead)} ahead` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || formatCentsAsWholeDollars(month.totalCents)}
+                      </span>
+                    </header>
+                    <ul className="divide-y divide-glass-border">
+                      {month.rows.map((c) => {
+                        const words = charterPayoutWords(c, how, payouts.history, now);
+                        return (
+                          <li key={c.id} className="flex flex-col gap-1.5 py-3 sm:flex-row sm:items-start sm:gap-4">
+                            <div className="flex min-w-0 flex-1 items-baseline justify-between gap-3">
+                              <p className="min-w-0 truncate text-sm text-foreground">
+                                <span className="font-medium">
+                                  {formatBoatLocal(c.startsAt, c.timezone, "MMM d")} · {c.boatName}
+                                </span>
+                                <span className="text-muted-foreground tabular-nums"> · {c.tripRef}</span>
+                              </p>
+                              <span className="shrink-0 font-semibold text-foreground tabular-nums">
+                                {payoutAmount(c) ?? "—"}
+                              </span>
+                            </div>
+                            {words ? (
+                              <div className="flex flex-col items-start gap-1 sm:w-72 sm:shrink-0">
+                                <ToneChip tone={words.tone}>{words.chip}</ToneChip>
+                                <p className="text-xs text-muted-foreground">{words.sentence}</p>
+                              </div>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </section>
+                );
+              })}
             </div>
           )}
         </GlassPanel>
+
+        {setUp ? setupCard : null}
       </div>
     </GlassPage>
+  );
+}
+
+function Chip({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 rounded-2xl border border-glass-border bg-glass-inset px-4 py-3">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-xl font-semibold text-foreground tabular-nums">{value}</span>
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import type { DraftBlock, EmailDraft } from "./draft";
 import { hi, longDate, money, shortDate } from "./format";
 import type { Built } from "./guest";
 import type { OwnerPayoutLine, TemplateData } from "./index";
+import type { OwnerCharterTemplate } from "./owner";
 
 /**
  * Account, owner and team templates: an email draft (laid out by
@@ -281,7 +282,9 @@ export const accountTemplates = {
     sms: `KOS: ${a.subject}${a.link ? ` ${a.link}` : ""}`,
   }),
 } satisfies {
-  [K in keyof TemplateData as K extends `guest.${string}` | `captain.${string}` ? never : K]: (
+  [K in keyof TemplateData as K extends `guest.${string}` | `captain.${string}` | OwnerCharterTemplate
+    ? never
+    : K]: (
     d: TemplateData[K]
   ) => Built;
 };

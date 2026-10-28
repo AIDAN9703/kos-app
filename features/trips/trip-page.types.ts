@@ -1,4 +1,5 @@
-import type { OwnerAnswerVia } from "@/shared/domain/values";
+import type { OwnerJobKind, OwnerLineTone } from "./domain/owner-job";
+import type { OwnerAnswerVia, OwnerApproval, OwnerDeclineReason } from "@/shared/domain/values";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { Next } from "@/features/pipeline/domain/next-move";
 import type { LocalDate } from "@/shared/domain/local-time";
@@ -117,10 +118,13 @@ export interface TripPageVM {
     /** How the owner answered (0091): link, portal, phone, text, or AUTO for KOS fleet and pre-approved boats. */
     ownerAnsweredVia: OwnerAnswerVia | null;
     ownerConfirmationNote: string | null;
-    /** The owner's OK is a job now (Trips' Next rule): a KOS fleet boat only once booked and close. */
-    ownerOkDue: boolean;
-    /** An owner's boat waiting on its OK: "18h left", "overdue". Null otherwise. */
-    ownerAnswerLeft: string | null;
+    /** Ask or Pre-approved (PORTALS 7.1). */
+    ownerApproval: OwnerApproval;
+    /** Where the owner's OK stands as staff's job (ownerJob): what the owner line offers. */
+    ownerJob: OwnerJobKind;
+    ownerDeclineReason: OwnerDeclineReason | null;
+    /** The owner line's words: "Asked 40 min ago · answer by 6:00 PM" (ownerLineWords). */
+    ownerStatus: { text: string; tone: OwnerLineTone };
     removedAt: Date | null;
     removedReason: string | null;
     /** Null without trip:view-economics. */
@@ -283,6 +287,10 @@ export interface PricePreview {
     timezone: string;
     capacity: number;
     ownerIsHouse: boolean;
+    /** The owner says yes before the quote goes (an Ask boat, PORTALS 7.1). */
+    asksOwner: boolean;
+    /** The owner as this viewer says it: "Bayview", "KOS fleet", or "the owner" for outside brokers. */
+    ownerLabel: string;
     /** What the boat's rates give for this length, or null (price it by hand). */
     rate: RateCharter | null;
     /** The charter the lines use: by hand, else the rate. Null when there's neither. */

@@ -15,7 +15,7 @@ import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import type { BoatBookingPatch } from "@/features/boats/queries/boat-rates.writes";
 import * as boatUseCases from "@/features/boats/use-cases";
 import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
-import { addDays, startOfLocalDay, type LocalDate } from "@/shared/domain/local-time";
+import { endOfLocalDay } from "@/shared/domain/local-time";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -112,9 +112,4 @@ async function boatTimezone(
   const facts = await getBoatCalendarFacts(db, boatId);
   if (!facts) throw new AccessDenied("That boat doesn't exist.", 404);
   return facts.timezone;
-}
-
-/** The last second of the day on that clock: insurance that ends "on" a date covers it. */
-function endOfLocalDay(day: LocalDate, timezone: string): Date {
-  return new Date(startOfLocalDay(addDays(day, 1), timezone).getTime() - 1000);
 }

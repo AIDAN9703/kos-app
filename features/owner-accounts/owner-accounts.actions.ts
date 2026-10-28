@@ -59,6 +59,14 @@ export async function updateOwnerAccountAction(accountId: string, input: unknown
   );
 }
 
+export async function setOwnerTextsAgreedAction(accountId: string, input: unknown) {
+  return run(
+    () => ownersData.setOwnerTextsAgreed(accountId, input),
+    "Couldn't save that.",
+    "Saved."
+  );
+}
+
 export async function deleteOwnerAccountAction(accountId: string) {
   return run(
     () => ownersData.deleteOwnerAccount(accountId),

@@ -3,7 +3,7 @@ import "server-only";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { listTimeline } from "@/features/history/queries/events.reads";
-import { ownerOkDue } from "@/features/reports/domain/needs-you";
+import { answersForOwner, canAskAgain, ownerJob, ownerLineWords } from "@/features/trips/domain/owner-job";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { AccessDenied } from "@/shared/lib/errors";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
@@ -15,20 +15,37 @@ import { listOwnerWaiting } from "./queries/people.reads";
  * The owner face (PORTALS 9.7, /admin/people/owners/[id]). The owner's
  * record, boats, payouts and team come from the owner-accounts and
  * owner-payouts doors; this adds what only the face shows: the boats on
- * upcoming trips that wait for the owner's OK (the rows Needs you asks
- * about: ownerOkDue), and the owner's timeline.
+ * upcoming trips that wait for the owner's answer (ownerJob: asked, overdue,
+ * never asked, or under 3 hours to go), with Ask again and Answer for, and
+ * the owner's timeline.
  */
 export async function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceExtras> {
   await assertCan({ owner: ["view"], trip: ["view-all"] });
   if (!isUuid(accountId)) throw new AccessDenied("Owner not found", 404);
   const now = new Date();
   const { notConfirmedAlertHours } = await getPolicy(db);
-  const waiting = (await listOwnerWaiting(db, accountId, now)).filter((w) =>
-    ownerOkDue(w, now, notConfirmedAlertHours)
-  );
+  const waiting = (await listOwnerWaiting(db, accountId, now)).flatMap((w) => {
+    const facts = { ...w, ownerIsHouse: w.isHouse, ownerOk: false };
+    const job = ownerJob(facts, now, notConfirmedAlertHours);
+    if (!answersForOwner(job)) return [];
+    const status = ownerLineWords({
+      job,
+      ownerIsHouse: w.isHouse,
+      ownerApproval: w.ownerApproval,
+      ownerConfirmedAt: null,
+      ownerAnsweredVia: null,
+      confirmedBy: null,
+      askedAt: w.askedAt,
+      holdExpiresAt: null,
+      open: true,
+      now,
+      timezone: w.timezone,
+    });
+    return [{ w, status, canAsk: canAskAgain(job, w.isHouse) }];
+  });
   const timeline = await listTimeline(db, { ownerAccountId: accountId }, 100);
   return {
-    waiting: waiting.map((w) => ({
+    waiting: waiting.map(({ w, status, canAsk }) => ({
       tripId: w.tripId,
       tripRef: formatTripRef(w.tripNumber),
       tripBoatId: w.tripBoatId,
@@ -39,6 +56,10 @@ export async function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceEx
       timezone: w.timezone,
       guestCount: w.guestCount,
       occasion: w.occasion,
+      status: status.text,
+      late: status.tone === "late",
+      canAskAgain: canAsk,
+      fleet: w.isHouse,
     })),
     timeline,
   };

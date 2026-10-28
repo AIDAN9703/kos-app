@@ -95,6 +95,7 @@ const boatBaseSchema = z.object({
   registrationNumber: z.string().optional().nullable(),
   hullId: z.string().optional().nullable(),
   insuranceInfo: z.string().optional().nullable(),
+  insuranceDocumentUrl: z.string().url().max(2000).optional().nullable(),
 });
 
 /**

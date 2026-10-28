@@ -19,15 +19,16 @@ export const metadata: Metadata = {
  * background runs edge to edge, then caps its own content.
  */
 export default async function OwnerLayout({ children }: { children: ReactNode }) {
-  await requireOwner();
+  const session = await requireOwner();
   const view = await getMyOwnerView();
+  const user = { name: session.user.name, email: session.user.email, image: session.user.profileImage };
 
   return (
     <div
       data-admin-theme
       className="flex h-svh flex-col overflow-hidden bg-background font-sans text-foreground antialiased"
     >
-      <OwnerHeader view={view} />
+      <OwnerHeader view={view} user={user} />
       <main className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6 md:py-6 xl:px-12">
         <div className="flex min-h-full flex-col">{children}</div>
       </main>

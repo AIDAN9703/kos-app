@@ -112,7 +112,7 @@ async function attempt(m: OutgoingMessage, stored: StoredMessage): Promise<SendR
 
   const consent = requiredConsent(m);
   const consentProblem = consent
-    ? consentSkipReason(consent, await getRecipientConsent(db, m.links))
+    ? consentSkipReason(consent, await getRecipientConsent(db, m.links, m.audience))
     : null;
   if (consentProblem) {
     await finish({ status: "SKIPPED", skippedReason: consentProblem });

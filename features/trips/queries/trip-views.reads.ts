@@ -1,4 +1,17 @@
-import { and, asc, eq, getTableColumns, gt, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  getTableColumns,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import {
   boatExternalCalendarEvents,
@@ -751,11 +764,14 @@ export async function getGuestTripData(
 }
 
 const OWNER_STAGES: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
+/** Not booked yet: an owner sees these once asked or answered (PORTALS 4.1, Requests). */
+const ASK_STAGES: TripStage[] = ["REQUESTED", "QUOTED"];
 
 /**
- * Owner portal rows: date, time, boat, guest count and occasion. No guest
- * contact or guest price (Luke #12); a MANAGER sees no money. Booked and
- * cancelled trips only, never a dropped boat or a hidden trip.
+ * Owner portal rows: date, time, boat, guest count and occasion, and the
+ * owner's answer. No guest contact or guest price (Luke #12); a MANAGER sees
+ * no money. Booked and cancelled trips, and asks (a Requested or Quoted trip
+ * the owner was asked about or answered), never a dropped boat or a hidden trip.
  */
 export async function listOwnerTripBoats(
   q: Queryable,
@@ -778,6 +794,12 @@ export async function listOwnerTripBoats(
       occasion: trips.occasion,
       ownerAccountId: tripBoats.ownerAccountId,
       ownerPayCents: tripBoats.ownerPayCents,
+      askedAt: tripBoats.ownerAskedAt,
+      dueAt: tripBoats.ownerAnswerDueAt,
+      confirmedAt: tripBoats.ownerConfirmedAt,
+      declinedAt: tripBoats.ownerDeclinedAt,
+      via: tripBoats.ownerAnsweredVia,
+      declineReason: tripBoats.ownerDeclineReason,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
@@ -787,7 +809,13 @@ export async function listOwnerTripBoats(
         inArray(tripBoats.ownerAccountId, owners),
         isNull(tripBoats.removedAt),
         eq(trips.hiddenUntilPaid, false),
-        inArray(trips.stage, OWNER_STAGES),
+        or(
+          inArray(trips.stage, OWNER_STAGES),
+          and(
+            inArray(trips.stage, ASK_STAGES),
+            or(isNotNull(tripBoats.ownerAskedAt), isNotNull(tripBoats.ownerAnsweredVia))
+          )
+        ),
         f.from ? gt(tripBoats.endsAt, f.from) : undefined,
         f.to ? lt(tripBoats.startsAt, f.to) : undefined,
         f.boatId && isUuid(f.boatId) ? eq(tripBoats.boatId, f.boatId) : undefined
@@ -839,6 +867,14 @@ export async function listOwnerTripBoats(
             rows: facts,
           })
         : null,
+      answer: {
+        askedAt: r.askedAt,
+        dueAt: r.dueAt,
+        confirmedAt: r.confirmedAt,
+        declinedAt: r.declinedAt,
+        via: r.via,
+        declineReason: r.declineReason,
+      },
     };
   });
 }

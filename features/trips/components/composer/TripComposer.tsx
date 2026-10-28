@@ -9,6 +9,7 @@ import type { FindBoat, SlotQuery } from "@/features/availability/fleet.types";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import { saveLeadAction } from "@/features/inquiries/inquiries.actions";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
+import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Input } from "@/shared/components/ui/input";
@@ -21,7 +22,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { CHANNELS, type Channel } from "@/shared/domain/values";
+import { CHANNELS, type Channel, type StaffAnswerVia } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { formatBps, formatCents } from "@/shared/money/cents";
 import { cn } from "@/shared/lib/utils/general-utils";
@@ -42,8 +43,10 @@ import {
   nextKey,
   pickedFromCard,
   previewInput,
+  ownersToAsk,
   readyBoats,
   saveKind,
+  sendLabel,
   slotGuests,
   tripInput,
   whereItGoes,
@@ -65,6 +68,11 @@ const HOLD_CHOICES = [24, 48, 72, 168];
  * keeps is under 8%. With no boat it saves a lead; with one, it sends the
  * quote or saves a draft.
  */
+const OWNER_OK_VIAS: { value: StaffAnswerVia; label: string }[] = [
+  { value: "PHONE", label: "By phone" },
+  { value: "TEXT", label: "By text" },
+];
+
 export function TripComposer({
   data,
   staff,
@@ -114,6 +122,12 @@ function ComposerForm({
   const [previewError, setPreviewError] = useState<{ key: string; message: string } | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   const [send, setSend] = useState({ email: true, sms: false, holdHours: data.policy.quoteHoldHours });
+  // "I already have the owner's OK" (PORTALS 7.2.2): By phone or By text, a note if they like.
+  const [ownerOk, setOwnerOk] = useState<{ on: boolean; via: StaffAnswerVia; note: string }>({
+    on: false,
+    via: "PHONE",
+    note: "",
+  });
   const [busy, setBusy] = useState<"lead" | "send" | "save" | null>(null);
   const v = data.viewer;
   const converting = data.inquiry !== null;
@@ -215,6 +229,8 @@ function ComposerForm({
   const canSend =
     canSave && !unpriced && (shown?.totalCents ?? 0) > 0 && ((send.email && hasEmail) || send.sms);
   const firstName = draft.customer.name.trim().split(/\s+/)[0] || "the guest";
+  /** The owners asked before the quote goes (Ask boats). */
+  const asks = ownersToAsk(shown);
 
   // "Assigned to: Me" means the viewer: converting, a null would go to the lead's assignee.
   const assignPicker = v.canAssign && staff.length > 0;
@@ -227,6 +243,7 @@ function ComposerForm({
         canSetOwnerPay: v.canSetOwnerPay,
         priced: !unpriced,
         send: andSend ? { email: send.email && hasEmail, sms: send.sms, holdHours: send.holdHours } : null,
+        ownerOk: ownerOk.on && asks.length > 0 ? { via: ownerOk.via, note: ownerOk.note } : null,
         acknowledgeWarnings: ack,
       });
     const r = data.inquiry
@@ -257,7 +274,7 @@ function ComposerForm({
 
   const leadPath = v.basePath === "/admin/trips" ? "/admin/trips/leads" : "/brokers/trips/leads";
   const back = converting ? `${leadPath}/${data.inquiry!.id}` : v.basePath === "/admin/trips" ? "/admin/trips" : "/brokers";
-  const goldLabel = kind === "lead" ? "Save lead" : "Send the quote";
+  const goldLabel = kind === "lead" ? "Save lead" : sendLabel(shown, ownerOk.on);
   const goldDisabled = busy !== null || (kind === "lead" ? !customerOk : !canSend);
   const onGold = () => void (kind === "lead" ? saveLead() : saveTrip(true));
   const gold = (
@@ -565,6 +582,41 @@ function ComposerForm({
                   </div>
                   {send.sms ? (
                     <p className="-mt-2 text-xs text-muted-foreground">A text goes only if they agreed to texts.</p>
+                  ) : null}
+                  {asks.length > 0 ? (
+                    <div className="flex flex-col gap-3">
+                      <label className="flex items-center gap-2 text-sm font-semibold">
+                        <Checkbox
+                          checked={ownerOk.on}
+                          onCheckedChange={(c) => setOwnerOk((o) => ({ ...o, on: c === true }))}
+                        />
+                        I already have the owner&apos;s OK
+                      </label>
+                      {ownerOk.on ? (
+                        <>
+                          <SegmentedPills
+                            label="How the owner said yes"
+                            options={OWNER_OK_VIAS}
+                            value={ownerOk.via}
+                            onChange={(via) => setOwnerOk((o) => ({ ...o, via }))}
+                            className="self-start"
+                          />
+                          <Input
+                            value={ownerOk.note}
+                            onChange={(e) => setOwnerOk((o) => ({ ...o, note: e.target.value }))}
+                            placeholder="Note (optional): Rob said yes at 11:05 AM"
+                            maxLength={1000}
+                            className="h-10 rounded-full"
+                            aria-label="Note about the owner's OK"
+                          />
+                        </>
+                      ) : (
+                        <p className="-mt-1 text-xs text-muted-foreground">
+                          {asks.length === 1 ? asks[0] : "The owners"} {asks.length === 1 ? "is" : "are"} asked first. On
+                          a yes, {firstName} gets the quote and the hold starts.
+                        </p>
+                      )}
+                    </div>
                   ) : null}
                 </>
               ) : null}

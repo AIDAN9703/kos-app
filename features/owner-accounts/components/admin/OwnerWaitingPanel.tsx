@@ -2,22 +2,47 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Loader2 } from "lucide-react";
 import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import type { OwnerWaitingRow } from "@/features/people/people.types";
 import { AnswerForOwnerDialog } from "@/features/trips/components/AnswerForOwnerDialog";
-import { TripRunnerProvider } from "@/features/trips/components/trip-page/TripRunner";
+import { TripRunnerProvider, useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
+import { askOwnerAgainAction } from "@/features/trips/trip.actions";
 import { formatBoatWhen, STAGE_LABELS } from "@/features/trips/trip-presentation";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
+import { cn } from "@/shared/lib/utils/general-utils";
 
 const detailOf = (row: OwnerWaitingRow) =>
   `${row.tripRef} · ${row.boatName} · ${formatBoatWhen(row.startsAt, row.endsAt, row.timezone)}`;
 
+/** Ask again (7.2.4): a fresh link to the owner; the old one stops working. */
+function AskAgain({ row }: { row: OwnerWaitingRow }) {
+  const run = useTripRunner();
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="glass"
+      className="relative z-10 h-10 rounded-full border-0 px-4 font-semibold"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        await run(() => askOwnerAgainAction(row.tripId, { tripBoatId: row.tripBoatId }));
+        setBusy(false);
+      }}
+    >
+      {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+      Ask again
+    </Button>
+  );
+}
+
 /**
- * Waiting on them (PORTALS 9.7): the owner's boats whose missing OK Needs
- * you asks about (the same rule: ownerOkDue), soonest first. Each row opens
- * its trip; the gold button is Needs you's Answer for the owner, with the
- * owner named the same way ("Answer for Harbor Line", "Answer for KOS fleet").
+ * Waiting on them (PORTALS 9.7): the owner's boats still owing an answer
+ * (ownerJob), soonest first, each with where it stands ("answer by Fri 2:15
+ * PM", "No answer by 6:00 PM"). Each row opens its trip; Ask again sends a
+ * fresh link, and the gold button is Answer for the owner, named as Needs
+ * you names them ("Answer for Harbor Line", "Answer for KOS fleet").
  */
 export function OwnerWaitingPanel({
   ownerName,
@@ -51,7 +76,11 @@ export function OwnerWaitingPanel({
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                <span className={cn("mt-0.5 block truncate text-xs", row.late ? "font-semibold text-warning" : "text-foreground")}>
+                  {row.status}
+                </span>
               </Link>
+              {row.canAskAgain ? <AskAgain row={row} /> : null}
               <Button
                 className="relative z-10 h-10 rounded-full px-5 font-semibold"
                 aria-haspopup="dialog"
@@ -71,6 +100,7 @@ export function OwnerWaitingPanel({
             tripBoatId: answering.tripBoatId,
             stage: answering.stage,
             ownerLabel,
+            fleet: answering.fleet,
             detail: detailOf(answering),
           }}
           open

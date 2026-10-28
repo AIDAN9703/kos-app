@@ -15,9 +15,16 @@ import {
   trips,
   users,
 } from "@/database/schema";
-import { BOOKED_STAGES, OPEN_STAGES, type InquiryStatus, type TripStage } from "@/shared/domain/values";
+import {
+  BOOKED_STAGES,
+  OPEN_STAGES,
+  type InquiryStatus,
+  type OwnerApproval,
+  type OwnerDeclineReason,
+  type TripStage,
+} from "@/shared/domain/values";
 import { tripTotalCents } from "@/shared/money";
-import { OWNER_OK_STAGES } from "@/features/reports/domain/needs-you";
+import { ownerDateTakenAtSql } from "@/features/trips/queries/trip-sql";
 import type { PeopleFilter, PeoplePill, PersonFacts, PersonIdLookup, PersonKind } from "../domain/people";
 
 /**
@@ -671,13 +678,20 @@ export interface OwnerWaitingRow {
   timezone: string;
   guestCount: number;
   occasion: string | null;
+  ownerApproval: OwnerApproval;
+  askedAt: Date | null;
+  dueAt: Date | null;
+  declinedAt: Date | null;
+  declineReason: OwnerDeclineReason | null;
+  dateTakenAt: Date | null;
 }
 
 /**
- * Waiting on an owner (PORTALS 9.7): their boats on upcoming trips from the
- * quote on (OWNER_OK_STAGES) that don't have the owner's OK yet, soonest
- * first. The door keeps the ones Needs you asks about (ownerOkDue), so a
- * KOS fleet boat is listed only once its booked trip is in the window.
+ * Waiting on an owner (PORTALS 9.7): their boats on upcoming open trips
+ * that don't have the owner's OK yet, soonest first, with where the answer
+ * stands. The door keeps the ones the owner still owes an answer on
+ * (ownerJob), so a KOS fleet boat is listed only once its booked trip is in
+ * the window.
  */
 export async function listOwnerWaiting(
   q: Queryable,
@@ -700,6 +714,12 @@ export async function listOwnerWaiting(
         'America/New_York')`,
       guestCount: tripBoats.guestCount,
       occasion: trips.occasion,
+      ownerApproval: boats.ownerApproval,
+      askedAt: tripBoats.ownerAskedAt,
+      dueAt: tripBoats.ownerAnswerDueAt,
+      declinedAt: tripBoats.ownerDeclinedAt,
+      declineReason: tripBoats.ownerDeclineReason,
+      dateTakenAt: ownerDateTakenAtSql,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
@@ -710,7 +730,7 @@ export async function listOwnerWaiting(
         eq(tripBoats.ownerAccountId, ownerAccountId),
         isNull(tripBoats.removedAt),
         isNull(tripBoats.ownerConfirmedAt),
-        inArray(trips.stage, [...OWNER_OK_STAGES]),
+        inArray(trips.stage, [...OPEN_STAGES]),
         eq(trips.hiddenUntilPaid, false),
         gte(tripBoats.startsAt, now)
       )

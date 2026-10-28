@@ -16,6 +16,8 @@ import {
   tripEvent,
   tripRef,
 } from "./trip-helpers";
+import { getTripOwnerAskFacts } from "../queries/owner-asks.reads";
+import { tellOwnerOff } from "./owner-answer-steps";
 
 /**
  * Closes a trip that received nothing: its dates are released and open checkouts expire.
@@ -44,6 +46,8 @@ export const markTripLost: UseCase<
     ]);
   }
   const note = input.note?.trim() || null;
+  // Owners asked or told about it hear it's off (10.1 row 17); read before the move.
+  const owners = await getTripOwnerAskFacts(ctx.tx, trip.id);
   await cancelCheckouts(ctx, trip);
   await moveStage(ctx, trip, "LOST", {
     receivedCents: money.receivedCents,
@@ -59,6 +63,7 @@ export const markTripLost: UseCase<
     data: { reason: input.reason },
   });
   await releaseTripDates(ctx, { tripId: trip.id });
+  for (const f of owners) await tellOwnerOff(ctx, f, { dropped: false, booked: false });
   // Pay later was a decision to reserve this trip; it ends with it, so a
   // reopened trip doesn't reserve again without staff deciding again.
   if (trip.payLaterSetAt !== null) {

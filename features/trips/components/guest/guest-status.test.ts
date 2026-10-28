@@ -49,6 +49,7 @@ function trip(patch: Partial<MyTripVM> = {}): MyTripVM {
     guestNotes: null,
     gratuityNote: "",
     canPay: true,
+    payLock: null,
     inCheckout: false,
     closed: null,
     confirmedAt: null,

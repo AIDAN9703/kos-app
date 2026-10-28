@@ -9,7 +9,7 @@ import {
   tripBoats,
   trips,
 } from "@/database/schema";
-import type { RegionId, TripStage } from "@/shared/domain/values";
+import type { OwnerApproval, RegionId, TripStage } from "@/shared/domain/values";
 import type { BoatRuleFacts } from "../domain/boat-rules";
 import type { TripBoatRow } from "../trip.types";
 import { boatTimezoneSql, uniqueIds } from "./trip-sql";
@@ -152,6 +152,29 @@ export async function getBoatRuleFacts(
     });
   }
   return out;
+}
+
+/**
+ * Whose each boat is and whether its owner is asked (PORTALS 7.1), for the
+ * composer's gold button: "Ask Bayview and send" or "Send the quote".
+ */
+export async function getBoatAskFacts(
+  q: Queryable,
+  boatIds: string[]
+): Promise<Map<string, { ownerName: string; ownerIsHouse: boolean; ownerApproval: OwnerApproval }>> {
+  const ids = uniqueIds(boatIds);
+  if (ids.length === 0) return new Map();
+  const rows = await q
+    .select({
+      boatId: boats.id,
+      ownerName: ownerAccounts.name,
+      ownerIsHouse: ownerAccounts.isHouse,
+      ownerApproval: boats.ownerApproval,
+    })
+    .from(boats)
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
+    .where(inArray(boats.id, ids));
+  return new Map(rows.map(({ boatId, ...r }) => [boatId, r]));
 }
 
 export async function getCaptainFacts(

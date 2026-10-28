@@ -185,6 +185,7 @@ export default async function BoatPage({
               timezone={boat.timezone}
               expiry={boat.insuranceExpiry}
               details={boat.insuranceInfo}
+              document={boat.insuranceDocumentUrl}
               now={now}
             />
           </div>

@@ -21,6 +21,8 @@ export interface NeedsYouVM {
   /** When it was read: the page groups the rows by this until its own clock ticks. */
   generatedAt: Date;
   rows: NeedsYouRow[];
+  /** The hero's Waiting on owners: trips still waiting on an owner's answer (waitingOnOwners). */
+  waitingOnOwners: number;
 }
 
 export interface NextSevenDaysVM {

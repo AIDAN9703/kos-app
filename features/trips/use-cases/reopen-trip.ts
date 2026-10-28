@@ -19,9 +19,8 @@ export const reopenTrip: UseCase<{ tripId: string }, void> = async (ctx, input) 
   requireStaff(ctx, { trip: ["edit"] });
   const trip = await lockTrip(ctx.tx, input.tripId);
   assertVisible(trip);
-  const withOk = (await lockTripBoats(ctx.tx, trip.id)).filter(
-    (b) => b.removedAt === null && b.ownerConfirmedAt !== null
-  );
+  const active = (await lockTripBoats(ctx.tx, trip.id)).filter((b) => b.removedAt === null);
+  const withOk = active.filter((b) => b.ownerConfirmedAt !== null);
   const { money } = await moneyNow(ctx, trip.id);
   await moveStage(ctx, trip, "REQUESTED", {
     receivedCents: money.receivedCents,
@@ -32,8 +31,10 @@ export const reopenTrip: UseCase<{ tripId: string }, void> = async (ctx, input) 
         ? { ownerOkCleared: withOk.map((b) => ({ tripBoatId: b.id, at: b.ownerConfirmedAt })) }
         : undefined,
   });
-  for (const b of withOk) {
-    await updateTripBoat(ctx.tx, b.id, NO_OWNER_ANSWER);
+  // Every answer and ask goes, so no older answer link works on the reopened trip.
+  for (const b of active) {
+    if (b.ownerConfirmedAt === null && b.ownerDeclinedAt === null && b.ownerAskedAt === null) continue;
+    await updateTripBoat(ctx.tx, b.id, { ...NO_OWNER_ANSWER, ownerAskedAt: null, ownerAnswerDueAt: null });
   }
   await retryReserve(ctx, trip.id);
 };

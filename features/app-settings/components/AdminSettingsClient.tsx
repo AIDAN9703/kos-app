@@ -78,6 +78,13 @@ const GROUPS: { title: string; rows: Row[] }[] = [
         description: "The team is alerted when a booked trip still has a boat without its owner's OK or a captain this close to the start.",
         show: (n) => `${plural(n, "hour")} before the trip`,
       },
+      {
+        key: "ownerAnswerHours",
+        label: "Owner's answer window",
+        unit: "hours",
+        description: "How long an owner has to say yes to a trip more than 7 days out. Closer trips get 8 hours, or 2 inside 48 hours.",
+        show: (n) => plural(n, "hour"),
+      },
     ],
   },
   {

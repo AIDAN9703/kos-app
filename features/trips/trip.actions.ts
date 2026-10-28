@@ -12,6 +12,7 @@ import * as boardDoor from "./trips-board.data";
 import * as tripDoor from "./trip.data";
 import type { PricePreview, TripActionResult } from "./trip-page.types";
 import type { ReserveOutcome } from "./trip.types";
+import type { AnswerOutcome } from "./use-cases/answer-owner";
 
 /**
  * The trip page's and the composer's actions: thin wrappers over
@@ -204,10 +205,13 @@ export async function setPaymentScheduleAction(raw: unknown): Promise<TripAction
 
 export async function sendQuoteAction(
   raw: unknown
-): Promise<TripActionResult<{ holdExpiresAt: Date }>> {
+): Promise<TripActionResult<{ holdExpiresAt: Date | null; askedOwners: string[] }>> {
   return run(() => tripDoor.sendQuote(raw), {
     fallback: "Couldn't send the quote.",
-    message: "Quote sent. The dates are held for the guest.",
+    message: (d) =>
+      d.askedOwners.length > 0
+        ? `Asked ${d.askedOwners.join(" and ")}. The quote goes to the guest on their yes.`
+        : "Quote sent. The dates are held for the guest.",
     tripId: tripIdOf(raw),
   });
 }
@@ -241,14 +245,44 @@ export async function reserveWithoutPaymentAction(
   });
 }
 
-export async function confirmTripBoatAction(
+/** The words after an answer staff recorded for the owner (yes or no). */
+function answerMessage(r: AnswerOutcome): string {
+  switch (r.outcome) {
+    case "YES":
+      return r.quoteSent
+        ? "Owner's yes recorded. The quote went to the guest."
+        : r.tripConfirmed
+          ? "Owner's yes recorded. The trip is confirmed."
+          : "Owner's yes recorded.";
+    case "NO":
+      return r.blocked ? "Owner's no recorded. The dates are blocked on their calendar." : "Owner's no recorded.";
+    case "DATE_TAKEN":
+      return "The date was taken in the meantime, so the yes wasn't recorded.";
+    case "ALREADY":
+      return "That answer was already recorded.";
+    case "CLOSED":
+      return "That trip is closed.";
+  }
+}
+
+export async function answerForOwnerAction(
   tripId: string,
   raw: unknown
-): Promise<TripActionResult<{ tripConfirmed: boolean }>> {
-  return run(() => tripDoor.confirmTripBoat(raw), {
-    fallback: "Couldn't record the owner's OK.",
-    message: (r) =>
-      r.tripConfirmed ? "Owner's OK recorded. The trip is confirmed." : "Owner's OK recorded.",
+): Promise<TripActionResult<AnswerOutcome>> {
+  return run(() => tripDoor.answerForOwner(raw), {
+    fallback: "Couldn't record the owner's answer.",
+    message: answerMessage,
+    tripId,
+  });
+}
+
+export async function askOwnerAgainAction(
+  tripId: string,
+  raw: unknown
+): Promise<TripActionResult<{ asked: boolean; dueAt: Date | null }>> {
+  return run(() => tripDoor.askOwnerAgain(raw), {
+    fallback: "Couldn't ask the owner.",
+    message: (r) => (r.asked ? "Asked again. The old link no longer works." : "It starts within 3 hours: call the owner."),
     tripId,
   });
 }

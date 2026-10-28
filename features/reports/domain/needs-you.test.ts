@@ -68,6 +68,12 @@ function gap(over: Partial<TripBoatGapFacts> = {}): TripBoatGapFacts {
     ownerOk: false,
     hasCaptain: true,
     assignee: LUKE,
+    ownerApproval: "ASK",
+    askedAt: null,
+    dueAt: null,
+    declinedAt: null,
+    declineReason: null,
+    dateTakenAt: null,
     ...over,
   };
 }
@@ -571,19 +577,89 @@ describe("buildNeedsYouRows: money and system", () => {
 
   it("counts the hero's Waiting on owners and Zelle to send", () => {
     const fleet = { accountId: "house", name: "KOS fleet", isHouse: true, phone: null };
+    const gaps = [gap(), gap({ tripBoatId: "tb5", owner: fleet, startsAt: at(H) })];
     const rows = buildNeedsYouRows(
-      facts({
-        zelle: [zelle, { ...zelle, tripBoatId: "tb4", amountCents: 50000 }],
-        gaps: [gap(), gap({ tripBoatId: "tb5", owner: fleet, startsAt: at(H) })],
-      }),
+      facts({ zelle: [zelle, { ...zelle, tripBoatId: "tb4", amountCents: 50000 }], gaps }),
       OPTS
     );
-    expect(waitingOnOwners(rows)).toBe(1);
+    expect(waitingOnOwners(gaps, OPTS)).toBe(1);
     expect(zelleToSend(rows)).toEqual({ cents: 235000, trips: 1 });
     // Two owner boats on one trip: one trip waiting, as Trips lists it.
-    const two = buildNeedsYouRows(facts({ gaps: [gap(), gap({ tripBoatId: "tb6" })] }), OPTS);
-    expect(two.filter((r) => r.action.do === "answer-for-owner")).toHaveLength(2);
-    expect(waitingOnOwners(two)).toBe(1);
+    const two = [gap(), gap({ tripBoatId: "tb6" })];
+    expect(buildNeedsYouRows(facts({ gaps: two }), OPTS).filter((r) => r.action.do === "answer-for-owner")).toHaveLength(2);
+    expect(waitingOnOwners(two, OPTS)).toBe(1);
+    // A running ask has no row, but still counts; a no doesn't.
+    const asked = gap({ stage: "REQUESTED", askedAt: at(-H), dueAt: at(5 * H) });
+    expect(buildNeedsYouRows(facts({ gaps: [asked] }), OPTS)).toEqual([]);
+    expect(waitingOnOwners([asked], OPTS)).toBe(1);
+    expect(waitingOnOwners([gap({ declinedAt: at(-H), declineReason: "PRICE" })], OPTS)).toBe(0);
+  });
+});
+
+describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
+  const requested = { stage: "REQUESTED" as const, askedAt: at(-6 * H), dueAt: at(-H) };
+
+  it("flags no answer by the deadline, in Now, with Answer for and Call", () => {
+    const [r] = buildNeedsYouRows(facts({ gaps: [gap(requested)] }), OPTS);
+    expect(r).toMatchObject({
+      id: "OWNER_NO_ANSWER:tb1",
+      title: "Harbor Line didn't answer",
+      detail: "KOS-1051 · Lady Grey · Sat Nov 14",
+      call: "+13055550142",
+      action: { do: "answer-for-owner", label: "Answer for Harbor Line", stage: "REQUESTED" },
+    });
+    expect(needsYouGroup(r, NOW)).toBe("now");
+  });
+
+  it("turns a no into Offer another boat, with the reason", () => {
+    const [r] = buildNeedsYouRows(
+      facts({ gaps: [gap({ ...requested, declinedAt: at(-H), declineReason: "BOOKED_ELSEWHERE" })] }),
+      OPTS
+    );
+    expect(r).toMatchObject({
+      id: "OWNER_DECLINED:tb1",
+      title: "Harbor Line can't do KOS-1051",
+      detail: "Lady Grey · Sat Nov 14 · Booked elsewhere",
+      call: null,
+      action: { do: "open", label: "Offer another boat", href: "/admin/trips/t1?offer=tb1" },
+    });
+  });
+
+  it("turns a late yes that found the date taken into Offer another boat", () => {
+    const [r] = buildNeedsYouRows(facts({ gaps: [gap({ ...requested, dateTakenAt: at(-H / 2) })] }), OPTS);
+    expect(r).toMatchObject({
+      id: "OWNER_DATE_TAKEN:tb1",
+      title: "Harbor Line said yes too late",
+      action: { do: "open", label: "Offer another boat" },
+    });
+  });
+
+  it("asks to call under 3 hours to go, and on a short-notice ask", () => {
+    const [call] = buildNeedsYouRows(facts({ gaps: [gap({ stage: "REQUESTED", startsAt: at(2 * H) })] }), OPTS);
+    expect(call).toMatchObject({ id: "OWNER_CALL:tb1", title: "Call Harbor Line now", call: "+13055550142" });
+    const [short] = buildNeedsYouRows(
+      facts({ gaps: [gap({ stage: "REQUESTED", startsAt: at(10 * H), askedAt: at(-H), dueAt: at(7 * H) })] }),
+      OPTS
+    );
+    expect(short).toMatchObject({
+      id: "OWNER_CALL:tb1",
+      title: "Short notice: call Harbor Line",
+      action: { do: "answer-for-owner" },
+    });
+  });
+
+  it("reads 'the owner' for a viewer who doesn't see owners", () => {
+    const [r] = buildNeedsYouRows(facts({ gaps: [gap(requested)] }), { ...OPTS, seesOwners: false });
+    expect(r).toMatchObject({
+      title: "The owner didn't answer",
+      action: { label: "Answer for the owner", ownerName: "the owner" },
+    });
+  });
+
+  it("asks nothing of a pre-approved boat before it's booked", () => {
+    expect(buildNeedsYouRows(facts({ gaps: [gap({ stage: "QUOTED", ownerApproval: "PRE_APPROVED" })] }), OPTS)).toEqual(
+      []
+    );
   });
 });
 

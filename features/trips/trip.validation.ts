@@ -6,6 +6,7 @@ import {
   CONTACT_METHODS,
   LOST_REASONS,
   REGION_IDS,
+  OWNER_DECLINE_REASONS,
   STAFF_ANSWER_VIAS,
   TRIP_COST_KINDS,
   TRIP_STAGES,
@@ -118,6 +119,12 @@ const contactSchema = z.object({
 
 export const customerRefSchema = z.union([z.object({ customerId: id }).strict(), contactSchema]);
 
+/** "I already have the owner's OK" (PORTALS 7.2.2): how the owner said yes, and a note if staff like. */
+export const ownerOkSchema = z
+  .object({ via: z.enum(STAFF_ANSWER_VIAS), note: note(1000) })
+  .nullable()
+  .optional();
+
 export const createTripSchema = z.object({
   customer: customerRefSchema,
   boats: z.array(tripBoatInputSchema).min(1, "Pick a boat.").max(10),
@@ -141,6 +148,7 @@ export const createTripSchema = z.object({
   send: z
     .object({ email: z.boolean(), sms: z.boolean(), holdHours: holdHours.optional() })
     .nullish(),
+  ownerOk: ownerOkSchema,
   acknowledgeWarnings: ack,
 });
 
@@ -220,6 +228,7 @@ export const sendQuoteSchema = z.object({
   sms: z.boolean(),
   holdHours: holdHours.optional(),
   acknowledgeWarnings: ack,
+  ownerOk: ownerOkSchema,
 });
 
 export const extendQuoteHoldSchema = z.object({ tripId: id, hours: holdHours });
@@ -229,11 +238,33 @@ export const reserveWithoutPaymentSchema = z.object({
   reason: required(500, "Say why this trip can pay later."),
 });
 
-export const confirmTripBoatSchema = z.object({
-  tripBoatId: id,
-  via: z.enum(STAFF_ANSWER_VIAS).default("PHONE"),
-  note: z.string().trim().max(1000).nullish(),
-});
+/**
+ * The owner's answer (PORTALS 7.6–7.7): yes, or no with a reason and the
+ * "Block these dates on my calendar" tick (on unless sent false).
+ */
+export const ownerAnswerSchema = z.discriminatedUnion("answer", [
+  z.object({ answer: z.literal("YES") }),
+  z.object({
+    answer: z.literal("NO"),
+    reason: z.enum(OWNER_DECLINE_REASONS, { errorMap: () => ({ message: "Pick a reason." }) }),
+    blockDates: z.boolean().optional(),
+  }),
+]);
+
+/** Answer for the owner (2.2): what they said, how, and a note if staff like. */
+export const answerForOwnerSchema = z.intersection(
+  z.object({
+    tripBoatId: id,
+    via: z.enum(STAFF_ANSWER_VIAS),
+    note: z.string().trim().max(1000).nullish(),
+  }),
+  ownerAnswerSchema
+);
+
+/** The owner portal's answer: one of their charters. */
+export const answerInPortalSchema = z.intersection(z.object({ tripBoatId: id }), ownerAnswerSchema);
+
+export const askOwnerAgainSchema = z.object({ tripBoatId: id });
 
 export const assignCaptainSchema = z.object({
   tripBoatId: id,
@@ -259,6 +290,8 @@ export const cancelAndRefundSchema = z.object({
   reason: z.enum(CANCEL_REASONS),
   note: note(2000),
   notifyGuest: z.boolean().default(true),
+  /** Tell the owner (wave 2's open item): owner.trip_cancelled to each owner who knew of it. */
+  notifyOwners: z.boolean().default(true),
   refundCents: cents,
   sentPaymentIds: z.array(id).max(50).default([]),
   /** Each owner's pay, decided in the dialog (admins): no Decide step follows. */

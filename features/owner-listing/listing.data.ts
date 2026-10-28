@@ -198,7 +198,8 @@ export async function setMyListingLive(boatId: string, live: boolean): Promise<v
   await listingService.setListingLive(me.id, boatId, live);
 }
 
-/** Upload route: boat photos are allowed for staff and for the boat's self-listing owner. */
+/** Upload route: boat photos and the policy are allowed for staff and for the boat's owner account. */
 export async function mayAddPhotosTo(userId: string, boatId: string): Promise<boolean> {
-  return isUuid(boatId) && listingService.isOwnListing(userId, boatId);
+  // Any of their owner account's boats, KOS-managed ones included (PORTALS 4.2, rule 3.4).
+  return isUuid(boatId) && listingService.isMembersBoat(userId, boatId);
 }

@@ -1,10 +1,18 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
-import { firstName, ownerOkDue } from "@/features/reports/domain/needs-you";
+import { firstName } from "@/features/reports/domain/needs-you";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
+import { ownerAskMode } from "@/features/trips/domain/owner-ask";
+import { awaitsOwner, ownerJob, type OwnerJob } from "@/features/trips/domain/owner-job";
 import { diffDays, localDate, startOfLocalDay, type LocalDate } from "@/shared/domain/local-time";
-import type { BookedVia, InquiryStatus, TripStage } from "@/shared/domain/values";
+import type {
+  BookedVia,
+  InquiryStatus,
+  OwnerApproval,
+  OwnerDeclineReason,
+  TripStage,
+} from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
 
 /**
@@ -19,10 +27,11 @@ import { formatCents } from "@/shared/money/cents";
  * - **ready**: booked, paid in full, every boat has its OK and a captain.
  * - **none**: nothing left to do (Done, Closed).
  *
- * Until wave 4 asks owners on its own, an owner's OK is due the
- * not-confirmed window before the boat starts (the same moment Needs you
- * uses). Before that the owner has the ball; after it, staff step in with
- * Answer for {owner}. KOS fleet boats are staff's own job.
+ * The owner's OK follows ownerJob (PORTALS 7.10): while an ask's clock runs
+ * the owner has the ball ("Owner · 18h left"); no answer, a short-notice ask
+ * or under 3 hours to go is Answer for {owner}; a no, or a late yes that
+ * found the date taken, is Offer another boat. A Requested trip on an Ask
+ * boat not asked yet is Ask {owner} and send.
  */
 
 export type Party = "us" | "owner" | "guest";
@@ -42,7 +51,9 @@ export type NextVerb =
   | "SET_OWNER_PAY"
   | "SEND_QUOTE"
   | "SEND_QUOTE_AGAIN"
+  | "ASK_AND_SEND"
   | "ANSWER_FOR_OWNER"
+  | "OFFER_ANOTHER_BOAT"
   | "ASSIGN_CAPTAIN"
   | "SEND_BALANCE_LINK"
   | "NUDGE"
@@ -95,6 +106,13 @@ export interface TripBoatNextFacts {
   hasCaptain: boolean;
   /** An owner's boat with no owner pay set (a KOS fleet boat never has any). */
   ownerPayMissing: boolean;
+  /** Where the owner's answer stands (ownerJob): Ask or Pre-approved, the ask and its deadline, a no. */
+  ownerApproval: OwnerApproval;
+  askedAt: Date | null;
+  dueAt: Date | null;
+  declinedAt: Date | null;
+  declineReason: OwnerDeclineReason | null;
+  dateTakenAt: Date | null;
 }
 
 export interface TripNextFacts {
@@ -197,26 +215,57 @@ function ownerPayStep(f: TripNextFacts, o: NextOptions): Next | null {
     : wait("us", "Ask an admin for owner pay");
 }
 
+/** The boat's owner job (ownerJob) on this trip. */
+function jobOf(f: TripNextFacts, b: TripBoatNextFacts, o: Pick<NextOptions, "now" | "notConfirmedAlertHours">): OwnerJob {
+  return ownerJob({ ...b, stage: f.stage }, o.now, o.notConfirmedAlertHours);
+}
+
 /**
- * The first boat whose owner's OK is a job now (ownerOkDue, as Needs you):
- * the owner has the ball until it's due, then staff answer for them. A KOS
- * fleet boat is staff's own job from the start.
+ * The first boat whose owner's OK is a job (ownerJob, as Needs you): the
+ * owner has the ball while the clock runs; then staff answer for them, or
+ * offer another boat after a no. A booked trip's no is urgent (7.11).
  */
 function ownerStep(f: TripNextFacts, o: NextOptions): Next | null {
   for (const b of f.boats) {
-    if (b.ownerOk) continue;
-    if (!ownerOkDue({ stage: f.stage, isHouse: b.ownerIsHouse, startsAt: b.startsAt }, o.now, o.notConfirmedAlertHours)) {
-      continue;
-    }
+    const job = jobOf(f, b, o);
+    if (job.kind === "NONE") continue;
     const ownerName = ownerShortName(b.ownerName, b.ownerIsHouse);
     const boat: NextBoat = { tripBoatId: b.tripBoatId, boatName: b.boatName, ownerName, fleet: b.ownerIsHouse };
-    const dueAt = new Date(b.startsAt.getTime() - o.notConfirmedAlertHours * HOUR_MS);
-    if (b.ownerIsHouse || dueAt.getTime() <= o.now.getTime()) {
-      return act("ANSWER_FOR_OWNER", `Answer for ${ownerName}`, { dueAt, boat });
+    const answer = (dueAt: Date) => act("ANSWER_FOR_OWNER", `Answer for ${ownerName}`, { dueAt, boat });
+    switch (job.kind) {
+      case "DECLINED":
+      case "DATE_TAKEN":
+        return act("OFFER_ANOTHER_BOAT", "Offer another boat", {
+          dueAt: job.at,
+          urgent: f.stage === "RESERVED" || f.stage === "CONFIRMED",
+          boat,
+        });
+      case "WAITING":
+        return job.shortNotice
+          ? answer(job.dueAt)
+          : wait("owner", `Owner · ${timeLeftWords(job.dueAt, o.now, f.timezone)}`, job.dueAt);
+      case "NO_ANSWER":
+      case "CALL":
+        return answer(job.dueAt);
+      case "ANSWER":
+        if (b.ownerIsHouse || job.dueAt.getTime() <= o.now.getTime()) return answer(job.dueAt);
+        return wait("owner", `Owner · ${timeLeftWords(job.dueAt, o.now, f.timezone)}`, job.dueAt);
     }
-    return wait("owner", `Owner · ${timeLeftWords(dueAt, o.now, f.timezone)}`, dueAt);
   }
   return null;
+}
+
+/**
+ * A Requested trip's send when a boat's owner must say yes first and hasn't
+ * been asked (7.2.2): "Ask Bayview and send". The quote goes on the last yes.
+ */
+function askAndSend(f: TripNextFacts, dueAt: Date | null): Next | null {
+  const asks = f.boats.filter(
+    (b) => !b.ownerOk && b.askedAt === null && b.declinedAt === null && ownerAskMode(b) === "ASK"
+  );
+  if (asks.length === 0) return null;
+  const names = [...new Set(asks.map((b) => ownerShortName(b.ownerName, b.ownerIsHouse)))];
+  return act("ASK_AND_SEND", `Ask ${names.length === 1 ? names[0] : "the owners"} and send`, { dueAt });
 }
 
 /** A boat still to sail with no captain: due the day before. */
@@ -278,7 +327,12 @@ function tripNext(f: TripNextFacts, o: NextOptions): Next {
       // A guest's request carries the reply promise (rule 5.3); a staff draft has no clock.
       const dueAt = f.bookedVia === "REQUEST" ? replyDueAt(f.createdAt) : null;
       if (f.totalCents <= 0) return act("PRICE", "Price the trip", { dueAt });
-      return ownerPayStep(f, o) ?? act("SEND_QUOTE", "Send the quote", { dueAt });
+      return (
+        ownerPayStep(f, o) ??
+        ownerStep(f, o) ??
+        askAndSend(f, dueAt) ??
+        act("SEND_QUOTE", "Send the quote", { dueAt })
+      );
     }
     case "QUOTED": {
       if (f.totalCents <= 0) return act("PRICE", "Price the trip");
@@ -326,18 +380,13 @@ export function waitsOn(next: Next, party: WaitingOn): boolean {
 }
 
 /**
- * A trip with an owner's boat whose OK is a job now and not in (ownerOkDue),
- * whatever its Next says (money trouble or owner pay may come first). The
- * Waiting-on Owner filter reads this, so it lists one row per trip that
- * Today's "Waiting on owners" counts.
+ * A trip with an owner's boat still waiting on the owner's answer (awaitsOwner:
+ * asked, overdue, or never asked), whatever its Next says (money trouble or
+ * owner pay may come first). The Waiting-on Owner filter reads this, so it
+ * lists one row per trip that Today's "Waiting on owners" counts.
  */
 export function awaitsOwnerOk(f: TripNextFacts, o: Pick<NextOptions, "now" | "notConfirmedAlertHours">): boolean {
-  return f.boats.some(
-    (b) =>
-      !b.ownerOk &&
-      !b.ownerIsHouse &&
-      ownerOkDue({ stage: f.stage, isHouse: false, startsAt: b.startsAt }, o.now, o.notConfirmedAlertHours)
-  );
+  return f.boats.some((b) => awaitsOwner(jobOf(f, b, o), b.ownerIsHouse));
 }
 
 /** How a row sorts in the Open lanes: trouble first, then the soonest deadline, then the trip date. */

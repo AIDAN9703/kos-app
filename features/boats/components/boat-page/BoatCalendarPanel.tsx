@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { removeBoatBlockAction } from "@/features/availability/actions/blocks.actions";
-import { BlockDatesDialog } from "@/features/availability/components/BlockDatesDialog";
+import { BlockDatesDialog, type BlockDoor } from "@/features/availability/components/BlockDatesDialog";
 import { gridTitle, shiftGrid, type GridItem } from "@/features/availability/domain/fleet-calendar";
 import type { BoatFeedLink, ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
 import { boatMonthWeeks, formatBlockRange, type MonthCell, type MonthCellItem } from "@/features/boats/domain/boat-month";
@@ -15,8 +15,9 @@ import { Button } from "@/shared/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/shared/components/ui/dialog";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { useToast } from "@/shared/lib/hooks/use-toast";
+import type { ActionResponse } from "@/shared/lib/types/types";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { ConnectedCalendars } from "./ConnectedCalendars";
+import { ConnectedCalendars, type CalendarImportDoors } from "./ConnectedCalendars";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const HATCH = "[background-image:repeating-linear-gradient(135deg,var(--glass-strong)_0_5px,transparent_5px_11px)]";
@@ -27,6 +28,25 @@ const CELL: Record<MonthCellItem["kind"], string> = {
   block: HATCH,
   import: HATCH,
 };
+
+/**
+ * What the panel calls and where it links: staff's by default; the owner
+ * portal passes its own doors and links (PORTALS 4.2).
+ */
+export interface BoatCalendarDoors {
+  /** Where a trip or held day opens; null opens it in the dialog instead. */
+  tripHref: (item: MonthCellItem) => string | null;
+  monthHref: (month: LocalDate) => string;
+  removeBlock: (blockId: string) => Promise<ActionResponse<unknown>>;
+  block?: BlockDoor;
+  imports?: CalendarImportDoors;
+}
+
+const staffDoors = (boatId: string): BoatCalendarDoors => ({
+  tripHref: (item) => (item.tripId ? `/admin/trips/${item.tripId}` : null),
+  monthHref: (month) => `/admin/boats/${boatId}?month=${monthParam(month)}`,
+  removeBlock: removeBoatBlockAction,
+});
 
 /**
  * The boat page's Calendar (PORTALS 9.8): the month on the boat's clock,
@@ -45,6 +65,7 @@ export function BoatCalendarPanel({
   canBlock,
   calendars,
   feed,
+  doors: given,
   className,
 }: {
   boatId: string;
@@ -56,9 +77,11 @@ export function BoatCalendarPanel({
   today: LocalDate;
   canBlock: boolean;
   calendars: ExternalCalendarRow[];
-  feed: BoatFeedLink;
+  feed: BoatFeedLink | null;
+  doors?: BoatCalendarDoors;
   className?: string;
 }) {
+  const doors = given ?? staffDoors(boatId);
   const router = useRouter();
   const weeks = boatMonthWeeks(days, items, timezone, today);
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
@@ -106,7 +129,8 @@ export function BoatCalendarPanel({
       return;
     }
     const top = cell.top;
-    if (top?.tripId) router.push(`/admin/trips/${top.tripId}`);
+    const href = top ? doors.tripHref(top) : null;
+    if (href) router.push(href);
     else if (top) setPicked(top);
     else if (canBlock && !cell.past) setBlocking({ from: cell.date, to: cell.date });
   };
@@ -119,11 +143,11 @@ export function BoatCalendarPanel({
       className={className}
       aside={
         <div className="flex items-center gap-1">
-          <MonthLink boatId={boatId} month={shiftGrid(month, "month", -1)} label="Previous month">
+          <MonthLink href={doors.monthHref(shiftGrid(month, "month", -1))} label="Previous month">
             <ChevronLeft className="size-4" />
           </MonthLink>
           <span className="min-w-28 text-center text-sm font-medium text-foreground">{gridTitle(days, "month")}</span>
-          <MonthLink boatId={boatId} month={shiftGrid(month, "month", 1)} label="Next month">
+          <MonthLink href={doors.monthHref(shiftGrid(month, "month", 1))} label="Next month">
             <ChevronRight className="size-4" />
           </MonthLink>
         </div>
@@ -176,7 +200,7 @@ export function BoatCalendarPanel({
         {canBlock ? <span className="sm:ml-auto">Click or drag days to block them</span> : null}
       </div>
 
-      <ConnectedCalendars boatId={boatId} calendars={calendars} feed={feed} />
+      <ConnectedCalendars boatId={boatId} calendars={calendars} feed={feed} doors={doors.imports} />
 
       {blocking ? (
         <BlockDatesDialog
@@ -189,17 +213,18 @@ export function BoatCalendarPanel({
           }}
           initialFrom={blocking.from}
           initialTo={blocking.to}
+          door={doors.block}
         />
       ) : null}
-      <PickedDialog item={picked} timezone={timezone} onClose={() => setPicked(null)} />
+      <PickedDialog item={picked} timezone={timezone} removeBlock={doors.removeBlock} onClose={() => setPicked(null)} />
     </GlassPanel>
   );
 }
 
-function MonthLink({ boatId, month, label, children }: { boatId: string; month: LocalDate; label: string; children: React.ReactNode }) {
+function MonthLink({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
   return (
     <Button asChild variant="glass" size="sm" className="size-8 rounded-full p-0">
-      <Link href={`/admin/boats/${boatId}?month=${monthParam(month)}`} scroll={false} aria-label={label}>
+      <Link href={href} scroll={false} aria-label={label}>
         {children}
       </Link>
     </Button>
@@ -216,7 +241,17 @@ function Legend({ swatch, children }: { swatch: string; children: React.ReactNod
 }
 
 /** A block opens to be lifted; a hold or an imported event says what it is. */
-function PickedDialog({ item, timezone, onClose }: { item: MonthCellItem | null; timezone: string; onClose: () => void }) {
+function PickedDialog({
+  item,
+  timezone,
+  removeBlock,
+  onClose,
+}: {
+  item: MonthCellItem | null;
+  timezone: string;
+  removeBlock: BoatCalendarDoors["removeBlock"];
+  onClose: () => void;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [removing, start] = useTransition();
@@ -225,7 +260,7 @@ function PickedDialog({ item, timezone, onClose }: { item: MonthCellItem | null;
     if (item?.kind !== "block") return;
     const id = item.id;
     start(async () => {
-      const result = await removeBoatBlockAction(id);
+      const result = await removeBlock(id);
       if (result.success) {
         toast({ title: "Block removed" });
         onClose();

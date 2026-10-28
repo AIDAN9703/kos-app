@@ -32,6 +32,12 @@ function boat(over: Partial<TripBoatNextFacts> = {}): TripBoatNextFacts {
     ownerOk: true,
     hasCaptain: true,
     ownerPayMissing: false,
+    ownerApproval: "ASK",
+    askedAt: null,
+    dueAt: null,
+    declinedAt: null,
+    declineReason: null,
+    dateTakenAt: null,
     ...over,
   };
 }
@@ -383,5 +389,53 @@ describe("the words", () => {
     expect(holdEndsWords(new Date("2026-11-05T21:00:00Z"), now, TZ)).toBe("hold ends 4 PM");
     // Chicago is an hour behind: the same moment reads 8 PM there.
     expect(holdEndsWords(new Date("2026-11-06T02:00:00Z"), now, "America/Chicago")).toBe("hold ends 8 PM");
+  });
+});
+
+describe("nextFor: owner confirmation (PORTALS 7.2, 7.10)", () => {
+  const requested = trip({ stage: "REQUESTED", balanceCents: 333_808, dueDate: null });
+  const unasked = boat({ ownerOk: false });
+
+  it("sends a Requested trip on an Ask boat as Ask {owner} and send", () => {
+    expect(nextFor({ ...requested, boats: [unasked] }, admin)).toMatchObject({
+      kind: "do",
+      verb: "ASK_AND_SEND",
+      label: "Ask Bayview and send",
+    });
+    // A pre-approved boat, or the OK already in hand: Send the quote.
+    expect(nextFor({ ...requested, boats: [boat({ ownerOk: false, ownerApproval: "PRE_APPROVED" })] }, admin)).toMatchObject({
+      verb: "SEND_QUOTE",
+    });
+    const two = [unasked, boat({ tripBoatId: "tb-2", ownerOk: false, ownerName: "Harbor Line" })];
+    expect(nextFor({ ...requested, boats: two }, admin)).toMatchObject({ label: "Ask the owners and send" });
+  });
+
+  it("waits on the owner while the clock runs, then answers for them", () => {
+    const asked = boat({ ownerOk: false, askedAt: new Date(now.getTime() - HOUR), dueAt: new Date(now.getTime() + 18 * HOUR) });
+    const waiting = nextFor({ ...requested, boats: [asked] }, admin);
+    expect(waiting).toEqual({ kind: "wait", party: "owner", label: "Owner · 18h left", dueAt: asked.dueAt });
+    expect(waitsOn(waiting, "owner")).toBe(true);
+    expect(awaitsOwnerOk({ ...requested, boats: [asked] }, admin)).toBe(true);
+    const late = { ...asked, dueAt: new Date(now.getTime() - HOUR) };
+    expect(nextFor({ ...requested, boats: [late] }, admin)).toMatchObject({
+      kind: "do",
+      verb: "ANSWER_FOR_OWNER",
+      label: "Answer for Bayview",
+    });
+  });
+
+  it("offers another boat after a no, urgently once booked", () => {
+    const no = boat({ ownerOk: false, askedAt: new Date(now.getTime() - DAY), declinedAt: new Date(now.getTime() - HOUR), declineReason: "PRICE" });
+    expect(nextFor({ ...requested, boats: [no] }, admin)).toMatchObject({
+      verb: "OFFER_ANOTHER_BOAT",
+      label: "Offer another boat",
+      urgent: false,
+      boat: { tripBoatId: "tb-1" },
+    });
+    expect(nextFor(trip({ stage: "RESERVED", boats: [no] }), admin)).toMatchObject({
+      verb: "OFFER_ANOTHER_BOAT",
+      urgent: true,
+    });
+    expect(awaitsOwnerOk({ ...requested, boats: [no] }, admin)).toBe(false);
   });
 });

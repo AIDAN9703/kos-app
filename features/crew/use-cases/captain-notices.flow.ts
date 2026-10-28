@@ -18,7 +18,7 @@ import { getCaptainSheet } from "../queries/captain-sheet.reads";
  * trip, so they show on its timeline.
  */
 
-type CaptainTemplate = "captain.trip_assigned" | "captain.trip_tomorrow";
+type CaptainTemplate = "captain.trip_assigned" | "captain.trip_tomorrow" | "captain.trip_cancelled";
 type Captained = CaptainSheetFacts & { captain: CaptainContact };
 
 /** The email, then the text under `<key>:to:<number>` (section 7's key for a second recipient). */
@@ -57,13 +57,19 @@ export function sendCaptainNotice(
   facts: Captained,
   notice:
     | { template: "captain.trip_assigned"; issuedAt: string }
-    | { template: "captain.trip_tomorrow" },
+    | { template: "captain.trip_tomorrow" }
+    | { template: "captain.trip_cancelled"; why: "CANCELLED" | "TAKEN_OFF" },
   dedupeKey: string
 ): Promise<SendResult[]> {
   const sheet = captainSheet(facts);
-  return notice.template === "captain.trip_assigned"
-    ? emailAndText(facts, notice.template, { sheet, issuedAt: notice.issuedAt }, dedupeKey)
-    : emailAndText(facts, notice.template, { sheet }, dedupeKey);
+  switch (notice.template) {
+    case "captain.trip_assigned":
+      return emailAndText(facts, notice.template, { sheet, issuedAt: notice.issuedAt }, dedupeKey);
+    case "captain.trip_tomorrow":
+      return emailAndText(facts, notice.template, { sheet }, dedupeKey);
+    case "captain.trip_cancelled":
+      return emailAndText(facts, notice.template, { sheet, why: notice.why }, dedupeKey);
+  }
 }
 
 /**

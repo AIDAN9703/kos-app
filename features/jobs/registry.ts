@@ -16,6 +16,7 @@ import { captainTomorrowNotices } from "./jobs/captain-tomorrow";
 import { insuranceReminders } from "./jobs/insurance-reminders";
 import { monthlyStatements } from "./jobs/monthly-statements";
 import { notConfirmedAlerts } from "./jobs/not-confirmed-alerts";
+import { ownerAskJobs } from "./jobs/owner-asks";
 import { thankYouEmails } from "./jobs/thank-you";
 import { tripDetailsEmails } from "./jobs/trip-details";
 
@@ -58,6 +59,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     transactionStep("lose-expired", loseExpiredTrips),
     flowStep("reply-alerts", alertRepliesDueFlow),
     flowStep("not-confirmed-alerts", notConfirmedAlerts),
+    flowStep("owner-asks", ownerAskJobs),
     flowStep("trip-details", tripDetailsEmails),
     flowStep("balance-reminders", balanceReminders),
     flowStep("thank-you", thankYouEmails),

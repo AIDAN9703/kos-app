@@ -27,6 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { useToast } from "@/shared/lib/hooks/use-toast";
+import type { ActionResponse } from "@/shared/lib/types/types";
 import { BoatAddOns } from "./BoatAddOns";
 import { BoatPhoto } from "./BoatPhoto";
 import { EditRow, RowField, saveError } from "./EditRow";
@@ -84,21 +85,34 @@ const CHARTER: { key: "crewRequired" | "crewIncluded" | "dayCharter" | "termChar
  * fields). All photos opens them to add, reorder (the first is the cover)
  * and remove.
  */
+/** Saves one row's fields: staff's updateBoat by default, the owner portal's own door on /owner. */
+export type ListingSave = (boatId: string, patch: Record<string, unknown>) => Promise<ActionResponse<unknown>>;
+
 export function BoatListingPanel({
   boatId,
   values: v,
   catalog,
   availableAddOns,
+  saveListing = updateBoat,
+  forOwner = false,
   className,
 }: {
   boatId: string;
   values: BoatListingValues;
   catalog: CatalogMake[];
   availableAddOns: AddOnListItem[];
+  saveListing?: ListingSave;
+  /**
+   * The owner's Listing tab (PORTALS 4.2): photos, type, size, features,
+   * safety and description. The name, model, where it leaves from, what's
+   * included, add-ons, the home page and staff notes stay with staff.
+   */
+  forOwner?: boolean;
   className?: string;
 }) {
   const [photosOpen, setPhotosOpen] = useState(false);
-  const save = (patch: Record<string, unknown>) => updateBoat(boatId, patch);
+  const save = (patch: Record<string, unknown>) => saveListing(boatId, patch);
+  const staff = !forOwner;
   const shown = v.photos.slice(0, 4);
   const more = v.photos.length - shown.length;
 
@@ -139,22 +153,24 @@ export function BoatListingPanel({
       ) : null}
 
       <div className="flex flex-col">
-        <EditRow
-          label="Name"
-          value={v.displayTitle ? `${v.name} (shown as ${v.displayTitle})` : v.name}
-          initial={{ name: v.name, displayTitle: v.displayTitle ?? "" }}
-          onSave={(d) => save({ name: d.name.trim(), displayTitle: textOrNull(d.displayTitle) })}
-          edit={(d, set) => (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <RowField label="Name">
-                <Input value={d.name} onChange={(e) => set({ ...d, name: e.target.value })} className={inputClass} />
-              </RowField>
-              <RowField label="Shown to guests as (optional)">
-                <Input value={d.displayTitle} onChange={(e) => set({ ...d, displayTitle: e.target.value })} className={inputClass} />
-              </RowField>
-            </div>
-          )}
-        />
+        {staff ? (
+          <EditRow
+            label="Name"
+            value={v.displayTitle ? `${v.name} (shown as ${v.displayTitle})` : v.name}
+            initial={{ name: v.name, displayTitle: v.displayTitle ?? "" }}
+            onSave={(d) => save({ name: d.name.trim(), displayTitle: textOrNull(d.displayTitle) })}
+            edit={(d, set) => (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <RowField label="Name">
+                  <Input value={d.name} onChange={(e) => set({ ...d, name: e.target.value })} className={inputClass} />
+                </RowField>
+                <RowField label="Shown to guests as (optional)">
+                  <Input value={d.displayTitle} onChange={(e) => set({ ...d, displayTitle: e.target.value })} className={inputClass} />
+                </RowField>
+              </div>
+            )}
+          />
+        ) : null}
         <EditRow
           label="Type"
           value={categoryLabel(v.category)}
@@ -175,31 +191,33 @@ export function BoatListingPanel({
             </Select>
           )}
         />
-        <EditRow
-          label="Model"
-          value={join([[v.make, v.model].filter(Boolean).join(" "), v.yearBuilt ? String(v.yearBuilt) : null]) || "Not set"}
-          initial={{ make: v.make ?? "", model: v.model ?? "", year: v.yearBuilt ? String(v.yearBuilt) : "" }}
-          onSave={(d) => save({ make: textOrNull(d.make), model: textOrNull(d.model), yearBuilt: wholeOrNull(d.year) })}
-          edit={(d, set) => (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <RowField label="Make">
-                <MakePicker
-                  mode="add"
-                  catalog={catalog}
-                  value={d.make}
-                  onChange={(make) => set({ ...d, make, model: make === d.make ? d.model : "" })}
-                  className={inputClass}
-                />
-              </RowField>
-              <RowField label="Model">
-                <ModelPicker mode="add" catalog={catalog} make={d.make} value={d.model} onChange={(model) => set({ ...d, model })} className={inputClass} />
-              </RowField>
-              <RowField label="Year">
-                <Input inputMode="numeric" value={d.year} onChange={(e) => set({ ...d, year: e.target.value })} className={inputClass} />
-              </RowField>
-            </div>
-          )}
-        />
+        {staff ? (
+          <EditRow
+            label="Model"
+            value={join([[v.make, v.model].filter(Boolean).join(" "), v.yearBuilt ? String(v.yearBuilt) : null]) || "Not set"}
+            initial={{ make: v.make ?? "", model: v.model ?? "", year: v.yearBuilt ? String(v.yearBuilt) : "" }}
+            onSave={(d) => save({ make: textOrNull(d.make), model: textOrNull(d.model), yearBuilt: wholeOrNull(d.year) })}
+            edit={(d, set) => (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <RowField label="Make">
+                  <MakePicker
+                    mode="add"
+                    catalog={catalog}
+                    value={d.make}
+                    onChange={(make) => set({ ...d, make, model: make === d.make ? d.model : "" })}
+                    className={inputClass}
+                  />
+                </RowField>
+                <RowField label="Model">
+                  <ModelPicker mode="add" catalog={catalog} make={d.make} value={d.model} onChange={(model) => set({ ...d, model })} className={inputClass} />
+                </RowField>
+                <RowField label="Year">
+                  <Input inputMode="numeric" value={d.year} onChange={(e) => set({ ...d, year: e.target.value })} className={inputClass} />
+                </RowField>
+              </div>
+            )}
+          />
+        ) : null}
         <EditRow
           label="Size"
           value={join([
@@ -247,62 +265,70 @@ export function BoatListingPanel({
           onSave={(text) => save({ description: textOrNull(text) })}
           edit={(d, set) => <Textarea value={d} onChange={(e) => set(e.target.value)} className="min-h-32 rounded-xl" />}
         />
-        <LocationRow v={v} onSave={save} />
-        <EditRow
-          label="Includes"
-          stacked
-          value={join(CHARTER.filter((c) => v[c.key]).map((c) => c.label)) || "Nothing yet"}
-          initial={Object.fromEntries(CHARTER.map((c) => [c.key, v[c.key]])) as Record<(typeof CHARTER)[number]["key"], boolean>}
-          onSave={(d) => save(d)}
-          edit={(d, set) => (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {CHARTER.map((c) => (
-                <label key={c.key} className="flex items-center gap-2 text-sm text-foreground">
-                  <Switch checked={d[c.key]} onCheckedChange={(on) => set({ ...d, [c.key]: on })} />
-                  {c.label}
+        {staff ? <LocationRow v={v} onSave={save} /> : null}
+        {staff ? (
+          <EditRow
+            label="Includes"
+            stacked
+            value={join(CHARTER.filter((c) => v[c.key]).map((c) => c.label)) || "Nothing yet"}
+            initial={Object.fromEntries(CHARTER.map((c) => [c.key, v[c.key]])) as Record<(typeof CHARTER)[number]["key"], boolean>}
+            onSave={(d) => save(d)}
+            edit={(d, set) => (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {CHARTER.map((c) => (
+                  <label key={c.key} className="flex items-center gap-2 text-sm text-foreground">
+                    <Switch checked={d[c.key]} onCheckedChange={(on) => set({ ...d, [c.key]: on })} />
+                    {c.label}
+                  </label>
+                ))}
+              </div>
+            )}
+          />
+        ) : null}
+        {staff ? (
+          <EditRow
+            label="Add-ons offered"
+            stacked
+            value={<Chips items={v.addOnNames} empty="None" />}
+            initial={v.addOns}
+            onSave={(boatAddOns) => save({ boatAddOns })}
+            edit={(d, set) => <BoatAddOns value={d} onChange={set} availableAddOns={availableAddOns} />}
+          />
+        ) : null}
+        {staff ? (
+          <EditRow
+            label="Home page"
+            value={v.featured ? `Featured${v.featuredOrder ? `, #${v.featuredOrder}` : ""}` : "Not featured"}
+            initial={{ featured: v.featured, order: v.featuredOrder ? String(v.featuredOrder) : "" }}
+            onSave={(d) => save({ featured: d.featured, featuredOrder: d.featured ? wholeOrNull(d.order) : null })}
+            edit={(d, set) => (
+              <div className="flex flex-wrap items-end gap-4">
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <Switch checked={d.featured} onCheckedChange={(featured) => set({ ...d, featured })} />
+                  In the featured fleet
                 </label>
-              ))}
-            </div>
-          )}
-        />
-        <EditRow
-          label="Add-ons offered"
-          stacked
-          value={<Chips items={v.addOnNames} empty="None" />}
-          initial={v.addOns}
-          onSave={(boatAddOns) => save({ boatAddOns })}
-          edit={(d, set) => <BoatAddOns value={d} onChange={set} availableAddOns={availableAddOns} />}
-        />
-        <EditRow
-          label="Home page"
-          value={v.featured ? `Featured${v.featuredOrder ? `, #${v.featuredOrder}` : ""}` : "Not featured"}
-          initial={{ featured: v.featured, order: v.featuredOrder ? String(v.featuredOrder) : "" }}
-          onSave={(d) => save({ featured: d.featured, featuredOrder: d.featured ? wholeOrNull(d.order) : null })}
-          edit={(d, set) => (
-            <div className="flex flex-wrap items-end gap-4">
-              <label className="flex items-center gap-2 text-sm text-foreground">
-                <Switch checked={d.featured} onCheckedChange={(featured) => set({ ...d, featured })} />
-                In the featured fleet
-              </label>
-              {d.featured ? (
-                <RowField label="Order, 1 first" className="w-28">
-                  <Input inputMode="numeric" value={d.order} onChange={(e) => set({ ...d, order: e.target.value })} className={inputClass} />
-                </RowField>
-              ) : null}
-            </div>
-          )}
-        />
-        <EditRow
-          label="Notes for staff"
-          stacked
-          value={v.ownerNotes ? <p className="whitespace-pre-line text-[13px]">{v.ownerNotes}</p> : <span className="text-muted-foreground">None</span>}
-          initial={v.ownerNotes ?? ""}
-          onSave={(text) => save({ ownerNotes: textOrNull(text) })}
-          edit={(d, set) => <Textarea value={d} onChange={(e) => set(e.target.value)} className="min-h-24 rounded-xl" />}
-        />
+                {d.featured ? (
+                  <RowField label="Order, 1 first" className="w-28">
+                    <Input inputMode="numeric" value={d.order} onChange={(e) => set({ ...d, order: e.target.value })} className={inputClass} />
+                  </RowField>
+                ) : null}
+              </div>
+            )}
+          />
+        ) : null}
+        {staff ? (
+          <EditRow
+            label="Notes for staff"
+            stacked
+            value={v.ownerNotes ? <p className="whitespace-pre-line text-[13px]">{v.ownerNotes}</p> : <span className="text-muted-foreground">None</span>}
+            initial={v.ownerNotes ?? ""}
+            onSave={(text) => save({ ownerNotes: textOrNull(text) })}
+            edit={(d, set) => <Textarea value={d} onChange={(e) => set(e.target.value)} className="min-h-24 rounded-xl" />}
+          />
+        ) : null}
       </div>
 
-      <PhotosDialog boatId={boatId} boatName={v.name} photos={v.photos} open={photosOpen} onOpenChange={setPhotosOpen} />
+      <PhotosDialog boatId={boatId} boatName={v.name} photos={v.photos} save={save} open={photosOpen} onOpenChange={setPhotosOpen} />
     </GlassPanel>
   );
 }
@@ -375,7 +401,7 @@ function LocationRow({
   onSave,
 }: {
   v: BoatListingValues;
-  onSave: (patch: Record<string, unknown>) => ReturnType<typeof updateBoat>;
+  onSave: (patch: Record<string, unknown>) => Promise<ActionResponse<unknown>>;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -421,12 +447,14 @@ function PhotosDialog({
   boatId,
   boatName,
   photos,
+  save: savePatch,
   open,
   onOpenChange,
 }: {
   boatId: string;
   boatName: string;
   photos: string[];
+  save: (patch: Record<string, unknown>) => Promise<ActionResponse<unknown>>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -447,7 +475,7 @@ function PhotosDialog({
   function save() {
     start(async () => {
       setError(null);
-      const result = await updateBoat(boatId, { mainImage: images[0] ?? null, galleryImages: images.slice(1) });
+      const result = await savePatch({ mainImage: images[0] ?? null, galleryImages: images.slice(1) });
       if (result.success) {
         toast({ title: "Photos saved" });
         onOpenChange(false);

@@ -10,6 +10,8 @@ export interface Policy {
   quoteHoldHours: number;
   balanceReminderDays: number;
   notConfirmedAlertHours: number;
+  /** How long an owner has to answer an ask for a trip more than 7 days out (PORTALS 7.4). */
+  ownerAnswerHours: number;
   brokerMaxDiscountBps: number;
   priceRoundingCents: number;
   mailingAddress: string | null;
@@ -24,6 +26,7 @@ export const DEFAULT_POLICY: Policy = Object.freeze({
   quoteHoldHours: 48,
   balanceReminderDays: 3,
   notConfirmedAlertHours: 48,
+  ownerAnswerHours: 24,
   brokerMaxDiscountBps: 1000,
   priceRoundingCents: 500,
   mailingAddress: null,
@@ -50,4 +53,21 @@ export const RULES = Object.freeze({
   marketplaceServiceFeeBps: 0,
   messageRetryLimit: 5,
   processingStaleDays: 7,
+  /**
+   * The owner's answer window (PORTALS 7.4). More than ownerAnswerFarDays
+   * out, the owner has app_setting.owner_answer_hours; from
+   * ownerAnswerNearWithinHours to that, ownerAnswerMidHours; closer,
+   * ownerAnswerNearHours. The deadline is never later than
+   * ownerAnswerCapHours before the start; under that, staff call instead.
+   */
+  ownerAnswerFarDays: 7,
+  ownerAnswerMidHours: 8,
+  ownerAnswerNearWithinHours: 48,
+  ownerAnswerNearHours: 2,
+  ownerAnswerCapHours: 3,
+  /** Texts to owners go only from 8 AM to 9 PM, boat-local (short notice overrides it). */
+  ownerTextFromHour: 8,
+  ownerTextUntilHour: 21,
+  /** The date stays held this long past the owner's deadline, for staff to call. */
+  ownerHoldGraceHours: 2,
 } as const);

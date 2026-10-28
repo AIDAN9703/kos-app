@@ -1,16 +1,12 @@
 import { z } from "zod";
-import { RATE_UNITS } from "@/shared/domain/values";
+import { boatCategoryEnum } from "@/database/schema/enums";
+import { OWNER_APPROVALS, RATE_UNITS } from "@/shared/domain/values";
 import { OWNER_BLOCK_KINDS } from "./owner-presentation";
 
 /** What the owner portal's doors accept. */
 
 const uuid = (what: string) => z.string().uuid(`${what} not found`);
 const localDay = (message: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, message);
-const clockTime = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a time")
-  .nullable()
-  .optional();
 
 /** The charters list, optionally for one boat. */
 export const myChartersSchema = z
@@ -18,42 +14,63 @@ export const myChartersSchema = z
   .strict()
   .default({});
 
-/**
- * Dates the owner blocks on their boat's calendar, as days on the boat's
- * clock: whole days, or from one time to another.
- */
+/** Dates the owner blocks on their boat's calendar (the block sheet sends the moments). */
 export const blockMyDatesSchema = z
   .object({
     boatId: uuid("Boat"),
     kind: z.enum(OWNER_BLOCK_KINDS, { errorMap: () => ({ message: "Pick what it's for" }) }),
-    fromDate: localDay("Pick the first day"),
-    toDate: localDay("Pick the last day"),
-    allDay: z.boolean().default(true),
-    fromTime: clockTime,
-    toTime: clockTime,
-    note: z
-      .string()
-      .trim()
-      .max(500, "Keep the note under 500 characters")
-      .transform((v) => v || null)
-      .nullable()
-      .optional(),
+    startsAt: z.coerce.date({ invalid_type_error: "Pick when the block starts." }),
+    endsAt: z.coerce.date({ invalid_type_error: "Pick when the block ends." }),
+    note: z.string().trim().max(500, "Keep the note under 500 characters.").nullable().optional(),
   })
-  .superRefine((v, ctx) => {
-    if (v.toDate < v.fromDate) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["toDate"],
-        message: "The last day can't be before the first",
-      });
-    }
-    if (!v.allDay) {
-      if (!v.fromTime)
-        ctx.addIssue({ code: "custom", path: ["fromTime"], message: "Pick a start time" });
-      if (!v.toTime)
-        ctx.addIssue({ code: "custom", path: ["toTime"], message: "Pick an end time" });
-    }
+  .refine((v) => v.endsAt.getTime() > v.startsAt.getTime(), {
+    message: "A block has to end after it starts.",
+    path: ["endsAt"],
   });
+
+/** A calendar the owner connects: a Boatsetter or GetMyBoat iCal link. */
+export const connectMyCalendarSchema = z.object({
+  boatId: uuid("Boat"),
+  name: z.string().trim().min(1, "Give the calendar a name.").max(80, "Keep the name short."),
+  icalUrl: z.string().trim().min(1, "Paste the calendar's iCal link.").max(2000),
+});
+
+/** "Ask me before each booking", on or off (PORTALS 4.2). */
+export const setMyBoatApprovalSchema = z.object({
+  boatId: uuid("Boat"),
+  ownerApproval: z.enum(OWNER_APPROVALS, { errorMap: () => ({ message: "Pick Ask me or Pre-approved." }) }),
+});
+
+const textOrNull = z
+  .string()
+  .trim()
+  .max(5000, "Keep it under 5,000 characters.")
+  .transform((v) => v || null)
+  .nullable();
+const countOrNull = z.number().int("Enter a whole number.").min(0).max(1000).nullable();
+const shortList = z.array(z.string().trim().min(1).max(80)).max(60);
+
+/**
+ * The listing rows an owner edits (PORTALS 4.2): photos, description, specs,
+ * features and insurance. The insurance end date is a day on the boat's clock.
+ */
+export const myListingSchema = z
+  .object({
+    description: textOrNull,
+    category: z.enum(boatCategoryEnum.enumValues, { errorMap: () => ({ message: "Pick the type." }) }),
+    lengthFt: z.number({ invalid_type_error: "Enter the length." }).int("Length is in whole feet.").min(1).max(1000),
+    sleeps: countOrNull,
+    bathrooms: countOrNull,
+    features: shortList,
+    safetyEquipment: shortList,
+    mainImage: z.string().url().max(2000).nullable(),
+    galleryImages: z.array(z.string().url().max(2000)).max(60),
+    insuranceInfo: textOrNull,
+    insuranceDocumentUrl: z.string().url("Upload the policy again.").max(2000).nullable(),
+    insuranceExpiry: localDay("Enter a date like 2027-03-31.").nullable(),
+  })
+  .partial()
+  .strict();
 
 /** The owner's nets for some of the boat's lengths, in cents. */
 export const setMyNetRatesSchema = z.object({

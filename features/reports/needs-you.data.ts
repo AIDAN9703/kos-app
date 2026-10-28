@@ -3,9 +3,10 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
+import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
-import { buildNeedsYouRows, forBroker } from "./domain/needs-you";
+import { buildNeedsYouRows, forBroker, waitingOnOwners } from "./domain/needs-you";
 import { needsYouFacts } from "./queries/needs-you.reads";
 import type { NeedsYouVM } from "./today.types";
 
@@ -17,7 +18,9 @@ import type { NeedsYouVM } from "./today.types";
  *   insurance and what failed (messages, Stripe events, job runs).
  * - A broker sees only the rows assigned to them: no owner pay, nothing
  *   admin-only, and never an owner's phone (forBroker, whatever the reads
- *   gave). Brokers have no bell yet (wave 5); the API is open to them.
+ *   gave). An outside broker reads "the owner" for every owner's name;
+ *   a team broker, whose rows are all their own trips, sees names (5.1).
+ *   Brokers have no bell yet (wave 5); the API is open to them.
  * Read once per request, so the hero and the block share it.
  */
 export const getNeedsYou = cache(async (): Promise<NeedsYouVM> => {
@@ -30,16 +33,22 @@ export const getNeedsYou = cache(async (): Promise<NeedsYouVM> => {
     economics: can(user, { trip: ["view-economics"] }),
     admin,
   });
+  const seesOwners = viewAll || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const rows = buildNeedsYouRows(facts, {
     now,
     base: viewAll ? "/admin" : "/brokers",
     notConfirmedAlertHours: policy.notConfirmedAlertHours,
     quoteHoldHours: policy.quoteHoldHours,
     timezone: DEFAULT_TIMEZONE,
+    seesOwners,
   });
   return {
     viewerUserId: user.id,
     generatedAt: now,
     rows: viewAll ? rows : forBroker(rows, user.id),
+    waitingOnOwners: waitingOnOwners(
+      viewAll ? facts.gaps : facts.gaps.filter((g) => g.assignee?.userId === user.id),
+      { now, notConfirmedAlertHours: policy.notConfirmedAlertHours }
+    ),
   };
 });

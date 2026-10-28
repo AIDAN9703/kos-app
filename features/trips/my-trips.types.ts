@@ -86,6 +86,8 @@ export interface MyTripVM extends MyTripSummary {
   /** "Gratuity isn't included" (rule 4.3). */
   gratuityNote: string;
   canPay: boolean;
+  /** "Confirming your date with the boat.": Pay waits for the owner's yes (PORTALS 7.9). */
+  payLock: string | null;
   /** Still in Instant Book checkout: Stripe hasn't told us it's paid yet. */
   inCheckout: boolean;
   /** When a closed trip was closed, and why, in the guest's words. */

@@ -21,6 +21,8 @@ import { loadTripMoneyFacts } from "./queries/trip-money.reads";
 import { findTripIdByLegacyToken, resolveLegacyId } from "./queries/trips.reads";
 import { getGuestTripData, listGuestTrips, type MyTripData } from "./queries/trip-views.reads";
 import { assertMyTrip } from "./trip-access";
+import { ownerPayLock } from "./domain/owner-ask";
+import { getTripOwnerAskFacts } from "./queries/owner-asks.reads";
 
 /**
  * The guest's own trips (/profile/trips): the list, one trip's page, the
@@ -45,6 +47,11 @@ const PAYABLE_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED",
  */
 function payable(stage: TripStage, money: TripMoney): boolean {
   return PAYABLE_STAGES.includes(stage) && money.options.length > 0 && money.clearingCents === 0;
+}
+
+/** Why Pay is locked on an Ask boat until its owner says yes (PORTALS 7.9), or null. */
+async function ownerLockOf(tripId: string, receivedCents: number): Promise<string | null> {
+  return ownerPayLock(await getTripOwnerAskFacts(db, tripId), receivedCents);
 }
 
 /** What a card offers to pay now: the deposit when there is one, else the first option. */
@@ -137,7 +144,8 @@ export async function listMyTrips(): Promise<MyTripCard[]> {
     const first = boats[0] ?? null;
     const f = facts.get(trip.tripId);
     const money = f ? tripMoney(f, localDate(now, trip.timezone)) : null;
-    const canPay = money ? payable(trip.stage, money) : false;
+    const locked = money ? await ownerLockOf(trip.tripId, money.receivedCents) : null;
+    const canPay = money && !locked ? payable(trip.stage, money) : false;
     cards.push({
       ...trip,
       endsAt: first?.endsAt ?? null,
@@ -161,6 +169,7 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
   const { trip, timezone } = data;
   const money = tripMoney(data.moneyFacts, localDate(new Date(), timezone));
   const first = data.boats[0] ?? null;
+  const payLock = await ownerLockOf(tripId, money.receivedCents);
   const closeReason = trip.stage === "LOST" ? trip.lostReason : trip.cancelReason;
   return {
     tripId: trip.id,
@@ -198,7 +207,8 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
     occasion: trip.occasion,
     guestNotes: trip.guestNotes,
     gratuityNote: GRATUITY_NOTE,
-    canPay: payable(trip.stage, money),
+    canPay: !payLock && payable(trip.stage, money),
+    payLock: PAYABLE_STAGES.includes(trip.stage) ? payLock : null,
     inCheckout: trip.hiddenUntilPaid,
     closed:
       (trip.stage === "LOST" || trip.stage === "CANCELLED") && trip.closedAt && closeReason

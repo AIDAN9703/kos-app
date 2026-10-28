@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireAuth } from "@/shared/lib/utils/auth-utils";
 import { StepFrame } from "@/features/owner-listing/components/StepFrame";
 import { DetailsForm } from "@/features/owner-listing/components/steps/DetailsForm";
@@ -47,9 +47,11 @@ export default async function ListingStepPage({
   if (!isListingStep(step)) notFound();
   const draft = await getMyListing(boatId);
   if (!draft) notFound();
+  // The cream flow is for a brand-new boat only; a live one is edited on its Listing tab (PORTALS 4.4).
+  if (draft.status === "APPROVED") redirect(`/owner/boats/${draft.id}?tab=listing`);
 
-  // While it's being built a save moves on; once approved, edits stay put.
-  const advance = draft.status !== "APPROVED";
+  // Only a listing being built is here, so a save moves on to the next step.
+  const advance = true;
 
   let form: React.ReactNode;
   switch (step) {

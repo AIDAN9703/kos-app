@@ -269,6 +269,7 @@ export function NeedsYou({
             tripBoatId: acting.action.tripBoatId,
             stage: acting.action.stage,
             ownerLabel: acting.action.ownerName,
+            fleet: acting.action.fleet,
             detail: acting.detail ?? acting.action.boatName,
           }}
           open

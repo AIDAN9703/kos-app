@@ -103,11 +103,12 @@ export async function chooseMyPayoutMethod(method: unknown): Promise<void> {
   );
 }
 
-/** The rows an owner sees: money that reached them or is on its way. Failed tries aren't theirs to see. */
+/** The rows an owner sees: money that reached them, is on its way, or came back (PORTALS 8.7). */
 const OWNER_VISIBLE: ReadonlySet<PayoutRecord["status"]> = new Set([
   "PAID",
   "HELD",
   "PENDING",
+  "FAILED",
   "REVERSED",
 ]);
 
@@ -127,6 +128,7 @@ export async function getMyPayouts(): Promise<MyPayoutsVM> {
     if (!ref) continue;
     history.push({
       id: p.id,
+      tripBoatId: p.tripBoatId,
       // All of a returned row went back to KOS: show what went back, not $0.
       amountCents: p.status === "REVERSED" ? p.amountCents : p.amountCents - p.reversedCents,
       method: p.method,

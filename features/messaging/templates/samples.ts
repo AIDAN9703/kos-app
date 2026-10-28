@@ -1,6 +1,7 @@
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { TripMoney } from "@/shared/money";
 import type { CaptainTripSheet } from "./captain";
+import type { OwnerCharterNote } from "./owner";
 import type { TemplateData, TemplateName } from "./index";
 
 /**
@@ -123,6 +124,23 @@ const PAID_IN_FULL = sampleMoney({
   options: [],
 });
 
+/** One charter as its owner reads it: Kismet, the spec's example (PORTALS 7.3). */
+export function sampleCharter(over: Partial<OwnerCharterNote> = {}): OwnerCharterNote {
+  return {
+    ownerName: "Sam",
+    tripRef: "KOS-1055",
+    boatName: "Kismet",
+    localWhen: "Sat, Nov 28 · 11:00 AM – 3:00 PM EST",
+    shortWhen: "Sat Nov 28, 11 AM-3 PM",
+    guestCount: 8,
+    occasion: "Anniversary",
+    place: "Miami Beach Marina",
+    payCents: 240_000,
+    url: "https://kos.test/o/x7KqAbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd",
+    ...over,
+  };
+}
+
 /** One payload per template. */
 export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
   "guest.inquiry_received": {
@@ -131,7 +149,12 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     preferredDate: "2026-11-07",
     replyWithinHours: 24,
   },
-  "guest.request_received": { trip: sampleTrip({ money: UNPAID }) },
+  "guest.request_received": {
+    trip: sampleTrip({ money: UNPAID }),
+    hearBy: "2026-10-24T22:00:00.000Z",
+  },
+  "guest.request_declined": { trip: sampleTrip({ money: UNPAID }), boatName: "Kismet", day: "Nov 28" },
+  "guest.trip_rescheduled": { trip: sampleTrip(), was: "Sat, Nov 7 · 9:00 AM – 1:00 PM EST" },
   "guest.trip_link": {
     trip: sampleTrip({ money: UNPAID }),
     holdExpiresAt: "2026-10-24T22:00:00.000Z",
@@ -230,6 +253,23 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
   },
   "captain.trip_assigned": { sheet: sampleSheet(), issuedAt: "2026-10-22T15:04:00.000Z" },
   "captain.trip_tomorrow": { sheet: sampleSheet() },
+  "captain.trip_cancelled": { sheet: sampleSheet(), why: "CANCELLED" },
+  "owner.confirm_request": { charter: sampleCharter(), answerBy: "Fri 2:15 PM", changed: null },
+  "owner.confirm_reminder": { charter: sampleCharter(), answerBy: "Fri 2:15 PM", changed: null },
+  "owner.new_booking": { charter: sampleCharter(), canDecline: true },
+  "owner.trip_changed": {
+    charter: sampleCharter(),
+    changed: "was Sat 10 AM-2 PM, now Sat 11 AM-3 PM",
+  },
+  "owner.trip_cancelled": { charter: sampleCharter(), dropped: false, booked: true },
+  "owner.answer_recorded": {
+    charter: sampleCharter(),
+    answer: "YES",
+    via: "PHONE",
+    recordedBy: "Ana",
+    reason: null,
+  },
+  "owner.date_released": { charter: sampleCharter() },
   "team.alert": {
     kind: "payment",
     subject: "Payment received: KOS-1042",
@@ -265,7 +305,29 @@ export const VARIANTS: TemplateSample[] = [
     preferredDate: null,
     replyWithinHours: 24,
   }),
-  sample("guest.request_received", "a party", { trip: PARTY_TRIP }),
+  sample("guest.request_received", "a party, no owner to wait on", { trip: PARTY_TRIP }),
+  sample("owner.confirm_request", "a manager's copy, asked again on a change", {
+    charter: sampleCharter({ ownerName: null, payCents: null, occasion: null, place: null }),
+    answerBy: "Fri 2:15 PM",
+    changed: "was Sat 10 AM-2 PM, now Sat 1-5 PM",
+  }),
+  sample("owner.new_booking", "an Ask boat's owner, who already said yes", {
+    charter: sampleCharter({ payCents: null }),
+    canDecline: false,
+  }),
+  sample("owner.trip_cancelled", "a boat dropped before it was booked", {
+    charter: sampleCharter(),
+    dropped: true,
+    booked: false,
+  }),
+  sample("owner.answer_recorded", "a no from a text", {
+    charter: sampleCharter(),
+    answer: "NO",
+    via: "TEXT",
+    recordedBy: null,
+    reason: "Booked elsewhere",
+  }),
+  sample("captain.trip_cancelled", "taken off the boat", { sheet: sampleSheet(), why: "TAKEN_OFF" }),
   sample("guest.trip_link", "a party, no hold, full payment only", {
     trip: {
       ...PARTY_TRIP,

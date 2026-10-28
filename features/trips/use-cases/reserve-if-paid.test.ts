@@ -53,6 +53,8 @@ vi.mock("../queries/trip-money.reads", () => ({
   loadOneTripMoneyFacts: m.loadOneTripMoneyFacts,
 }));
 vi.mock("./captain-checks", () => ({ captainClashesOnTrip: m.captainClashesOnTrip }));
+// Owner confirmation's AUTO step has its own DB tests (test/db/owner-confirmation.test.ts).
+vi.mock("./owner-answer-steps", () => ({ onTripReserved: vi.fn(async () => undefined) }));
 vi.mock("@/features/availability/use-cases/hold-trip-dates", () => ({
   holdTripDates: m.holdTripDates,
 }));

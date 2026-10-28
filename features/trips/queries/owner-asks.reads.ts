@@ -1,0 +1,159 @@
+import { and, asc, eq, gt, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
+import type { Queryable } from "@/database/client";
+import { boats, ownerAccounts, tripBoats, trips } from "@/database/schema";
+import type { BookedVia, OwnerAnswerVia, OwnerApproval, TripStage } from "@/shared/domain/values";
+import { tripTimezoneSql, uniqueIds } from "./trip-sql";
+
+/**
+ * What owner confirmation reads about a trip boat (PORTALS 7): its owner and
+ * how they're asked, the slot, what they'd earn and where their answer
+ * stands. Not access-checked: the use cases and doors decide who sees it.
+ */
+export interface OwnerAskFacts {
+  tripBoatId: string;
+  tripId: string;
+  tripNumber: number;
+  stage: TripStage;
+  bookedVia: BookedVia;
+  hiddenUntilPaid: boolean;
+  staffUserId: string | null;
+  timezone: string;
+  occasion: string | null;
+  guestNotes: string | null;
+  boatId: string;
+  boatName: string;
+  boatImage: string | null;
+  dockInfo: string | null;
+  ownerAccountId: string;
+  ownerName: string;
+  ownerIsHouse: boolean;
+  ownerApproval: OwnerApproval;
+  /** The owner's contact phone, for staff to call (never shown to brokers). */
+  ownerPhone: string | null;
+  /** The owner account agreed to texts (PORTALS 7.3). */
+  ownerSmsConsentAt: Date | null;
+  startsAt: Date;
+  endsAt: Date;
+  guestCount: number;
+  pickupLocation: string | null;
+  ownerPayCents: number | null;
+  captainUserId: string | null;
+  removedAt: Date | null;
+  ownerAskedAt: Date | null;
+  ownerAnswerDueAt: Date | null;
+  ownerConfirmedAt: Date | null;
+  ownerConfirmedByUserId: string | null;
+  ownerDeclinedAt: Date | null;
+  ownerDeclineReason: string | null;
+  ownerAnsweredVia: OwnerAnswerVia | null;
+}
+
+const columns = {
+  tripBoatId: tripBoats.id,
+  tripId: trips.id,
+  tripNumber: trips.number,
+  stage: trips.stage,
+  bookedVia: trips.bookedVia,
+  hiddenUntilPaid: trips.hiddenUntilPaid,
+  staffUserId: trips.staffUserId,
+  timezone: tripTimezoneSql,
+  occasion: trips.occasion,
+  guestNotes: trips.guestNotes,
+  boatId: tripBoats.boatId,
+  boatName: boats.name,
+  boatImage: boats.mainImage,
+  dockInfo: boats.dockInfo,
+  ownerAccountId: tripBoats.ownerAccountId,
+  ownerName: ownerAccounts.name,
+  ownerIsHouse: ownerAccounts.isHouse,
+  ownerApproval: boats.ownerApproval,
+  ownerPhone: ownerAccounts.contactPhone,
+  ownerSmsConsentAt: ownerAccounts.smsConsentAt,
+  startsAt: tripBoats.startsAt,
+  endsAt: tripBoats.endsAt,
+  guestCount: tripBoats.guestCount,
+  pickupLocation: tripBoats.pickupLocation,
+  ownerPayCents: tripBoats.ownerPayCents,
+  captainUserId: tripBoats.captainUserId,
+  removedAt: tripBoats.removedAt,
+  ownerAskedAt: tripBoats.ownerAskedAt,
+  ownerAnswerDueAt: tripBoats.ownerAnswerDueAt,
+  ownerConfirmedAt: tripBoats.ownerConfirmedAt,
+  ownerConfirmedByUserId: tripBoats.ownerConfirmedByUserId,
+  ownerDeclinedAt: tripBoats.ownerDeclinedAt,
+  ownerDeclineReason: tripBoats.ownerDeclineReason,
+  ownerAnsweredVia: tripBoats.ownerAnsweredVia,
+};
+
+function select(q: Queryable, where: SQL | undefined) {
+  return q
+    .select(columns)
+    .from(tripBoats)
+    .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
+    .innerJoin(ownerAccounts, eq(ownerAccounts.id, tripBoats.ownerAccountId))
+    .where(where)
+    .orderBy(asc(tripBoats.startsAt), asc(tripBoats.id));
+}
+
+/** The facts of these trip boats (removed ones too), in start order. */
+export async function getOwnerAskFacts(q: Queryable, tripBoatIds: string[]): Promise<OwnerAskFacts[]> {
+  const ids = uniqueIds(tripBoatIds);
+  if (ids.length === 0) return [];
+  return (await select(q, inArray(tripBoats.id, ids))) as OwnerAskFacts[];
+}
+
+export async function getOwnerAskFact(q: Queryable, tripBoatId: string): Promise<OwnerAskFacts | null> {
+  return (await getOwnerAskFacts(q, [tripBoatId]))[0] ?? null;
+}
+
+/** The trip's boats still on it. */
+export async function getTripOwnerAskFacts(q: Queryable, tripId: string): Promise<OwnerAskFacts[]> {
+  return (await select(
+    q,
+    and(eq(tripBoats.tripId, tripId), isNull(tripBoats.removedAt))
+  )) as OwnerAskFacts[];
+}
+
+/**
+ * The tick's asks (PORTALS 10.1 rows 8 and 12): boats still on an open,
+ * visible trip that hasn't started, asked with a deadline and not answered.
+ */
+export async function listOpenOwnerAsks(q: Queryable, now: Date): Promise<OwnerAskFacts[]> {
+  return (await select(
+    q,
+    and(
+      inArray(trips.stage, ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"]),
+      eq(trips.hiddenUntilPaid, false),
+      isNull(tripBoats.removedAt),
+      isNotNull(tripBoats.ownerAnswerDueAt),
+      isNull(tripBoats.ownerConfirmedAt),
+      isNull(tripBoats.ownerDeclinedAt),
+      gt(tripBoats.startsAt, now)
+    )
+  )) as OwnerAskFacts[];
+}
+
+/**
+ * An owner's asks waiting on them (Overview > Waiting on you, Charters >
+ * Requests): open and not answered, on boats that haven't started.
+ */
+export async function listOwnerRequests(
+  q: Queryable,
+  ownerAccountId: string,
+  now: Date
+): Promise<OwnerAskFacts[]> {
+  return (await select(
+    q,
+    and(
+      eq(tripBoats.ownerAccountId, ownerAccountId),
+      inArray(trips.stage, ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"]),
+      eq(trips.hiddenUntilPaid, false),
+      isNull(tripBoats.removedAt),
+      isNotNull(tripBoats.ownerAnswerDueAt),
+      isNull(tripBoats.ownerConfirmedAt),
+      isNull(tripBoats.ownerDeclinedAt),
+      gt(tripBoats.startsAt, now)
+    )
+  )) as OwnerAskFacts[];
+}

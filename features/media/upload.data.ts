@@ -16,7 +16,11 @@ export async function uploadImage(input: {
   const me = await assertSignedIn("Unauthorized");
   const { file, type, entityId, entityName } = input;
   if (!file) throw new UserFacingError("No file provided");
-  if (!file.type.startsWith("image/")) throw new UserFacingError("Only image files are allowed");
+  // An insurance policy may be a PDF; everything else is an image.
+  const pdfOk = type === "insurance" && file.type === "application/pdf";
+  if (!file.type.startsWith("image/") && !pdfOk) {
+    throw new UserFacingError(type === "insurance" ? "Upload a PDF or a photo of the policy" : "Only image files are allowed");
+  }
   if (file.size > MAX_BYTES) throw new UserFacingError("File size should be less than 10MB");
 
   let folder: string;
@@ -41,6 +45,16 @@ export async function uploadImage(input: {
       // A URL-friendly version of the boat name
       const safeBoatName = entityName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
       folder = `/boats/${entityId}-${safeBoatName}`;
+      tags.push(`boat_${entityId}`);
+      break;
+    }
+    case "insurance": {
+      // The boat's policy document (PORTALS 4.2): staff, or someone in the boat's owner account.
+      if (!entityId) throw new UserFacingError("Boat ID is required for an insurance document");
+      if (!can(me, { boat: ["edit"] }) && !(await mayAddPhotosTo(me.id, entityId))) {
+        throw new AccessDenied();
+      }
+      folder = `/boats/${entityId}/insurance`;
       tags.push(`boat_${entityId}`);
       break;
     }

@@ -19,6 +19,8 @@ import { ConflictError, StageError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents, tripMoney } from "@/shared/money";
 import { describeCheckout } from "./payment-helpers";
+import { ownerPayLock } from "@/features/trips/domain/owner-ask";
+import { getTripOwnerAskFacts } from "@/features/trips/queries/owner-asks.reads";
 
 const MINUTE_MS = 60_000;
 
@@ -77,6 +79,9 @@ export const prepareCheckout: UseCase<
     );
   }
   const money = tripMoney(facts, localDate(ctx.now, context.timezone));
+  // On an Ask boat the guest pays only after the owner says yes (PORTALS 7, 14.1).
+  const ownerLock = ownerPayLock(await getTripOwnerAskFacts(ctx.tx, trip.id), money.receivedCents);
+  if (ownerLock) throw new ConflictError(`${ownerLock} You can pay once the boat says yes.`);
   const offer = money.options.find((o) => o.option === input.option);
   if (!offer) {
     throw new ConflictError("That payment option isn't available any more. Reload the page.");

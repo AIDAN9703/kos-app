@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import {
   BOAT_FALLBACK_IMAGE,
   categoryLabel,
@@ -36,19 +35,19 @@ export function StatusChip({ boat, className }: { boat: OwnerBoat; className?: s
   );
 }
 
-/** The owner's boats as photo cards: status, this year's numbers, next charter, any flags. */
+/**
+ * The owner's boats as photo cards: status, this year's hours and charters,
+ * the next charter, any flags. No money: that lives on Earnings (PORTALS 4.1).
+ */
 export function FleetGrid({
   boats,
   performance,
   flags,
-  showMoney,
 }: {
   boats: OwnerBoat[];
   performance: BoatPerformance[];
   /** Attention items, for a per-boat flag count. */
   flags: AttentionItem[];
-  /** Managers see hours instead of earnings. */
-  showMoney: boolean;
 }) {
   const byId = new Map(performance.map((p) => [p.boatId, p]));
 
@@ -56,7 +55,7 @@ export function FleetGrid({
     <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {boats.map((boat) => {
         const perf = byId.get(boat.id);
-        const flagged = flags.filter((f) => f.id.startsWith(`${boat.id}:`) && f.tone !== "info");
+        const flagged = flags.filter((f) => f.id.startsWith(`${boat.id}:`));
         return (
           <li key={boat.id}>
             <Link
@@ -91,16 +90,8 @@ export function FleetGrid({
               </div>
               <dl className="grid grid-cols-3 gap-2 px-4 py-3.5 text-sm">
                 <div>
-                  <dt className="text-[11px] text-muted-foreground">
-                    {showMoney ? "This year" : "Hours this year"}
-                  </dt>
-                  <dd className="font-semibold text-foreground tabular-nums">
-                    {showMoney
-                      ? perf && perf.earningsCents > 0
-                        ? formatCentsAsWholeDollars(perf.earningsCents)
-                        : "—"
-                      : (perf?.hours ?? 0)}
-                  </dd>
+                  <dt className="text-[11px] text-muted-foreground">Hours this year</dt>
+                  <dd className="font-semibold text-foreground tabular-nums">{perf?.hours ?? 0}</dd>
                 </div>
                 <div>
                   <dt className="text-[11px] text-muted-foreground">Charters</dt>
@@ -121,64 +112,6 @@ export function FleetGrid({
                   </dd>
                 </div>
               </dl>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/** The overview's short version: one row per boat. */
-export function FleetRows({
-  boats,
-  performance,
-  showMoney,
-}: {
-  boats: OwnerBoat[];
-  performance: BoatPerformance[];
-  showMoney: boolean;
-}) {
-  const byId = new Map(performance.map((p) => [p.boatId, p]));
-  return (
-    <ul className="-mx-5 -mb-5 divide-y divide-glass-border border-t border-glass-border">
-      {boats.map((boat) => {
-        const perf = byId.get(boat.id);
-        return (
-          <li key={boat.id}>
-            <Link
-              href={ownerBoatHref(boat)}
-              className="flex items-center gap-3 px-5 py-4 transition-colors hover:bg-glass-inset"
-            >
-              <span className="relative size-12 shrink-0 overflow-hidden rounded-xl">
-                <Image
-                  src={boat.mainImage || BOAT_FALLBACK_IMAGE}
-                  alt=""
-                  fill
-                  sizes="48px"
-                  className="object-cover"
-                />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium text-foreground">
-                  {boat.name}
-                </span>
-                <span className="block truncate text-xs text-muted-foreground">
-                  {perf?.nextCharter
-                    ? `Next: ${formatBoatLocal(perf.nextCharter.startsAt, perf.nextCharter.timezone, "EEE, MMM d")}`
-                    : "No charters booked"}
-                </span>
-              </span>
-              <span className="flex shrink-0 flex-col items-end gap-1">
-                <StatusChip boat={boat} />
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {showMoney
-                    ? perf && perf.earningsCents > 0
-                      ? `${formatCentsAsWholeDollars(perf.earningsCents)} this year`
-                      : "No earnings yet"
-                    : `${perf?.charters ?? 0} charters this year`}
-                </span>
-              </span>
             </Link>
           </li>
         );

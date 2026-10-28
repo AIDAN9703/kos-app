@@ -12,6 +12,7 @@ export function policyFromRow(row: typeof appSettings.$inferSelect): Policy {
     quoteHoldHours: row.quoteHoldHours,
     balanceReminderDays: row.balanceReminderDays,
     notConfirmedAlertHours: row.notConfirmedAlertHours,
+    ownerAnswerHours: row.ownerAnswerHours,
     brokerMaxDiscountBps: row.brokerMaxDiscountBps,
     priceRoundingCents: row.priceRoundingCents,
     mailingAddress: row.mailingAddress,

@@ -249,6 +249,16 @@ export async function listingOwner(
 }
 
 /** For the upload route: may this person add photos to this boat? */
+/** The boat belongs to an owner account the person is in (any boat, KOS-managed too: rule 3.4). */
+export async function isMembersBoat(userId: string, boatId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: boats.id })
+    .from(boats)
+    .where(and(eq(boats.id, boatId), boatOfMember(userId)))
+    .limit(1);
+  return Boolean(row);
+}
+
 export async function isOwnListing(userId: string, boatId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: boats.id })

@@ -19,6 +19,8 @@ import {
   tripEvent,
 } from "./trip-helpers";
 import { lineSummary, priceInputFromLines, writePricedLines } from "./trip-pricing";
+import { getOwnerAskFact } from "../queries/owner-asks.reads";
+import { tellCaptainOff, tellOwnerOff } from "./owner-answer-steps";
 
 /**
  * Rule 7.5: the boat's lines go, and its owner pay waits on a decision.
@@ -59,6 +61,9 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
   const was = await getLines(ctx.tx, trip.id);
   const totalBeforeCents = tripTotalCents(was);
 
+  // Read before it's dropped: the owner and the captain are told it's off (10.1 row 17).
+  const askFacts = await getOwnerAskFact(ctx.tx, boat.id);
+  await tellCaptainOff(ctx, boat.id, "TAKEN_OFF");
   const removed = await deleteLinesForTripBoat(ctx.tx, boat.id);
   await updateTripBoat(ctx.tx, boat.id, {
     removedAt: ctx.now,
@@ -100,5 +105,11 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
     after: { totalCents: written.totalAfterCents, ownerPayCents: boat.ownerPayCents },
     data: { discountCut },
   });
+  if (askFacts) {
+    await tellOwnerOff(ctx, askFacts, {
+      dropped: true,
+      booked: trip.stage === "RESERVED" || trip.stage === "CONFIRMED",
+    });
+  }
   await confirmIfReady(ctx, trip.id);
 };
