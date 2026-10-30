@@ -35,7 +35,7 @@ export function FilterPopover({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="glass-chip inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-foreground transition-[filter] hover:brightness-125 data-[state=open]:brightness-125"
+          className="glass-chip inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-medium text-foreground transition-colors hover:bg-glass-hover data-[state=open]:bg-glass-hover"
         >
           <Filter className="h-3.5 w-3.5 text-muted-foreground" />
           {triggerLabel}
@@ -46,13 +46,7 @@ export function FilterPopover({
           ) : null}
         </button>
       </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={6}
-        // Off the screen's edge when the trigger sits at the left of a wrapped toolbar.
-        collisionPadding={16}
-        className="w-[min(95vw,560px)] bg-popover p-0 text-popover-foreground"
-      >
+      <PopoverContent align="end" sideOffset={6} className="w-[min(95vw,560px)] p-0">
         <div className={cn("grid grid-cols-1 gap-4 p-4 sm:grid-cols-2", contentClassName)}>
           {children}
         </div>

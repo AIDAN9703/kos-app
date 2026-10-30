@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { Banknote, CalendarClock, Landmark } from "lucide-react";
-import { AdminEmptyState } from "@/shared/admin/components/AdminEmptyState";
+import { CalendarClock, Landmark } from "lucide-react";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
-import { GlassPanel } from "@/shared/admin/components/glass";
+import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { Button } from "@/shared/components/ui/button";
 import {
   PAYOUT_METHOD_LABELS,
@@ -19,7 +18,7 @@ import type {
   ToPay,
   ZelleRow,
 } from "../money.types";
-import { dayLabel, DotTitle, money, MoneyChip, MoneyGroup, MoneyRow, RowLink } from "./MoneyRow";
+import { dayLabel, money, MoneyChip, MoneyGroup, MoneyRow, RowLink } from "./MoneyRow";
 import { UseSuggestedPayButton } from "./UseSuggestedPayButton";
 
 const GROUPS: Record<PayGroupKey, { title: string; tone: "warn" | "ok" | "info" | "bad" }> = {
@@ -96,7 +95,7 @@ function Zelle({ row }: { row: ZelleRow }) {
             ownerAccountId: row.ownerAccountId,
             ownerName: row.ownerName,
             tripBoatId: row.tripBoatId,
-            tripLabel: `${row.tripRef} · ${row.boatName}, ended ${dayLabel(row.endedOn, "EEE, MMM d")}`,
+            tripLabel: `${row.tripRef} · ${row.boatName}, ended ${dayLabel(row.endedOn)}`,
             zelleContact: row.zelleContact,
             amountCents: row.amountCents,
           }}
@@ -136,7 +135,7 @@ function GuestRefund({ row }: { row: RefundRow }) {
             kind: "refund",
             refundId: row.refundId,
             guestName: row.guestName,
-            tripLabel: `${row.tripRef}, refund promised ${dayLabel(row.sinceOn, "EEE, MMM d")}`,
+            tripLabel: `${row.tripRef}, refund promised ${dayLabel(row.sinceOn)}`,
             method: row.method,
             amountCents: row.amountCents,
           }}
@@ -185,7 +184,7 @@ function Decision({ row }: { row: DecisionRow }) {
       action={
         row.suggestedCents !== null ? (
           <>
-            <Button asChild variant="glass" className="h-10 border-0 px-5 font-semibold">
+            <Button asChild variant="glass" size="pill">
               <Link href={tripHref(row.tripId)}>Set</Link>
             </Button>
             <UseSuggestedPayButton
@@ -195,7 +194,7 @@ function Decision({ row }: { row: DecisionRow }) {
             />
           </>
         ) : (
-          <Button asChild className="h-10 rounded-full px-5 font-semibold">
+          <Button asChild size="pill">
             <Link href={tripHref(row.tripId)}>Set owner pay</Link>
           </Button>
         )
@@ -213,7 +212,7 @@ function StripeShort({ row }: { row: StripeShortRow }) {
       title={`Stripe balance is ${money(row.shortCents)} short for ${dayLabel(row.runOn, "EEEE")}'s direct deposits`}
       sub={`${money(row.dueCents)} due ${dayLabel(row.runOn)} · ${money(row.availableCents)} available`}
       action={
-        <Button asChild className="h-10 rounded-full px-5 font-semibold">
+        <Button asChild size="pill">
           <a href={STRIPE_BALANCE_URL} target="_blank" rel="noopener noreferrer">
             Open Stripe
           </a>
@@ -235,7 +234,7 @@ function Problem({ row }: { row: ProblemRow }) {
           {row.bankLast4 && row.method === "STRIPE" ? (
             <span className="tabular-nums"> •••{row.bankLast4}</span>
           ) : null}{" "}
-          · sent {dayLabel(row.sentOn, "MMM d")}
+          · sent {dayLabel(row.sentOn)}
         </>
       }
       meta={
@@ -247,7 +246,7 @@ function Problem({ row }: { row: ProblemRow }) {
       }
       amountCents={row.amountCents}
       action={
-        <Button asChild className="h-10 rounded-full px-5 font-semibold">
+        <Button asChild size="pill">
           <Link href={ownerHref(row.ownerAccountId)}>Open owner</Link>
         </Button>
       }
@@ -260,28 +259,21 @@ function Problem({ row }: { row: ProblemRow }) {
  * Zelle has Mark sent, for owners and for guests' refunds paid back by hand;
  * direct deposit goes out on its own and only says when; a decision takes
  * the suggested pay in place (Use $480) or opens the trip (Set); problems
- * open Stripe (the balance is short) or the owner (a failed payout).
+ * open Stripe (the balance is short) or the owner (a failed payout). Each
+ * row has at most one gold button, its next step. Only the groups with rows
+ * show: no Send by Zelle panel means nothing to send by hand.
  */
 export function ToPayList({ data }: { data: ToPay }) {
   if (data.groups.length === 0) {
     return (
-      <AdminEmptyState
-        icon={Banknote}
-        title="Nothing to send by Zelle today"
-        description="Direct deposits run each morning on their own."
-      />
+      <EmptyState title="Nothing to pay">
+        Nothing to send by Zelle and no direct deposits waiting. Direct deposits run each morning on
+        their own.
+      </EmptyState>
     );
   }
-  const hasZelle = data.groups.some((g) => g.key === "ZELLE");
   return (
     <>
-      {hasZelle ? null : (
-        <GlassPanel title={<DotTitle tone="neutral">{GROUPS.ZELLE.title}</DotTitle>}>
-          <p className="text-sm text-muted-foreground">
-            Nothing to send today. Direct deposits run each morning on their own.
-          </p>
-        </GlassPanel>
-      )}
       {data.groups.map((group) => (
         <MoneyGroup key={group.key} title={GROUPS[group.key].title} tone={GROUPS[group.key].tone}>
           {group.rows.map((row) => {

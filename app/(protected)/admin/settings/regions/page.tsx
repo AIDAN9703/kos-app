@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { RegionsList } from "@/features/settings/components/RegionsList";
 import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
 import { listRegionsForAdmin } from "@/features/settings/regions.data";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+
+export const metadata: Metadata = { title: "Regions · Settings · Admin" };
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function RegionsPage() {
   const regions = await listRegionsForAdmin();
   return (
-    <GlassPage compact>
+    <GlassPage>
       <GlassHeader title="Settings" />
       <SettingsTabs />
       <RegionsList regions={regions} />

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Send, X } from "lucide-react";
+import { dayWords } from "@/features/people/components/people-presentation";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
@@ -18,7 +19,7 @@ import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
-import { formatDate } from "@/shared/lib/utils/general-utils";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { OWNER_ROLE_LABELS } from "../owner-accounts.constants";
 import type { OwnerAccountRole, OwnerTeam } from "../owner-accounts.types";
 
@@ -45,11 +46,14 @@ type Confirming =
  * The people in an owner and the invites still open, as hairline rows. With
  * `canManage`, invite, change roles (Owner or Manager pills) and remove;
  * without it, read-only. Removing someone or withdrawing an invite asks first.
+ * `readOnly` is an admin's "Open as owner": the same read-only rows, and the
+ * title row says so.
  */
 export function TeamPanel({
   team,
   actions,
-  canManage,
+  canManage: mayManage,
+  readOnly = false,
   currentUserId,
   suggestedEmail,
   title = "People",
@@ -57,12 +61,14 @@ export function TeamPanel({
   team: OwnerTeam;
   actions: TeamActions;
   canManage: boolean;
+  readOnly?: boolean;
   /** Labels the signed-in person "You". */
   currentUserId?: string;
   /** Prefills the invite (the owner's contact email when nobody has joined). */
   suggestedEmail?: string | null;
   title?: string;
 }) {
+  const canManage = mayManage && !readOnly;
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
@@ -94,7 +100,10 @@ export function TeamPanel({
   }
 
   return (
-    <GlassPanel title={title}>
+    <GlassPanel
+      title={title}
+      aside={readOnly ? <span className="text-[13px] text-muted-foreground">Read-only</span> : null}
+    >
       {team.members.length === 0 && team.invites.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           Nobody has joined yet. Invite the owner so they can see their boats and charters.
@@ -102,7 +111,13 @@ export function TeamPanel({
       ) : null}
 
       {team.members.length > 0 ? (
-        <ul className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
+        // The hairline under the last row only when something follows it (read-only, nothing may).
+        <ul
+          className={cn(
+            "-mx-5 divide-y divide-glass-border border-t border-glass-border",
+            (team.invites.length > 0 || canManage) && "border-b"
+          )}
+        >
           {team.members.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
               <div className="min-w-0 flex-1 basis-48">
@@ -114,7 +129,7 @@ export function TeamPanel({
                 </p>
                 {/* The date on its own line, so a long email never pushes it off or splits the line. */}
                 <p className="truncate text-xs text-muted-foreground">{m.email}</p>
-                <p className="text-xs text-muted-foreground">Joined {formatDate(m.since)}</p>
+                <p className="text-xs text-muted-foreground">Joined {dayWords(m.since, now)}</p>
               </div>
               {canManage ? (
                 <div className="flex items-center gap-1.5">
@@ -152,7 +167,12 @@ export function TeamPanel({
       {team.invites.length > 0 ? (
         <div className="flex flex-col gap-1">
           <p className="text-[13px] font-medium text-muted-foreground">Invited</p>
-          <ul className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
+          <ul
+            className={cn(
+              "-mx-5 divide-y divide-glass-border border-t border-glass-border",
+              canManage && "border-b"
+            )}
+          >
             {team.invites.map((inv) => {
               const expired = inv.expiresAt < now;
               return (
@@ -164,7 +184,7 @@ export function TeamPanel({
                       {expired ? (
                         <span className="font-medium text-warning">expired</span>
                       ) : (
-                        `sent ${formatDate(inv.sentAt)}, open until ${formatDate(inv.expiresAt)}`
+                        `sent ${dayWords(inv.sentAt, now)}, open until ${dayWords(inv.expiresAt, now)}`
                       )}
                     </p>
                   </div>
@@ -234,7 +254,13 @@ export function TeamPanel({
             <p className="min-w-0 flex-1 basis-56 text-xs leading-relaxed text-muted-foreground">
               {OWNER_ROLE_LABELS[role].label}: {OWNER_ROLE_LABELS[role].description}
             </p>
-            <Button type="submit" size="pill" disabled={pending || !email}>
+            {/* Glass until there's an address to send to: a disabled gold pill reads as muddy olive. */}
+            <Button
+              type="submit"
+              size="pill"
+              variant={email ? "default" : "glass"}
+              disabled={pending || !email}
+            >
               {pending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
               Send invite
             </Button>

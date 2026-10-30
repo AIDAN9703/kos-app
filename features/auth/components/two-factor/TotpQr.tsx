@@ -61,7 +61,7 @@ export function TotpQr({ totpUri }: { totpUri: string }) {
           <p className="break-all rounded-xl bg-muted px-3 py-2 font-mono text-sm tracking-wide text-foreground">
             {setupKey}
           </p>
-          <Button type="button" variant="glass" className="border-0" onClick={copyKey}>
+          <Button type="button" variant="glass" size="pill-sm" onClick={copyKey}>
             {copied ? "Copied" : "Copy key"}
           </Button>
         </div>

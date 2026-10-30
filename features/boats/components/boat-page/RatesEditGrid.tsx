@@ -27,6 +27,7 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import { allInFromCents, formatCents, guestPriceFromNet } from "@/shared/money";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { MoneyInput } from "@/shared/components/ui/money-input";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 
 interface Row {
   key: string;
@@ -51,6 +52,9 @@ const SERVER_FIELDS: Record<string, RowField> = {
   ownerNetCents: "net",
   guestPriceCents: "price",
 };
+
+/** From md up: length, name, owner's net, guest price, then the switch and remove. */
+const COLUMNS = "md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]";
 
 let nextKey = 0;
 const newKey = () => `new-${++nextKey}`;
@@ -110,7 +114,9 @@ function rowsFrom(vm: BoatRatesEditorVM): Row[] {
  * empty follows the net (net plus the boat's margin, rounded up); one typed
  * in stays as typed, and an owner's new net never changes it (rule 3.4). A
  * rate turned off stays here to edit. Trips already priced keep their
- * prices. Saves the whole set at once, then closes.
+ * prices. Saves the whole set at once, then closes. A KOS fleet boat keeps
+ * the net column, for a fleet share (PORTALS 8.4), but a fleet price typed
+ * without one needs no word under it.
  */
 export function RatesEditGrid({
   editor,
@@ -126,7 +132,6 @@ export function RatesEditGrid({
   const [error, setError] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, RowError>>({});
   const [pending, startTransition] = useTransition();
-
   const update = (key: string, patch: Partial<Row>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
@@ -244,14 +249,17 @@ export function RatesEditGrid({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col gap-4">
       {rows.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-glass-border px-4 py-6 text-center text-sm text-muted-foreground">
-          No rates yet. Add the lengths guests can book.
-        </p>
+        <EmptyLine>No rates yet. Add the lengths guests can book.</EmptyLine>
       ) : (
         <div className="flex flex-col">
-          <div className="hidden grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 pb-2 text-xs font-medium text-muted-foreground md:grid">
+          <div
+            className={cn(
+              "hidden gap-2 pb-2 text-xs font-medium text-muted-foreground md:grid",
+              COLUMNS
+            )}
+          >
             <span>Length</span>
             <span>Name</span>
             <span>Owner&apos;s net</span>
@@ -267,7 +275,8 @@ export function RatesEditGrid({
               <div
                 key={r.key}
                 className={cn(
-                  "grid grid-cols-2 gap-x-2 gap-y-3 border-t border-glass-border py-3 md:gap-y-2 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-start",
+                  "grid grid-cols-2 gap-x-2 gap-y-3 border-t border-glass-border py-3 md:items-start md:gap-y-2",
+                  COLUMNS,
                   !r.isActive && "opacity-60"
                 )}
               >
@@ -331,25 +340,28 @@ export function RatesEditGrid({
                     }
                     onChange={(e) => update(r.key, { price: e.target.value })}
                   />
-                  <p className="px-1 text-xs text-muted-foreground">
-                    {followsNet ? (
-                      fromNetCents !== null ? (
-                        "Follows the net"
+                  {/* A fleet price with no net is just a price: no "Set by hand" under it. */}
+                  {followsNet || r.net.trim() !== "" || !editor.ownerIsHouse ? (
+                    <p className="px-1 text-xs text-muted-foreground">
+                      {followsNet ? (
+                        fromNetCents !== null ? (
+                          "Follows the net"
+                        ) : (
+                          "Needs a price or a net"
+                        )
+                      ) : r.net.trim() !== "" ? (
+                        <button
+                          type="button"
+                          className="underline-offset-2 hover:underline"
+                          onClick={() => update(r.key, { price: "" })}
+                        >
+                          Set by hand. Follow the net
+                        </button>
                       ) : (
-                        "Needs a price or a net"
-                      )
-                    ) : r.net.trim() !== "" ? (
-                      <button
-                        type="button"
-                        className="underline-offset-2 hover:underline"
-                        onClick={() => update(r.key, { price: "" })}
-                      >
-                        Set by hand. Follow the net
-                      </button>
-                    ) : (
-                      "Set by hand"
-                    )}
-                  </p>
+                        "Set by hand"
+                      )}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="col-span-2 flex h-10 items-center justify-end gap-1 md:col-span-1 md:w-[84px]">
                   <span
@@ -385,7 +397,7 @@ export function RatesEditGrid({
         <Button
           type="button"
           variant="glass"
-          className="gap-1.5 border-0 px-4"
+          size="pill-sm"
           onClick={() =>
             setRows((rs) => [
               ...rs,
@@ -401,7 +413,7 @@ export function RatesEditGrid({
             ])
           }
         >
-          <Plus className="size-4" />
+          <Plus />
           Add a rate
         </Button>
         <p className="text-xs text-muted-foreground">
@@ -414,11 +426,11 @@ export function RatesEditGrid({
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
       <div className="flex items-center justify-end gap-2">
-        <Button type="button" variant="glass" size="pill" onClick={onDone} disabled={pending}>
+        <Button type="button" variant="glass" size="pill-sm" onClick={onDone} disabled={pending}>
           Cancel
         </Button>
-        <Button type="button" size="pill" onClick={save} disabled={!dirty || pending}>
-          {pending ? <Loader2 className="size-4 animate-spin" /> : "Save rates"}
+        <Button type="button" size="pill-sm" onClick={save} disabled={!dirty || pending}>
+          {pending ? <Loader2 className="animate-spin" /> : "Save rates"}
         </Button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { ReactNode } from "react";
 import { Settings } from "lucide-react";
 import { requireAdmin } from "@/shared/lib/utils/auth-utils";
@@ -10,6 +11,13 @@ import { QuickActions } from "@/shared/admin/components/top-nav/QuickActions";
 import { NotificationsBell } from "@/features/admin/dashboard/NotificationsBell";
 import { ADMIN_SETTINGS_HREF, portalsFor } from "@/shared/lib/constants/navigation-data";
 import "@/shared/admin/admin-fullcalendar.css";
+
+// The template repeats the root layout's: a plain-string title here would
+// reset it, and pages below the first level would lose "| KOS Yachts".
+export const metadata: Metadata = {
+  title: { default: "Admin", template: "%s | KOS Yachts" },
+  robots: { index: false, follow: false },
+};
 
 /**
  * The admin area: the top bar (search, +, the bell, then the gear and the

@@ -25,11 +25,7 @@ export function QuickActions() {
           <Plus />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        sideOffset={10}
-        className="w-max max-w-[calc(100vw-2rem)] rounded-2xl p-1.5"
-      >
+      <DropdownMenuContent align="end" sideOffset={10} className="w-max max-w-[calc(100vw-2rem)]">
         {ADMIN_QUICK_ACTIONS.map((action) => {
           const Icon = action.icon;
           const body = (
@@ -41,7 +37,7 @@ export function QuickActions() {
           return action.opens === "new-owner" ? (
             <DropdownMenuItem
               key={action.label}
-              className="cursor-pointer gap-2 rounded-xl px-3 py-2 whitespace-nowrap"
+              className="cursor-pointer px-3 whitespace-nowrap"
               onSelect={openNewOwner}
             >
               {body}
@@ -50,7 +46,7 @@ export function QuickActions() {
             <DropdownMenuItem
               key={action.label}
               asChild
-              className="cursor-pointer gap-2 rounded-xl px-3 py-2 whitespace-nowrap"
+              className="cursor-pointer px-3 whitespace-nowrap"
             >
               <Link href={action.href}>{body}</Link>
             </DropdownMenuItem>

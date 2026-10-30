@@ -140,6 +140,7 @@ export function NewBoatSheet({
             maxLength={120}
             autoFocus
             aria-invalid={Boolean(fieldError("name"))}
+            aria-describedby="boat-name-message"
           />
         </Field>
 
@@ -184,7 +185,7 @@ export function NewBoatSheet({
               </SelectContent>
             </Select>
           </Field>
-          <Field label="Length (ft)" htmlFor="boat-length" error={fieldError("lengthFt")}>
+          <Field label="Length in feet" htmlFor="boat-length" error={fieldError("lengthFt")}>
             <Input
               id="boat-length"
               inputMode="numeric"
@@ -192,10 +193,11 @@ export function NewBoatSheet({
               onChange={(e) => set("lengthFt", e.target.value.replace(/\D/g, ""))}
               placeholder="55"
               aria-invalid={Boolean(fieldError("lengthFt"))}
+              aria-describedby="boat-length-message"
               className="tabular-nums"
             />
           </Field>
-          <Field label="Guests (up to)" htmlFor="boat-guests" error={fieldError("capacity")}>
+          <Field label="Guest limit" htmlFor="boat-guests" error={fieldError("capacity")}>
             <Input
               id="boat-guests"
               inputMode="numeric"
@@ -203,23 +205,26 @@ export function NewBoatSheet({
               onChange={(e) => set("capacity", e.target.value.replace(/\D/g, ""))}
               placeholder="12"
               aria-invalid={Boolean(fieldError("capacity"))}
+              aria-describedby="boat-guests-message"
               className="tabular-nums"
             />
           </Field>
         </div>
 
         <Field label="Region" error={fieldError("regionId")}>
-          <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-            <SegmentedPills
-              label="Region"
-              options={activeRegions.map((r) => ({ value: r.id, label: r.name }))}
-              value={values.regionId}
-              onChange={(next) => set("regionId", next)}
-            />
-          </div>
+          <SegmentedPills
+            label="Region"
+            options={activeRegions.map((r) => ({ value: r.id, label: r.name }))}
+            value={values.regionId}
+            onChange={(next) => set("regionId", next)}
+          />
         </Field>
 
-        <Field label="Owner" error={fieldError("ownerAccountId")}>
+        <Field
+          label="Owner"
+          error={fieldError("ownerAccountId")}
+          hint={owner?.isHouse ? "A KOS fleet boat never asks an owner before a booking." : null}
+        >
           <OwnerAccountPicker
             owners={owners}
             value={values.ownerAccountId}
@@ -229,18 +234,14 @@ export function NewBoatSheet({
           />
         </Field>
 
-        {owner?.isHouse ? (
-          <p className="text-sm text-muted-foreground">KOS fleet boats never ask an owner.</p>
-        ) : (
+        {owner?.isHouse ? null : (
           <Field label="Owner approval" error={fieldError("ownerApproval")}>
-            <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-              <SegmentedPills
-                label="Owner approval"
-                options={OWNER_APPROVAL_CHOICES}
-                value={values.ownerApproval}
-                onChange={(next) => set("ownerApproval", next)}
-              />
-            </div>
+            <SegmentedPills
+              label="Owner approval"
+              options={OWNER_APPROVAL_CHOICES}
+              value={values.ownerApproval}
+              onChange={(next) => set("ownerApproval", next)}
+            />
           </Field>
         )}
       </FormSheet>

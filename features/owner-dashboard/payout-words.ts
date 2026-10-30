@@ -52,10 +52,19 @@ const CHIPS: Record<PayoutWordKey, { chip: string; tone: ChipTone }> = {
   TAKEN_BACK: { chip: "Taken back", tone: "muted" },
 };
 
-const words = (key: PayoutWordKey, sentence: string): PayoutWords => ({ key, ...CHIPS[key], sentence });
+const words = (key: PayoutWordKey, sentence: string): PayoutWords => ({
+  key,
+  ...CHIPS[key],
+  sentence,
+});
 
-/** "•••4421", or "" with no last four yet. */
-const bank = (last4: string | null) => (last4 ? ` •••${last4}` : "");
+/**
+ * Their bank, said one way everywhere (Overview, Earnings, a charter, How KOS
+ * pays you): "your bank •••4421", or "your bank" with no last four yet.
+ */
+export function bankWords(last4: string | null): string {
+  return last4 ? `your bank •••${last4}` : "your bank";
+}
 
 /**
  * The words for one charter's pay. `payoutOn` is the day the run pays it
@@ -68,13 +77,14 @@ export function ownerPayoutWords(i: {
   timezone: string;
   lastPayout?: LastPayout | null;
 }): PayoutWords | null {
-  const on = formatInTimeZone(i.payoutOn, i.timezone, "EEE MMM d");
+  const on = `on ${formatInTimeZone(i.payoutOn, i.timezone, "EEE, MMM d")}`;
   const last = i.lastPayout ?? null;
   const zelle = i.how.method === "ZELLE";
 
   // A payout that came back is the thing to say while nothing else is on its way.
   if (last && (i.payState === "TO_BE_PAID" || i.payState === "NONE")) {
-    if (last.status === "FAILED") return words("PROBLEM", "Your bank returned it. Update your bank.");
+    if (last.status === "FAILED")
+      return words("PROBLEM", "Your bank returned it. Update your bank.");
     if (last.status === "REVERSED") return words("TAKEN_BACK", "Returned after a cancellation.");
   }
 
@@ -85,10 +95,11 @@ export function ownerPayoutWords(i: {
       return words("UPCOMING", `Paid ${on}, once you set up how you're paid.`);
     case "TO_BE_PAID":
       if (zelle) return words("SCHEDULED", `KOS sends it by Zelle ${on}.`);
-      if (i.how.method === "STRIPE") return words("SCHEDULED", `Paid to your bank${bank(i.how.bankLast4)} ${on}.`);
+      if (i.how.method === "STRIPE")
+        return words("SCHEDULED", `Paid to ${bankWords(i.how.bankLast4)} ${on}.`);
       return words("SCHEDULED", "KOS pays it once you set up how you're paid.");
     case "HELD":
-      return words("SCHEDULED", `Releases to your bank${bank(i.how.bankLast4)} ${on}.`);
+      return words("SCHEDULED", `Releases to ${bankWords(i.how.bankLast4)} ${on}.`);
     case "SENDING":
       return words("SENDING", "On its way to your bank. Banks take 1–2 business days.");
     case "PAID": {
@@ -97,7 +108,7 @@ export function ownerPayoutWords(i: {
       return words(
         "PAID",
         last.method === "STRIPE"
-          ? `${day} · direct deposit${bank(i.how.bankLast4)}`
+          ? `${day} · direct deposit to ${bankWords(i.how.bankLast4)}`
           : last.method === "ZELLE"
             ? `${day} · Zelle`
             : `${day} · paid outside the app`
@@ -106,18 +117,35 @@ export function ownerPayoutWords(i: {
     case "PAID_TO_PREVIOUS":
       return words("PAID_TO_PREVIOUS", "Ask KOS if that's not right.");
     case "DECIDING":
-      return words("ON_HOLD", "The charter was cancelled. KOS is settling your share and will email you.");
+      return words(
+        "ON_HOLD",
+        "The charter was cancelled. KOS is settling your share and will email you."
+      );
     case "DISPUTE":
       return words("ON_HOLD", "A card dispute is open on this charter.");
     case "ON_HOLD":
-      return words("ON_HOLD", "The guest was refunded before the charter. KOS is settling your share and will email you.");
+      return words(
+        "ON_HOLD",
+        "The guest was refunded before the charter. KOS is settling your share and will email you."
+      );
     case "NONE":
       return null;
   }
 }
 
+/** How a payout reaches them, in a few words ("Direct deposit to your bank •••4421", "Sent by Zelle"). */
+export function payoutHow(how: PayoutMethodNow): string {
+  if (how.method === "STRIPE")
+    return how.bankLast4 ? `Direct deposit to ${bankWords(how.bankLast4)}` : "Direct deposit";
+  if (how.method === "ZELLE") return "Sent by Zelle";
+  return "Once you set up how you're paid";
+}
+
 /** The latest payout row for one charter (corrections left out), or null. */
-export function lastPayoutFor(rows: readonly OwnerPayoutRow[], tripBoatId: string): LastPayout | null {
+export function lastPayoutFor(
+  rows: readonly OwnerPayoutRow[],
+  tripBoatId: string
+): LastPayout | null {
   const mine = rows
     .filter((r) => r.tripBoatId === tripBoatId && !r.isCorrection)
     .sort((a, b) => b.at.getTime() - a.at.getTime());

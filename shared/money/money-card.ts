@@ -61,7 +61,7 @@ export interface MoneyCardFacts extends TripMoneyFacts {
     paidOutOn: LocalDate | null;
     /**
      * After the trip, where the pay stands in admin's payout words (PORTALS
-     * 8.7, "held in their Stripe · releases Sun Nov 8"); null says the
+     * 8.7, "held in their Stripe · releases Sun, Nov 8"); null says the
      * method and day instead.
      */
     payoutWords?: string | null;
@@ -183,10 +183,14 @@ function dateLabel(d: LocalDate, pattern: string): string {
   const [y, m, day] = d.split("-").map(Number);
   return formatInTimeZone(new Date(Date.UTC(y, m - 1, day, 12)), "UTC", pattern);
 }
-/** "Sat Oct 31". */
-const dayLabel = (d: LocalDate) => dateLabel(d, "EEE MMM d");
-/** "Oct 19". */
-const shortDay = (d: LocalDate) => dateLabel(d, "MMM d");
+/** The day as the trip pages say it: the year only when it isn't the year the card is read in. */
+const sameYear = (d: LocalDate, today: LocalDate) => d.slice(0, 4) === today.slice(0, 4);
+/** "Sat, Oct 31", or "Fri, Jan 1, 2027" in another year. */
+const dayLabel = (d: LocalDate, today: LocalDate) =>
+  dateLabel(d, sameYear(d, today) ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+/** "Oct 19", or "Dec 19, 2025" in another year: when a payment came in. */
+const shortDay = (d: LocalDate, today: LocalDate) =>
+  dateLabel(d, sameYear(d, today) ? "MMM d" : "MMM d, yyyy");
 /** Money going out, as the card signs it (never -0). */
 const outgoing = (cents: Cents): Cents => 0 - cents;
 /** "$250", "$12.50". */
@@ -278,7 +282,7 @@ function guestSection(
         label: words([
           n.name,
           methodOf(n.payment.id),
-          on && shortDay(on),
+          on && shortDay(on, i.today),
           n.payment.reference && `ref ${n.payment.reference}`,
         ]),
         amountCents: outgoing(n.shownCents),
@@ -286,7 +290,7 @@ function guestSection(
           n.name === "Deposit"
             ? formatBps(f.schedule.depositBps)
             : n.name === "Balance" && money.dueDate
-              ? `Was due ${dayLabel(money.dueDate)}`
+              ? `Was due ${dayLabel(money.dueDate, i.today)}`
               : null,
         moves: { what: "RECEIVED", on },
         paymentId: n.payment.id,
@@ -302,7 +306,7 @@ function guestSection(
       line: line({
         key: `refund-${r.id}`,
         kind: "REFUND",
-        label: words(["Refund", methodOf(r.paymentId), shortDay(on)]),
+        label: words(["Refund", methodOf(r.paymentId), shortDay(on, i.today)]),
         amountCents: r.amountCents,
         moves: { what: "REFUNDED", on },
       }),
@@ -316,7 +320,7 @@ function guestSection(
       line: line({
         key: `chargeback-${d.id}`,
         kind: "CHARGEBACK",
-        label: words(["Chargeback", methodOf(d.paymentId), on && shortDay(on)]),
+        label: words(["Chargeback", methodOf(d.paymentId), on && shortDay(on, i.today)]),
         amountCents: d.amountCents,
         detail: "The guest's bank took it back",
         moves: { what: "CHARGED_BACK", on },
@@ -324,12 +328,12 @@ function guestSection(
     });
   }
   out.push(...dated.sort((a, b) => a.at - b.at).map((d) => d.line));
-  out.push(leftLine(f, money));
+  out.push(leftLine(f, money, i.today));
   return out;
 }
 
 /** The guest section's last line: what's left to pay, a refund due, or what was kept. */
-function leftLine(f: MoneyCardFacts, money: TripMoney): MoneyCardLine {
+function leftLine(f: MoneyCardFacts, money: TripMoney, today: LocalDate): MoneyCardLine {
   const pendingRefunds = sumCents(
     f.refunds.filter((r) => r.kind === "REFUND" && r.status === "PENDING").map((r) => r.amountCents)
   );
@@ -342,7 +346,11 @@ function leftLine(f: MoneyCardFacts, money: TripMoney): MoneyCardLine {
 
   if (f.stage === "LOST" || f.stage === "CANCELLED") {
     // A refund on its way back (a card one Stripe hasn't confirmed, a Zelle not sent yet) isn't kept.
-    return left({ label: "Kept", amountCents: money.paidCents - pendingRefunds, detail: detailOf(aside) });
+    return left({
+      label: "Kept",
+      amountCents: money.paidCents - pendingRefunds,
+      detail: detailOf(aside),
+    });
   }
   if (money.refundDueCents > 0) {
     return left({
@@ -362,7 +370,7 @@ function leftLine(f: MoneyCardFacts, money: TripMoney): MoneyCardLine {
   if (BOOKED_STAGES.includes(f.stage)) {
     const when = f.schedule.payLater
       ? "Pay later"
-      : due && (money.overdue ? `Overdue, was due ${dayLabel(due)}` : dayLabel(due));
+      : due && (money.overdue ? `Overdue, was due ${dayLabel(due, today)}` : dayLabel(due, today));
     return left({
       label: "Balance due",
       amountCents: money.balanceCents,
@@ -383,7 +391,7 @@ function leftLine(f: MoneyCardFacts, money: TripMoney): MoneyCardLine {
 }
 
 /** One boat's Owner gets line. KOS fleet keeps its share (8.4); a dropped boat's pay is still owed. */
-function ownerLine(b: Boat, manyBoats: boolean): MoneyCardLine {
+function ownerLine(b: Boat, manyBoats: boolean, today: LocalDate): MoneyCardLine {
   const base = {
     key: `owner-${b.tripBoatId}`,
     kind: "OWNER" as const,
@@ -399,14 +407,18 @@ function ownerLine(b: Boat, manyBoats: boolean): MoneyCardLine {
   const when =
     b.payoutWords ??
     (b.paidOutOn
-      ? `paid ${dayLabel(b.paidOutOn)}`
+      ? `paid ${dayLabel(b.paidOutOn, today)}`
       : b.payoutOn && method !== "OUTSIDE_APP"
-        ? `${method === "ZELLE" ? "due" : "releases"} ${dayLabel(b.payoutOn)}`
+        ? `${method === "ZELLE" ? "due" : "releases"} ${dayLabel(b.payoutOn, today)}`
         : null);
   if (b.awaitingDecision) {
-    return line({ ...base, amountCents: outgoing(b.ownerPayCents), detail: detailOf([dropped, "Decide owner pay"]) });
+    return line({
+      ...base,
+      amountCents: outgoing(b.ownerPayCents),
+      detail: detailOf([dropped, "Decide owner pay"]),
+    });
   }
-  // "Zelle due Sun Nov 8" names the method itself.
+  // "Zelle due Sun, Nov 8" names the method itself.
   const how = method && !when?.startsWith("Zelle") ? PAYOUT_WORDS[method] : null;
   return line({
     ...base,
@@ -478,7 +490,7 @@ function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine {
   const paid = live.length > 0 && live.every((c) => c.status === "PAID");
   const owed = !paid && (BOOKED_STAGES.includes(f.stage) || f.stage === "CANCELLED");
   const payable = [
-    b?.payableOn && dayLabel(b.payableOn),
+    b?.payableOn && dayLabel(b.payableOn, i.today),
     b && (b.isTeam ? "through payroll" : "by Zelle"),
   ]
     .filter(Boolean)
@@ -510,17 +522,25 @@ function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine {
  * The broker's own line (8.3): an estimate until the trip is done, then the
  * locked amount, owed until it's paid; a Lost trip pays none.
  */
-function brokerCommissionDetail(i: MoneyCardInput, econ: TripEconomics, open: boolean): string | null {
+function brokerCommissionDetail(
+  i: MoneyCardInput,
+  econ: TripEconomics,
+  open: boolean
+): string | null {
   const f = i.facts;
   const live = f.commissions.filter((c) => c.status !== "CANCELLED");
   if (i.broughtBy?.rateBps === null && live.length === 0) return "No rate set";
   if (f.stage === "LOST") return null;
   if (econ.commissionEstimated) {
-    return open ? "estimate until the trip is done" : f.stage === "COMPLETED" ? "estimate until it's locked" : null;
+    return open
+      ? "estimate until the trip is done"
+      : f.stage === "COMPLETED"
+        ? "estimate until it's locked"
+        : null;
   }
   if (live.length > 0 && live.every((c) => c.status === "PAID")) return "paid";
   const payableOn = i.broughtBy?.payableOn ?? null;
-  return payableOn ? `owed, payable ${dayLabel(payableOn)}` : "owed";
+  return payableOn ? `owed, payable ${dayLabel(payableOn, i.today)}` : "owed";
 }
 
 /** The money card's lines for one trip (PORTALS 8.1). */
@@ -547,7 +567,9 @@ export function moneyCard(i: MoneyCardInput): MoneyCard {
   // The 8% warning (8.5) is for a trip still to sail or sailed; a cancel's kept money isn't a margin.
   const low = f.stage !== "CANCELLED" && lowMargin(econ.grossCents, econ.kosKeepsCents);
   // Beside the warning the share never rounds up to "8%": 7.96% reads "7.9%".
-  const share = low ? flooredPercent(econ.kosKeepsCents, econ.grossCents) : percentOf(econ.kosKeepsCents, econ.grossCents);
+  const share = low
+    ? flooredPercent(econ.kosKeepsCents, econ.grossCents)
+    : percentOf(econ.kosKeepsCents, econ.grossCents);
   const where: MoneyCardLine[] = [
     line({
       key: "guest-pays",
@@ -556,7 +578,7 @@ export function moneyCard(i: MoneyCardInput): MoneyCard {
       amountCents: econ.grossCents,
       detail: f.stage === "CANCELLED" ? "What was kept after the cancellation" : null,
     }),
-    ...f.boats.map((b) => ownerLine(b, f.boats.length > 1)),
+    ...f.boats.map((b) => ownerLine(b, f.boats.length > 1, i.today)),
   ];
   if (costsCents !== 0) {
     where.push(

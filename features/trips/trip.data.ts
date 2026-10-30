@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/database/client";
 import { addOnService } from "@/features/add-ons/add-on.service";
@@ -11,7 +12,11 @@ import { getBrokerOfUser, listBrokers } from "@/features/commissions/queries/bro
 import { getCustomer } from "@/features/customers/queries/customers.reads";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { assertInquiryAccess } from "@/features/inquiries/inquiry-access";
-import { HIDDEN_OWNER, ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
+import {
+  HIDDEN_OWNER,
+  ownerNameFor,
+  ownerShortName,
+} from "@/features/owner-accounts/domain/owner-name";
 import { nextFor } from "@/features/pipeline/domain/next-move";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { atLocalMinutes, localDate, type LocalDate } from "@/shared/domain/local-time";
@@ -30,12 +35,7 @@ import {
 import { staffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import config from "@/shared/lib/config";
-import {
-  AccessDenied,
-  parseOrThrow,
-  RuleError,
-  type RuleViolation,
-} from "@/shared/lib/errors";
+import { AccessDenied, parseOrThrow, RuleError, type RuleViolation } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import {
@@ -69,6 +69,7 @@ import { DEFAULT_TIMEZONE } from "./queries/trip-sql";
 import { getTripPageExtras, type TripPageExtras } from "./queries/trip-page-extras.reads";
 import { getTripPageData, type TripPageData } from "./queries/trip-views.reads";
 import { findTripIdByInquiry, resolveLegacyId } from "./queries/trips.reads";
+import { portalCan, tripsBaseFor, type StaffPortal } from "./staff-portal";
 import { assertTripAccess, type TripViewer } from "./trip-access";
 import type { ComposerVM, PricePreview, RateCharter, TripPageVM } from "./trip-page.types";
 import type { ReserveOutcome } from "./trip.types";
@@ -280,7 +281,9 @@ function buildTripPage(
           hasCaptain: b.captainUserId !== null,
           ownerPayMissing: !b.ownerIsHouse && b.ownerPayCents === null,
         })),
-      decisionOwner: decisionBoat ? ownerShortName(decisionBoat.ownerName, decisionBoat.ownerIsHouse) : null,
+      decisionOwner: decisionBoat
+        ? ownerShortName(decisionBoat.ownerName, decisionBoat.ownerIsHouse)
+        : null,
     },
     {
       now,
@@ -298,7 +301,11 @@ function buildTripPage(
   const ownBroker = broker !== null && broker.userId === viewer.userId;
   const cardBroker = broughtCommission({
     broker: broker
-      ? { name: broker.name, isTeam: broker.isTeam, defaultCommissionBps: broker.defaultCommissionBps }
+      ? {
+          name: broker.name,
+          isTeam: broker.isTeam,
+          defaultCommissionBps: broker.defaultCommissionBps,
+        }
       : null,
     commissions: facts.commissions,
     boats: data.boats,
@@ -357,11 +364,7 @@ function buildTripPage(
   );
 
   const closeReason: LostReason | CancelReason | null =
-    trip.stage === "LOST"
-      ? trip.lostReason
-      : trip.stage === "CANCELLED"
-        ? trip.cancelReason
-        : null;
+    trip.stage === "LOST" ? trip.lostReason : trip.stage === "CANCELLED" ? trip.cancelReason : null;
 
   return {
     tripId: trip.id,
@@ -428,7 +431,8 @@ function buildTripPage(
         ownerAccountId: b.ownerAccountId,
         ownerName: ownerOf(b),
         ownerLabel: ownerShortName(ownerOf(b), b.ownerIsHouse),
-        ownerPhone: isAdmin && !b.ownerIsHouse ? (extras.boats.get(b.id)?.ownerPhone ?? null) : null,
+        ownerPhone:
+          isAdmin && !b.ownerIsHouse ? (extras.boats.get(b.id)?.ownerPhone ?? null) : null,
         ownerIsHouse: b.ownerIsHouse,
         startsAt: b.startsAt,
         endsAt: b.endsAt,
@@ -453,7 +457,9 @@ function buildTripPage(
           askedAt: b.ownerAskedAt,
           holdExpiresAt: trip.stage === "REQUESTED" ? holdExpiresAt : null,
           open:
-            OPEN_STAGES.includes(trip.stage) && b.removedAt === null && b.startsAt.getTime() > now.getTime(),
+            OPEN_STAGES.includes(trip.stage) &&
+            b.removedAt === null &&
+            b.startsAt.getTime() > now.getTime(),
           now,
           timezone: data.timezone,
         }),
@@ -510,8 +516,7 @@ function buildTripPage(
       guest: card.guest,
       whereItGoes: econ ? card.whereItGoes : [],
       // A broker sees only their own commission, on a trip they brought (8.3).
-      forBroker:
-        !econ && ownBroker ? card.forBroker : null,
+      forBroker: !econ && ownBroker ? card.forBroker : null,
       lowMargin: econ && card.lowMargin,
     },
     refundables: refundablePayments(facts, linked),
@@ -591,7 +596,11 @@ async function loadPickers(viewer: { canSeeEconomics: boolean }): Promise<TripPa
   const catalog = await addOnService.getActiveAddOns();
   const brokers = await listBrokers(db);
   return {
-    addOns: catalog.map((a) => ({ id: a.id, name: a.name, defaultPriceCents: a.defaultPriceCents })),
+    addOns: catalog.map((a) => ({
+      id: a.id,
+      name: a.name,
+      defaultPriceCents: a.defaultPriceCents,
+    })),
     brokers: brokers.map((b) => ({
       id: b.id,
       name: b.name,
@@ -601,34 +610,55 @@ async function loadPickers(viewer: { canSeeEconomics: boolean }): Promise<TripPa
   };
 }
 
-export async function getTripPage(id: string): Promise<TripPageVM> {
-  const { user, viewer } = await assertTripAccess(id, "view");
+/**
+ * The trip page, as the portal it's opened in shows it (`portal`, from the
+ * route): under /brokers its links stay in the broker portal and it shows
+ * what a broker sees, even to an admin. Who may open the trip is the user's
+ * own access either way.
+ */
+async function readTripPage(id: string, portal: StaffPortal = "admin"): Promise<TripPageVM> {
+  const { user, viewer } = await assertTripAccess(id, "view", portal);
   const data = await getTripPageData(db, id);
   if (!data) throw new AccessDenied("That trip doesn't exist.", 404);
   const extras = await getTripPageExtras(db, id, data.trip.broughtByBrokerId);
   const policy = await getPolicy(db);
   const seesOwners =
-    can(user, { trip: ["view-all"] }) ||
+    portalCan(user, portal, { trip: ["view-all"] }) ||
     (data.trip.staffUserId === user.id && (await getBrokerOfUser(db, user.id))?.isTeam === true);
-  return buildTripPage(data, extras, viewer, policy, await loadPickers(viewer), new Date(), seesOwners);
+  return buildTripPage(
+    data,
+    extras,
+    viewer,
+    policy,
+    await loadPickers(viewer),
+    new Date(),
+    seesOwners
+  );
 }
+
+/** One read per request: the page and its tab title (generateMetadata) share it. */
+export const getTripPage = cache(readTripPage);
 
 /**
  * An old /admin/bookings/[id] or /brokers/deals/[id] link (a trip, an old
- * booking or an inquiry id) → where it lives now for this viewer, or null.
- * The page it leads to checks access to that trip or inquiry.
+ * booking or an inquiry id) → where it lives now, in the portal the old link
+ * was in (`portal`), or null. The page it leads to checks access to that
+ * trip or inquiry.
  */
-export async function resolveLegacyAdminLink(id: string): Promise<string | null> {
+export async function resolveLegacyAdminLink(
+  id: string,
+  portal: StaffPortal = "admin"
+): Promise<string | null> {
   const user = await assertCan({ trip: ["view"] });
   if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
   const found = await resolveLegacyId(db, id);
   if (!found) return null;
-  const base = user.isAdmin ? "/admin" : "/brokers";
-  if (found.kind === "trip") return `${base}/trips/${found.id}`;
+  const trips = tripsBaseFor(user, portal);
+  if (found.kind === "trip") return `${trips}/${found.id}`;
   // An old inquiry that has since become a trip opens the trip.
   const tripId = await findTripIdByInquiry(db, found.id);
-  if (tripId) return `${base}/trips/${tripId}`;
-  return user.isAdmin ? `/admin/trips/leads/${found.id}` : `/brokers/trips/leads/${found.id}`;
+  if (tripId) return `${trips}/${tripId}`;
+  return `${trips}/leads/${found.id}`;
 }
 
 const uuid = z.string().uuid("That id isn't valid.");
@@ -651,35 +681,44 @@ const composerQuerySchema = z.object({
 const DEFAULT_START_MINUTES = 10 * 60;
 const DEFAULT_LENGTH_MS = 4 * 3_600_000;
 
-/** The staff member creating trips, and what they may do (no trip yet, so no row checks). */
-async function composerViewer(): Promise<{ user: SessionUser; viewer: ComposerVM["viewer"]; policy: Policy }> {
+/**
+ * The staff member creating trips, and what the composer shows them in this
+ * portal (no trip yet, so no row checks): in the broker portal, a broker's
+ * composer, even for an admin (staff-portal.ts).
+ */
+async function composerViewer(
+  portal: StaffPortal
+): Promise<{ user: SessionUser; viewer: ComposerVM["viewer"]; policy: Policy }> {
   const user = await assertCan({ trip: ["create"] });
   if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
   const policy = await getPolicy(db);
+  const lens = (request: Parameters<typeof portalCan>[2]) => portalCan(user, portal, request);
   return {
     user,
     policy,
     viewer: {
       userId: user.id,
-      basePath: user.isAdmin ? "/admin/trips" : "/brokers/trips",
-      canAssign: can(user, { trip: ["assign"] }),
-      canSeeEconomics: can(user, { trip: ["view-economics"] }),
-      canSetOwnerPay: can(user, { trip: ["owner-pay"] }),
-      maxDiscountBps: can(user, { trip: ["discount-over-limit"] })
-        ? null
-        : policy.brokerMaxDiscountBps,
+      basePath: tripsBaseFor(user, portal),
+      canAssign: lens({ trip: ["assign"] }),
+      canSeeEconomics: lens({ trip: ["view-economics"] }),
+      canSetOwnerPay: lens({ trip: ["owner-pay"] }),
+      maxDiscountBps: lens({ trip: ["discount-over-limit"] }) ? null : policy.brokerMaxDiscountBps,
     },
   };
 }
 
 /**
  * What the composer needs: raw is { inquiryId?, customerId?, boatId?, date? }
- * from the page's search params. Converting an inquiry needs edit access to
- * it, and starts from what the guest asked for.
+ * from the page's search params; `portal` is the route's (its back arrow,
+ * where it saves to, and what it shows). Converting an inquiry needs edit
+ * access to it, and starts from what the guest asked for.
  */
-export async function getComposerData(raw: unknown): Promise<ComposerVM> {
+export async function getComposerData(
+  raw: unknown,
+  portal: StaffPortal = "admin"
+): Promise<ComposerVM> {
   const input = parseOrThrow(composerQuerySchema, raw);
-  const { viewer, policy } = await composerViewer();
+  const { viewer, policy } = await composerViewer(portal);
 
   let inquiry: ComposerVM["inquiry"] = null;
   let customer: ComposerVM["customer"] = null;
@@ -797,9 +836,12 @@ const previewSchema = z.object({
  * owner pay above the charter as warnings. Hard ones mean the trip can't be
  * saved as it is.
  */
-export async function previewPrice(raw: unknown): Promise<PricePreview> {
+export async function previewPrice(
+  raw: unknown,
+  portal: StaffPortal = "admin"
+): Promise<PricePreview> {
   const input = parseOrThrow(previewSchema, raw);
-  const { user, viewer, policy } = await composerViewer();
+  const { user, viewer, policy } = await composerViewer(portal);
   const now = new Date();
   const facts = await getBoatRuleFacts(
     db,
@@ -811,7 +853,8 @@ export async function previewPrice(raw: unknown): Promise<PricePreview> {
   );
   // Outside brokers read "the owner" (5.1); a team broker composes their own trip.
   const seesOwners =
-    can(user, { trip: ["view-all"] }) || (await getBrokerOfUser(db, user.id))?.isTeam === true;
+    portalCan(user, portal, { trip: ["view-all"] }) ||
+    (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const warnings: RuleViolation[] = [];
   const boats = input.boats.map((b) => facts.get(b.boatId));
   const known = boats.filter((f): f is NonNullable<typeof f> => f !== undefined);
@@ -875,7 +918,11 @@ export async function previewPrice(raw: unknown): Promise<PricePreview> {
       priced.push({
         tripBoatId: `b${index}`,
         boatName: f.name,
-        charter: { unitCents: charter.unitCents, quantity: charter.quantity, rateId: charter.rateId },
+        charter: {
+          unitCents: charter.unitCents,
+          quantity: charter.quantity,
+          rateId: charter.rateId,
+        },
         cleaningCents,
       });
       const ownerPay = b.ownerPayCents !== undefined ? b.ownerPayCents : rateOwnerPay;
@@ -1020,7 +1067,8 @@ export async function previewPrice(raw: unknown): Promise<PricePreview> {
     } else throw error;
   }
   const over = discountOverLimit(lines, policy.brokerMaxDiscountBps);
-  const canOver = can(user, { trip: ["discount-over-limit"] });
+  // The portal's lens (composerViewer): a broker's limit in the broker portal, even for an admin.
+  const canOver = viewer.maxDiscountBps === null;
   if (over && !canOver) {
     warnings.push({
       code: "DISCOUNT_OVER_LIMIT",

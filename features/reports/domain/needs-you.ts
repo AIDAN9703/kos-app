@@ -1,10 +1,19 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { jobLateAt, jobSchedule, jobTitle, stepLabel } from "@/features/jobs/domain/job-words";
 import { declineEscalatesAt } from "@/features/jobs/domain/working-hours";
-import { HIDDEN_OWNER, ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
+import {
+  HIDDEN_OWNER,
+  ownerNameFor,
+  ownerShortName,
+} from "@/features/owner-accounts/domain/owner-name";
 import { lastLocalDay, payoutDay } from "@/features/owner-payouts/domain/payout-date";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
-import { awaitsOwner, declineWords, ownerJob, type OwnerJobFacts } from "@/features/trips/domain/owner-job";
+import {
+  awaitsOwner,
+  declineWords,
+  ownerJob,
+  type OwnerJobFacts,
+} from "@/features/trips/domain/owner-job";
 import {
   diffDays,
   localDate,
@@ -33,6 +42,9 @@ export type NeedsYouGroup = "now" | "today" | "week";
 /**
  * Every kind of row: its chip, whether it's always Now, and whether only an
  * admin sees it (owner pay and the system's health; a broker never does).
+ * The chip names who the job is about. "Not confirmed" is Owner: by the time
+ * it shows, a missing captain has its own Crew row (buildNeedsYouRows drops
+ * the trip's), so what's left is the owner's OK still to come.
  */
 export const NEEDS_YOU_TYPES = {
   LEAD_REPLY: { kind: "guest", alwaysNow: false, adminOnly: false },
@@ -46,7 +58,7 @@ export const NEEDS_YOU_TYPES = {
   IMPORT_CLASH: { kind: "owner", alwaysNow: true, adminOnly: false },
   INSURANCE_EXPIRING: { kind: "owner", alwaysNow: false, adminOnly: true },
   NO_CAPTAIN: { kind: "crew", alwaysNow: false, adminOnly: false },
-  NOT_CONFIRMED_SOON: { kind: "crew", alwaysNow: false, adminOnly: false },
+  NOT_CONFIRMED_SOON: { kind: "owner", alwaysNow: false, adminOnly: false },
   BALANCE_OVERDUE: { kind: "money", alwaysNow: true, adminOnly: false },
   PAID_NOT_RESERVED: { kind: "money", alwaysNow: true, adminOnly: false },
   REFUND_DUE: { kind: "money", alwaysNow: true, adminOnly: false },
@@ -355,19 +367,32 @@ const CAPTAIN_DUE_HOURS = 24;
 /** A row due within this long is Today's. */
 const TODAY_MS = 24 * HOUR_MS;
 
-/** "Fri Nov 6", in the zone. */
-export function dayLabel(at: Date, timezone: string): string {
-  return formatInTimeZone(at, timezone, "EEE MMM d");
+/**
+ * "Fri, Nov 6", in the zone, as the trip pages say a day (when-words.ts):
+ * given `now`, the year only when it isn't this year.
+ */
+export function dayLabel(at: Date, timezone: string, now?: Date): string {
+  const year = (d: Date) => formatInTimeZone(d, timezone, "yyyy");
+  const sameYear = !now || year(at) === year(now);
+  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
 }
 
-/** "Sun Nov 8, 1:00 PM", in the zone. */
-function dayTime(at: Date, timezone: string): string {
-  return formatInTimeZone(at, timezone, "EEE MMM d, h:mm a");
+/** "Sun, Nov 8, 1:00 PM", in the zone. */
+function dayTime(at: Date, timezone: string, now: Date): string {
+  return `${dayLabel(at, timezone, now)}, ${formatInTimeZone(at, timezone, "h:mm a")}`;
 }
 
-/** "Sat Nov 21" for a calendar date. */
-function localDayLabel(d: LocalDate): string {
-  return formatInTimeZone(new Date(`${d}T12:00:00Z`), "UTC", "EEE MMM d");
+/**
+ * "Sat, Nov 21" for a calendar day, with no zone shift; the year only when
+ * it isn't this year on the clock in `timezone` (the team's), as dayLabel.
+ */
+function localDayWords(day: LocalDate, now: Date, timezone: string): string {
+  const sameYear = day.slice(0, 4) === localDate(now, timezone).slice(0, 4);
+  return formatInTimeZone(
+    new Date(`${day}T12:00:00Z`),
+    "UTC",
+    sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy"
+  );
 }
 
 /** "3h", "25m", "2d": how long ago, compact. */
@@ -397,18 +422,59 @@ export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || name;
 }
 
+/** What a Stripe event was about, in words, for the events the webhook handles. */
+const STRIPE_EVENT_WORDS: Record<string, string> = {
+  "checkout.session.completed": "A guest's payment",
+  "checkout.session.async_payment_succeeded": "A bank payment that cleared",
+  "checkout.session.async_payment_failed": "A bank payment that failed",
+  "checkout.session.expired": "A payment page that expired",
+  "charge.refunded": "A refund",
+  "refund.created": "A new refund",
+  "refund.updated": "A refund update",
+  "refund.failed": "A refund that failed",
+  "charge.dispute.created": "A new dispute",
+  "charge.dispute.updated": "A dispute update",
+  "charge.dispute.closed": "A dispute's outcome",
+  "account.updated": "An owner's direct deposit setup",
+  "account.application.deauthorized": "An owner disconnecting direct deposit",
+  "payout.failed": "An owner's bank deposit that failed",
+};
+
+/** Any other event by what it's about: "payment_intent.created" → "A payment update". */
+const STRIPE_OBJECT_WORDS: Record<string, string> = {
+  checkout: "A checkout update",
+  charge: "A charge update",
+  payment_intent: "A payment update",
+  refund: "A refund update",
+  payout: "A bank deposit update",
+  account: "An owner's Stripe account update",
+};
+
+/** "charge.refunded" → "A refund"; something new → "A Stripe update". */
+export function stripeEventWords(type: string): string {
+  return (
+    STRIPE_EVENT_WORDS[type] ?? STRIPE_OBJECT_WORDS[type.split(".")[0] ?? ""] ?? "A Stripe update"
+  );
+}
+
+/** "tried once", "tried twice", "tried 3 times". */
+function tries(n: number): string {
+  if (n <= 1) return "tried once";
+  return n === 2 ? "tried twice" : `tried ${n} times`;
+}
+
 /** "guest.trip_details" → "Trip details". */
 function templateWords(template: string): string {
   const words = (template.split(".").pop() ?? template).replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** "today", "yesterday", or "Wed Nov 4": when a trip ended (its last local day), from today. */
+/** "today", "yesterday", or "Wed, Nov 4": when a trip ended (its last local day), from today. */
 function endedWhen(endsAt: Date, timezone: string, now: Date): string {
   const days = diffDays(localDate(now, timezone), lastLocalDay(endsAt, timezone));
   if (days <= 0) return "today";
   if (days === 1) return "yesterday";
-  return dayLabel(endsAt, timezone);
+  return dayLabel(endsAt, timezone, now);
 }
 
 /**
@@ -429,9 +495,14 @@ export function failedStepNames(result: unknown): string[] {
  * The jobs whose latest run finished and failed since `since`, with the steps
  * that failed. A later good run clears it; a run still going says nothing yet.
  */
-export function failedJobFacts(latest: readonly LatestJobRunFacts[], since: Date): FailedJobFacts[] {
+export function failedJobFacts(
+  latest: readonly LatestJobRunFacts[],
+  since: Date
+): FailedJobFacts[] {
   return latest
-    .filter((r) => r.finishedAt !== null && r.ok === false && r.startedAt.getTime() >= since.getTime())
+    .filter(
+      (r) => r.finishedAt !== null && r.ok === false && r.startedAt.getTime() >= since.getTime()
+    )
     .map((r) => ({
       runId: r.id,
       job: r.job,
@@ -559,7 +630,7 @@ function tripFlagRows(t: TripFlagFacts, o: NeedsYouOptions): NeedsYouRow[] {
       out.push(
         row("NOT_CONFIRMED_SOON", t.tripId, {
           title: "Not confirmed",
-          detail: `${t.tripRef} · ${t.customerName} · ${dayTime(moment, t.timezone)}`,
+          detail: `${t.tripRef} · ${t.customerName} · ${dayTime(moment, t.timezone, o.now)}`,
           href,
           at: new Date(moment.getTime() - o.notConfirmedAlertHours * HOUR_MS),
           assignee: t.assignee,
@@ -590,10 +661,12 @@ function tripFlagRows(t: TripFlagFacts, o: NeedsYouOptions): NeedsYouRow[] {
 
 function leadRow(l: LeadFacts, o: NeedsYouOptions): NeedsYouRow {
   const href =
-    o.base === "/admin" ? `/admin/trips/leads/${l.inquiryId}` : `/brokers/trips/leads/${l.inquiryId}`;
+    o.base === "/admin"
+      ? `/admin/trips/leads/${l.inquiryId}`
+      : `/brokers/trips/leads/${l.inquiryId}`;
   const parts = [
     l.guestCount ? plural(l.guestCount, "guest") : null,
-    l.preferredDate ? localDayLabel(l.preferredDate) : null,
+    l.preferredDate ? localDayWords(l.preferredDate, o.now, o.timezone) : null,
     l.destination?.trim() || null,
   ].filter(Boolean);
   const asked = `asked ${ago(l.createdAt, o.now)} ago`;
@@ -613,7 +686,7 @@ function requestRow(r: RequestFacts, o: NeedsYouOptions): NeedsYouRow {
   const parts = [
     r.tripRef,
     r.boatName,
-    r.startsAt ? dayLabel(r.startsAt, r.timezone) : null,
+    r.startsAt ? dayLabel(r.startsAt, r.timezone, o.now) : null,
     `asked ${ago(r.createdAt, o.now)} ago`,
   ].filter(Boolean);
   return row("REQUEST_REPLY", r.tripId, {
@@ -679,8 +752,11 @@ function ownerRow(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow | null {
   const job = ownerJob(jobFacts(g), o.now, o.notConfirmedAlertHours);
   if (job.kind === "NONE" || (job.kind === "WAITING" && !job.shortNotice)) return null;
   const href = `${o.base}/trips/${g.tripId}`;
-  const ownerName = ownerShortName(ownerNameFor(g.owner.name, g.owner.isHouse, o.seesOwners ?? true), g.owner.isHouse);
-  const where = `${g.tripRef} · ${g.boatName} · ${dayLabel(g.startsAt, g.timezone)}`;
+  const ownerName = ownerShortName(
+    ownerNameFor(g.owner.name, g.owner.isHouse, o.seesOwners ?? true),
+    g.owner.isHouse
+  );
+  const where = `${g.tripRef} · ${g.boatName} · ${dayLabel(g.startsAt, g.timezone, o.now)}`;
   const answer: NeedsYouAction = {
     do: "answer-for-owner",
     label: `Answer for ${ownerName}`,
@@ -710,7 +786,11 @@ function ownerRow(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow | null {
       return row("OWNER_DECLINED", g.tripBoatId, {
         ...base,
         title: sentence(`${ownerName} can't do ${g.tripRef}`),
-        detail: [g.boatName, dayLabel(g.startsAt, g.timezone), why ? why.charAt(0).toUpperCase() + why.slice(1) : null]
+        detail: [
+          g.boatName,
+          dayLabel(g.startsAt, g.timezone, o.now),
+          why ? why.charAt(0).toUpperCase() + why.slice(1) : null,
+        ]
           .filter(Boolean)
           .join(" · "),
         at: job.at,
@@ -730,11 +810,8 @@ function ownerRow(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow | null {
     case "CALL":
       return row("OWNER_CALL", g.tripBoatId, {
         ...base,
-        title:
-          job.kind === "CALL"
-            ? `Call ${ownerName} now`
-            : `Short notice: call ${ownerName}`,
-        detail: `${g.tripRef} · ${g.boatName} · trip at ${dayTime(g.startsAt, g.timezone)}`,
+        title: job.kind === "CALL" ? `Call ${ownerName} now` : `Short notice: call ${ownerName}`,
+        detail: `${g.tripRef} · ${g.boatName} · trip at ${dayTime(g.startsAt, g.timezone, o.now)}`,
         at: job.dueAt,
         deadline: job.kind === "WAITING",
         action: answer,
@@ -768,7 +845,7 @@ function gapRows(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow[] {
     out.push(
       row("NO_CAPTAIN", g.tripBoatId, {
         title: "No captain",
-        detail: `${g.tripRef} · ${g.boatName} · ${dayTime(g.startsAt, g.timezone)}`,
+        detail: `${g.tripRef} · ${g.boatName} · ${dayTime(g.startsAt, g.timezone, o.now)}`,
         href,
         at: new Date(g.startsAt.getTime() - CAPTAIN_DUE_HOURS * HOUR_MS),
         assignee: g.assignee,
@@ -870,7 +947,7 @@ function stripeEventRow(e: FailedStripeEventFacts): NeedsYouRow {
   const href = `https://dashboard.stripe.com/${e.livemode ? "" : "test/"}events/${e.eventId}`;
   return row("STRIPE_EVENT_FAILED", e.eventId, {
     title: "A Stripe event didn't go through",
-    detail: `${e.type} · ${e.attempts === 1 ? "1 try" : `${e.attempts} tries`}`,
+    detail: `${stripeEventWords(e.type)} · ${tries(e.attempts)}`,
     href,
     at: e.receivedAt,
     assignee: null,
@@ -885,7 +962,7 @@ function jobRow(j: FailedJobFacts, o: NeedsYouOptions): NeedsYouRow {
     j.failedSteps.length > 0 ? j.failedSteps.map(stepLabel).join(", ") : "It didn't finish";
   return row("JOB_FAILED", j.runId, {
     title: `${jobTitle(j.job)} had a problem`,
-    detail: `${steps} · ${dayTime(j.startedAt, o.timezone)}`,
+    detail: `${steps} · ${dayTime(j.startedAt, o.timezone, o.now)}`,
     href,
     at: j.startedAt,
     assignee: null,
@@ -899,7 +976,10 @@ function lateJobRow(j: LateJobFacts, o: NeedsYouOptions): NeedsYouRow {
   const schedule = jobSchedule(j.job);
   return row("JOB_LATE", j.job, {
     title: `${jobTitle(j.job)} didn't run`,
-    detail: [`Last ran ${dayTime(j.lastStartedAt, o.timezone)}`, schedule ? `due ${schedule.toLowerCase()}` : null]
+    detail: [
+      `Last ran ${dayTime(j.lastStartedAt, o.timezone, o.now)}`,
+      schedule ? `due ${schedule.toLowerCase()}` : null,
+    ]
       .filter(Boolean)
       .join(" · "),
     href,
@@ -1050,7 +1130,9 @@ export function waitingOnOwners(
 ): number {
   return new Set(
     gaps
-      .filter((g) => awaitsOwner(ownerJob(jobFacts(g), o.now, o.notConfirmedAlertHours), g.owner.isHouse))
+      .filter((g) =>
+        awaitsOwner(ownerJob(jobFacts(g), o.now, o.notConfirmedAlertHours), g.owner.isHouse)
+      )
       .map((g) => g.tripId)
   ).size;
 }

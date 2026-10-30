@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Clock, Info, MapPin } from "lucide-react";
 import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
+import { GlassPanel } from "@/shared/admin/components/glass";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
@@ -13,34 +14,45 @@ import { AnswerButtons } from "./AnswerButtons";
  * One request waiting on the owner (PORTALS 9.10): the boat, when, who and
  * where, what they'd earn (the Owner role only: payCents is null for a
  * manager), the deadline (red in the last hour), and Yes, I can / Can't do
- * it. The date opens the charter page.
+ * it. The date opens the charter page. The boat's photo is framed beside
+ * the words (across the top on a phone), with nothing laid over it.
+ * `readOnly` (an admin's "Open as owner") turns the answer buttons off.
  */
-export function RequestCard({ view: v, now }: { view: OwnerCharterView; now: Date }) {
+export function RequestCard({
+  view: v,
+  now,
+  readOnly = false,
+}: {
+  view: OwnerCharterView;
+  now: Date;
+  readOnly?: boolean;
+}) {
   const late = v.answer.state === "LATE";
   const notBooked = v.stage === "REQUESTED" || v.stage === "QUOTED";
   return (
-    <article
-      className="glass-panel flex flex-col overflow-hidden p-0"
-      aria-label={`${v.boatName}, ${charterWhen(v)}`}
-    >
-      <div className="relative h-28 w-full sm:h-32">
+    <GlassPanel flush className="sm:flex-row">
+      {/* Inset 8px with the card's radius less the inset, like a framed hero photo. */}
+      <div className="relative m-2 mb-0 h-36 shrink-0 overflow-hidden rounded-[calc(var(--panel-radius)_-_0.5rem)] sm:mr-0 sm:mb-2 sm:h-auto sm:min-h-44 sm:w-56 md:w-64">
         <Image
           src={v.boatImage || BOAT_FALLBACK_IMAGE}
           alt=""
           fill
-          sizes="(max-width: 768px) 100vw, 768px"
+          sizes="(max-width: 640px) 100vw, 256px"
           className="object-cover"
         />
-        <div className="absolute inset-0 bg-linear-to-t from-background/80 to-transparent" />
-        <p className="absolute right-4 bottom-2.5 left-4 truncate text-sm font-semibold text-foreground sm:left-5">
-          {v.boatName}
-        </p>
       </div>
-      <div className="flex flex-col gap-3 px-4 pt-3.5 pb-4 sm:px-5">
+      <article
+        aria-label={`${v.boatName}, ${charterWhen(v, now)}`}
+        className="flex min-w-0 flex-1 flex-col gap-3 p-5"
+      >
         <div className="flex flex-col gap-0.5">
-          <h3 className="text-[17px] font-semibold leading-snug text-foreground">
-            <Link href={`/owner/charters/${v.tripBoatId}`} className="hover:underline">
-              {charterWhen(v)}
+          <p className="truncate text-[13px] font-medium text-muted-foreground">{v.boatName}</p>
+          <h3 className="text-lg leading-snug font-semibold text-foreground">
+            <Link
+              href={`/owner/charters/${v.tripBoatId}`}
+              className="underline-offset-4 hover:underline"
+            >
+              {charterWhen(v, now)}
             </Link>
           </h3>
           <p className="text-sm text-foreground/85">{charterParty(v)}</p>
@@ -62,7 +74,7 @@ export function RequestCard({ view: v, now }: { view: OwnerCharterView; now: Dat
             {v.payCents !== null ? (
               <p className="text-[15px] font-semibold text-foreground">
                 You&apos;d earn{" "}
-                <span className="text-lg tabular-nums">
+                <span className="text-lg text-success tabular-nums">
                   {formatCentsAsWholeDollars(v.payCents)}
                 </span>
               </p>
@@ -88,8 +100,10 @@ export function RequestCard({ view: v, now }: { view: OwnerCharterView; now: Dat
           via={{ kind: "portal", tripBoatId: v.tripBoatId }}
           boatName={v.boatName}
           dayLabel={formatBoatLocal(v.startsAt, v.timezone, "MMM d")}
+          readOnly={readOnly}
+          className="sm:max-w-md"
         />
-      </div>
-    </article>
+      </article>
+    </GlassPanel>
   );
 }

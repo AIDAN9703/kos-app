@@ -26,7 +26,8 @@ interface AdminListPaginationProps {
 }
 
 /**
- * Detached, frosted pagination bar for <AdminListShell>.
+ * Detached, frosted pagination bar for <AdminListShell>, 20px under the
+ * table like any two panels. Nothing at a count of 0: the empty list says so.
  * URL updates are handled by the parent via onPageChange / onLimitChange.
  */
 export function AdminListPagination({
@@ -40,7 +41,9 @@ export function AdminListPagination({
   onPageChange,
   onLimitChange,
 }: AdminListPaginationProps) {
-  const rangeStart = totalCount === 0 ? 0 : (page - 1) * limit + 1;
+  if (totalCount === 0) return null;
+
+  const rangeStart = (page - 1) * limit + 1;
   const rangeEnd = Math.min(page * limit, totalCount);
   const showNav = totalPages > 1;
   const counted =
@@ -49,22 +52,15 @@ export function AdminListPagination({
   const goTo = (newPage: number) => onPageChange(Math.min(Math.max(1, newPage), totalPages));
 
   return (
-    <div className="shrink-0 pt-3">
-      <div className="glass-panel flex items-center justify-between gap-4 rounded-2xl py-2 pl-5 pr-2.5">
+    <div className="shrink-0 pt-5">
+      <div className="glass-panel flex items-center justify-between gap-4 py-2 pl-5 pr-2.5">
         {/* One line at any width: on a phone the page number goes and the count stays whole. */}
         <p className="whitespace-nowrap text-sm text-muted-foreground">
-          {totalCount === 0 ? (
-            `No ${entityLabel}`
-          ) : (
-            <>
-              <span className="font-semibold text-foreground">
-                {rangeStart.toLocaleString()}–{rangeEnd.toLocaleString()}
-              </span>{" "}
-              of{" "}
-              <span className="font-semibold text-foreground">{totalCount.toLocaleString()}</span>{" "}
-              <span className="hidden sm:inline">{counted}</span>
-            </>
-          )}
+          <span className="font-semibold text-foreground">
+            {rangeStart.toLocaleString()}–{rangeEnd.toLocaleString()}
+          </span>{" "}
+          of <span className="font-semibold text-foreground">{totalCount.toLocaleString()}</span>{" "}
+          <span className="hidden sm:inline">{counted}</span>
         </p>
 
         <div className="flex shrink-0 items-center gap-3">

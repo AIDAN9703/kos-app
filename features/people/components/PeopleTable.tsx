@@ -3,15 +3,22 @@
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
-import { UsersRound } from "lucide-react";
+import { homeToday, licenseExpiryDay } from "@/features/profiles/captain-license";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/components/ui/avatar";
+import { diffDays } from "@/shared/domain/local-time";
 import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
-import { formatBps, pillKeyNumber, type PeoplePill, type PillKeyNumber } from "../domain/people";
+import {
+  formatBps,
+  pillKeyNumber,
+  type PeoplePill,
+  type PersonRole,
+  type PillKeyNumber,
+} from "../domain/people";
 import type { PaidBy, PeopleListItem, PortalUse } from "../people.types";
-import { shortDate, telHref } from "./people-presentation";
+import { calendarDayWords, dayWords, telHref } from "./people-presentation";
 import { PersonRoleChips, PersonTag } from "./PersonRoleChips";
 
 const col = createColumnHelper<PeopleListItem>();
@@ -23,23 +30,35 @@ const WIDE = { headerClassName: "hidden md:table-cell", cellClassName: "hidden m
 const PAID_BY: Record<PaidBy, { label: string; className: string }> = {
   DIRECT_DEPOSIT: { label: "Direct deposit", className: "text-foreground" },
   ZELLE: { label: "Zelle", className: "text-foreground" },
-  NOT_SET: { label: "Not set", className: "font-medium text-destructive" },
+  NOT_SET: { label: "Not set", className: "font-medium text-warning" },
 };
 
-const PORTAL: Record<PortalUse, string> = { USING: "Using", INVITED: "Invited", NONE: "—" };
+const PORTAL: Record<PortalUse, string> = { USING: "Active", INVITED: "Invited", NONE: "—" };
+
+/** A number as the table says it: US numbers in one format, with or without the stored +1. */
+function phoneWords(phone: string | null | undefined): string {
+  return formatPhoneNumberForDisplay(phone).replace(/^\+1 (?=\()/, "");
+}
 
 const EMPTY: Record<string, { title: string; description: string }> = {
   guest: {
-    title: "No guests yet.",
+    title: "No guests yet",
     description: "Guests show here once they book or ask about a trip.",
   },
-  owner: { title: "No owners yet.", description: "Add one with the + button." },
+  owner: { title: "No owners yet", description: "Add one with the + button." },
   crew: {
-    title: "No captains or crew yet.",
-    description: "Make someone a captain or crew from their page.",
+    title: "No captains or crew yet",
+    description: "Make someone a captain or crew from the ⋯ on their page.",
   },
-  broker: { title: "No brokers yet.", description: "Add one with the + button." },
-  staff: { title: "No staff yet.", description: "Add someone with the + button." },
+  broker: { title: "No brokers yet", description: "Add one with the + button." },
+  staff: { title: "No staff yet", description: "Add someone with the + button." },
+};
+
+/** The role every row of a pill has, so its chip would only repeat the pill. */
+const PILL_ROLE: Partial<Record<PeoplePill, PersonRole>> = {
+  guest: "guest",
+  owner: "owner",
+  broker: "broker",
 };
 
 /** Short quiet values (dates, "—"); kept on one line so a phone's narrow column doesn't split "Oct 28". */
@@ -49,12 +68,25 @@ function Muted({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** A day in a cell: "Thu, Oct 29", without the weekday on a phone, where the column must stay narrow. */
+function Day({ at, now }: { at: Date | null; now: Date }) {
+  const words = dayWords(at, now);
+  if (!words) return <Muted>—</Muted>;
+  const [weekday, ...rest] = words.split(", ");
+  return (
+    <Muted>
+      <span className="max-md:hidden">{weekday}, </span>
+      {rest.join(", ")}
+    </Muted>
+  );
+}
+
 function Num({ children, className }: { children: React.ReactNode; className?: string }) {
   return <span className={cn("text-sm tabular-nums text-foreground", className)}>{children}</span>;
 }
 
-function PersonCell({ row }: { row: PeopleListItem }) {
-  const phone = formatPhoneNumberForDisplay(row.phone) || null;
+function PersonCell({ row, hideRole }: { row: PeopleListItem; hideRole: PersonRole | null }) {
+  const phone = phoneWords(row.phone) || null;
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Avatar className="size-9 shrink-0 ring-1 ring-glass-border">
@@ -66,7 +98,7 @@ function PersonCell({ row }: { row: PeopleListItem }) {
       <div className="min-w-0">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="truncate text-sm font-medium text-foreground">{row.name}</span>
-          <PersonRoleChips roles={row.roles} deactivated={row.deactivated}>
+          <PersonRoleChips roles={row.roles} deactivated={row.deactivated} hide={hideRole}>
             {row.noLogin ? <PersonTag>No login</PersonTag> : null}
             {row.keptByKos ? <PersonTag>Kept by KOS</PersonTag> : null}
           </PersonRoleChips>
@@ -86,14 +118,23 @@ function PersonCell({ row }: { row: PeopleListItem }) {
   );
 }
 
-/** The columns each pill shows (PORTALS 9.6), the key number staying on phones. */
-function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListItem, unknown>[] {
+/**
+ * The columns each pill shows (PORTALS 9.6), the key number staying on
+ * phones. A column that would only repeat the chips is left out, and so is
+ * one with nothing in it on any row of the page.
+ */
+function columnsFor(
+  pill: PeoplePill | null,
+  now: Date,
+  rows: PeopleListItem[]
+): ColumnDef<PeopleListItem, unknown>[] {
   const key: PillKeyNumber = pillKeyNumber(pill);
   const meta = (k: PillKeyNumber) => (k === key ? undefined : WIDE);
+  const hideRole = (pill && PILL_ROLE[pill]) ?? null;
   const person = col.display({
     id: "person",
     header: pill === "owner" ? "Owner" : pill === "broker" ? "Broker" : "Person",
-    cell: ({ row }) => <PersonCell row={row.original} />,
+    cell: ({ row }) => <PersonCell row={row.original} hideRole={hideRole} />,
   });
   const email = col.display({
     id: "email",
@@ -115,7 +156,7 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
     header: "Phone",
     meta: WIDE,
     cell: ({ row }) => {
-      const p = formatPhoneNumberForDisplay(row.original.phone);
+      const p = phoneWords(row.original.phone);
       return p ? (
         <CopyableText value={p} label="phone" className="-ml-0.5 text-sm" />
       ) : (
@@ -151,14 +192,13 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
           id: "lastTrip",
           header: "Last trip",
           meta: WIDE,
-          cell: ({ row }) => (
-            <Muted>{shortDate(row.original.guest?.lastTripAt ?? null, now) ?? "—"}</Muted>
-          ),
+          cell: ({ row }) => <Day at={row.original.guest?.lastTripAt ?? null} now={now} />,
         }),
       ];
     case "owner":
       return [
         person,
+        phone,
         col.display({
           id: "boats",
           header: "Boats",
@@ -202,60 +242,72 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
             ),
         }),
       ];
-    case "crew":
+    case "crew": {
+      const anyNext = rows.some((r) => r.crewInfo?.nextTripAt);
+      const anyThisMonth = rows.some((r) => (r.crewInfo?.tripsThisMonth ?? 0) > 0);
       return [
         person,
+        phone,
+        ...(anyNext
+          ? [
+              col.display({
+                id: "next",
+                header: "Next trip",
+                meta: meta("nextTrip"),
+                cell: ({ row }) => <Day at={row.original.crewInfo?.nextTripAt ?? null} now={now} />,
+              }),
+            ]
+          : []),
+        ...(anyThisMonth
+          ? [
+              col.display({
+                id: "month",
+                header: "Trips this month",
+                meta: WIDE,
+                cell: ({ row }) => <Num>{row.original.crewInfo?.tripsThisMonth ?? 0}</Num>,
+              }),
+            ]
+          : []),
         col.display({
-          id: "as",
-          header: "Captain or Crew",
+          id: "license",
+          header: "License runs out",
           meta: WIDE,
           cell: ({ row }) => {
             const c = row.original.crewInfo;
-            const words = [c?.captain ? "Captain" : null, c?.crew ? "Crew" : null].filter(Boolean);
-            return <span className="text-sm text-foreground">{words.join(" · ") || "—"}</span>;
-          },
-        }),
-        col.display({
-          id: "next",
-          header: "Next trip",
-          meta: meta("nextTrip"),
-          cell: ({ row }) => (
-            <Muted>{shortDate(row.original.crewInfo?.nextTripAt ?? null, now) ?? "—"}</Muted>
-          ),
-        }),
-        col.display({
-          id: "month",
-          header: "Trips this month",
-          meta: WIDE,
-          cell: ({ row }) => <Num>{row.original.crewInfo?.tripsThisMonth ?? 0}</Num>,
-        }),
-        col.display({
-          id: "license",
-          header: "License expires",
-          meta: WIDE,
-          cell: ({ row }) => {
-            const at = row.original.crewInfo?.licenseExpiresAt ?? null;
-            if (!at) return <Muted>—</Muted>;
-            const soon = at.getTime() - now.getTime() < 60 * 86_400_000;
+            // Crew need no license; a captain with none on file can't be put on a trip.
+            if (!c?.captain) return <Muted>—</Muted>;
+            if (!c.licenseExpiresAt) {
+              return <span className="text-sm font-medium text-warning">Not on file</span>;
+            }
+            // Days, as the person page and the trip checks count them: it's good through its last day.
+            const day = licenseExpiryDay(c.licenseExpiresAt);
+            const days = diffDays(day, homeToday(now));
             return (
               <span
                 className={cn(
-                  "text-sm tabular-nums",
-                  soon ? "font-medium text-warning" : "text-muted-foreground"
+                  "whitespace-nowrap text-sm tabular-nums",
+                  days < 0
+                    ? "font-medium text-destructive"
+                    : days <= 60
+                      ? "font-medium text-warning"
+                      : "text-muted-foreground"
                 )}
               >
-                {shortDate(at, now)}
+                {days < 0 ? "Ran out " : null}
+                {calendarDayWords(day, now)}
               </span>
             );
           },
         }),
       ];
+    }
     case "broker":
       return [
         person,
+        phone,
         col.display({
           id: "team",
-          header: "Team or Outside",
+          header: "Team or outside",
           meta: WIDE,
           cell: ({ row }) => (
             <Muted>
@@ -269,7 +321,7 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
         }),
         col.display({
           id: "rate",
-          header: "Commission %",
+          header: "Commission",
           meta: meta("commission"),
           cell: ({ row }) => (
             <Num>{formatBps(row.original.brokerInfo?.commissionBps ?? null) ?? "—"}</Num>
@@ -301,16 +353,7 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
     case "staff":
       return [
         person,
-        col.display({
-          id: "access",
-          header: "Admin or Broker",
-          meta: WIDE,
-          cell: ({ row }) => {
-            const s = row.original.staffInfo;
-            const words = [s?.admin ? "Admin" : null, s?.broker ? "Broker" : null].filter(Boolean);
-            return <span className="text-sm text-foreground">{words.join(" · ") || "—"}</span>;
-          },
-        }),
+        phone,
         col.display({
           id: "open",
           header: "Open leads and trips",
@@ -328,7 +371,7 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
         }),
         col.display({
           id: "twoFactor",
-          header: "2FA",
+          header: "Two-step sign-in",
           meta: WIDE,
           cell: ({ row }) =>
             row.original.staffInfo?.twoFactor ? (
@@ -345,9 +388,10 @@ function columnsFor(pill: PeoplePill | null, now: Date): ColumnDef<PeopleListIte
         phone,
         col.display({
           id: "activity",
-          header: "Last activity",
+          // One line on a phone, where the column is narrow.
+          header: () => <span className="whitespace-nowrap">Last activity</span>,
           meta: meta("lastActivity"),
-          cell: ({ row }) => <Muted>{shortDate(row.original.lastActivityAt, now) ?? "—"}</Muted>,
+          cell: ({ row }) => <Day at={row.original.lastActivityAt} now={now} />,
         }),
       ];
   }
@@ -367,7 +411,7 @@ export function PeopleTable({
   searching: boolean;
 }) {
   const router = useRouter();
-  const columns = useMemo(() => columnsFor(pill, now), [pill, now]);
+  const columns = useMemo(() => columnsFor(pill, now, rows), [pill, now, rows]);
   const empty = searching || !pill ? null : EMPTY[pill];
 
   return (
@@ -375,7 +419,6 @@ export function PeopleTable({
       data={rows}
       columns={columns}
       onRowClick={(row) => router.push(row.href)}
-      emptyIcon={UsersRound}
       emptyTitle={empty?.title ?? "No one matches."}
       emptyDescription={empty?.description ?? "Try a name, an email or a phone number."}
     />

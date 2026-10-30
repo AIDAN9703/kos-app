@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
+import { Field } from "@/shared/components/ui/field";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { formatCents } from "@/shared/money/cents";
 import { correctPaymentAction } from "../../staff-payments.actions";
@@ -51,8 +52,8 @@ export function CorrectPaymentDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>
               Correct the {payment.method ? PAYMENT_METHOD_LABELS[payment.method] : ""} payment of{" "}
@@ -60,24 +61,28 @@ export function CorrectPaymentDialog({
             </DialogTitle>
             <DialogDescription>
               For a payment that never arrived, or was entered twice. It stops counting as paid and
-              the guest isn&apos;t told. If the money did arrive and is going back, refund it instead.
+              the guest isn&apos;t told. If the money did arrive and is going back, refund it
+              instead.
             </DialogDescription>
           </DialogHeader>
-          <Textarea
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            rows={2}
-            className="resize-none rounded-xl"
-            placeholder="What was wrong with it?"
-          />
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="glass" className="border-0" onClick={onClose} disabled={busy}>
+          <Field label="What was wrong with it" htmlFor="correct-payment-reason" required>
+            <Textarea
+              id="correct-payment-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              className="resize-none"
+              placeholder="Entered twice: the Zelle was one payment"
+            />
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="glass" size="pill" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
             <Button
               type="submit"
               variant="destructive"
-              className="rounded-full px-5"
+              size="pill"
               disabled={busy || !reason.trim()}
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : "Correct it"}

@@ -8,9 +8,12 @@ import {
   tripBoatCrew,
   tripBoats,
   trips,
+  users,
 } from "@/database/schema";
 import type { OwnerApproval, RegionId, TripStage } from "@/shared/domain/values";
+import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import type { BoatRuleFacts } from "../domain/boat-rules";
+import type { WorkerFacts } from "../domain/crew-rules";
 import type { TripBoatRow } from "../trip.types";
 import { boatTimezoneSql, uniqueIds } from "./trip-sql";
 
@@ -161,7 +164,9 @@ export async function getBoatRuleFacts(
 export async function getBoatAskFacts(
   q: Queryable,
   boatIds: string[]
-): Promise<Map<string, { ownerName: string; ownerIsHouse: boolean; ownerApproval: OwnerApproval }>> {
+): Promise<
+  Map<string, { ownerName: string; ownerIsHouse: boolean; ownerApproval: OwnerApproval }>
+> {
   const ids = uniqueIds(boatIds);
   if (ids.length === 0) return new Map();
   const rows = await q
@@ -185,6 +190,9 @@ export async function getCaptainFacts(
   licenseExpiry: Date | null;
   maxPassengers: number | null;
   defaultTripCostCents: number | null;
+  /** The login's roles and whether it's deactivated (crew-rules). */
+  roles: Role[];
+  banned: boolean;
 } | null> {
   const [row] = await q
     .select({
@@ -192,9 +200,38 @@ export async function getCaptainFacts(
       licenseExpiry: captainProfiles.licenseExpiry,
       maxPassengers: captainProfiles.maxPassengers,
       defaultTripCostCents: captainProfiles.defaultTripCostCents,
+      role: users.role,
+      banned: users.banned,
     })
     .from(captainProfiles)
+    .innerJoin(users, eq(users.id, captainProfiles.userId))
     .where(eq(captainProfiles.userId, userId))
     .limit(1);
-  return row ?? null;
+  if (!row) return null;
+  const { role, banned, ...profile } = row;
+  return { ...profile, roles: parseRoles(role), banned: banned === true };
+}
+
+/** These logins, for setCrew's checks (crew-rules); an id with no login is left out. */
+export async function getWorkerFacts(
+  q: Queryable,
+  userIds: readonly string[]
+): Promise<WorkerFacts[]> {
+  if (userIds.length === 0) return [];
+  const rows = await q
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      banned: users.banned,
+    })
+    .from(users)
+    .where(inArray(users.id, [...userIds]));
+  return rows.map((r) => ({
+    userId: r.userId,
+    name: r.name.trim() || r.email,
+    roles: parseRoles(r.role),
+    banned: r.banned === true,
+  }));
 }

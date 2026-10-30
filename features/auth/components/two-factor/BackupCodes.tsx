@@ -51,10 +51,10 @@ export function BackupCodes({ codes }: { codes: readonly string[] }) {
         ))}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="glass" className="border-0" onClick={copy}>
+        <Button type="button" variant="glass" size="pill-sm" onClick={copy}>
           {copied ? "Copied" : "Copy codes"}
         </Button>
-        <Button type="button" variant="glass" className="border-0" onClick={download}>
+        <Button type="button" variant="glass" size="pill-sm" onClick={download}>
           Download
         </Button>
       </div>

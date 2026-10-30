@@ -1,18 +1,22 @@
 import type { ReactNode } from "react";
-import type { LucideIcon } from "lucide-react";
+import { formatInTimeZone } from "date-fns-tz";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { AutoChip, timelineActor } from "@/features/jobs/components/AutoChip";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import type { MessageStatus } from "@/shared/domain/values";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { timelineStory } from "../domain/timeline-story";
 
 /**
  * The pieces every timeline draws the same (the lead's and person's
- * activity rail, the trip's timeline), so they can't drift: the day label,
- * the rail, and one entry with its marker. Two tiers: milestones get the big
- * ring, routine lines the small one. Rings, not fills, so a marker never
- * reads as a button. Families: milestones ink, money green, messages blue,
- * people a softer ink, problems red, edits quiet. Never gold: gold is the
- * page's main button.
+ * activity rail, the trip's timeline), so they can't drift: the story by
+ * day with the old app's rows folded away, the day label, the rail, and one
+ * entry with its marker. Two tiers: milestones get the big ring, routine
+ * lines the small one. Rings, not fills, so a marker never reads as a
+ * button. Families: milestones ink, money green, messages blue, people a
+ * softer ink, problems red, edits quiet. Never gold: gold is the page's main
+ * button.
  */
 
 export type MarkerTone = "milestone" | "money" | "comms" | "people" | "problem" | "quiet";
@@ -144,5 +148,113 @@ export function TimelineEntry({
         ) : null}
       </div>
     </li>
+  );
+}
+
+/** How a timeline marks a row: its icon, its family's tone, and whether it's a milestone. */
+export interface TimelineMarker {
+  Icon: LucideIcon;
+  tone: MarkerTone;
+  major?: boolean;
+}
+
+/** "Today", "Yesterday", "Tue, Oct 27", and the year only when it isn't this one. */
+function dayLabel(at: Date, timeZone: string, now: Date): string {
+  const key = (d: Date) => formatInTimeZone(d, timeZone, "yyyy-MM-dd");
+  const day = key(at);
+  if (day === key(now)) return "Today";
+  if (day === key(new Date(now.getTime() - 86_400_000))) return "Yesterday";
+  return formatInTimeZone(
+    at,
+    timeZone,
+    day.slice(0, 4) === key(now).slice(0, 4) ? "EEE, MMM d" : "EEE, MMM d, yyyy"
+  );
+}
+
+/** Newest first, by day in `timeZone`. */
+function byDay(items: TimelineItem[], timeZone: string, now: Date) {
+  const groups: { key: string; label: string; items: TimelineItem[] }[] = [];
+  for (const item of items) {
+    const key = formatInTimeZone(item.at, timeZone, "yyyy-MM-dd");
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(item);
+    else groups.push({ key, label: dayLabel(item.at, timeZone, now), items: [item] });
+  }
+  return groups;
+}
+
+/**
+ * A timeline's entries (rule 14.4): the story worth reading by day, newest
+ * first, then "Earlier history (n)", the old app's rows, folded until it's
+ * opened (timelineStory says which is which). Days and times read in
+ * `timeZone`. `marker` picks each row's ring; `summary` can dress up a row's
+ * words (the trip bolds its amounts). With nothing at all, the `empty` line.
+ */
+export function TimelineStory({
+  items,
+  timeZone,
+  now,
+  marker,
+  summary,
+  stickyDays = false,
+  empty,
+}: {
+  items: TimelineItem[];
+  timeZone: string;
+  now: Date;
+  marker: (item: TimelineItem) => TimelineMarker;
+  summary?: (item: TimelineItem) => ReactNode;
+  /** Day labels stay on top while their day scrolls (a timeline that scrolls inside its panel). */
+  stickyDays?: boolean;
+  empty: string;
+}) {
+  const story = timelineStory(items);
+  if (story.recent.length === 0 && story.earlier.length === 0)
+    return <EmptyLine>{empty}</EmptyLine>;
+
+  const days = (rows: TimelineItem[]) =>
+    byDay(rows, timeZone, now).map((group) => (
+      <section key={group.key}>
+        <TimelineDay label={group.label} sticky={stickyDays} />
+        <TimelineEntries>
+          {group.items.map((item) => {
+            const { Icon, tone, major } = marker(item);
+            return (
+              <TimelineEntry
+                key={`${item.kind}:${item.id}`}
+                item={item}
+                icon={Icon}
+                tone={tone}
+                major={major}
+                summary={summary?.(item)}
+                time={formatInTimeZone(item.at, timeZone, "h:mm a")}
+                timeTitle={item.at.toISOString()}
+              />
+            );
+          })}
+        </TimelineEntries>
+      </section>
+    ));
+
+  return (
+    <div className="flex flex-col gap-5">
+      {days(story.recent)}
+      {story.earlier.length > 0 ? (
+        // A native disclosure: folded on the server and in the browser alike, no script needed.
+        <details className="group flex flex-col">
+          <summary className="flex cursor-pointer list-none items-center gap-3 py-1 text-[13px] font-semibold text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+            <span className="flex items-center gap-1.5">
+              Earlier history ({story.earlier.length})
+              <ChevronDown
+                aria-hidden
+                className="size-3.5 transition-transform group-open:rotate-180"
+              />
+            </span>
+            <span className="h-px flex-1 bg-border/70" aria-hidden />
+          </summary>
+          <div className="mt-4 flex flex-col gap-5">{days(story.earlier)}</div>
+        </details>
+      ) : null}
+    </div>
   );
 }

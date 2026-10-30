@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { Button } from "@/shared/components/ui/button";
+import { DatePicker } from "@/shared/components/ui/date-picker";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Switch } from "@/shared/components/ui/switch";
@@ -91,12 +92,11 @@ export function PromoteToCaptainModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Promote to captain</DialogTitle>
+          <DialogTitle>Make {displayName} a captain</DialogTitle>
           <DialogDescription>
-            Add a captain profile for <span className="font-medium">{displayName}</span>. Saving
-            makes them <span className="font-medium">ACTIVE</span>, so they can be assigned on
-            bookings. If they already have a captain profile, fields left blank keep what&apos;s on
-            file.
+            Saving makes them an active captain, so they can be put on trips once their license
+            expiry is on file. If they already have a captain profile, fields left blank keep
+            what&apos;s on file.
           </DialogDescription>
         </DialogHeader>
 
@@ -106,9 +106,9 @@ export function PromoteToCaptainModal({
               control={form.control}
               name="uscgLicensed"
               render={({ field }) => (
-                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
+                <FormItem className="flex flex-row items-center justify-between gap-4">
                   <div className="space-y-0.5">
-                    <FormLabel className="text-base">USCG licensed</FormLabel>
+                    <FormLabel>USCG licensed</FormLabel>
                     <FormDescription>Required for most charter operations</FormDescription>
                   </div>
                   <FormControl>
@@ -126,7 +126,11 @@ export function PromoteToCaptainModal({
                   <FormItem>
                     <FormLabel>License type</FormLabel>
                     <FormControl>
-                      <Input {...field} value={field.value || ""} placeholder="e.g. OUPV" />
+                      <Input
+                        {...field}
+                        value={field.value || ""}
+                        placeholder="USCG Master, OUPV (6-pack)"
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -150,12 +154,31 @@ export function PromoteToCaptainModal({
             <FormField
               control={form.control}
               name="licenseExpiry"
-              render={({ field }) => (
+              render={({ field, fieldState }) => (
                 <FormItem>
                   <FormLabel>License expiry</FormLabel>
-                  <FormControl>
-                    <Input type="date" {...field} value={field.value || ""} />
-                  </FormControl>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FormControl>
+                      <DatePicker
+                        value={field.value || null}
+                        onChange={field.onChange}
+                        invalid={!!fieldState.error}
+                        placeholder="The day it runs out"
+                        className="sm:w-56"
+                      />
+                    </FormControl>
+                    {/* A day picker can't be emptied, and blank keeps what's on file. */}
+                    {field.value ? (
+                      <Button
+                        type="button"
+                        variant="glass"
+                        size="pill-sm"
+                        onClick={() => field.onChange("")}
+                      >
+                        Leave blank
+                      </Button>
+                    ) : null}
+                  </div>
                   <FormMessage />
                 </FormItem>
               )}
@@ -264,8 +287,7 @@ export function PromoteToCaptainModal({
                     <Textarea
                       {...field}
                       value={field.value || ""}
-                      className="min-h-[72px]"
-                      placeholder="Optional — visible to admins only"
+                      placeholder="Only staff see these"
                     />
                   </FormControl>
                   <FormMessage />
@@ -278,7 +300,7 @@ export function PromoteToCaptainModal({
                 Cancel
               </Button>
               <Button type="submit" size="pill" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? "Saving…" : "Create captain profile"}
+                {form.formState.isSubmitting ? "Saving…" : "Make a captain"}
               </Button>
             </DialogFooter>
           </form>

@@ -1,9 +1,14 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/database/client";
-import { gridDays, gridReadRange, type GridItem } from "@/features/availability/domain/fleet-calendar";
+import {
+  gridDays,
+  gridReadRange,
+  type GridItem,
+} from "@/features/availability/domain/fleet-calendar";
 import {
   getExternalCalendar,
   listExternalCalendars as readExternalCalendars,
@@ -136,7 +141,7 @@ const isBlockKind = (kind: string): kind is BlockKind =>
   (BLOCK_KINDS as readonly string[]).includes(kind);
 
 /** One of the owner's boats, with its rates and blocks; anyone else's boat id is a miss. */
-export async function getMyBoat(boatId: string): Promise<OwnerBoatDetail | null> {
+async function readMyBoat(boatId: string): Promise<OwnerBoatDetail | null> {
   const { current, canSeeMoney } = await getMyOwnerContext();
   if (!isUuid(boatId)) return null;
   const boat = await getOwnerBoat(db, current.accountId, boatId);
@@ -172,6 +177,9 @@ export async function getMyBoat(boatId: string): Promise<OwnerBoatDetail | null>
     })),
   };
 }
+
+/** One read per request: the page and its tab title share it. */
+export const getMyBoat = cache(readMyBoat);
 
 /**
  * The owner's booked, completed and cancelled charters, optionally for one
@@ -215,16 +223,15 @@ export async function getMyCharters(raw?: unknown): Promise<OwnerCharter[]> {
 
   const charters: OwnerCharter[] = [];
   for (const r of rows) {
-    const status = droppedIds.has(r.tripBoatId) ? "CANCELLED" : ownerCharterStatus(r.stage, r.answer);
+    const status = droppedIds.has(r.tripBoatId)
+      ? "CANCELLED"
+      : ownerCharterStatus(r.stage, r.answer);
     if (!status) continue;
     const line = lines.get(r.tripBoatId);
     const position = line?.position ?? r.payout;
     const paidToYouCents = paidToYou.get(r.tripBoatId) ?? 0;
     const payState = canSeeMoney
-      ? ownerPayState(
-          { hold: line?.hold ?? null, position, endsAt: r.endsAt, paidToYouCents },
-          now
-        )
+      ? ownerPayState({ hold: line?.hold ?? null, position, endsAt: r.endsAt, paidToYouCents }, now)
       : null;
     charters.push({
       id: r.tripBoatId,
@@ -317,11 +324,14 @@ async function charterViewFor(
   seesPay: boolean,
   now: Date
 ): Promise<OwnerCharterView> {
-  const [captainName, answeredBy] = await Promise.all([
+  const [captainName, answeredBy, titles] = await Promise.all([
     f.captainUserId ? getUserName(db, f.captainUserId) : null,
     f.ownerConfirmedByUserId ? getUserName(db, f.ownerConfirmedByUserId) : null,
+    boatTitles(db, [f.boatId]),
   ]);
-  return ownerCharterView(f, { now, seesPay, captainName, answeredBy });
+  const view = ownerCharterView(f, { now, seesPay, captainName, answeredBy });
+  // The boat by its public title, as My boats, Charters and Earnings name it.
+  return { ...view, boatName: titles.get(f.boatId) ?? view.boatName };
 }
 
 /**
@@ -339,7 +349,7 @@ export async function getMyRequests(): Promise<OwnerCharterView[]> {
 }
 
 /** One charter of the owner being looked at, for its page. Another owner's is "not found". */
-export async function getMyCharterView(tripBoatId: string): Promise<OwnerCharterView> {
+async function readMyCharterView(tripBoatId: string): Promise<OwnerCharterView> {
   const { current, canSeeMoney } = await getMyOwnerContext();
   const f = isUuid(tripBoatId) ? await getOwnerAskFact(db, tripBoatId) : null;
   if (!f || f.ownerAccountId !== current.accountId || f.hiddenUntilPaid) {
@@ -347,6 +357,9 @@ export async function getMyCharterView(tripBoatId: string): Promise<OwnerCharter
   }
   return charterViewFor(f, canSeeMoney, new Date());
 }
+
+/** One read per request: the page and its tab title share it. */
+export const getMyCharterView = cache(readMyCharterView);
 
 /** Yes, I can, or Can't do it, from the portal (answerInPortal). Managers may answer. */
 export async function answerMyRequest(raw: unknown): Promise<tripUseCases.AnswerOutcome> {
@@ -428,7 +441,9 @@ export async function listMyCalendars(boatId: string): Promise<ExternalCalendarR
 }
 
 /** Connects a Boatsetter or GetMyBoat iCal link; its first sync runs right after. */
-export async function connectMyCalendar(raw: unknown): Promise<{ calendarId: string; syncError: string | null }> {
+export async function connectMyCalendar(
+  raw: unknown
+): Promise<{ calendarId: string; syncError: string | null }> {
   const ctx = await getMyOwnerContext();
   const input = parseOrThrow(connectMyCalendarSchema, raw);
   const boat = await myBoatFacts(ctx.current.accountId, input.boatId);
@@ -485,7 +500,10 @@ export async function setMyBoatApproval(raw: unknown): Promise<{ changed: boolea
  * features, insurance), on any of the owner's boats, live at once (rule 3.4).
  * Owners and managers alike.
  */
-export async function updateMyBoatListing(boatId: string, raw: unknown): Promise<{ changed: boolean }> {
+export async function updateMyBoatListing(
+  boatId: string,
+  raw: unknown
+): Promise<{ changed: boolean }> {
   const ctx = await getMyOwnerContext();
   const boat = await myBoatFacts(ctx.current.accountId, boatId);
   const { insuranceExpiry, ...patch } = parseOrThrow(myListingSchema, raw);
@@ -496,7 +514,10 @@ export async function updateMyBoatListing(boatId: string, raw: unknown): Promise
       patch: {
         ...patch,
         ...(insuranceExpiry !== undefined
-          ? { insuranceExpiry: insuranceExpiry === null ? null : endOfLocalDay(insuranceExpiry, boat.timezone) }
+          ? {
+              insuranceExpiry:
+                insuranceExpiry === null ? null : endOfLocalDay(insuranceExpiry, boat.timezone),
+            }
           : {}),
       },
     },
@@ -511,7 +532,9 @@ export async function updateMyBoatListing(boatId: string, raw: unknown): Promise
  * the 1st's email carries (owner.monthly_statement), for the Owner role. A
  * month that isn't over everywhere yet is refused.
  */
-export async function getMyStatement(rawMonth: unknown): Promise<TemplateData["owner.monthly_statement"]> {
+export async function getMyStatement(
+  rawMonth: unknown
+): Promise<TemplateData["owner.monthly_statement"]> {
   const { current } = await assertMyOwnerRole();
   const month = parseOrThrow(statementMonthSchema, rawMonth);
   const statement = await ownerMonthStatement({
@@ -536,7 +559,10 @@ export async function reportCharterProblem(raw: unknown): Promise<{ eventId: str
 const LINK = systemActor("owner-link");
 
 /** From the answer link, /o/[token]: no session, the token is the key. */
-export async function reportProblemByLink(token: string, raw: unknown): Promise<{ eventId: string }> {
+export async function reportProblemByLink(
+  token: string,
+  raw: unknown
+): Promise<{ eventId: string }> {
   const input = parseOrThrow(reportProblemByLinkSchema, raw);
   return runUseCase(ownerUseCases.reportProblemByLink, { token: token.trim(), ...input }, LINK);
 }

@@ -105,7 +105,7 @@ export function RecordPaymentDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Record a payment</DialogTitle>
             <DialogDescription>
@@ -132,37 +132,34 @@ export function RecordPaymentDialog({
               <DatePicker id="record-payment-day" value={day} onChange={setDay} />
             </Field>
           </div>
-          <div className="space-y-2">
+          {/* The amounts it's likely to be, under the field so a typo's error doesn't hide them. */}
+          <div className="space-y-1.5">
             <DollarField
               id="record-payment-amount"
               label="Amount"
               value={amount}
               onChange={setAmount}
             />
-            <div className="flex flex-wrap gap-2">
-              {m.balanceCents > 0 ? (
-                <Button
+            {m.balanceCents > 0 ? (
+              <div className="flex flex-wrap gap-x-3 text-xs">
+                <button
                   type="button"
-                  variant="glass"
-                  size="sm"
-                  className="h-7 px-3 text-xs"
+                  className="font-medium text-primary-strong hover:underline"
                   onClick={() => setAmount(centsToInput(m.balanceCents))}
                 >
                   The balance, {formatCents(m.balanceCents)}
-                </Button>
-              ) : null}
-              {depositLeft > 0 && depositLeft < m.balanceCents ? (
-                <Button
-                  type="button"
-                  variant="glass"
-                  size="sm"
-                  className="h-7 px-3 text-xs"
-                  onClick={() => setAmount(centsToInput(depositLeft))}
-                >
-                  The deposit, {formatCents(depositLeft)}
-                </Button>
-              ) : null}
-            </div>
+                </button>
+                {depositLeft > 0 && depositLeft < m.balanceCents ? (
+                  <button
+                    type="button"
+                    className="font-medium text-primary-strong hover:underline"
+                    onClick={() => setAmount(centsToInput(depositLeft))}
+                  >
+                    The deposit, {formatCents(depositLeft)}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
           <Field
             label={REFERENCE_HINTS[method] ?? "Reference"}

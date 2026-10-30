@@ -58,6 +58,6 @@ export async function NextSevenDaysBlock() {
   return <NextSevenDays data={await getNextSevenDays()} />;
 }
 
-export async function RecentMoneyBlock({ className }: { className?: string }) {
-  return <RecentMoney lines={await getRecentMoney()} className={className} />;
+export async function RecentMoneyBlock() {
+  return <RecentMoney lines={await getRecentMoney()} />;
 }

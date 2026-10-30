@@ -16,6 +16,7 @@ import { TotpQr } from "./TotpQr";
 
 type Change = "reveal" | "regenerate" | "disable";
 
+/** A hairline row of the panel (its `rows` insides): what it is, then its button. */
 function Row({
   label,
   description,
@@ -26,7 +27,7 @@ function Row({
   action: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-3 py-4 first:pt-1 last:pb-1 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+    <div className="flex flex-col gap-3 border-b border-border py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="min-w-0">
         <p className="text-sm font-medium text-foreground">{label}</p>
         <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
@@ -58,44 +59,39 @@ export function ManageTwoFactor({
 
   return (
     <>
-      <GlassPanel title="Two-factor is on" className="p-6">
-        <div className="divide-y divide-border">
-          <Row
-            label="Authenticator app"
-            description="Show the QR code again to add this account to a new phone."
-            action={
-              <Button variant="glass" className="border-0" onClick={() => setOpen("reveal")}>
-                Show QR code
-              </Button>
-            }
-          />
-          <Row
-            label="Backup codes"
-            description="One-time codes for when you don't have your phone. New ones replace the old."
-            action={
-              <Button variant="glass" className="border-0" onClick={() => setOpen("regenerate")}>
-                Make new codes
-              </Button>
-            }
-          />
-          <Row
-            label="Turn off two-factor"
-            description={
-              required
-                ? "Admins need it to use the admin, so you'd set it up again straight away."
-                : "Sign-in goes back to your password, Google or email code alone."
-            }
-            action={
-              <Button
-                variant="glass"
-                className="border-0 text-destructive"
-                onClick={() => setOpen("disable")}
-              >
-                Turn off
-              </Button>
-            }
-          />
-        </div>
+      <GlassPanel title="Two-factor is on" rows className="max-w-xl">
+        <Row
+          label="Authenticator app"
+          description="Show the QR code again to add this account to a new phone."
+          action={
+            <Button variant="glass" size="pill-sm" onClick={() => setOpen("reveal")}>
+              Show QR code
+            </Button>
+          }
+        />
+        <Row
+          label="Backup codes"
+          description="One-time codes for when you don't have your phone. New ones replace the old."
+          action={
+            <Button variant="glass" size="pill-sm" onClick={() => setOpen("regenerate")}>
+              Make new codes
+            </Button>
+          }
+        />
+        <Row
+          label="Turn off two-factor"
+          description={
+            required
+              ? "Admins need it to use the admin, so you'd set it up again straight away."
+              : "Sign-in goes back to your password, Google or email code alone."
+          }
+          action={
+            // Plain here: the confirm dialog it opens carries the red button.
+            <Button variant="glass" size="pill-sm" onClick={() => setOpen("disable")}>
+              Turn off
+            </Button>
+          }
+        />
       </GlassPanel>
 
       <ConfirmChangeDialog

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type AriaAttributes } from "react";
 import { format } from "date-fns";
 import { CalendarDays } from "lucide-react";
 import { Calendar } from "./calendar";
@@ -16,7 +16,9 @@ function dayWords(day: Date): string {
  * A day, picked from a calendar in a popover. `value` is a plain calendar
  * day ("2026-11-21", no time or zone); so is what `onChange` gets. The
  * trigger is a field (FieldButton) with the calendar icon in front. Wrap it
- * in a Field and pass the Field's `htmlFor` as `id`.
+ * in a Field and pass the Field's `htmlFor` as `id`. In a form's
+ * FormControl, the control's `aria-describedby` and `aria-invalid` reach the
+ * trigger too, so its error is linked and shown without passing `invalid`.
  */
 export function DatePicker({
   id,
@@ -26,6 +28,8 @@ export function DatePicker({
   disabled,
   invalid,
   className,
+  "aria-describedby": describedBy,
+  "aria-invalid": ariaInvalid,
 }: {
   id?: string;
   value: string | null;
@@ -34,6 +38,8 @@ export function DatePicker({
   disabled?: boolean;
   invalid?: boolean;
   className?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: AriaAttributes["aria-invalid"];
 }) {
   const [open, setOpen] = useState(false);
   // Local midnight of that day: the calendar works in the browser's days.
@@ -47,7 +53,9 @@ export function DatePicker({
           chevron={false}
           empty={!day}
           disabled={disabled}
-          aria-invalid={invalid || undefined}
+          // FieldButton adds its own value's id to the description.
+          aria-describedby={describedBy}
+          aria-invalid={invalid || ariaInvalid || undefined}
           className={className}
         >
           {day ? dayWords(day) : placeholder}

@@ -148,13 +148,15 @@ export const BUSY_KIND_LABELS: Record<BusyKind, string> = {
  *
  * `year` adds the year to each date; `zone` adds the zone's short name ("EDT").
  * When the start and end fall either side of a DST change, each time gets its
- * own ("10:00 AM EDT – Mon, Nov 2, 6:00 PM EST").
+ * own ("10:00 AM EDT – Mon, Nov 2, 6:00 PM EST"). `tight` drops the spaces
+ * around the dash ("10:00 AM–2:00 PM"), as the portals' screens write ranges;
+ * the emails and texts keep the spaced form.
  */
 export function formatBoatWhen(
   startsAt: Date,
   endsAt: Date,
   timezone: string,
-  opts: { year?: boolean; zone?: boolean } = {}
+  opts: { year?: boolean; zone?: boolean; tight?: boolean } = {}
 ): string {
   const at = (d: Date, pattern: string) => formatInTimeZone(d, timezone, pattern);
   const day = (d: Date) => at(d, opts.year ? "EEE, MMM d, yyyy" : "EEE, MMM d");
@@ -163,12 +165,13 @@ export function formatBoatWhen(
   const startZone = opts.zone ? ` ${at(startsAt, "zzz")}` : "";
   // One zone name at the end, unless the clock changed between start and end.
   const from = `${time(startsAt)}${startZone === endZone ? "" : startZone}`;
+  const dash = opts.tight ? "–" : " – ";
 
   const startDay = at(startsAt, "yyyy-MM-dd");
   const endDay = at(endsAt, "yyyy-MM-dd");
-  if (startDay === endDay) return `${day(startsAt)} · ${from} – ${time(endsAt)}${endZone}`;
+  if (startDay === endDay) return `${day(startsAt)} · ${from}${dash}${time(endsAt)}${endZone}`;
   if (endDay === addDays(startDay, 1) && at(endsAt, "HH:mm") === "00:00") {
-    return `${day(startsAt)} · ${from} – midnight${endZone}`;
+    return `${day(startsAt)} · ${from}${dash}midnight${endZone}`;
   }
-  return `${day(startsAt)}, ${from} – ${day(endsAt)}, ${time(endsAt)}${endZone}`;
+  return `${day(startsAt)}, ${from}${dash}${day(endsAt)}, ${time(endsAt)}${endZone}`;
 }

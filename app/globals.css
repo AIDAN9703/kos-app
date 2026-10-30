@@ -3,7 +3,6 @@
 
 @plugin 'tailwindcss-animate';
 
-
 /* ── Brand palette and scales: fixed values, the same in every theme. ── */
 @theme {
   /* Montserrat: --font-montserrat is set on <body> via next/font in layout.tsx */
@@ -13,15 +12,15 @@
   /* KOS palette staples. The themes below assign these to semantic roles;
      use the utilities directly (bg-gold-accent, bg-dark-card, …) only for
      one-off brand moments. */
-  --color-gold-accent: #b2a37a;    /* THE gold — fills/rings/highlights */
-  --color-gold-deep: #6a5d38;      /* gold text on light surfaces (AA) */
-  --color-gold-glow: #d4c590;      /* gold text on dark surfaces (AA) */
+  --color-gold-accent: #b2a37a; /* THE gold — fills/rings/highlights */
+  --color-gold-deep: #6a5d38; /* gold text on light surfaces (AA) */
+  --color-gold-glow: #d4c590; /* gold text on dark surfaces (AA) */
   --color-gold-soft: color-mix(in srgb, #b2a37a 22%, transparent); /* gold tint for highlights */
-  --color-gold: #b2a37a;           /* marketing alias of gold-accent */
+  --color-gold: #b2a37a; /* marketing alias of gold-accent */
 
-  --color-dark-bg: #0e1b27;        /* admin canvas */
-  --color-dark-card: #15283a;      /* admin surfaces */
-  --color-light-main: #eef1f5;     /* site secondary fills */
+  --color-dark-bg: #0e1b27; /* admin canvas */
+  --color-dark-card: #15283a; /* admin surfaces */
+  --color-light-main: #eef1f5; /* site secondary fills */
 
   /* Older one-offs that replace Tailwind's default shades of the same name
      (gray-100 here is a slate-300 tone, red-500 an orange). Kept as they are
@@ -64,8 +63,9 @@
 }
 
 /* ── Semantic colors. Each maps to a theme variable (below), so utilities
-   like bg-card or text-success follow whichever theme is active — the site
-   or the admin — including dialogs, menus and toasts rendered into <body>.
+   like bg-card or text-success follow whichever theme is active — the site,
+   the admin or the owner — including dialogs, menus and toasts rendered
+   into <body>.
    "inline" matters: Tailwind writes var(--card) into the utility instead of
    resolving it once at :root. ── */
 @theme inline {
@@ -89,6 +89,9 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  /* Page and record titles: the text color, except the owner theme's navy (the site's
+     "Welcome back" on /profile). */
+  --color-title: var(--title, var(--foreground));
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
 
@@ -120,9 +123,28 @@
   --color-glass: var(--glass);
   --color-glass-inset: var(--glass-inset);
   --color-glass-strong: var(--glass-strong);
+  /* -strong one step stronger: hover and open states of glass controls, on
+     dark and light alike (brightness filters do nothing on white). */
+  --color-glass-hover: var(--glass-hover);
   --color-glass-border: var(--glass-border);
   --color-glass-solid: var(--glass-solid);
   --color-glass-surface: var(--glass-surface);
+
+  /* Highlight = the gold, used on purpose: a fill (bg-highlight: a chart's
+     current month, a progress bar), a tint (-soft) and gold text that reads
+     on the theme's surfaces (-strong: gold-glow on dark, gold-deep on light).
+     In the admin theme the primary is gold too; in the site and owner themes
+     the primary is navy and this is the one warm accent. */
+  --color-highlight: var(--highlight);
+  --color-highlight-soft: var(--highlight-soft);
+  --color-highlight-strong: var(--highlight-strong);
+
+  /* Behind a dialog or a sheet. */
+  --color-scrim: var(--scrim);
+
+  /* A panel's corners (glass-panel, GlassHero, a panel-shaped block):
+     rounded-panel. 24px in the admin theme, the site's 16px for owners. */
+  --radius-panel: var(--panel-radius);
 }
 
 /* ── Site theme: light, navy primary. ── */
@@ -170,13 +192,34 @@
   --glass-fade: rgb(255 255 255 / 0.58);
   --glass-inset: rgb(15 23 42 / 0.04);
   --glass-strong: rgb(255 255 255 / 0.72);
+  --glass-hover: rgb(255 255 255 / 0.9);
   --glass-solid: #f6f8fa;
   --glass-surface: #fbfcfd;
   --glass-border: rgb(15 23 42 / 0.08);
   --glass-highlight: rgb(255 255 255 / 0.9);
   --glass-shadow: 0 24px 60px -34px rgb(15 23 42 / 0.35);
   /* The veil over a GlassPage backdrop photo: light at the top, deeper below. */
-  --glass-veil: radial-gradient(ellipse at top, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.7) 70%, rgb(255 255 255 / 0.85));
+  --glass-veil: radial-gradient(
+    ellipse at top,
+    rgb(255 255 255 / 0.2),
+    rgb(255 255 255 / 0.7) 70%,
+    rgb(255 255 255 / 0.85)
+  );
+  /* glass-panel's corners and frost. */
+  --panel-radius: 1.5rem;
+  --glass-blur: 40px;
+
+  /* The portals' top bar (TopBand): its fill, top to bottom, and shadow.
+     Solid white with only its hairline, like the site header. */
+  --bar: #ffffff;
+  --bar-fade: #ffffff;
+  --bar-shadow: none;
+
+  --highlight: var(--color-gold-accent);
+  --highlight-soft: var(--color-gold-soft);
+  --highlight-strong: var(--color-gold-deep);
+
+  --scrim: rgb(0 0 0 / 0.8);
 }
 
 /* ── Admin theme: dark only, gold primary. The admin and broker layouts
@@ -220,10 +263,13 @@ html:has([data-admin-theme]) {
   --field: rgb(255 255 255 / 0.05);
   --ring: var(--color-gold-accent);
 
+  --highlight-strong: var(--color-gold-glow);
+
   --glass: rgb(255 255 255 / 0.1);
   --glass-fade: rgb(255 255 255 / 0.035);
   --glass-inset: rgb(255 255 255 / 0.05);
   --glass-strong: rgb(255 255 255 / 0.1);
+  --glass-hover: rgb(255 255 255 / 0.16);
   /* A panel's tint plus a chip's over the canvas, as one opaque color. */
   --glass-solid: color-mix(in srgb, var(--color-dark-bg) 81%, white);
   /* A flat panel (--glass at 10% white) over the canvas, as one opaque color. */
@@ -231,7 +277,66 @@ html:has([data-admin-theme]) {
   --glass-border: rgb(255 255 255 / 0.1);
   --glass-highlight: rgb(255 255 255 / 0.1);
   --glass-shadow: 0 24px 60px -34px rgb(0 0 0 / 0.75);
-  --glass-veil: radial-gradient(ellipse at top, rgb(14 27 39 / 0.15), rgb(14 27 39 / 0.72) 70%, rgb(14 27 39 / 0.88));
+  --glass-veil: radial-gradient(
+    ellipse at top,
+    rgb(14 27 39 / 0.15),
+    rgb(14 27 39 / 0.72) 70%,
+    rgb(14 27 39 / 0.88)
+  );
+
+  /* A glass band over the canvas, a soft shadow under it. */
+  --bar: var(--glass);
+  --bar-fade: var(--glass-fade);
+  --bar-shadow: 0 18px 50px -36px rgb(0 0 0 / 0.85);
+}
+
+/* ── Owner theme: the site's light theme, made warm. The owner portal and
+   the owner's links (/o/[token], /owner-invite) mark their frame with
+   data-owner-theme; like the admin theme it matches on <html>, so dialogs,
+   sheets, menus and toasts follow. On top of :root: a sand canvas (the
+   /list-your-boat band), opaque white cards with the site's 16px radius and
+   card shadow and no blur, navy primary, and --glass-strong as a slate tint
+   so stacked chips, pill tracks and glass buttons still show on white. Gold
+   is the highlight: a fill, or gold-glow on navy; gold text on white is
+   gold-deep (highlight-strong). ── */
+html:has([data-owner-theme]) {
+  color-scheme: light;
+  background-color: var(--background);
+
+  --background: #f7f4ee;
+  /* The site's slate a step darker: 4.5:1 or more on the sand canvas and on
+     the slate-tinted tiles and tracks, where #64748b falls short. */
+  --muted-foreground: #5b6678;
+  /* Field outlines a step darker than the site's, so boxes show on white
+     cards; the focus ring is the navy primary. */
+  --input: #a9b4c2;
+  --ring: var(--primary);
+  /* Titles in the site's navy, as /profile writes them. */
+  --title: var(--primary);
+  /* Red text on white at 6.5:1 (5.9:1 on sand); the site's #ef4444 is 3.8:1. */
+  --destructive: #b91c1c;
+
+  --glass: #ffffff;
+  --glass-fade: #ffffff;
+  --glass-inset: rgb(15 23 42 / 0.04);
+  --glass-strong: rgb(15 23 42 / 0.06);
+  --glass-hover: rgb(15 23 42 / 0.1);
+  --glass-solid: #f3f1ec;
+  --glass-surface: #ffffff;
+  --glass-border: rgb(15 23 42 / 0.09);
+  --glass-highlight: transparent;
+  /* The site's card (/profile). */
+  --glass-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 14px 36px -18px rgb(15 23 42 / 0.28);
+  --glass-veil: radial-gradient(
+    ellipse at top,
+    rgb(247 244 238 / 0.2),
+    rgb(247 244 238 / 0.7) 70%,
+    rgb(247 244 238 / 0.85)
+  );
+  --panel-radius: 1rem;
+  --glass-blur: 0px;
+
+  --scrim: rgb(15 23 42 / 0.45);
 }
 
 @layer base {
@@ -262,14 +367,17 @@ html:has([data-admin-theme]) {
   }
 }
 
-/* Frosted glass panel: the admin's card on a GlassPage. */
+/* Frosted glass panel: the portals' card on a GlassPage (in the owner
+   theme an opaque white card: no blur, 16px corners). */
 @utility glass-panel {
   border: 1px solid var(--glass-border);
-  border-radius: 1.5rem;
+  border-radius: var(--panel-radius);
   background-image: linear-gradient(180deg, var(--glass), var(--glass-fade));
-  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
-  -webkit-backdrop-filter: blur(40px);
-  backdrop-filter: blur(40px);
+  box-shadow:
+    var(--glass-shadow),
+    inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
 }
 
 /* Small glass chip: pill groups, filter buttons, stats. No blur of its own:
@@ -439,19 +547,29 @@ html:has([data-admin-theme]) {
    few seconds + a soft breathing glow on the icon. The pill must be
    relative + overflow-hidden for the sweep. ── */
 @keyframes kos-nav-sweep {
-  0%, 70% { transform: translateX(-120%); }
-  100%    { transform: translateX(220%); }
+  0%,
+  70% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
 }
 @keyframes kos-nav-breathe {
-  0%, 100% { filter: drop-shadow(0 0 0 rgb(240 171 252 / 0)); }
-  50%      { filter: drop-shadow(0 0 6px rgb(240 171 252 / 0.9)); }
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 rgb(240 171 252 / 0));
+  }
+  50% {
+    filter: drop-shadow(0 0 6px rgb(240 171 252 / 0.9));
+  }
 }
 .kos-featured-nav::after {
   content: "";
   position: absolute;
   inset: 0;
   width: 40%;
-  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.10), transparent);
+  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.1), transparent);
   animation: kos-nav-sweep 6s ease-in-out infinite;
   pointer-events: none;
 }

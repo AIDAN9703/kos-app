@@ -5,7 +5,7 @@ import { TwoFactorScreen } from "@/features/auth/components/two-factor/TwoFactor
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { adminStepUpEnforced, getSession, TWO_FACTOR_PATH } from "@/shared/lib/utils/auth-utils";
 
-export const metadata: Metadata = { title: "Two-factor sign-in" };
+export const metadata: Metadata = { title: "Two-factor sign-in · Admin" };
 export const dynamic = "force-dynamic";
 
 /**
@@ -35,24 +35,23 @@ export default async function AdminTwoFactorPage({
     getSession(),
   ]);
 
+  // The page's frame and title like any other; the panels under it keep a reading width.
   return (
     <GlassPage>
-      <div className="mx-auto w-full max-w-xl">
-        <GlassHeader
-          title="Two-factor sign-in"
-          meta={
-            <span className="glass-chip inline-flex h-6 items-center px-2.5 text-xs font-semibold text-foreground">
-              {state.enrolled ? "On" : "Off"}
-            </span>
-          }
-        />
-        <TwoFactorScreen
-          state={state}
-          required={adminStepUpEnforced()}
-          email={session?.user.email ?? ""}
-          next={nextPath(params.callbackUrl)}
-        />
-      </div>
+      <GlassHeader
+        title="Two-factor sign-in"
+        meta={
+          <span className="glass-chip inline-flex h-6 items-center px-2.5 text-xs font-semibold text-foreground">
+            {state.enrolled ? "On" : "Off"}
+          </span>
+        }
+      />
+      <TwoFactorScreen
+        state={state}
+        required={adminStepUpEnforced()}
+        email={session?.user.email ?? ""}
+        next={nextPath(params.callbackUrl)}
+      />
     </GlassPage>
   );
 }

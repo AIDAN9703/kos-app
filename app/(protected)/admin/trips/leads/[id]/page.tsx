@@ -1,4 +1,17 @@
+import type { Metadata } from "next";
 import { LeadFaceScreen } from "@/features/inquiries/components/LeadFaceScreen";
+import { getInquiryPage } from "@/features/inquiries/inquiries.data";
+
+/** "Lead · Aidan Alexander · Admin": the same read as the page (cached). */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const lead = await getInquiryPage(id).catch(() => null);
+  return { title: lead ? `Lead · ${lead.customerName} · Admin` : "Lead · Admin" };
+}
 
 /** One lead (PORTALS 9.3): the trip page's face for a question with no boat yet. ?reply=1 opens the reply box. */
 export default async function LeadPage({

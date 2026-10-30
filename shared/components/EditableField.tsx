@@ -32,13 +32,15 @@ interface EditableFieldProps {
   /** One input, or several saved together. */
   fields: EditableFieldSpec[];
   values: Record<string, string | null | undefined>;
-  /** Read-mode text; defaults to the non-empty values joined with commas. */
+  /** Read-mode text; defaults to the non-empty values joined with commas. Line breaks show. */
   displayValue?: string | null;
   description?: string;
   /** Shown under the inputs only while editing, e.g. what saving will do. */
   editDescription?: string;
   /** Extra read-mode content next to the value, e.g. a "Verified" chip. */
   aside?: ReactNode;
+  /** The muted words with no value ("Not provided" unless said). */
+  empty?: string;
   onSave: (values: Record<string, string | null>) => Promise<ActionResponse<null>>;
 }
 
@@ -49,6 +51,11 @@ interface EditableFieldProps {
  * theme, so it fits both the site and the dark admin.
  * Saves go through a server action; field errors it returns are shown beside
  * the matching input, a general error above the buttons.
+ *
+ * A row whose one field has the row's own label ("Phone" in the Phone row)
+ * says it once, over the input, so the open row doesn't repeat itself; a
+ * field that says more ("Percent", "Handle") keeps its label under the
+ * row's. A value with line breaks (an address, a note) reads on its lines.
  */
 export function EditableField({
   label,
@@ -58,6 +65,7 @@ export function EditableField({
   description,
   editDescription,
   aside,
+  empty = "Not provided",
   onSave,
 }: EditableFieldProps) {
   const { toast } = useToast();
@@ -121,8 +129,13 @@ export function EditableField({
         <div className="min-w-0">
           <p className="text-[13px] text-muted-foreground">{label}</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <p className={cn("text-[15px]", shown ? "text-foreground" : "text-muted-foreground")}>
-              {shown || "Not provided"}
+            <p
+              className={cn(
+                "min-w-0 text-[15px] break-words whitespace-pre-line",
+                shown ? "text-foreground" : "text-muted-foreground"
+              )}
+            >
+              {shown || empty}
             </p>
             {aside}
           </div>
@@ -142,6 +155,8 @@ export function EditableField({
     );
   }
 
+  // One field named like the row ("Phone" in the Phone row) is labelled once, by the row's label.
+  const single = fields.length === 1 && fields[0].label.toLowerCase() === label.toLowerCase();
   // Pair consecutive `half` fields on one row.
   const rows: EditableFieldSpec[][] = [];
   for (let i = 0; i < fields.length; i += 1) {
@@ -163,8 +178,8 @@ export function EditableField({
       }}
       className="border-b border-border py-4 last:border-b-0"
     >
-      <p className="text-[13px] font-medium text-foreground/85">{label}</p>
-      <div className="mt-3 flex flex-col gap-4">
+      {single ? null : <p className="text-[13px] font-medium text-foreground/85">{label}</p>}
+      <div className={cn("flex flex-col gap-4", !single && "mt-3")}>
         {rows.map((row) => (
           <div
             key={row.map((f) => f.key).join("+")}
@@ -186,7 +201,7 @@ export function EditableField({
               return (
                 <Field
                   key={field.key}
-                  label={field.label}
+                  label={single ? label : field.label}
                   htmlFor={id}
                   required={field.required}
                   error={fieldError}

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import type { SearchParams } from "nuqs/server";
 import { getContactSummary, listMarketingContacts } from "@/features/marketing/marketing.data";
 import { contactSearchParamsCache } from "@/features/marketing/searchParams";
@@ -10,18 +11,24 @@ import { AddPersonSheet } from "@/features/people/components/AddPersonSheet";
 import { PeoplePagination } from "@/features/people/components/PeoplePagination";
 import { PeopleTable } from "@/features/people/components/PeopleTable";
 import { PeopleToolbar } from "@/features/people/components/PeopleToolbar";
-import { PEOPLE_FILTERS } from "@/features/people/domain/people";
+import { peopleFiltersFor } from "@/features/people/domain/people";
 import { listPeoplePage } from "@/features/people/people.data";
 import { peopleSearchParamsCache } from "@/features/people/searchParams";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassPage } from "@/shared/admin/components/glass";
+
+export const metadata: Metadata = { title: "People · Admin" };
 
 /**
  * People (PORTALS 9.6): everyone KOS deals with, one row per person, plus a
  * row per owner record. Pills by role, filters, and ?list=email for the
  * marketing email list (consent and list membership).
  */
-export default async function PeoplePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+export default async function PeoplePage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
   const params = await peopleSearchParamsCache.parse(searchParams);
 
   if (params.list === "email") {
@@ -39,11 +46,13 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
       }),
     ]);
     return (
-      <GlassPage fill compact>
+      <GlassPage fill>
         <AdminListShell
           toolbar={
             <>
-              <PeopleToolbar
+              <PeopleToolbar />
+              <ContactsToolbar
+                lists={summary.lists.map((l) => l.source)}
                 actions={
                   <>
                     <ImportContactsSheet />
@@ -51,7 +60,6 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
                   </>
                 }
               />
-              <ContactsToolbar lists={summary.lists.map((l) => l.source)} />
             </>
           }
           pagination={
@@ -70,7 +78,8 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
     );
   }
 
-  const only = PEOPLE_FILTERS.filter((key) => params[key]);
+  // Only the filters the pill uses (the toolbar shows no others), so nothing hidden narrows the list.
+  const only = peopleFiltersFor(params.role).filter((key) => params[key]);
   const pageSize = Math.min(100, Math.max(1, params.limit));
   const text = params.search.trim().slice(0, 200) || undefined;
   const list = await listPeoplePage({
@@ -82,12 +91,24 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   });
 
   return (
-    <GlassPage fill compact>
+    <GlassPage fill>
       <AdminListShell
         toolbar={<PeopleToolbar />}
-        pagination={<PeoplePagination total={list.total} page={list.page} limit={list.pageSize} />}
+        pagination={
+          <PeoplePagination
+            total={list.total}
+            page={list.page}
+            limit={list.pageSize}
+            pill={list.pill}
+          />
+        }
       >
-        <PeopleTable rows={list.rows} pill={list.pill} now={list.now} searching={Boolean(text) || only.length > 0} />
+        <PeopleTable
+          rows={list.rows}
+          pill={list.pill}
+          now={list.now}
+          searching={Boolean(text) || only.length > 0}
+        />
       </AdminListShell>
       <AddPersonSheet />
     </GlassPage>

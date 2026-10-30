@@ -7,8 +7,8 @@ import { createColumnHelper } from "@tanstack/react-table";
 import { FileText, Star } from "lucide-react";
 import type { BlogListItem } from "@/features/blog/blog.types";
 import { BLOG_CATEGORY_LABELS } from "@/features/blog/blog.constants";
-import { formatDate } from "@/shared/lib/utils/general-utils";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
+import { postDay, postHeadline } from "./blog-words";
 import { BlogStatusChip } from "./BlogStatusChip";
 
 const columnHelper = createColumnHelper<BlogListItem>();
@@ -19,9 +19,24 @@ const PHONE_HIDDEN = {
   cellClassName: "hidden md:table-cell",
 };
 
-/** The posts list. A row opens the post, where every change is made. */
+/** Whether every post shown has the same value: a column of it would say nothing. */
+const allSame = (posts: BlogListItem[], value: (post: BlogListItem) => unknown) =>
+  posts.every((post) => value(post) === value(posts[0]));
+
+/**
+ * The posts list. A row opens the post, where every change is made.
+ * Category and Author show only when the posts shown differ in them (today
+ * every post is Company News by KOS Team).
+ */
 export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
   const router = useRouter();
+  const columnVisibility = useMemo(
+    () => ({
+      category: !allSame(posts, (p) => p.category),
+      author: !allSame(posts, (p) => p.author || null),
+    }),
+    [posts]
+  );
 
   const columns = useMemo(
     () => [
@@ -36,7 +51,7 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
                 {post.featuredImage ? (
                   <Image
                     src={post.featuredImage}
-                    alt={post.imageAlt || post.title}
+                    alt={post.imageAlt || postHeadline(post.title)}
                     width={56}
                     height={36}
                     className="h-full w-full object-cover"
@@ -48,7 +63,7 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
                 )}
               </div>
               <span className="min-w-0 truncate text-sm font-medium text-foreground">
-                {post.title}
+                {postHeadline(post.title)}
               </span>
               {post.isFeatured && (
                 <Star
@@ -93,7 +108,7 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
             post.status === "PUBLISHED" && post.publishedAt ? post.publishedAt : post.createdAt;
           return (
             <span className="whitespace-nowrap text-sm text-muted-foreground">
-              {date ? formatDate(date) : "—"}
+              {date ? postDay(date) : "—"}
             </span>
           );
         },
@@ -113,8 +128,8 @@ export function AdminBlogsTable({ posts }: { posts: BlogListItem[] }) {
     <AdminDataTable
       data={posts}
       columns={columns}
+      columnVisibility={columnVisibility}
       onRowClick={(post) => router.push(`/admin/settings/blog/${post.id}/edit`)}
-      emptyIcon={FileText}
       emptyTitle="No posts match"
       emptyDescription="Try a different search or view, or write a new post."
     />

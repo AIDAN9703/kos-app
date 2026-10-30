@@ -43,9 +43,9 @@ const CATEGORIES = addOnCategoryEnum.enumValues as readonly AddOnCategory[];
 export function AddOnFormModal({ open, onOpenChange, addOn }: AddOnFormModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{addOn ? "Edit add-on" : "New add-on"}</DialogTitle>
+          <DialogTitle>{addOn ? addOn.name : "New add-on"}</DialogTitle>
           <DialogDescription>
             Boats pick from the catalog, and each can set its own price and cost.
           </DialogDescription>
@@ -105,7 +105,7 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
     const result = await deleteAddOn(addOn.id);
     setSubmitting(false);
     if (result.success) {
-      toast({ title: "Add-on deleted." });
+      toast({ title: "Add-on deleted" });
       onClose();
       router.refresh();
     } else {
@@ -137,7 +137,7 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
     setSubmitting(false);
 
     if (result.success) {
-      toast({ title: isEdit ? "Add-on updated." : "Add-on created." });
+      toast({ title: isEdit ? "Add-on saved" : "Add-on created" });
       onClose();
       router.refresh();
     } else {
@@ -200,7 +200,7 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
               step="0.01"
               value={priceDollars}
               onChange={(e) => setPriceDollars(e.target.value)}
-              placeholder="0.00"
+              placeholder="45"
               aria-invalid={!!priceError}
             />
           </Field>
@@ -212,7 +212,7 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
               step="0.01"
               value={costDollars}
               onChange={(e) => setCostDollars(e.target.value)}
-              placeholder="0.00"
+              placeholder="20"
               aria-invalid={!!costError}
             />
           </Field>
@@ -236,16 +236,25 @@ function AddOnForm({ addOn, onClose }: { addOn: AddOnListItem | null; onClose: (
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-      <DialogFooter className="gap-2 sm:items-center sm:justify-between sm:space-x-0">
+      {confirmingDelete ? (
+        <p className="text-sm text-muted-foreground">
+          Boats that offer it lose it. Press Delete add-on to go ahead.
+        </p>
+      ) : null}
+
+      <DialogFooter className="sm:items-center sm:justify-between">
+        {/* Delete asks once in place: red words first, then the red button that does it. */}
         {isEdit ? (
           <Button
             type="button"
-            variant="ghost"
-            className="rounded-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+            variant={confirmingDelete ? "destructive" : "ghost"}
+            size="pill"
+            className={confirmingDelete ? undefined : "text-destructive hover:text-destructive"}
             onClick={handleDelete}
+            onBlur={() => !submitting && setConfirmingDelete(false)}
             disabled={submitting}
           >
-            {confirmingDelete ? "Delete? Boats offering it lose it" : "Delete"}
+            {confirmingDelete ? "Delete add-on" : "Delete"}
           </Button>
         ) : (
           <span className="hidden sm:block" />

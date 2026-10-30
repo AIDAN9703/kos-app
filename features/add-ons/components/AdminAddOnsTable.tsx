@@ -2,9 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { createColumnHelper } from "@tanstack/react-table";
-import { PackagePlus } from "lucide-react";
 
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
+import { formatCents } from "@/shared/money";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { addOnCategoryLabel } from "@/features/add-ons/add-on.constants";
@@ -13,9 +12,25 @@ import type { AddOnListItem } from "@/features/add-ons/add-on.types";
 
 const columnHelper = createColumnHelper<AddOnListItem>();
 
-/** The add-on catalog. A row opens it to edit (or delete). */
+const money = (cents: number) => formatCents(cents, { showZeroCents: false });
+
+/** A muted dash where an add-on has no amount, among rows that do. */
+const none = <span className="text-muted-foreground">—</span>;
+
+/**
+ * The add-on catalog. A row opens it to edit (or delete). The price and
+ * cost columns show only when a row shown has one, and Status only when one
+ * is inactive: a column of dashes, or of "Active" on every row, says
+ * nothing.
+ */
 export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
   const [editing, setEditing] = useState<AddOnListItem | null>(null);
+
+  const visibility = {
+    defaultPriceCents: addOns.some((a) => a.defaultPriceCents != null),
+    defaultCostCents: addOns.some((a) => a.defaultCostCents != null || a.vendor),
+    isActive: addOns.some((a) => !a.isActive),
+  };
 
   const columns = useMemo(
     () => [
@@ -34,7 +49,10 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
       }),
       columnHelper.accessor("category", {
         header: "Category",
-        meta: { headerClassName: "hidden sm:table-cell", cellClassName: "hidden sm:table-cell" },
+        meta: {
+          headerClassName: "hidden sm:table-cell sm:w-44",
+          cellClassName: "hidden sm:table-cell",
+        },
         cell: (info) => (
           <span className="text-sm text-muted-foreground">
             {addOnCategoryLabel(info.getValue())}
@@ -43,12 +61,12 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
       }),
       columnHelper.accessor("defaultPriceCents", {
         header: "Suggested price",
-        meta: { headerClassName: "text-right", cellClassName: "text-right" },
+        meta: { headerClassName: "text-right sm:w-36", cellClassName: "text-right" },
         cell: (info) => {
           const cents = info.getValue();
           return (
             <span className="text-sm font-medium tabular-nums">
-              {cents != null ? formatCentsAsCurrency(cents) : "—"}
+              {cents != null ? money(cents) : none}
             </span>
           );
         },
@@ -56,7 +74,7 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
       columnHelper.accessor("defaultCostCents", {
         header: "Cost to KOS",
         meta: {
-          headerClassName: "hidden text-right md:table-cell",
+          headerClassName: "hidden text-right md:table-cell md:w-44",
           cellClassName: "hidden text-right md:table-cell",
         },
         cell: ({ row }) => {
@@ -64,7 +82,7 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
           return (
             <div className="min-w-0">
               <div className="text-sm tabular-nums text-foreground">
-                {cents != null ? formatCentsAsCurrency(cents) : "—"}
+                {cents != null ? money(cents) : none}
               </div>
               {row.original.vendor ? (
                 <div className="truncate text-xs text-muted-foreground">{row.original.vendor}</div>
@@ -75,6 +93,7 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
       }),
       columnHelper.accessor("isActive", {
         header: "Status",
+        meta: { headerClassName: "sm:w-32" },
         cell: (info) => (
           <span
             className={cn(
@@ -84,7 +103,7 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
                 : "bg-glass-inset text-muted-foreground"
             )}
           >
-            {info.getValue() ? "Active" : "Off"}
+            {info.getValue() ? "Active" : "Inactive"}
           </span>
         ),
       }),
@@ -97,10 +116,10 @@ export function AdminAddOnsTable({ addOns }: { addOns: AddOnListItem[] }) {
       <AdminDataTable
         data={addOns}
         columns={columns}
+        columnVisibility={visibility}
         onRowClick={setEditing}
-        emptyIcon={PackagePlus}
         emptyTitle="No add-ons to show"
-        emptyDescription="Add one with the + button, or try a different search or view."
+        emptyDescription="Add one with New add-on, or try a different search or view."
       />
       <AddOnFormModal
         open={!!editing}

@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { formatInTimeZone } from "date-fns-tz";
 import { FreeBoats, useFreeBoats } from "@/features/availability/components/FreeBoats";
 import { slotOf } from "@/features/availability/domain/slot";
 import type { SlotQuery } from "@/features/availability/fleet.types";
@@ -14,6 +13,7 @@ import {
 } from "@/shared/components/ui/dialog";
 import { swapTripBoatAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
+import { dayWords, timeWords } from "../shared/when-words";
 import { useTripRunner } from "./TripRunner";
 
 type Boat = TripPageVM["boats"][number];
@@ -46,7 +46,11 @@ export function OfferBoatDialog({
         regionId: trip.regionId,
       }
     : null;
-  const { state, retry } = useFreeBoats(query);
+  // Answered as the page's portal shows it: no KOS keeps under /brokers, even for an admin.
+  const { state, retry } = useFreeBoats(
+    query,
+    trip.viewer.basePath === "/admin/trips" ? "admin" : "broker"
+  );
 
   async function pick(boatId: string) {
     if (busy || boatId === boat.boatId) return;
@@ -65,13 +69,13 @@ export function OfferBoatDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-3xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Offer another boat</DialogTitle>
           <DialogDescription>
-            {trip.tripRef} · {formatInTimeZone(boat.startsAt, trip.timezone, "EEE MMM d, h:mm a")} ·{" "}
-            {boat.guestCount} {boat.guestCount === 1 ? "guest" : "guests"}. The boat you pick takes{" "}
-            {boat.boatName}
+            {trip.tripRef} · {dayWords(boat.startsAt, trip.timezone, new Date())},{" "}
+            {timeWords(boat.startsAt, trip.timezone)} · {boat.guestCount}{" "}
+            {boat.guestCount === 1 ? "guest" : "guests"}. The boat you pick takes {boat.boatName}
             &apos;s place, and its owner is asked.
           </DialogDescription>
         </DialogHeader>

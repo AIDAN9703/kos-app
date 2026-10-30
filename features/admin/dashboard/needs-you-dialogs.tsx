@@ -47,10 +47,10 @@ function Footer({
 }) {
   return (
     <DialogFooter className="gap-2">
-      <Button type="button" variant="glass" className="border-0" onClick={onCancel} disabled={busy}>
+      <Button type="button" variant="glass" size="pill" onClick={onCancel} disabled={busy}>
         Cancel
       </Button>
-      <Button type="submit" className="rounded-full px-5 font-semibold" disabled={busy || disabled}>
+      <Button type="submit" size="pill" disabled={busy || disabled}>
         {busy ? <Loader2 className="size-4 animate-spin" /> : label}
       </Button>
     </DialogFooter>

@@ -1,8 +1,10 @@
 import "server-only";
 
+import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/database/client";
 import { listTimeline } from "@/features/history/queries/events.reads";
+import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
 import { createTripSchema, customerRefSchema } from "@/features/trips/trip.validation";
 import {
   CHANNELS,
@@ -62,25 +64,31 @@ const listSchema = z.object({
  * group, with no boat or price yet. The guest is a picked person or a new
  * contact (the composer's customer). A call or a walk-in counts as answered.
  */
-const saveLeadSchema = z.object({
-  customer: customerRefSchema,
-  channel: z.enum(CHANNELS),
-  preferredDate: localDate.nullish().or(z.literal("").transform(() => null)),
-  preferredTimeOfDay: z.enum(TIMES_OF_DAY).nullish(),
-  durationHours: z.number().int().min(1).max(23).nullish(),
-  durationDays: z.number().int().min(1).max(60).nullish(),
-  guestCount: z.number().int().min(1, "At least one guest.").max(1000).nullish(),
-  regionId: z.enum(REGION_IDS).nullish(),
-  boatId: z.string().uuid().nullish(),
-  occasion: optional(200),
-  message: optional(5000),
-  budgetCents: z.number().int().min(0).max(1_000_000_000_00).nullish(),
-  staffUserId: z.string().uuid().nullish(),
-  alreadyReplied: z.boolean().optional(),
-}).refine((v) => "customerId" in v.customer || v.customer.email || v.customer.phone || v.customer.socialHandle, {
-  message: "Add an email, a phone or a handle, so we can reach them.",
-  path: ["customer"],
-});
+const saveLeadSchema = z
+  .object({
+    customer: customerRefSchema,
+    channel: z.enum(CHANNELS),
+    preferredDate: localDate.nullish().or(z.literal("").transform(() => null)),
+    preferredTimeOfDay: z.enum(TIMES_OF_DAY).nullish(),
+    durationHours: z.number().int().min(1).max(23).nullish(),
+    durationDays: z.number().int().min(1).max(60).nullish(),
+    guestCount: z.number().int().min(1, "At least one guest.").max(1000).nullish(),
+    regionId: z.enum(REGION_IDS).nullish(),
+    boatId: z.string().uuid().nullish(),
+    occasion: optional(200),
+    message: optional(5000),
+    budgetCents: z.number().int().min(0).max(1_000_000_000_00).nullish(),
+    staffUserId: z.string().uuid().nullish(),
+    alreadyReplied: z.boolean().optional(),
+  })
+  .refine(
+    (v) =>
+      "customerId" in v.customer || v.customer.email || v.customer.phone || v.customer.socialHandle,
+    {
+      message: "Add an email, a phone or a handle, so we can reach them.",
+      path: ["customer"],
+    }
+  );
 
 /** Channels where staff were talking to the guest when they saved the lead. */
 const ANSWERED_CHANNELS: readonly string[] = ["PHONE", "WALK_IN"];
@@ -128,7 +136,7 @@ export async function listInquiries(raw: unknown): Promise<{ rows: InquiryRow[];
  * may do. A broker answers their own or an unassigned one (answering claims
  * it) and changes only their own.
  */
-export async function getInquiryPage(inquiryId: string): Promise<InquiryPageVM> {
+async function readInquiryPage(inquiryId: string): Promise<InquiryPageVM> {
   const { user, inquiry } = await assertInquiryAccess(pageId(inquiryId), "view");
   const timeline = await listTimeline(db, { inquiryId: inquiry.id });
   const viewAll = inquiryScope(user).viewAll;
@@ -138,19 +146,29 @@ export async function getInquiryPage(inquiryId: string): Promise<InquiryPageVM> 
     ...inquiry,
     timeline,
     canEdit: edit && (viewAll || mine),
-    canReply: edit && can(user, { inquiry: ["claim"] }) && (viewAll || mine || inquiry.staffUserId === null),
+    canReply:
+      edit &&
+      can(user, { inquiry: ["claim"] }) &&
+      (viewAll || mine || inquiry.staffUserId === null),
     canAssign: can(user, { inquiry: ["assign"] }),
     viewerId: user.id,
     portal: viewAll ? "admin" : "broker",
   };
 }
 
+/** One read per request: the page and its tab title share it. */
+export const getInquiryPage = cache(readInquiryPage);
+
 /**
  * Save lead: the New trip or lead door with no boat yet (PORTALS 9.4). The
  * lead is the saver's unless they give it to someone (inquiry:assign). It
- * opens the lead face, in the saver's portal.
+ * opens the lead face in the portal it was saved from (`portal`, the
+ * route's): an admin saving from /brokers stays under /brokers.
  */
-export async function saveLead(raw: unknown): Promise<{ inquiryId: string; href: string }> {
+export async function saveLead(
+  raw: unknown,
+  portal: StaffPortal = "admin"
+): Promise<{ inquiryId: string; href: string }> {
   const user = await assertCan({ inquiry: ["create"] });
   const v = parseOrThrow(saveLeadSchema, raw);
   const input: SubmitInquiryInput = {
@@ -181,7 +199,11 @@ export async function saveLead(raw: unknown): Promise<{ inquiryId: string; href:
     alreadyReplied: v.alreadyReplied ?? ANSWERED_CHANNELS.includes(v.channel),
   };
   const { inquiryId } = await runUseCase(inquiryUseCases.submitInquiry, input, staffActor(user));
-  const base = inquiryScope(user).viewAll ? "/admin/trips/leads" : "/brokers/trips/leads";
+  // The admin's lead face for someone who sees every lead, saving from /admin
+  // (portalCan); a broker, or anyone saving from /brokers, stays under /brokers.
+  const base = portalCan(user, portal, { inquiry: ["view-all"] })
+    ? "/admin/trips/leads"
+    : "/brokers/trips/leads";
   return { inquiryId, href: `${base}/${inquiryId}` };
 }
 

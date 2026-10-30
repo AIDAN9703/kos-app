@@ -17,7 +17,7 @@ import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 const detailOf = (row: OwnerWaitingRow) =>
-  `${row.tripRef} · ${row.boatName} · ${formatBoatWhen(row.startsAt, row.endsAt, row.timezone)}`;
+  `${row.tripRef} · ${row.boatName} · ${formatBoatWhen(row.startsAt, row.endsAt, row.timezone, { tight: true })}`;
 
 /** Ask again (7.2.4): a fresh link to the owner; the old one stops working. */
 function AskAgain({ row }: { row: OwnerWaitingRow }) {
@@ -26,7 +26,8 @@ function AskAgain({ row }: { row: OwnerWaitingRow }) {
   return (
     <Button
       variant="glass"
-      className="relative z-10 h-10 rounded-full border-0 px-4 font-semibold"
+      size="pill"
+      className="relative z-10"
       disabled={busy}
       onClick={async () => {
         setBusy(true);
@@ -61,12 +62,12 @@ export function OwnerWaitingPanel({
 
   return (
     <TripRunnerProvider>
-      <GlassPanel title="Waiting on them">
-        <ul className="-mx-5 -mb-5 divide-y divide-glass-border border-t border-glass-border">
+      <GlassPanel title="Waiting on them" flush>
+        <ul className="divide-y divide-glass-border border-t border-glass-border">
           {rows.map((row) => (
             <li
               key={row.tripBoatId}
-              className="relative flex flex-wrap items-center gap-3 px-5 py-3.5 transition-colors last:rounded-b-3xl hover:bg-glass-inset"
+              className="relative flex flex-wrap items-center gap-3 px-5 py-3.5 transition-colors hover:bg-glass-inset"
             >
               <Link
                 href={`/admin/trips/${row.tripId}`}
@@ -75,7 +76,7 @@ export function OwnerWaitingPanel({
                 <span className="block truncate text-sm font-semibold text-foreground">
                   {detailOf(row)}
                 </span>
-                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
                   {[
                     `${row.guestCount} ${row.guestCount === 1 ? "guest" : "guests"}`,
                     row.occasion,
@@ -86,7 +87,7 @@ export function OwnerWaitingPanel({
                 </span>
                 <span
                   className={cn(
-                    "mt-0.5 block truncate text-xs",
+                    "mt-0.5 block truncate text-[13px]",
                     row.late ? "font-semibold text-warning" : "text-foreground"
                   )}
                 >
@@ -95,7 +96,8 @@ export function OwnerWaitingPanel({
               </Link>
               {row.canAskAgain ? <AskAgain row={row} /> : null}
               <Button
-                className="relative z-10 h-10 rounded-full px-5 font-semibold"
+                size="pill"
+                className="relative z-10"
                 aria-haspopup="dialog"
                 onClick={() => setAnswering(row)}
               >

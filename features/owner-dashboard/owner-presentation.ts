@@ -67,7 +67,9 @@ export type ChipTone = "success" | "info" | "warning" | "muted" | "destructive";
 
 /** Owner-facing words for a charter's state. */
 export function charterStatus(
-  c: Pick<OwnerCharter, "status" | "confirmed" | "endsAt"> & { answer?: Pick<OwnerCharter["answer"], "state"> },
+  c: Pick<OwnerCharter, "status" | "confirmed" | "endsAt"> & {
+    answer?: Pick<OwnerCharter["answer"], "state">;
+  },
   now: Date = new Date()
 ): { label: string; tone: ChipTone } {
   if (c.status === "CANCELLED") return { label: "Cancelled", tone: "destructive" };
@@ -127,15 +129,25 @@ export function ownerBoatHref(boat: ListingState): string {
   return isListingInProgress(boat) ? `/list-your-boat/${boat.id}` : `/owner/boats/${boat.id}`;
 }
 
-/** "2:00 PM – 6:00 PM" on the boat's clock (a multi-day trip shows both dates). */
+/** "2:00 PM–6:00 PM" on the boat's clock (a multi-day trip shows both dates: "Jul 4–Jul 6"). */
 export function tripTimeRange(t: { startsAt: Date; endsAt: Date; timezone: string }): string {
   const sameDay =
     formatInTimeZone(t.startsAt, t.timezone, "yyyy-MM-dd") ===
     formatInTimeZone(new Date(t.endsAt.getTime() - 1), t.timezone, "yyyy-MM-dd");
   const start = formatInTimeZone(t.startsAt, t.timezone, "h:mm a");
   return sameDay
-    ? `${start} – ${formatInTimeZone(t.endsAt, t.timezone, "h:mm a")}`
-    : `${formatInTimeZone(t.startsAt, t.timezone, "MMM d")} – ${formatInTimeZone(t.endsAt, t.timezone, "MMM d")}`;
+    ? `${start}–${formatInTimeZone(t.endsAt, t.timezone, "h:mm a")}`
+    : `${formatInTimeZone(t.startsAt, t.timezone, "MMM d")}–${formatInTimeZone(t.endsAt, t.timezone, "MMM d")}`;
+}
+
+/**
+ * A day as the portal writes it, on the boat's clock: "Wed, Oct 28", with
+ * the year only when it isn't this year ("Sat, Jan 9, 2027").
+ */
+export function ownerDay(at: Date, timezone: string, now: Date = new Date()): string {
+  const sameYear =
+    formatInTimeZone(at, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
+  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
 }
 
 /** "4 hours" or "3 days". */

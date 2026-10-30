@@ -59,6 +59,25 @@ describe("formatBoatWhen", () => {
       formatBoatWhen(new Date("2026-10-31T14:00:00Z"), new Date("2026-11-02T23:00:00Z"), MIAMI)
     ).toBe("Sat, Oct 31, 10:00 AM – Mon, Nov 2, 6:00 PM");
   });
+
+  it("drops the spaces around the dash for the screens when `tight`", () => {
+    expect(
+      formatBoatWhen(new Date("2026-10-24T14:00:00Z"), new Date("2026-10-24T18:00:00Z"), MIAMI, {
+        tight: true,
+      })
+    ).toBe("Sat, Oct 24 · 10:00 AM–2:00 PM");
+    expect(
+      formatBoatWhen(new Date("2026-10-25T00:00:00Z"), new Date("2026-10-25T04:00:00Z"), MIAMI, {
+        tight: true,
+      })
+    ).toBe("Sat, Oct 24 · 8:00 PM–midnight");
+    expect(
+      formatBoatWhen(new Date("2026-10-31T14:00:00Z"), new Date("2026-11-02T23:00:00Z"), MIAMI, {
+        zone: true,
+        tight: true,
+      })
+    ).toBe("Sat, Oct 31, 10:00 AM EDT–Mon, Nov 2, 6:00 PM EST");
+  });
 });
 
 describe("labels", () => {

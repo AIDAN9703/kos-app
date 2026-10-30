@@ -15,7 +15,8 @@ import {
 const MIAMI = "America/New_York";
 const HOUR = 3_600_000;
 /** A Miami wall-clock time in November (EST, UTC-5). */
-const at = (day: number, hour: number, minute = 0) => new Date(Date.UTC(2026, 10, day, hour + 5, minute));
+const at = (day: number, hour: number, minute = 0) =>
+  new Date(Date.UTC(2026, 10, day, hour + 5, minute));
 
 /** Thu Nov 26, 2:00 PM. */
 const now = at(26, 14);
@@ -48,7 +49,10 @@ describe("the owner's job as staff see it (PORTALS 7.7–7.10)", () => {
   });
 
   it("flags an ask due at the cap (3 hours before the start) as short notice", () => {
-    expect(job({ askedAt: at(26, 13), dueAt: at(28, 8) })).toMatchObject({ kind: "WAITING", shortNotice: true });
+    expect(job({ askedAt: at(26, 13), dueAt: at(28, 8) })).toMatchObject({
+      kind: "WAITING",
+      shortNotice: true,
+    });
   });
 
   it("puts a no first, with its reason", () => {
@@ -61,7 +65,9 @@ describe("the owner's job as staff see it (PORTALS 7.7–7.10)", () => {
     const late = { askedAt: at(26, 9), dueAt: at(26, 11), dateTakenAt: at(26, 13) };
     expect(job(late)).toEqual({ kind: "DATE_TAKEN", at: at(26, 13) });
     // Asked again (or swapped to another boat) after it: the old event no longer counts.
-    expect(job({ ...late, askedAt: at(26, 13, 30), dueAt: at(26, 20) })).toMatchObject({ kind: "WAITING" });
+    expect(job({ ...late, askedAt: at(26, 13, 30), dueAt: at(26, 20) })).toMatchObject({
+      kind: "WAITING",
+    });
     expect(job({ dateTakenAt: at(26, 13) })).toEqual({ kind: "NONE" });
   });
 
@@ -86,8 +92,13 @@ describe("the owner's job as staff see it (PORTALS 7.7–7.10)", () => {
   it("KOS fleet and pre-approved boats are staff's only when booked without the OK, inside the window", () => {
     expect(job({ ownerIsHouse: true, stage: "QUOTED" })).toEqual({ kind: "NONE" });
     expect(job({ ownerApproval: "PRE_APPROVED", stage: "QUOTED" })).toEqual({ kind: "NONE" });
-    expect(job({ ownerIsHouse: true, stage: "RESERVED" })).toEqual({ kind: "ANSWER", dueAt: at(26, 11) });
-    expect(job({ ownerApproval: "PRE_APPROVED", stage: "CONFIRMED", startsAt: at(30, 11) })).toEqual({
+    expect(job({ ownerIsHouse: true, stage: "RESERVED" })).toEqual({
+      kind: "ANSWER",
+      dueAt: at(26, 11),
+    });
+    expect(
+      job({ ownerApproval: "PRE_APPROVED", stage: "CONFIRMED", startsAt: at(30, 11) })
+    ).toEqual({
       kind: "NONE",
     });
   });
@@ -131,26 +142,37 @@ describe("the owner line's words (PORTALS 9.3)", () => {
 
   it("says how a yes came", () => {
     expect(line({ ownerConfirmedAt: at(18, 16, 10), ownerAnsweredVia: "LINK" }).text).toBe(
-      "Said yes by link · Nov 18, 4:10 PM"
+      "Said yes by link · Wed, Nov 18"
     );
-    expect(line({ ownerConfirmedAt: at(18, 16, 10), ownerAnsweredVia: "PHONE", confirmedBy: "Ana" }).text).toBe(
-      "Said yes · Ana recorded it by phone · Nov 18, 4:10 PM"
-    );
-    expect(line({ ownerConfirmedAt: at(19, 9), ownerAnsweredVia: "AUTO", ownerIsHouse: true }).text).toBe(
-      "KOS fleet · no OK needed"
-    );
+    // Who recorded it is on the timeline, not repeated in the line.
     expect(
-      line({ ownerConfirmedAt: at(19, 9), ownerAnsweredVia: "AUTO", ownerApproval: "PRE_APPROVED", askedAt: at(19, 9) })
-        .text
-    ).toBe("Pre-approved · told Nov 19");
+      line({ ownerConfirmedAt: at(18, 16, 10), ownerAnsweredVia: "PHONE", confirmedBy: "Ana" }).text
+    ).toBe("Said yes by phone · Wed, Nov 18");
+    expect(
+      line({ ownerConfirmedAt: at(19, 9), ownerAnsweredVia: "AUTO", ownerIsHouse: true }).text
+    ).toBe("KOS fleet · no OK needed");
+    expect(
+      line({
+        ownerConfirmedAt: at(19, 9),
+        ownerAnsweredVia: "AUTO",
+        ownerApproval: "PRE_APPROVED",
+        askedAt: at(19, 9),
+      }).text
+    ).toBe("Pre-approved · told Thu, Nov 19");
   });
 
   it("counts down while asked, and says when the hold ends after", () => {
     expect(
-      line({ job: { kind: "WAITING", dueAt: at(26, 18), shortNotice: false }, askedAt: at(26, 13, 20) })
+      line({
+        job: { kind: "WAITING", dueAt: at(26, 18), shortNotice: false },
+        askedAt: at(26, 13, 20),
+      })
     ).toEqual({ text: "Asked 40 min ago · answer by 6:00 PM", tone: "wait" });
     expect(
-      line({ job: { kind: "WAITING", dueAt: at(27, 14, 15), shortNotice: false }, askedAt: at(26, 13) }).text
+      line({
+        job: { kind: "WAITING", dueAt: at(27, 14, 15), shortNotice: false },
+        askedAt: at(26, 13),
+      }).text
     ).toBe("Asked 1h ago · answer by Fri 2:15 PM");
     expect(
       line({ job: { kind: "NO_ANSWER", dueAt: at(26, 13) }, holdExpiresAt: at(26, 15) })
@@ -168,7 +190,9 @@ describe("the owner line's words (PORTALS 9.3)", () => {
 
   it("names fleet and pre-approved boats with no ask", () => {
     expect(line({ ownerIsHouse: true }).text).toBe("KOS fleet · no OK needed");
-    expect(line({ ownerApproval: "PRE_APPROVED" }).text).toBe("Pre-approved · told when it's booked");
+    expect(line({ ownerApproval: "PRE_APPROVED" }).text).toBe(
+      "Pre-approved · told when it's booked"
+    );
     expect(line({ open: false }).text).toBe("No OK recorded");
   });
 

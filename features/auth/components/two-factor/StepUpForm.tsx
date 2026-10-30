@@ -105,11 +105,8 @@ export function StepUpForm({
         >
           {method === "app" ? "Use a backup code" : "Use the authenticator app"}
         </button>
-        <Button
-          type="submit"
-          className="min-w-28 rounded-full px-5 font-semibold"
-          disabled={busy || !ready || locked}
-        >
+        {/* min-w-28: it keeps its width while the label is a spinner. */}
+        <Button type="submit" size="pill" className="min-w-28" disabled={busy || !ready || locked}>
           {busy ? <Loader2 className="animate-spin" /> : submitLabel}
         </Button>
       </div>

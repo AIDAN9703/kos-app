@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
+import { useScrollFade } from "@/shared/components/ScrollFade";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
@@ -11,26 +11,40 @@ import { cn } from "@/shared/lib/utils/general-utils";
  * button. `sm` sits in panel headers. `fill`: on a phone the track takes
  * the row's width and the pills share it, so a short set (the owner's
  * Charters tabs) fits without scrolling.
+ *
+ * A set that doesn't fit scrolls sideways inside its track, like the top
+ * bar's: the track keeps its outline, the pills fade at the end that has
+ * more, and the picked pill is scrolled into view. `className` is for the
+ * track's place in its row (`self-start`, `min-w-0 flex-1`).
  */
 
 type Size = "sm" | "md";
 
+/**
+ * The frosted track: its outline and fill stay whole while the pills inside
+ * scroll. As wide as its pills (w-fit, never stretched across a column), at
+ * most its row's width.
+ */
 function trackClass(size: Size, fill: boolean, className?: string) {
   return cn(
-    "glass-chip inline-flex shrink-0 items-center rounded-full p-1",
+    "glass-chip flex w-fit max-w-full shrink-0 overflow-hidden rounded-full",
     size === "sm" ? "h-9" : "h-10",
-    // min-w-max: a set that still can't fit grows, and its wrapper scrolls.
-    fill && "max-sm:w-full max-sm:min-w-max",
+    fill && "max-sm:w-full",
     className
   );
 }
+
+/** The scroller inside the track; its padding is the track's, so a focused pill's ring isn't clipped. */
+const scrollerClass =
+  "flex min-w-0 flex-1 items-center overflow-x-auto px-1 [scrollbar-width:none]";
 
 function pillClass(active: boolean, size: Size, fill: boolean) {
   return cn(
     "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-colors disabled:pointer-events-none disabled:opacity-50",
     size === "sm" ? "h-7 px-3 text-xs" : "h-8 px-3 text-sm",
+    // bg-glass: the same tint as the track on the dark portals, a white card on the owner's sand.
     active
-      ? "bg-glass-strong text-foreground shadow-sm ring-1 ring-inset ring-glass-border"
+      ? "bg-glass text-foreground shadow-sm ring-1 ring-inset ring-glass-border"
       : "text-muted-foreground hover:text-foreground",
     fill && "max-sm:flex-1 max-sm:justify-center max-sm:px-2"
   );
@@ -65,35 +79,29 @@ export function SegmentedPills<T extends string | null>({
   disabled?: boolean;
   className?: string;
 }) {
-  // A long set scrolls sideways in its own track rather than spilling out of a phone sheet.
+  const { ref, style } = useScrollFade<HTMLDivElement>(value);
   return (
-    <div
-      role="tablist"
-      aria-label={label}
-      className={trackClass(
-        size,
-        fill,
-        cn("max-w-full overflow-x-auto [scrollbar-width:none]", className)
-      )}
-    >
-      {options.map(({ value: optionValue, label: optionLabel, icon: Icon, count }) => {
-        const active = optionValue === value;
-        return (
-          <button
-            key={optionLabel}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            disabled={disabled}
-            onClick={() => onChange(optionValue)}
-            className={pillClass(active, size, fill)}
-          >
-            {Icon ? <Icon className="size-3.5" /> : null}
-            {optionLabel}
-            {count != null ? <span className="tabular-nums opacity-60">{count}</span> : null}
-          </button>
-        );
-      })}
+    <div className={trackClass(size, fill, className)}>
+      <div ref={ref} style={style} role="tablist" aria-label={label} className={scrollerClass}>
+        {options.map(({ value: optionValue, label: optionLabel, icon: Icon, count }) => {
+          const active = optionValue === value;
+          return (
+            <button
+              key={optionLabel}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              disabled={disabled}
+              onClick={() => onChange(optionValue)}
+              className={pillClass(active, size, fill)}
+            >
+              {Icon ? <Icon className="size-3.5" /> : null}
+              {optionLabel}
+              {count != null ? <span className="tabular-nums opacity-60">{count}</span> : null}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -115,38 +123,29 @@ export function SegmentedNav({
   fill?: boolean;
   className?: string;
 }) {
-  const navRef = useRef<HTMLElement>(null);
-  // On a phone the track scrolls sideways: keep the current page's pill in view.
-  // Only sideways, and only when the page changes; scrollIntoView would also pull
-  // the page back up to the tabs after every save or refresh.
-  useEffect(() => {
-    const track = navRef.current?.parentElement;
-    const pill = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!track || !pill || track.scrollWidth <= track.clientWidth) return;
-    const t = track.getBoundingClientRect();
-    const p = pill.getBoundingClientRect();
-    if (p.left < t.left) track.scrollLeft += p.left - t.left - 16;
-    else if (p.right > t.right) track.scrollLeft += p.right - t.right + 16;
-  }, [activeHref]);
-
+  // Scrolls the current page's pill into view sideways only, and only when the page changes,
+  // so a save or a refresh never pulls the page back up to the tabs.
+  const { ref, style } = useScrollFade<HTMLDivElement>(activeHref);
   return (
-    <nav ref={navRef} aria-label={label} className={trackClass(size, fill, className)}>
-      {links.map((link) => {
-        const active = link.href === activeHref;
-        return (
-          <Link
-            key={link.href}
-            href={link.href}
-            aria-current={active ? "page" : undefined}
-            className={cn(pillClass(active, size, fill), "px-4")}
-          >
-            {link.label}
-            {link.count != null ? (
-              <span className="tabular-nums opacity-60">{link.count}</span>
-            ) : null}
-          </Link>
-        );
-      })}
+    <nav aria-label={label} className={trackClass(size, fill, className)}>
+      <div ref={ref} style={style} className={scrollerClass}>
+        {links.map((link) => {
+          const active = link.href === activeHref;
+          return (
+            <Link
+              key={link.href}
+              href={link.href}
+              aria-current={active ? "page" : undefined}
+              className={cn(pillClass(active, size, fill), "px-4")}
+            >
+              {link.label}
+              {link.count != null ? (
+                <span className="tabular-nums opacity-60">{link.count}</span>
+              ) : null}
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }

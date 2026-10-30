@@ -10,7 +10,7 @@ import type { BookedVia, PaymentStatus } from "@/shared/domain/values";
 export const BOOKED_VIA_LABELS: Record<BookedVia, string> = {
   REQUEST: "Request",
   STAFF: "Staff",
-  INSTANT_BOOK: "Instant Book",
+  INSTANT_BOOK: "Instant book",
 };
 
 /** "10 AM", "10:30 AM"; with `meridiem` false, "10" or "10:30". */
@@ -21,16 +21,19 @@ function clock(at: Date, timezone: string, meridiem: boolean): string {
 }
 
 /**
- * "Sat Nov 7 · 10 AM–2 PM", "Sun Nov 15 · 12–4 PM" (one AM or PM when both
- * share it), "Sat Nov 7 · 8 PM–midnight", and across days
- * "Sat Nov 7 · 10 AM–Mon Nov 9 · 6 PM".
+ * "Sat, Nov 7 · 10 AM–2 PM", "Sun, Nov 15 · 12–4 PM" (one AM or PM when both
+ * share it), "Sat, Nov 7 · 8 PM–midnight", and across days
+ * "Sat, Nov 7 · 10 AM–Mon, Nov 9 · 6 PM". Days as the rest of the portals
+ * write them ("Sat, Nov 7"); the times stay short for the list.
  */
 export function compactWhen(startsAt: Date, endsAt: Date, timezone: string): string {
-  const day = (d: Date) => formatInTimeZone(d, timezone, "EEE MMM d");
+  const day = (d: Date) => formatInTimeZone(d, timezone, "EEE, MMM d");
   const ymd = (d: Date) => formatInTimeZone(d, timezone, "yyyy-MM-dd");
   const half = (d: Date) => formatInTimeZone(d, timezone, "a");
   const sameDay = ymd(startsAt) === ymd(endsAt);
-  const midnight = !sameDay && formatInTimeZone(endsAt, timezone, "HH:mm") === "00:00" &&
+  const midnight =
+    !sameDay &&
+    formatInTimeZone(endsAt, timezone, "HH:mm") === "00:00" &&
     endsAt.getTime() - startsAt.getTime() <= 24 * 3_600_000;
   if (midnight) return `${day(startsAt)} · ${clock(startsAt, timezone, true)}–midnight`;
   if (!sameDay) {
@@ -40,13 +43,13 @@ export function compactWhen(startsAt: Date, endsAt: Date, timezone: string): str
   return `${day(startsAt)} · ${clock(startsAt, timezone, !shared)}–${clock(endsAt, timezone, true)}`;
 }
 
-/** "Sat Nov 21" for a calendar date. */
+/** "Sat, Nov 21" for a calendar date. */
 function localDay(d: LocalDate): string {
-  return formatInTimeZone(new Date(`${d}T12:00:00Z`), "UTC", "EEE MMM d");
+  return formatInTimeZone(new Date(`${d}T12:00:00Z`), "UTC", "EEE, MMM d");
 }
 
 /**
- * What a lead asked for, as the Boat and when column reads it: "Wants Sat
+ * What a lead asked for, as the Boat and when column reads it: "Wants Sat,
  * Nov 21" over "12 guests · Kismet · sandbar". With no date, the boat or
  * the group leads.
  */

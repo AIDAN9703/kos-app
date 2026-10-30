@@ -11,6 +11,7 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
 import { ToneChip } from "@/features/owner-dashboard/components/ToneChip";
+import { bankWords } from "@/features/owner-dashboard/payout-words";
 import {
   chooseMyPayoutMethodAction,
   openMyStripeDashboardAction,
@@ -23,16 +24,19 @@ type OwnerPayoutMethod = "STRIPE" | "ZELLE";
 
 /**
  * How KOS pays this owner: direct deposit (they set it up on Stripe's site;
- * KOS never sees their bank details) or Zelle. Owners only.
+ * KOS never sees their bank details) or Zelle. Owners only. `readOnly` (an
+ * admin's "Open as owner") shows where it stands with no buttons or pencil.
  */
 export function PayoutSetupCard({
   setup,
   linkExpired,
+  readOnly = false,
   className,
 }: {
   setup: OwnerPayoutSetup;
   /** Back from an expired Stripe setup link. */
   linkExpired?: boolean;
+  readOnly?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -87,7 +91,11 @@ export function PayoutSetupCard({
   const isChosen = (method: OwnerPayoutMethod) => setup.payoutMethod === method;
 
   return (
-    <GlassPanel title="How KOS pays you" className={className}>
+    <GlassPanel
+      title="How KOS pays you"
+      aside={readOnly ? <span className="text-[13px] text-muted-foreground">Read-only</span> : null}
+      className={className}
+    >
       <p className="text-sm text-muted-foreground">
         KOS pays you for each charter the day after the trip, and emails you when it goes out.
       </p>
@@ -99,7 +107,7 @@ export function PayoutSetupCard({
           chosen={isChosen("STRIPE")}
           line={
             setup.stripeReady
-              ? `When a guest pays, your share is held in your Stripe account; it goes to your bank${setup.stripeBankLast4 ? ` ending ${setup.stripeBankLast4}` : ""} the day after the trip.`
+              ? `When a guest pays, your share is held in your Stripe account; it goes to ${bankWords(setup.stripeBankLast4)} the day after the trip.`
               : setup.stripeStarted
                 ? linkExpired
                   ? "That setup link expired. Pick up where you left off."
@@ -107,7 +115,7 @@ export function PayoutSetupCard({
                 : "Paid automatically the day after each trip, straight to your bank. Set up securely with Stripe; KOS never sees your bank details."
           }
           actions={
-            setup.stripeReady ? (
+            readOnly ? null : setup.stripeReady ? (
               <>
                 {isChosen("STRIPE") ? null : (
                   <Button
@@ -152,7 +160,7 @@ export function PayoutSetupCard({
           actions={
             // Where direct deposit's is (on a phone, under the contact), and only once
             // there's a contact to send to.
-            zelleOpen || !setup.zelleContact || isChosen("ZELLE") ? null : (
+            readOnly || zelleOpen || !setup.zelleContact || isChosen("ZELLE") ? null : (
               <Button
                 variant="glass"
                 size="pill"
@@ -167,6 +175,7 @@ export function PayoutSetupCard({
           <EditRow<string>
             label="Send to"
             editLabel="Edit Zelle contact"
+            readOnly={readOnly}
             // Under the label, so an email has the row's width on a phone.
             stacked
             value={

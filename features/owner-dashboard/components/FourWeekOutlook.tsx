@@ -9,14 +9,17 @@ import { BOAT_FALLBACK_IMAGE } from "../owner-presentation";
 import type { BoatOutlook, OutlookDay, OutlookState } from "../owner-insights";
 import { OWNER_BLOCK_DOOR } from "./OwnerBoatCalendar";
 
+/** The calendar's blocked stripe (CalendarKey's): the muted text color, thinned, so it shows on white. */
 const HATCH =
-  "[background-image:repeating-linear-gradient(135deg,var(--glass-strong)_0_4px,transparent_4px_9px)]";
+  "[background-image:repeating-linear-gradient(135deg,color-mix(in_srgb,var(--muted-foreground)_28%,transparent)_0_4px,transparent_4px_9px)]";
 
+/** The boat calendar's tones (CalendarKey's ITEM_TONES), so a booked day looks the same in both. */
 const CELL: Record<OutlookState | "open", string> = {
-  booked: "bg-primary text-primary-foreground shadow-[0_0_12px_-2px_var(--primary)]",
+  booked: "bg-primary/20 text-primary-strong ring-1 ring-inset ring-primary/50",
   held: "border-[1.5px] border-dashed border-primary/70 bg-primary/10 text-foreground",
-  blocked: cn("bg-glass-inset text-muted-foreground", HATCH),
-  open: "bg-glass-inset text-foreground hover:bg-glass-strong",
+  blocked: cn("bg-glass-inset text-muted-foreground ring-1 ring-inset ring-glass-border", HATCH),
+  // A hairline, so an open day still reads as a day on white.
+  open: "bg-glass-strong text-foreground ring-1 ring-inset ring-glass-border hover:bg-glass-hover",
 };
 
 const WORDS: Record<OutlookState | "open", string> = {
@@ -30,38 +33,45 @@ type Blocking = { boat: BoatOutlook; day: string };
 
 /**
  * The 4-week outlook (PORTALS 9.10): each boat's next 28 days, booked days
- * gold, held dashed, blocked hatched. Tap an open day to block it. From lg
+ * solid (the theme's primary), held dashed, blocked hatched. Tap an open day to block it. From lg
  * a row of 28 days under each boat's name; on a phone or tablet each boat
  * is a 7-day-wide calendar of four weeks, so every day is big enough to tap
- * and nothing scrolls sideways.
+ * and nothing scrolls sideways. `readOnly` (an admin's "Open as owner")
+ * shows the weeks with nothing to block.
  */
 export function FourWeekOutlook({
   days,
   boats,
+  readOnly = false,
   className,
 }: {
   days: OutlookDay[];
   boats: BoatOutlook[];
+  readOnly?: boolean;
   className?: string;
 }) {
   const [blocking, setBlocking] = useState<Blocking | null>(null);
   if (boats.length === 0) return null;
+  const onBlock = readOnly ? null : setBlocking;
   return (
-    <GlassPanel title="4-week outlook" className={cn("scroll-mt-4", className)}>
+    <GlassPanel title="4-week outlook" className={className}>
+      {/* The hero's "weekend days open" lands here, with the panel's title still in view. */}
       <div
         id="outlook"
-        className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
+        className="flex scroll-mt-16 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-muted-foreground"
       >
         <Swatch className={CELL.booked}>Booked</Swatch>
         <Swatch className={CELL.held}>Held</Swatch>
         <Swatch className={CELL.blocked}>Blocked</Swatch>
-        <Swatch className="bg-glass-inset ring-1 ring-inset ring-glass-border">Open</Swatch>
+        <Swatch className={CELL.open}>Open</Swatch>
       </div>
 
-      <PhoneOutlook days={days} boats={boats} onBlock={setBlocking} />
-      <WideOutlook days={days} boats={boats} onBlock={setBlocking} />
+      <PhoneOutlook days={days} boats={boats} onBlock={onBlock} />
+      <WideOutlook days={days} boats={boats} onBlock={onBlock} />
 
-      <p className="text-xs text-muted-foreground">Tap an open day to block it.</p>
+      <p className="text-xs text-muted-foreground">
+        {readOnly ? "Read-only: nothing to block here." : "Tap an open day to block it."}
+      </p>
       {blocking ? (
         <BlockDatesDialog
           boatId={blocking.boat.boatId}
@@ -80,7 +90,16 @@ export function FourWeekOutlook({
   );
 }
 
-type OutlookProps = { days: OutlookDay[]; boats: BoatOutlook[]; onBlock: (b: Blocking) => void };
+/** `onBlock` null (read-only): open days are only shown, not buttons that block. */
+type OutlookProps = {
+  days: OutlookDay[];
+  boats: BoatOutlook[];
+  onBlock: ((b: Blocking) => void) | null;
+};
+
+/** What a day says to a screen reader: an open day offers the block only when there is one. */
+const dayWords = (state: OutlookState | "open", canBlock: boolean) =>
+  state === "open" && !canBlock ? "open" : WORDS[state];
 
 /** Below lg: per boat, four weeks as a 7-column calendar, the day's number in each square. */
 function PhoneOutlook({ days, boats, onBlock }: OutlookProps) {
@@ -109,12 +128,14 @@ function PhoneOutlook({ days, boats, onBlock }: OutlookProps) {
                 <button
                   key={d.key}
                   type="button"
-                  aria-label={`${boat.boatName}, ${d.key}: ${WORDS[state]}`}
-                  disabled={state !== "open"}
-                  onClick={() => onBlock({ boat, day: d.key })}
+                  aria-label={`${boat.boatName}, ${d.key}: ${dayWords(state, onBlock !== null)}`}
+                  disabled={state !== "open" || !onBlock}
+                  onClick={() => onBlock?.({ boat, day: d.key })}
                   className={cn(
                     "flex h-11 flex-col items-center justify-center rounded-lg text-xs leading-tight font-medium tabular-nums transition-colors disabled:cursor-default",
                     CELL[state],
+                    // Read-only, an open day doesn't light up under the pointer.
+                    !onBlock && state === "open" && "hover:bg-glass-strong",
                     d.today && "ring-2 ring-foreground ring-inset"
                   )}
                 >
@@ -179,12 +200,13 @@ function WideOutlook({ days, boats, onBlock }: OutlookProps) {
                   <td key={d.key} className="p-0">
                     <button
                       type="button"
-                      aria-label={`${boat.boatName}, ${d.key}: ${WORDS[state]}`}
-                      disabled={state !== "open"}
-                      onClick={() => onBlock({ boat, day: d.key })}
+                      aria-label={`${boat.boatName}, ${d.key}: ${dayWords(state, onBlock !== null)}`}
+                      disabled={state !== "open" || !onBlock}
+                      onClick={() => onBlock?.({ boat, day: d.key })}
                       className={cn(
                         "block h-8 w-full rounded-md transition-colors disabled:cursor-default",
-                        CELL[state]
+                        CELL[state],
+                        !onBlock && state === "open" && "hover:bg-glass-strong"
                       )}
                     />
                   </td>

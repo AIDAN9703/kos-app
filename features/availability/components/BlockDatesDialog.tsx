@@ -69,7 +69,7 @@ export function BlockDatesDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Block dates</DialogTitle>
           <DialogDescription>
@@ -172,16 +172,13 @@ function BlockForm({
     // min-w-0: the dialog is a grid, so the kind pills scroll in their row instead of widening it.
     <div className="min-w-0 space-y-4">
       <Field label="What it's for">
-        {/* A phone scrolls the pills in their own row, not the dialog. */}
-        <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-          <SegmentedPills
-            label="Block kind"
-            size="sm"
-            options={door.kinds.map((o) => ({ value: o.kind, label: o.label }))}
-            value={kind}
-            onChange={(v) => setKind(v)}
-          />
-        </div>
+        <SegmentedPills
+          label="Block kind"
+          size="sm"
+          options={door.kinds.map((o) => ({ value: o.kind, label: o.label }))}
+          value={kind}
+          onChange={(v) => setKind(v)}
+        />
       </Field>
 
       <label className="flex items-center justify-between gap-3 text-sm font-medium text-foreground">
@@ -242,21 +239,10 @@ function BlockForm({
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
       <DialogFooter className="gap-2">
-        <Button
-          type="button"
-          variant="glass"
-          className="border-0 px-5"
-          onClick={onDone}
-          disabled={pending}
-        >
+        <Button type="button" variant="glass" size="pill" onClick={onDone} disabled={pending}>
           Cancel
         </Button>
-        <Button
-          type="button"
-          className="rounded-full px-5 font-semibold"
-          onClick={submit}
-          disabled={pending}
-        >
+        <Button type="button" size="pill" onClick={submit} disabled={pending}>
           {pending ? <Loader2 className="size-4 animate-spin" /> : "Block dates"}
         </Button>
       </DialogFooter>

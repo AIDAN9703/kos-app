@@ -1,12 +1,9 @@
 "use client";
 
 import { Fragment, useState, type ReactNode } from "react";
-import { formatInTimeZone } from "date-fns-tz";
 import {
   AlertTriangle,
-  Check,
   ChevronDown,
-  Copy,
   ExternalLink,
   Loader2,
   MoreHorizontal,
@@ -33,6 +30,7 @@ import { extendQuoteHoldAction, sendBalanceLinkAction, sendQuoteAction } from ".
 import { BUSY_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
 import { TogglePill } from "../shared/TogglePill";
+import { dayWords, timeWords } from "../shared/when-words";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripDialogs } from "./TripDialogs";
 import { useTripEditing } from "./TripEditing";
@@ -69,7 +67,7 @@ function MiniButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+      className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
     >
       {children}
     </button>
@@ -90,18 +88,22 @@ function Row({
   line,
   action,
   big,
+  reserve = true,
   className,
 }: {
   line: Pick<MoneyCardLine, "label" | "amountCents" | "detail" | "strong">;
   action?: ReactNode;
   /** KOS net: the bottom line, larger. */
   big?: boolean;
+  /** Keep the action column (a ⋯ or a pencil) so amounts line up; false where nothing here can act. */
+  reserve?: boolean;
   className?: string;
 }) {
   return (
     <li
       className={cn(
-        "grid grid-cols-[minmax(0,1fr)_auto_2rem] items-start gap-3 px-1 py-2 text-sm",
+        "grid items-start gap-3 py-2 text-sm",
+        reserve ? "grid-cols-[minmax(0,1fr)_auto_2rem]" : "grid-cols-[minmax(0,1fr)_auto]",
         line.strong && "mt-1 border-t border-glass-border pt-3 font-semibold",
         className
       )}
@@ -122,7 +124,7 @@ function Row({
       >
         {signedCents(line.amountCents)}
       </span>
-      <span className="-mt-1.5 flex justify-end">{action}</span>
+      {reserve ? <span className="-mt-1.5 flex justify-end">{action}</span> : null}
     </li>
   );
 }
@@ -139,7 +141,7 @@ function Section({
   return (
     <section className="flex flex-col border-t border-glass-border pt-4 first:border-t-0 first:pt-0">
       <div className="flex min-h-8 items-center justify-between gap-2 pb-1">
-        <h3 className="px-1 text-[13px] font-semibold text-foreground/85">{title}</h3>
+        <h3 className="text-[13px] font-semibold text-foreground/85">{title}</h3>
         {action}
       </div>
       {children}
@@ -160,19 +162,25 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
     ? `${left.label} ${signedCents(left.amountCents)}${left.detail ? ` · ${left.detail}` : ""}`
     : "Not priced yet";
   const canRecord = v.canRecordPayments && rights.canEdit && trip.stage !== "LOST";
+  const quoting = trip.stage === "REQUESTED" || trip.stage === "QUOTED";
+  const balanceDue = BOOKED_STAGES.includes(trip.stage) && trip.money.balanceCents > 0;
+  // The rows' action column (a payment's ⋯, the pencils) only for viewers who get any:
+  // a broker's card has none, so its amounts reach the panel's edge.
+  const reserve = v.canRefund || v.canSeeEconomics;
 
   return (
     <GlassPanel
-      title={<span className="text-[15px]">Money</span>}
-      className="gap-4"
+      title="Money"
       aside={
         canRecord ? (
+          // Gold only while something is left to pay; paid in full, it's a quiet glass pill.
           <Button
-            size="sm"
-            className="h-9 shrink-0 gap-1.5 rounded-full border-0 bg-success px-4 font-semibold text-success-foreground hover:bg-success/85"
+            size="pill-sm"
+            variant={trip.money.balanceCents > 0 ? "default" : "glass"}
+            className="shrink-0"
             onClick={() => open({ kind: "record-payment" })}
           >
-            <Plus className="size-3.5" />
+            <Plus />
             Record payment
           </Button>
         ) : null
@@ -202,15 +210,10 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
           }
         >
           {!priced ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 px-1 py-2 text-sm text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm text-muted-foreground">
               Not priced yet.
               {rights.canPrice && !priceOpen ? (
-                <Button
-                  type="button"
-                  variant="glass"
-                  className="h-9 border-0 px-4 text-[13px] font-semibold"
-                  onClick={() => openPrice()}
-                >
+                <Button type="button" variant="glass" size="pill-sm" onClick={() => openPrice()}>
                   Price it
                 </Button>
               ) : null}
@@ -221,10 +224,11 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
               <Row
                 key={l.key}
                 line={l}
+                reserve={reserve}
                 action={l.paymentId ? <PaymentMenu trip={trip} paymentId={l.paymentId} /> : null}
               />
             ))}
-            <ToReview trip={trip} />
+            <ToReview trip={trip} reserve={reserve} />
           </ul>
           {left && priced ? <DueBox line={left} /> : null}
           <MoneyNotes trip={trip} />
@@ -234,13 +238,12 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
         {/* A broker who brought it sees one line in place of Where it goes (8.3). */}
         {priced && trip.card.forBroker ? (
           <ul className="border-t border-glass-border pt-3">
-            <Row line={trip.card.forBroker} />
+            <Row line={trip.card.forBroker} reserve={reserve} />
           </ul>
         ) : null}
 
-        {rights.canEdit && (rights.open || trip.money.balanceCents > 0) ? (
-          <SendToGuest trip={trip} />
-        ) : null}
+        {/* Only with something to send: the guest's link is copied from the header's ⋯. */}
+        {rights.canEdit && (quoting || balanceDue) ? <SendToGuest trip={trip} /> : null}
       </div>
     </GlassPanel>
   );
@@ -290,12 +293,12 @@ function PaymentMenu({ trip, paymentId }: { trip: TripPageVM; paymentId: string 
         <button
           type="button"
           aria-label="Payment actions"
-          className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+          className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground data-[state=open]:bg-glass-strong"
         >
           <MoreHorizontal className="size-4" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48 rounded-xl">
+      <DropdownMenuContent align="end" className="w-48">
         {canRefund ? (
           <DropdownMenuItem onSelect={() => open({ kind: "refund", paymentId: p.id })}>
             Refund
@@ -320,7 +323,7 @@ function PaymentMenu({ trip, paymentId }: { trip: TripPageVM; paymentId: string 
 }
 
 /** What the guest section can't say in a line: refunds made in Stripe to decide, and open disputes. */
-function ToReview({ trip }: { trip: TripPageVM }) {
+function ToReview({ trip, reserve }: { trip: TripPageVM; reserve: boolean }) {
   const open = useTripDialogs();
   const rights = pageRights(trip);
   const review = trip.payments.flatMap((p) => p.refunds.filter((r) => r.needsReview));
@@ -332,6 +335,7 @@ function ToReview({ trip }: { trip: TripPageVM }) {
       {review.map((r) => (
         <Row
           key={`review-${r.id}`}
+          reserve={reserve}
           line={{
             label: "Refund made in Stripe",
             amountCents: r.amountCents,
@@ -353,6 +357,7 @@ function ToReview({ trip }: { trip: TripPageVM }) {
       {disputes.map((d) => (
         <Row
           key={`dispute-${d.id}`}
+          reserve={reserve}
           className="text-destructive"
           line={{
             label: "Disputed by the guest",
@@ -361,7 +366,7 @@ function ToReview({ trip }: { trip: TripPageVM }) {
               [
                 d.reason ? d.reason.replaceAll("_", " ") : null,
                 d.evidenceDueAt
-                  ? `answer by ${formatInTimeZone(d.evidenceDueAt, trip.timezone, "MMM d")}`
+                  ? `answer by ${dayWords(d.evidenceDueAt, trip.timezone, new Date())}`
                   : null,
               ]
                 .filter(Boolean)
@@ -375,7 +380,7 @@ function ToReview({ trip }: { trip: TripPageVM }) {
                 target="_blank"
                 rel="noreferrer"
                 aria-label="The dispute in Stripe"
-                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
+                className="grid size-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
               >
                 <ExternalLink className="size-3.5" />
               </a>
@@ -393,11 +398,13 @@ function MoneyNotes({ trip }: { trip: TripPageVM }) {
   const rights = pageRights(trip);
   const isAdmin = trip.viewer.basePath === "/admin/trips";
   const schedule = isAdmin && rights.editOpen && trip.lines.length > 0;
-  if (!trip.payLaterReason && !trip.hold && !schedule) return null;
+  // A booked trip's own hold goes without saying; a quote's, a checkout's or a clearing payment's doesn't.
+  const hold = trip.hold !== null && trip.hold.kind !== "TRIP";
+  if (!trip.payLaterReason && !hold && !schedule) return null;
   return (
-    <div className="mt-3 flex flex-col gap-2 px-1 text-xs text-muted-foreground">
+    <div className="mt-3 flex flex-col gap-2 text-xs text-muted-foreground">
       {trip.payLaterReason ? <p>Pays later: {trip.payLaterReason}</p> : null}
-      {trip.hold ? <HoldLine trip={trip} /> : null}
+      {hold ? <HoldLine trip={trip} /> : null}
       {schedule ? (
         <button
           type="button"
@@ -416,7 +423,7 @@ const HOLD_CHOICES = [24, 48, 72, 168];
 /** "24 hours", "3 days": a hold length as the pills say it (the composer's words). */
 const holdWords = (h: number) => (h < 48 ? `${h} hours` : `${h / 24} days`);
 
-/** Hold lengths as pills that scroll in their own row on a phone, not the page. */
+/** Hold lengths as pills that scroll in their own track on a phone, not the page. */
 function HoldPills({
   label,
   choices,
@@ -429,15 +436,15 @@ function HoldPills({
   onChange: (hours: string) => void;
 }) {
   return (
-    <div className="-mx-1 min-w-0 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-      <SegmentedPills
-        label={label}
-        size="sm"
-        options={choices.map((h) => ({ value: String(h), label: holdWords(h) }))}
-        value={value}
-        onChange={onChange}
-      />
-    </div>
+    <SegmentedPills
+      label={label}
+      size="sm"
+      options={choices.map((h) => ({ value: String(h), label: holdWords(h) }))}
+      value={value}
+      onChange={onChange}
+      // Beside Extend, the track gives way and scrolls rather than pushing the button out.
+      className="min-w-0 shrink"
+    />
   );
 }
 
@@ -446,9 +453,9 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
   const rights = pageRights(trip);
   const [hours, setHours] = useState("24");
   const [busy, setBusy] = useState(false);
-  const [now] = useState(() => Date.now());
+  const [now] = useState(() => new Date());
   const hold = trip.hold!;
-  const expired = hold.expiresAt !== null && hold.expiresAt.getTime() <= now;
+  const expired = hold.expiresAt !== null && hold.expiresAt.getTime() <= now.getTime();
   const canExtend =
     rights.editOpen &&
     trip.stage === "QUOTED" &&
@@ -465,7 +472,7 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
       <span>
         <span className="font-medium text-foreground">{BUSY_KIND_LABELS[hold.kind]}</span>
         {hold.expiresAt
-          ? `${expired ? " ran out " : " until "}${formatInTimeZone(hold.expiresAt, trip.timezone, "EEE MMM d, h:mm a")}`
+          ? `${expired ? " ran out " : " until "}${dayWords(hold.expiresAt, trip.timezone, now)}, ${timeWords(hold.expiresAt, trip.timezone)}`
           : " · the dates are held"}
       </span>
       {canExtend ? (
@@ -478,7 +485,8 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
           />
           <Button
             variant="glass"
-            className="h-9 shrink-0 border-0 px-4 text-[13px] font-semibold"
+            size="pill-sm"
+            className="shrink-0"
             onClick={() => void extend()}
             disabled={busy}
           >
@@ -495,7 +503,11 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
   const open = useTripDialogs();
   const rights = pageRights(trip);
   const v = trip.viewer;
-  const lines = trip.card.whereItGoes;
+  // Where it goes starts from what the guest pays: when that's the Total just above, it isn't said twice.
+  const total = trip.card.guest.find((l) => l.kind === "TOTAL")?.amountCents;
+  const lines = trip.card.whereItGoes.filter(
+    (l) => !(l.kind === "GUEST_PAYS" && !l.detail && l.amountCents === total)
+  );
   const hasCosts = lines.some((l) => l.kind === "COSTS");
   const canCost = v.canSeeEconomics && rights.canEdit;
 
@@ -534,9 +546,12 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
       <ul className="flex flex-col">
         {lines.map((l) => (
           <Fragment key={l.key}>
-            <Row line={l} action={actionFor(l)} big={l.kind === "KOS_NET"} />
+            {/* "Brought by KOS $0.00" says nothing: KOS keeps is already all of it. */}
+            {l.kind === "COMMISSION" && trip.broughtBy === null && l.amountCents === 0 ? null : (
+              <Row line={l} action={actionFor(l)} big={l.kind === "KOS_NET"} />
+            )}
             {l.kind === "COMMISSION" && trip.broughtBy === null && rights.canEdit ? (
-              <li className="-mt-1 mb-1 px-1">
+              <li className="py-1">
                 <button
                   type="button"
                   className="text-xs font-medium text-primary-strong hover:underline"
@@ -558,7 +573,7 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
       {!hasCosts && canCost && trip.stage !== "LOST" ? (
         <button
           type="button"
-          className="mt-1 self-start px-1 text-xs font-medium text-primary-strong hover:underline"
+          className="mt-1 self-start text-xs font-medium text-primary-strong hover:underline"
           onClick={() => open({ kind: "costs" })}
         >
           Add a captain cost or a trip cost
@@ -571,7 +586,7 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
 /**
  * Send to the guest: the quote (Requested), again (Quoted), or the balance
  * link (booked, with a balance), by email and, with their consent, text.
- * Copy link copies their trip page.
+ * Their trip page's link is copied from the header's ⋯.
  */
 function SendToGuest({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();
@@ -582,7 +597,6 @@ function SendToGuest({ trip }: { trip: TripPageVM }) {
   const [sms, setSms] = useState(canText);
   const [holdHours, setHoldHours] = useState(String(trip.terms.quoteHoldHours));
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const first = trip.customer.name.trim().split(/\s+/)[0] || "the guest";
   const priced = trip.money.totalCents > 0 && activeBoats(trip).length > 0;
 
@@ -604,22 +618,12 @@ function SendToGuest({ trip }: { trip: TripPageVM }) {
     setBusy(false);
   }
 
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}/profile/trips/${trip.tripId}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard blocked */
-    }
-  }
-
   const canSend = (quoting && priced) || balance;
   return (
     <section className="flex flex-col gap-3 border-t border-glass-border pt-4">
-      <h3 className="px-1 text-[13px] font-semibold text-foreground/85">Send to {first}</h3>
+      <h3 className="text-[13px] font-semibold text-foreground/85">Send to {first}</h3>
       {canSend ? (
-        <div className="flex flex-col gap-4 px-1">
+        <div className="flex flex-col gap-4">
           <Field
             label="By"
             hint={
@@ -657,25 +661,19 @@ function SendToGuest({ trip }: { trip: TripPageVM }) {
           ) : null}
         </div>
       ) : quoting ? (
-        <p className="px-1 text-xs text-muted-foreground">Price the trip before sending it.</p>
+        <p className="text-xs text-muted-foreground">Price the trip before sending it.</p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        {canSend ? (
-          <Button
-            variant="glass"
-            className="h-10 flex-1 gap-1.5 border-0"
-            onClick={() => void send()}
-            disabled={busy || (!email && !(sms && canText))}
-          >
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-            {trip.stage === "REQUESTED" ? "Send the quote" : "Send the link"}
-          </Button>
-        ) : null}
-        <Button variant="glass" className="h-10 gap-1.5 border-0" onClick={() => void copyLink()}>
-          {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-          {copied ? "Copied" : "Copy link"}
+      {canSend ? (
+        <Button
+          variant="glass"
+          size="pill"
+          onClick={() => void send()}
+          disabled={busy || (!email && !(sms && canText))}
+        >
+          {busy ? <Loader2 className="animate-spin" /> : <Send />}
+          {trip.stage === "REQUESTED" ? "Send the quote" : "Send the link"}
         </Button>
-      </div>
+      ) : null}
     </section>
   );
 }

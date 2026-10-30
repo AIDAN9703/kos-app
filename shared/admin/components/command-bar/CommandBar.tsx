@@ -16,8 +16,19 @@ import {
 } from "lucide-react";
 import { groupHits } from "@/features/admin/admin-search.rank";
 import type { AdminSearchHit, AdminSearchKind } from "@/features/admin/admin-search.types";
-import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from "@/shared/components/ui/command";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/shared/components/ui/dialog";
+import {
+  Command,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/shared/components/ui/command";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "@/shared/components/ui/dialog";
 import { cn } from "@/shared/lib/utils/general-utils";
 import {
   ADMIN_NAV_ITEMS,
@@ -58,7 +69,13 @@ interface PageRow {
 
 /** Every admin page the bar goes to: the six pills, Settings and its tabs, and the Assistant. */
 const PAGES: PageRow[] = [
-  ...ADMIN_NAV_ITEMS.map((p) => ({ label: p.label, href: p.href, icon: p.icon, keywords: p.keywords, always: true })),
+  ...ADMIN_NAV_ITEMS.map((p) => ({
+    label: p.label,
+    href: p.href,
+    icon: p.icon,
+    keywords: p.keywords,
+    always: true,
+  })),
   { label: "Settings", href: ADMIN_SETTINGS_HREF, icon: Settings, keywords: "gear", always: true },
   ...ADMIN_SETTINGS_TABS.filter((t) => t.href !== ADMIN_SETTINGS_HREF).map((t) => ({
     label: t.label,
@@ -74,7 +91,13 @@ const PAGES: PageRow[] = [
     hint: "Settings",
     keywords: ADMIN_SETTINGS_TABS.find((t) => t.href === ADMIN_SETTINGS_HREF)?.keywords,
   },
-  { label: "Assistant", href: "/admin/assistant", icon: Sparkles, keywords: "ask kos ai chat", always: true },
+  {
+    label: "Assistant",
+    href: "/admin/assistant",
+    icon: Sparkles,
+    keywords: "ask kos ai chat",
+    always: true,
+  },
 ];
 
 export type CommandBarPortal = "admin" | "broker";
@@ -86,19 +109,34 @@ export type CommandBarPortal = "admin" | "broker";
  */
 const BARS: Record<
   CommandBarPortal,
-  { searchUrl: string; pages: PageRow[]; actions: AdminQuickAction[]; ask: boolean; placeholder: string; about: string }
+  {
+    searchUrl: string;
+    pages: PageRow[];
+    actions: AdminQuickAction[];
+    ask: boolean;
+    placeholder: string;
+    about: string;
+  }
 > = {
   admin: {
     searchUrl: "/api/admin/search",
     pages: PAGES,
     actions: ADMIN_QUICK_ACTIONS,
     ask: true,
-    placeholder: "Search trips, people, boats or an amount",
-    about: "Find a trip, lead, person, owner or boat, go to a page, start something new, or ask KOS.",
+    // Short enough for a phone (an amount finds its trip too, as the description says).
+    placeholder: "Search trips, people, boats",
+    about:
+      "Find a trip, lead, person, owner or boat (or a trip by an amount), go to a page, start something new, or ask KOS.",
   },
   broker: {
     searchUrl: "/api/brokers/search",
-    pages: BROKER_NAV_ITEMS.map((p) => ({ label: p.label, href: p.href, icon: p.icon, keywords: p.keywords, always: true })),
+    pages: BROKER_NAV_ITEMS.map((p) => ({
+      label: p.label,
+      href: p.href,
+      icon: p.icon,
+      keywords: p.keywords,
+      always: true,
+    })),
     actions: BROKER_QUICK_ACTIONS,
     ask: false,
     placeholder: "Search your trips and leads",
@@ -106,7 +144,11 @@ const BARS: Record<
   },
 };
 
-async function fetchHits(url: string, query: string, signal: AbortSignal): Promise<AdminSearchHit[]> {
+async function fetchHits(
+  url: string,
+  query: string,
+  signal: AbortSignal
+): Promise<AdminSearchHit[]> {
   const response = await fetch(`${url}?q=${encodeURIComponent(query)}`, { signal });
   if (!response.ok) throw Object.assign(new Error("Search failed"), { status: response.status });
   const data: { results: AdminSearchHit[] } = await response.json();
@@ -146,18 +188,21 @@ function Row({
       value={value}
       disabled={disabled}
       onSelect={onSelect}
-      className="cursor-pointer gap-3 rounded-2xl px-3 py-2.5 data-[disabled=true]:cursor-default data-[selected=true]:bg-glass-strong data-[selected=true]:text-foreground"
+      className="cursor-pointer gap-3 rounded-xl px-3 py-2.5 data-[disabled=true]:cursor-default data-[selected=true]:bg-glass-strong data-[selected=true]:text-foreground"
     >
       <Icon aria-hidden className={cn("text-muted-foreground", spin && "animate-spin")} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium text-foreground">{title}</span>
-        {subtitle ? <span className="block truncate text-xs text-muted-foreground">{subtitle}</span> : null}
+        {subtitle ? (
+          <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
+        ) : null}
       </span>
     </CommandItem>
   );
 }
 
-const groupClass = "p-0 pb-2 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1";
+const groupClass =
+  "p-0 pb-2 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1";
 
 /**
  * Search (PORTALS 3.3): trips by number, guest or amount, leads, people (one
@@ -203,9 +248,13 @@ export function CommandBar({
   // the fetch is pending, keepPreviousData shows the last query's hits: they
   // stay on screen dimmed and can't be picked, so Enter never opens a record
   // from the query before (KOS-105's top hit while KOS-1051 loads).
-  const current = searching && settled === typed && !search.isPlaceholderData && Boolean(search.data);
+  const current =
+    searching && settled === typed && !search.isPlaceholderData && Boolean(search.data);
   const pending = searching && !current && !search.isError;
-  const hitGroups = useMemo(() => (searching && search.data ? groupHits(search.data) : []), [searching, search.data]);
+  const hitGroups = useMemo(
+    () => (searching && search.data ? groupHits(search.data) : []),
+    [searching, search.data]
+  );
   const groups = current ? hitGroups : [];
   const staleGroups = pending ? hitGroups : [];
   const pages = useMemo(
@@ -213,6 +262,13 @@ export function CommandBar({
     [typed, bar.pages]
   );
   const actions = useMemo(() => matchCommands(typed, bar.actions), [typed, bar.actions]);
+  // A search that found nothing says so (the broker's bar has no Ask KOS row to fall back on).
+  const nothing =
+    current &&
+    groups.length === 0 &&
+    pages.length === 0 &&
+    actions.length === 0 &&
+    !(typed && bar.ask);
 
   // The top row is selected as the rows change, so Enter opens the best hit.
   // While a search is pending, the Searching row is: Enter waits for the hits.
@@ -235,10 +291,16 @@ export function CommandBar({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="top-[12vh] w-[calc(100vw-2rem)] max-w-xl translate-y-0 gap-0 overflow-hidden rounded-3xl border-glass-border bg-glass-solid p-0 sm:rounded-3xl [&>button:last-child]:hidden">
+      <DialogContent className="top-[12vh] w-[calc(100vw-2rem)] max-w-xl translate-y-0 gap-0 overflow-hidden p-0 [&>button:last-child]:hidden">
         <DialogTitle className="sr-only">Search</DialogTitle>
         <DialogDescription className="sr-only">{bar.about}</DialogDescription>
-        <Command shouldFilter={false} loop value={selected} onValueChange={setSelected} className="rounded-none bg-transparent">
+        <Command
+          shouldFilter={false}
+          loop
+          value={selected}
+          onValueChange={setSelected}
+          className="bg-transparent"
+        >
           <CommandInput
             value={query}
             onValueChange={setQuery}
@@ -247,11 +309,17 @@ export function CommandBar({
           />
           <CommandList className="max-h-[min(60vh,460px)] p-2">
             {searching && search.isError ? (
-              <p className="px-3 py-2 text-sm text-muted-foreground">Search didn&apos;t work. Try again.</p>
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                Search didn&apos;t work. Try again.
+              </p>
             ) : pending ? (
               <CommandGroup className={groupClass}>
                 <Row value="searching" icon={Loader2} title="Searching…" spin onSelect={() => {}} />
               </CommandGroup>
+            ) : nothing ? (
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                Nothing matches “{typed}”. Try a guest&apos;s name or the full KOS- number.
+              </p>
             ) : null}
 
             {staleGroups.map((group) => (
@@ -276,7 +344,11 @@ export function CommandBar({
             ))}
 
             {groups.map((group) => (
-              <CommandGroup key={group.kind} heading={KIND_HEADINGS[group.kind]} className={groupClass}>
+              <CommandGroup
+                key={group.kind}
+                heading={KIND_HEADINGS[group.kind]}
+                className={groupClass}
+              >
                 {group.hits.map((hit) => (
                   <Row
                     key={`${hit.kind}:${hit.id}`}

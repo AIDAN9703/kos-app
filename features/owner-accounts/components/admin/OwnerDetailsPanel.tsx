@@ -1,14 +1,15 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
-import { Loader2 } from "lucide-react";
+import { Loader2, Pencil } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
 import { Switch } from "@/shared/components/ui/switch";
 import { EditableField } from "@/shared/components/EditableField";
+import { saveError } from "@/shared/components/EditRow";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
@@ -17,7 +18,7 @@ import { setOwnerTextsAgreedAction, updateOwnerAccountAction } from "../../owner
 import { OWNER_KIND_LABELS, zelleLabel } from "../../owner-accounts.constants";
 import type { OwnerAccountDetail, OwnerAccountKind } from "../../owner-accounts.types";
 
-/** A row in EditableField's look whose control sits on the right (pills, a switch, a button) in place of the pencil. */
+/** A row in EditableField's look whose control sits on the right (a button) in place of the pencil. */
 function Row({
   label,
   children,
@@ -38,6 +39,116 @@ function Row({
   );
 }
 
+/**
+ * A row in EditableField's look for a value that isn't text (pills, a
+ * switch): the pencil opens its control with Save and Cancel, as EditRow
+ * does, and Save sends just that row. `readOnly` drops the pencil, with
+ * `description` saying why.
+ */
+function PencilRow<T>({
+  label,
+  value,
+  initial,
+  description,
+  readOnly = false,
+  edit,
+  onSave,
+}: {
+  label: string;
+  value: React.ReactNode;
+  initial: T;
+  description?: string;
+  readOnly?: boolean;
+  edit: (draft: T, set: (next: T) => void) => React.ReactNode;
+  onSave: (draft: T) => Promise<ActionResponse<unknown>>;
+}) {
+  const router = useRouter();
+  const [draft, setDraft] = useState<T | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    if (draft === null) return;
+    setSaving(true);
+    setError(null);
+    const result = await onSave(draft).catch(
+      (): ActionResponse<unknown> => ({
+        success: false,
+        error: "We couldn't save that. Please try again.",
+      })
+    );
+    setSaving(false);
+    if (!result.success) {
+      setError(saveError(result));
+      return;
+    }
+    setDraft(null);
+    router.refresh();
+  }
+
+  if (draft !== null) {
+    return (
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+        className="border-b border-border py-4 last:border-b-0"
+      >
+        <p className="text-[13px] font-medium text-foreground/85">{label}</p>
+        <div className="mt-3">{edit(draft, setDraft)}</div>
+        {description ? (
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{description}</p>
+        ) : null}
+        {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
+        <div className="mt-4 flex items-center gap-2">
+          <Button type="submit" size="pill-sm" disabled={saving || draft === initial}>
+            {saving ? <Loader2 className="animate-spin" /> : null}
+            {saving ? "Saving…" : "Save"}
+          </Button>
+          <Button
+            type="button"
+            size="pill-sm"
+            variant="glass"
+            disabled={saving}
+            onClick={() => {
+              setDraft(null);
+              setError(null);
+            }}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <div className="flex items-start justify-between gap-4 border-b border-border py-4 last:border-b-0">
+      <div className="min-w-0">
+        <p className="text-[13px] text-muted-foreground">{label}</p>
+        <div className="mt-0.5 text-[15px] text-foreground">{value}</div>
+        {description ? (
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>
+        ) : null}
+      </div>
+      {readOnly ? null : (
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setDraft(initial);
+          }}
+          aria-label={`Edit ${label.toLowerCase()}`}
+          className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+        >
+          <Pencil className="size-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Owner dates read on KOS's home clock. */
 const HOME_ZONE = "America/New_York";
 
@@ -48,19 +159,37 @@ function textsLine(a: OwnerAccountDetail): string {
   return a.smsConsentAt ? `Yes · ${day(a.smsConsentAt)}` : "No";
 }
 
-/** How they're paid, in words: the bank Stripe pays, Zelle, or not set up. */
-function paidByLine(a: OwnerAccountDetail): string {
-  if (a.payoutMethod === "ZELLE") return "Zelle";
-  if (a.stripeReady) return `Direct deposit${a.stripeBankLast4 ? ` •••${a.stripeBankLast4}` : ""}`;
+/**
+ * How they're paid, beyond the header's "Paid by" line: only the cases that
+ * need a word more (Stripe still waiting on them, or nothing chosen yet).
+ */
+function paidByNote(a: OwnerAccountDetail): string | null {
+  if (a.payoutMethod === "ZELLE" || a.stripeReady) return null;
   if (a.stripeStarted) return "Direct deposit, started: Stripe still needs details from them";
   return "Not set up: they choose in their owner portal";
 }
 
 /**
+ * The row's words when Stripe is started and paidByNote has none: how
+ * they're paid, as the header says it, then where Stripe stands. Only
+ * STRIPE pays by direct deposit; a Zelle owner may also have started it.
+ */
+function stripeLine(a: OwnerAccountDetail): string {
+  if (a.payoutMethod === "ZELLE") {
+    return a.stripeReady
+      ? "Zelle. Direct deposit is also set up with Stripe"
+      : "Zelle. Direct deposit was started with Stripe";
+  }
+  if (a.payoutMethod === "STRIPE") return "Direct deposit, set up with Stripe";
+  return "Not chosen yet: direct deposit is set up with Stripe";
+}
+
+/**
  * Who the owner is and how KOS pays them (PORTALS 9.7, Details), each row
  * edited in place with its pencil (or its pills or switch). Every save sends
- * the whole owner, with the one row changed. KOS fleet has no payout rows: it
- * isn't paid out. Deleting an owner is in the header's ⋯.
+ * the whole owner, with the one row changed. KOS fleet has no type and no
+ * payout rows: it's KOS, and it isn't paid out. Deleting an owner is in the
+ * header's ⋯.
  */
 export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) {
   const router = useRouter();
@@ -81,30 +210,11 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
       data: null,
     }));
 
-  function setKind(kind: OwnerAccountKind) {
-    if (kind === account.kind) return;
-    startTransition(async () => {
-      const result = await save({ kind });
-      toast(
-        result.success
-          ? { title: "Saved" }
-          : { title: "That didn't save", description: result.error, variant: "destructive" }
-      );
-      if (result.success) router.refresh();
-    });
-  }
-
   /** Ticked after a call (PORTALS 7.3): asks then go by text too, while they haven't texted STOP. */
-  function setTexts(agreed: boolean) {
-    startTransition(async () => {
-      const result = await setOwnerTextsAgreedAction(account.id, { agreed });
-      toast(
-        result.success
-          ? { title: agreed ? "Agreed to texts" : "Texts off" }
-          : { title: "That didn't save", description: result.error, variant: "destructive" }
-      );
-      if (result.success) router.refresh();
-    });
+  async function setTexts(agreed: boolean): Promise<ActionResponse<unknown>> {
+    const result = await setOwnerTextsAgreedAction(account.id, { agreed });
+    if (result.success) toast({ title: agreed ? "Agreed to texts" : "Texts off" });
+    return result;
   }
 
   function checkStripe() {
@@ -120,7 +230,7 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
   }
 
   return (
-    <GlassPanel title="Details" className="gap-0 px-5 pb-1">
+    <GlassPanel title="Details" rows>
       <div id="owner-details" className="scroll-mt-24" />
       <EditableField
         label="Name"
@@ -128,21 +238,26 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
         values={{ name: account.name }}
         onSave={save}
       />
-      <Row
-        label="Type"
-        aside={
-          <SegmentedPills
-            label="Type"
-            size="sm"
-            options={(Object.keys(OWNER_KIND_LABELS) as OwnerAccountKind[]).map((k) => ({
-              value: k,
-              label: OWNER_KIND_LABELS[k],
-            }))}
-            value={account.kind}
-            onChange={(k) => !pending && setKind(k)}
-          />
-        }
-      />
+      {account.isHouse ? null : (
+        <PencilRow<OwnerAccountKind>
+          label="Type"
+          value={OWNER_KIND_LABELS[account.kind]}
+          initial={account.kind}
+          onSave={(kind) => save({ kind })}
+          edit={(draft, set) => (
+            <SegmentedPills
+              label="Type"
+              options={(Object.keys(OWNER_KIND_LABELS) as OwnerAccountKind[]).map((k) => ({
+                value: k,
+                label: OWNER_KIND_LABELS[k],
+              }))}
+              value={draft}
+              onChange={set}
+              className="self-start"
+            />
+          )}
+        />
+      )}
       <EditableField
         label="Contact email"
         fields={[{ key: "contactEmail", label: "Contact email", type: "email" }]}
@@ -166,24 +281,23 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
       />
       {account.isHouse ? null : (
         <>
-          <Row
-            label="How they're paid"
-            aside={
-              account.stripeStarted ? (
-                <Button
-                  variant="glass"
-                  className="h-8 border-0 px-3 text-xs"
-                  onClick={checkStripe}
-                  disabled={pending}
-                >
-                  {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                  Check with Stripe
-                </Button>
-              ) : null
-            }
-          >
-            {paidByLine(account)}
-          </Row>
+          {paidByNote(account) || account.stripeStarted ? (
+            <Row
+              label="How they're paid"
+              aside={
+                account.stripeStarted ? (
+                  <Button variant="glass" size="pill-sm" onClick={checkStripe} disabled={pending}>
+                    {pending ? <Loader2 className="animate-spin" /> : null}
+                    Check with Stripe
+                  </Button>
+                ) : null
+              }
+            >
+              {paidByNote(account) ?? (
+                <span className="text-muted-foreground">{stripeLine(account)}</span>
+              )}
+            </Row>
+          ) : null}
           <EditableField
             label="Zelle contact"
             fields={[{ key: "zelleContact", label: "The email or phone their Zelle uses" }]}
@@ -192,19 +306,26 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
             }}
             onSave={save}
           />
-          <Row
+          <PencilRow<boolean>
             label="Agreed to texts"
-            aside={
-              <Switch
-                checked={account.smsConsentAt !== null && account.smsOptedOutAt === null}
-                onCheckedChange={setTexts}
-                disabled={pending || account.smsOptedOutAt !== null || !account.contactPhone}
-                aria-label="Agreed to texts"
-              />
+            value={textsLine(account)}
+            initial={account.smsConsentAt !== null && account.smsOptedOutAt === null}
+            readOnly={account.smsOptedOutAt !== null || !account.contactPhone}
+            description={
+              account.smsOptedOutAt !== null
+                ? "Only they can turn texts back on, by texting START."
+                : !account.contactPhone
+                  ? "Add a contact phone first."
+                  : undefined
             }
-          >
-            {textsLine(account)}
-          </Row>
+            onSave={setTexts}
+            edit={(draft, set) => (
+              <label className="flex items-center gap-3 text-sm text-foreground">
+                <Switch checked={draft} onCheckedChange={set} aria-label="Agreed to texts" />
+                {draft ? "They agreed to texts" : "No texts"}
+              </label>
+            )}
+          />
         </>
       )}
       <EditableField

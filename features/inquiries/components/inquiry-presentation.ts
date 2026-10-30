@@ -34,9 +34,22 @@ export const REGION_LABELS: Record<RegionId, string> = {
   greece: "Greece",
 };
 
-/** A LocalDate ("2026-11-07") as "Sat, Nov 7, 2026", with no time zone shift. */
-export function localDateLabel(date: string): string {
+/**
+ * A LocalDate ("2026-11-07") as "Sat, Nov 7", with the year only when it
+ * isn't this year ("Sat, Jan 2, 2027"), and no time zone shift.
+ */
+export function localDateLabel(date: string, now: Date): string {
   const [y, m, d] = date.split("-").map(Number);
   if (!y || !m || !d) return date;
-  return formatInTimeZone(new Date(Date.UTC(y, m - 1, d, 12)), "UTC", "EEE, MMM d, yyyy");
+  const sameYear = y === Number(formatInTimeZone(now, TEAM_TIMEZONE, "yyyy"));
+  return formatInTimeZone(
+    new Date(Date.UTC(y, m - 1, d, 12)),
+    "UTC",
+    sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy"
+  );
+}
+
+/** Today on the team's calendar ("2026-10-30"), to compare with a LocalDate. */
+export function teamToday(now: Date): string {
+  return formatInTimeZone(now, TEAM_TIMEZONE, "yyyy-MM-dd");
 }

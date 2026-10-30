@@ -14,7 +14,8 @@ interface ImageUploadProps {
   buttonText?: string;
   className?: string;
   variant?: ButtonProps["variant"];
-  size?: "default" | "sm" | "lg" | "icon";
+  /** Any Button size; `pill-sm` beside an open row's Save and Cancel. */
+  size?: ButtonProps["size"];
   icon?: boolean;
   multiple?: boolean;
 }
@@ -41,7 +42,10 @@ export function ImageUpload({
 
     // Validate file types
     for (const file of Array.from(files)) {
-      if (!file.type.startsWith("image/") && !(type === "insurance" && file.type === "application/pdf")) {
+      if (
+        !file.type.startsWith("image/") &&
+        !(type === "insurance" && file.type === "application/pdf")
+      ) {
         toast({
           title: "Invalid file type",
           description:
@@ -112,8 +116,7 @@ export function ImageUpload({
       console.error("Error uploading images:", error);
       toast({
         title: "Upload failed",
-        description:
-          error instanceof Error ? error.message : "Failed to upload images",
+        description: error instanceof Error ? error.message : "Failed to upload images",
         variant: "destructive",
       });
     } finally {
@@ -145,18 +148,15 @@ export function ImageUpload({
         disabled={isUploading}
         type="button" // Explicitly set type to button to prevent form submission
       >
+        {/* The Button sizes the icon and spaces it from the words. */}
         {isUploading ? (
           <>
-            <Loader2
-              className={`h-4 w-4 ${!isIconOnly ? "mr-2" : ""} animate-spin`}
-            />
+            <Loader2 className="animate-spin" />
             {!isIconOnly && "Uploading..."}
           </>
         ) : (
           <>
-            {icon && (
-              <Camera className={`h-4 w-4 ${!isIconOnly ? "mr-2" : ""}`} />
-            )}
+            {icon && <Camera />}
             {buttonText}
           </>
         )}

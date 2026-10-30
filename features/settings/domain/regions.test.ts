@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { pickableRegions, regionClosedMessage, regionNameIn, regionOffBlocker } from "./regions";
+import {
+  pickableRegions,
+  regionClosedMessage,
+  regionNameIn,
+  regionOffBlocker,
+  timezoneWords,
+} from "./regions";
 
 describe("regionOffBlocker", () => {
   it("lets a region with no live boats be turned off", () => {
@@ -26,8 +32,16 @@ describe("pickableRegions", () => {
 
   it("offers only the active regions, in their order", () => {
     expect(pickableRegions(regions).map((r) => r.id)).toEqual(["miami", "chicago", "connecticut"]);
-    expect(pickableRegions(regions, null).map((r) => r.id)).toEqual(["miami", "chicago", "connecticut"]);
-    expect(pickableRegions(regions, "chicago").map((r) => r.id)).toEqual(["miami", "chicago", "connecticut"]);
+    expect(pickableRegions(regions, null).map((r) => r.id)).toEqual([
+      "miami",
+      "chicago",
+      "connecticut",
+    ]);
+    expect(pickableRegions(regions, "chicago").map((r) => r.id)).toEqual([
+      "miami",
+      "chicago",
+      "connecticut",
+    ]);
   });
 
   it("keeps an off region that's already chosen, in its place", () => {
@@ -70,5 +84,17 @@ describe("regionClosedMessage", () => {
     expect(regionClosedMessage({ name: "Greece", isActive: false }, "leads", "staff")).toBe(
       "KOS isn't taking new leads in Greece right now. Turn it on in Settings > Regions first."
     );
+  });
+});
+
+describe("timezoneWords", () => {
+  it("names a region's clock in words", () => {
+    expect(timezoneWords("America/New_York")).toBe("Eastern time");
+    expect(timezoneWords("America/Chicago")).toBe("Central time");
+    expect(timezoneWords("Europe/Athens")).toBe("Eastern European time");
+  });
+
+  it("keeps the id when the zone has no name", () => {
+    expect(timezoneWords("Not/AZone")).toBe("Not/AZone");
   });
 });

@@ -5,16 +5,19 @@ import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 /** The Blog tab loading: the Settings title and tabs stay put while the posts load. */
 export default function BlogLoading() {
   return (
-    <GlassPage fill compact>
+    <GlassPage fill>
       <AdminListShell
         toolbar={
           <>
             <GlassHeader title="Settings" />
-            <SettingsTabs />
-            <div className="flex flex-wrap items-center gap-3 pb-4">
-              <div className="size-10 animate-pulse rounded-full bg-glass-strong" />
+            <SettingsTabs
+              action={
+                <div className="h-10 w-10 animate-pulse rounded-full bg-glass-strong sm:w-32" />
+              }
+            />
+            <div className="flex flex-wrap items-center gap-3 pb-5">
               <div className="h-10 max-w-md flex-[1_1_180px] animate-pulse rounded-full bg-glass-inset" />
-              <div className="h-10 w-56 animate-pulse rounded-full bg-glass-inset" />
+              <div className="h-10 w-96 max-w-full animate-pulse rounded-full bg-glass-inset" />
             </div>
           </>
         }

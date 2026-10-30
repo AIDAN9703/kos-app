@@ -1,18 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, Check, Clock } from "lucide-react";
+import { Bell, Clock } from "lucide-react";
 import { useNeedsYou } from "@/features/admin/hooks/useNeedsYou";
 import { useNeedsYouScope } from "@/features/admin/hooks/useNeedsYouScope";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { bellBadge, forViewer, groupNeedsYou, timeLeft } from "@/features/reports/domain/needs-you";
 import type { NeedsYouRow } from "@/features/reports/today.types";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
+import { RetryPill } from "@/shared/admin/components/RetryPill";
 import { circleClass } from "@/shared/admin/components/top-nav/controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { GroupDot, KindChip } from "./needs-you-parts";
-import { PanelEmpty } from "./PanelEmpty";
-import { RetryPill } from "@/shared/admin/components/RetryPill";
 
 /** Rows the bell lists per group; the rest are on Today. */
 const PER_GROUP = 6;
@@ -68,7 +68,7 @@ function BellRow({ row, now }: { row: NeedsYouRow; now: Date }) {
  */
 export function NotificationsBell({ portal = "admin" }: { portal?: "admin" | "broker" }) {
   const broker = portal === "broker";
-  const { data, isPending, isError, refetch } = useNeedsYou();
+  const { data, isPending, isError, refetch } = useNeedsYou(undefined, portal);
   const now = useNow(data?.generatedAt ?? null);
   const [savedScope] = useNeedsYouScope(data?.viewerUserId);
   const scope = broker ? "everyone" : savedScope;
@@ -109,15 +109,16 @@ export function NotificationsBell({ portal = "admin" }: { portal?: "admin" | "br
           ) : null}
         </button>
       </PopoverTrigger>
+      {/* The overlay surface's 16px collision padding keeps it off a phone's edges. */}
       <PopoverContent
         align="end"
         sideOffset={10}
-        className="w-[400px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl p-0"
+        className="w-[400px] max-w-[calc(100vw-2rem)] overflow-hidden p-0"
       >
         <div className="flex items-center gap-2 border-b border-border px-4 py-3">
           <p className="text-sm font-semibold text-foreground">Needs you</p>
           {badge.count > 0 ? (
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold tabular-nums text-muted-foreground">
+            <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold tabular-nums text-muted-foreground">
               {badge.count}
             </span>
           ) : null}
@@ -126,12 +127,15 @@ export function NotificationsBell({ portal = "admin" }: { portal?: "admin" | "br
           ) : null}
         </div>
 
+        {/* The states sit in the header's 16px inset, not against the popover's edge. */}
         {isPending ? (
-          <p className="px-4 py-6 text-sm text-muted-foreground">Loading…</p>
+          <EmptyLine className="px-4 py-5">Loading…</EmptyLine>
         ) : isError || !data ? (
-          <RetryPill onRetry={() => void refetch()} className="m-3" />
+          <div className="px-4 py-4">
+            <RetryPill onRetry={() => void refetch()} />
+          </div>
         ) : groups.length === 0 ? (
-          <PanelEmpty icon={Check} tone="ok" title="Nothing needs you right now" className="py-7" />
+          <EmptyLine className="px-4 py-5">Nothing needs you right now.</EmptyLine>
         ) : (
           <div className="max-h-[440px] overflow-y-auto p-1.5">
             {groups.map((g) => (
@@ -153,7 +157,7 @@ export function NotificationsBell({ portal = "admin" }: { portal?: "admin" | "br
         {broker ? null : (
           <Link
             href="/admin#needs-you"
-            className="block border-t border-border px-4 py-2.5 text-center text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="block border-t border-border px-4 py-3 text-center text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             {more + later > 0 ? `Open Today · ${more + later} more` : "Open Today"}
           </Link>

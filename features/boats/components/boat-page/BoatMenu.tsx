@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { EyeOff, Loader2, MoreHorizontal, Trash2 } from "lucide-react";
+import { ExternalLink, EyeOff, Loader2, MoreHorizontal, Trash2 } from "lucide-react";
 import { deleteBoat } from "@/features/boats/boat.actions";
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
 import { Button } from "@/shared/components/ui/button";
@@ -22,8 +22,23 @@ import {
 } from "@/shared/components/ui/dropdown-menu";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
-/** The boat page's ⋯ (PORTALS 9.8): Hide a live boat from the site, or delete it after a confirm. */
-export function BoatMenu({ boatId, name, live }: { boatId: string; name: string; live: boolean }) {
+/**
+ * The boat page's ⋯ (PORTALS 9.8): Hide a live boat from the site, or delete
+ * it after a confirm. On a phone it also holds Public page, which the header
+ * shows beside it from sm up.
+ */
+export function BoatMenu({
+  boatId,
+  name,
+  live,
+  publicHref,
+}: {
+  boatId: string;
+  name: string;
+  live: boolean;
+  /** The boat's page on the site, while it's live. */
+  publicHref: string | null;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [confirming, setConfirming] = useState(false);
@@ -69,9 +84,11 @@ export function BoatMenu({ boatId, name, live }: { boatId: string; name: string;
     <>
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
+          {/* size-11: as tall as the header's pill buttons beside it. */}
           <Button
             variant="glass"
-            className="size-11 shrink-0 rounded-full border-0 p-0"
+            size="icon-round"
+            className="size-11"
             aria-label="More: hide or delete"
             disabled={pending}
           >
@@ -82,7 +99,15 @@ export function BoatMenu({ boatId, name, live }: { boatId: string; name: string;
             )}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent align="end" className="w-52">
+          {publicHref ? (
+            <DropdownMenuItem asChild className="sm:hidden">
+              <a href={publicHref} target="_blank" rel="noopener noreferrer">
+                <ExternalLink className="mr-2 size-4" />
+                Public page
+              </a>
+            </DropdownMenuItem>
+          ) : null}
           {live ? (
             <DropdownMenuItem onSelect={hide}>
               <EyeOff className="mr-2 size-4" />
@@ -100,7 +125,7 @@ export function BoatMenu({ boatId, name, live }: { boatId: string; name: string;
       </DropdownMenu>
 
       <Dialog open={confirming} onOpenChange={(open) => !pending && setConfirming(open)}>
-        <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Delete {name}?</DialogTitle>
             <DialogDescription>

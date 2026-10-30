@@ -27,6 +27,7 @@ import { Switch } from "@/shared/components/ui/switch";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { saveError } from "@/shared/components/EditRow";
 import { Field } from "@/shared/components/ui/field";
 
@@ -57,18 +58,12 @@ function syncWords(cal: ExternalCalendarRow, now: Date | null): { text: string; 
 /** One line of the list: hairline rows, the way every panel lists things. */
 function Row({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-12 items-center gap-2.5 border-t border-glass-border py-1.5 pl-1">
+    <div className="flex min-h-12 items-center gap-2.5 border-t border-glass-border py-1.5">
       {children}
     </div>
   );
 }
 
-/**
- * Connected calendars (PORTALS 9.8, under the boat's calendar): the iCal
- * feeds it imports busy times from, each with its sync state, Retry, a
- * switch and remove; Connect adds one. Then the boat's export feed (busy
- * times only), to copy or replace.
- */
 /** What the rows call: staff's actions by default, the owner portal's own on /owner (PORTALS 4.2). */
 export interface CalendarImportDoors {
   add: (
@@ -87,17 +82,27 @@ const STAFF_IMPORT_DOORS: CalendarImportDoors = {
   remove: removeExternalCalendar,
 };
 
+/**
+ * Connected calendars (PORTALS 9.8, under the boat's calendar): the iCal
+ * feeds it imports busy times from, each with its sync state, Retry, a
+ * switch and remove; Connect adds one. Then the boat's export feed (busy
+ * times only), to copy or replace. `readOnly` (an admin's "Open as owner")
+ * lists them with their sync state only: no Connect, Retry, switch or
+ * remove, and the feed can be copied but not replaced.
+ */
 export function ConnectedCalendars({
   boatId,
   calendars,
   feed,
   doors = STAFF_IMPORT_DOORS,
+  readOnly = false,
 }: {
   boatId: string;
   calendars: ExternalCalendarRow[];
   /** The export feed; null leaves it out (the owner portal). */
   feed: BoatFeedLink | null;
   doors?: CalendarImportDoors;
+  readOnly?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -129,20 +134,18 @@ export function ConnectedCalendars({
     <div className="flex flex-col border-t border-glass-border pt-3">
       <div className="flex items-center justify-between gap-2 pb-2">
         <h3 className="text-sm font-semibold text-foreground">Connected calendars</h3>
-        <Button
-          type="button"
-          variant="glass"
-          size="sm"
-          className="h-8 rounded-full border-0 px-3.5"
-          onClick={() => setConnecting(true)}
-        >
-          Connect
-        </Button>
+        {readOnly ? null : (
+          <Button type="button" variant="glass" size="pill-sm" onClick={() => setConnecting(true)}>
+            Connect
+          </Button>
+        )}
       </div>
       {calendars.length === 0 ? (
-        <p className="pb-2 text-[13px] text-muted-foreground">
-          None yet. Connect another site&apos;s calendar and its bookings block this boat.
-        </p>
+        <EmptyLine className="pb-3">
+          {readOnly
+            ? "None connected."
+            : "None yet. Connect another site's calendar and its bookings block this boat."}
+        </EmptyLine>
       ) : null}
       {calendars.map((cal) => {
         const words = syncWords(cal, now);
@@ -165,48 +168,58 @@ export function ConnectedCalendars({
             {busy ? (
               <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" />
             ) : null}
-            {words.problem ? (
+            {readOnly ? null : words.problem ? (
               <Button
                 type="button"
                 variant="glass"
-                size="sm"
-                className="h-8 shrink-0 gap-1.5 rounded-full border-0 px-3"
+                size="pill-sm"
+                className="shrink-0"
                 disabled={busy}
                 onClick={() => run(cal.id, () => doors.sync(cal.id), "Synced")}
               >
-                <RefreshCw className="size-3.5" />
+                <RefreshCw />
                 Retry
               </Button>
             ) : null}
-            <Switch
-              checked={cal.enabled}
-              disabled={busy}
-              aria-label={`Sync ${cal.name}`}
-              onCheckedChange={(on) =>
-                run(cal.id, () => doors.setEnabled(cal.id, on), on ? "Sync resumed" : "Sync paused")
-              }
-            />
-            <button
-              type="button"
-              disabled={busy}
-              aria-label={`Remove ${cal.name}`}
-              onClick={() => setRemoving(cal)}
-              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-glass-strong hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
+            {readOnly ? null : (
+              <>
+                <Switch
+                  checked={cal.enabled}
+                  disabled={busy}
+                  aria-label={`Sync ${cal.name}`}
+                  onCheckedChange={(on) =>
+                    run(
+                      cal.id,
+                      () => doors.setEnabled(cal.id, on),
+                      on ? "Sync resumed" : "Sync paused"
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Remove ${cal.name}`}
+                  onClick={() => setRemoving(cal)}
+                  className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
+                >
+                  <X className="size-4" />
+                </button>
+              </>
+            )}
           </Row>
         );
       })}
-      {feed ? <ExportFeed boatId={boatId} feed={feed} /> : null}
-      <ConnectDialog
-        boatId={boatId}
-        add={doors.add}
-        open={connecting}
-        onOpenChange={setConnecting}
-      />
+      {feed ? <ExportFeed boatId={boatId} feed={feed} readOnly={readOnly} /> : null}
+      {readOnly ? null : (
+        <ConnectDialog
+          boatId={boatId}
+          add={doors.add}
+          open={connecting}
+          onOpenChange={setConnecting}
+        />
+      )}
       <Dialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
-        <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Remove {removing?.name}?</DialogTitle>
             <DialogDescription>Its imported busy times go with it.</DialogDescription>
@@ -234,7 +247,15 @@ export function ConnectedCalendars({
 }
 
 /** The boat's export link: busy times only. A new link retires every one handed out before. */
-function ExportFeed({ boatId, feed }: { boatId: string; feed: BoatFeedLink }) {
+function ExportFeed({
+  boatId,
+  feed,
+  readOnly,
+}: {
+  boatId: string;
+  feed: BoatFeedLink;
+  readOnly: boolean;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [copied, setCopied] = useState(false);
@@ -282,53 +303,47 @@ function ExportFeed({ boatId, feed }: { boatId: string; feed: BoatFeedLink }) {
     });
   }
 
+  // The link on a line of its own under the name (cut short to fit), the buttons beside it,
+  // or under it on a phone.
   return (
-    <div className="flex flex-col">
-      <Row>
-        <span className="min-w-0 flex-1 truncate text-[13px]">
-          <span className="font-semibold text-foreground">Export feed</span>{" "}
-          <span className="font-mono text-xs text-muted-foreground">
+    <div className="flex flex-col gap-2 border-t border-glass-border py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-1 basis-56">
+          <p className="text-[13px] font-semibold text-foreground">Export feed</p>
+          <p className="truncate font-mono text-xs text-muted-foreground" title={url}>
             {url.replace(/^https?:\/\//, "")}
-          </span>
-        </span>
-        <Button
-          type="button"
-          variant="glass"
-          size="sm"
-          className="h-8 shrink-0 gap-1.5 rounded-full border-0 px-3"
-          onClick={copy}
-        >
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copied ? "Copied" : "Copy link"}
-        </Button>
-      </Row>
-      <div className="flex flex-wrap items-center justify-end gap-2 px-1">
-        {confirming ? (
-          <span className="text-xs text-muted-foreground">
-            Everyone using the current link loses it.
-          </span>
-        ) : null}
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className={cn(
-            "h-8 rounded-full px-3 text-xs",
-            confirming && "text-destructive hover:text-destructive"
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button type="button" variant="glass" size="pill-sm" onClick={copy}>
+            {copied ? <Check /> : <Copy />}
+            {copied ? "Copied" : "Copy link"}
+          </Button>
+          {readOnly ? null : (
+            <Button
+              type="button"
+              variant={confirming ? "destructive" : "glass"}
+              size="pill-sm"
+              onClick={replace}
+              onBlur={() => !pending && setConfirming(false)}
+              disabled={pending}
+            >
+              {pending ? (
+                <Loader2 className="animate-spin" />
+              ) : confirming ? (
+                "Make a new link"
+              ) : (
+                "Replace link"
+              )}
+            </Button>
           )}
-          onClick={replace}
-          onBlur={() => !pending && setConfirming(false)}
-          disabled={pending}
-        >
-          {pending ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : confirming ? (
-            "Make a new link"
-          ) : (
-            "Replace link"
-          )}
-        </Button>
+        </div>
       </div>
+      {confirming ? (
+        <p className="text-xs text-muted-foreground">
+          Everyone using the current link loses it. Press again to make a new one.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -379,7 +394,7 @@ function ConnectDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Connect a calendar</DialogTitle>
           <DialogDescription>

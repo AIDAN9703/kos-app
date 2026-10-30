@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
 import { Button } from "@/shared/components/ui/button";
@@ -65,12 +66,12 @@ function RemoveButton({ label, onClick }: { label: string; onClick: () => void }
       <Button
         type="button"
         variant="glass"
-        size="icon"
-        className="size-9 shrink-0 rounded-full border-0 text-muted-foreground hover:text-destructive"
+        size="icon-round"
+        className="shrink-0"
         aria-label={label}
         onClick={onClick}
       >
-        <Trash2 className="size-4" />
+        <Trash2 />
       </Button>
     </span>
   );
@@ -396,7 +397,7 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
 
   return (
     <div ref={panel} className="scroll-mt-6">
-      <GlassPanel title="Edit the price" className="gap-4 ring-1 ring-primary/40">
+      <GlassPanel title="Edit the price">
         <div className="space-y-6">
           {boats.map((b) => {
             const p = prices[b.tripBoatId];
@@ -474,7 +475,7 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
             }
           >
             {addOns.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No add-ons.</p>
+              <EmptyLine>No add-ons.</EmptyLine>
             ) : (
               <div className="space-y-3">
                 {/* Column names from sm; a phone stacks each row (name, then quantity and price). */}
@@ -550,7 +551,7 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
               <Button
                 type="button"
                 variant="glass"
-                className="h-9 gap-1.5 border-0 px-4 text-[13px] font-semibold"
+                size="pill-sm"
                 onClick={() =>
                   setOthers((rows) => [
                     ...rows,
@@ -657,21 +658,10 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
           ) : null}
         </div>
         <div className="flex items-center justify-end gap-2 border-t border-glass-border pt-4">
-          <Button
-            type="button"
-            variant="glass"
-            className="border-0"
-            onClick={closePrice}
-            disabled={saving}
-          >
+          <Button type="button" variant="glass" size="pill" onClick={closePrice} disabled={saving}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            className="rounded-full px-5 font-semibold"
-            onClick={() => void saveAndClose()}
-            disabled={saving}
-          >
+          <Button type="button" size="pill" onClick={() => void saveAndClose()} disabled={saving}>
             {saving ? <Loader2 className="animate-spin" /> : null}
             {saving ? "Saving…" : "Save price"}
           </Button>
@@ -734,11 +724,7 @@ function AddAddOn({
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="glass"
-          className="h-9 gap-1.5 border-0 px-4 text-[13px] font-semibold"
-        >
+        <Button type="button" variant="glass" size="pill-sm">
           <Plus />
           Add an add-on
         </Button>

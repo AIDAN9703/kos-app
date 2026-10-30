@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
-import { DollarField, centsToInput, inputToCents } from "@/features/trips/components/trip-page/fields";
+import {
+  DollarField,
+  centsToInput,
+  inputToCents,
+} from "@/features/trips/components/trip-page/fields";
 import { REFUND_REASON_LABELS } from "@/features/trips/trip-presentation";
 import type { TripPageVM } from "@/features/trips/trip-page.types";
 import { Button } from "@/shared/components/ui/button";
@@ -15,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import { Label } from "@/shared/components/ui/label";
+import { Field } from "@/shared/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -63,8 +67,8 @@ export function ClassifyRefundDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>The refund of {formatCents(refund.amountCents)}</DialogTitle>
             <DialogDescription>
@@ -73,10 +77,9 @@ export function ClassifyRefundDialog({
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label>Why</Label>
+            <Field label="Why" htmlFor="classify-refund-reason">
               <Select value={reason} onValueChange={(v) => setReason(v as RefundReason)}>
-                <SelectTrigger className="h-10">
+                <SelectTrigger id="classify-refund-reason">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -87,17 +90,24 @@ export function ClassifyRefundDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <DollarField label="Lowers the price by" value={credit} onChange={setCredit} />
+            </Field>
+            <DollarField
+              id="classify-refund-credit"
+              label="Lowers the price by"
+              value={credit}
+              onChange={setCredit}
+            />
           </div>
           {!valid && creditCents !== null ? (
-            <p className="text-xs text-destructive">The price can come down by at most the refund.</p>
+            <p className="text-xs text-destructive">
+              The price can come down by at most the refund.
+            </p>
           ) : null}
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="glass" className="border-0" onClick={onClose} disabled={busy}>
+          <DialogFooter>
+            <Button type="button" variant="glass" size="pill" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
-            <Button type="submit" className="rounded-full px-5" disabled={busy || !valid}>
+            <Button type="submit" size="pill" disabled={busy || !valid}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : "Save"}
             </Button>
           </DialogFooter>

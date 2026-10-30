@@ -39,14 +39,14 @@ function Footer({
   destructive?: boolean;
 }) {
   return (
-    <DialogFooter className="gap-2">
-      <Button type="button" variant="glass" className="border-0" onClick={onCancel} disabled={busy}>
+    <DialogFooter>
+      <Button type="button" variant="glass" size="pill" onClick={onCancel} disabled={busy}>
         Cancel
       </Button>
       <Button
         type="submit"
         variant={destructive ? "destructive" : "default"}
-        className="rounded-full px-5 font-semibold"
+        size="pill"
         disabled={busy || disabled}
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : label}
@@ -91,7 +91,7 @@ export function SwapBoatDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Change {boat.boatName}</DialogTitle>
@@ -158,7 +158,7 @@ export function DropBoatDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Drop {boat.boatName}</DialogTitle>
@@ -229,7 +229,8 @@ export function AddBoatDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-lg">
+      {/* Wide enough for a start and an end side by side, each with its day and time whole. */}
+      <DialogContent className="sm:max-w-xl">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Add a boat</DialogTitle>

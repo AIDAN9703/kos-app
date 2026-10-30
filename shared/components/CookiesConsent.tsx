@@ -13,14 +13,15 @@ const CONSENT_CHANGE_EVENT = "cookie-consent-change";
 
 /**
  * No banner, no analytics: staff and owner areas, and pages whose URL carries
- * a secret token (owner invites, password resets, trip proposals, and the
- * payment-success page's checkout session id).
+ * a secret token (the owner's answer link /o/<token>, owner invites, password
+ * resets, trip proposals, and the payment-success page's checkout session id).
  */
 const NO_ANALYTICS_AREAS = [
   "/admin",
   "/brokers",
   "/owner",
   "/owner-invite",
+  "/o",
   "/reset-password",
   "/bookings/proposal",
   "/bookings/draft",
@@ -100,11 +101,8 @@ export default function CookiesConsent() {
         <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
           {/* Left side - Icon and main content */}
           <div className="flex items-start space-x-4 flex-1">
-
             <div className="flex-1">
-              <h3 className="text-lg font-semibold text-primary mb-2">
-                🍪 Cookie Preferences
-              </h3>
+              <h3 className="text-lg font-semibold text-primary mb-2">🍪 Cookie Preferences</h3>
               <p className="text-sm text-gray-600 leading-relaxed">
                 We use essential cookies to run the site. If you accept, we also use analytics
                 cookies to understand site traffic and improve your experience. Read our{" "}
@@ -113,25 +111,33 @@ export default function CookiesConsent() {
                   className="text-primary hover:text-primary/80 underline font-medium transition-colors"
                 >
                   Cookie Policy
-                </a>
-                {" "}and{" "}
+                </a>{" "}
+                and{" "}
                 <a
                   href="/privacy"
                   className="text-primary hover:text-primary/80 underline font-medium transition-colors"
                 >
                   Privacy Policy
-                </a>
-                {" "}for details.
+                </a>{" "}
+                for details.
               </p>
             </div>
           </div>
 
           {/* Right side - Decline and Accept, equal weight */}
           <div className="grid grid-cols-2 gap-3 lg:shrink-0 w-full sm:w-auto">
-            <Button size="lg" onClick={() => saveConsent("declined")} className={CHOICE_BUTTON_CLASS}>
+            <Button
+              size="lg"
+              onClick={() => saveConsent("declined")}
+              className={CHOICE_BUTTON_CLASS}
+            >
               Decline
             </Button>
-            <Button size="lg" onClick={() => saveConsent("accepted")} className={CHOICE_BUTTON_CLASS}>
+            <Button
+              size="lg"
+              onClick={() => saveConsent("accepted")}
+              className={CHOICE_BUTTON_CLASS}
+            >
               Accept
             </Button>
           </div>

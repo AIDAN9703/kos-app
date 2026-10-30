@@ -48,10 +48,11 @@ export function OwnerMenu({ accountId, name }: { accountId: string; name: string
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
+          {/* size-11: level with the header's other buttons. */}
           <Button
             variant="glass"
-            size="icon"
-            className="size-11 border-0"
+            size="icon-round"
+            className="size-11"
             aria-label="More for this owner"
           >
             <MoreHorizontal className="size-4" />

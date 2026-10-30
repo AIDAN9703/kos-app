@@ -8,6 +8,7 @@ import * as inquiryDoor from "@/features/inquiries/inquiries.data";
 import { RuleError, SlotTakenError, type RuleViolation } from "@/shared/lib/errors";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 import { formatCents } from "@/shared/money/cents";
+import { parsePortal } from "./staff-portal";
 import * as boardDoor from "./trips-board.data";
 import * as tripDoor from "./trip.data";
 import type { PricePreview, TripActionResult } from "./trip-page.types";
@@ -71,8 +72,14 @@ async function run<T>(
 
 // ── The composer ──
 
-export async function previewPriceAction(raw: unknown): Promise<TripActionResult<PricePreview>> {
-  return run(() => tripDoor.previewPrice(raw), { fallback: "Couldn't price the trip." });
+/** `portal`: the composer's (its route); the broker portal prices as a broker sees it. */
+export async function previewPriceAction(
+  raw: unknown,
+  portal?: unknown
+): Promise<TripActionResult<PricePreview>> {
+  return run(() => tripDoor.previewPrice(raw, parsePortal(portal)), {
+    fallback: "Couldn't price the trip.",
+  });
 }
 
 export async function searchCustomersAction(

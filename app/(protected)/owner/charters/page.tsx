@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedNav } from "@/shared/admin/filters/SegmentedPills";
 import { CharterList } from "@/features/owner-dashboard/components/CharterList";
@@ -11,23 +13,45 @@ import {
   requireOwnerPortal,
 } from "@/features/owner-dashboard/owner.data";
 
+export const metadata: Metadata = { title: "Charters · Owner portal" };
+
 const VIEWS = [
   {
     key: "requests",
     label: "Requests",
-    empty: "No requests right now. KOS asks you here before booking your boat.",
+    emptyTitle: "No requests",
+    empty: "KOS asks you here before booking your boat.",
   },
-  { key: "upcoming", label: "Upcoming", empty: "Nothing booked on your boats right now." },
-  { key: "past", label: "Past", empty: "No completed charters yet." },
-  { key: "cancelled", label: "Cancelled", empty: "No cancelled charters." },
+  {
+    key: "upcoming",
+    label: "Upcoming",
+    emptyTitle: "Nothing booked ahead",
+    empty: "Booked charters on your boats show here.",
+  },
+  {
+    key: "past",
+    label: "Past",
+    emptyTitle: "No past charters",
+    empty: "Charters show here once they've sailed.",
+  },
+  {
+    key: "cancelled",
+    label: "Cancelled",
+    emptyTitle: "No cancelled charters",
+    empty: "Cancelled charters on your boats show here.",
+  },
 ] as const;
 
 type View = (typeof VIEWS)[number]["key"];
 
-const hrefFor = (key: View) =>
-  key === "upcoming" ? "/owner/charters" : `/owner/charters?view=${key}`;
+const hrefFor = (key: View) => `/owner/charters?view=${key}`;
 
-/** Charters (PORTALS 4.1): Requests · Upcoming · Past · Cancelled. Every row opens its charter page. */
+/**
+ * Charters (PORTALS 4.1): Requests · Upcoming · Past · Cancelled, each with
+ * its count. Opens on the first tab with something in it (Requests while
+ * any wait on them), so the first thing an owner sees isn't an empty box.
+ * Every row opens its charter page.
+ */
 export default async function OwnerChartersPage({
   searchParams,
 }: {
@@ -52,54 +76,46 @@ export default async function OwnerChartersPage({
     past: groups.past.length,
     cancelled: groups.cancelled.length,
   };
-  const view: View = VIEWS.some((v) => v.key === params.view) ? (params.view as View) : "upcoming";
+  const asked = VIEWS.find((v) => v.key === params.view)?.key;
+  const view: View =
+    asked ??
+    (waiting.length > 0
+      ? "requests"
+      : (VIEWS.find((v) => v.key !== "requests" && counts[v.key] > 0)?.key ?? "upcoming"));
   const current = VIEWS.find((v) => v.key === view)!;
+  const rows = view === "requests" ? answered : groups[view];
 
   return (
-    <GlassPage compact>
-      {/* One centered column, like Overview and the charter page. */}
-      <div className="mx-auto w-full max-w-3xl">
-        <GlassHeader title="Charters" />
+    <GlassPage width="site">
+      <GlassHeader title="Charters" />
+      <div className="flex flex-col gap-5">
         {/* The pills under the title, like the staff list pages. A big count can still
-            outgrow a phone: then they scroll in their own row, not the page. */}
-        <div className="-mx-1 mb-4 overflow-x-auto px-1 [scrollbar-width:none]">
-          <SegmentedNav
-            label="Show"
-            activeHref={hrefFor(view)}
-            links={VIEWS.map((v) => ({
-              href: hrefFor(v.key),
-              label: v.label,
-              // No count on an empty tab.
-              count: counts[v.key] > 0 ? counts[v.key] : undefined,
-            }))}
-            // On a phone the pills share the row, like the portal's tabs, so all four fit.
-            fill
-          />
-        </div>
-        {view === "requests" ? (
-          <div className="flex flex-col gap-4">
-            {waiting.map((r) => (
-              <RequestCard key={r.tripBoatId} view={r} now={now} />
-            ))}
-            {answered.length > 0 || waiting.length === 0 ? (
-              <GlassPanel className="p-0">
-                <CharterList
-                  charters={answered}
-                  empty={current.empty}
-                  showMoney={owner.canSeeMoney}
-                />
-              </GlassPanel>
-            ) : null}
-          </div>
-        ) : (
-          <GlassPanel className="p-0">
-            <CharterList
-              charters={groups[view]}
-              empty={current.empty}
-              showMoney={owner.canSeeMoney}
-            />
+            outgrow a phone: then they scroll and fade in their own track, not the page. */}
+        <SegmentedNav
+          label="Show"
+          activeHref={hrefFor(view)}
+          links={VIEWS.map((v) => ({
+            href: hrefFor(v.key),
+            label: v.label,
+            // No count on an empty tab.
+            count: counts[v.key] > 0 ? counts[v.key] : undefined,
+          }))}
+          // On a phone the pills share the row, like the portal's tabs, so all four fit.
+          fill
+        />
+
+        {view === "requests"
+          ? waiting.map((r) => (
+              <RequestCard key={r.tripBoatId} view={r} now={now} readOnly={owner.viewOnly} />
+            ))
+          : null}
+        {rows.length > 0 ? (
+          <GlassPanel flush>
+            <CharterList charters={rows} showMoney={owner.canSeeMoney} now={now} />
           </GlassPanel>
-        )}
+        ) : view !== "requests" || waiting.length === 0 ? (
+          <EmptyState title={current.emptyTitle}>{current.empty}</EmptyState>
+        ) : null}
       </div>
     </GlassPage>
   );

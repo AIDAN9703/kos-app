@@ -8,7 +8,7 @@ import { tripBoatIdOfToken } from "./domain/owner-link";
 import type { OwnerCharterView } from "./owner-answer.types";
 import { ownerCharterView } from "./owner-charter-view";
 import { ownerLinkSeed, ownerLinkValid } from "./owner-link";
-import { getOwnerAskFact } from "./queries/owner-asks.reads";
+import { getBoatTitle, getOwnerAskFact } from "./queries/owner-asks.reads";
 import { getUserName } from "./queries/trips.reads";
 import { ownerAnswerSchema } from "./trip.validation";
 import * as tripUseCases from "./use-cases";
@@ -42,11 +42,14 @@ export async function getOwnerAnswerPage(token: string): Promise<OwnerCharterVie
   ) {
     throw new AccessDenied(NOT_FOUND, 404);
   }
-  const [captainName, answeredBy] = await Promise.all([
+  const [captainName, answeredBy, title] = await Promise.all([
     f.captainUserId ? getUserName(db, f.captainUserId) : null,
     f.ownerConfirmedByUserId ? getUserName(db, f.ownerConfirmedByUserId) : null,
+    getBoatTitle(db, f.boatId),
   ]);
-  return ownerCharterView(f, { now: new Date(), seesPay: false, captainName, answeredBy });
+  const view = ownerCharterView(f, { now: new Date(), seesPay: false, captainName, answeredBy });
+  // The boat by its public title, as the owner portal's charter page names it.
+  return { ...view, boatName: title ?? view.boatName };
 }
 
 /** Yes, or no with its reason and the block tick (answerByLink). */

@@ -1,37 +1,35 @@
 import Link from "next/link";
-import { Wallet } from "lucide-react";
 import type { RecentMoneyVM } from "@/features/reports/today.types";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { PanelEmpty } from "./PanelEmpty";
+
+/** Lines the side shows; phones show five. The rest are on Money. */
+const SHOWN = 8;
 
 /**
- * Recent money (PORTALS 9.1), the right rail: payments in, refunds and owner
- * payouts out, newest first, with signed amounts and no icons. It runs the
- * left column's height on wide screens and scrolls inside; tablets show ten
- * lines and phones five.
+ * Recent money (PORTALS 9.1), Today's side column: payments in, refunds and
+ * owner payouts out, newest first, with signed amounts and no icons. It's as
+ * tall as its lines (eight, five on a phone), its own stack beside Needs you
+ * and Next 7 days, and the list runs to the panel's foot.
  */
-export function RecentMoney({ lines, className }: { lines: RecentMoneyVM; className?: string }) {
+export function RecentMoney({ lines }: { lines: RecentMoneyVM }) {
   return (
     <GlassPanel
       title="Recent money"
       aside={
-        <Button
-          asChild
-          variant="glass"
-          className="h-9 rounded-full border-0 px-4 text-[13px] font-semibold"
-        >
+        <Button asChild variant="glass" size="pill-sm">
           <Link href="/admin/money">Open Money</Link>
         </Button>
       }
-      className={cn("gap-4", className)}
+      flush={lines.length > 0}
     >
       {lines.length === 0 ? (
-        <PanelEmpty icon={Wallet} title="No money has moved yet" className="flex-1" />
+        <EmptyLine>No money has moved yet.</EmptyLine>
       ) : (
-        <ul className="-mx-5 min-h-0 flex-1 divide-y divide-glass-border overflow-y-auto border-y border-glass-border max-xl:[&>li:nth-child(n+11)]:hidden max-md:[&>li:nth-child(n+6)]:hidden">
-          {lines.map((l) => (
+        <ul className="divide-y divide-glass-border border-t border-glass-border max-md:[&>li:nth-child(n+6)]:hidden">
+          {lines.slice(0, SHOWN).map((l) => (
             <li key={l.id}>
               <Link
                 href={`/admin/trips/${l.tripId}`}

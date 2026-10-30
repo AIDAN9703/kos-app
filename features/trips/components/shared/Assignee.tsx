@@ -48,7 +48,8 @@ export function ClaimButton({
     <Button
       type="button"
       variant="glass"
-      className={cn("h-8 rounded-full border-0 px-4 text-[13px] font-semibold", className)}
+      size="pill-sm"
+      className={className}
       disabled={busy}
       onClick={onClick}
     >
@@ -132,7 +133,7 @@ export function AssigneeControl({
           <button
             type="button"
             disabled={busy}
-            className="inline-flex h-9 min-w-0 items-center gap-2 rounded-full bg-glass-strong py-0 pl-1 pr-3 font-semibold text-foreground transition-colors hover:bg-foreground/15 disabled:opacity-60"
+            className="inline-flex h-9 min-w-0 items-center gap-2 rounded-full bg-glass-strong py-0 pl-1 pr-3 font-semibold text-foreground transition-colors hover:bg-glass-hover disabled:opacity-60 data-[state=open]:bg-glass-hover"
           >
             {assigned ? <StaffAvatar name={assigned.name} /> : null}
             <span className={cn("truncate", !assigned && "pl-2 text-muted-foreground")}>

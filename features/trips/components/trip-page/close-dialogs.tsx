@@ -37,14 +37,14 @@ function Footer({
   destructive?: boolean;
 }) {
   return (
-    <DialogFooter className="gap-2">
-      <Button type="button" variant="glass" className="border-0" onClick={onClose} disabled={busy}>
+    <DialogFooter>
+      <Button type="button" variant="glass" size="pill" onClick={onClose} disabled={busy}>
         Cancel
       </Button>
       <Button
         type="submit"
         variant={destructive ? "destructive" : "default"}
-        className="rounded-full px-5 font-semibold"
+        size="pill"
         disabled={busy || disabled}
       >
         {busy ? <Loader2 className="size-4 animate-spin" /> : label}
@@ -70,7 +70,7 @@ export function LostDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =>
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Mark {trip.tripRef} lost</DialogTitle>
@@ -121,7 +121,7 @@ export function PayLaterDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Reserve with pay later</DialogTitle>
@@ -163,7 +163,7 @@ export function MoveOrRefundDialog({
   const { showDetails } = useTripEditing();
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Move or refund</DialogTitle>
           <DialogDescription>
@@ -172,12 +172,12 @@ export function MoveOrRefundDialog({
             back.
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="gap-2">
+        <DialogFooter>
           {trip.viewer.canCancelPaid ? (
             <Button
               type="button"
               variant="glass"
-              className="border-0"
+              size="pill"
               onClick={() => {
                 onClose();
                 onCancelAndRefund();
@@ -188,7 +188,7 @@ export function MoveOrRefundDialog({
           ) : null}
           <Button
             type="button"
-            className="rounded-full px-5 font-semibold"
+            size="pill"
             onClick={() => {
               onClose();
               showDetails();

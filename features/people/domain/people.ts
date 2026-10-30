@@ -1,3 +1,4 @@
+import { initials } from "@/shared/lib/utils/people-display";
 import { formatBps as percentFromBps } from "@/shared/money/cents";
 
 /**
@@ -42,6 +43,25 @@ export const PEOPLE_FILTER_LABELS: Record<PeopleFilter, string> = {
   hasLogin: "Has a login",
   deactivated: "Deactivated",
 };
+
+/**
+ * The filters that mean something on each pill (none = Everyone). Consent
+ * is a guest's; owner records have no login; every captain, crew member and
+ * staff member signs in, so "Has a login" would match them all.
+ */
+export function peopleFiltersFor(pill: PeoplePill | null): readonly PeopleFilter[] {
+  switch (pill) {
+    case "owner":
+      return [];
+    case "crew":
+    case "staff":
+      return ["deactivated"];
+    case "broker":
+      return ["hasLogin", "deactivated"];
+    default:
+      return PEOPLE_FILTERS;
+  }
+}
 
 /**
  * What a row is:
@@ -101,19 +121,6 @@ export interface PersonListRow {
   userId: string | null;
   brokerId: string | null;
   lastActivityAt: Date | null;
-}
-
-/** "Maria Alvarez" → "MA", "bayview marine llc" → "BM", "" → "?". */
-export function initials(name: string): string {
-  const words = name
-    .trim()
-    .split(/\s+/)
-    .map((w) => w.replace(/[^\p{L}\p{N}]/gu, ""))
-    .filter(Boolean);
-  if (words.length === 0) return "?";
-  const first = words[0][0];
-  const second = words.length > 1 ? words[1][0] : (words[0][1] ?? "");
-  return `${first}${second}`.toUpperCase();
 }
 
 /** The chips a row's facts give, in PERSON_ROLES order. */
@@ -184,7 +191,13 @@ export function toPersonListRow(f: PersonFacts): PersonListRow {
  * The one number a phone-width row shows beside the name, per pill (PORTALS
  * 9.6 Mobile): Owed now for owners, Next trip for crew, Trips for guests.
  */
-export type PillKeyNumber = "owedNow" | "nextTrip" | "trips" | "commission" | "openWork" | "lastActivity";
+export type PillKeyNumber =
+  | "owedNow"
+  | "nextTrip"
+  | "trips"
+  | "commission"
+  | "openWork"
+  | "lastActivity";
 
 export function pillKeyNumber(pill: PeoplePill | null): PillKeyNumber {
   switch (pill) {
@@ -224,9 +237,11 @@ export type CanonicalPerson =
  * the owner face. Null when the id is nobody.
  */
 export function resolveCanonicalPerson(id: string, found: PersonIdLookup): CanonicalPerson | null {
-  if (found.customer) return { kind: "customer", id: found.customer.id, redirect: found.customer.id !== id };
+  if (found.customer)
+    return { kind: "customer", id: found.customer.id, redirect: found.customer.id !== id };
   if (found.user) {
-    if (found.user.customerId) return { kind: "customer", id: found.user.customerId, redirect: true };
+    if (found.user.customerId)
+      return { kind: "customer", id: found.user.customerId, redirect: true };
     return { kind: "user", id: found.user.id, redirect: found.user.id !== id };
   }
   if (found.broker) {
@@ -273,10 +288,13 @@ export function formatBps(bps: number | null): string | null {
  * "12.5", "12.5%" or " 10 " → basis points (1250, 1000); blank → null
  * (no default rate). Anything else, or outside 0–100%, is an error message.
  */
-export function parsePercentToBps(raw: string | null | undefined): { ok: true; bps: number | null } | { ok: false; message: string } {
+export function parsePercentToBps(
+  raw: string | null | undefined
+): { ok: true; bps: number | null } | { ok: false; message: string } {
   const text = (raw ?? "").trim().replace(/%$/, "").trim();
   if (text === "") return { ok: true, bps: null };
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text)) return { ok: false, message: "Enter a percent, like 10 or 12.5" };
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text))
+    return { ok: false, message: "Enter a percent, like 10 or 12.5" };
   const bps = Math.round(Number(text) * 100);
   if (bps > 10_000) return { ok: false, message: "A commission can't be over 100%" };
   return { ok: true, bps };

@@ -10,6 +10,7 @@ import {
   payoutAmount,
   rateLength,
   tripLength,
+  ownerDay,
   tripTimeRange,
 } from "./owner-presentation";
 import type { OwnerBoat, OwnerCharter } from "./owner.types";
@@ -49,7 +50,11 @@ describe("ownerCharterStatus", () => {
     expect(ownerCharterStatus("REQUESTED", { ...none, askedAt: PAST })).toBe("REQUEST");
     expect(ownerCharterStatus("QUOTED", { ...none, confirmedAt: PAST })).toBe("REQUEST");
     expect(ownerCharterStatus("RESERVED", { ...none, askedAt: PAST })).toBe("BOOKED");
-    const request = charter({ status: "REQUEST", stage: "REQUESTED", startsAt: new Date("2099-01-01") });
+    const request = charter({
+      status: "REQUEST",
+      stage: "REQUESTED",
+      startsAt: new Date("2099-01-01"),
+    });
     expect(buildStatement([request])).toEqual([]);
   });
 });
@@ -113,7 +118,10 @@ describe("ownerPayState", () => {
     ).toBe("SENDING");
     expect(
       ownerPayState(
-        { ...base, position: position({ owedCents: 100_00, heldCents: 60_00, pendingCents: 40_00 }) },
+        {
+          ...base,
+          position: position({ owedCents: 100_00, heldCents: 60_00, pendingCents: 40_00 }),
+        },
         NOW
       )
     ).toBe("HELD");
@@ -141,7 +149,14 @@ function charter(over: Partial<OwnerCharter> = {}): OwnerCharter {
     paidOutCents: 0,
     heldCents: 0,
     payState: "BOOKED",
-    answer: { state: "YES", askedAt: null, dueAt: null, answeredAt: null, via: "AUTO", declineReason: null },
+    answer: {
+      state: "YES",
+      askedAt: null,
+      dueAt: null,
+      answeredAt: null,
+      via: "AUTO",
+      declineReason: null,
+    },
     ...over,
   };
 }
@@ -156,7 +171,8 @@ describe("charterStatus and payoutAmount", () => {
 
   it("words a request by the owner's answer", () => {
     const request = (state: OwnerCharter["answer"]["state"]) =>
-      charterStatus(charter({ status: "REQUEST", answer: { ...charter().answer, state } }), NOW).label;
+      charterStatus(charter({ status: "REQUEST", answer: { ...charter().answer, state } }), NOW)
+        .label;
     expect(request("WAITING")).toBe("Waiting on you");
     expect(request("LATE")).toBe("Answer late");
     expect(request("YES")).toBe("You said yes");
@@ -189,7 +205,7 @@ describe("the owner's boat page tabs (PORTALS 4.2)", () => {
 
 describe("formats", () => {
   it("reads times on the boat's clock", () => {
-    expect(tripTimeRange(charter())).toBe("10:00 AM – 2:00 PM");
+    expect(tripTimeRange(charter())).toBe("10:00 AM–2:00 PM");
     expect(
       tripTimeRange(
         charter({
@@ -197,8 +213,12 @@ describe("formats", () => {
           endsAt: new Date("2026-07-06T14:00:00Z"),
         })
       )
-    ).toBe("Jul 4 – Jul 6");
+    ).toBe("Jul 4–Jul 6");
     expect(tripLength(charter())).toBe("4 hours");
+    expect(ownerDay(new Date("2026-10-28T14:00:00Z"), "America/New_York", NOW)).toBe("Wed, Oct 28");
+    expect(ownerDay(new Date("2027-01-09T14:00:00Z"), "America/New_York", NOW)).toBe(
+      "Sat, Jan 9, 2027"
+    );
     expect(rateLength({ unit: "DAY", quantity: 1 })).toBe("1 day");
     expect(rateLength({ unit: "HOUR", quantity: 6 })).toBe("6 hours");
   });
@@ -252,6 +272,8 @@ describe("buildOwnerAnalytics", () => {
     expect(kpis.earningsThisYearCents).toBe(300_00 + 1_000_00 + 1_200_00);
     expect(kpis.pendingPayoutCents).toBe(300_00);
     expect(kpis.bookedAheadCents).toBe(1_200_00);
+    // Still coming: the kept share waiting for its payout, and the charter ahead.
+    expect(kpis.comingToYouCents).toBe(300_00 + 1_200_00);
     expect(kpis.hoursThisYear).toBe(8);
     expect(byBoat[0].charters).toBe(2);
   });

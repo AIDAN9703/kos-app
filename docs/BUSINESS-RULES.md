@@ -172,7 +172,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
     Instant Book boat is Pre-approved.
   - **KOS fleet** boats are always Pre-approved.
 
-  If a trip isn't Confirmed 48 hours before it starts ❓, staff are alerted.
+  If a trip isn't Confirmed 48 hours before it starts ❓, staff are alerted. The
+  alert is about the owner, and it stops once the trip has started (a trip that
+  already sailed is past asking).
 - **6.4** Changing the boat or the time on a Confirmed trip sends it back to Reserved
   until it's reconfirmed.
 - **6.5** A trip becomes Completed automatically once it ends, and never before. Staff

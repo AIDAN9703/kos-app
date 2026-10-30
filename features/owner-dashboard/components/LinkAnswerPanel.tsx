@@ -103,12 +103,12 @@ export function LinkAnswerPanel({
           </span>
         </label>
       )}
-      <Button asChild variant="glass" className="h-12 w-full border-0 px-6 font-semibold">
-        <Link href="/owner">See all your charters</Link>
-      </Button>
-      <p className="-mt-2 text-center text-[13px] text-muted-foreground">
-        Sign in, or set up a login
-      </p>
+      <div className="flex flex-col gap-2">
+        <Button asChild variant="glass" size="pill" className="w-full">
+          <Link href="/owner">See all your charters</Link>
+        </Button>
+        <p className="text-center text-[13px] text-muted-foreground">Sign in, or set up a login</p>
+      </div>
     </div>
   );
 }

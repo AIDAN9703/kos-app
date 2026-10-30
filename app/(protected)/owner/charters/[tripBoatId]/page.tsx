@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { KOS_CONTACT_PHONE } from "@/features/messaging/templates/draft";
 import { OwnerCharterPage } from "@/features/owner-dashboard/components/OwnerCharterPage";
+import { ownerDay } from "@/features/owner-dashboard/owner-presentation";
 import { charterPayoutWords, lastPayoutFor } from "@/features/owner-dashboard/payout-words";
 import {
   getMyCharters,
@@ -11,6 +13,21 @@ import {
 import { getMyPayoutSetup, getMyPayouts } from "@/features/owner-payouts/owner-payouts.data";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { AccessDenied } from "@/shared/lib/errors";
+
+/** "Wed, Oct 28 · KOS-1005 · Owner portal": the same read as the page (cached). */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ tripBoatId: string }>;
+}): Promise<Metadata> {
+  const { tripBoatId } = await params;
+  const view = await getMyCharterView(tripBoatId).catch(() => null);
+  return {
+    title: view
+      ? `${ownerDay(view.startsAt, view.timezone, new Date())} · ${view.tripRef} · Owner portal`
+      : "Charter · Owner portal",
+  };
+}
 
 /**
  * One charter in the owner portal (PORTALS 9.11): the shared charter page,
@@ -54,10 +71,10 @@ export default async function OwnerCharterRoute({
   }
 
   return (
-    <GlassPage>
+    <GlassPage width="site">
       <OwnerCharterPage
         view={view}
-        frame={{ kind: "portal" }}
+        frame={{ kind: "portal", readOnly: owner.viewOnly }}
         payout={payout}
         lastPayout={lastPayout}
         deciding={deciding}

@@ -55,7 +55,7 @@ const MobileNavigation: React.FC<MobileNavigationProps> = ({ navigationData, use
         </button>
       </SheetTrigger>
 
-      <SheetContent side="left" className="w-full max-w-sm p-0">
+      <SheetContent side="left" className="w-full max-w-sm rounded-none p-0 sm:rounded-r-2xl">
         <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
 
         <div className="flex flex-col h-full">

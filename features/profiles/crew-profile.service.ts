@@ -1,14 +1,15 @@
 import "server-only";
 
 /**
- * Crew profile: assignment lists, admin entity table, and promote-from-admin.
+ * Crew profile: the trip page's crew picker, and promote-from-admin. Who may
+ * be put on a trip is setCrew's check (features/trips/domain/crew-rules).
  */
 
 import { db } from "@/database/client";
 import { crewProfiles, users, type crewStatusEnum } from "@/database/schema";
 import { and, asc, eq } from "drizzle-orm";
 import type { PromoteCrewFormInput } from "@/features/profiles/promote-crew.validation";
-import { addUserRole, notDeactivatedSql } from "@/features/users/user-access.service";
+import { addUserRole, hasRoleSql, notDeactivatedSql } from "@/features/users/user-access.service";
 import type { Role } from "@/shared/lib/auth/permissions";
 
 type CrewStatus = (typeof crewStatusEnum.enumValues)[number];
@@ -17,7 +18,11 @@ type CrewStatus = (typeof crewStatusEnum.enumValues)[number];
 const NON_PROMOTABLE_CREW_STATUSES = new Set<CrewStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
 
 class CrewProfileService {
-  /** Crew available for booking assignment (active profile + active user). */
+  /**
+   * Crew the trip page's picker offers: an active profile on an active login
+   * with the crew role that isn't deactivated, so setCrew takes everyone it
+   * lists (crew-rules).
+   */
   async getCrewForAssignment() {
     return db
       .select({
@@ -28,22 +33,16 @@ class CrewProfileService {
       })
       .from(crewProfiles)
       .innerJoin(users, eq(crewProfiles.userId, users.id))
-      .where(and(eq(crewProfiles.status, "ACTIVE"), eq(users.status, "ACTIVE"), notDeactivatedSql()))
+      .where(
+        and(
+          eq(crewProfiles.status, "ACTIVE"),
+          eq(users.status, "ACTIVE"),
+          hasRoleSql("crew"),
+          notDeactivatedSql()
+        )
+      )
       .orderBy(asc(users.lastName), asc(users.firstName))
       .limit(200);
-  }
-
-  /** May this person be put on a trip as crew? (an active crew profile) */
-  async isAssignable(userId: string): Promise<boolean> {
-    const [row] = await db
-      .select({ id: users.id })
-      .from(crewProfiles)
-      .innerJoin(users, eq(crewProfiles.userId, users.id))
-      .where(
-        and(eq(users.id, userId), eq(crewProfiles.status, "ACTIVE"), eq(users.status, "ACTIVE"), notDeactivatedSql())
-      )
-      .limit(1);
-    return row != null;
   }
 
   /**

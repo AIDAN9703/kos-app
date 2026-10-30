@@ -59,22 +59,21 @@ export function DateTimePicker({
   timeZone,
 }: DateTimePickerProps) {
   const [open, setOpen] = React.useState(false);
-  const [time, setTime] = React.useState("09:00");
+  // The time for a day picked while nothing is stored yet.
+  const [pickedTime, setPickedTime] = React.useState("09:00");
   const date = value ? new Date(value) : undefined;
   const isValid = date && !isNaN(date.getTime());
   // Boat-local wall clock for the stored instant (e.g. "2026-08-17", "08:00").
   const boatDateStr = isValid ? formatBoatLocal(date!, timeZone, "yyyy-MM-dd") : "";
   const boatTimeStr = isValid ? formatBoatLocal(date!, timeZone, "HH:mm") : "";
+  // The boat's day at the browser's midnight (the calendar's days). From the string, not the
+  // instant, so the grid opens on the boat's month even where the browser is on another day.
+  const boatDay = boatDateStr ? new Date(`${boatDateStr}T00:00:00`) : undefined;
   const zoneLabel = formatBoatLocal(date ?? new Date(), timeZone, "zzz");
-
-  React.useEffect(() => {
-    if (!boatTimeStr) return;
-    const [hh, mm] = boatTimeStr.split(":").map(Number);
-    const snapped = Math.round(mm / 30) * 30;
-    const h = snapped === 60 ? hh + 1 : hh;
-    const m = snapped === 60 ? 0 : snapped;
-    setTime(`${String(h % 24).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
-  }, [boatTimeStr]);
+  // The stored minute exactly, from the first render: picking only a new day
+  // keeps it, and the list offers a minute off the half hour (14:59) as-is.
+  const time = boatTimeStr || pickedTime;
+  const timeOptions = TIME_OPTIONS.includes(time) ? TIME_OPTIONS : [...TIME_OPTIONS, time].sort();
 
   /** dateStr is a plain calendar day; both are read as the BOAT's wall clock. */
   const apply = (dateStr: string, t: string) => {
@@ -89,7 +88,7 @@ export function DateTimePicker({
   };
 
   const onTimeSelect = (t: string) => {
-    setTime(t);
+    setPickedTime(t);
     apply(boatDateStr || format(new Date(), "yyyy-MM-dd"), t);
   };
 
@@ -113,7 +112,8 @@ export function DateTimePicker({
           <Calendar
             mode="single"
             navLayout="around"
-            selected={boatDateStr ? new Date(`${boatDateStr}T00:00:00`) : undefined}
+            selected={boatDay}
+            defaultMonth={boatDay}
             onSelect={onDateSelect}
             initialFocus
           />
@@ -123,7 +123,7 @@ export function DateTimePicker({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {TIME_OPTIONS.map((t) => (
+                {timeOptions.map((t) => (
                   <SelectItem key={t} value={t}>
                     {to12Hour(t)}
                   </SelectItem>

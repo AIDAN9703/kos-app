@@ -1,117 +1,85 @@
 "use client";
 
 import { useTransition } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, LogOut, Users } from "lucide-react";
+import { Check, Undo2, UserRound, Users } from "lucide-react";
 import { switchMyOwnerAction } from "@/features/owner-accounts/owner-accounts.actions";
 import { OWNER_ROLE_LABELS } from "@/features/owner-accounts/owner-accounts.constants";
-import { Avatar, AvatarImage } from "@/shared/components/ui/avatar";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
+  AccountMenu,
+  AccountMenuLink,
+  type TopNavUser,
+} from "@/shared/admin/components/top-nav/AccountMenu";
+import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
-import { DefaultUserAvatarFallback } from "@/shared/lib/utils/user-utils";
 import { exitOwnerViewAction } from "../owner.actions";
 import type { OwnerView } from "../owner.types";
 
 /**
- * The owner portal's account menu (PORTALS 4.1): who's signed in, Team (the
- * Owner role), the owners they can switch between, and Exit back to their
- * customer account.
+ * The owner portal's account menu (PORTALS 4.1): the portals' AccountMenu
+ * with the owner's items in the middle: Team (the Owner role), the owners
+ * they can switch between, and the way out: back to their customer account,
+ * or, in an admin's "Open as owner", Back to admin, which ends the view.
  */
-export function OwnerAccountMenu({
-  view,
-  user,
-}: {
-  view: OwnerView;
-  user: { name: string; email: string; image: string | null };
-}) {
+export function OwnerAccountMenu({ view, user }: { view: OwnerView; user: TopNavUser }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const team = view.role === "OWNER";
+  const switching = view.memberships.length > 1;
+
   return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Account"
-          disabled={pending}
-          className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Avatar className="size-10 ring-1 ring-glass-border">
-            <AvatarImage src={user.image || undefined} alt={user.name} />
-            <DefaultUserAvatarFallback size="sm" />
-          </Avatar>
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={10} className="w-64 rounded-xl">
-        <DropdownMenuLabel className="font-normal">
-          <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
-          <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+    <AccountMenu user={user} portal="owner" busy={pending}>
+      {team ? (
+        <AccountMenuLink href="/owner/team" icon={Users}>
+          Team
+        </AccountMenuLink>
+      ) : null}
+      {team && switching ? <DropdownMenuSeparator /> : null}
+      {switching ? (
+        <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+          Switch owner
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        {view.role === "OWNER" ? (
-          <DropdownMenuItem asChild className="cursor-pointer gap-2">
-            <Link href="/owner/team">
-              <Users className="size-4" />
-              Team
-            </Link>
-          </DropdownMenuItem>
-        ) : null}
-        {view.memberships.length > 1 ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-              Switch owner
-            </DropdownMenuLabel>
-            {view.memberships.map((m) => (
-              <DropdownMenuItem
-                key={m.accountId}
-                className="cursor-pointer gap-2"
-                onSelect={() =>
-                  start(async () => {
-                    if (m.accountId === view.accountId) return;
-                    await switchMyOwnerAction(m.accountId);
-                    router.push("/owner");
-                    router.refresh();
-                  })
-                }
-              >
-                <Check
-                  aria-hidden
-                  className={m.accountId === view.accountId ? "size-4" : "size-4 opacity-0"}
-                />
-                <span className="min-w-0 flex-1 truncate">{m.accountName}</span>
-                <span className="text-xs text-muted-foreground">
-                  {OWNER_ROLE_LABELS[m.role].label}
-                </span>
-              </DropdownMenuItem>
-            ))}
-          </>
-        ) : null}
-        <DropdownMenuSeparator />
-        {view.viewOnly ? (
-          // "Open as owner": Exit ends the read-only view and goes back to the owner face.
-          <DropdownMenuItem
-            className="cursor-pointer gap-2"
-            onSelect={() => start(() => exitOwnerViewAction())}
-          >
-            <LogOut className="size-4" />
-            Back to admin
-          </DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem asChild className="cursor-pointer gap-2">
-            <Link href="/profile">
-              <LogOut className="size-4" />
-              Exit
-            </Link>
-          </DropdownMenuItem>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      ) : null}
+      {switching
+        ? view.memberships.map((m) => (
+            <DropdownMenuItem
+              key={m.accountId}
+              className="cursor-pointer"
+              onSelect={() =>
+                start(async () => {
+                  if (m.accountId === view.accountId) return;
+                  await switchMyOwnerAction(m.accountId);
+                  router.push("/owner");
+                  router.refresh();
+                })
+              }
+            >
+              <Check aria-hidden className={m.accountId === view.accountId ? "" : "opacity-0"} />
+              <span className="min-w-0 flex-1 truncate">{m.accountName}</span>
+              <span className="text-xs text-muted-foreground">
+                {OWNER_ROLE_LABELS[m.role].label}
+              </span>
+            </DropdownMenuItem>
+          ))
+        : null}
+      {switching ? <DropdownMenuSeparator /> : null}
+      {view.viewOnly ? (
+        <DropdownMenuItem
+          className="cursor-pointer"
+          onSelect={() => start(() => exitOwnerViewAction())}
+        >
+          {/* Not Sign out's door: this ends the read-only view and goes back. */}
+          <Undo2 />
+          Back to admin
+        </DropdownMenuItem>
+      ) : (
+        <AccountMenuLink href="/profile" icon={UserRound}>
+          Your profile
+        </AccountMenuLink>
+      )}
+    </AccountMenu>
   );
 }

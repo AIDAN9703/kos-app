@@ -5,8 +5,9 @@ import { updateBoat } from "@/features/boats/boat.actions";
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
 import { insuranceState, type InsuranceState } from "@/features/boats/domain/boat-page";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { Button } from "@/shared/components/ui/button";
+import { DatePicker } from "@/shared/components/ui/date-picker";
 import { ImageUpload } from "@/shared/components/ui/image-upload";
-import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { localDate } from "@/shared/domain/local-time";
 import type { ActionResponse } from "@/shared/lib/types/types";
@@ -38,7 +39,8 @@ const staffSave: InsuranceSave = (boatId, patch) =>
  * local day; the door stores the end of it. The owner portal passes its own
  * save. The policy is a private file: View the policy opens it through
  * /api/boats/[id]/insurance, which checks who's asking and signs a link
- * that expires.
+ * that expires. `readOnly` (an admin's "Open as owner") shows it without
+ * pencils; View the policy still opens.
  */
 export function BoatInsurancePanel({
   boatId,
@@ -48,6 +50,7 @@ export function BoatInsurancePanel({
   document,
   now,
   save = staffSave,
+  readOnly = false,
 }: {
   boatId: string;
   timezone: string;
@@ -57,41 +60,51 @@ export function BoatInsurancePanel({
   document?: string | null;
   now: Date;
   save?: InsuranceSave;
+  readOnly?: boolean;
 }) {
   const state = insuranceState(expiry, now);
   return (
-    <GlassPanel title="Insurance">
+    <GlassPanel
+      title="Insurance"
+      aside={readOnly ? <span className="text-[13px] text-muted-foreground">Read-only</span> : null}
+      rows
+    >
       <div id="insurance" className="flex scroll-mt-4 flex-col">
         <EditRow
+          readOnly={readOnly}
           label="Ends"
           value={
             state === "none" || !expiry ? (
               <span className="text-warning">Not set</span>
             ) : (
-              <EndsChip state={state} expiry={expiry} timezone={timezone} />
+              <EndsChip state={state} expiry={expiry} timezone={timezone} now={now} />
             )
           }
           initial={expiry ? localDate(expiry, timezone) : ""}
           onSave={(day) => save(boatId, { insuranceExpiry: day || null })}
           edit={(draft, set) => (
             <RowField label="Last day it covers">
-              <Input
-                type="date"
-                value={draft}
-                onChange={(e) => set(e.target.value)}
-                className="sm:w-56"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <DatePicker value={draft || null} onChange={set} className="sm:w-56" />
+                {/* A day picker can't be emptied, so taking the date off is its own button. */}
+                {draft ? (
+                  <Button type="button" variant="glass" size="pill-sm" onClick={() => set("")}>
+                    No end date
+                  </Button>
+                ) : null}
+              </div>
             </RowField>
           )}
         />
         <EditRow
+          readOnly={readOnly}
           label="Policy"
           stacked
           value={
             details ? (
               <p className="line-clamp-3 whitespace-pre-line">{details}</p>
             ) : (
-              <span className="text-muted-foreground">No details yet</span>
+              <span className="text-muted-foreground">None yet</span>
             )
           }
           initial={details ?? ""}
@@ -106,6 +119,7 @@ export function BoatInsurancePanel({
         />
         {document !== undefined ? (
           <EditRow
+            readOnly={readOnly}
             label="Document"
             value={
               document ? (
@@ -130,7 +144,7 @@ export function BoatInsurancePanel({
                   entityId={boatId}
                   buttonText={draft ? "Replace the file" : "Upload the policy"}
                   variant="glass"
-                  className="border-0"
+                  size="pill-sm"
                   onUploadComplete={(url) => set(url)}
                 />
                 {draft && draft !== document ? (
@@ -145,19 +159,24 @@ export function BoatInsurancePanel({
   );
 }
 
+/** "Wed, Oct 28", with the year when it isn't this year's; "Ended …" once it has. */
 function EndsChip({
   state,
   expiry,
   timezone,
+  now,
 }: {
   state: Exclude<InsuranceState, "none">;
   expiry: Date;
   timezone: string;
+  now: Date;
 }) {
+  const sameYear =
+    formatInTimeZone(expiry, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
   return (
     <BoatChip tone={CHIP_TONE[state]}>
       {state === "ended" ? "Ended " : ""}
-      {formatInTimeZone(expiry, timezone, "MMM d, yyyy")}
+      {formatInTimeZone(expiry, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy")}
     </BoatChip>
   );
 }

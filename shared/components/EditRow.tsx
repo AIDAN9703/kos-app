@@ -87,7 +87,7 @@ export function EditRow<T>({
   if (draft !== null) {
     return (
       <form
-        className="flex flex-col gap-3 border-b border-glass-border px-1 py-3 last:border-b-0"
+        className="flex flex-col gap-3 border-b border-glass-border py-3 last:border-b-0"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
@@ -136,7 +136,7 @@ export function EditRow<T>({
 
   if (stacked) {
     return (
-      <div className="flex flex-col gap-1.5 border-b border-glass-border py-2.5 pl-1 last:border-b-0">
+      <div className="flex flex-col gap-1.5 border-b border-glass-border py-2.5 last:border-b-0">
         <div className="flex min-h-8 items-center justify-between gap-2">
           <span className="text-[13px] text-muted-foreground">{label}</span>
           <span className="flex items-center gap-2">
@@ -160,6 +160,7 @@ export function EditRow<T>({
         </>
       }
       action={editButton}
+      slot={!readOnly}
     />
   );
 }
@@ -170,23 +171,28 @@ export function EditRow<T>({
  * the right, then `action` where EditRow puts its pencil. Rows line up with
  * EditRow's. On a phone the label takes only its own width (up to the same
  * w-28), so a boat's name or a time has room to stay on one line; values are
- * right-aligned, so the rows still line up.
+ * right-aligned, so the rows still line up. With no `action`, the row keeps
+ * the pencil's room so it lines up with rows that have one; `slot={false}`
+ * (a panel nobody can edit here) lets the value reach the panel's edge.
  */
 export function InfoRow({
   label,
   value,
   action,
+  slot = true,
   className,
 }: {
   label: ReactNode;
   value: ReactNode;
   action?: ReactNode;
+  /** Keep room for a pencil when there's no `action`; false in a read-only panel. */
+  slot?: boolean;
   className?: string;
 }) {
   return (
     <div
       className={cn(
-        "flex min-h-12 items-center gap-3 border-b border-glass-border py-1.5 pl-1 last:border-b-0",
+        "flex min-h-12 items-center gap-3 border-b border-glass-border py-1.5 last:border-b-0",
         className
       )}
     >
@@ -194,7 +200,7 @@ export function InfoRow({
       <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 text-right text-sm font-semibold text-foreground">
         {value}
       </span>
-      {action ?? <span className="size-8 shrink-0" aria-hidden />}
+      {action ?? (slot ? <span className="size-8 shrink-0" aria-hidden /> : null)}
     </div>
   );
 }

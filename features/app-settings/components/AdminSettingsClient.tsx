@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatInTimeZone } from "date-fns-tz";
 
 import { updatePolicyAction } from "@/features/app-settings/app-settings.actions";
+import { TEAM_TIMEZONE } from "@/features/inquiries/components/inquiry-presentation";
 import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
 import { EditableField, type EditableFieldSpec } from "@/shared/components/EditableField";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import type { Policy } from "@/shared/domain/policy";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatCents } from "@/shared/money";
-import { cn } from "@/shared/lib/utils/general-utils";
 
 type NumberKey = Exclude<keyof Policy, "mailingAddress" | "updatedAt">;
 
@@ -29,9 +30,27 @@ interface Row {
 const percent = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-const GROUPS: { title: string; rows: Row[] }[] = [
+/** "Wed, Oct 28", with the year when it isn't this one, in the team's zone (the same on the server and in the browser). */
+function teamDay(at: Date, now: Date): string {
+  const sameYear =
+    formatInTimeZone(at, TEAM_TIMEZONE, "yyyy") === formatInTimeZone(now, TEAM_TIMEZONE, "yyyy");
+  return formatInTimeZone(at, TEAM_TIMEZONE, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+}
+
+interface Group {
+  title: string;
+  /**
+   * Which of the two stacks it's in: Payments on its own, the shorter two
+   * beside it, so the columns end near each other.
+   */
+  stack: 0 | 1;
+  rows: Row[];
+}
+
+const GROUPS: Group[] = [
   {
     title: "Payments",
+    stack: 0,
     rows: [
       {
         key: "serviceFeeBps",
@@ -68,6 +87,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   },
   {
     title: "Quotes and alerts",
+    stack: 1,
     rows: [
       {
         key: "quoteHoldHours",
@@ -97,6 +117,7 @@ const GROUPS: { title: string; rows: Row[] }[] = [
   },
   {
     title: "Pricing",
+    stack: 1,
     rows: [
       {
         key: "brokerMaxDiscountBps",
@@ -156,67 +177,65 @@ export function AdminSettingsClient({ policy }: { policy: Policy }) {
     return { success: true, data: null };
   }
 
+  const panel = (group: Group) => (
+    <GlassPanel key={group.title} title={group.title} rows>
+      {group.rows.map((row) => (
+        <EditableField
+          key={row.key}
+          label={row.label}
+          description={row.description}
+          fields={[{ key: row.key, ...UNIT_FIELD[row.unit], compact: true, required: true }]}
+          values={{ [row.key]: toInput(row.unit, policy[row.key]) }}
+          displayValue={row.show(policy[row.key])}
+          onSave={async (values) => {
+            const value = fromInput(row.unit, values[row.key]);
+            if (value === null) return { success: false, error: "Enter a number." };
+            return save({ [row.key]: value });
+          }}
+        />
+      ))}
+    </GlassPanel>
+  );
+
   return (
-    // Compact like the other Settings tabs, so the title and tabs stay put between them.
-    <GlassPage compact>
+    <GlassPage>
       <GlassHeader title="Settings" />
       <SettingsTabs />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {GROUPS.map((group) => (
-          <GlassPanel key={group.title} title={group.title} className="gap-0">
-            {group.rows.map((row) => (
-              <EditableField
-                key={row.key}
-                label={row.label}
-                description={row.description}
-                fields={[{ key: row.key, ...UNIT_FIELD[row.unit], compact: true, required: true }]}
-                values={{ [row.key]: toInput(row.unit, policy[row.key]) }}
-                displayValue={row.show(policy[row.key])}
-                onSave={async (values) => {
-                  const value = fromInput(row.unit, values[row.key]);
-                  if (value === null) return { success: false, error: "Enter a number." };
-                  return save({ [row.key]: value });
-                }}
-              />
-            ))}
-          </GlassPanel>
-        ))}
+      <div className="flex flex-col gap-5">
+        {/*
+          Two stacks of their own, not one grid whose rows the panels share, so a short panel
+          never stretches to its neighbour's height: GlassColumns' structure, in halves (its
+          splits are 8/4 and 7/5).
+        */}
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+          {([0, 1] as const).map((stack) => (
+            <div key={stack} className="flex min-w-0 flex-col gap-5">
+              {GROUPS.filter((g) => g.stack === stack).map(panel)}
+            </div>
+          ))}
+        </div>
 
-        <GlassPanel title="Marketing email" className="gap-0">
-          {/* Read-only here: it's edited in one place, under Sender on the Campaigns tab. */}
-          <div className="min-w-0 py-4">
-            <p className="text-[13px] font-medium text-muted-foreground">Mailing address</p>
-            <p
-              className={cn(
-                "mt-0.5 whitespace-pre-line break-words text-[15px]",
-                policy.mailingAddress ? "text-foreground" : "text-muted-foreground"
-              )}
+        <div className="flex flex-col gap-1 text-[13px] leading-5 text-muted-foreground">
+          <p>
+            New numbers apply to trips priced from now on; each trip keeps the numbers it was priced
+            with.{" "}
+            {policy.updatedAt
+              ? `Last changed ${teamDay(policy.updatedAt, new Date())}.`
+              : "Nothing has been changed yet."}
+          </p>
+          <p>
+            The mailing address on marketing emails is set under Sender on the{" "}
+            <Link
+              href="/admin/settings/campaigns"
+              className="font-medium text-foreground underline-offset-4 hover:underline"
             >
-              {policy.mailingAddress || "Not set. Campaigns can't be sent until it is."}
-            </p>
-            <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              The postal address every marketing email carries in its footer. Change it under Sender
-              on the{" "}
-              <Link
-                href="/admin/settings/campaigns"
-                className="font-medium text-foreground underline underline-offset-4"
-              >
-                Campaigns tab
-              </Link>
-              .
-            </p>
-          </div>
-        </GlassPanel>
+              Campaigns tab
+            </Link>
+            .
+          </p>
+        </div>
       </div>
-
-      <p className="mt-4 text-xs text-muted-foreground">
-        New numbers apply to trips priced from now on; each trip keeps the numbers it was priced
-        with.{" "}
-        {policy.updatedAt
-          ? `Last changed ${policy.updatedAt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.`
-          : "Nothing has been changed yet."}
-      </p>
     </GlassPage>
   );
 }

@@ -78,7 +78,7 @@ export function EnrollTwoFactor({
 
   if (step === "codes" && setup) {
     return (
-      <GlassPanel title="Save your backup codes" className="gap-4 p-6">
+      <GlassPanel title="Save your backup codes" className="max-w-xl">
         <p className="text-sm leading-relaxed text-muted-foreground">
           Two-factor is on, and your other devices are signed out. If you lose your phone, each of
           these codes signs you in once. Save them in a password manager or print them: you
@@ -86,11 +86,7 @@ export function EnrollTwoFactor({
         </p>
         <BackupCodes codes={setup.backupCodes} />
         <div className="flex justify-end">
-          <Button
-            type="button"
-            className="min-w-28 rounded-full px-5 font-semibold"
-            onClick={onFinish}
-          >
+          <Button type="button" size="pill" onClick={onFinish}>
             Done
           </Button>
         </div>
@@ -100,7 +96,7 @@ export function EnrollTwoFactor({
 
   if (step === "scan" && setup) {
     return (
-      <GlassPanel title="Scan the code" className="gap-5 p-6">
+      <GlassPanel title="Scan the code" className="max-w-xl">
         <p className="text-sm leading-relaxed text-muted-foreground">
           Open your authenticator app, add an account and scan this code. The app then shows a new
           6-digit code every 30 seconds.
@@ -140,9 +136,11 @@ export function EnrollTwoFactor({
             >
               Start over
             </button>
+            {/* min-w-28: it keeps its width while the label is a spinner. */}
             <Button
               type="submit"
-              className="min-w-28 rounded-full px-5 font-semibold"
+              size="pill"
+              className="min-w-28"
               disabled={busy || code.length !== 6}
             >
               {busy ? <Loader2 className="animate-spin" /> : "Turn on two-factor"}
@@ -154,7 +152,7 @@ export function EnrollTwoFactor({
   }
 
   return (
-    <GlassPanel title="Set up two-factor" className="gap-4 p-6">
+    <GlassPanel title="Set up two-factor" className="max-w-xl">
       <p className="text-sm leading-relaxed text-muted-foreground">
         Admins confirm it&apos;s them with a 6-digit code from an authenticator app, like Google
         Authenticator, 1Password or Authy, as well as their usual sign-in. It takes about a minute.
@@ -193,7 +191,9 @@ export function EnrollTwoFactor({
         <div className="flex justify-end">
           <Button
             type="submit"
-            className="min-w-28 rounded-full px-5 font-semibold"
+            size="pill"
+            // Keeps its width while the label is a spinner.
+            className="min-w-28"
             disabled={busy || (hasPassword && password.length === 0)}
           >
             {busy ? <Loader2 className="animate-spin" /> : "Get started"}

@@ -118,7 +118,7 @@ export function AnswerForOwnerDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Answer for {target.ownerLabel}</DialogTitle>
@@ -181,21 +181,17 @@ export function AnswerForOwnerDialog({
               className="resize-none"
             />
           </Field>
-          <DialogFooter className="gap-2">
+          <DialogFooter>
             <Button
               type="button"
               variant="glass"
-              className="border-0"
+              size="pill"
               onClick={() => onOpenChange(false)}
               disabled={busy}
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              className="rounded-full px-5 font-semibold"
-              disabled={busy || (no && !reason)}
-            >
+            <Button type="submit" size="pill" disabled={busy || (no && !reason)}>
               {busy ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : no ? (

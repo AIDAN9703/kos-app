@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useQueryStates } from "nuqs";
 import { List } from "lucide-react";
 import {
@@ -7,7 +8,6 @@ import {
   FilterChips,
   FilterField,
   FilterPopover,
-  FilterSearch,
   FilterSelect,
   SegmentedPills,
   type FilterChipItem,
@@ -22,8 +22,12 @@ const FILTERS: { value: (typeof CONTACT_FILTERS)[number] | null; label: string }
   { value: "pending", label: "Waiting to sync" },
 ];
 
-/** Search, which contacts, and which list (customer.source) under Filters. */
-export function ContactsToolbar({ lists }: { lists: string[] }) {
+/**
+ * Which contacts, which list (customer.source) under Filters, and the list's
+ * `actions` (Import CSV, Sync), on one row. The search is the People
+ * toolbar's, on the same ?search=.
+ */
+export function ContactsToolbar({ lists, actions }: { lists: string[]; actions?: ReactNode }) {
   const [filters, setFilters] = useQueryStates(contactSearchParams, {
     clearOnDefault: true,
     shallow: false,
@@ -35,24 +39,14 @@ export function ContactsToolbar({ lists }: { lists: string[] }) {
     : [];
 
   return (
-    <div className="space-y-3 pb-4">
-      <AdminToolbar className="gap-3">
-        {/* On a phone the search keeps a usable width and the rest drops to the next line. */}
-        <div className="flex min-w-[180px] max-w-md flex-[1_1_180px]">
-          <FilterSearch
-            value={filters.search}
-            onChange={(search) => setFilters({ search, page: 1 })}
-            placeholder="Search by email or name…"
-          />
-        </div>
-        <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-          <SegmentedPills
-            label="Show"
-            options={FILTERS}
-            value={filters.filter}
-            onChange={(filter) => setFilters({ filter, page: 1 })}
-          />
-        </div>
+    <div className="space-y-3 pb-5">
+      <AdminToolbar className="gap-3" trailing={actions}>
+        <SegmentedPills
+          label="Show"
+          options={FILTERS}
+          value={filters.filter}
+          onChange={(filter) => setFilters({ filter, page: 1 })}
+        />
         <FilterPopover activeCount={filters.source ? 1 : 0} onClearAll={clearList}>
           <FilterField icon={List} label="List">
             <FilterSelect

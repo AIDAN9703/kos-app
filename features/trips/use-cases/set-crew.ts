@@ -1,7 +1,8 @@
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { RuleError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { getTripBoats } from "../queries/trip-boats.reads";
+import { crewViolations } from "../domain/crew-rules";
+import { getTripBoats, getWorkerFacts } from "../queries/trip-boats.reads";
 import { replaceCrew } from "../queries/trip-boats.writes";
 import {
   assertOnTrip,
@@ -14,6 +15,10 @@ import {
 /**
  * Replaces the boat's crew: who, with an optional role (what they cost is a
  * trip cost). Needs trip:confirm, like assigning the captain.
+ *
+ * Each person put on must be a login with the crew role that isn't
+ * deactivated (crew-rules, SCHEMA-REVIEW 4.6). Whoever is already on the crew
+ * isn't checked again, so a role can change and anyone can come off.
  */
 export const setCrew: UseCase<
   { tripBoatId: string; crew: { userId: string; role: string | null }[] },
@@ -30,6 +35,12 @@ export const setCrew: UseCase<
   assertOpenTrip(trip);
   assertOnTrip(trip, boat);
   const before = (await getTripBoats(ctx.tx, trip.id)).find((b) => b.id === boat.id)?.crew ?? [];
+  const onBoard = new Set(before.map((c) => c.userId));
+  const added = ids.filter((id) => !onBoard.has(id));
+  if (added.length > 0) {
+    const v = crewViolations(added, await getWorkerFacts(ctx.tx, added));
+    if (v.length > 0) throw new RuleError(v);
+  }
   const crew = input.crew.map((c) => ({ userId: c.userId, role: c.role?.trim() || null }));
   await replaceCrew(ctx.tx, boat.id, crew);
   await tripEvent(ctx, trip.id, {

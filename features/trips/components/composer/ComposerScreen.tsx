@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { parseSlotLength } from "@/features/availability/domain/slot";
 import { getRegionChoices } from "@/features/settings/regions.data";
 import { UserFacingError } from "@/shared/lib/errors";
+import type { StaffPortal } from "../../staff-portal";
 import { getComposerData } from "../../trip.data";
 import { getAssignableStaff } from "../../trips-board.data";
 import { oneParam, pageError } from "../trip-page/page-errors";
@@ -28,25 +29,35 @@ function startParam(value: string | undefined): Date | null {
  * works; a lead that already became a trip opens that trip); ?customerId=
  * starts from a person; ?boatId= with ?start= (and ?length=, ?guests=) from
  * the Calendar or Free boats; ?date= from a day. Params that aren't valid
- * are ignored.
+ * are ignored. `portal` is the route's: under /brokers it's a broker's
+ * composer, and its back arrow and the trip it saves stay there.
  */
-export async function ComposerScreen({ params, path }: { params: Params; path: string }) {
+export async function ComposerScreen({
+  params,
+  portal,
+  path,
+}: {
+  params: Params;
+  portal: StaffPortal;
+  path: string;
+}) {
   const query = {
     inquiryId: oneParam(params.leadId) ?? oneParam(params.inquiryId),
     customerId: oneParam(params.customerId),
     boatId: oneParam(params.boatId),
     date: oneParam(params.date),
   };
-  const data = await getComposerData(query)
+  const data = await getComposerData(query, portal)
     .catch((error: unknown) => {
       // A bad param (400) starts a blank trip rather than failing the page.
       if (error instanceof UserFacingError && error.status === 400 && !query.inquiryId) {
-        return getComposerData({});
+        return getComposerData({}, portal);
       }
       throw error;
     })
     .catch(pageError(path));
-  if (data.inquiry?.convertedTripId) redirect(`${data.viewer.basePath}/${data.inquiry.convertedTripId}`);
+  if (data.inquiry?.convertedTripId)
+    redirect(`${data.viewer.basePath}/${data.inquiry.convertedTripId}`);
   const [staff, regions] = await Promise.all([
     data.viewer.canAssign ? getAssignableStaff() : Promise.resolve([]),
     getRegionChoices(),

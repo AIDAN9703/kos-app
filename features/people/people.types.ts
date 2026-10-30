@@ -1,3 +1,4 @@
+import type { CaptainStatus } from "@/database/types";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AdminUserAccount } from "@/features/users/user.types";
@@ -29,7 +30,13 @@ export interface PeopleListItem extends PersonListRow {
     owedCents: number;
     paidThisYearCents: number;
   };
-  staffInfo?: { admin: boolean; broker: boolean; openLeads: number; openTrips: number; twoFactor: boolean };
+  staffInfo?: {
+    admin: boolean;
+    broker: boolean;
+    openLeads: number;
+    openTrips: number;
+    twoFactor: boolean;
+  };
 }
 
 export interface PeopleListVM {
@@ -81,7 +88,7 @@ export interface PersonBroker {
   createdAt: Date;
 }
 
-/** A lead on a person's page. */
+/** A lead on a person's page that hasn't become a trip: it's a row of their Trips. */
 export interface PersonLeadRow {
   id: string;
   status: InquiryStatus;
@@ -104,6 +111,25 @@ export interface PersonCrewTrip {
   as: "captain" | "crew";
 }
 
+/** A captain's details on their page (PORTALS 9.7, schema review 4.1), edited row by row. */
+export interface PersonCaptain {
+  status: CaptainStatus;
+  licenseType: string | null;
+  licenseNumber: string | null;
+  /** The day it runs out ("2027-03-31"), on KOS's home clock. */
+  licenseExpiry: string | null;
+  /**
+   * Whether trips can use them: no expiry on file and a run-out license both
+   * block assigning them (captain-checks.ts); `soon` is within 60 days.
+   */
+  license: "missing" | "expired" | "soon" | "ok";
+  /** The old yes/no box, for a captain whose license type isn't written down. */
+  uscg: boolean;
+  maxPassengers: number | null;
+  defaultTripCostCents: number | null;
+  notes: string | null;
+}
+
 /** Everything the person page shows; each block only when it applies. */
 export interface PersonPageVM {
   /** The canonical id: the customer's, else the user's, else the broker's. */
@@ -124,14 +150,19 @@ export interface PersonPageVM {
   /** Their trips as the guest, newest first, and how many there are in all. */
   trips: BoardRow[];
   tripsTotal: number;
+  /** Their leads that didn't become a trip (a converted one is its trip, already listed). */
   leads: PersonLeadRow[];
-  /** Staff: open trips assigned to them, soonest first. */
+  /**
+   * Staff: open trips assigned to them that aren't their own trips (those
+   * are in Trips already), soonest first, and how many are assigned in all.
+   */
   assigned: { rows: BoardRow[]; total: number } | null;
-  /** Captains and crew: the next 30 days, and the captain's license. */
-  crewWork: {
-    trips: PersonCrewTrip[];
-    license: { type: string | null; number: string | null; expiresAt: Date | null; uscg: boolean } | null;
-  } | null;
+  /** Captains and crew: their trips in the next 30 days. */
+  crewWork: { trips: PersonCrewTrip[] } | null;
+  /** A captain's profile, when they're a captain. */
+  captain: PersonCaptain | null;
+  /** Crew's staff notes, when they're crew. */
+  crew: { notes: string | null } | null;
   owners: AdminUserAccount["owners"];
   timeline: TimelineItem[];
   stripeHref: string | null;

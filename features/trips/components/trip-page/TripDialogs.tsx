@@ -2,7 +2,6 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { formatInTimeZone } from "date-fns-tz";
 import { CaptainPicker } from "@/features/crew/components/CaptainPicker";
 import { ClassifyRefundDialog } from "@/features/payments/components/staff/ClassifyRefundDialog";
 import { CorrectPaymentDialog } from "@/features/payments/components/staff/CorrectPaymentDialog";
@@ -12,6 +11,7 @@ import type { RefundReason } from "@/shared/domain/values";
 import { assignCaptainAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
 import { AnswerForOwnerDialog } from "../AnswerForOwnerDialog";
+import { dayWords } from "../shared/when-words";
 import { CancelRefundDialog } from "./CancelRefundDialog";
 import { LostDialog, MoveOrRefundDialog, PayLaterDialog } from "./close-dialogs";
 import { CommissionDialog, CostsDialog, OwnerPayDialog, ScheduleDialog } from "./money-dialogs";
@@ -112,7 +112,13 @@ function Host({
     case "refund": {
       const p = payment(dialog.paymentId);
       return p ? (
-        <RefundDialog trip={trip} payment={p} amountCents={dialog.amountCents} reason={dialog.reason} onClose={close} />
+        <RefundDialog
+          trip={trip}
+          payment={p}
+          amountCents={dialog.amountCents}
+          reason={dialog.reason}
+          onClose={close}
+        />
       ) : null;
     }
     case "correct": {
@@ -138,7 +144,7 @@ function Host({
             stage: trip.stage,
             ownerLabel: b.ownerLabel,
             fleet: b.ownerIsHouse,
-            detail: `${trip.tripRef} · ${b.boatName} · ${formatInTimeZone(b.startsAt, trip.timezone, "EEE MMM d")}`,
+            detail: `${trip.tripRef} · ${b.boatName} · ${dayWords(b.startsAt, trip.timezone, new Date())}`,
           }}
         />
       );
@@ -171,7 +177,13 @@ function Host({
       );
     }
     case "move-or-refund":
-      return <MoveOrRefundDialog trip={trip} onClose={close} onCancelAndRefund={() => open({ kind: "cancel-refund" })} />;
+      return (
+        <MoveOrRefundDialog
+          trip={trip}
+          onClose={close}
+          onCancelAndRefund={() => open({ kind: "cancel-refund" })}
+        />
+      );
     case "lost":
       return <LostDialog trip={trip} onClose={close} />;
     case "pay-later":

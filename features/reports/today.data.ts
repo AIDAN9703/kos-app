@@ -15,8 +15,8 @@ import type { NextSevenDaysVM, RecentMoneyVM } from "./today.types";
  */
 
 const DAYS = 7;
-/** The rail lists this many moves; phones show the first five. */
-const MONEY_LINES = 40;
+/** Recent money shows this many moves (phones the first five), so only these are read. */
+const MONEY_LINES = 8;
 
 /** Booked boats leaving today through the sixth day after, by day, with their readiness. */
 export const getNextSevenDays = cache(async (): Promise<NextSevenDaysVM> => {

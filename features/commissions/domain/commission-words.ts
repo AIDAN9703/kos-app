@@ -8,11 +8,6 @@ export function dayWords(day: LocalDate): string {
   return format(parse(day, "yyyy-MM-dd", new Date()), "EEE MMM d");
 }
 
-/** "2026-11-08" → "Nov 8". */
-export function shortDayWords(day: LocalDate): string {
-  return format(parse(day, "yyyy-MM-dd", new Date()), "MMM d");
-}
-
 /** "2026-10" → "October". */
 export function monthName(month: string): string {
   return format(parse(month, "yyyy-MM", new Date()), "MMMM");

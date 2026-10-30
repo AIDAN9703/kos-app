@@ -14,7 +14,16 @@ import type { AnswerVia } from "./AnswerButtons";
  * for what's wrong; Send logs it on the trip's timeline and alerts the KOS
  * team. KOS's phone stays one tap away for anything that can't wait.
  */
-export function ReportProblem({ via, kosPhone }: { via: AnswerVia; kosPhone: string }) {
+export function ReportProblem({
+  via,
+  kosPhone,
+  readOnly = false,
+}: {
+  via: AnswerVia;
+  kosPhone: string;
+  /** An admin's "Open as owner": the line stays, with nothing to send. */
+  readOnly?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [done, setDone] = useState(false);
@@ -58,15 +67,14 @@ export function ReportProblem({ via, kosPhone }: { via: AnswerVia; kosPhone: str
   if (!open) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-foreground">Problem with this charter?</p>
-        <Button
-          type="button"
-          variant="glass"
-          className="h-10 border-0 px-5"
-          onClick={() => setOpen(true)}
-        >
-          Tell KOS
-        </Button>
+        <p className="text-sm text-muted-foreground">Problem with this charter?</p>
+        {readOnly ? (
+          <span className="text-[13px] text-muted-foreground">Read-only</span>
+        ) : (
+          <Button type="button" variant="glass" size="pill-sm" onClick={() => setOpen(true)}>
+            Tell KOS
+          </Button>
+        )}
       </div>
     );
   }
@@ -91,7 +99,7 @@ export function ReportProblem({ via, kosPhone }: { via: AnswerVia; kosPhone: str
           <Button
             type="button"
             variant="glass"
-            className="h-10 border-0 px-5"
+            size="pill"
             disabled={pending}
             onClick={() => {
               setOpen(false);
@@ -102,7 +110,7 @@ export function ReportProblem({ via, kosPhone }: { via: AnswerVia; kosPhone: str
           </Button>
           <Button
             type="button"
-            className="h-10 rounded-full px-5 font-semibold"
+            size="pill"
             disabled={pending || message.trim().length === 0}
             onClick={send}
           >

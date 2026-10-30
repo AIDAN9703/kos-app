@@ -4,6 +4,7 @@ import {
   adminPayoutWords,
   inSentence,
   lastPayoutStatus,
+  payoutDayLabel,
   payoutLineWords,
   type PayoutRowFact,
 } from "./admin-payout-words";
@@ -11,6 +12,8 @@ import {
 // KOS-1042: Sat Nov 7, 10:00 AM–2:00 PM EST in Miami; the run pays it Sun Nov 8 (PORTALS 8.6, 8.7).
 const TZ = "America/New_York";
 const ENDS = new Date("2026-11-07T19:00:00Z");
+// Read the morning after, in 2026.
+const NOW = new Date("2026-11-08T12:00:00Z");
 
 const words = (payState: OwnerPayState, o: Partial<Parameters<typeof adminPayoutWords>[0]> = {}) =>
   adminPayoutWords({
@@ -19,24 +22,25 @@ const words = (payState: OwnerPayState, o: Partial<Parameters<typeof adminPayout
     payoutOn: "2026-11-08",
     paidOn: null,
     lastStatus: null,
+    now: NOW,
     ...o,
   });
 
 describe("adminPayoutWords (PORTALS 8.7, admin column)", () => {
   it("says the pay is set before the trip, with the day it goes out", () => {
-    expect(words("BOOKED")?.text).toBe("Owner pay set · releases Sun Nov 8");
-    expect(words("BOOKED", { autoPaid: false })?.text).toBe("Owner pay set · Zelle due Sun Nov 8");
+    expect(words("BOOKED")?.text).toBe("Owner pay set · releases Sun, Nov 8");
+    expect(words("BOOKED", { autoPaid: false })?.text).toBe("Owner pay set · Zelle due Sun, Nov 8");
     expect(words("BOOKED", { payoutOn: null })?.text).toBe("Owner pay set");
   });
 
   it("says where it is after the trip", () => {
-    expect(words("HELD")).toEqual({ key: "HELD", text: "Held in their Stripe · releases Sun Nov 8", tone: "info" });
+    expect(words("HELD")).toEqual({ key: "HELD", text: "Held in their Stripe · releases Sun, Nov 8", tone: "info" });
     expect(words("TO_BE_PAID", { autoPaid: false })).toEqual({
       key: "ZELLE_DUE",
-      text: "Zelle due Sun Nov 8",
+      text: "Zelle due Sun, Nov 8",
       tone: "warning",
     });
-    expect(words("TO_BE_PAID")?.text).toBe("Releases Sun Nov 8");
+    expect(words("TO_BE_PAID")?.text).toBe("Releases Sun, Nov 8");
     expect(words("SENDING")?.text).toBe("Payout in flight");
     expect(words("PAID", { paidOn: "2026-11-09" })?.text).toBe("Paid Nov 9");
     expect(words("PAID_TO_PREVIOUS")?.text).toBe("Paid to the previous owner");
@@ -58,12 +62,32 @@ describe("adminPayoutWords (PORTALS 8.7, admin column)", () => {
   it("says nothing when nothing is owed", () => {
     expect(words("NONE")).toBeNull();
   });
+
+  it("names the year of a day in another year", () => {
+    expect(words("TO_BE_PAID", { payoutOn: "2027-01-01" })?.text).toBe("Releases Fri, Jan 1, 2027");
+    expect(words("PAID", { paidOn: "2025-12-19" })?.text).toBe("Paid Dec 19, 2025");
+  });
+});
+
+describe("payoutDayLabel", () => {
+  it("says the day as the trip pages do, the year only when it isn't this year", () => {
+    expect(payoutDayLabel("2026-11-08", NOW)).toBe("Sun, Nov 8");
+    expect(payoutDayLabel("2026-11-09", NOW, "MMM d")).toBe("Nov 9");
+    expect(payoutDayLabel("2027-01-01", NOW)).toBe("Fri, Jan 1, 2027");
+  });
+
+  it("decides this year on the team's clock, not the server's", () => {
+    // 9:00 PM Dec 31 in Miami is already Jan 1 in UTC: still 2026 for the team.
+    const newYearsEve = new Date("2027-01-01T02:00:00Z");
+    expect(payoutDayLabel("2026-12-31", newYearsEve)).toBe("Thu, Dec 31");
+    expect(payoutDayLabel("2027-01-01", newYearsEve)).toBe("Fri, Jan 1, 2027");
+  });
 });
 
 describe("inSentence", () => {
   it("lowers the first letter, but not Zelle's", () => {
     expect(inSentence("Held in their Stripe")).toBe("held in their Stripe");
-    expect(inSentence("Zelle due Sun Nov 8")).toBe("Zelle due Sun Nov 8");
+    expect(inSentence("Zelle due Sun, Nov 8")).toBe("Zelle due Sun, Nov 8");
   });
 });
 
@@ -115,13 +139,13 @@ describe("payoutLineWords", () => {
   const after = new Date("2026-11-08T12:00:00Z");
 
   it("says Zelle due the day after the trip for an owner paid by Zelle", () => {
-    expect(payoutLineWords(line(), [], after)?.text).toBe("Zelle due Sun Nov 8");
+    expect(payoutLineWords(line(), [], after)?.text).toBe("Zelle due Sun, Nov 8");
   });
 
   it("says held with the run's day for direct deposit", () => {
     const held = line({ autoPaid: true, position: position({ held: 120_000 }) });
     expect(payoutLineWords(held, [], new Date("2026-11-08T06:00:00Z"))?.text).toBe(
-      "Held in their Stripe · releases Sun Nov 8"
+      "Held in their Stripe · releases Sun, Nov 8"
     );
   });
 

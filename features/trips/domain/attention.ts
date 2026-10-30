@@ -27,7 +27,9 @@ const ECONOMICS_FLAGS: readonly AttentionFlag[] = ["OWNER_PAY_MISSING", "OWNER_P
 
 /** The attention flags a viewer may see on rows and filter by. */
 export function attentionFlagsFor(canSeeEconomics: boolean): AttentionFlag[] {
-  return canSeeEconomics ? [...ATTENTION_FLAGS] : ATTENTION_FLAGS.filter((f) => !ECONOMICS_FLAGS.includes(f));
+  return canSeeEconomics
+    ? [...ATTENTION_FLAGS]
+    : ATTENTION_FLAGS.filter((f) => !ECONOMICS_FLAGS.includes(f));
 }
 
 /** A quote's hold is "expiring" in its last 12 hours. */
@@ -62,7 +64,9 @@ const OWNER_PAY_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED
  *   The deposit, not what's needed to reserve today: that becomes the whole
  *   total on the due date, and a trip paid but not reserved stays so after it.
  * - REFUND_DUE, BALANCE_OVERDUE: from the money
- * - NOT_CONFIRMED_SOON: not Confirmed within notConfirmedAlertHours of the start (rule 6.3)
+ * - NOT_CONFIRMED_SOON: not Confirmed within notConfirmedAlertHours of the start (rule 6.3),
+ *   until it starts: a trip that sailed can't be confirmed any more (it
+ *   becomes Completed once it ends, rule 6.5), so it stops asking
  * - HOLD_EXPIRING: a Quoted trip's hold ends within 12 hours
  * - OWNER_PAY_MISSING: a quoted or booked trip has a boat without owner pay
  * - OWNER_PAY_DECISION: a boat's pay waits on a decision (cancelled, dropped, refunded)
@@ -113,6 +117,7 @@ export function attentionFlags(i: {
   if (
     unconfirmed &&
     i.firstStartAt !== null &&
+    i.firstStartAt.getTime() > now &&
     i.firstStartAt.getTime() - now <= i.policy.notConfirmedAlertHours * HOUR_MS
   ) {
     flags.push("NOT_CONFIRMED_SOON");

@@ -1,12 +1,15 @@
+import type { Metadata } from "next";
 import { listPosts } from "@/features/blog/blog.data";
 import { blogSearchParamsCache } from "@/features/blog/searchParams";
 import { AdminBlogFilter } from "@/features/blog/components/admin/AdminBlogFilter";
 import { AdminBlogTablePagination } from "@/features/blog/components/admin/AdminBlogTablePagination";
 import { AdminBlogsTable } from "@/features/blog/components/admin/AdminBlogsTable";
-import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
+import { SettingsNewButton, SettingsTabs } from "@/features/settings/components/SettingsTabs";
 import type { SearchParams } from "nuqs/server";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+
+export const metadata: Metadata = { title: "Blog · Settings · Admin" };
 
 /** Settings > Blog: the news posts on the website. */
 export default async function BlogPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -21,12 +24,14 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   });
 
   return (
-    <GlassPage fill compact>
+    <GlassPage fill>
       <AdminListShell
         toolbar={
           <>
             <GlassHeader title="Settings" />
-            <SettingsTabs />
+            <SettingsTabs
+              action={<SettingsNewButton label="New post" href="/admin/settings/blog/create" />}
+            />
             <AdminBlogFilter />
           </>
         }

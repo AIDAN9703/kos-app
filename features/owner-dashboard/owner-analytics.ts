@@ -63,6 +63,20 @@ function isUpcomingCharter(c: OwnerCharter, now: Date): boolean {
   return c.status === "BOOKED" && c.startsAt >= now;
 }
 
+/** Pay states whose money is still on its way to the owner (not on hold, not paid). */
+const ON_ITS_WAY = new Set<OwnerCharter["payState"]>(["BOOKED", "TO_BE_PAID", "HELD", "SENDING"]);
+
+/**
+ * What one charter still owes the owner: booked ahead, or sailed and waiting
+ * for its payout. Zero once paid, and while something holds it.
+ */
+export function stillToComeCents(
+  c: Pick<OwnerCharter, "payState" | "payoutCents" | "paidOutCents">
+): number {
+  if (!ON_ITS_WAY.has(c.payState)) return 0;
+  return Math.max(0, (c.payoutCents ?? 0) - c.paidOutCents);
+}
+
 function buildKpis(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): OwnerKpis {
   const year = String(now.getFullYear());
   const lastYear = String(now.getFullYear() - 1);
@@ -97,6 +111,7 @@ function buildKpis(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): Own
     paidThisYearCents: thisYear.reduce((s, c) => s + c.paidOutCents, 0),
     pendingPayoutCents: owedCents,
     bookedAheadCents: sumPayout(charters.filter((c) => isUpcomingCharter(c, now))),
+    comingToYouCents: sumCents(earning.map(stillToComeCents)),
     upcomingCharters: charters.filter((c) => isUpcomingCharter(c, now)).length,
     completedThisYear: thisYear.filter((c) => c.status === "COMPLETED").length,
     hoursThisYear: thisYear.filter(isSailing).reduce((s, c) => s + charterHours(c), 0),
@@ -188,7 +203,9 @@ export function splitCharters(charters: OwnerCharter[], now: Date = new Date()) 
     requests: charters.filter((c) => c.status === "REQUEST" && c.startsAt >= now),
     upcoming: charters.filter((c) => isUpcomingCharter(c, now)),
     past: charters
-      .filter((c) => c.status !== "CANCELLED" && c.status !== "REQUEST" && !isUpcomingCharter(c, now))
+      .filter(
+        (c) => c.status !== "CANCELLED" && c.status !== "REQUEST" && !isUpcomingCharter(c, now)
+      )
       .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime()),
     cancelled: charters
       .filter((c) => c.status === "CANCELLED")
@@ -259,12 +276,37 @@ export function nextPayout(
   return { amountCents: sumCents(day.cents), on: day.on, timezone: day.timezone };
 }
 
-/** Earnings by boat (PORTALS 9.12): paid on this year's charters, and booked ahead. */
+/**
+ * Beside the next payout on Earnings: what's still coming after it, sailed
+ * or booked. Money already sending lands before the next payout, so it
+ * isn't "after that".
+ */
+export function afterNextPayoutCents(
+  charters: OwnerCharter[],
+  next: { amountCents: number }
+): number {
+  const coming = sumCents(
+    charters.filter((c) => isEarning(c) && c.payState !== "SENDING").map(stillToComeCents)
+  );
+  return Math.max(0, coming - next.amountCents);
+}
+
+/**
+ * Earnings by boat (PORTALS 9.12): paid on this year's charters, and what's
+ * still coming (sailed and waiting for its payout, or booked ahead), so a
+ * charter between its trip and its payout counts somewhere.
+ */
 export function earningsByBoat(
   charters: OwnerCharter[],
   boats: Pick<OwnerBoat, "id" | "name" | "make" | "model">[],
   now: Date
-): { boatId: string; boatName: string; model: string | null; paidThisYearCents: number; bookedAheadCents: number }[] {
+): {
+  boatId: string;
+  boatName: string;
+  model: string | null;
+  paidThisYearCents: number;
+  comingCents: number;
+}[] {
   const year = String(now.getFullYear());
   return boats
     .map((b) => {
@@ -274,13 +316,13 @@ export function earningsByBoat(
         boatName: b.name,
         model: [b.make, b.model].filter(Boolean).join(" ") || null,
         paidThisYearCents: sumCents(
-          mine.filter((c) => formatBoatLocal(c.startsAt, c.timezone, "yyyy") === year).map((c) => c.paidOutCents)
+          mine
+            .filter((c) => formatBoatLocal(c.startsAt, c.timezone, "yyyy") === year)
+            .map((c) => c.paidOutCents)
         ),
-        bookedAheadCents: sumCents(
-          mine.filter((c) => isUpcomingCharter(c, now)).map((c) => c.payoutCents ?? 0)
-        ),
+        comingCents: sumCents(mine.map(stillToComeCents)),
       };
     })
-    .filter((b) => b.paidThisYearCents > 0 || b.bookedAheadCents > 0)
-    .sort((a, b) => b.paidThisYearCents + b.bookedAheadCents - (a.paidThisYearCents + a.bookedAheadCents));
+    .filter((b) => b.paidThisYearCents > 0 || b.comingCents > 0)
+    .sort((a, b) => b.paidThisYearCents + b.comingCents - (a.paidThisYearCents + a.comingCents));
 }

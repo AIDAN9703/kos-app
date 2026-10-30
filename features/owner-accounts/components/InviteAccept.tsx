@@ -48,8 +48,8 @@ export function InviteJoin({ token, accountName }: { token: string; accountName:
   return (
     <div className="grid gap-3">
       <Button
-        size="lg"
-        className="h-12 rounded-full px-8 text-base font-semibold"
+        size="pill"
+        className="w-full"
         disabled={pending}
         onClick={() =>
           startTransition(async () => {

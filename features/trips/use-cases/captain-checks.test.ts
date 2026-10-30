@@ -34,12 +34,20 @@ const slot = {
   guestCount: 8,
 };
 const captain = (
-  o: Partial<{ status: string; licenseExpiry: Date | null; maxPassengers: number | null }>
+  o: Partial<{
+    status: string;
+    licenseExpiry: Date | null;
+    maxPassengers: number | null;
+    roles: string[];
+    banned: boolean;
+  }>
 ) => ({
   status: "ACTIVE",
   licenseExpiry: new Date("2027-01-01T05:00:00Z"),
   maxPassengers: null,
   defaultTripCostCents: null,
+  roles: ["captain"],
+  banned: false,
   ...o,
 });
 const codes = (v: { code: string; hard: boolean }[]) => v.map((x) => [x.code, x.hard]);
@@ -104,6 +112,31 @@ describe("captainViolations", () => {
       codes(await captainViolations(ctx, "cap-1", slot, { timezone: TZ, checks: "guests" }))
     ).toEqual([["CAPTAIN_MAX_PASSENGERS", false]]);
     expect(m.findCaptainClashes).not.toHaveBeenCalled();
+  });
+
+  it("refuses a login without the captain role, or a deactivated one, and says only that", async () => {
+    // A customer id sent straight to the server: the rest would fail too, but the role is the answer.
+    m.getCaptainFacts.mockResolvedValue(
+      captain({ roles: ["customer"], status: "INACTIVE", licenseExpiry: null })
+    );
+    m.findCaptainClashes.mockResolvedValue([{ tripBoatId: "tb9", tripId: "t9", number: 1042 }]);
+    let v = await captainViolations(ctx, "cap-1", slot, { timezone: TZ, checks: "all" });
+    expect(v).toEqual([
+      { code: "NOT_A_CAPTAIN", message: "Sam doesn't have the captain role.", hard: true },
+    ]);
+    m.getCaptainFacts.mockResolvedValue(captain({ roles: ["broker", "captain"], banned: true }));
+    v = await captainViolations(ctx, "cap-1", slot, { timezone: TZ, checks: "all" });
+    expect(v).toEqual([
+      { code: "CAPTAIN_DEACTIVATED", message: "Sam is deactivated.", hard: true },
+    ]);
+    expect(m.findCaptainClashes).not.toHaveBeenCalled();
+  });
+
+  it("leaves the login alone for a new guest count", async () => {
+    m.getCaptainFacts.mockResolvedValue(captain({ banned: true, maxPassengers: 6 }));
+    expect(
+      codes(await captainViolations(ctx, "cap-1", slot, { timezone: TZ, checks: "guests" }))
+    ).toEqual([["CAPTAIN_MAX_PASSENGERS", false]]);
   });
 
   it("refuses someone with no captain profile", async () => {

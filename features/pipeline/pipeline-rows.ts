@@ -41,9 +41,12 @@ export function tripNextFacts(
   seesOwners = true
 ): TripNextFacts {
   const active = extras.boats.filter((b) => b.removedAt === null);
-  const owner = (b: { ownerName: string; ownerIsHouse: boolean }) => ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
+  const owner = (b: { ownerName: string; ownerIsHouse: boolean }) =>
+    ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
   // Whose pay waits on a decision: dropped boats count. Named only when it's one owner.
-  const owners = [...new Set(extras.boats.filter((b) => !b.ownerIsHouse).map((b) => ownerShortName(owner(b))))];
+  const owners = [
+    ...new Set(extras.boats.filter((b) => !b.ownerIsHouse).map((b) => ownerShortName(owner(b)))),
+  ];
   return {
     kind: "trip",
     stage: board.stage,
@@ -149,13 +152,16 @@ export function nextCell(next: Next, c: CellContext): NextCell {
       break;
   }
   if (next.verb === "REPLY") return { kind: "link", label: next.label, href: `${c.href}?reply=1` };
-  if (next.verb === "BUILD_TRIP") return { kind: "link", label: next.label, href: c.newTripHref ?? c.href };
+  if (next.verb === "BUILD_TRIP")
+    return { kind: "link", label: next.label, href: c.newTripHref ?? c.href };
   const t = c.trip;
   if (t) {
     const allowed = ADMIN_VERBS[next.verb];
     if (allowed && !allowed(t.rights)) return adminChip(next.label);
     if (!t.rights.canEdit) {
-      return t.unassigned ? { kind: "chip", party: "us", label: "Claim it first" } : adminChip(next.label);
+      return t.unassigned
+        ? { kind: "chip", party: "us", label: "Claim it first" }
+        : adminChip(next.label);
     }
   }
   // Offer another boat opens the trip page with Free boats for the same slot.
@@ -196,7 +202,14 @@ export function nextCell(next: Next, c: CellContext): NextCell {
   // Sends go out at once, as the trip page's gold button does: email, and a text with consent.
   const send = SENDS[next.verb];
   if (t && send && (t.guest.email || t.guest.canText)) {
-    return { kind: "send", send, label: next.label, tripId: t.id, email: t.guest.email !== null, sms: t.guest.canText };
+    return {
+      kind: "send",
+      send,
+      label: next.label,
+      tripId: t.id,
+      email: t.guest.email !== null,
+      sms: t.guest.canText,
+    };
   }
   if (t && next.boat && next.verb === "ASSIGN_CAPTAIN") {
     return {
@@ -228,22 +241,39 @@ export function leadRow(l: InquiryRow, next: Next, p: RowPaths): PipelineRow {
     budget: l.budgetCents !== null,
     paid: null,
     kosKeepsCents: null,
-    assigned: l.staffUserId ? { userId: l.staffUserId, name: l.staffName?.trim() || "Staff" } : null,
+    assigned: l.staffUserId
+      ? { userId: l.staffUserId, name: l.staffName?.trim() || "Staff" }
+      : null,
   };
 }
+
+/** How a closed trip ended, in its Next cell. */
+const CLOSED_WORDS: Partial<Record<BoardRow["stage"], string>> = {
+  LOST: "Lost",
+  CANCELLED: "Cancelled",
+};
 
 export function tripRow(
   t: { board: BoardRow; money: TripMoney; extras: Pick<TripNextExtras, "bookedVia" | "guest"> },
   next: Next,
   p: RowPaths,
   kosKeepsCents: number | null,
-  viewer: { userId: string; canAssign: boolean; canRefund: boolean; seesStripe: boolean; holdHours: number }
+  viewer: {
+    userId: string;
+    canAssign: boolean;
+    canRefund: boolean;
+    seesStripe: boolean;
+    holdHours: number;
+  }
 ): PipelineRow {
   const { board } = t;
   const href = `${p.tripsBase}/${board.tripId}`;
   const first = board.boats[0] ?? null;
   const more = board.boats.length - 1;
   const priced = t.money.totalCents > 0 || t.money.paidCents > 0;
+  // A closed trip's Next says how it closed; with nothing paid, Paid and KOS keeps have nothing to say.
+  const closed = CLOSED_WORDS[board.stage];
+  const nothingPaid = closed !== undefined && t.money.paidCents === 0;
   return {
     key: `trip:${board.tripId}`,
     kind: "trip",
@@ -254,29 +284,34 @@ export function tripRow(
     guestName: board.customerName,
     title: first ? (more > 0 ? `${first.name} + ${more} more` : first.name) : "No boat yet",
     detail: first ? compactWhen(first.startsAt, first.endsAt, board.timezone) : null,
-    next: nextCell(next, {
-      href,
-      trip: {
-        id: board.tripId,
-        ref: board.tripRef,
-        stage: board.stage,
-        timezone: board.timezone,
-        startsAt: first?.startsAt ?? null,
-        unassigned: board.staffUserId === null,
-        guestFirstName: firstName(board.customerName),
-        guest: t.extras.guest,
-        holdHours: viewer.holdHours,
-        rights: {
-          canEdit: viewer.canAssign || board.staffUserId === viewer.userId,
-          canRefund: viewer.canRefund,
-          seesStripe: viewer.seesStripe,
-        },
-      },
-    }),
+    next:
+      closed && next.kind === "none"
+        ? { kind: "none", label: closed }
+        : nextCell(next, {
+            href,
+            trip: {
+              id: board.tripId,
+              ref: board.tripRef,
+              stage: board.stage,
+              timezone: board.timezone,
+              startsAt: first?.startsAt ?? null,
+              unassigned: board.staffUserId === null,
+              guestFirstName: firstName(board.customerName),
+              guest: t.extras.guest,
+              holdHours: viewer.holdHours,
+              rights: {
+                canEdit: viewer.canAssign || board.staffUserId === viewer.userId,
+                canRefund: viewer.canRefund,
+                seesStripe: viewer.seesStripe,
+              },
+            },
+          }),
     totalCents: priced ? t.money.totalCents : null,
     budget: false,
-    paid: priced ? paidState(t.money.status, t.money.overdue) : null,
-    kosKeepsCents,
-    assigned: board.staffUserId ? { userId: board.staffUserId, name: board.staffName?.trim() || "Staff" } : null,
+    paid: priced && !nothingPaid ? paidState(t.money.status, t.money.overdue) : null,
+    kosKeepsCents: nothingPaid ? null : kosKeepsCents,
+    assigned: board.staffUserId
+      ? { userId: board.staffUserId, name: board.staffName?.trim() || "Staff" }
+      : null,
   };
 }

@@ -47,7 +47,7 @@ describe("captainFit: free or busy on KOS-xxxx", () => {
     const t = trip({ startsAt: at("2026-11-08T17:00:00Z"), endsAt: at("2026-11-08T22:00:00Z") });
     expect(captainFit(captain(), slot, [t])).toEqual({
       status: "busy",
-      reason: "On KOS-1047 · 12:00 PM – 5:00 PM",
+      reason: "On KOS-1047 · 12:00 PM–5:00 PM",
     });
   });
 

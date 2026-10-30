@@ -30,10 +30,13 @@ export type AdminPayoutKey =
 
 export interface AdminPayoutWords {
   key: AdminPayoutKey;
-  /** "Held in their Stripe · releases Sun Nov 8" */
+  /** "Held in their Stripe · releases Sun, Nov 8" */
   text: string;
   tone: ChipTone;
 }
+
+/** "This year" is the team's, where the desk is, never the server's clock. */
+const TEAM_TIMEZONE = "America/New_York";
 
 const TONES: Record<AdminPayoutKey, ChipTone> = {
   SET: "muted",
@@ -51,9 +54,18 @@ const TONES: Record<AdminPayoutKey, ChipTone> = {
 
 const words = (key: AdminPayoutKey, text: string): AdminPayoutWords => ({ key, text, tone: TONES[key] });
 
-/** "2026-11-08" as "Sun Nov 8" (or another pattern). */
-export function payoutDayLabel(day: LocalDate, pattern = "EEE MMM d"): string {
-  return format(parse(day, "yyyy-MM-dd", new Date()), pattern);
+/**
+ * "2026-11-08" as "Sun, Nov 8", with the year when it isn't `now`'s ("Fri,
+ * Jan 1, 2027"), as the trip pages say a day. "MMM d" is the short form a
+ * payment's day takes ("Nov 9", "Dec 19, 2025").
+ */
+export function payoutDayLabel(
+  day: LocalDate,
+  now: Date = new Date(),
+  pattern: "EEE, MMM d" | "MMM d" = "EEE, MMM d"
+): string {
+  const thisYear = day.slice(0, 4) === localDate(now, TEAM_TIMEZONE).slice(0, 4);
+  return format(parse(day, "yyyy-MM-dd", now), thisYear ? pattern : `${pattern}, yyyy`);
 }
 
 /**
@@ -63,6 +75,7 @@ export function payoutDayLabel(day: LocalDate, pattern = "EEE MMM d"): string {
  * - payoutOn: the local day it goes out (autoPayoutDate or payoutDay), when known
  * - paidOn: the local day of the last payout that paid it
  * - lastStatus: the latest payout row's status (corrections left out)
+ * - now: when it's read; a day in another year says its year
  */
 export function adminPayoutWords(i: {
   payState: OwnerPayState;
@@ -70,8 +83,10 @@ export function adminPayoutWords(i: {
   payoutOn: LocalDate | null;
   paidOn: LocalDate | null;
   lastStatus: PayoutStatus | null;
+  now?: Date;
 }): AdminPayoutWords | null {
-  const on = i.payoutOn ? ` ${payoutDayLabel(i.payoutOn)}` : "";
+  const now = i.now ?? new Date();
+  const on = i.payoutOn ? ` ${payoutDayLabel(i.payoutOn, now)}` : "";
 
   // A payout that came back is the thing to say while nothing else is on its way.
   if (i.payState === "TO_BE_PAID" || i.payState === "NONE") {
@@ -90,7 +105,7 @@ export function adminPayoutWords(i: {
     case "SENDING":
       return words("IN_FLIGHT", "Payout in flight");
     case "PAID":
-      return words("PAID", i.paidOn ? `Paid ${payoutDayLabel(i.paidOn, "MMM d")}` : "Paid");
+      return words("PAID", i.paidOn ? `Paid ${payoutDayLabel(i.paidOn, now, "MMM d")}` : "Paid");
     case "PAID_TO_PREVIOUS":
       return words("PAID_TO_PREVIOUS", "Paid to the previous owner");
     case "DECIDING":
@@ -170,5 +185,6 @@ export function payoutLineWords(
     payoutOn: linePayoutOn(line, now),
     paidOn: lastPaid?.paidAt ? localDate(lastPaid.paidAt, line.timezone) : null,
     lastStatus: lastPayoutStatus(rows),
+    now,
   });
 }

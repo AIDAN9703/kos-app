@@ -44,7 +44,7 @@ export function StatementDownload({ months }: { months: { value: string; label: 
             </SelectContent>
           </Select>
         </Field>
-        <Button type="submit" className="h-10 gap-2 rounded-full px-5 font-semibold">
+        <Button type="submit" variant="glass" size="pill">
           <Download aria-hidden />
           Download
         </Button>

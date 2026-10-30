@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { listActiveAddOns } from "@/features/add-ons/add-on.data";
 import { getBoatFeedLink, listExternalCalendars } from "@/features/availability/availability.data";
@@ -21,14 +22,27 @@ import {
   listOwnerAccountOptions,
 } from "@/features/owner-accounts/owner-accounts.data";
 import { getRegionChoices } from "@/features/settings/regions.data";
-import { GlassPage } from "@/shared/admin/components/glass";
+import { GlassColumns, GlassPage } from "@/shared/admin/components/glass";
 import { localDate } from "@/shared/domain/local-time";
+
+/** The boat's name · Admin: the same read as the page (cached). */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const boat = await getBoatDetail(id).catch(() => null);
+  return { title: boat ? `${boat.displayTitle || boat.name} · Admin` : "Boat · Admin" };
+}
 
 /**
  * The boat page (PORTALS 9.8): the whole boat on one page, each row saving
  * itself. The header with the owner and this year's figures; To go live
- * while it's hidden; then the calendar, rates and money, booking rules,
- * listing, trips and insurance. `?month=2026-11` picks the calendar's month.
+ * while it's hidden; then two stacks that never share a row, so a short
+ * panel leaves no hole beside a long one: booking it (the calendar, rates
+ * and money, booking rules) and, beside that, its next trips, the listing
+ * and insurance. `?month=2026-11` picks the calendar's month.
  */
 export default async function BoatPage({
   params,
@@ -63,138 +77,145 @@ export default async function BoatPage({
   const awaitingSetup = !boat.active && boat.listingStatus !== "APPROVED";
 
   return (
-    <GlassPage compact>
-      <BoatHero
-        boat={{
-          id: boat.id,
-          title: boat.displayTitle || boat.name,
-          name: boat.name,
-          photo: photos[0] ?? null,
-          active: boat.active,
-          awaitingSetup,
-          instantBook: boat.instantBook,
-          ownerApproval: boat.ownerApproval,
-          ownerAccountId: boat.ownerAccountId,
-          ownerName: boat.ownerAccountName ?? "No owner",
-          ownerIsHouse: boat.ownerIsHouse,
-          managedBy: boat.managedBy,
-        }}
-        paidBy={owner && !owner.isHouse ? paidBy(owner) : null}
-        year={extras.year}
-        rates={rates}
-        owners={owners}
-      />
-
-      {boat.active ? null : (
-        <GoLivePanel
-          boatId={boat.id}
-          awaitingSetup={awaitingSetup}
-          steps={goLiveSteps(
-            {
-              photoCount: photos.length,
-              ownerIsHouse: boat.ownerIsHouse,
-              rates: rates.rates,
-              regionId: boat.regionId,
-              insuranceExpiry: boat.insuranceExpiry,
-            },
-            now
-          )}
+    <GlassPage>
+      <div className="flex flex-col gap-5">
+        <BoatHero
+          boat={{
+            id: boat.id,
+            title: boat.displayTitle || boat.name,
+            name: boat.name,
+            photo: photos[0] ?? null,
+            active: boat.active,
+            awaitingSetup,
+            instantBook: boat.instantBook,
+            ownerApproval: boat.ownerApproval,
+            ownerAccountId: boat.ownerAccountId,
+            ownerName: boat.ownerAccountName ?? "No owner",
+            ownerIsHouse: boat.ownerIsHouse,
+            managedBy: boat.managedBy,
+          }}
+          paidBy={owner && !owner.isHouse ? paidBy(owner) : null}
+          year={extras.year}
+          rates={rates}
+          owners={owners}
         />
-      )}
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
-        <div id="calendar" className="min-w-0 scroll-mt-4 xl:col-span-5">
-          <BoatCalendarPanel
+        {boat.active ? null : (
+          <GoLivePanel
             boatId={boat.id}
-            boatName={boat.displayTitle || boat.name}
-            timezone={boat.timezone}
-            days={calendar.days}
-            items={calendar.rows.find((r) => r.boatId === boat.id)?.items ?? []}
-            today={localDate(now, boat.timezone)}
-            canBlock={calendar.canBlock}
-            calendars={calendars}
-            feed={feed}
+            awaitingSetup={awaitingSetup}
+            steps={goLiveSteps(
+              {
+                photoCount: photos.length,
+                ownerIsHouse: boat.ownerIsHouse,
+                rates: rates.rates,
+                regionId: boat.regionId,
+                insuranceExpiry: boat.insuranceExpiry,
+              },
+              now
+            )}
           />
-        </div>
-        <div id="rates" className="min-w-0 scroll-mt-4 xl:col-span-7">
-          <BoatRatesPanel editor={rates} />
-        </div>
-        <div id="rules" className="min-w-0 scroll-mt-4 xl:col-span-4">
-          <BoatRulesPanel
-            boatId={boat.id}
-            ownerIsHouse={boat.ownerIsHouse}
-            regions={regions}
-            values={{
-              regionId: boat.regionId,
-              capacity: boat.capacity,
-              minRentalHours: boat.minRentalHours,
-              advanceNoticeHours: boat.advanceNoticeHours,
-              turnaroundMinutes: boat.turnaroundMinutes,
-              operatingStartMinute: boat.operatingStartMinute,
-              operatingEndMinute: boat.operatingEndMinute,
-              instantBook: boat.instantBook,
-              ownerApproval: boat.ownerApproval,
-            }}
-          />
-        </div>
-        <div id="listing" className="min-w-0 scroll-mt-4 xl:col-span-4">
-          <BoatListingPanel
-            boatId={boat.id}
-            catalog={catalog}
-            availableAddOns={addOns}
-            values={{
-              name: boat.name,
-              displayTitle: boat.displayTitle,
-              description: boat.description,
-              category: boat.category,
-              featured: boat.featured ?? false,
-              featuredOrder: boat.featuredOrder,
-              ownerNotes: boat.ownerNotes,
-              make: boat.make,
-              model: boat.model,
-              yearBuilt: boat.yearBuilt,
-              lengthFt: boat.lengthFt,
-              sleeps: boat.sleeps,
-              bathrooms: boat.bathrooms,
-              features: boat.features ?? [],
-              safetyEquipment: boat.safetyEquipment ?? [],
-              photos,
-              addOns: boat.boatAddOns.map((a) => ({
-                id: a.id,
-                addOnId: a.addOnId,
-                priceCents: a.overridePriceCents,
-                costCents: a.overrideCostCents,
-                isComplimentary: a.isComplimentary,
-                isActive: a.isActive,
-              })),
-              addOnNames: boat.boatAddOns.filter((a) => a.isActive).map((a) => a.name),
-              locationLabel: boat.locationLabel,
-              locationCoordinates: boat.locationCoordinates,
-              crewRequired: boat.crewRequired ?? true,
-              crewIncluded: boat.crewIncluded ?? true,
-              dayCharter: boat.dayCharter ?? true,
-              termCharter: boat.termCharter ?? false,
-              fuelIncluded: boat.fuelIncluded ?? false,
-            }}
-          />
-        </div>
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-4">
-          <BoatTripsPanel
-            boatId={boat.id}
-            boatName={boat.name}
-            trips={extras.nextTrips}
-            total={extras.nextTripsTotal}
-          />
-          {/* The panel carries its own #insurance (the owner portal links to it too). */}
-          <BoatInsurancePanel
-            boatId={boat.id}
-            timezone={boat.timezone}
-            expiry={boat.insuranceExpiry}
-            details={boat.insuranceInfo}
-            document={boat.insuranceDocumentUrl}
-            now={now}
-          />
-        </div>
+        )}
+
+        {/* The anchors (#calendar, #rates, #rules, #listing) are where To go live's links land. */}
+        <GlassColumns
+          split="7/5"
+          side={
+            <>
+              <BoatTripsPanel
+                boatId={boat.id}
+                boatName={boat.name}
+                trips={extras.nextTrips}
+                total={extras.nextTripsTotal}
+              />
+              <div id="listing" className="scroll-mt-4">
+                <BoatListingPanel
+                  boatId={boat.id}
+                  catalog={catalog}
+                  availableAddOns={addOns}
+                  values={{
+                    name: boat.name,
+                    displayTitle: boat.displayTitle,
+                    description: boat.description,
+                    category: boat.category,
+                    featured: boat.featured ?? false,
+                    featuredOrder: boat.featuredOrder,
+                    ownerNotes: boat.ownerNotes,
+                    make: boat.make,
+                    model: boat.model,
+                    yearBuilt: boat.yearBuilt,
+                    lengthFt: boat.lengthFt,
+                    sleeps: boat.sleeps,
+                    bathrooms: boat.bathrooms,
+                    features: boat.features ?? [],
+                    safetyEquipment: boat.safetyEquipment ?? [],
+                    photos,
+                    addOns: boat.boatAddOns.map((a) => ({
+                      id: a.id,
+                      addOnId: a.addOnId,
+                      priceCents: a.overridePriceCents,
+                      costCents: a.overrideCostCents,
+                      isComplimentary: a.isComplimentary,
+                      isActive: a.isActive,
+                    })),
+                    addOnNames: boat.boatAddOns.filter((a) => a.isActive).map((a) => a.name),
+                    locationLabel: boat.locationLabel,
+                    locationCoordinates: boat.locationCoordinates,
+                    crewRequired: boat.crewRequired ?? true,
+                    crewIncluded: boat.crewIncluded ?? true,
+                    dayCharter: boat.dayCharter ?? true,
+                    termCharter: boat.termCharter ?? false,
+                    fuelIncluded: boat.fuelIncluded ?? false,
+                  }}
+                />
+              </div>
+              {/* The panel carries its own #insurance (the owner portal links to it too). */}
+              <BoatInsurancePanel
+                boatId={boat.id}
+                timezone={boat.timezone}
+                expiry={boat.insuranceExpiry}
+                details={boat.insuranceInfo}
+                document={boat.insuranceDocumentUrl}
+                now={now}
+              />
+            </>
+          }
+        >
+          <div id="calendar" className="scroll-mt-4">
+            <BoatCalendarPanel
+              boatId={boat.id}
+              boatName={boat.displayTitle || boat.name}
+              timezone={boat.timezone}
+              days={calendar.days}
+              items={calendar.rows.find((r) => r.boatId === boat.id)?.items ?? []}
+              today={localDate(now, boat.timezone)}
+              canBlock={calendar.canBlock}
+              calendars={calendars}
+              feed={feed}
+            />
+          </div>
+          <div id="rates" className="scroll-mt-4">
+            <BoatRatesPanel editor={rates} />
+          </div>
+          <div id="rules" className="scroll-mt-4">
+            <BoatRulesPanel
+              boatId={boat.id}
+              ownerIsHouse={boat.ownerIsHouse}
+              regions={regions}
+              values={{
+                regionId: boat.regionId,
+                capacity: boat.capacity,
+                minRentalHours: boat.minRentalHours,
+                advanceNoticeHours: boat.advanceNoticeHours,
+                turnaroundMinutes: boat.turnaroundMinutes,
+                operatingStartMinute: boat.operatingStartMinute,
+                operatingEndMinute: boat.operatingEndMinute,
+                instantBook: boat.instantBook,
+                ownerApproval: boat.ownerApproval,
+              }}
+            />
+          </div>
+        </GlassColumns>
       </div>
     </GlassPage>
   );

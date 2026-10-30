@@ -22,6 +22,7 @@ import { cn, formatDate } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { localDate, type LocalDate } from "@/shared/domain/local-time";
 import { ToneChip } from "@/features/owner-dashboard/components/ToneChip";
+import { dayWords } from "@/features/trips/components/shared/when-words";
 import type { ChipTone } from "@/features/owner-dashboard/owner-presentation";
 import { PAYOUT_METHOD_LABELS } from "@/features/owner-accounts/owner-accounts.constants";
 import type {
@@ -41,6 +42,9 @@ import type { OwnerPayoutSetup, PayoutLine, PayoutRecord } from "../payout.types
 import { MarkSentButton } from "./MarkSentButton";
 
 const money = (cents: number) => formatCentsAsCurrency(cents);
+/** Payouts are recorded on KOS's home clock. */
+const HOME_ZONE = "America/New_York";
+
 const tripDate = (ref: { startsAt: Date; timezone: string }) =>
   formatBoatLocal(ref.startsAt, ref.timezone, "EEE, MMM d");
 
@@ -60,12 +64,7 @@ const leftToPay = (l: PayoutLine) => Math.max(0, l.position.uncoveredCents);
 /** Show all / Show fewer under a list, the same glass pill as Today's "+3 more". */
 function ShowAll({ all, count, onToggle }: { all: boolean; count: number; onToggle: () => void }) {
   return (
-    <Button
-      type="button"
-      variant="glass"
-      onClick={onToggle}
-      className="h-9 self-start border-0 px-4 text-[13px] font-semibold"
-    >
+    <Button type="button" variant="glass" size="pill-sm" onClick={onToggle} className="self-start">
       {all ? "Show fewer" : `Show all ${count}`}
     </Button>
   );
@@ -112,11 +111,14 @@ function nextPayout(rows: readonly Row[], now: Date): { on: LocalDate; cents: nu
 /**
  * The owner face's Money (PORTALS 9.7): the next payout, then a row per trip
  * boat whose pay is still in play, each in the payout words (8.7), then the
- * payouts so far. A Zelle that's due has Mark sent (the one Zelle dialog);
- * pay waiting on a decision has Use $480 and Set. Direct deposit goes out on
- * its own. A payout recorded by mistake is voided with a correcting row: the
- * history keeps both. Every owner's list of what's due lives in Money > To
- * pay.
+ * payouts so far. Each sum is said once: the next payout only when there's
+ * more than one row for it to pick from, and money held in their Stripe or
+ * on its way stays on its trip's row above until it lands, so Payouts lists
+ * what has left (paid, failed, reversed). A Zelle that's due has Mark sent
+ * (the one Zelle dialog); pay waiting on a decision has Use $480 and Set.
+ * Direct deposit goes out on its own. A payout recorded by mistake is voided
+ * with a correcting row: the history keeps both. Every owner's list of
+ * what's due lives in Money > To pay.
  *
  * KOS fleet isn't paid out: its Money is "Kept by KOS", what KOS keeps on
  * fleet boats this month (Money > Report's KOS fleet column).
@@ -173,8 +175,14 @@ export function OwnerPayoutsPanel({
     .filter((r) => r.words !== null)
     .sort((a, b) => a.line.startsAt.getTime() - b.line.startsAt.getTime());
   const shownRows = showAllRows ? rows : rows.slice(0, ROWS_SHOWN);
-  const next = nextPayout(rows, now);
-  const history = showAll ? payouts.history : payouts.history.slice(0, ROWS_SHOWN);
+  // One row says it all: its words name the day it goes out.
+  const next = rows.length > 1 ? nextPayout(rows, now) : null;
+  // Held or in flight, a payout is its trip's row above ("Held in their Stripe · releases …").
+  const listed = new Set(rows.map((r) => r.line.tripBoatId));
+  const sent = payouts.history.filter(
+    (p) => !((p.status === "HELD" || p.status === "PENDING") && listed.has(p.tripBoatId))
+  );
+  const history = showAll ? sent : sent.slice(0, ROWS_SHOWN);
 
   function voidPayout() {
     if (!voiding) return;
@@ -203,7 +211,7 @@ export function OwnerPayoutsPanel({
 
   return (
     // How they're paid is in the face's header and Details, so it isn't repeated here.
-    <GlassPanel title={isHouse ? "Kept by KOS" : "Money"} className="gap-4">
+    <GlassPanel title={isHouse ? "Kept by KOS" : "Money"}>
       {isHouse ? (
         keptByKos ? (
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -214,9 +222,10 @@ export function OwnerPayoutsPanel({
               KOS keeps on fleet boats this month · {keptByKos.fleet.trips}{" "}
               {keptByKos.fleet.trips === 1 ? "trip" : "trips"}
             </p>
+            {/* A muted aside-style link, like the record pages' "All trips". */}
             <Link
               href={`/admin/money?tab=report&month=${keptByKos.month}`}
-              className="text-sm font-semibold text-foreground hover:underline"
+              className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
             >
               Open the report
             </Link>
@@ -234,14 +243,15 @@ export function OwnerPayoutsPanel({
               <span className="font-semibold tabular-nums text-foreground">
                 {money(next.cents)}
               </span>{" "}
-              · {payoutDayLabel(next.on)}
+              · {payoutDayLabel(next.on, now)}
             </p>
           ) : null}
           {rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">Nothing to pay {ownerName} right now.</p>
           ) : (
             // A container: the row lays out by the panel's width (half the face on a wide screen), not the screen's.
-            <ul className="@container -mx-5 divide-y divide-glass-border border-y border-glass-border">
+            // The hairline under the last row only when something follows it.
+            <ul className="@container -mx-5 divide-y divide-glass-border border-t border-glass-border not-last:border-b">
               {shownRows.map(({ line, words }) => {
                 const ref = refs[line.tripBoatId];
                 const zelleDue =
@@ -259,7 +269,8 @@ export function OwnerPayoutsPanel({
                       hasActions && "@xl:grid-cols-[minmax(0,1fr)_auto_auto]"
                     )}
                   >
-                    <p className="min-w-0 truncate text-sm">
+                    {/* A long boat name takes a second line instead of being cut off. */}
+                    <p className="line-clamp-2 min-w-0 text-sm">
                       <TripLabel ref_={ref} fallback={line.boatName} />
                     </p>
                     <span className="text-right text-sm font-semibold tabular-nums text-foreground @xl:row-span-2">
@@ -292,11 +303,7 @@ export function OwnerPayoutsPanel({
                           />
                         ) : (
                           <>
-                            <Button
-                              asChild
-                              variant="glass"
-                              className="h-10 border-0 px-5 font-semibold"
-                            >
+                            <Button asChild variant="glass" size="pill">
                               <Link href={`/admin/trips/${line.tripId}`}>Set</Link>
                             </Button>
                             {suggested !== null ? (
@@ -325,11 +332,11 @@ export function OwnerPayoutsPanel({
         </>
       )}
 
-      {payouts.history.length > 0 ? (
+      {sent.length > 0 ? (
         <section aria-label="Payouts" className="flex flex-col gap-2">
           <h3 className="text-[13px] font-semibold text-foreground/85">Payouts</h3>
           {/* Hairline rows like the lines above: the trip and the amount, then when, how and where it stands. */}
-          <ul className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
+          <ul className="-mx-5 divide-y divide-glass-border border-t border-glass-border not-last:border-b">
             {history.map((p) => {
               const net = p.status === "REVERSED" ? p.amountCents : p.amountCents - p.reversedCents;
               return (
@@ -338,7 +345,7 @@ export function OwnerPayoutsPanel({
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5 px-5 py-3"
                 >
                   <div className="min-w-0 text-sm">
-                    <p className="truncate">
+                    <p className="line-clamp-2">
                       <TripLabel ref_={refs[p.tripBoatId]} fallback="A trip" />
                     </p>
                     {p.reference ? (
@@ -356,7 +363,9 @@ export function OwnerPayoutsPanel({
                     ) : null}
                   </div>
                   <div className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                    <span className="tabular-nums">{formatDate(p.paidAt ?? p.createdAt)}</span>
+                    <span className="tabular-nums">
+                      {dayWords(p.paidAt ?? p.createdAt, HOME_ZONE, now)}
+                    </span>
                     <span aria-hidden>·</span>
                     <span>{PAYOUT_METHOD_LABELS[p.method]}</span>
                     {p.voidsPayoutId !== null ? (
@@ -386,12 +395,8 @@ export function OwnerPayoutsPanel({
               );
             })}
           </ul>
-          {payouts.history.length > ROWS_SHOWN ? (
-            <ShowAll
-              all={showAll}
-              count={payouts.history.length}
-              onToggle={() => setShowAll(!showAll)}
-            />
+          {sent.length > ROWS_SHOWN ? (
+            <ShowAll all={showAll} count={sent.length} onToggle={() => setShowAll(!showAll)} />
           ) : null}
         </section>
       ) : null}

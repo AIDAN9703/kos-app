@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { Loader2 } from "lucide-react";
 import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
 import { Button } from "@/shared/components/ui/button";
+import { DatePicker } from "@/shared/components/ui/date-picker";
 import {
   Dialog,
   DialogContent,
@@ -17,7 +18,6 @@ import {
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { markCommissionsPaidAction } from "../commissions.actions";
 
@@ -95,13 +95,16 @@ export function MarkCommissionsPaidButton({
     <>
       <Button
         type="button"
+        size="pill"
         aria-haspopup="dialog"
         onClick={openDialog}
-        className={cn("h-10 rounded-full px-5 font-semibold", className)}
+        className={className}
       >
         {target.label}
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
+        {/* The default width, as Mark sent's: two fields side by side keep "Confirmation number
+            optional" on one line. */}
         <DialogContent>
           <form className="grid grid-cols-1 gap-5" onSubmit={submit}>
             <DialogHeader>
@@ -123,12 +126,11 @@ export function MarkCommissionsPaidButton({
                 htmlFor={`${id}-on`}
                 error={errors.paidOn?.[0]}
               >
-                <Input
+                <DatePicker
                   id={`${id}-on`}
-                  type="date"
-                  value={form.paidOn}
-                  onChange={(e) => setForm({ ...form, paidOn: e.target.value })}
-                  aria-invalid={errors.paidOn ? true : undefined}
+                  value={form.paidOn || null}
+                  onChange={(paidOn) => setForm({ ...form, paidOn })}
+                  invalid={Boolean(errors.paidOn)}
                 />
               </Field>
               <Field

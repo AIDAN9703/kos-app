@@ -32,14 +32,16 @@ function Who({ name, you }: { name: string; you: boolean }) {
 /**
  * Who a lead or trip is assigned to, in a Trips row (PORTALS 9.2): their
  * avatar and name, or Claim. Admins reassign from the name, or give an
- * unassigned one to someone with the chevron beside Claim. The clicks never
- * open the row.
+ * unassigned one to someone with the chevron beside Claim. A done or closed
+ * one nobody has is just "—": there's nothing left to claim. The clicks
+ * never open the row.
  */
 export function AssignedCell({
   assigned,
   viewerId,
   staff,
   canAssign,
+  claimable = true,
   busy,
   onClaim,
   onAssign,
@@ -48,6 +50,8 @@ export function AssignedCell({
   viewerId: string;
   staff: StaffOption[];
   canAssign: boolean;
+  /** False on Done and Closed rows: no Claim, no Assign to. */
+  claimable?: boolean;
   busy: boolean;
   onClaim: () => void;
   onAssign: (userId: string | null) => void;
@@ -92,6 +96,8 @@ export function AssignedCell({
     );
   }
 
+  if (!claimable) return <span className="text-sm text-muted-foreground">—</span>;
+
   return (
     <span
       onClick={(e) => e.stopPropagation()}
@@ -104,8 +110,7 @@ export function AssignedCell({
             <Button
               type="button"
               variant="glass"
-              size="icon"
-              className="size-8 rounded-full border-0"
+              size="icon-round"
               disabled={busy}
               aria-label="Assign to someone"
             >

@@ -22,7 +22,8 @@ const WHERE: Record<GoLiveStep, { href: string; action: string }> = {
 
 /**
  * To go live (PORTALS 9.8), only while the boat is hidden: what's left, each
- * with a link to the block where it's done, and Put it live. Going live
+ * with a button to the block where it's done, and Put it live, gold once
+ * every step is done (until then the next step is what's left). Going live
  * needs a region (the booking settings check it) and approves a listing its
  * owner made.
  */
@@ -53,28 +54,33 @@ export function GoLivePanel({
     });
   }
 
+  const ready = steps.every((s) => s.done);
+
   return (
     <GlassPanel
-      title={awaitingSetup ? "Its owner listed it: to go live" : "To go live"}
+      title="To go live"
       aside={
         <Button
           type="button"
-          variant="glass"
-          size="sm"
-          className="h-8 rounded-full border-0 px-3.5"
+          variant={ready ? "default" : "glass"}
+          size="pill-sm"
           onClick={putLive}
           disabled={pending}
         >
-          {pending ? <Loader2 className="size-4 animate-spin" /> : "Put it live"}
+          {pending ? <Loader2 className="animate-spin" /> : "Put it live"}
         </Button>
       }
-      className="mb-4"
     >
+      {awaitingSetup ? (
+        <p className="text-sm text-muted-foreground">
+          Its owner listed it. Look it over, then put it live.
+        </p>
+      ) : null}
       <ul className="grid grid-cols-1 gap-x-8 sm:grid-cols-2">
         {steps.map((s) => (
           <li
             key={s.step}
-            className="flex min-h-12 items-center gap-3 border-t border-glass-border py-2 pl-1 text-sm"
+            className="flex min-h-12 items-center gap-3 border-t border-glass-border py-2 text-sm"
           >
             <span
               className={cn(
@@ -87,12 +93,9 @@ export function GoLivePanel({
             {s.done ? (
               <BoatChip tone="success">Done</BoatChip>
             ) : (
-              <a
-                href={WHERE[s.step].href}
-                className="shrink-0 text-[13px] font-semibold text-warning underline underline-offset-4"
-              >
-                {WHERE[s.step].action}
-              </a>
+              <Button asChild variant="glass" size="pill-sm" className="shrink-0">
+                <a href={WHERE[s.step].href}>{WHERE[s.step].action}</a>
+              </Button>
             )}
           </li>
         ))}

@@ -354,7 +354,7 @@ class BoatService {
     if (filters?.noRate) where.push(sql`${cheapestRateSql} IS NULL`);
 
     const whereClause = and(...where);
-    const [rows, [{ value: totalCount }]] = await Promise.all([
+    const [rows, [{ value: totalCount, owners, approvals, fleetOnly }]] = await Promise.all([
       db
         .select({
           id: boats.id,
@@ -380,7 +380,17 @@ class BoatService {
         .orderBy(desc(boats.lengthFt), asc(boats.id))
         .limit(limit)
         .offset(offset),
-      db.select({ value: count() }).from(boats).where(whereClause),
+      db
+        .select({
+          value: count(),
+          owners: sql<number>`count(distinct ${boats.ownerAccountId})`.mapWith(Number),
+          // A KOS fleet boat is never asked, so the fleet is its own kind (ownerApproval()).
+          approvals: sql<number>`count(distinct case when ${ownerAccounts.isHouse} then 'fleet' else ${boats.ownerApproval}::text end)`.mapWith(Number),
+          fleetOnly: sql<boolean>`coalesce(bool_and(${ownerAccounts.isHouse}), true)`.mapWith(Boolean),
+        })
+        .from(boats)
+        .leftJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
+        .where(whereClause),
     ]);
 
     return {
@@ -394,6 +404,11 @@ class BoatService {
       page,
       limit,
       totalPages: Math.ceil(totalCount / limit),
+      // One owner's boats still name the owner and the approval, unless the filter already does.
+      columns: {
+        owner: owners > 1 || (!fleetOnly && !filters?.ownerAccountId),
+        approval: approvals > 1 || (!fleetOnly && !filters?.ownerApproval),
+      },
     };
   }
 

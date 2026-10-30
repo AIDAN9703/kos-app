@@ -17,6 +17,7 @@ import {
 import type { AssignableRole } from "@/features/users/user-roles.constants";
 import type { AdminUserAccount, UserOption } from "@/features/users/user.types";
 import type { CreateUserData, UpdateUserDetailsInput } from "@/features/users/user.validation";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { auth } from "@/shared/lib/auth/auth";
 import { formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { displayName } from "@/shared/lib/auth/session-user";
@@ -105,8 +106,18 @@ class UserService {
    * True when nothing points at this person, so deleting them loses no
    * history: no trips or inquiries as a customer, none worked by them, no
    * boat they captained or crewed, no payment they recorded, no event they
-   * did, no review they wrote. (Owner memberships go with them; the owner
-   * and its boats stay.)
+   * did or that's about them, no review they wrote. (Owner memberships go
+   * with them; the owner and its boats stay.) Events about them matter
+   * because event.subject_user_id cascades: deleting the login would take
+   * rows like "Captain: X" off a trip's timeline (SCHEMA-REVIEW 4.7), and
+   * the customer link a verified email makes, so those block.
+   *
+   * One kind doesn't: a role change on nothing but the login itself
+   * (user.roles_changed with no trip, inquiry, customer, owner or boat on
+   * the row). It only records the login's own access, nobody else's history
+   * shows it, and it goes with the login, so a login made by mistake
+   * through Add user (which logs the roles it was given) can still be
+   * deleted rather than only deactivated.
    */
   async hasNoRecords(id: string): Promise<boolean> {
     const [row] = await db
@@ -119,7 +130,17 @@ class UserService {
           OR EXISTS (SELECT 1 FROM trip_boat WHERE captain_user_id = ${id})
           OR EXISTS (SELECT 1 FROM trip_boat_crew WHERE user_id = ${id})
           OR EXISTS (SELECT 1 FROM payment WHERE recorded_by_user_id = ${id})
-          OR EXISTS (SELECT 1 FROM event WHERE actor_user_id = ${id})
+          OR EXISTS (
+            SELECT 1 FROM event e
+            WHERE e.actor_user_id = ${id}
+              OR (
+                e.subject_user_id = ${id}
+                AND NOT (
+                  e.type = ${EVENT_TYPES.ROLES_CHANGED}
+                  AND num_nonnulls(e.trip_id, e.trip_boat_id, e.inquiry_id, e.customer_id, e.owner_account_id, e.boat_id) = 0
+                )
+              )
+          )
           OR EXISTS (SELECT 1 FROM review WHERE reviewer_id = ${id})
         )`,
       })

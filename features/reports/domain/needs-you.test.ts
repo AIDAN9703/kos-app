@@ -12,6 +12,7 @@ import {
   NEEDS_YOU_TYPES,
   needsYouGroup,
   ownerOkDue,
+  stripeEventWords,
   timeLeft,
   waitingOnOwners,
   zelleToSend,
@@ -213,7 +214,7 @@ describe("buildNeedsYouRows: leads", () => {
       type: "LEAD_REPLY",
       kind: "guest",
       title: "Reply to Priya Shah",
-      detail: "12 guests, Sat Nov 21, sandbar · asked 3h ago",
+      detail: "12 guests, Sat, Nov 21, sandbar · asked 3h ago",
       href: "/admin/trips/leads/i1",
       deadline: false,
       assignee: SOFIA,
@@ -232,6 +233,27 @@ describe("buildNeedsYouRows: leads", () => {
     );
     expect(r.href).toBe("/brokers/trips/leads/i1");
     expect(r.detail).toBe("asked 3h ago");
+  });
+
+  it("takes this year for the asked-for day from the team's clock, not UTC", () => {
+    // 8 PM Eastern on Dec 31: already 2027 in UTC, still 2026 at the desk.
+    const newYearsEve = new Date("2027-01-01T01:00:00Z");
+    const detail = (preferredDate: string) =>
+      buildNeedsYouRows(
+        facts({
+          leads: [
+            {
+              ...base,
+              preferredDate,
+              createdAt: new Date(newYearsEve.getTime() - 3 * H),
+              replyDueAt: new Date(newYearsEve.getTime() + 21 * H),
+            },
+          ],
+        }),
+        { ...OPTS, now: newYearsEve }
+      )[0].detail;
+    expect(detail("2027-01-02")).toBe("12 guests, Sat, Jan 2, 2027, sandbar · asked 3h ago");
+    expect(detail("2026-12-31")).toBe("12 guests, Thu, Dec 31, sandbar · asked 3h ago");
   });
 
   it("asks for a reply to a request to book, on its trip", () => {
@@ -256,7 +278,7 @@ describe("buildNeedsYouRows: leads", () => {
     expect(r).toMatchObject({
       type: "REQUEST_REPLY",
       title: "Reply to Tom Reyes's request",
-      detail: "KOS-1060 · Kismet · Sat Nov 21 · asked 2h ago",
+      detail: "KOS-1060 · Kismet · Sat, Nov 21 · asked 2h ago",
       href: "/admin/trips/t5",
     });
   });
@@ -270,7 +292,7 @@ describe("buildNeedsYouRows: the owner's OK and the captain", () => {
       type: "OWNER_OK",
       kind: "owner",
       title: "Waiting on Harbor Line's OK",
-      detail: "KOS-1051 · Lady Grey · Sat Nov 14",
+      detail: "KOS-1051 · Lady Grey · Sat, Nov 14",
       call: "+13055550142",
       action: {
         do: "answer-for-owner",
@@ -285,7 +307,12 @@ describe("buildNeedsYouRows: the owner's OK and the captain", () => {
   });
 
   it("names the owner as staff say it, the same in the title and the button", () => {
-    const owner = { accountId: "o1", name: "Harbor Line Charters LLC", isHouse: false, phone: null };
+    const owner = {
+      accountId: "o1",
+      name: "Harbor Line Charters LLC",
+      isHouse: false,
+      phone: null,
+    };
     const [r] = buildNeedsYouRows(facts({ gaps: [gap({ owner })] }), OPTS);
     expect(r).toMatchObject({
       title: "Waiting on Harbor Line's OK",
@@ -329,7 +356,7 @@ describe("buildNeedsYouRows: the owner's OK and the captain", () => {
       type: "NO_CAPTAIN",
       kind: "crew",
       title: "No captain",
-      detail: "KOS-1051 · Lady Grey · Sun Nov 8, 1:00 PM",
+      detail: "KOS-1051 · Lady Grey · Sun, Nov 8, 1:00 PM",
       action: { do: "assign-captain", label: "Assign a captain" },
     });
     expect(rows[0].at).toEqual(at(2 * D + H));
@@ -361,6 +388,8 @@ describe("buildNeedsYouRows: the owner's OK and the captain", () => {
     expect(withGap.map((r) => r.type)).toEqual(["OWNER_OK"]);
     const alone = buildNeedsYouRows(facts({ trips: [flagged] }), OPTS);
     expect(alone.map((r) => r.type)).toEqual(["NOT_CONFIRMED_SOON"]);
+    // What's left to confirm is the owner's OK (a missing captain has its own Crew row).
+    expect(alone[0]?.kind).toBe("owner");
   });
 });
 
@@ -378,14 +407,28 @@ describe("buildNeedsYouRows: trip flags", () => {
       kind: "money",
       title: "Balance $1,804.22 overdue 2 days",
       detail: "KOS-1038 · Ben Carter",
-      action: { do: "send-balance-link", label: "Send Ben the balance link", tripId: "t2", email: true, sms: true },
+      action: {
+        do: "send-balance-link",
+        label: "Send Ben the balance link",
+        tripId: "t2",
+        email: true,
+        sms: true,
+      },
     });
     expect(needsYouGroup(r, NOW)).toBe("now");
     // Email only, without text consent.
-    const emailOnly = { ...overdue, contact: { email: "ben@example.com", phone: "+13055550100", canText: false } };
-    expect(buildNeedsYouRows(facts({ trips: [emailOnly] }), OPTS)[0].action).toMatchObject({ email: true, sms: false });
+    const emailOnly = {
+      ...overdue,
+      contact: { email: "ben@example.com", phone: "+13055550100", canText: false },
+    };
+    expect(buildNeedsYouRows(facts({ trips: [emailOnly] }), OPTS)[0].action).toMatchObject({
+      email: true,
+      sms: false,
+    });
     // No way to reach them: open the trip.
-    expect(buildNeedsYouRows(facts({ trips: [{ ...overdue, contact: null }] }), OPTS)[0].action).toEqual({
+    expect(
+      buildNeedsYouRows(facts({ trips: [{ ...overdue, contact: null }] }), OPTS)[0].action
+    ).toEqual({
       do: "open",
       label: "Open KOS-1038",
       href: "/admin/trips/t2",
@@ -470,7 +513,7 @@ describe("buildNeedsYouRows: money and system", () => {
     const [test] = buildNeedsYouRows(facts({ stripeEvents: [evt] }), OPTS);
     expect(test).toMatchObject({
       kind: "system",
-      detail: "charge.refunded · 3 tries",
+      detail: "A refund · tried 3 times",
       action: {
         do: "open",
         label: "Open in Stripe",
@@ -483,7 +526,33 @@ describe("buildNeedsYouRows: money and system", () => {
       OPTS
     );
     expect(live.href).toBe("https://dashboard.stripe.com/events/evt_1");
-    expect(live.detail).toBe("charge.refunded · 1 try");
+    expect(live.detail).toBe("A refund · tried once");
+  });
+
+  it("says what a Stripe event was about in words, never its raw name", () => {
+    expect(stripeEventWords("charge.refunded")).toBe("A refund");
+    expect(stripeEventWords("refund.failed")).toBe("A refund that failed");
+    expect(stripeEventWords("checkout.session.completed")).toBe("A guest's payment");
+    expect(stripeEventWords("charge.dispute.created")).toBe("A new dispute");
+    expect(stripeEventWords("payout.failed")).toBe("An owner's bank deposit that failed");
+    // One the webhook doesn't name: what it's about, else plainly Stripe.
+    expect(stripeEventWords("payment_intent.created")).toBe("A payment update");
+    expect(stripeEventWords("invoice.paid")).toBe("A Stripe update");
+    const [twice] = buildNeedsYouRows(
+      facts({
+        stripeEvents: [
+          {
+            eventId: "evt_2",
+            type: "refund.updated",
+            livemode: true,
+            attempts: 2,
+            receivedAt: at(-H),
+          },
+        ],
+      }),
+      OPTS
+    );
+    expect(twice.detail).toBe("A refund update · tried twice");
   });
 
   it("names a failed job and its steps as Automations does, and opens Automations", () => {
@@ -503,7 +572,7 @@ describe("buildNeedsYouRows: money and system", () => {
     expect(r).toMatchObject({
       type: "JOB_FAILED",
       title: "Trips and messages had a problem",
-      detail: "Not-confirmed alerts, Release expired holds · Thu Nov 5, 10:00 AM",
+      detail: "Not-confirmed alerts, Release expired holds · Thu, Nov 5, 10:00 AM",
       action: { do: "open", label: "Open Automations", href: "/admin/settings/automations" },
     });
     const [died] = buildNeedsYouRows(
@@ -512,7 +581,7 @@ describe("buildNeedsYouRows: money and system", () => {
     );
     expect(died).toMatchObject({
       title: "Daily checks had a problem",
-      detail: "It didn't finish · Thu Nov 5, 11:00 AM",
+      detail: "It didn't finish · Thu, Nov 5, 11:00 AM",
     });
   });
 
@@ -588,7 +657,11 @@ describe("buildNeedsYouRows: money and system", () => {
     expect(zelleToSend(rows)).toEqual({ cents: 235000, trips: 1 });
     // Two owner boats on one trip: one trip waiting, as Trips lists it.
     const two = [gap(), gap({ tripBoatId: "tb6" })];
-    expect(buildNeedsYouRows(facts({ gaps: two }), OPTS).filter((r) => r.action.do === "answer-for-owner")).toHaveLength(2);
+    expect(
+      buildNeedsYouRows(facts({ gaps: two }), OPTS).filter(
+        (r) => r.action.do === "answer-for-owner"
+      )
+    ).toHaveLength(2);
     expect(waitingOnOwners(two, OPTS)).toBe(1);
     // A running ask has no row, but still counts; a no doesn't.
     const asked = gap({ stage: "REQUESTED", askedAt: at(-H), dueAt: at(5 * H) });
@@ -606,7 +679,7 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
     expect(r).toMatchObject({
       id: "OWNER_NO_ANSWER:tb1",
       title: "Harbor Line didn't answer",
-      detail: "KOS-1051 · Lady Grey · Sat Nov 14",
+      detail: "KOS-1051 · Lady Grey · Sat, Nov 14",
       call: "+13055550142",
       action: { do: "answer-for-owner", label: "Answer for Harbor Line", stage: "REQUESTED" },
     });
@@ -615,13 +688,15 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
 
   it("turns a no into Offer another boat, with the reason", () => {
     const [r] = buildNeedsYouRows(
-      facts({ gaps: [gap({ ...requested, declinedAt: at(-H), declineReason: "BOOKED_ELSEWHERE" })] }),
+      facts({
+        gaps: [gap({ ...requested, declinedAt: at(-H), declineReason: "BOOKED_ELSEWHERE" })],
+      }),
       OPTS
     );
     expect(r).toMatchObject({
       id: "OWNER_DECLINED:tb1",
       title: "Harbor Line can't do KOS-1051",
-      detail: "Lady Grey · Sat Nov 14 · Booked elsewhere",
+      detail: "Lady Grey · Sat, Nov 14 · Booked elsewhere",
       call: null,
       action: { do: "open", label: "Offer another boat", href: "/admin/trips/t1?offer=tb1" },
     });
@@ -630,7 +705,11 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
   it("puts a no nobody acted on into every admin's Mine after 4 working hours (7.7.6)", () => {
     const declined = (ms: number) =>
       buildNeedsYouRows(
-        facts({ gaps: [gap({ ...requested, declinedAt: at(ms), declineReason: "OWNER_USE", assignee: SOFIA })] }),
+        facts({
+          gaps: [
+            gap({ ...requested, declinedAt: at(ms), declineReason: "OWNER_USE", assignee: SOFIA }),
+          ],
+        }),
         OPTS
       );
     // 11 AM: escalates at 3 PM. 7 AM: the clock starts at 9, so 1 PM.
@@ -644,7 +723,10 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
   });
 
   it("turns a late yes that found the date taken into Offer another boat", () => {
-    const [r] = buildNeedsYouRows(facts({ gaps: [gap({ ...requested, dateTakenAt: at(-H / 2) })] }), OPTS);
+    const [r] = buildNeedsYouRows(
+      facts({ gaps: [gap({ ...requested, dateTakenAt: at(-H / 2) })] }),
+      OPTS
+    );
     expect(r).toMatchObject({
       id: "OWNER_DATE_TAKEN:tb1",
       title: "Harbor Line said yes too late",
@@ -653,10 +735,21 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
   });
 
   it("asks to call under 3 hours to go, and on a short-notice ask", () => {
-    const [call] = buildNeedsYouRows(facts({ gaps: [gap({ stage: "REQUESTED", startsAt: at(2 * H) })] }), OPTS);
-    expect(call).toMatchObject({ id: "OWNER_CALL:tb1", title: "Call Harbor Line now", call: "+13055550142" });
+    const [call] = buildNeedsYouRows(
+      facts({ gaps: [gap({ stage: "REQUESTED", startsAt: at(2 * H) })] }),
+      OPTS
+    );
+    expect(call).toMatchObject({
+      id: "OWNER_CALL:tb1",
+      title: "Call Harbor Line now",
+      call: "+13055550142",
+    });
     const [short] = buildNeedsYouRows(
-      facts({ gaps: [gap({ stage: "REQUESTED", startsAt: at(10 * H), askedAt: at(-H), dueAt: at(7 * H) })] }),
+      facts({
+        gaps: [
+          gap({ stage: "REQUESTED", startsAt: at(10 * H), askedAt: at(-H), dueAt: at(7 * H) }),
+        ],
+      }),
       OPTS
     );
     expect(short).toMatchObject({
@@ -667,7 +760,10 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
   });
 
   it("reads 'the owner' for a viewer who doesn't see owners", () => {
-    const [r] = buildNeedsYouRows(facts({ gaps: [gap(requested)] }), { ...OPTS, seesOwners: false });
+    const [r] = buildNeedsYouRows(facts({ gaps: [gap(requested)] }), {
+      ...OPTS,
+      seesOwners: false,
+    });
     expect(r).toMatchObject({
       title: "The owner didn't answer",
       action: { label: "Answer for the owner", ownerName: "the owner" },
@@ -675,9 +771,12 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
   });
 
   it("asks nothing of a pre-approved boat before it's booked", () => {
-    expect(buildNeedsYouRows(facts({ gaps: [gap({ stage: "QUOTED", ownerApproval: "PRE_APPROVED" })] }), OPTS)).toEqual(
-      []
-    );
+    expect(
+      buildNeedsYouRows(
+        facts({ gaps: [gap({ stage: "QUOTED", ownerApproval: "PRE_APPROVED" })] }),
+        OPTS
+      )
+    ).toEqual([]);
   });
 });
 
@@ -748,7 +847,14 @@ describe("failedJobFacts", () => {
 });
 
 describe("lateJobFacts and the late row (PORTALS 10.1 row 42)", () => {
-  const run = { id: "r1", job: "owner-payouts", startedAt: at(-2 * D - H), finishedAt: at(-2 * D), ok: true, result: {} };
+  const run = {
+    id: "r1",
+    job: "owner-payouts",
+    startedAt: at(-2 * D - H),
+    finishedAt: at(-2 * D),
+    ok: true,
+    result: {},
+  };
 
   it("flags a job with no run in twice its interval, and only a job with a schedule", () => {
     expect(lateJobFacts([run], NOW)).toEqual([
@@ -764,7 +870,7 @@ describe("lateJobFacts and the late row (PORTALS 10.1 row 42)", () => {
       id: "JOB_LATE:owner-payouts",
       kind: "system",
       title: "Owner payouts didn't run",
-      detail: "Last ran Tue Nov 3, 11:00 AM · due every day",
+      detail: "Last ran Tue, Nov 3, 11:00 AM · due every day",
       href: "/admin/settings/automations",
       action: { do: "open", label: "Open Automations" },
     });

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Check, Loader2, Phone } from "lucide-react";
+import { HIDDEN_OWNER } from "@/features/owner-accounts/domain/owner-name";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { Button } from "@/shared/components/ui/button";
 import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
@@ -28,17 +29,25 @@ const TONE: Record<OwnerLineTone, string> = {
   muted: "text-muted-foreground",
 };
 
+/** "Confirmed by phone": a yes's note that only repeats how it came. */
+const ONLY_HOW =
+  /^(confirmed|said yes|yes|ok)( (by|over|on) (the )?(phone|text|a text|sms|link|call|a call))?\.?$/i;
+
 /**
- * The owner line under a boat (PORTALS 9.3, 7.10): who owns it (their owner
- * face, for admins), their phone for admins (tap to call, or copy), and where
- * their OK stands, in ownerLineWords' words: "Said yes by link · Oct 18,
- * 4:10 PM", "Asked 40 min ago · answer by 6:00 PM", "No answer by 6:00 PM ·
- * date held until 8:00 PM", "Said no: not at this price", "KOS fleet · no OK
- * needed". Its buttons follow ownerJob: Ask again and Answer for {owner}
- * while an answer is out; after a no, Change pay and ask again (admins, for
- * "Not at this price") and Offer another boat. A step the header's gold
- * button already does for this boat is left to the header. Brokers get the
- * same line on their trips (they keep trip:confirm), without the phone.
+ * The owner row under a boat (PORTALS 9.3, 7.10), shaped like the panel's
+ * other rows: "Owner", who owns it on the right (their owner face, for
+ * admins), and for admins their phone (copies on click) with a call button
+ * where the pencils sit. Under it, one line says where their OK stands, in
+ * ownerLineWords' words: "Said yes by phone · Tue, Oct 27", "Asked 40 min
+ * ago · answer by 6:00 PM", "Said no: not at this price", "KOS fleet · no OK
+ * needed". An outside broker, who reads "the owner" (5.1), gets that line as
+ * the row's value. Its buttons follow ownerJob: Ask again and Answer for
+ * {owner} while an answer is out; after a no, Change pay and ask again
+ * (admins, for "Not at this price") and Offer another boat. A step the
+ * header's gold button already does for this boat is left to the header.
+ * Brokers get the same row on their trips (they keep trip:confirm), without
+ * the phone. The note staff typed with a yes shows only when it says more
+ * than how they said it.
  */
 export function OwnerLine({
   trip,
@@ -118,12 +127,42 @@ export function OwnerLine({
   const buttons =
     boat.ownerJob === "WAITING" ? [askAgain, answer] : [answer, askAgain, changePay, offer];
 
+  const hidden = !boat.ownerIsHouse && boat.ownerName === HIDDEN_OWNER;
+  const actions = buttons.filter(Boolean);
+  const note =
+    boat.ownerConfirmationNote && !ONLY_HOW.test(boat.ownerConfirmationNote.trim())
+      ? boat.ownerConfirmationNote
+      : null;
+  const status = (
+    <span className={cn("inline-flex min-w-0 items-start gap-1.5", TONE[boat.ownerStatus.tone])}>
+      {boat.ownerStatus.tone === "ok" ? <Check className="mt-0.5 size-4 shrink-0" /> : null}
+      {boat.ownerStatus.text}
+    </span>
+  );
+  // The call button sits where the other rows' pencils do; a row with none keeps the room while
+  // the panel can edit, so the values line up.
+  const trailing = phone ? (
+    <a
+      href={`tel:${phone.replace(/[^\d+]/g, "")}`}
+      aria-label={`Call ${name}, ${formatPhoneNumberForDisplay(phone)}`}
+      title={formatPhoneNumberForDisplay(phone)}
+      className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
+    >
+      <Phone className="size-3.5" />
+    </a>
+  ) : editable ? (
+    <span className="size-8 shrink-0" aria-hidden />
+  ) : null;
+  const indent = trailing ? "pr-11" : null;
+
   return (
-    <div className="flex flex-col gap-1 border-b border-glass-border py-2.5 pl-1 last:border-b-0">
-      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="w-28 shrink-0 text-[13px] text-muted-foreground">Owner</span>
-        <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
-          {isAdmin ? (
+    <div className="flex flex-col border-b border-glass-border py-1.5 last:border-b-0">
+      <div className="flex min-h-12 items-center gap-3">
+        <span className="max-w-28 shrink-0 text-[13px] text-muted-foreground sm:w-28">Owner</span>
+        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 text-right text-sm font-semibold text-foreground">
+          {hidden ? (
+            <span className="text-[13px]">{status}</span>
+          ) : isAdmin ? (
             <Link
               href={`/admin/people/owners/${boat.ownerAccountId}`}
               className="underline-offset-4 hover:underline"
@@ -134,35 +173,28 @@ export function OwnerLine({
             <span>{name}</span>
           )}
           {phone ? (
-            <span className="flex items-center gap-1 font-normal">
-              <a
-                href={`tel:${phone.replace(/[^\d+]/g, "")}`}
-                aria-label={`Call ${name}`}
-                className="grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-              >
-                <Phone className="size-3.5" />
-              </a>
-              <CopyableText
-                value={formatPhoneNumberForDisplay(phone)}
-                label="phone"
-                className="text-sm text-foreground"
-              />
-            </span>
+            <CopyableText
+              value={formatPhoneNumberForDisplay(phone)}
+              label="phone"
+              className="text-sm font-normal text-muted-foreground"
+            />
           ) : null}
         </span>
-        {/* On a phone the line has already wrapped under "Owner": the answer reads from the left. */}
-        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1.5 pr-1 text-right text-[13px] max-sm:ml-0 max-sm:basis-full max-sm:justify-start max-sm:text-left">
-          <span className={cn("flex min-w-0 items-start gap-1.5", TONE[boat.ownerStatus.tone])}>
-            {boat.ownerStatus.tone === "ok" ? <Check className="mt-0.5 size-4 shrink-0" /> : null}
-            {boat.ownerStatus.text}
-          </span>
-          {buttons}
-        </span>
+        {trailing}
       </div>
-      {boat.ownerConfirmationNote ? (
-        <p className="pr-1 text-right text-xs text-muted-foreground max-sm:text-left">
-          {boat.ownerConfirmationNote}
-        </p>
+      {!hidden || actions.length > 0 ? (
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5 pb-1.5 text-right text-[13px]",
+            indent
+          )}
+        >
+          {hidden ? null : status}
+          {actions}
+        </div>
+      ) : null}
+      {note ? (
+        <p className={cn("pb-1.5 text-right text-xs text-muted-foreground", indent)}>{note}</p>
       ) : null}
     </div>
   );

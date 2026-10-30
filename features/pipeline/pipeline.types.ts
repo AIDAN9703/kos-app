@@ -18,13 +18,21 @@ export type NextCell =
   /** Assign a captain, in place. */
   | { kind: "captain"; label: string; tripId: string; tripBoatId: string; boatName: string }
   /** Send the quote (again) or the balance link, at once: by email, and by text with consent. */
-  | { kind: "send"; send: "quote" | "balance"; label: string; tripId: string; email: boolean; sms: boolean }
+  | {
+      kind: "send";
+      send: "quote" | "balance";
+      label: string;
+      tripId: string;
+      email: boolean;
+      sms: boolean;
+    }
   /** Nudge the guest in place: the quote link again (Needs you's dialog). */
   | { kind: "nudge"; label: string; action: Extract<NeedsYouAction, { do: "nudge" }> }
   /** A countdown chip: "Owner · 18h left", "Guest · hold ends 9 PM". */
   | { kind: "chip"; party: Party; label: string }
   | { kind: "ready"; label: string }
-  | { kind: "none" };
+  /** Nothing to do; a closed trip says why, muted ("Lost", "Cancelled"). */
+  | { kind: "none"; label?: string };
 
 export interface PipelineRow {
   /** "lead:<id>" or "trip:<id>". */
@@ -35,7 +43,7 @@ export interface PipelineRow {
   href: string;
   /** "KOS-1042", or "Lead". */
   ref: string;
-  /** Under the ref, muted: Request, Staff or Instant Book; a lead's channel. */
+  /** Under the ref, muted: Request, Staff or Instant book; a lead's channel. */
   source: string;
   guestName: string;
   /** The boat ("Kismet", "+1 more") or what a lead asked ("Wants Sat Nov 21"). */

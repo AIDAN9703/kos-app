@@ -7,6 +7,7 @@ import { ChevronDown, Check, Loader2, RotateCw, Ship } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { formatCents } from "@/shared/money/cents";
 import { cn } from "@/shared/lib/utils/general-utils";
+import type { StaffPortal } from "@/features/trips/staff-portal";
 import { findFreeBoatsAction } from "../actions/free-boats.actions";
 import { OWNER_APPROVAL_LABELS, type ApprovalKind } from "../domain/free-boats";
 import {
@@ -21,10 +22,11 @@ import type { BusyBoatCard, FreeBoatCard, FreeBoatsResult, SlotQuery } from "../
 
 /**
  * Find a free boat's answer (PORTALS 9.4, 9.5): the free boats, best fit
- * first, each with its all-in price for the length, what KOS keeps (admins)
- * and whether the owner is asked; "Show busy boats" greys in the rest with
- * why. The Calendar, the composer and the lead face all draw it; each says
- * what a card does (a link, or picking it).
+ * first, each with its all-in price for the length, what KOS keeps on an
+ * owner's boat (admins) and whether the owner is asked; KOS's own boats say
+ * "KOS fleet" quietly in their specs. "Show busy boats" greys in the rest
+ * with why. The Calendar, the composer and the lead face all draw it; each
+ * says what a card does (a link, or picking it).
  */
 
 export type FreeBoatsState =
@@ -46,8 +48,14 @@ function toRaw(q: SlotQuery) {
   };
 }
 
-/** Asks the door whenever the query changes (a moment after typing stops); null asks nothing. */
-export function useFreeBoats(query: SlotQuery | null): {
+/**
+ * Asks the door whenever the query changes (a moment after typing stops); null
+ * asks nothing. `portal` is the page's: the broker portal's answer is a broker's.
+ */
+export function useFreeBoats(
+  query: SlotQuery | null,
+  portal: StaffPortal = "admin"
+): {
   state: FreeBoatsState;
   retry: () => void;
 } {
@@ -58,7 +66,7 @@ export function useFreeBoats(query: SlotQuery | null): {
     if (key === null) return;
     let live = true;
     const t = setTimeout(() => {
-      findFreeBoatsAction(JSON.parse(key))
+      findFreeBoatsAction(JSON.parse(key), portal)
         .then((r) => {
           if (!live) return;
           setAnswer({
@@ -78,7 +86,7 @@ export function useFreeBoats(query: SlotQuery | null): {
       live = false;
       clearTimeout(t);
     };
-  }, [key, attempt]);
+  }, [key, attempt, portal]);
 
   let state: FreeBoatsState;
   if (key === null) state = { status: "idle" };
@@ -140,15 +148,29 @@ export function BoatThumb({
   );
 }
 
-/** "Azimut 55 · 12 seats". */
+/** "Azimut 55 · 12 seats", and "KOS fleet" on KOS's own boats (a word, not a chip: the name gets the width). */
 function specs(b: FreeBoatCard | BusyBoatCard): string {
-  return [b.model, `${b.capacity} seats`].filter(Boolean).join(" · ");
+  return [
+    b.model,
+    `${b.capacity} seats`,
+    b.approval === "fleet" ? OWNER_APPROVAL_LABELS.fleet : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-/** "KOS keeps $376.11 · 12.4%", "· fleet" on KOS's own boats; amber when it's under 8%. */
+/** The owner's say, as a chip: KOS's own boats have none (their specs say "KOS fleet"). */
+function OwnerSay({ approval }: { approval: ApprovalKind }) {
+  return approval === "fleet" ? null : <ApprovalChip approval={approval} />;
+}
+
+/**
+ * "KOS keeps $376.11 · 12.4%" on an owner's boat; amber when it's under 8%.
+ * Not on KOS's own boats, where it's the price less the fee and says nothing new.
+ */
 function Keeps({ boat, canSeeEconomics }: { boat: FreeBoatCard; canSeeEconomics: boolean }) {
   const q = boat.quote;
-  if (!canSeeEconomics || !q) return null;
+  if (!canSeeEconomics || !q || boat.ownerIsHouse) return null;
   if (q.kosKeepsCents === null) {
     return <p className="text-xs text-muted-foreground">No owner net on this rate</p>;
   }
@@ -159,8 +181,8 @@ function Keeps({ boat, canSeeEconomics }: { boat: FreeBoatCard; canSeeEconomics:
       KOS keeps{" "}
       <span className={cn("font-semibold", q.lowMargin ? "text-warning" : "text-foreground")}>
         {formatCents(q.kosKeepsCents)}
-      </span>{" "}
-      · {boat.ownerIsHouse ? "fleet" : q.keepsPercent}
+      </span>
+      {q.keepsPercent ? ` · ${q.keepsPercent}` : null}
     </p>
   );
 }
@@ -242,7 +264,7 @@ function RowCard({
               )}
               <p className="truncate text-xs text-muted-foreground">{specs(boat)}</p>
             </div>
-            <ApprovalChip approval={boat.approval} />
+            <OwnerSay approval={boat.approval} />
           </div>
           <div className="flex flex-wrap items-end justify-between gap-2.5">
             <div className="min-w-0">
@@ -254,11 +276,7 @@ function RowCard({
               />
               <Keeps boat={boat} canSeeEconomics={canSeeEconomics} />
             </div>
-            <Button
-              asChild
-              variant={gold ? "default" : "glass"}
-              className={cn("h-9 rounded-full px-4 font-semibold", !gold && "border-0")}
-            >
+            <Button asChild variant={gold ? "default" : "glass"} size="pill-sm">
               <Link href={action.href(boat)}>{action.label}</Link>
             </Button>
           </div>
@@ -310,7 +328,7 @@ function PickCard({
               <span className="block truncate text-[15px] font-semibold">{boat.name}</span>
               <span className="block truncate text-xs text-muted-foreground">{specs(boat)}</span>
             </span>
-            <ApprovalChip approval={boat.approval} />
+            <OwnerSay approval={boat.approval} />
           </span>
           <span className="mt-auto block">
             <Price boat={boat} length={length} canSeeEconomics={canSeeEconomics} />
@@ -385,19 +403,14 @@ function NothingFree({
           <Button
             type="button"
             variant="glass"
-            className="h-9 rounded-full border-0 px-4 text-[13px] font-semibold"
+            size="pill-sm"
             onClick={() => onTry(result.next!.startMinute)}
           >
             Try {slotRangeLabel(result.next.startMinute, q.length)}
           </Button>
         ) : null}
         {onShowBusy ? (
-          <Button
-            type="button"
-            variant="glass"
-            className="h-9 rounded-full border-0 px-4 text-[13px] font-semibold"
-            onClick={onShowBusy}
-          >
+          <Button type="button" variant="glass" size="pill-sm" onClick={onShowBusy}>
             Show busy boats
           </Button>
         ) : null}
@@ -438,12 +451,7 @@ export function FreeBoats({
     return (
       <div className="flex flex-wrap items-center gap-3 text-sm">
         <span className="text-destructive">{state.message}</span>
-        <Button
-          type="button"
-          variant="glass"
-          className="h-9 gap-1.5 rounded-full border-0 px-4 text-[13px] font-semibold"
-          onClick={onRetry}
-        >
+        <Button type="button" variant="glass" size="pill-sm" onClick={onRetry}>
           <RotateCw className="size-3.5" />
           Retry
         </Button>
@@ -483,8 +491,8 @@ export function FreeBoats({
               <Button
                 type="button"
                 variant="glass"
+                size="pill-sm"
                 aria-expanded={showBusy}
-                className="h-9 gap-1.5 rounded-full border-0 px-4 text-[13px] font-semibold"
                 onClick={() => setShowBusy((s) => !s)}
               >
                 {showBusy ? "Hide busy boats" : `Show ${plural(result.busy.length, "busy boat")}`}
@@ -533,7 +541,8 @@ export function FreeBoats({
             <Button
               type="button"
               variant="glass"
-              className="h-9 self-start rounded-full border-0 px-4 text-[13px] font-semibold"
+              size="pill-sm"
+              className="self-start"
               onClick={() => setShowAll(true)}
             >
               Show all {result.free.length} free

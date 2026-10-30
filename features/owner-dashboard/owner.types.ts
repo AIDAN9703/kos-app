@@ -83,6 +83,12 @@ export interface OwnerBlock {
 }
 
 export interface OwnerBoatDetail extends OwnerBoat {
+  /**
+   * The record's own name and its listing title, as staff edit them (`name`
+   * above is the one owners see: the listing title when there is one). The
+   * Listing tab hands these to BoatListingPanel, so its values are the boat's.
+   */
+  listingName: { name: string; displayTitle: string | null };
   description: string | null;
   features: string[];
   safetyEquipment: string[];
@@ -211,6 +217,11 @@ export interface OwnerKpis {
   pendingPayoutCents: number;
   /** Owner pay on charters still ahead: money already on the books. */
   bookedAheadCents: number;
+  /**
+   * Everything still on its way to the owner: charters that sailed and wait
+   * for their payout, and the ones booked ahead. Nothing on hold.
+   */
+  comingToYouCents: number;
   upcomingCharters: number;
   completedThisYear: number;
   hoursThisYear: number;

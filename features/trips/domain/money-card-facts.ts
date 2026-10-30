@@ -25,7 +25,7 @@ import { DECISION_HOLDS } from "./attention";
 /**
  * What the trip page's money card is built from (PORTALS 8.1): the trip's
  * money facts, with the names and dates each line says. Pure, so the words
- * ("4-hour net", "releases Sun Nov 8", "paid Nov 9") are tested here and
+ * ("4-hour net", "releases Sun, Nov 8", "paid Nov 9") are tested here and
  * the card (shared/money/money-card.ts) only lays them out.
  */
 
@@ -115,8 +115,8 @@ export function ownerPayoutOn(i: {
 
 /**
  * Once the trip is over, where the owner's pay stands in admin's payout
- * words (PORTALS 8.7): "held in their Stripe · releases Sun Nov 8", "Zelle
- * due Sun Nov 8", "payout in flight", "paid Nov 9", "payout failed". Null
+ * words (PORTALS 8.7): "held in their Stripe · releases Sun, Nov 8", "Zelle
+ * due Sun, Nov 8", "payout in flight", "paid Nov 9", "payout failed". Null
  * before the trip ends (the card says the method and day), for KOS fleet,
  * with no owner pay, and while a decision holds it (the card says so
  * itself). An open dispute holds it at any time: "held: dispute".
@@ -163,6 +163,7 @@ export function ownerPayoutWords(i: {
     payoutOn: i.payoutOn,
     paidOn: i.paidOutOn,
     lastStatus: lastPayoutStatus(i.payouts.map((p) => ({ ...p, createdAt: null }))),
+    now: i.now,
   });
   return words ? inSentence(words.text) : null;
 }

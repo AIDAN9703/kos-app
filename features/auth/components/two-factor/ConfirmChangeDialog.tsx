@@ -97,7 +97,7 @@ export function ConfirmChangeDialog<T>({
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{step === "code" ? "Enter your code" : title}</DialogTitle>
           <DialogDescription>
@@ -135,11 +135,11 @@ export function ConfirmChangeDialog<T>({
                 {error}
               </p>
             ) : null}
-            <DialogFooter className="gap-2 sm:space-x-0">
+            <DialogFooter>
               <Button
                 type="button"
                 variant="glass"
-                className="border-0"
+                size="pill"
                 onClick={() => close(false)}
                 disabled={busy}
               >
@@ -148,7 +148,9 @@ export function ConfirmChangeDialog<T>({
               <Button
                 type="submit"
                 variant={destructive ? "destructive" : "default"}
-                className="min-w-28 rounded-full px-5 font-semibold"
+                size="pill"
+                // Keeps its width while the label is a spinner.
+                className="min-w-28"
                 disabled={busy || (needsPassword && password.length === 0)}
               >
                 {busy ? <Loader2 className="animate-spin" /> : actionLabel}
@@ -171,11 +173,7 @@ export function ConfirmChangeDialog<T>({
           <div className="space-y-5">
             {renderResult(result.data)}
             <DialogFooter>
-              <Button
-                type="button"
-                className="min-w-24 rounded-full px-5 font-semibold"
-                onClick={() => close(false)}
-              >
+              <Button type="button" size="pill" onClick={() => close(false)}>
                 Done
               </Button>
             </DialogFooter>

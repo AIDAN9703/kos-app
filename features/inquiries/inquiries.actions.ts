@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { parsePortal } from "@/features/trips/staff-portal";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 import * as inquiryDoor from "./inquiries.data";
@@ -23,10 +24,17 @@ function revalidateInquiry(inquiryId?: string) {
 
 type Done = ActionResponse<null>;
 
-/** Save lead (the New trip or lead door with no boat yet): where to go next, the lead face. */
-export async function saveLeadAction(raw: unknown): Promise<ActionResponse<{ inquiryId: string; href: string }>> {
+/**
+ * Save lead (the New trip or lead door with no boat yet): where to go next,
+ * the lead face. `portal`: the composer's (its route); the href stays in it,
+ * and only the viewer's own roles open /admin (portalCan in the door).
+ */
+export async function saveLeadAction(
+  raw: unknown,
+  portal?: unknown
+): Promise<ActionResponse<{ inquiryId: string; href: string }>> {
   try {
-    const result = await inquiryDoor.saveLead(raw);
+    const result = await inquiryDoor.saveLead(raw, parsePortal(portal));
     revalidateInquiry(result.inquiryId);
     return { success: true, data: result, message: "Lead saved." };
   } catch (error) {

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { db } from "@/database/client";
 import { sendNow } from "@/features/messaging/send";
@@ -126,10 +127,13 @@ export async function listOwnerAccountOptions(): Promise<OwnerAccountOption[]> {
   return accountsService.listAccountOptions();
 }
 
-export async function getOwnerAccount(accountId: string): Promise<OwnerAccountDetail | null> {
+async function readOwnerAccount(accountId: string): Promise<OwnerAccountDetail | null> {
   await assertCan({ owner: ["view"] });
   return isUuid(accountId) ? accountsService.getAccountForAdmin(accountId) : null;
 }
+
+/** One read per request: the page and its tab title share it. */
+export const getOwnerAccount = cache(readOwnerAccount);
 
 export async function createOwnerAccount(input: unknown): Promise<string> {
   const me = await assertCan({ owner: ["edit"] });
@@ -181,11 +185,18 @@ export async function moveBoatsToOwner(
 }
 
 /** Agreed to texts (PORTALS 7.3, 9.7): staff tick it after a call, or untick it. */
-export async function setOwnerTextsAgreed(accountId: string, input: unknown): Promise<{ changed: boolean }> {
+export async function setOwnerTextsAgreed(
+  accountId: string,
+  input: unknown
+): Promise<{ changed: boolean }> {
   const me = await assertCan({ owner: ["edit"] });
   const ownerAccountId = id(accountId, "Owner");
   const { agreed } = parseOrThrow(textsAgreedSchema, input);
-  return runUseCase(accountUseCases.setOwnerTextsAgreed, { ownerAccountId, agreed }, staffActor(me));
+  return runUseCase(
+    accountUseCases.setOwnerTextsAgreed,
+    { ownerAccountId, agreed },
+    staffActor(me)
+  );
 }
 
 /**

@@ -334,14 +334,7 @@ export function SetOwnerSheet({
                   : undefined
             }
           >
-            <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-              <SegmentedPills
-                label="Why it moves"
-                options={MODES}
-                value={mode}
-                onChange={setMode}
-              />
-            </div>
+            <SegmentedPills label="Why it moves" options={MODES} value={mode} onChange={setMode} />
           </Field>
         </FieldGroup>
       ) : null}
@@ -353,16 +346,14 @@ export function SetOwnerSheet({
           <Field
             label="Owner approval"
             error={fieldError("ownerApproval")}
-            hint={boat.instantBook ? "Instant Book is on, so only Pre-approved works." : undefined}
+            hint={boat.instantBook ? "Instant book is on, so only Pre-approved works." : undefined}
           >
-            <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-              <SegmentedPills
-                label="Owner approval"
-                options={OWNER_APPROVAL_CHOICES}
-                value={approval}
-                onChange={setApproval}
-              />
-            </div>
+            <SegmentedPills
+              label="Owner approval"
+              options={OWNER_APPROVAL_CHOICES}
+              value={approval}
+              onChange={setApproval}
+            />
           </Field>
         )}
       </FieldGroup>

@@ -4,14 +4,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRightLeft, Loader2, Plus, Search } from "lucide-react";
+import { ArrowRightLeft, Loader2, MoreHorizontal, Plus, Search } from "lucide-react";
 import { OWNER_APPROVAL_CHOICES } from "@/features/boats/domain/owner-approval";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import type { OwnerApproval } from "@/shared/domain/values";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Field } from "@/shared/components/ui/field";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/shared/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -48,14 +55,12 @@ function ApprovalChoice({
   }
   return (
     <Field label="Owner approval">
-      <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-        <SegmentedPills
-          label="Owner approval"
-          options={OWNER_APPROVAL_CHOICES}
-          value={value}
-          onChange={(v) => v && onChange(v)}
-        />
-      </div>
+      <SegmentedPills
+        label="Owner approval"
+        options={OWNER_APPROVAL_CHOICES}
+        value={value}
+        onChange={(v) => v && onChange(v)}
+      />
     </Field>
   );
 }
@@ -120,11 +125,16 @@ function statusLabel(b: OwnerAccountBoat): string {
   return b.active ? "Live" : "Hidden";
 }
 
+/** How many boats the panel lists; the title's "All 223" opens the Boats list on this owner. */
+const LISTED = 8;
+
 /**
- * The owner's boats, with "Move boats here" (from any other owner) and
- * "Move to…" per boat. Each move says whether the boat was filed under the
- * wrong owner (every trip moves; the default for boats coming here) or
- * changed hands (only upcoming trips move; the default for a boat leaving).
+ * The owner's boats, live ones first: the first 8, with "All 223" on the
+ * title row opening the Boats list filtered to this owner. "Move boats here" (from any other
+ * owner) is on the title row, and "Move to…" in each boat's ⋯. Each move
+ * says whether the boat was filed under the wrong owner (every trip moves;
+ * the default for boats coming here) or changed hands (only upcoming trips
+ * move; the default for a boat leaving).
  */
 export function OwnerBoatsPanel({
   accountId,
@@ -189,36 +199,57 @@ export function OwnerBoatsPanel({
     });
   }
 
+  // Live boats first, each group A to Z as they came.
+  const listed = useMemo(
+    () => [...boats].sort((a, b) => Number(b.active) - Number(a.active)).slice(0, LISTED),
+    [boats]
+  );
+
   return (
     <GlassPanel
-      title={`Boats (${boats.length})`}
+      title="Boats"
+      flush
       aside={
-        isHouse ? null : (
-          <Button
-            variant="glass"
-            className="h-9 gap-1.5 border-0 px-4"
-            onClick={() => {
-              setPicked(new Set());
-              setQuery("");
-              setModeIn("correction");
-              setApprovalIn(null);
-              setPickOpen(true);
-            }}
-          >
-            <Plus className="size-4" />
-            Move boats here
-          </Button>
-        )
+        <div className="flex items-center gap-3">
+          {/* The asides' one shape (the boat page's "All trips"): a muted link to the whole list. */}
+          {boats.length > 0 ? (
+            <Link
+              href={`/admin/boats?owner=${accountId}`}
+              className="text-[13px] tabular-nums text-muted-foreground transition-colors hover:text-foreground"
+            >
+              All {boats.length}
+            </Link>
+          ) : null}
+          {isHouse ? null : (
+            <Button
+              variant="glass"
+              size="pill-sm"
+              onClick={() => {
+                setPicked(new Set());
+                setQuery("");
+                setModeIn("correction");
+                setApprovalIn(null);
+                setPickOpen(true);
+              }}
+            >
+              <Plus />
+              Move boats here
+            </Button>
+          )}
+        </div>
       }
     >
       {boats.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <EmptyLine className="px-5 pb-5">
           No boats yet. Move their boats here from KOS fleet.
-        </p>
+        </EmptyLine>
       ) : (
-        <ul className="-mx-5 -mb-5 divide-y divide-glass-border border-t border-glass-border">
-          {boats.map((b) => (
-            <li key={b.id} className="flex items-center gap-3 px-5 py-2.5">
+        <ul className="divide-y divide-glass-border border-t border-glass-border">
+          {listed.map((b) => (
+            <li
+              key={b.id}
+              className="relative flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-glass-inset"
+            >
               <span className="relative size-10 shrink-0 overflow-hidden rounded-lg">
                 <Image
                   src={b.mainImage || FALLBACK}
@@ -228,28 +259,39 @@ export function OwnerBoatsPanel({
                   className="object-cover"
                 />
               </span>
+              {/* The whole row opens the boat; a long name wraps to two lines rather than cut off. */}
               <Link
                 href={`/admin/boats/${b.id}`}
-                className="min-w-0 flex-1 truncate text-sm font-medium text-foreground hover:underline"
+                className="line-clamp-2 min-w-0 flex-1 text-sm font-medium text-foreground after:absolute after:inset-0"
               >
                 {b.name}
               </Link>
-              <span className="hidden text-xs text-muted-foreground sm:inline">
-                {statusLabel(b)}
-              </span>
-              <Button
-                variant="glass"
-                className="h-8 gap-1.5 border-0 px-3 text-xs"
-                onClick={() => {
-                  setMoving(b);
-                  setTarget("");
-                  setModeOut("sale");
-                  setApprovalOut(null);
-                }}
-              >
-                <ArrowRightLeft className="size-3.5" />
-                Move to…
-              </Button>
+              <span className="shrink-0 text-[13px] text-muted-foreground">{statusLabel(b)}</span>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="glass"
+                    size="icon-round"
+                    className="relative z-10"
+                    aria-label={`More for ${b.name}`}
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-60">
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      setMoving(b);
+                      setTarget("");
+                      setModeOut("sale");
+                      setApprovalOut(null);
+                    }}
+                  >
+                    <ArrowRightLeft className="size-4" />
+                    Move to another owner…
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </li>
           ))}
         </ul>

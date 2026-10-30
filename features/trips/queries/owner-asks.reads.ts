@@ -97,14 +97,30 @@ function select(q: Queryable, where: SQL | undefined) {
 }
 
 /** The facts of these trip boats (removed ones too), in start order. */
-export async function getOwnerAskFacts(q: Queryable, tripBoatIds: string[]): Promise<OwnerAskFacts[]> {
+export async function getOwnerAskFacts(
+  q: Queryable,
+  tripBoatIds: string[]
+): Promise<OwnerAskFacts[]> {
   const ids = uniqueIds(tripBoatIds);
   if (ids.length === 0) return [];
   return (await select(q, inArray(tripBoats.id, ids))) as OwnerAskFacts[];
 }
 
-export async function getOwnerAskFact(q: Queryable, tripBoatId: string): Promise<OwnerAskFacts | null> {
+export async function getOwnerAskFact(
+  q: Queryable,
+  tripBoatId: string
+): Promise<OwnerAskFacts | null> {
   return (await getOwnerAskFacts(q, [tripBoatId]))[0] ?? null;
+}
+
+/** The boat as owners and guests know it: its public title when it has one, else its name. */
+export async function getBoatTitle(q: Queryable, boatId: string): Promise<string | null> {
+  const [row] = await q
+    .select({ name: boats.name, displayTitle: boats.displayTitle })
+    .from(boats)
+    .where(eq(boats.id, boatId))
+    .limit(1);
+  return row ? row.displayTitle || row.name : null;
 }
 
 /** The trip's boats still on it. */

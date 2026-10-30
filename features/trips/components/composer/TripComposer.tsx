@@ -8,7 +8,8 @@ import { FreeBoats, useFreeBoats } from "@/features/availability/components/Free
 import type { FindBoat, SlotQuery } from "@/features/availability/fleet.types";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import { saveLeadAction } from "@/features/inquiries/inquiries.actions";
-import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
+import { GlassColumns, GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
@@ -67,7 +68,8 @@ const HOLD_CHOICES = [24, 48, 72, 168];
  * discount, and what the trip is about on the left; on the right the live
  * price and, for admins, where the money goes, with the amber line when KOS
  * keeps is under 8%. With no boat it saves a lead; with one, it sends the
- * quote or saves a draft.
+ * quote or saves a draft. The portal is the viewer's basePath (the route's):
+ * the broker portal prices, finds boats and saves as a broker.
  */
 const OWNER_OK_VIAS: { value: StaffAnswerVia; label: string }[] = [
   { value: "PHONE", label: "By phone" },
@@ -138,7 +140,15 @@ function ComposerForm({
     (a, b) => a - b
   );
   const v = data.viewer;
+  const portal = v.basePath === "/admin/trips" ? "admin" : "broker";
+  const leadPath = `${v.basePath}/leads`;
   const converting = data.inquiry !== null;
+  // Back to the lead it came from, else the portal's Trips.
+  const back = converting
+    ? `${leadPath}/${data.inquiry!.id}`
+    : portal === "admin"
+      ? "/admin/trips"
+      : "/brokers";
 
   const set = (patch: Partial<ComposerDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setBoat = (key: string, patch: Partial<BoatDraft>) =>
@@ -159,7 +169,7 @@ function ComposerForm({
           regionId: draft.slot.regionId,
         }
       : null;
-  const { state: freeState, retry: retryFree } = useFreeBoats(findQuery);
+  const { state: freeState, retry: retryFree } = useFreeBoats(findQuery, portal);
   const freeResult =
     freeState.status === "ready" || freeState.status === "loading" ? freeState.result : null;
   const known = useMemo(
@@ -182,7 +192,7 @@ function ComposerForm({
     if (body.boats.length === 0) return;
     let live = true;
     const t = setTimeout(() => {
-      previewPriceAction(body)
+      previewPriceAction(body, portal)
         .then((r) => {
           if (!live) return;
           if (r.success) {
@@ -202,7 +212,7 @@ function ComposerForm({
       live = false;
       clearTimeout(t);
     };
-  }, [inputKey, previewAttempt]);
+  }, [inputKey, previewAttempt, portal]);
 
   const ready = readyBoats(draft);
   const shown = ready.length > 0 ? (preview?.value ?? null) : null;
@@ -286,11 +296,12 @@ function ComposerForm({
 
   async function saveLead() {
     setBusy("lead");
-    const r = await saveLeadAction(leadInput(assigned)).catch(() => null);
+    const r = await saveLeadAction(leadInput(assigned), portal).catch(() => null);
     setBusy(null);
     if (r?.success && r.data) {
       toast({ title: r.message ?? "Lead saved." });
-      router.replace(r.data.href);
+      // The lead opens in this portal, where the action's href points too.
+      router.replace(`${leadPath}/${r.data.inquiryId}`);
       return;
     }
     toast({
@@ -312,24 +323,145 @@ function ComposerForm({
     setAdding(false);
   }
 
-  const leadPath = v.basePath === "/admin/trips" ? "/admin/trips/leads" : "/brokers/trips/leads";
-  const back = converting
-    ? `${leadPath}/${data.inquiry!.id}`
-    : v.basePath === "/admin/trips"
-      ? "/admin/trips"
-      : "/brokers";
   const goldLabel = kind === "lead" ? "Save lead" : sendLabel(shown, ownerOk.on);
-  const goldDisabled = busy !== null || (kind === "lead" ? !customerOk : !canSend);
+  const goldReady = kind === "lead" ? customerOk : canSend;
   const onGold = () => void (kind === "lead" ? saveLead() : saveTrip(true));
+  // Not ready yet, it's a quiet glass button (gold at half strength reads muddy), with the
+  // reason under it; while it saves it stays gold, with the spinner.
   const gold = (
     <Button
-      className="h-11 flex-[1_1_auto] gap-2 rounded-full px-6 font-semibold"
+      variant={goldReady ? "default" : "glass"}
+      size="pill"
+      className="flex-[1_1_auto]"
       onClick={onGold}
-      disabled={goldDisabled}
+      disabled={!goldReady || busy !== null}
     >
       {busy === "lead" || busy === "send" ? <Loader2 className="animate-spin" /> : null}
       {goldLabel}
     </Button>
+  );
+
+  /** Why the gold button can't go yet, under it (the rule checks and "No price yet" say so above). */
+  const notReady = !customerOk
+    ? "Add the guest's name and an email or phone, or pick them from the people on file."
+    : kind === "none"
+      ? "Pick a boat to send the quote."
+      : kind === "quote" && canSave && !((send.email && hasEmail) || send.sms)
+        ? "Pick Email or Text to send it."
+        : null;
+
+  const price = (
+    <ComposerMoney
+      preview={shown}
+      stale={stale}
+      failed={failed}
+      onRetry={() => setPreviewAttempt((n) => n + 1)}
+      length={draft.slot.length}
+      hard={hard}
+      soft={soft}
+      unpriced={unpriced}
+      where={where}
+      broker={
+        broker && v.canSeeEconomics
+          ? { name: broker.name, rateBps: broker.defaultCommissionBps }
+          : null
+      }
+    >
+      {kind !== "lead" ? (
+        <>
+          <Field
+            label={`Send to ${firstName} by`}
+            hint={send.sms ? "A text goes only if they agreed to texts." : undefined}
+          >
+            <div
+              role="group"
+              aria-label={`Send to ${firstName} by`}
+              className="flex flex-wrap gap-2"
+            >
+              <TogglePill
+                on={send.email && hasEmail}
+                disabled={!hasEmail}
+                onClick={() => setSend((s) => ({ ...s, email: !s.email }))}
+              >
+                Email
+              </TogglePill>
+              <TogglePill on={send.sms} onClick={() => setSend((s) => ({ ...s, sms: !s.sms }))}>
+                Text
+              </TogglePill>
+            </div>
+          </Field>
+          <Field label="Hold the date for">
+            {/* A phone scrolls the pills in their own track, not the page, fading where it's cut. */}
+            <SegmentedPills
+              label="Hold the date for"
+              size="sm"
+              options={holdChoices.map((h) => ({
+                value: String(h),
+                label: h < 48 ? `${h} hours` : `${h / 24} days`,
+              }))}
+              value={String(send.holdHours)}
+              onChange={(h) => setSend((s) => ({ ...s, holdHours: Number(h) }))}
+            />
+          </Field>
+          {asks.length > 0 ? (
+            <div className="flex flex-col gap-3">
+              <label className="flex items-center gap-2.5 text-sm font-medium text-foreground">
+                <Checkbox
+                  checked={ownerOk.on}
+                  onCheckedChange={(c) => setOwnerOk((o) => ({ ...o, on: c === true }))}
+                />
+                I already have the owner&apos;s OK
+              </label>
+              {ownerOk.on ? (
+                <>
+                  <SegmentedPills
+                    label="How the owner said yes"
+                    size="sm"
+                    options={OWNER_OK_VIAS}
+                    value={ownerOk.via}
+                    onChange={(via) => setOwnerOk((o) => ({ ...o, via }))}
+                    className="self-start"
+                  />
+                  <Field label="Note" htmlFor="owner-ok-note" optional>
+                    <Input
+                      id="owner-ok-note"
+                      value={ownerOk.note}
+                      onChange={(e) => setOwnerOk((o) => ({ ...o, note: e.target.value }))}
+                      placeholder="Rob said yes at 11:05 AM"
+                      maxLength={1000}
+                    />
+                  </Field>
+                </>
+              ) : (
+                <p className="text-[13px] leading-relaxed text-muted-foreground">
+                  {asks.length === 1 ? asks[0] : "The owners"} {asks.length === 1 ? "is" : "are"}{" "}
+                  asked first. On a yes, {firstName} gets the quote and the hold starts.
+                </p>
+              )}
+            </div>
+          ) : null}
+        </>
+      ) : null}
+      {/* Below xl the bottom bar carries the gold button: one on screen (a lead has nothing
+          else here, so the row goes too; the reason under it stays). */}
+      <div className={cn("flex flex-col gap-2", kind === "lead" && !notReady && "hidden xl:flex")}>
+        <div className={cn("flex flex-wrap gap-2.5", kind === "lead" && "hidden xl:flex")}>
+          <div className="hidden xl:contents">{gold}</div>
+          {kind !== "lead" ? (
+            <Button
+              variant="glass"
+              size="pill"
+              onClick={() => void saveTrip(false)}
+              disabled={!canSave || busy !== null}
+            >
+              {busy === "save" ? <Loader2 className="animate-spin" /> : null}
+              Save draft
+            </Button>
+          ) : null}
+        </div>
+        {notReady ? <p className="text-xs text-muted-foreground">{notReady}</p> : null}
+      </div>
+    </ComposerMoney>
   );
 
   return (
@@ -351,411 +483,308 @@ function ComposerForm({
           ) : undefined
         }
       />
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_380px] xl:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <ComposerCustomer
-            customer={draft.customer}
-            onChange={(customer) => set({ customer })}
-            locked={converting}
-          />
-          <WhenAndWho
-            slot={draft.slot}
-            onChange={(patch) => set({ slot: { ...draft.slot, ...patch } })}
-            regions={regions}
-          />
+      {/* The price rail stays in view from xl, scrolling inside when it's taller than the screen. */}
+      <GlassColumns
+        side={
+          <div id="price" className="flex min-w-0 flex-col gap-5">
+            {price}
+          </div>
+        }
+        sideLabel="Price and money"
+        sticky
+      >
+        <ComposerCustomer
+          customer={draft.customer}
+          onChange={(customer) => set({ customer })}
+          locked={converting}
+        />
+        <WhenAndWho
+          slot={draft.slot}
+          onChange={(patch) => set({ slot: { ...draft.slot, ...patch } })}
+          regions={regions}
+        />
 
-          <GlassPanel
-            title="Free boats"
-            aside={
-              adding ? (
-                <span className="text-[13px] text-muted-foreground">Pick the next boat</span>
-              ) : null
-            }
-            className="gap-4"
-          >
-            <FreeBoats
-              state={freeState}
-              onRetry={retryFree}
-              layout="cards"
-              limit={9}
-              action={{ kind: "pick", picked: draft.boats.map((b) => b.boat.id), onPick: pick }}
-              onTry={(startMinute) => set({ slot: { ...draft.slot, startMinute } })}
-              idle={
-                <p className="text-sm text-muted-foreground">
-                  Pick a day and the group to see the boats free then.
-                </p>
-              }
-            />
-            <PickedBoats
-              boats={shownDraft.boats}
-              previews={previews}
-              viewer={v}
-              onChange={setBoat}
-              onRemove={(key) => set({ boats: draft.boats.filter((b) => b.key !== key) })}
-            />
-            {draft.boats.length > 0 ? (
-              <Button
-                type="button"
-                variant="glass"
-                aria-pressed={adding}
-                className="h-10 w-full gap-2 rounded-full border-0 font-semibold"
-                onClick={() => setAdding((a) => !a)}
-              >
-                <Plus />
-                {adding ? "Cancel adding a boat" : "Add a boat"}
-              </Button>
-            ) : null}
-          </GlassPanel>
+        <GlassPanel
+          title="Free boats"
+          aside={
+            adding ? (
+              <span className="text-[13px] text-muted-foreground">Pick the next boat</span>
+            ) : null
+          }
+        >
+          <FreeBoats
+            state={freeState}
+            onRetry={retryFree}
+            layout="cards"
+            limit={9}
+            action={{ kind: "pick", picked: draft.boats.map((b) => b.boat.id), onPick: pick }}
+            onTry={(startMinute) => set({ slot: { ...draft.slot, startMinute } })}
+            idle={<EmptyLine>Pick a day and the group to see the boats free then.</EmptyLine>}
+          />
+          <PickedBoats
+            boats={shownDraft.boats}
+            previews={previews}
+            viewer={v}
+            onChange={setBoat}
+            onRemove={(key) => set({ boats: draft.boats.filter((b) => b.key !== key) })}
+          />
+          {draft.boats.length > 0 ? (
+            <Button
+              type="button"
+              variant="glass"
+              size="pill"
+              aria-pressed={adding}
+              className="w-full"
+              onClick={() => setAdding((a) => !a)}
+            >
+              <Plus />
+              {adding ? "Cancel adding a boat" : "Add a boat"}
+            </Button>
+          ) : null}
+        </GlassPanel>
 
-          <GlassPanel title="Add-ons and discount" className="gap-5">
-            {data.addOns.length > 0 ? (
-              <Field label="Add-ons">
-                <div role="group" aria-label="Add-ons" className="flex flex-wrap gap-2">
-                  {data.addOns.map((a) => {
-                    const on = draft.addOns.some((x) => x.addOnId === a.id);
-                    return (
-                      <TogglePill
-                        key={a.id}
-                        on={on}
-                        onClick={() =>
-                          set({
-                            addOns: on
-                              ? draft.addOns.filter((x) => x.addOnId !== a.id)
-                              : [
-                                  ...draft.addOns,
-                                  {
-                                    key: nextKey("addon"),
-                                    addOnId: a.id,
-                                    label: "",
-                                    quantity: "1",
-                                    unit: "",
-                                  },
-                                ],
-                          })
-                        }
-                      >
-                        {a.name}
-                        {a.defaultPriceCents !== null ? (
-                          <span className="font-medium text-muted-foreground">
-                            {formatCents(a.defaultPriceCents, { showZeroCents: false })}
-                          </span>
-                        ) : null}
-                      </TogglePill>
-                    );
-                  })}
-                </div>
-              </Field>
-            ) : null}
-            <Field label="Other lines">
-              {draft.other.length > 0 ? (
-                <ul className="flex flex-col gap-2">
-                  {draft.other.map((o) => (
-                    <li
-                      key={o.key}
-                      className="grid grid-cols-[minmax(0,1fr)_8rem_auto] items-start gap-2"
+        <GlassPanel title="Add-ons and discount">
+          {data.addOns.length > 0 ? (
+            <Field label="Add-ons">
+              <div role="group" aria-label="Add-ons" className="flex flex-wrap gap-2">
+                {data.addOns.map((a) => {
+                  const on = draft.addOns.some((x) => x.addOnId === a.id);
+                  return (
+                    <TogglePill
+                      key={a.id}
+                      on={on}
+                      onClick={() =>
+                        set({
+                          addOns: on
+                            ? draft.addOns.filter((x) => x.addOnId !== a.id)
+                            : [
+                                ...draft.addOns,
+                                {
+                                  key: nextKey("addon"),
+                                  addOnId: a.id,
+                                  label: "",
+                                  quantity: "1",
+                                  unit: "",
+                                },
+                              ],
+                        })
+                      }
                     >
-                      <Input
-                        value={o.label}
-                        onChange={(e) =>
-                          set({
-                            other: draft.other.map((x) =>
-                              x.key === o.key ? { ...x, label: e.target.value } : x
-                            ),
-                          })
-                        }
-                        placeholder="Champagne, a DJ"
-                        aria-label="What it's for"
-                      />
-                      <DollarField
-                        value={o.amount}
-                        onChange={(amount) =>
-                          set({
-                            other: draft.other.map((x) => (x.key === o.key ? { ...x, amount } : x)),
-                          })
-                        }
-                      />
-                      {/* Centred on the inputs' row, not their error lines. */}
-                      <span className="flex h-10 items-center">
-                        <Button
-                          type="button"
-                          variant="glass"
-                          size="icon"
-                          className="size-9 rounded-full border-0 text-muted-foreground hover:text-destructive"
-                          aria-label="Remove line"
-                          onClick={() => set({ other: draft.other.filter((x) => x.key !== o.key) })}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-              <Button
-                type="button"
-                variant="glass"
-                className="h-9 gap-1.5 self-start rounded-full border-0 px-4 text-[13px] font-semibold"
-                onClick={() =>
-                  set({ other: [...draft.other, { key: nextKey("other"), label: "", amount: "" }] })
-                }
-              >
-                <Plus />
-                Add a line
-              </Button>
+                      {a.name}
+                      {a.defaultPriceCents !== null ? (
+                        <span className="font-medium text-muted-foreground">
+                          {formatCents(a.defaultPriceCents, { showZeroCents: false })}
+                        </span>
+                      ) : null}
+                    </TogglePill>
+                  );
+                })}
+              </div>
             </Field>
+          ) : null}
+          <Field label="Other lines">
+            {draft.other.length > 0 ? (
+              <ul className="flex flex-col gap-2">
+                {draft.other.map((o) => (
+                  <li
+                    key={o.key}
+                    className="grid grid-cols-[minmax(0,1fr)_8rem_auto] items-start gap-2"
+                  >
+                    <Input
+                      value={o.label}
+                      onChange={(e) =>
+                        set({
+                          other: draft.other.map((x) =>
+                            x.key === o.key ? { ...x, label: e.target.value } : x
+                          ),
+                        })
+                      }
+                      placeholder="Champagne, a DJ"
+                      aria-label="What it's for"
+                    />
+                    <DollarField
+                      value={o.amount}
+                      onChange={(amount) =>
+                        set({
+                          other: draft.other.map((x) => (x.key === o.key ? { ...x, amount } : x)),
+                        })
+                      }
+                    />
+                    {/* Centred on the inputs' row, not their error lines. */}
+                    <span className="flex h-10 items-center">
+                      <Button
+                        type="button"
+                        variant="glass"
+                        size="icon-round"
+                        aria-label="Remove line"
+                        onClick={() => set({ other: draft.other.filter((x) => x.key !== o.key) })}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <Button
+              type="button"
+              variant="glass"
+              size="pill-sm"
+              className="self-start"
+              onClick={() =>
+                set({ other: [...draft.other, { key: nextKey("other"), label: "", amount: "" }] })
+              }
+            >
+              <Plus />
+              Add a line
+            </Button>
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <DollarField
               id="composer-discount"
               label="Discount"
               value={draft.discount}
               onChange={(discount) => set({ discount })}
-              placeholder="None"
-              className="sm:max-w-xs"
               hint={
                 v.maxDiscountBps !== null
                   ? `Up to ${formatBps(v.maxDiscountBps)}. More needs an admin.`
                   : undefined
               }
             />
-          </GlassPanel>
+          </div>
+        </GlassPanel>
 
-          <GlassPanel title="About" className="gap-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field
-                label="Channel"
-                htmlFor="composer-channel"
-                hint={
-                  draft.channel === "BOATSETTER" || draft.channel === "GETMYBOAT"
-                    ? "Marketplace trips have no service fee."
-                    : undefined
-                }
-              >
-                <Select value={draft.channel} onValueChange={(c) => set({ channel: c as Channel })}>
-                  <SelectTrigger id="composer-channel">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {CHANNELS.map((c) => (
-                      <SelectItem key={c} value={c}>
-                        {CHANNEL_LABELS[c]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field label="Occasion" htmlFor="composer-occasion" optional>
-                <Input
-                  id="composer-occasion"
-                  value={draft.occasion}
-                  onChange={(e) => set({ occasion: e.target.value })}
-                  placeholder="Birthday, bachelorette"
-                />
-              </Field>
-              {assignPicker ? (
-                <Field label="Assigned to" htmlFor="composer-assigned">
-                  <Select
-                    value={draft.staffUserId ?? NOBODY}
-                    onValueChange={(id) => set({ staffUserId: id === NOBODY ? null : id })}
-                  >
-                    <SelectTrigger id="composer-assigned">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={NOBODY}>Me</SelectItem>
-                      {staff
-                        .filter((s) => s.userId !== v.userId)
-                        .map((s) => (
-                          <SelectItem key={s.userId} value={s.userId}>
-                            {s.name}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-              ) : null}
-              <Field
-                label="Brought by"
-                htmlFor="composer-brought-by"
-                hint={
-                  broker && v.canSeeEconomics
-                    ? `${broker.isTeam ? "Team broker" : "Outside broker"} · ${
-                        broker.defaultCommissionBps === null
-                          ? "no rate set"
-                          : `${formatBps(broker.defaultCommissionBps)} of KOS keeps`
-                      }`
-                    : undefined
-                }
-              >
+        <GlassPanel title="About">
+          {/* With Assigned to, the six fields pair up as written. Without it (the broker portal),
+              Brought by moves up beside Channel, Occasion takes a row, and the two notes share
+              the last, so no field sits beside a hole. */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field
+              label="Channel"
+              htmlFor="composer-channel"
+              hint={
+                draft.channel === "BOATSETTER" || draft.channel === "GETMYBOAT"
+                  ? "Marketplace trips have no service fee."
+                  : undefined
+              }
+            >
+              <Select value={draft.channel} onValueChange={(c) => set({ channel: c as Channel })}>
+                <SelectTrigger id="composer-channel">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {CHANNELS.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {CHANNEL_LABELS[c]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field
+              label="Occasion"
+              htmlFor="composer-occasion"
+              optional
+              className={assignPicker ? undefined : "order-1 sm:col-span-2"}
+            >
+              <Input
+                id="composer-occasion"
+                value={draft.occasion}
+                onChange={(e) => set({ occasion: e.target.value })}
+                placeholder="Birthday, bachelorette"
+              />
+            </Field>
+            {assignPicker ? (
+              <Field label="Assigned to" htmlFor="composer-assigned">
                 <Select
-                  value={draft.broughtByBrokerId ?? NOBODY}
-                  onValueChange={(id) => set({ broughtByBrokerId: id === NOBODY ? null : id })}
+                  value={draft.staffUserId ?? NOBODY}
+                  onValueChange={(id) => set({ staffUserId: id === NOBODY ? null : id })}
                 >
-                  <SelectTrigger id="composer-brought-by">
+                  <SelectTrigger id="composer-assigned">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NOBODY}>KOS</SelectItem>
-                    {data.brokers.map((b) => (
-                      <SelectItem key={b.id} value={b.id}>
-                        {b.name}
-                      </SelectItem>
-                    ))}
+                    <SelectItem value={NOBODY}>Me</SelectItem>
+                    {staff
+                      .filter((s) => s.userId !== v.userId)
+                      .map((s) => (
+                        <SelectItem key={s.userId} value={s.userId}>
+                          {s.name}
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </Field>
-              <Field label="From the guest" htmlFor="composer-guest-notes" optional>
-                <Textarea
-                  id="composer-guest-notes"
-                  value={draft.guestNotes}
-                  onChange={(e) => set({ guestNotes: e.target.value })}
-                  rows={3}
-                  className="resize-none"
-                  placeholder="Wants a sunset cruise, bringing a cake"
-                />
-              </Field>
-              <Field label="Staff notes" htmlFor="composer-staff-notes" optional hint="Staff only.">
-                <Textarea
-                  id="composer-staff-notes"
-                  value={draft.staffNotes}
-                  onChange={(e) => set({ staffNotes: e.target.value })}
-                  rows={3}
-                  className="resize-none"
-                  placeholder="Repeat guest, prefers Captain Rob"
-                />
-              </Field>
-            </div>
-          </GlassPanel>
-        </div>
+            ) : null}
+            <Field
+              label="Brought by"
+              htmlFor="composer-brought-by"
+              hint={
+                broker && v.canSeeEconomics
+                  ? `${broker.isTeam ? "Team broker" : "Outside broker"} · ${
+                      broker.defaultCommissionBps === null
+                        ? "no rate set"
+                        : `${formatBps(broker.defaultCommissionBps)} of KOS keeps`
+                    }`
+                  : undefined
+              }
+            >
+              <Select
+                value={draft.broughtByBrokerId ?? NOBODY}
+                onValueChange={(id) => set({ broughtByBrokerId: id === NOBODY ? null : id })}
+              >
+                <SelectTrigger id="composer-brought-by">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NOBODY}>KOS</SelectItem>
+                  {data.brokers.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field
+              label="From the guest"
+              htmlFor="composer-guest-notes"
+              optional
+              className={assignPicker ? undefined : "order-2"}
+            >
+              <Textarea
+                id="composer-guest-notes"
+                value={draft.guestNotes}
+                onChange={(e) => set({ guestNotes: e.target.value })}
+                rows={3}
+                className="resize-none"
+                placeholder="Wants a sunset cruise, bringing a cake"
+              />
+            </Field>
+            <Field
+              label="Staff notes"
+              htmlFor="composer-staff-notes"
+              optional
+              hint="Only staff see these."
+              className={assignPicker ? undefined : "order-2"}
+            >
+              <Textarea
+                id="composer-staff-notes"
+                aria-describedby="composer-staff-notes-message"
+                value={draft.staffNotes}
+                onChange={(e) => set({ staffNotes: e.target.value })}
+                rows={3}
+                className="resize-none"
+                placeholder="Repeat guest, prefers Captain Rob"
+              />
+            </Field>
+          </div>
+        </GlassPanel>
+      </GlassColumns>
 
-        <div id="price" className="min-w-0 lg:sticky lg:top-6">
-          <ComposerMoney
-            preview={shown}
-            stale={stale}
-            failed={failed}
-            onRetry={() => setPreviewAttempt((n) => n + 1)}
-            length={draft.slot.length}
-            hard={hard}
-            soft={soft}
-            unpriced={unpriced}
-            where={where}
-            broker={
-              broker && v.canSeeEconomics
-                ? { name: broker.name, rateBps: broker.defaultCommissionBps }
-                : null
-            }
-          >
-            <div className="flex flex-col gap-4">
-              {kind !== "lead" ? (
-                <>
-                  <Field
-                    label={`Send to ${firstName} by`}
-                    hint={send.sms ? "A text goes only if they agreed to texts." : undefined}
-                  >
-                    <div
-                      role="group"
-                      aria-label={`Send to ${firstName} by`}
-                      className="flex flex-wrap gap-2"
-                    >
-                      <TogglePill
-                        on={send.email && hasEmail}
-                        disabled={!hasEmail}
-                        onClick={() => setSend((s) => ({ ...s, email: !s.email }))}
-                      >
-                        Email
-                      </TogglePill>
-                      <TogglePill
-                        on={send.sms}
-                        onClick={() => setSend((s) => ({ ...s, sms: !s.sms }))}
-                      >
-                        Text
-                      </TogglePill>
-                    </div>
-                  </Field>
-                  <Field label="Hold the date for">
-                    {/* A phone scrolls the pills in their own row, not the page. */}
-                    <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-                      <SegmentedPills
-                        label="Hold the date for"
-                        size="sm"
-                        options={holdChoices.map((h) => ({
-                          value: String(h),
-                          label: h < 48 ? `${h} hours` : `${h / 24} days`,
-                        }))}
-                        value={String(send.holdHours)}
-                        onChange={(h) => setSend((s) => ({ ...s, holdHours: Number(h) }))}
-                      />
-                    </div>
-                  </Field>
-                  {asks.length > 0 ? (
-                    <div className="flex flex-col gap-3">
-                      <label className="flex items-center gap-2.5 text-sm font-medium text-foreground">
-                        <Checkbox
-                          checked={ownerOk.on}
-                          onCheckedChange={(c) => setOwnerOk((o) => ({ ...o, on: c === true }))}
-                        />
-                        I already have the owner&apos;s OK
-                      </label>
-                      {ownerOk.on ? (
-                        <>
-                          <SegmentedPills
-                            label="How the owner said yes"
-                            size="sm"
-                            options={OWNER_OK_VIAS}
-                            value={ownerOk.via}
-                            onChange={(via) => setOwnerOk((o) => ({ ...o, via }))}
-                            className="self-start"
-                          />
-                          <Field label="Note" htmlFor="owner-ok-note" optional>
-                            <Input
-                              id="owner-ok-note"
-                              value={ownerOk.note}
-                              onChange={(e) => setOwnerOk((o) => ({ ...o, note: e.target.value }))}
-                              placeholder="Rob said yes at 11:05 AM"
-                              maxLength={1000}
-                            />
-                          </Field>
-                        </>
-                      ) : (
-                        <p className="-mt-1 text-xs leading-relaxed text-muted-foreground">
-                          {asks.length === 1 ? asks[0] : "The owners"}{" "}
-                          {asks.length === 1 ? "is" : "are"} asked first. On a yes, {firstName} gets
-                          the quote and the hold starts.
-                        </p>
-                      )}
-                    </div>
-                  ) : null}
-                </>
-              ) : null}
-              {/* Below lg the bottom bar carries the gold button: one on screen (a lead
-                  has nothing else here, so the row goes too). */}
-              <div className={cn("flex flex-wrap gap-2.5", kind === "lead" && "hidden lg:flex")}>
-                <div className="hidden lg:contents">{gold}</div>
-                {kind !== "lead" ? (
-                  <Button
-                    variant="glass"
-                    className="h-11 rounded-full border-0 px-6 font-semibold"
-                    onClick={() => void saveTrip(false)}
-                    disabled={!canSave || busy !== null}
-                  >
-                    {busy === "save" ? <Loader2 className="animate-spin" /> : null}
-                    Save draft
-                  </Button>
-                ) : null}
-              </div>
-              {!customerOk ? (
-                <p className="text-xs text-muted-foreground">
-                  Add the guest&apos;s name and an email or phone, or pick them from the people on
-                  file.
-                </p>
-              ) : kind === "none" ? (
-                <p className="text-xs text-muted-foreground">Pick a boat to send the quote.</p>
-              ) : null}
-            </div>
-          </ComposerMoney>
-        </div>
-      </div>
-
-      {/* Phones: the total and the gold button ride along the bottom; the total opens the panel. */}
-      <div className="sticky bottom-3 z-30 mt-5 flex flex-col gap-2.5 rounded-3xl p-3 glass-panel backdrop-blur-xl lg:hidden">
+      {/* Below xl: the total and the gold button ride along the bottom; the total opens the
+          price. Opaque, so the fields scrolling under it don't show through. */}
+      <div className="glass-panel sticky bottom-3 z-30 mt-5 flex flex-col gap-2.5 bg-glass-surface p-3 xl:hidden">
         <a
           href="#price"
           className="flex h-8 items-center justify-between px-1.5 text-sm font-semibold"

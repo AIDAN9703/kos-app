@@ -1,26 +1,31 @@
+import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { Plus } from "lucide-react";
 
 import { NotificationsBell } from "@/features/admin/dashboard/NotificationsBell";
 import { AdminShell } from "@/shared/admin/components/AdminShell";
 import { CommandBarProvider } from "@/shared/admin/components/command-bar/CommandBarProvider";
-import { circleClass } from "@/shared/admin/components/top-nav/controls";
 import { SearchButton } from "@/shared/admin/components/top-nav/SearchButton";
-import { BROKER_QUICK_ACTIONS, portalsFor } from "@/shared/lib/constants/navigation-data";
+import { portalsFor } from "@/shared/lib/constants/navigation-data";
 import { QueryProvider } from "@/shared/lib/providers/QueryProvider";
 import { requireBrokerPortal } from "@/shared/lib/utils/auth-utils";
+
+// The template repeats the root layout's: a plain-string title here would
+// reset it, and pages below the first level would lose "| KOS Yachts".
+export const metadata: Metadata = {
+  title: { default: "Broker portal", template: "%s | KOS Yachts" },
+  robots: { index: false, follow: false },
+};
 
 /**
  * The broker portal (PORTALS 5.1): the admin area's shell with the broker's
  * three pills (Trips, Calendar, Earnings), then search (their own trips and
- * leads), + (New trip or lead, their one door, so a link, not a menu) and
- * the bell with their own to-dos. Every read and action re-checks access in
- * the doors.
+ * leads) and the bell with their own to-dos. No + in the bar: New trip or
+ * lead is their one door, and the Trips title's gold +, the Calendar's free
+ * days and ⌘K already open it. Every read and action re-checks access in the
+ * doors.
  */
 export default async function BrokerLayout({ children }: { children: ReactNode }) {
   const { user } = await requireBrokerPortal();
-  const [newTrip] = BROKER_QUICK_ACTIONS;
 
   return (
     <QueryProvider>
@@ -36,14 +41,6 @@ export default async function BrokerLayout({ children }: { children: ReactNode }
           actions={
             <>
               <SearchButton />
-              <Link
-                href={newTrip.href}
-                aria-label={newTrip.label}
-                title={newTrip.label}
-                className={circleClass}
-              >
-                <Plus />
-              </Link>
               <NotificationsBell portal="broker" />
             </>
           }

@@ -89,7 +89,7 @@ describe("attentionFlags", () => {
 
   it("NOT_CONFIRMED_SOON: still Reserved within notConfirmedAlertHours of the start", () => {
     expect(flags({ stage: "RESERVED", firstStartAt: inHours(48) })).toEqual(["NOT_CONFIRMED_SOON"]);
-    expect(flags({ stage: "RESERVED", firstStartAt: inHours(-2) })).toEqual(["NOT_CONFIRMED_SOON"]);
+    expect(flags({ stage: "RESERVED", firstStartAt: inHours(1) })).toEqual(["NOT_CONFIRMED_SOON"]);
     expect(flags({ stage: "RESERVED", firstStartAt: inHours(49) })).toEqual([]);
     expect(flags({ stage: "RESERVED", firstStartAt: null })).toEqual([]);
     expect(
@@ -99,6 +99,15 @@ describe("attentionFlags", () => {
         policy: { ...DEFAULT_POLICY, notConfirmedAlertHours: 72 },
       })
     ).toEqual(["NOT_CONFIRMED_SOON"]);
+  });
+
+  it("NOT_CONFIRMED_SOON: stops once the trip has started", () => {
+    const gaps = [{ tripBoatId: "tb2", missing: ["CAPTAIN" as const] }];
+    expect(flags({ stage: "RESERVED", firstStartAt: inHours(0) })).toEqual([]);
+    expect(flags({ stage: "RESERVED", firstStartAt: inHours(-2) })).toEqual([]);
+    // Two days after it sailed, still Reserved (the run that completes it hadn't run).
+    expect(flags({ stage: "RESERVED", firstStartAt: inHours(-48) })).toEqual([]);
+    expect(flags({ stage: "CONFIRMED", firstStartAt: inHours(-1), gaps })).toEqual([]);
   });
 
   it("NOT_CONFIRMED_SOON: a Confirmed trip with a gap, but not one without", () => {

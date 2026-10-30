@@ -1,8 +1,9 @@
 "use client";
 
+import { Children, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeftRight, Globe, LogOut, ShieldCheck } from "lucide-react";
-import { Avatar, AvatarImage } from "@/shared/components/ui/avatar";
+import { ArrowLeftRight, Globe, LogOut, type LucideIcon } from "lucide-react";
+import { Avatar, AvatarFallback, AvatarImage } from "@/shared/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +14,7 @@ import {
 } from "@/shared/components/ui/dropdown-menu";
 import { signOutAndGoHome } from "@/shared/lib/auth/auth-client";
 import { PORTAL_LINKS, type PortalKey } from "@/shared/lib/constants/navigation-data";
-import { DefaultUserAvatarFallback } from "@/shared/lib/utils/user-utils";
+import { initials } from "@/shared/lib/utils/people-display";
 
 export interface TopNavUser {
   name: string;
@@ -23,21 +24,44 @@ export interface TopNavUser {
   portals?: PortalKey[];
 }
 
+/** A link among a portal's own items in the account menu. */
+export function AccountMenuLink({
+  href,
+  icon: Icon,
+  children,
+}: {
+  href: string;
+  icon: LucideIcon;
+  children: ReactNode;
+}) {
+  return (
+    <DropdownMenuItem asChild className="cursor-pointer">
+      <Link href={href}>
+        <Icon />
+        {children}
+      </Link>
+    </DropdownMenuItem>
+  );
+}
+
 /**
- * The avatar: who's signed in, their other portals (under the same names as
- * the title's switcher, PORTAL_LINKS), the public website, two-factor
- * sign-in (the admin area: where an admin sets it up before it's required),
- * and sign out.
+ * The avatar, the same menu in every portal: who's signed in; the portal's
+ * own items (`children`: the admin's two-factor sign-in, the owner's Team,
+ * owner switch and way out); the person's other portals, under the names the
+ * title's switcher uses (PORTAL_LINKS); the public website; and sign out.
  */
 export function AccountMenu({
   user,
   portal,
-  showTwoFactor = false,
+  busy = false,
+  children,
 }: {
   user: TopNavUser;
   /** The portal this menu sits in, left out of the switch list. */
-  portal?: PortalKey;
-  showTwoFactor?: boolean;
+  portal: PortalKey;
+  /** While a portal item works (switching owners): the avatar is disabled. */
+  busy?: boolean;
+  children?: ReactNode;
 }) {
   const others = (user.portals ?? []).filter((key) => key !== portal);
   return (
@@ -46,47 +70,44 @@ export function AccountMenu({
         <button
           type="button"
           aria-label="Account"
+          disabled={busy}
           className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Avatar className="size-10 ring-1 ring-glass-border">
             <AvatarImage src={user.image || undefined} alt={user.name} />
-            <DefaultUserAvatarFallback size="sm" />
+            {/* Their initials on the bar's glass, as the People rows draw a person with no photo. */}
+            <AvatarFallback className="bg-glass-inset text-[13px] font-semibold text-foreground/85">
+              {initials(user.name)}
+            </AvatarFallback>
           </Avatar>
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={10} className="w-60 rounded-xl">
+      <DropdownMenuContent align="end" sideOffset={10} className="w-64">
         <DropdownMenuLabel className="font-normal">
           <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
           <p className="truncate text-xs text-muted-foreground">{user.email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {others.map((key) => (
-          <DropdownMenuItem key={key} asChild className="cursor-pointer gap-2">
-            <Link href={PORTAL_LINKS[key].href}>
-              <ArrowLeftRight className="size-4" />
-              Switch to {PORTAL_LINKS[key].label}
-            </Link>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuItem asChild className="cursor-pointer gap-2">
-          <Link href="/">
-            <Globe className="size-4" />
-            View the website
-          </Link>
-        </DropdownMenuItem>
-        {showTwoFactor ? (
-          <DropdownMenuItem asChild className="cursor-pointer gap-2">
-            <Link href="/admin/two-factor">
-              <ShieldCheck className="size-4" />
-              Two-factor sign-in
-            </Link>
-          </DropdownMenuItem>
+        {Children.toArray(children).length > 0 ? (
+          <>
+            {children}
+            <DropdownMenuSeparator />
+          </>
         ) : null}
+        {others.map((key) => (
+          <AccountMenuLink key={key} href={PORTAL_LINKS[key].href} icon={ArrowLeftRight}>
+            Switch to {PORTAL_LINKS[key].label}
+          </AccountMenuLink>
+        ))}
+        <AccountMenuLink href="/" icon={Globe}>
+          View the website
+        </AccountMenuLink>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
-          className="cursor-pointer gap-2 text-destructive focus:text-destructive"
+          className="cursor-pointer text-destructive focus:text-destructive"
           onSelect={() => void signOutAndGoHome()}
         >
-          <LogOut className="size-4" />
+          <LogOut />
           Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>

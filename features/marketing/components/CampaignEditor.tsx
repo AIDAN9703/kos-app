@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { format } from "date-fns";
 import { ExternalLink, ImagePlus, MoreHorizontal, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
+import { DateTimePicker } from "@/shared/components/ui/date-time-picker";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
 import {
@@ -48,8 +48,8 @@ import {
   sendCampaign,
   sendCampaignTest,
 } from "@/features/marketing/marketing.actions";
-import { CampaignStatusBadge, effectiveStatus } from "./campaign-status";
-import { GlassHeader } from "@/shared/admin/components/glass";
+import { CampaignStatusBadge, campaignTime, effectiveStatus } from "./campaign-status";
+import { GlassColumns, GlassHeader, GlassPanel } from "@/shared/admin/components/glass";
 
 type Fields = CampaignFields;
 
@@ -70,7 +70,9 @@ function fieldsOf(c: Campaign): Fields {
 /**
  * Write a campaign, see it as recipients will, test it, send or schedule it.
  * Drafts save themselves a moment after each change. Once sent or scheduled
- * it's read-only, with the results a click away in Resend.
+ * it's read-only, with the results a click away in Resend. The form on the
+ * left, the preview beside it in view (GlassColumns' sticky side). A
+ * scheduled time is on the team's clock (Eastern), as the picker says.
  */
 export function CampaignEditor({
   campaign,
@@ -211,7 +213,8 @@ export function CampaignEditor({
   async function runSend() {
     setSending(true);
     if (!(await save())) return setSending(false);
-    const at = when === "later" && scheduleAt ? new Date(scheduleAt).toISOString() : null;
+    // The picker's value is already an instant (ISO).
+    const at = when === "later" && scheduleAt ? scheduleAt : null;
     const result = await sendCampaign(campaign.id, at);
     setSending(false);
     if (result.success) {
@@ -261,7 +264,8 @@ export function CampaignEditor({
                     />
                   </Field>
                   <Button
-                    className="w-full rounded-full font-semibold"
+                    size="pill"
+                    className="w-full"
                     disabled={testing || !testTo.trim()}
                     onClick={() => void runTest()}
                   >
@@ -275,18 +279,13 @@ export function CampaignEditor({
               </Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="glass"
-                    size="icon"
-                    className="size-9 rounded-full border-0"
-                    aria-label="Campaign actions"
-                  >
+                  <Button variant="glass" size="icon-round" aria-label="Campaign actions">
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
-                    className="text-destructive"
+                    className="text-destructive focus:text-destructive"
                     onSelect={() => setDeleteOpen(true)}
                   >
                     <Trash2 className="size-4" />
@@ -296,7 +295,7 @@ export function CampaignEditor({
               </DropdownMenu>
             </>
           ) : campaign.resendBroadcastId ? (
-            <Button asChild variant="glass" className="border-0">
+            <Button asChild variant="glass" size="pill">
               <a
                 href={`https://resend.com/broadcasts/${campaign.resendBroadcastId}`}
                 target="_blank"
@@ -311,19 +310,20 @@ export function CampaignEditor({
       />
 
       {/* GlassHeader brings its own space below. */}
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         {!editable && (
-          <div className="glass-panel flex flex-wrap items-center justify-between gap-3 px-5 py-4 text-sm">
-            <p className="text-foreground">
+          <GlassPanel className="sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <p className="text-sm text-foreground">
               {status === "SCHEDULED" && campaign.scheduledAt
-                ? `Scheduled for ${format(campaign.scheduledAt, "EEE MMM d, h:mm a")}`
-                : `Sent ${format(campaign.sentAt ?? campaign.scheduledAt ?? campaign.updatedAt, "EEE MMM d, h:mm a")}`}
-              {` to ${recipients.toLocaleString()} people · ${audienceLabel(campaign.audience)}`}
+                ? `Scheduled for ${campaignTime(campaign.scheduledAt)}`
+                : `Sent ${campaignTime(campaign.sentAt ?? campaign.scheduledAt ?? campaign.updatedAt)}`}
+              {` to ${recipients.toLocaleString()} ${recipients === 1 ? "person" : "people"} · ${audienceLabel(campaign.audience)}`}
             </p>
             {status === "SCHEDULED" && (
               <Button
                 variant="glass"
                 size="pill"
+                className="self-start sm:self-auto"
                 onClick={async () => {
                   const result = await cancelScheduledCampaign(campaign.id);
                   toast(
@@ -341,200 +341,216 @@ export function CampaignEditor({
                 Cancel schedule
               </Button>
             )}
-          </div>
+          </GlassPanel>
         )}
 
-        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          {/* Form. min-w-0: a fieldset is as wide as its content otherwise. */}
-          <fieldset
-            disabled={!editable}
-            className="glass-panel flex min-w-0 flex-col gap-5 p-5 disabled:opacity-90"
-          >
-            <FieldGroup>
-              <Field
-                label="Campaign name"
-                htmlFor="campaign-name"
-                hint="For the team. Recipients don't see it."
-              >
-                <Input
-                  id="campaign-name"
-                  value={fields.name}
-                  onChange={(e) => set("name", e.target.value)}
-                  placeholder="June open dates"
+        <GlassColumns
+          split="7/5"
+          sticky
+          sideLabel="Preview"
+          side={
+            <GlassPanel flush>
+              <div className="flex items-center justify-between gap-3 border-b border-glass-border px-5 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-xs text-muted-foreground">{from}</p>
+                  <p className="truncate text-sm font-semibold text-foreground">
+                    {fields.subject || "No subject yet"}
+                  </p>
+                </div>
+                <SegmentedPills
+                  label="Preview size"
+                  size="sm"
+                  value={device}
+                  onChange={setDevice}
+                  options={[
+                    { value: "desktop", label: "Desktop" },
+                    { value: "mobile", label: "Mobile" },
+                  ]}
                 />
-              </Field>
-            </FieldGroup>
-
-            <FieldGroup title="Inbox">
-              <Field label="Subject" htmlFor="subject">
-                <Input
-                  id="subject"
-                  value={fields.subject}
-                  onChange={(e) => set("subject", e.target.value)}
-                  placeholder="Summer on the water starts now"
-                />
-              </Field>
-              <Field
-                label="Preview text"
-                htmlFor="preview"
-                hint="Shown after the subject in the inbox."
-              >
-                <Input
-                  id="preview"
-                  value={fields.previewText}
-                  onChange={(e) => set("previewText", e.target.value)}
-                  placeholder="Long days, calm water and open dates in June"
-                />
-              </Field>
-              <Field label="Send to" htmlFor="audience">
-                <Select value={fields.audience} onValueChange={(v) => set("audience", v)}>
-                  <SelectTrigger id="audience">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {audiences.map((a) => (
-                      <SelectItem key={a.value} value={a.value}>
-                        {a.label} · {a.size.toLocaleString()}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            </FieldGroup>
-
-            <FieldGroup title="Email">
-              <Field label="Image" optional>
-                {fields.imageUrl ? (
-                  <div className="relative overflow-hidden rounded-xl ring-1 ring-glass-border">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- any uploaded URL, previewed as the email shows it */}
-                    <img src={fields.imageUrl} alt="" className="max-h-56 w-full object-cover" />
-                    {editable && (
-                      <Button
-                        type="button"
-                        variant="glass"
-                        size="icon"
-                        aria-label="Remove image"
-                        onClick={() => set("imageUrl", null)}
-                        className="absolute right-2 top-2 size-9 rounded-full border-0 backdrop-blur-xl"
-                      >
-                        <X className="size-4" />
-                      </Button>
-                    )}
-                  </div>
-                ) : (
-                  <label
+              </div>
+              {/* The email's own canvas color, so the preview matches the inbox. Until there's
+                  a heading, a message or a picture, one quiet line, not a tall blank page. */}
+              {fields.heading.trim() || fields.body.trim() || fields.imageUrl ? (
+                <div className="flex min-h-[620px] flex-1 justify-center overflow-hidden bg-[#f4f1ea]">
+                  <iframe
+                    title="Email preview"
+                    srcDoc={preview}
+                    sandbox=""
                     className={cn(
-                      "flex items-center justify-center gap-2 rounded-xl border border-dashed border-input px-4 py-6 text-sm text-muted-foreground",
-                      editable && "cursor-pointer hover:border-primary/60 hover:text-foreground"
+                      "h-full min-h-[620px] border-0 bg-white transition-[width]",
+                      device === "mobile" ? "w-full max-w-[390px]" : "w-full"
                     )}
-                  >
-                    <ImagePlus className="size-4" />
-                    {uploading ? "Uploading…" : "Add an image"}
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      disabled={!editable || uploading}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) void uploadImage(file);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                )}
-              </Field>
-              <Field label="Heading" htmlFor="heading">
-                <Input
-                  id="heading"
-                  value={fields.heading}
-                  onChange={(e) => set("heading", e.target.value)}
-                  placeholder="Your summer charter is waiting"
-                />
-              </Field>
-              <Field
-                label="Message"
-                htmlFor="body"
-                hint={
-                  <>
-                    Blank line for a new paragraph · **bold** · [link text](https://…) ·{" "}
-                    {"{{first_name}}"} for their name
-                  </>
-                }
-              >
-                <Textarea
-                  id="body"
-                  rows={11}
-                  value={fields.body}
-                  onChange={(e) => set("body", e.target.value)}
-                  placeholder={"Hi {{first_name}},\n\nWrite your message here."}
-                  className="resize-y"
-                />
-              </Field>
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-                <Field label="Button" htmlFor="button-label" optional>
+                  />
+                </div>
+              ) : (
+                <div className="bg-[#f4f1ea] px-5 py-10 text-center">
+                  <p className="text-sm text-[#5b6678]">Your email shows here as you write it.</p>
+                </div>
+              )}
+            </GlassPanel>
+          }
+        >
+          {/* Form. min-w-0: a fieldset is as wide as its content otherwise. */}
+          <GlassPanel>
+            <fieldset
+              disabled={!editable}
+              className="flex min-w-0 flex-col gap-5 disabled:opacity-90"
+            >
+              <FieldGroup>
+                <Field
+                  label="Campaign name"
+                  htmlFor="campaign-name"
+                  hint="For the team. Recipients don't see it."
+                >
                   <Input
-                    id="button-label"
-                    value={fields.buttonLabel ?? ""}
-                    onChange={(e) => set("buttonLabel", e.target.value)}
-                    placeholder="Book your trip"
+                    id="campaign-name"
+                    value={fields.name}
+                    onChange={(e) => set("name", e.target.value)}
+                    placeholder="June open dates"
                   />
                 </Field>
-                <Field label="Button link" htmlFor="button-url" optional>
-                  <Input
-                    id="button-url"
-                    value={fields.buttonUrl ?? ""}
-                    onChange={(e) => set("buttonUrl", e.target.value)}
-                    placeholder="https://www.kosyachts.com/boats/search"
-                  />
-                </Field>
-              </div>
-            </FieldGroup>
-          </fieldset>
+              </FieldGroup>
 
-          {/* Preview */}
-          <div className="glass-panel flex min-w-0 flex-col overflow-hidden lg:sticky lg:top-6 lg:max-h-[calc(100svh-8rem)]">
-            <div className="flex items-center justify-between gap-3 border-b border-glass-border px-5 py-3">
-              <div className="min-w-0">
-                <p className="truncate text-xs text-muted-foreground">{from}</p>
-                <p className="truncate text-sm font-semibold text-foreground">
-                  {fields.subject || "No subject yet"}
-                </p>
-              </div>
-              <SegmentedPills
-                label="Preview size"
-                size="sm"
-                value={device}
-                onChange={setDevice}
-                options={[
-                  { value: "desktop", label: "Desktop" },
-                  { value: "mobile", label: "Mobile" },
-                ]}
-              />
-            </div>
-            {/* The email's own canvas color, so the preview matches the inbox. */}
-            <div className="flex min-h-[620px] flex-1 justify-center overflow-hidden bg-[#f4f1ea]">
-              <iframe
-                title="Email preview"
-                srcDoc={preview}
-                sandbox=""
-                className={cn(
-                  "h-full min-h-[620px] border-0 bg-white transition-[width]",
-                  device === "mobile" ? "w-full max-w-[390px]" : "w-full"
-                )}
-              />
-            </div>
-          </div>
-        </div>
+              <FieldGroup title="Inbox">
+                <Field label="Subject" htmlFor="subject">
+                  <Input
+                    id="subject"
+                    value={fields.subject}
+                    onChange={(e) => set("subject", e.target.value)}
+                    placeholder="Summer on the water starts now"
+                  />
+                </Field>
+                <Field
+                  label="Preview text"
+                  htmlFor="preview"
+                  hint="Shown after the subject in the inbox."
+                >
+                  <Input
+                    id="preview"
+                    value={fields.previewText}
+                    onChange={(e) => set("previewText", e.target.value)}
+                    placeholder="Long days, calm water and open dates in June"
+                  />
+                </Field>
+                <Field label="Send to" htmlFor="audience">
+                  <Select value={fields.audience} onValueChange={(v) => set("audience", v)}>
+                    <SelectTrigger id="audience">
+                      {/* The label as children: Radix fills SelectValue only after hydration. */}
+                      <SelectValue>
+                        {audience ? `${audience.label} · ${audience.size.toLocaleString()}` : null}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {audiences.map((a) => (
+                        <SelectItem key={a.value} value={a.value}>
+                          {a.label} · {a.size.toLocaleString()}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </FieldGroup>
+
+              <FieldGroup title="Email">
+                <Field label="Image" optional>
+                  {fields.imageUrl ? (
+                    <div className="relative overflow-hidden rounded-xl ring-1 ring-glass-border">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- any uploaded URL, previewed as the email shows it */}
+                      <img src={fields.imageUrl} alt="" className="max-h-56 w-full object-cover" />
+                      {editable && (
+                        <Button
+                          type="button"
+                          variant="glass"
+                          size="icon-round"
+                          aria-label="Remove image"
+                          onClick={() => set("imageUrl", null)}
+                          className="absolute right-2 top-2 backdrop-blur-xl"
+                        >
+                          <X className="size-4" />
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <label
+                      className={cn(
+                        "flex items-center justify-center gap-2 rounded-xl border border-dashed border-input px-4 py-6 text-sm text-muted-foreground",
+                        editable && "cursor-pointer hover:border-primary/60 hover:text-foreground"
+                      )}
+                    >
+                      <ImagePlus className="size-4" />
+                      {uploading ? "Uploading…" : "Add an image"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        disabled={!editable || uploading}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) void uploadImage(file);
+                          e.target.value = "";
+                        }}
+                      />
+                    </label>
+                  )}
+                </Field>
+                <Field label="Heading" htmlFor="heading">
+                  <Input
+                    id="heading"
+                    value={fields.heading}
+                    onChange={(e) => set("heading", e.target.value)}
+                    placeholder="Your summer charter is waiting"
+                  />
+                </Field>
+                <Field
+                  label="Message"
+                  htmlFor="body"
+                  hint={
+                    <>
+                      Blank line for a new paragraph · **bold** · [link text](https://…) ·{" "}
+                      {"{{first_name}}"} for their name
+                    </>
+                  }
+                >
+                  <Textarea
+                    id="body"
+                    rows={11}
+                    value={fields.body}
+                    onChange={(e) => set("body", e.target.value)}
+                    placeholder={"Hi {{first_name}},\n\nWrite your message here."}
+                    className="resize-y"
+                  />
+                </Field>
+                <div className="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                  <Field label="Button" htmlFor="button-label" optional>
+                    <Input
+                      id="button-label"
+                      value={fields.buttonLabel ?? ""}
+                      onChange={(e) => set("buttonLabel", e.target.value)}
+                      placeholder="Book your trip"
+                    />
+                  </Field>
+                  <Field label="Button link" htmlFor="button-url" optional>
+                    <Input
+                      id="button-url"
+                      value={fields.buttonUrl ?? ""}
+                      onChange={(e) => set("buttonUrl", e.target.value)}
+                      placeholder="https://www.kosyachts.com/boats/search"
+                    />
+                  </Field>
+                </div>
+              </FieldGroup>
+            </fieldset>
+          </GlassPanel>
+        </GlassColumns>
       </div>
 
       <Dialog open={sendOpen} onOpenChange={(o) => !sending && setSendOpen(o)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Send “{fields.subject || fields.name}”</DialogTitle>
             <DialogDescription>
-              To {audience?.label ?? "Everyone"} · {recipients.toLocaleString()} people. People who
-              unsubscribed are skipped.
+              To {audience?.label ?? "Everyone"} · {recipients.toLocaleString()}{" "}
+              {recipients === 1 ? "person" : "people"}. People who unsubscribed are skipped.
             </DialogDescription>
           </DialogHeader>
 
@@ -577,18 +593,14 @@ export function CampaignEditor({
               />
               {when === "later" && (
                 <Field label="Send at" htmlFor="send-at">
-                  <Input
-                    id="send-at"
-                    type="datetime-local"
-                    value={scheduleAt}
-                    onChange={(e) => setScheduleAt(e.target.value)}
-                  />
+                  {/* No timeZone: the team's clock (Eastern), named in the field. */}
+                  <DateTimePicker id="send-at" value={scheduleAt} onChange={setScheduleAt} />
                 </Field>
               )}
             </div>
           )}
 
-          <DialogFooter className="gap-2 sm:space-x-0">
+          <DialogFooter>
             <Button
               variant="glass"
               size="pill"
@@ -606,21 +618,21 @@ export function CampaignEditor({
                 ? "Sending…"
                 : when === "later"
                   ? "Schedule"
-                  : `Send to ${recipients.toLocaleString()} people`}
+                  : `Send to ${recipients.toLocaleString()} ${recipients === 1 ? "person" : "people"}`}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={deleteOpen} onOpenChange={(o) => !deleting && setDeleteOpen(o)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Delete “{title}”?</DialogTitle>
             <DialogDescription>
               The draft is removed for good. Nothing has been sent.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 sm:space-x-0">
+          <DialogFooter>
             <Button
               variant="glass"
               size="pill"

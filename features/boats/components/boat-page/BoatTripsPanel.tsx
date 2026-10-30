@@ -3,11 +3,20 @@ import { formatInTimeZone } from "date-fns-tz";
 import type { BoardRow } from "@/features/trips/board.types";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { PAYMENT_STATUS_LABELS } from "@/features/trips/trip-presentation";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
+
+/** "Wed, Oct 28", with the year only when it isn't this year's (on the trip's clock). */
+function dayLabel(at: Date, timezone: string, now: Date): string {
+  const sameYear =
+    formatInTimeZone(at, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
+  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+}
 
 /**
  * Trips (PORTALS 9.8): the boat's next open trips, each opening its trip
- * page, and All trips: the Trips list filtered by this boat.
+ * page, and All trips: the Trips list filtered by this boat (with how many
+ * there are when more are coming than it shows).
  */
 export function BoatTripsPanel({
   boatId,
@@ -20,20 +29,21 @@ export function BoatTripsPanel({
   trips: BoardRow[];
   total: number;
 }) {
+  const now = new Date();
   return (
     <GlassPanel
       title="Trips"
       aside={
         <Link
           href={`/admin/trips?boat=${boatId}`}
-          className="text-xs font-semibold text-foreground underline-offset-4 hover:underline"
+          className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
         >
-          All trips{total > trips.length ? ` · ${total}` : ""}
+          {total > trips.length ? `All ${total} coming up` : "All trips"}
         </Link>
       }
     >
       {trips.length === 0 ? (
-        <p className="py-4 text-sm text-muted-foreground">Nothing coming up.</p>
+        <EmptyLine>Nothing coming up.</EmptyLine>
       ) : (
         <ul className="-mx-2 flex flex-col">
           {trips.map((t) => {
@@ -45,11 +55,11 @@ export function BoatTripsPanel({
                   href={`/admin/trips/${t.tripId}`}
                   className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-glass-inset"
                 >
-                  <span className="flex w-20 shrink-0 flex-col text-[13px] leading-snug">
+                  <span className="flex w-24 shrink-0 flex-col text-[13px] leading-snug">
                     {place ? (
                       <>
                         <span className="font-semibold text-foreground">
-                          {formatInTimeZone(place.startsAt, t.timezone, "EEE MMM d")}
+                          {dayLabel(place.startsAt, t.timezone, now)}
                         </span>
                         <span className="text-muted-foreground">
                           {formatInTimeZone(place.startsAt, t.timezone, "h:mm a")}

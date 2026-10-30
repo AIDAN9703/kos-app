@@ -43,11 +43,12 @@ function outcomeWords(o: AnswerOutcomeData): string {
 }
 
 /**
- * Yes, I can (gold) and Can't do it (glass), side by side as fat pills
- * (PORTALS 9.10–9.11). Can't do it opens the reason chips and "Block these
+ * Yes, I can (the primary pill: gold for staff, navy in the owner theme)
+ * and Can't do it (glass), side by side (PORTALS 9.10–9.11). Can't do it opens the reason chips and "Block these
  * dates on my calendar", ticked for the first three reasons. `onAnswered`
  * gets the outcome (the answer link shows its own thanks). `declineOnly`: a
  * pre-approved owner told of a booking has only Can't do it (7.11).
+ * `readOnly` (an admin's "Open as owner") shows the buttons turned off.
  */
 export function AnswerButtons({
   via,
@@ -55,6 +56,7 @@ export function AnswerButtons({
   dayLabel,
   onAnswered,
   declineOnly = false,
+  readOnly = false,
   className,
 }: {
   via: AnswerVia;
@@ -63,6 +65,7 @@ export function AnswerButtons({
   dayLabel: string;
   onAnswered?: (outcome: AnswerOutcomeData, answer: Answer["answer"]) => void;
   declineOnly?: boolean;
+  readOnly?: boolean;
   className?: string;
 }) {
   const router = useRouter();
@@ -122,10 +125,10 @@ export function AnswerButtons({
                   setBlock(c.blocksByDefault);
                 }}
                 className={cn(
-                  "h-10 rounded-full px-4 text-sm font-medium transition-[filter] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "h-10 rounded-full px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   reason === c.value
                     ? "bg-foreground text-background"
-                    : "bg-glass-strong text-foreground ring-1 ring-glass-border ring-inset hover:brightness-125"
+                    : "bg-glass-strong text-foreground ring-1 ring-glass-border ring-inset hover:bg-glass-hover"
                 )}
               >
                 {c.label}
@@ -151,8 +154,8 @@ export function AnswerButtons({
             <Button
               type="button"
               variant="glass"
-              size="lg"
-              className="w-full border-0 px-4"
+              size="pill"
+              className="w-full"
               disabled={pending}
               onClick={() => {
                 setDeclining(false);
@@ -163,14 +166,14 @@ export function AnswerButtons({
             </Button>
             <Button
               type="button"
-              size="lg"
-              className="w-full rounded-full px-4 font-semibold"
+              size="pill"
+              className="w-full"
               disabled={pending || !reason}
               onClick={() =>
                 reason && answer({ answer: "NO", reason, blockDates: block && !declineOnly })
               }
             >
-              {pending ? <Loader2 className="size-4 animate-spin" /> : "Send"}
+              {pending ? <Loader2 className="animate-spin" /> : "Send"}
             </Button>
           </div>
         </fieldset>
@@ -179,31 +182,30 @@ export function AnswerButtons({
           {declineOnly ? null : (
             <Button
               type="button"
-              size="lg"
-              className="w-full gap-2 rounded-full px-4 font-semibold"
-              disabled={pending}
+              size="pill"
+              className="w-full"
+              disabled={pending || readOnly}
               onClick={() => answer({ answer: "YES" })}
             >
-              {pending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <Check aria-hidden className="size-4" />
-              )}
+              {pending ? <Loader2 className="animate-spin" /> : <Check aria-hidden />}
               Yes, I can
             </Button>
           )}
           <Button
             type="button"
             variant="glass"
-            size="lg"
-            className="w-full border-0 px-4"
-            disabled={pending}
+            size="pill"
+            className="w-full"
+            disabled={pending || readOnly}
             onClick={() => setDeclining(true)}
           >
             Can&apos;t do it
           </Button>
         </div>
       )}
+      {readOnly ? (
+        <p className="text-[13px] text-muted-foreground">Read-only: answering is off here.</p>
+      ) : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
   );

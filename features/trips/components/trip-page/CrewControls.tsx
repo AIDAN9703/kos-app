@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Loader2, Plus, X } from "lucide-react";
 import { CaptainPicker } from "@/features/crew/components/CaptainPicker";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -37,17 +38,16 @@ function PersonChip({
         {name}
       </span>
       {onRemove ? (
-        <Button
+        // The rows' small round icon button (EditRow's pencil), a size down to sit in the chip.
+        <button
           type="button"
-          variant="ghost"
-          size="icon"
-          className="size-7 shrink-0 rounded-full text-muted-foreground hover:text-destructive"
           disabled={busy}
           aria-label={`Take ${name} off`}
           onClick={onRemove}
+          className="grid size-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground disabled:opacity-60"
         >
           <X className="size-3.5" aria-hidden />
-        </Button>
+        </button>
       ) : (
         <span className="w-2" />
       )}
@@ -68,17 +68,8 @@ function AddPill({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      disabled={busy}
-      onClick={onClick}
-      className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-glass-inset px-3.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-60"
-    >
-      {busy ? (
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
-      ) : (
-        <Plus className="size-3.5" aria-hidden />
-      )}
+    <Button type="button" variant="glass" size="pill-sm" disabled={busy} onClick={onClick}>
+      {busy ? <Loader2 className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
       {short ? (
         <>
           <span className="sm:hidden">{short}</span>
@@ -87,7 +78,7 @@ function AddPill({
       ) : (
         label
       )}
-    </button>
+    </Button>
   );
 }
 
@@ -113,7 +104,7 @@ function PickPerson({
 }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -125,13 +116,13 @@ function PickPerson({
               type="button"
               disabled={busy}
               onClick={() => onPick(o.userId)}
-              className="flex w-full min-w-0 flex-col gap-0.5 rounded-xl bg-glass-inset px-3.5 py-2.5 text-left transition-colors hover:bg-foreground/10 disabled:opacity-60"
+              className="flex w-full min-w-0 flex-col gap-0.5 rounded-xl bg-glass-inset px-3.5 py-2.5 text-left transition-colors hover:bg-glass-hover disabled:opacity-60"
             >
               <span className="truncate text-sm font-medium">{o.name}</span>
               <span className="truncate text-xs text-muted-foreground">{o.email}</span>
             </button>
           ))}
-          {options.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : null}
+          {options.length === 0 ? <EmptyLine>{empty}</EmptyLine> : null}
         </div>
       </DialogContent>
     </Dialog>
@@ -204,7 +195,11 @@ export function CaptainControl({
   );
 }
 
-/** The boat's crew: add or take off people with an active crew profile. */
+/**
+ * The boat's crew: add or take off people. The picker offers only active
+ * logins with the crew role that aren't deactivated (getCrewOptions), the
+ * people setCrew takes (crew-rules); anyone already on can come off.
+ */
 export function CrewControl({
   tripId,
   boat,
@@ -255,7 +250,7 @@ export function CrewControl({
         open={open}
         onOpenChange={setOpen}
         title={`Crew for ${boat.boatName}`}
-        description="People with an active crew profile. What they cost goes in the trip's costs."
+        description="People with the crew role. What they cost goes in the trip's costs."
         options={crew.filter((c) => !onBoat.has(c.userId))}
         empty="No one else to add. Make someone crew from their page in People."
         busy={busy}

@@ -5,18 +5,20 @@ import { db } from "@/database/client";
 import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import type { CalendarItem } from "@/features/trips/board.types";
 import { openableTrips } from "@/features/trips/domain/staff-scope";
+import { portalCan, tripsBaseFor, type StaffPortal } from "@/features/trips/staff-portal";
 import { tripStaffOf } from "@/features/trips/queries/trip-staff.reads";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { listCalendar } from "@/features/trips/queries/trip-views.reads";
 import { localDate } from "@/shared/domain/local-time";
 import { REGION_IDS } from "@/shared/domain/values";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
-import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import { assertCan } from "@/shared/lib/utils/auth-utils";
 import { scopeGridItem } from "./domain/calendar-scope";
 import {
   GRID_RANGES,
   gridDays,
   gridReadRange,
+  layoutRow,
   type GridItem,
   type GridItemKind,
 } from "./domain/fleet-calendar";
@@ -38,6 +40,11 @@ import { findImportClashes } from "./queries/imported-events.reads";
  * - owners' names (the owner filter) only for a team broker; an outside
  *   broker's ?owner is ignored, as in Find a free boat
  * - trips open, and new ones start, under /brokers/trips; boats don't open.
+ * The portal is the page's (its route), not the viewer's roles: an admin
+ * who opens the broker portal's Calendar gets the broker's (staff-portal.ts).
+ *
+ * Rows: boats with something on in the range first, then by length (feet)
+ * and name, so the busy boats aren't buried under a hundred empty rows.
  */
 
 const localDay = z
@@ -69,11 +76,14 @@ const KINDS: Record<CalendarItem["kind"], GridItemKind> = {
  * size?, boatIds? }`. From today (on the company's clock) for 14 days by
  * default. Completed trips are on it; Lost and Cancelled ones aren't.
  */
-export async function getFleetCalendar(raw: unknown): Promise<FleetCalendarVM> {
+export async function getFleetCalendar(
+  raw: unknown,
+  portal: StaffPortal = "admin"
+): Promise<FleetCalendarVM> {
   const user = await assertCan({ trip: ["view"] });
   if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
   const input = parseOrThrow(inputSchema, raw);
-  const viewer = { userId: user.id, viewAll: can(user, { trip: ["view-all"] }) };
+  const viewer = { userId: user.id, viewAll: portalCan(user, portal, { trip: ["view-all"] }) };
   const seesOwners = viewer.viewAll || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const today = localDate(new Date(), DEFAULT_TIMEZONE);
   const range = input.range ?? "14";
@@ -141,23 +151,34 @@ export async function getFleetCalendar(raw: unknown): Promise<FleetCalendarVM> {
     byBoat.set(i.boatId, [...(byBoat.get(i.boatId) ?? []), gridItem]);
   }
 
+  const rows = boats.map((b) => ({
+    boatId: b.id,
+    name: b.name,
+    image: b.image,
+    model: b.model,
+    capacity: b.capacity,
+    timezone: b.timezone,
+    items: byBoat.get(b.id) ?? [],
+  }));
+  if (!input.boatIds) {
+    // Busy first (something on a day shown, not just in the read's margin); the sort is
+    // stable, so each part keeps the query's length-then-name order.
+    const busy = (r: (typeof rows)[number]) =>
+      r.items.length > 0 && layoutRow(r.items, days, r.timezone).placed.length > 0 ? 1 : 0;
+    const rank = new Map(rows.map((r) => [r.boatId, busy(r)]));
+    rows.sort((a, b) => (rank.get(b.boatId) ?? 0) - (rank.get(a.boatId) ?? 0));
+  }
+
   return {
     from: days[0],
     range,
     days,
     today,
-    rows: boats.map((b) => ({
-      boatId: b.id,
-      name: b.name,
-      image: b.image,
-      model: b.model,
-      capacity: b.capacity,
-      timezone: b.timezone,
-      items: byBoat.get(b.id) ?? [],
-    })),
+    rows,
     owners: seesOwners ? await listBoatOwners(db) : [],
-    canBlock: can(user, { boat: ["block"] }),
-    tripsBase: user.isAdmin ? "/admin/trips" : "/brokers/trips",
-    opensBoats: user.isAdmin,
+    canBlock: portalCan(user, portal, { boat: ["block"] }),
+    tripsBase: tripsBaseFor(user, portal),
+    // Boat pages are the admin's.
+    opensBoats: portal === "admin" && user.isAdmin,
   };
 }

@@ -65,7 +65,14 @@ const staffDoors = (boatId: string): BoatCalendarDoors => ({
  * with its trips (gold), holds (dashed), blocks (hatched) and imported
  * events (striped), in the Calendar's colors (CalendarKey). Click a free day, or drag across days, to block them
  * (BlockDatesDialog); a trip opens its page, a block opens to be lifted.
- * Under it, the calendars it's connected to and its export feed.
+ * Under it, the calendars it's connected to and its export feed; when the
+ * panel is wide (64rem: the owner's Calendar tab, or the staff page in one
+ * column) they move into a column beside the month, so the days keep a
+ * calendar's shape instead of stretching into flat bars.
+ *
+ * `title={null}` is for a page whose tab already says Calendar: the month
+ * becomes the panel's title. `readOnly` (an admin's "Open as owner") shows
+ * the month as it is, with nothing to block, lift or connect.
  */
 export function BoatCalendarPanel({
   boatId,
@@ -74,10 +81,13 @@ export function BoatCalendarPanel({
   days,
   items,
   today,
-  canBlock,
+  canBlock: mayBlock,
   calendars,
   feed,
   doors: given,
+  title = "Calendar",
+  readOnly = false,
+  legendLabels,
   className,
 }: {
   boatId: string;
@@ -91,9 +101,14 @@ export function BoatCalendarPanel({
   calendars: ExternalCalendarRow[];
   feed: BoatFeedLink | null;
   doors?: BoatCalendarDoors;
+  title?: string | null;
+  readOnly?: boolean;
+  /** The key's words for this reader (the owner's "Booked" for a trip). */
+  legendLabels?: Partial<Record<GridItem["kind"], string>>;
   className?: string;
 }) {
   const doors = given ?? staffDoors(boatId);
+  const canBlock = mayBlock && !readOnly;
   const router = useRouter();
   const weeks = boatMonthWeeks(days, items, timezone, today);
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null);
@@ -148,34 +163,34 @@ export function BoatCalendarPanel({
   };
   const dragged = drag ? [Math.min(drag.from, drag.to), Math.max(drag.from, drag.to)] : null;
   const month = days[0];
-
-  return (
-    <GlassPanel
-      title="Calendar"
-      className={className}
-      aside={
-        <div className="flex items-center gap-1">
-          <MonthLink href={doors.monthHref(shiftGrid(month, "month", -1))} label="Previous month">
-            <ChevronLeft className="size-4" />
-          </MonthLink>
-          <span className="min-w-28 text-center text-sm font-medium text-foreground">
-            {gridTitle(days, "month")}
-          </span>
-          <MonthLink href={doors.monthHref(shiftGrid(month, "month", 1))} label="Next month">
-            <ChevronRight className="size-4" />
-          </MonthLink>
-        </div>
-      }
-    >
-      <div className="grid grid-cols-7 gap-1 select-none sm:gap-1.5">
+  const monthName = gridTitle(days, "month");
+  const hint = readOnly
+    ? "Read-only: nothing to block or connect here."
+    : canBlock
+      ? "Click or drag days to block them."
+      : null;
+  // A hairline grid, as the fleet Calendar draws its days: no boxes in boxes. Only a day with
+  // something on it (a trip, a hold, a block, an import) is filled, in its kind's tone.
+  const grid = (
+    <div className="flex flex-col gap-1 select-none">
+      <div className="grid grid-cols-7">
         {WEEKDAYS.map((w) => (
-          <span key={w} className="px-1 pb-0.5 text-xs font-semibold text-muted-foreground sm:px-2">
+          <span
+            key={w}
+            className="px-1.5 pb-0.5 text-xs font-semibold text-muted-foreground sm:px-2"
+          >
             {w}
           </span>
         ))}
+      </div>
+      <div className="grid grid-cols-7 overflow-hidden rounded-xl border-t border-l border-glass-border">
         {weeks.flat().map((cell, i) =>
           cell === null ? (
-            <span key={`blank-${i}`} aria-hidden />
+            <span
+              key={`blank-${i}`}
+              aria-hidden
+              className="border-r border-b border-glass-border"
+            />
           ) : (
             <button
               key={cell.date}
@@ -187,9 +202,9 @@ export function BoatCalendarPanel({
               onClick={() => onClick(cell)}
               disabled={cell.past && !cell.top}
               className={cn(
-                "flex min-h-11 min-w-0 flex-col items-start justify-between gap-0.5 rounded-xl border border-transparent bg-glass-inset px-1.5 py-1.5 text-left text-[13px] font-semibold leading-tight text-foreground transition-colors hover:bg-glass-strong sm:min-h-[58px] sm:rounded-[14px] sm:px-2",
-                cell.past && "bg-glass-inset/50 text-muted-foreground",
-                cell.today && "border-foreground/50",
+                "flex min-h-11 min-w-0 flex-col items-start justify-between gap-0.5 border-r border-b border-glass-border px-1.5 py-1.5 text-left text-[13px] font-semibold leading-tight text-foreground transition-colors hover:bg-glass-inset sm:min-h-[58px] sm:px-2 @5xl/cal:aspect-[4/3]",
+                cell.past && "text-muted-foreground",
+                cell.today && "bg-glass-inset",
                 cell.top && ITEM_TONES[cell.top.kind],
                 dragged &&
                   indexOf(cell) >= dragged[0] &&
@@ -216,15 +231,54 @@ export function BoatCalendarPanel({
           )
         )}
       </div>
+    </div>
+  );
+  const imports = (
+    <ConnectedCalendars
+      boatId={boatId}
+      calendars={calendars}
+      feed={feed}
+      doors={doors.imports}
+      readOnly={readOnly}
+    />
+  );
+  // Beside the month, the list's hairline and space above it go: the column starts level with
+  // the weekdays instead of under a rule with nothing over it.
+  const side = "min-w-0 @5xl/cal:*:border-t-0 @5xl/cal:*:pt-0";
 
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <CalendarLegend />
-        {canBlock ? (
-          <p className="text-xs text-muted-foreground">Click or drag days to block them.</p>
-        ) : null}
+  return (
+    <GlassPanel
+      title={title ?? monthName}
+      className={className}
+      aside={
+        <div className="flex items-center gap-1">
+          <MonthLink href={doors.monthHref(shiftGrid(month, "month", -1))} label="Previous month">
+            <ChevronLeft className="size-4" />
+          </MonthLink>
+          {title ? (
+            <span className="min-w-28 text-center text-sm font-medium text-foreground">
+              {monthName}
+            </span>
+          ) : null}
+          <MonthLink href={doors.monthHref(shiftGrid(month, "month", 1))} label="Next month">
+            <ChevronRight className="size-4" />
+          </MonthLink>
+        </div>
+      }
+    >
+      {/* Wide: the month, then the connected calendars in a 20rem column beside it. */}
+      <div className="@container/cal">
+        <div className="flex flex-col gap-4 @5xl/cal:grid @5xl/cal:grid-cols-[minmax(0,1fr)_20rem] @5xl/cal:items-start @5xl/cal:gap-x-10">
+          <div className="flex flex-col gap-4">
+            {grid}
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+              <CalendarLegend labels={legendLabels} />
+              {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+            </div>
+          </div>
+          <div className={side}>{imports}</div>
+        </div>
       </div>
-
-      <ConnectedCalendars boatId={boatId} calendars={calendars} feed={feed} doors={doors.imports} />
 
       {blocking ? (
         <BlockDatesDialog
@@ -243,7 +297,7 @@ export function BoatCalendarPanel({
       <PickedDialog
         item={picked}
         timezone={timezone}
-        removeBlock={doors.removeBlock}
+        removeBlock={readOnly ? null : doors.removeBlock}
         onClose={() => setPicked(null)}
       />
     </GlassPanel>
@@ -260,7 +314,7 @@ function MonthLink({
   children: React.ReactNode;
 }) {
   return (
-    <Button asChild variant="glass" size="icon" className="size-9 rounded-full border-0">
+    <Button asChild variant="glass" size="icon-round">
       <Link href={href} scroll={false} aria-label={label}>
         {children}
       </Link>
@@ -268,7 +322,10 @@ function MonthLink({
   );
 }
 
-/** A block opens to be lifted; a hold or an imported event says what it is. */
+/**
+ * A block opens to be lifted; a hold or an imported event says what it is.
+ * Without `removeBlock` (read-only) a block only says when it is.
+ */
 function PickedDialog({
   item,
   timezone,
@@ -277,7 +334,7 @@ function PickedDialog({
 }: {
   item: MonthCellItem | null;
   timezone: string;
-  removeBlock: BoatCalendarDoors["removeBlock"];
+  removeBlock: BoatCalendarDoors["removeBlock"] | null;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -285,7 +342,7 @@ function PickedDialog({
   const [removing, start] = useTransition();
 
   function remove() {
-    if (item?.kind !== "block") return;
+    if (item?.kind !== "block" || !removeBlock) return;
     const id = item.id;
     start(async () => {
       const result = await removeBlock(id);
@@ -305,7 +362,7 @@ function PickedDialog({
 
   return (
     <Dialog open={item !== null} onOpenChange={(open) => !open && !removing && onClose()}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+      <DialogContent className="sm:max-w-md">
         {item ? (
           <>
             <DialogHeader>
@@ -325,7 +382,7 @@ function PickedDialog({
                 The date is held for a trip still being decided.
               </p>
             ) : null}
-            {item.kind === "block" ? (
+            {item.kind === "block" && removeBlock ? (
               <DialogFooter className="gap-2">
                 <Button variant="glass" size="pill" onClick={onClose} disabled={removing}>
                   Keep it

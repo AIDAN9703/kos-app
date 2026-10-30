@@ -128,7 +128,7 @@ describe("moneyCard: PORTALS 8.1's worked example, to the cent", () => {
       {
         label: "Balance · Zelle · Oct 30 · ref 8841",
         amountCents: -166_904,
-        detail: "Was due Sat Oct 31",
+        detail: "Was due Sat, Oct 31",
       },
       { label: "Left to pay", amountCents: 0, detail: "Paid in full" },
     ]);
@@ -140,7 +140,7 @@ describe("moneyCard: PORTALS 8.1's worked example, to the cent", () => {
       {
         label: "Owner gets · Bayview Marine LLC",
         amountCents: -240_000,
-        detail: "4-hour net · direct deposit · releases Sun Nov 8",
+        detail: "4-hour net · direct deposit · releases Sun, Nov 8",
       },
       {
         label: "Captain and costs",
@@ -151,7 +151,7 @@ describe("moneyCard: PORTALS 8.1's worked example, to the cent", () => {
       {
         label: "Broker commission · Coastline Concierge",
         amountCents: -9_762,
-        detail: "Brought it · 20% of KOS keeps · owed, payable Sun Nov 8 by Zelle",
+        detail: "Brought it · 20% of KOS keeps · owed, payable Sun, Nov 8 by Zelle",
       },
       { label: "Stripe fees", amountCents: -4_870, detail: "On the card deposit" },
       { label: "KOS net", amountCents: 34_176, detail: null },
@@ -202,19 +202,46 @@ describe("moneyCard: PORTALS 8.1's worked example, to the cent", () => {
   });
 });
 
+describe("moneyCard: days", () => {
+  it("names the year only for a day outside the year the card is read in", () => {
+    // Read in January, the autumn's payments and days say 2026.
+    const lastYear = card(kos1042(), "2027-01-02");
+    expect(shown(lastYear.guest.filter((l) => l.kind === "PAYMENT"))).toEqual([
+      { label: "Deposit · card · Oct 19, 2026", amountCents: -166_904, detail: "50%" },
+      {
+        label: "Balance · Zelle · Oct 30, 2026 · ref 8841",
+        amountCents: -166_904,
+        detail: "Was due Sat, Oct 31, 2026",
+      },
+    ]);
+    expect(find(lastYear.whereItGoes, "OWNER").detail).toBe(
+      "4-hour net · direct deposit · releases Sun, Nov 8, 2026"
+    );
+    expect(find(lastYear.whereItGoes, "COMMISSION").detail).toBe(
+      "Brought it · 20% of KOS keeps · owed, payable Sun, Nov 8, 2026 by Zelle"
+    );
+
+    // A payout in the new year, read in this one.
+    const nextYear = card(kos1042({ boats: [kismet({ payoutOn: "2027-01-04" })] }));
+    expect(find(nextYear.whereItGoes, "OWNER").detail).toBe(
+      "4-hour net · direct deposit · releases Mon, Jan 4, 2027"
+    );
+  });
+});
+
 describe("moneyCard: the guest's side", () => {
-  it("shows 9.3's mock state on Thu Oct 29: the balance due Sat Oct 31", () => {
+  it("shows 9.3's mock state on Thu, Oct 29: the balance due Sat, Oct 31", () => {
     const c = card(kos1042({ payments: [deposit] }), "2026-10-29");
     expect(shown(c.guest.slice(-2))).toEqual([
       { label: "Deposit · card · Oct 19", amountCents: -166_904, detail: "50%" },
-      { label: "Balance due", amountCents: 166_904, detail: "Sat Oct 31" },
+      { label: "Balance due", amountCents: 166_904, detail: "Sat, Oct 31" },
     ]);
     expect(find(c.guest, "LEFT").moves).toEqual({ what: "DUE", on: "2026-10-31" });
   });
 
   it("says an unpaid balance is overdue after its day", () => {
     const left = find(card(kos1042({ payments: [deposit] }), "2026-11-01").guest, "LEFT");
-    expect(left).toMatchObject({ label: "Balance due", detail: "Overdue, was due Sat Oct 31" });
+    expect(left).toMatchObject({ label: "Balance due", detail: "Overdue, was due Sat, Oct 31" });
     expect(left.moves).toEqual({ what: "OVERDUE", on: "2026-10-31" });
   });
 
@@ -321,7 +348,7 @@ describe("moneyCard: the guest's side", () => {
       "2026-10-29"
     );
     expect(find(c.guest, "LEFT").detail).toBe(
-      "Sat Oct 31 · $1,669.04 clearing · $10.00 refund pending"
+      "Sat, Oct 31 · $1,669.04 clearing · $10.00 refund pending"
     );
   });
 
@@ -419,7 +446,7 @@ describe("moneyCard: where it goes", () => {
       {
         label: "Broker commission · Coastline Concierge",
         amountCents: -57_762,
-        detail: "Brought it · 20% of KOS keeps · owed, payable Sun Nov 8 by Zelle",
+        detail: "Brought it · 20% of KOS keeps · owed, payable Sun, Nov 8 by Zelle",
       },
     ]);
   });
@@ -486,7 +513,10 @@ describe("moneyCard: where it goes", () => {
       null
     );
     expect(low.lowMargin).toBe(true);
-    expect(find(low.whereItGoes, "KOS_KEEPS")).toMatchObject({ amountCents: 7_960, detail: "7.9% of what the guest pays" });
+    expect(find(low.whereItGoes, "KOS_KEEPS")).toMatchObject({
+      amountCents: 7_960,
+      detail: "7.9% of what the guest pays",
+    });
     const cancelled = card(
       kos1042({
         stage: "CANCELLED",
@@ -522,29 +552,46 @@ describe("moneyCard: where it goes", () => {
   it("works a booked trip's commission out at the rate frozen on it, as an estimate", () => {
     // The row froze 15% at booking; the broker's own rate is 20% now.
     const c = card(
-      kos1042({ commissions: [{ amountCents: 0, status: "OWED", rateBps: 1500, lockedAt: null, payableOn: null }] }),
+      kos1042({
+        commissions: [
+          { amountCents: 0, status: "OWED", rateBps: 1500, lockedAt: null, payableOn: null },
+        ],
+      }),
       "2026-11-01",
       { ...coastline, rateBps: 1500 }
     );
     expect(find(c.whereItGoes, "COMMISSION")).toMatchObject({
       amountCents: -7_321, // 15% of $488.08 = $73.212
-      detail: "Brought it · 15% of KOS keeps · owed, payable Sun Nov 8 by Zelle",
+      detail: "Brought it · 15% of KOS keeps · owed, payable Sun, Nov 8 by Zelle",
     });
-    expect(c.forBroker).toMatchObject({ amountCents: 7_321, detail: "estimate until the trip is done" });
+    expect(c.forBroker).toMatchObject({
+      amountCents: 7_321,
+      detail: "estimate until the trip is done",
+    });
   });
 
   it("shows the locked amount once the trip is done: no longer an estimate", () => {
-    const locked = { amountCents: 9_762, status: "OWED" as const, rateBps: 2000, lockedAt: new Date("2026-11-07T19:00:00Z"), payableOn: "2026-11-08" };
+    const locked = {
+      amountCents: 9_762,
+      status: "OWED" as const,
+      rateBps: 2000,
+      lockedAt: new Date("2026-11-07T19:00:00Z"),
+      payableOn: "2026-11-08",
+    };
     // A refund after the lock doesn't move it.
     const c = card(
-      kos1042({ stage: "COMPLETED", commissions: [locked], lines: [...kos1042().lines, line("CHARTER", -10_000)] }),
+      kos1042({
+        stage: "COMPLETED",
+        commissions: [locked],
+        lines: [...kos1042().lines, line("CHARTER", -10_000)],
+      }),
       "2026-11-08"
     );
     expect(find(c.whereItGoes, "COMMISSION")).toMatchObject({
       amountCents: -9_762,
-      detail: "Brought it · 20% of KOS keeps · owed, payable Sun Nov 8 by Zelle",
+      detail: "Brought it · 20% of KOS keeps · owed, payable Sun, Nov 8 by Zelle",
     });
-    expect(c.forBroker).toMatchObject({ amountCents: 9_762, detail: "owed, payable Sun Nov 8" });
+    expect(c.forBroker).toMatchObject({ amountCents: 9_762, detail: "owed, payable Sun, Nov 8" });
   });
 
   it("works a cancelled trip's commission out on what KOS kept, owed once locked", () => {
@@ -554,22 +601,30 @@ describe("moneyCard: where it goes", () => {
         closedAt: new Date("2026-10-25T12:00:00Z"),
         payments: [deposit],
         boats: [kismet({ ownerPayCents: 0, captainCostCents: null })],
-        commissions: [{ amountCents: 0, status: "OWED", rateBps: 2000, lockedAt: new Date("2026-10-25T12:00:00Z"), payableOn: "2026-10-26" }],
+        commissions: [
+          {
+            amountCents: 0,
+            status: "OWED",
+            rateBps: 2000,
+            lockedAt: new Date("2026-10-25T12:00:00Z"),
+            payableOn: "2026-10-26",
+          },
+        ],
       }),
       "2026-11-01",
       { ...coastline, payableOn: "2026-10-26" }
     );
     // KOS kept the $1,669.04 deposit, less the Seabob vendor's $200: 20% of $1,469.04.
-    expect(c.forBroker).toMatchObject({ amountCents: 29_381, detail: "owed, payable Mon Oct 26" });
+    expect(c.forBroker).toMatchObject({ amountCents: 29_381, detail: "owed, payable Mon, Oct 26" });
     expect(find(c.whereItGoes, "COMMISSION").detail).toBe(
-      "Brought it · 20% of KOS keeps · owed, payable Mon Oct 26 by Zelle"
+      "Brought it · 20% of KOS keeps · owed, payable Mon, Oct 26 by Zelle"
     );
   });
 
   it("pays team brokers through payroll", () => {
     const c = card(kos1042(), "2026-11-01", { ...coastline, name: "Jane", isTeam: true });
     expect(find(c.whereItGoes, "COMMISSION").detail).toBe(
-      "Brought it · 20% of KOS keeps · owed, payable Sun Nov 8 through payroll"
+      "Brought it · 20% of KOS keeps · owed, payable Sun, Nov 8 through payroll"
     );
   });
 
@@ -596,12 +651,12 @@ describe("moneyCard: where it goes", () => {
       {
         label: "Owner gets · Bayview Marine LLC · Kismet",
         amountCents: -240_000,
-        detail: "4-hour net · direct deposit · releases Sun Nov 8",
+        detail: "4-hour net · direct deposit · releases Sun, Nov 8",
       },
       {
         label: "Owner gets · Sundance Charters · Sundance",
         amountCents: -50_000,
-        detail: "Dropped · Zelle · due Sun Nov 8",
+        detail: "Dropped · Zelle · due Sun, Nov 8",
       },
     ]);
     expect(find(c.whereItGoes, "COSTS").detail).toBe(
@@ -615,7 +670,7 @@ describe("moneyCard: where it goes", () => {
       "2026-11-10"
     );
     expect(find(paid.whereItGoes, "OWNER")).toMatchObject({
-      detail: "4-hour net · direct deposit · paid Mon Nov 9",
+      detail: "4-hour net · direct deposit · paid Mon, Nov 9",
       moves: { what: "PAID_OUT", on: "2026-11-09" },
     });
     const unset = card(kos1042({ boats: [kismet({ ownerPayCents: null })] }));

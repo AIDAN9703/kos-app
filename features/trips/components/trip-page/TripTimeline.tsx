@@ -1,7 +1,6 @@
 "use client";
 
 import { Fragment, useState, type ReactNode } from "react";
-import { formatInTimeZone } from "date-fns-tz";
 import {
   Anchor,
   ArrowLeftRight,
@@ -10,7 +9,7 @@ import {
   DollarSign,
   FileText,
   Flag,
-  History,
+  GitBranch,
   Mail,
   MessageSquare,
   Pencil,
@@ -19,15 +18,9 @@ import {
   Sparkles,
   UserCog,
   Users,
-  type LucideIcon,
 } from "lucide-react";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
-import {
-  TimelineDay,
-  TimelineEntries,
-  TimelineEntry,
-  type MarkerTone,
-} from "@/features/inquiries/components/TimelineEntry";
+import { TimelineStory, type TimelineMarker } from "@/features/inquiries/components/TimelineEntry";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
@@ -36,17 +29,12 @@ import { pageRights } from "./trip-page-rules";
 
 /**
  * The story so far (rule 14.4): the trip's events and every email and text
- * it sent, newest first, by day in the trip's time zone. Two tiers, so it
+ * it sent, newest first, by day in the trip's time zone, with what came
+ * over from the old app folded into "Earlier history". Two tiers, so it
  * reads like a story: milestones (created, quoted, paid, confirmed, closed)
  * get full markers; notes, contacts, people and edits small ones. The
  * markers and rows are the lead timeline's (TimelineEntry).
  */
-
-interface MarkerStyle {
-  Icon: LucideIcon;
-  tone: MarkerTone;
-  major?: boolean;
-}
 
 const MILESTONE = "milestone";
 const MONEY = "money";
@@ -55,7 +43,7 @@ const PEOPLE = "people";
 const PROBLEM = "problem";
 const QUIET = "quiet";
 
-const STYLES: Record<string, MarkerStyle> = {
+const STYLES: Record<string, TimelineMarker> = {
   "trip.created": { Icon: Sparkles, tone: MILESTONE, major: true },
   "trip.stage_changed": { Icon: Flag, tone: MILESTONE, major: true },
   "trip.quote_sent": { Icon: Send, tone: MILESTONE, major: true },
@@ -97,15 +85,25 @@ const STYLES: Record<string, MarkerStyle> = {
   "note.added": { Icon: FileText, tone: COMMS },
   "contact.logged": { Icon: Phone, tone: COMMS },
   "trip.details_changed": { Icon: Pencil, tone: QUIET },
+  // The old app's rows, in Earlier history.
+  "legacy.status_changed": { Icon: GitBranch, tone: MILESTONE },
+  "lead.created": { Icon: Sparkles, tone: MILESTONE },
+  "booking.confirmed": { Icon: Anchor, tone: MILESTONE },
+  "booking.payment_received": { Icon: DollarSign, tone: MONEY },
 };
 
-function styleFor(item: TimelineItem): MarkerStyle {
+function styleFor(item: TimelineItem): TimelineMarker {
+  // A logged reply's channel, or its contact method when the viewer gets no event data (a broker).
+  const channel = (item.data as { channel?: string } | null)?.channel ?? item.contactMethod;
   if (item.kind === "message") {
-    const sms = (item.data as { channel?: string } | null)?.channel === "SMS";
     return {
-      Icon: sms ? MessageSquare : Mail,
+      Icon: channel === "SMS" ? MessageSquare : Mail,
       tone: item.messageStatus === "FAILED" ? PROBLEM : COMMS,
     };
+  }
+  // A reply sent from the app (the reply box's Email or Text): the mail or text icon, not the phone.
+  if (item.type === "contact.logged" && (channel === "EMAIL" || channel === "SMS")) {
+    return { Icon: channel === "SMS" ? MessageSquare : Mail, tone: COMMS };
   }
   return (
     STYLES[item.type] ??
@@ -133,38 +131,16 @@ function withAmounts(text: string): ReactNode {
 /**
  * The timeline (PORTALS 9.3), under Trip details: the reply box on top
  * (Email · Text · Log a call · Note, the pipeline's ReplyBox), then the
- * story, newest first. On a phone the reply box docks at the bottom of the
- * screen while the timeline is in view.
+ * story, newest first, with the old app's rows folded into "Earlier
+ * history" (TimelineStory). On a phone the reply box docks at the bottom of
+ * the screen while the timeline is in view.
  */
 export function TripTimeline({ trip, className }: { trip: TripPageVM; className?: string }) {
-  const tz = trip.timezone;
   const rights = pageRights(trip);
-  const day = (d: Date) => formatInTimeZone(d, tz, "yyyy-MM-dd");
-  const [today] = useState(() => day(new Date()));
-  const [yesterday] = useState(() => day(new Date(Date.now() - 86_400_000)));
-
-  const groups: { key: string; label: string; items: TimelineItem[] }[] = [];
-  for (const item of trip.timeline) {
-    const key = day(item.at);
-    const last = groups[groups.length - 1];
-    if (last && last.key === key) last.items.push(item);
-    else {
-      const label =
-        key === today
-          ? "Today"
-          : key === yesterday
-            ? "Yesterday"
-            : formatInTimeZone(
-                item.at,
-                tz,
-                key.slice(0, 4) === today.slice(0, 4) ? "EEE, MMM d" : "MMM d, yyyy"
-              );
-      groups.push({ key, label, items: [item] });
-    }
-  }
+  const [now] = useState(() => new Date());
 
   return (
-    <GlassPanel title="Timeline" className={cn("gap-4 [--glass-fade:var(--glass)]", className)}>
+    <GlassPanel title="Timeline" className={cn("[--glass-fade:var(--glass)]", className)}>
       {rights.canEdit ? (
         // On a phone the dock is opaque: the timeline scrolls under it.
         <div className="sticky bottom-0 z-30 order-last -mx-5 -mb-5 rounded-b-[inherit] border-t border-glass-border bg-glass-surface px-4 pb-4 pt-3 md:static md:order-none md:mx-0 md:mb-0 md:border-t-0 md:bg-transparent md:p-0">
@@ -177,40 +153,14 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
           />
         </div>
       ) : null}
-      <div className="min-h-0">
-        {groups.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 py-10 text-center">
-            <History className="size-6 text-muted-foreground/40" />
-            <p className="text-sm text-muted-foreground">
-              Changes, notes, payments and messages will show here.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-5">
-            {groups.map((group) => (
-              <section key={group.key}>
-                <TimelineDay label={group.label} />
-                <TimelineEntries>
-                  {group.items.map((item) => {
-                    const { Icon, tone, major } = styleFor(item);
-                    return (
-                      <TimelineEntry
-                        key={`${item.kind}-${item.id}`}
-                        item={item}
-                        icon={Icon}
-                        tone={tone}
-                        major={major}
-                        summary={withAmounts(item.summary)}
-                        time={formatInTimeZone(item.at, tz, "h:mm a")}
-                      />
-                    );
-                  })}
-                </TimelineEntries>
-              </section>
-            ))}
-          </div>
-        )}
-      </div>
+      <TimelineStory
+        items={trip.timeline}
+        timeZone={trip.timezone}
+        now={now}
+        marker={styleFor}
+        summary={(item) => withAmounts(item.summary)}
+        empty="Changes, notes, payments and messages will show here."
+      />
     </GlassPanel>
   );
 }

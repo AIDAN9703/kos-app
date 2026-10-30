@@ -80,7 +80,7 @@ export function ComposerCustomer({
             <Button
               type="button"
               variant="glass"
-              className="h-9 rounded-full border-0 px-4 text-[13px] font-semibold"
+              size="pill-sm"
               onClick={() => {
                 setText("");
                 setMode("find");
@@ -114,13 +114,12 @@ export function ComposerCustomer({
         <Button
           type="button"
           variant="glass"
-          className="h-9 rounded-full border-0 px-4 text-[13px] font-semibold"
+          size="pill-sm"
           onClick={() => setMode(mode === "new" ? "find" : "new")}
         >
           {mode === "new" ? "Pick someone on file" : "New guest"}
         </Button>
       }
-      className="gap-4"
     >
       {mode === "new" ? (
         <>
@@ -162,7 +161,7 @@ export function ComposerCustomer({
               <Button
                 type="button"
                 variant="glass"
-                className="h-9 rounded-full border-0 px-4 text-[13px] font-semibold"
+                size="pill-sm"
                 onClick={() => onChange({ kind: "known", ...match.c })}
               >
                 Use that person

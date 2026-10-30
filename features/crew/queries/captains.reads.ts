@@ -7,9 +7,10 @@ import type { CaptainFacts, CaptainTrip } from "../domain/captain-fit";
 /** The picker's reads: who can captain, and where each captain already is. */
 
 /**
- * Captains staff can put on a boat: an ACTIVE captain profile on an active,
- * not deactivated account, as the old assignment list read them. At most
- * 200, by last name.
+ * Captains staff can put on a boat: an ACTIVE captain profile on an active
+ * account that holds the captain role and isn't deactivated, the same login
+ * rule assignCaptain checks (captain-checks.ts), so the picker never offers
+ * someone it would refuse. At most 200, by last name.
  */
 export async function listAssignableCaptains(q: Queryable): Promise<CaptainFacts[]> {
   const rows = await q
@@ -28,6 +29,9 @@ export async function listAssignableCaptains(q: Queryable): Promise<CaptainFacts
       and(
         eq(captainProfiles.status, "ACTIVE"),
         eq(users.status, "ACTIVE"),
+        // hasRoleSql("captain") and notDeactivatedSql() (user-access.service),
+        // written out: a query can't import a service.
+        sql`'captain' = ANY(string_to_array(${users.role}, ','))`,
         sql`${users.banned} IS NOT TRUE`
       )
     )

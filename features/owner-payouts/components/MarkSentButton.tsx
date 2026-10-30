@@ -19,7 +19,6 @@ import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { MoneyInput } from "@/shared/components/ui/money-input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { markRefundSentAction } from "@/features/money/money.actions";
 import {
@@ -152,7 +151,8 @@ export function MarkSentButton({
         type="button"
         aria-haspopup="dialog"
         onClick={openDialog}
-        className={cn("h-10 rounded-full px-5 font-semibold", className)}
+        size="pill"
+        className={className}
       >
         {label}
       </Button>

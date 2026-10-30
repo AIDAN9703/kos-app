@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Clock, Loader2, Phone } from "lucide-react";
+import { Clock, Loader2, Phone } from "lucide-react";
 import { useNeedsYou, useRefreshNeedsYou } from "@/features/admin/hooks/useNeedsYou";
 import { useNeedsYouScope } from "@/features/admin/hooks/useNeedsYouScope";
 import { useNow } from "@/features/admin/hooks/useNow";
@@ -14,19 +14,20 @@ import {
   useTripRunner,
 } from "@/features/trips/components/trip-page/TripRunner";
 import { sendBalanceLinkAction } from "@/features/trips/trip.actions";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { AnswerForOwnerDialog } from "@/features/trips/components/AnswerForOwnerDialog";
 import { AssignCaptainDialog, NudgeDialog } from "./needs-you-dialogs";
 import { AssigneeAvatar, GroupDot, KindChip } from "./needs-you-parts";
-import { PanelEmpty } from "./PanelEmpty";
 
-/** Rows shown per group before "+3 more". */
+/** Rows shown per group before "Show 3 more". */
 const PER_GROUP = 5;
 
-const goldButton =
-  "h-10 flex-1 rounded-full px-5 font-semibold shadow-[0_10px_28px_-12px_var(--primary)] md:flex-none";
+/** A row's buttons share its width on a phone and size to their words from md. */
+const rowButton = "flex-1 md:flex-none";
 
 /** The row's text: a link to its record that covers the whole row (the buttons sit above it). */
 function RowLink({ row, children }: { row: NeedsYouRow; children: React.ReactNode }) {
@@ -62,7 +63,13 @@ function SendBalanceNow({
     if (r.ok) onDone();
   }
   return (
-    <Button type="button" onClick={() => void send()} disabled={busy} className={goldButton}>
+    <Button
+      type="button"
+      size="pill"
+      onClick={() => void send()}
+      disabled={busy}
+      className={rowButton}
+    >
       {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
       {action.label}
     </Button>
@@ -83,7 +90,7 @@ function RowAction({
   if (a.do === "send-balance-link") return <SendBalanceNow action={a} onDone={onDone} />;
   if (a.do === "open") {
     return (
-      <Button asChild className={goldButton}>
+      <Button asChild size="pill" className={rowButton}>
         {a.external ? (
           <a href={a.href} target="_blank" rel="noopener noreferrer">
             {a.label}
@@ -97,7 +104,7 @@ function RowAction({
   if (a.do === "mark-sent") {
     return (
       <MarkSentButton
-        className={goldButton}
+        className={rowButton}
         target={{
           ownerAccountId: a.ownerAccountId,
           ownerName: a.ownerName,
@@ -110,7 +117,7 @@ function RowAction({
     );
   }
   return (
-    <Button type="button" aria-haspopup="dialog" onClick={onAct} className={goldButton}>
+    <Button type="button" size="pill" aria-haspopup="dialog" onClick={onAct} className={rowButton}>
       {a.label}
     </Button>
   );
@@ -147,11 +154,7 @@ function NeedsYouItem({
       {row.assignee ? <AssigneeAvatar name={row.assignee.name} /> : null}
       <span className="relative z-10 flex w-full items-center gap-2 md:ml-auto md:w-auto">
         {row.call ? (
-          <Button
-            asChild
-            variant="glass"
-            className="h-10 gap-2 rounded-full border-0 px-4 font-semibold"
-          >
+          <Button asChild variant="glass" size="pill">
             <a href={`tel:${row.call}`}>
               <Phone aria-hidden />
               Call
@@ -166,7 +169,7 @@ function NeedsYouItem({
 
 /**
  * Needs you (PORTALS 9.1): one row per job, grouped Now, Today and This week,
- * five to a group and then "+3 more". Each row has a kind chip, a sentence,
+ * five to a group and then "Show 3 more". Each row has a kind chip, a sentence,
  * a countdown when there's a deadline, who's Assigned, and one gold button
  * (a Call beside it for an owner). The whole row opens the record. A button
  * with a dialog does the job here; the row then leaves with a toast.
@@ -209,12 +212,13 @@ export function NeedsYou({
   return (
     <TripRunnerProvider>
       <div id="needs-you" className="scroll-mt-24">
+        {/* Flush once it has rows: each group's list runs edge to edge, the last one to the
+            panel's foot, so no empty band sits under the last row. */}
         <GlassPanel
           title="Needs you"
           aside={
             <SegmentedPills<NeedsYouScope>
               label="Whose jobs"
-              size="sm"
               value={scope}
               onChange={setScope}
               options={[
@@ -223,54 +227,66 @@ export function NeedsYou({
               ]}
             />
           }
-          className="gap-4"
+          flush={groups.length > 0}
         >
           {groups.length === 0 ? (
-            <PanelEmpty icon={Check} tone="ok" title="Nothing needs you">
-              {nextDeparture ? `Next departure ${nextDeparture}.` : null}
-            </PanelEmpty>
+            <EmptyLine>
+              Nothing needs you right now.
+              {nextDeparture ? ` Next departure ${nextDeparture}.` : null}
+            </EmptyLine>
           ) : (
-            groups.map((g) => {
-              const open = expanded.has(g.group);
-              const shown = open ? g.rows : g.rows.slice(0, PER_GROUP);
-              const more = g.rows.length - PER_GROUP;
-              return (
-                <section key={g.group} aria-label={g.label} className="flex flex-col gap-2">
-                  <h3 className="flex items-center gap-2 text-[13px] font-semibold text-foreground/85">
-                    <GroupDot group={g.group} />
-                    {g.label}
-                  </h3>
-                  <ul className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
-                    {shown.map((r) => (
-                      <NeedsYouItem
-                        key={r.id}
-                        row={r}
-                        now={now}
-                        onAct={() => setActing(r)}
-                        onDone={() => finished(r)}
-                      />
-                    ))}
-                  </ul>
-                  {more > 0 ? (
-                    <Button
-                      type="button"
-                      variant="glass"
-                      onClick={() =>
-                        setExpanded((prev) => {
-                          const next = new Set(prev);
-                          if (open) next.delete(g.group);
-                          else next.add(g.group);
-                          return next;
-                        })
-                      }
-                      className="h-9 self-start border-0 px-4 text-[13px] font-semibold"
+            <div className="flex flex-col gap-4">
+              {groups.map((g, i) => {
+                const open = expanded.has(g.group);
+                const shown = open ? g.rows : g.rows.slice(0, PER_GROUP);
+                const more = g.rows.length - PER_GROUP;
+                const last = i === groups.length - 1;
+                return (
+                  <section key={g.group} aria-label={g.label} className="flex flex-col gap-2">
+                    <h3 className="flex items-center gap-2 px-5 text-[13px] font-semibold text-foreground/85">
+                      <GroupDot group={g.group} />
+                      {g.label}
+                    </h3>
+                    <ul
+                      className={cn(
+                        "divide-y divide-glass-border border-t border-glass-border",
+                        !last && "border-b"
+                      )}
                     >
-                      {open ? "Show fewer" : `+${more} more`}
-                    </Button>
-                  ) : null}
-                </section>
-              );
-            })
+                      {shown.map((r) => (
+                        <NeedsYouItem
+                          key={r.id}
+                          row={r}
+                          now={now}
+                          onAct={() => setActing(r)}
+                          onDone={() => finished(r)}
+                        />
+                      ))}
+                      {more > 0 ? (
+                        <li>
+                          {/* The list's last row: the rest of the group, or back to five. */}
+                          <button
+                            type="button"
+                            aria-expanded={open}
+                            onClick={() =>
+                              setExpanded((prev) => {
+                                const next = new Set(prev);
+                                if (open) next.delete(g.group);
+                                else next.add(g.group);
+                                return next;
+                              })
+                            }
+                            className="flex w-full px-5 py-3 text-left text-[13px] font-semibold text-muted-foreground outline-none transition-colors hover:bg-glass-inset hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                          >
+                            {open ? "Show fewer" : `Show ${more} more`}
+                          </button>
+                        </li>
+                      ) : null}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
           )}
         </GlassPanel>
       </div>

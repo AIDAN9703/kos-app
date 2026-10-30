@@ -17,7 +17,8 @@ import { StepUpForm } from "./StepUpForm";
  * to be a same-site admin path.
  *
  * The page re-renders under it when a change signs the device in again
- * (turning it on or off), so setup keeps its own place until Done.
+ * (turning it on or off), so setup keeps its own place until Done. Each
+ * step is one panel at a reading width (max-w-xl), under the page's title.
  */
 export function TwoFactorScreen({
   state,
@@ -60,7 +61,7 @@ export function TwoFactorScreen({
 
   if (!state.verifiedThisSession) {
     return (
-      <GlassPanel title="Enter your code" className="gap-4 p-6">
+      <GlassPanel title="Enter your code" className="max-w-xl">
         <p className="text-sm leading-relaxed text-muted-foreground">
           Open your authenticator app and enter the 6-digit code for KOS Yachts.
           {required ? " Admins do this once each time they sign in." : null}

@@ -31,7 +31,7 @@ function Spark({ values }: { values: number[] }) {
       viewBox="0 0 100 50"
       preserveAspectRatio="none"
       aria-hidden
-      className="h-14 w-44 overflow-visible"
+      className="h-10 w-24 overflow-visible sm:h-14 sm:w-44"
     >
       <defs>
         <linearGradient id="desk-spark-fill" x1="0" y1="0" x2="0" y2="1">
@@ -59,9 +59,14 @@ function StatLink({ href, label, value }: { href: string; label: string; value: 
   return (
     <Link
       href={href}
-      className="rounded-2xl outline-none transition-[filter] hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring"
+      className="group rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <GlassStat size="lg" label={label} value={value} className="h-full" />
+      <GlassStat
+        size="lg"
+        label={label}
+        value={value}
+        className="h-full transition-colors group-hover:bg-glass-hover"
+      />
     </Link>
   );
 }
@@ -84,13 +89,15 @@ function AmountOn({ cents, trips }: { cents: number; trips: number }) {
  * The top of Today (PORTALS 9.1): this sail month's booked value (Reserved,
  * Confirmed and Completed trips) with its trend, on the same glass hero as a
  * trip's or a boat's header with the fleet photo fading in on the right, and
- * four chips, each opening where it came from:
- * - KOS keeps this month → Money, Report
+ * chips, each opening where it came from:
+ * - KOS keeps this month → Money, Report (always: the month's other headline)
  * - To collect: guests' balances still owed → Money, To collect
  * - Waiting on owners: owner boats without their owner's OK → Trips,
  *   Waiting on: Owner
  * - Zelle to send: owner pay to send by hand → Money, To pay
- * No greeting and no New trip button: New trip is in the + menu.
+ * The last three show only when there's something in them (or a dash when
+ * Needs you didn't load), so a chip that's there is one to look at. No
+ * greeting and no New trip button: New trip is in the + menu.
  */
 export function DeskHero({
   trend,
@@ -125,12 +132,13 @@ export function DeskHero({
         </>
       }
     >
-      <div className="flex flex-col justify-end gap-7 p-5 @4xl/hero:min-h-[300px] md:p-9">
+      <div className="flex flex-col justify-end gap-5 p-5 @4xl/hero:min-h-[300px] md:gap-7">
         <div>
           <h1 id="desk-booked" className="text-sm font-medium text-muted-foreground">
             Booked in {name}
           </h1>
-          <div className="mt-2.5 flex flex-wrap items-end gap-x-7 gap-y-3">
+          {/* The trend sits beside the number, on a phone too (a smaller line). */}
+          <div className="mt-2.5 flex flex-wrap items-end gap-x-4 gap-y-3 sm:gap-x-7">
             <p className="text-5xl font-semibold leading-none tracking-tight tabular-nums text-foreground md:text-6xl">
               {formatCentsCompact(numbers.bookedCents)}
             </p>
@@ -138,28 +146,34 @@ export function DeskHero({
           </div>
         </div>
 
-        {/* Fixed-width chips from the left; the photo keeps the right. 2×2 on phones. */}
+        {/* Fixed-width chips from the left; the photo keeps the right. Two to a row on phones. */}
         <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-[repeat(4,minmax(0,200px))]">
           <StatLink
             href="/admin/money?tab=report"
             label={`KOS keeps, ${name}`}
             value={formatCentsCompact(numbers.kosKeepsCents)}
           />
-          <StatLink
-            href="/admin/money?tab=collect"
-            label="To collect"
-            value={<AmountOn cents={numbers.owed.dueCents} trips={numbers.owed.trips} />}
-          />
-          <StatLink
-            href="/admin/trips?waiting=owner"
-            label="Waiting on owners"
-            value={waitingOnOwners ?? "—"}
-          />
-          <StatLink
-            href="/admin/money?tab=pay"
-            label="Zelle to send"
-            value={zelle ? <AmountOn cents={zelle.cents} trips={zelle.trips} /> : "—"}
-          />
+          {numbers.owed.dueCents > 0 ? (
+            <StatLink
+              href="/admin/money?tab=collect"
+              label="To collect"
+              value={<AmountOn cents={numbers.owed.dueCents} trips={numbers.owed.trips} />}
+            />
+          ) : null}
+          {waitingOnOwners !== 0 ? (
+            <StatLink
+              href="/admin/trips?waiting=owner"
+              label="Waiting on owners"
+              value={waitingOnOwners ?? "—"}
+            />
+          ) : null}
+          {zelle === null || zelle.cents > 0 ? (
+            <StatLink
+              href="/admin/money?tab=pay"
+              label="Zelle to send"
+              value={zelle ? <AmountOn cents={zelle.cents} trips={zelle.trips} /> : "—"}
+            />
+          ) : null}
         </div>
       </div>
     </GlassHero>

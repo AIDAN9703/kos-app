@@ -2,23 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus } from "lucide-react";
-import { Button } from "@/shared/components/ui/button";
+import { SettingsNewButton } from "@/features/settings/components/SettingsTabs";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { createCampaign } from "@/features/marketing/marketing.actions";
 
-/** The round gold + after the Campaigns title: starts a draft campaign and opens it. */
+/** The Campaigns tab's gold "New campaign" (on the tabs' row): starts a draft campaign and opens it. */
 export function NewCampaignButton() {
   const router = useRouter();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   return (
-    <Button
-      size="icon"
-      className="size-10 shrink-0 rounded-full"
-      aria-label="New campaign"
-      title="New campaign"
-      disabled={busy}
+    <SettingsNewButton
+      label="New campaign"
+      busy={busy}
       onClick={async () => {
         setBusy(true);
         const result = await createCampaign();
@@ -29,8 +25,6 @@ export function NewCampaignButton() {
           toast({ title: "That didn't work", description: result.error, variant: "destructive" });
         }
       }}
-    >
-      {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-    </Button>
+    />
   );
 }

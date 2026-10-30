@@ -719,10 +719,14 @@ it can safely re-run.
 
 | Check | Effect |
 |---|---|
+| The login holds the captain role and isn't deactivated (`NOT_A_CAPTAIN`, `CAPTAIN_DEACTIVATED`; added 2026-10-30) | hard |
 | `captain_profile.status = ACTIVE` | hard |
-| License expiry ≥ the trip's local date | hard |
+| License expiry ≥ the trip's local date (the expiry is a calendar day, stored at 12:00 UTC so it reads the same day in every region) | hard |
 | No overlapping trip boat in `RESERVED`, `CONFIRMED` or `QUOTED` | hard |
 | `max_passengers` (when set) ≥ the guest count | warning |
+
+`setCrew` checks each person added: the crew role and not deactivated (`NOT_CREW`,
+`CREW_DEACTIVATED`). The captain picker lists only logins `assignCaptain` accepts.
 
 ### 5.6 Feeds and public availability
 - **The export feed** (`/api/calendar/feed.ics`) carries busy times only, labelled
@@ -2054,7 +2058,7 @@ export function getRegionChoices(): Promise<RegionChoice[]>;                    
 export function listRegionsForAdmin(): Promise<RegionRow[]>;
 export function setRegionActive(raw: unknown): Promise<{ changed: boolean }>;
 // automations.data.ts
-export function listAutomations(): Promise<AutomationJob[]>;                    // each job's last run, read-only
+export function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: boolean }>; // each job's last run, read-only
 // The owner's listing words per region: LISTING_REGION_WORDS in features/owner-listing/listing.constants.ts.
 
 // ── features/people (wave 1): People and the person page ────────────────────────────

@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { useTripRunner } from "@/features/trips/components/trip-page/TripRunner";
-import { DollarField, centsToInput, inputToCents } from "@/features/trips/components/trip-page/fields";
+import {
+  DollarField,
+  centsToInput,
+  inputToCents,
+} from "@/features/trips/components/trip-page/fields";
 import { PAYMENT_METHOD_LABELS, REFUND_REASON_LABELS } from "@/features/trips/trip-presentation";
 import type { TripPageVM } from "@/features/trips/trip-page.types";
 import { Button } from "@/shared/components/ui/button";
@@ -16,7 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import { Label } from "@/shared/components/ui/label";
+import { Field } from "@/shared/components/ui/field";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { REFUND_REASONS, type RefundReason } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
@@ -93,12 +97,13 @@ export function RefundDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
-        <form onSubmit={submit} className="space-y-4">
+      <DialogContent className="sm:max-w-md">
+        <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>
-              Refund from the {payment.method ? PAYMENT_METHOD_LABELS[payment.method].toLowerCase() : ""}{" "}
-              payment of {formatCents(payment.amountCents)}
+              Refund from the{" "}
+              {payment.method ? PAYMENT_METHOD_LABELS[payment.method].toLowerCase() : ""} payment of{" "}
+              {formatCents(payment.amountCents)}
             </DialogTitle>
             <DialogDescription>
               {stripe
@@ -107,9 +112,8 @@ export function RefundDialog({
               Up to {formatCents(payment.refundableCents)} can go back.
             </DialogDescription>
           </DialogHeader>
-          <DollarField label="Refund" value={amount} onChange={setAmount} />
-          <div className="space-y-2">
-            <Label>Why</Label>
+          <DollarField id="refund-amount" label="Refund" value={amount} onChange={setAmount} />
+          <Field label="Why" hint={PRICE_WORDS[reason]}>
             <ReasonChips
               label="Why"
               options={REFUND_REASONS}
@@ -117,15 +121,17 @@ export function RefundDialog({
               value={reason}
               onChange={setReason}
             />
-            <p className="text-xs text-muted-foreground">{PRICE_WORDS[reason]}</p>
-          </div>
-          <Textarea
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={2}
-            className="resize-none rounded-xl"
-            placeholder="A note (optional)"
-          />
+          </Field>
+          <Field label="Note" htmlFor="refund-note" optional>
+            <Textarea
+              id="refund-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={2}
+              className="resize-none"
+              placeholder="Their flight was cancelled"
+            />
+          </Field>
           <label className="flex items-center gap-2.5 text-sm">
             <Checkbox checked={notifyGuest} onCheckedChange={(c) => setNotifyGuest(c === true)} />
             Tell the guest
@@ -135,12 +141,16 @@ export function RefundDialog({
               Only {formatCents(payment.refundableCents)} of this payment can go back.
             </p>
           ) : null}
-          <DialogFooter className="gap-2">
-            <Button type="button" variant="glass" className="border-0" onClick={onClose} disabled={busy}>
+          <DialogFooter>
+            <Button type="button" variant="glass" size="pill" onClick={onClose} disabled={busy}>
               Go back
             </Button>
-            <Button type="submit" variant="destructive" className="rounded-full px-5" disabled={busy || !valid}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : `Refund ${cents ? formatCents(cents) : ""}`}
+            <Button type="submit" variant="destructive" size="pill" disabled={busy || !valid}>
+              {busy ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                `Refund ${cents ? formatCents(cents) : ""}`
+              )}
             </Button>
           </DialogFooter>
         </form>

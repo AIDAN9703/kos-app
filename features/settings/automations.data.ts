@@ -11,11 +11,16 @@ import { assertCan } from "@/shared/lib/utils/auth-utils";
 /**
  * Settings > Automations (admins, settings:edit): each scheduled job's last
  * run, with its steps in the order they run (the registry's), and when it
- * runs next. Read-only.
+ * runs next. `scheduled`: whether the schedule runs the jobs here at all
+ * (production only). Read-only.
  */
-export async function listAutomations(): Promise<AutomationJob[]> {
+export async function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: boolean }> {
   await assertCan({ settings: ["edit"] });
   const runs = await latestJobRuns(db);
-  const jobs = Object.entries(JOBS).map(([name, steps]) => ({ name, steps: steps.map((s) => s.name) }));
-  return buildAutomations(jobs, runs, { now: new Date(), scheduled: cronsRunHere() });
+  const jobs = Object.entries(JOBS).map(([name, steps]) => ({
+    name,
+    steps: steps.map((s) => s.name),
+  }));
+  const scheduled = cronsRunHere();
+  return { jobs: buildAutomations(jobs, runs, { now: new Date(), scheduled }), scheduled };
 }

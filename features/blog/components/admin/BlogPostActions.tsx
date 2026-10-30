@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ExternalLink, MoreHorizontal, Trash2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
@@ -21,17 +21,19 @@ import {
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { deleteBlogPost } from "@/features/blog/actions/admin-blog-actions";
 
-/** The post's page actions: view it live, and delete it. */
+/** The post's page actions: view it live, `save` (the form's gold Save), and delete it in the ⋯ menu. */
 export function BlogPostActions({
   id,
   title,
   slug,
   published,
+  save,
 }: {
   id: string;
   title: string;
   slug: string;
   published: boolean;
+  save?: ReactNode;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -54,26 +56,25 @@ export function BlogPostActions({
   return (
     <div className="flex items-center gap-2">
       {published && (
-        <Button asChild variant="glass" className="border-0">
+        <Button asChild variant="glass" size="pill">
           <a href={`/news/${slug}`} target="_blank" rel="noopener noreferrer">
-            <ExternalLink className="size-3.5" />
+            <ExternalLink />
             View on site
           </a>
         </Button>
       )}
+      {save}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="glass"
-            size="icon"
-            className="size-9 rounded-full border-0"
-            aria-label="Post actions"
-          >
+          <Button variant="glass" size="icon-round" aria-label="Post actions">
             <MoreHorizontal className="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => setConfirming(true)} className="text-destructive">
+          <DropdownMenuItem
+            onSelect={() => setConfirming(true)}
+            className="text-destructive focus:text-destructive"
+          >
             <Trash2 className="size-4" />
             Delete post
           </DropdownMenuItem>
@@ -81,14 +82,14 @@ export function BlogPostActions({
       </DropdownMenu>
 
       <Dialog open={confirming} onOpenChange={(open) => !open && !busy && setConfirming(false)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Delete “{title}”?</DialogTitle>
             <DialogDescription>
               The post is removed for good, including from the news page.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="gap-2 sm:space-x-0">
+          <DialogFooter>
             <Button
               variant="glass"
               size="pill"

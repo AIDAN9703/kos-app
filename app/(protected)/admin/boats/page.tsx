@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import type { SearchParams } from "nuqs/server";
 import { getBoatCatalog } from "@/features/boat-catalog/boat-catalog.data";
 import { listBoats } from "@/features/boats/boat.data";
@@ -11,6 +12,8 @@ import { getRegionChoices } from "@/features/settings/regions.data";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassPage } from "@/shared/admin/components/glass";
 import { isUuid } from "@/shared/lib/utils/general-utils";
+
+export const metadata: Metadata = { title: "Boats · Admin" };
 
 /** The fleet, with the ops filters and the New boat sheet (PORTALS 9.8, wave 3). */
 export default async function BoatsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -33,7 +36,7 @@ export default async function BoatsPage({ searchParams }: { searchParams: Promis
   ]);
 
   return (
-    <GlassPage fill compact>
+    <GlassPage fill>
       <AdminListShell
         toolbar={<AdminBoatFilter owners={owners} regions={regions} />}
         pagination={
@@ -45,7 +48,7 @@ export default async function BoatsPage({ searchParams }: { searchParams: Promis
           />
         }
       >
-        <AdminBoatsTable boats={result.boats} />
+        <AdminBoatsTable boats={result.boats} columns={result.columns} />
       </AdminListShell>
       <NewBoatSheet catalog={catalog} owners={owners} regions={regions} />
     </GlassPage>

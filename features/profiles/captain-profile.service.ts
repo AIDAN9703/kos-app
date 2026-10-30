@@ -1,14 +1,18 @@
 import "server-only";
 
 /**
- * Captain profile: who may be assigned, the admin entity table, and promote-from-admin.
+ * Captain profile: promote-from-admin, and the person page's detail edits.
+ * Who may be put on a trip as captain is assignCaptain's check
+ * (features/trips/domain/crew-rules).
  */
 
 import { db } from "@/database/client";
-import { captainProfiles, users, type captainStatusEnum } from "@/database/schema";
-import { and, eq } from "drizzle-orm";
+import { captainProfiles, type captainStatusEnum } from "@/database/schema";
+import { eq } from "drizzle-orm";
+import type { CaptainDetailsPatch } from "@/features/profiles/captain-details.validation";
+import { licenseExpiryAt } from "@/features/profiles/captain-license";
 import type { PromoteCaptainFormInput } from "@/features/profiles/promote-captain.validation";
-import { addUserRole, notDeactivatedSql } from "@/features/users/user-access.service";
+import { addUserRole } from "@/features/users/user-access.service";
 import type { Role } from "@/shared/lib/auth/permissions";
 import { UserFacingError } from "@/shared/lib/errors";
 
@@ -18,23 +22,6 @@ type CaptainStatus = (typeof captainStatusEnum.enumValues)[number];
 const NON_PROMOTABLE_CAPTAIN_STATUSES = new Set<CaptainStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
 
 class CaptainProfileService {
-  /** May this person be put on a trip as captain? (an active captain profile) */
-  async isAssignable(userId: string): Promise<boolean> {
-    const [row] = await db
-      .select({ id: users.id })
-      .from(captainProfiles)
-      .innerJoin(users, eq(captainProfiles.userId, users.id))
-      .where(
-        and(
-          eq(users.id, userId),
-          eq(captainProfiles.status, "ACTIVE"),
-          eq(users.status, "ACTIVE"), notDeactivatedSql()
-        )
-      )
-      .limit(1);
-    return row != null;
-  }
-
   /**
    * Create or (re)activate a captain profile from admin promotion (with compliance fields).
    * Sets status ACTIVE, verified by the admin, so the user appears in booking captain
@@ -54,14 +41,9 @@ class CaptainProfileService {
       throw new UserFacingError("This user already has a captain profile.", 409);
     }
 
-    const expiryRaw = data.licenseExpiry?.trim();
-    let licenseExpiry: Date | null = null;
-    if (expiryRaw) {
-      const d = new Date(expiryRaw);
-      if (!Number.isNaN(d.getTime())) {
-        licenseExpiry = d;
-      }
-    }
+    // A calendar day (the schema checked it), stored so it reads as that day in every region.
+    const expiryDay = data.licenseExpiry?.trim();
+    const licenseExpiry = expiryDay ? licenseExpiryAt(expiryDay) : null;
 
     const now = new Date();
     const payload = {
@@ -69,8 +51,10 @@ class CaptainProfileService {
       licenseType: data.licenseType?.trim() || existing?.licenseType || null,
       licenseNumber: data.licenseNumber?.trim() || existing?.licenseNumber || null,
       licenseExpiry: licenseExpiry ?? existing?.licenseExpiry ?? null,
-      emergencyContactName: data.emergencyContactName?.trim() || existing?.emergencyContactName || null,
-      emergencyContactPhone: data.emergencyContactPhone?.trim() || existing?.emergencyContactPhone || null,
+      emergencyContactName:
+        data.emergencyContactName?.trim() || existing?.emergencyContactName || null,
+      emergencyContactPhone:
+        data.emergencyContactPhone?.trim() || existing?.emergencyContactPhone || null,
       yearsExperience: data.yearsExperience ?? existing?.yearsExperience ?? null,
       city: data.city?.trim() || existing?.city || null,
       state: data.state?.trim() || existing?.state || null,
@@ -89,12 +73,34 @@ class CaptainProfileService {
     if (!existing) {
       await db.insert(captainProfiles).values({ userId, ...payload });
     } else {
-      await db
-        .update(captainProfiles)
-        .set(payload)
-        .where(eq(captainProfiles.userId, userId));
+      await db.update(captainProfiles).set(payload).where(eq(captainProfiles.userId, userId));
     }
     return roles;
+  }
+
+  /**
+   * Change a captain's details, one row of the person page at a time: only
+   * the fields in `patch` change (null clears one). Works on any captain
+   * profile, active or not; "Make a captain" stays the way to activate one.
+   */
+  async updateDetails(userId: string, patch: CaptainDetailsPatch): Promise<void> {
+    const { licenseExpiry, ...rest } = patch;
+    const [row] = await db
+      .update(captainProfiles)
+      .set({
+        ...rest,
+        ...(licenseExpiry !== undefined
+          ? { licenseExpiry: licenseExpiry === null ? null : licenseExpiryAt(licenseExpiry) }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(captainProfiles.userId, userId))
+      .returning({ userId: captainProfiles.userId });
+    if (!row)
+      throw new UserFacingError(
+        "They don't have a captain profile yet: make them a captain first.",
+        404
+      );
   }
 }
 

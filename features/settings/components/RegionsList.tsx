@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { timezoneWords } from "@/features/settings/domain/regions";
 import { setRegionActiveAction } from "@/features/settings/regions.actions";
 import type { RegionRow } from "@/features/settings/settings.types";
 import { GlassPanel } from "@/shared/admin/components/glass";
@@ -18,7 +19,9 @@ function boatsLine(region: RegionRow): string {
 
 /**
  * Settings > Regions: one row per region with an On/Off switch, saved as
- * it's flipped. A region with live boats stays on (the server says so too).
+ * it's flipped. A region with live boats stays on (the server says so too),
+ * so it shows "On" in words, not a switch that can't move. A short list,
+ * so the panel keeps a reading width rather than the page's.
  */
 export function RegionsList({ regions }: { regions: RegionRow[] }) {
   const router = useRouter();
@@ -46,7 +49,10 @@ export function RegionsList({ regions }: { regions: RegionRow[] }) {
   }
 
   return (
-    <GlassPanel className="py-2">
+    <GlassPanel title="Where KOS takes trips" rows className="w-full max-w-3xl">
+      <p className="pt-4 pb-1 text-[13px] leading-5 text-muted-foreground">
+        A region that&apos;s off takes no new trips, leads or boats. Those already there keep it.
+      </p>
       <ul className="flex flex-col">
         {regions.map((region) => {
           const on = flipped[region.id] ?? region.isActive;
@@ -59,19 +65,23 @@ export function RegionsList({ regions }: { regions: RegionRow[] }) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-foreground">{region.name}</p>
                 <p className="mt-0.5 text-[13px] text-muted-foreground">
-                  {region.timezone} · {boatsLine(region)}
+                  {timezoneWords(region.timezone)} · {boatsLine(region)}
                   {locked ? ", so it stays on" : null}
                 </p>
               </div>
-              <label className="flex items-center gap-3 text-sm text-muted-foreground">
-                <span className="w-7 text-right">{on ? "On" : "Off"}</span>
-                <Switch
-                  checked={on}
-                  disabled={locked || (pending && flipped[region.id] !== undefined)}
-                  onCheckedChange={(checked) => flip(region, checked)}
-                  aria-label={`${region.name} on`}
-                />
-              </label>
+              {locked ? (
+                <span className="text-sm text-foreground">On</span>
+              ) : (
+                <label className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <span className="w-7 text-right">{on ? "On" : "Off"}</span>
+                  <Switch
+                    checked={on}
+                    disabled={pending && flipped[region.id] !== undefined}
+                    onCheckedChange={(checked) => flip(region, checked)}
+                    aria-label={`${region.name} on`}
+                  />
+                </label>
+              )}
             </li>
           );
         })}

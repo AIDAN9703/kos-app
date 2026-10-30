@@ -1,9 +1,9 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-10-27, after waves 0
-to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7) on branch
-`redesign`. Items the rebuild finished are listed at the end.
+work; this file is what we've decided to do later. Last updated 2026-10-30, after waves 0
+to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7) and the night UI
+pass on branch `redesign`. Items the rebuild finished are listed at the end.
 
 ---
 
@@ -21,14 +21,43 @@ build, so nothing is blocked.
   search bar). Say yes, and what to call it on screen ("Trip K7HQ2M" or
   "Confirmation K7HQ2M").
 
-- **Two looks from the UI pass (2026-10-28).** Read docs/UI-GUIDE.md for the rules the
-  pass set. Two calls are yours:
-  - Settings-style rows (`EditableField`) now show a quiet gray label over the value,
-    like every other row, instead of the gold label. The same component draws the
-    public `/profile/settings` page, so guests see it too. Keep it, or put gold back
-    (two class strings)?
-  - **Record payment** stays green on the trip's money card, as PORTALS 9.3 asked,
-    while every other second button is glass. Keep it green?
+- **A look from the UI pass (2026-10-28).** Settings-style rows (`EditableField`) show
+  a quiet gray label over the value, like every other row, instead of the gold label.
+  The same component draws the public `/profile/settings` page, so guests see it too.
+  Keep it, or put gold back (two class strings)? (Record payment, the other call, was
+  settled on 2026-10-30: gold while a balance is due, glass once it's paid. The green
+  is gone.)
+
+- **From the night pass (2026-10-30).** Each is built the way described until you say
+  otherwise:
+  - **The owner portal is light now** (the site's sand and white, navy and gold), and
+    the broker portal stays dark like the admin, since brokers work the same screens.
+    To put the owner back on the dark theme, change `data-owner-theme` to
+    `data-admin-theme` in `app/(protected)/owner/layout.tsx` and `OwnerGlassFrame`.
+  - **Deleting a login.** A login with any history can't be deleted, only deactivated
+    (SCHEMA-REVIEW 4.7). Role changes on its own row that name nothing else don't count
+    as history, so a login made by mistake can still be deleted. OK?
+  - **What a broker preview shows.** An admin who is also a broker sees, under
+    `/brokers`, only their own and unassigned trips in the list, but can still open any
+    trip by its address, because trip access goes by the person's roles, not the
+    portal. A real broker gets Not found. Should `/brokers` refuse someone else's trip
+    for an admin too, so the preview is exact?
+  - **Where a record's hero buttons go.** The guide says bottom right on the photo (the
+    trip and boat pages do that); the lead page has them top right by the name. Pick
+    one.
+  - **One set of words across pages.** The Trips lanes say Booked, Done and Closed while
+    the trip page and search say Reserved, Completed and Lost. Trips and search name a
+    boat "2019 Azimut 55 Flybridge"; Money and the owner pages say "55' Azimut
+    Flybridge on Biscayne Bay". Pick one name for staff screens.
+  - **Owner photo uploads** now go in ImageKit's `/boats/{id}-{boat name}` folder, the
+    one staff uploads use, instead of one named after the public title. Nothing already
+    uploaded moves.
+  - **Data to clean with Luke** (SCHEMA-REVIEW 4.4 has the rest): KOS-1005 sailed Oct 28
+    but is still Reserved; add-ons are in Title Case ("Cooler With Ice"); test rows (UI
+    Check, Test Owner 2 on Aidan's email, Chris Klain twice, "testbroker broker",
+    +1 (000) 000-0000 phones); the 521 ft "52ft Prestige"; boats with 400+ guests;
+    KOS-1005's hero photo is a 100 ft Azimut on the 55; captains and crew whose login is
+    a `@kos.placeholder` address.
 
 - **The owner contact.** Should `owner_account.contact_email` and `contact_phone` follow
   the main owner once they sign in? Until you decide:
@@ -297,9 +326,9 @@ section 13.
 - **Marketing contacts keep their ⋯ column,** against the list rule, because it's the
   only place to unsubscribe someone. Add Unsubscribe to the person page's Marketing
   email row, then drop the column.
-- **Make a captain:** License expiry is still a native date input (`DatePicker` can't be
-  cleared yet), "USCG licensed" sits in its own bordered box, the notes use their
-  placeholder as a label, and both Make dialogs say "ACTIVE" in capitals.
+- **Make a captain:** "USCG licensed" sits in its own bordered box, the notes use their
+  placeholder as a label, and both Make dialogs say "ACTIVE" in capitals. (License
+  expiry is a `DatePicker` with "Leave blank" since 2026-10-30.)
 - **Earnings > By month:** the current month's bar is gold ("Sailed") even when its
   money is only booked ahead.
 - **Where things live:** `TimelineEntry` (features/inquiries) and `Assignee` /
@@ -307,9 +336,8 @@ section 13.
   The composer's When and who could reuse the calendar's `SlotFields` pieces.
 - **EditRow** has no supported way to show a save error in the row's own Field;
   `PayoutSetupCard` returns an empty error and shows its own (commented there).
-- **The blog editor's** publish date is still a native date-and-time input:
-  `DateTimePicker` works on a boat's clock and in 30-minute steps. The pass fixed the
-  bug that moved the time by the UTC offset on every save.
+- **The blog editor's** publish date is a `DateTimePicker` since 2026-10-30, which
+  keeps a stored minute that isn't on the half hour and has "Use now".
 - **The price editor's** "Total now" row sits between the fee and New total. Move it
   under New total if it reads like a sum.
 - **On a phone the top bar** shows the menu button before the portal name, while the

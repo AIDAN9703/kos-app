@@ -19,6 +19,8 @@ import { makeBoat, makeOwner, makeStaff, tripWindow, unique } from "./setup";
  * - Earnings: every trip they brought, opening only the ones they may open.
  * - Trips: no KOS keeps; and the admin's money, commissions and owner pay
  *   doors refuse them.
+ * - An admin who is also a broker, in /brokers: a broker's Trips, trip page
+ *   and Free boats (staff-portal.ts), while /admin keeps what their roles allow.
  */
 
 const NY = "America/New_York"; // the fixtures' boats are in Miami
@@ -46,6 +48,8 @@ const { getCommissionsBoard, getCommissionsOwedCents, getMyEarnings } = await im
 const { getMoneyToCollect, getMoneyToPay } = await import("@/features/money/money.data");
 const { getOwnerPayouts } = await import("@/features/owner-payouts/owner-payouts.data");
 const { getPipeline } = await import("@/features/pipeline/pipeline.data");
+const { getTripPage } = await import("@/features/trips/trip.data");
+const { findFreeBoats } = await import("@/features/availability/free-boats.data");
 
 function sessionOf(id: string, roles: SessionUser["roles"]): SessionUser {
   return {
@@ -254,5 +258,60 @@ describe("What a broker can't reach", () => {
     await expect(getCommissionsBoard({})).rejects.toBeInstanceOf(AccessDenied);
     await expect(getCommissionsOwedCents()).rejects.toBeInstanceOf(AccessDenied);
     await expect(getOwnerPayouts(ownerAccountId)).rejects.toBeInstanceOf(AccessDenied);
+  });
+});
+
+describe("An admin in the broker portal", () => {
+  it("gets a broker's Trips: their own and the unassigned rows, no KOS keeps, no assigning, no owner filter", async () => {
+    const w = await fleetWeek();
+    const { ownerAccountId: elsewhere } = await makeOwner();
+    session.user = sessionOf(w.admin.userId, ["admin", "broker"]);
+    const ids = async (raw: { search: string; owner?: string }, portal: "admin" | "broker") =>
+      (await getPipeline(raw, portal)).rows.map((r) => r.id);
+
+    const own = await getPipeline({ search: w.theirs.guest }, "broker");
+    expect(own.rows.map((r) => r.id)).toEqual([w.theirs.tripId]);
+    expect(own.showKosKeeps).toBe(false);
+    expect(own.canAssign).toBe(false);
+    expect(own.rows.every((r) => r.kosKeepsCents === null && r.href.startsWith("/brokers/"))).toBe(true);
+    expect(await ids({ search: w.free.guest }, "broker")).toEqual([w.free.tripId]);
+    // The outside broker's trip isn't theirs, though their roles open it in /admin.
+    expect(await ids({ search: w.mine.guest }, "broker")).toEqual([]);
+    expect(await ids({ search: w.mine.guest }, "admin")).toEqual([w.mine.tripId]);
+    // ?owner= is ignored in /brokers; in /admin the same filter leaves nothing.
+    expect(await ids({ search: w.theirs.guest, owner: elsewhere }, "broker")).toEqual([w.theirs.tripId]);
+    expect(await ids({ search: w.theirs.guest, owner: elsewhere }, "admin")).toEqual([]);
+    const asAdmin = await getPipeline({ search: w.theirs.guest }, "admin");
+    expect(asAdmin.showKosKeeps).toBe(true);
+    expect(asAdmin.canAssign).toBe(true);
+  });
+
+  it("opens the trip page under /brokers, without the economics", async () => {
+    const w = await fleetWeek();
+    session.user = sessionOf(w.admin.userId, ["admin", "broker"]);
+    const page = await getTripPage(w.theirs.tripId, "broker");
+    expect(page.viewer.basePath).toBe("/brokers/trips");
+    expect(page.viewer.canSeeEconomics).toBe(false);
+    const asAdmin = await getTripPage(w.theirs.tripId, "admin");
+    expect(asAdmin.viewer.basePath).toBe("/admin/trips");
+    expect(asAdmin.viewer.canSeeEconomics).toBe(true);
+  });
+
+  it("finds free boats without KOS keeps", async () => {
+    const w = await fleetWeek();
+    session.user = sessionOf(w.admin.userId, ["admin", "broker"]);
+    const raw = {
+      date: localDate(tripWindow(44).startsAt, NY),
+      start: "10:00",
+      length: "4",
+      guests: 6,
+      regionId: "miami",
+    };
+    const found = await findFreeBoats(raw, "broker");
+    expect(found.canSeeEconomics).toBe(false);
+    expect(found.captainEstimateCents).toBeNull();
+    expect(found.free.some((f) => f.boatId === w.boat.boatId)).toBe(true);
+    expect(found.free.every((f) => f.quote === null || f.quote.kosKeepsCents === null)).toBe(true);
+    expect((await findFreeBoats(raw, "admin")).canSeeEconomics).toBe(true);
   });
 });

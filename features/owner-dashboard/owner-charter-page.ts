@@ -10,17 +10,30 @@ import type { LastPayout } from "./payout-words";
  * neither.
  */
 
-/** "Sat Nov 28 · 11:00 AM–3:00 PM" on the boat's clock (a multi-day charter shows both days). */
-export function charterWhen(v: { startsAt: Date; endsAt: Date; timezone: string }): string {
+/**
+ * "Sat, Nov 28 · 11:00 AM–3:00 PM" on the boat's clock (a multi-day charter
+ * shows both days). With `now`, a day in another year carries its year.
+ */
+export function charterWhen(
+  v: { startsAt: Date; endsAt: Date; timezone: string },
+  now?: Date
+): string {
   const at = (d: Date, p: string) => formatInTimeZone(d, v.timezone, p);
-  const sameDay = at(v.startsAt, "yyyy-MM-dd") === at(new Date(v.endsAt.getTime() - 1), "yyyy-MM-dd");
-  if (!sameDay) return `${at(v.startsAt, "EEE MMM d, h:mm a")} – ${at(v.endsAt, "EEE MMM d, h:mm a")}`;
-  return `${at(v.startsAt, "EEE MMM d")} · ${at(v.startsAt, "h:mm a")}–${at(v.endsAt, "h:mm a")}`;
+  const year =
+    now && at(v.startsAt, "yyyy") !== formatInTimeZone(now, v.timezone, "yyyy") ? ", yyyy" : "";
+  const sameDay =
+    at(v.startsAt, "yyyy-MM-dd") === at(new Date(v.endsAt.getTime() - 1), "yyyy-MM-dd");
+  if (!sameDay) {
+    return `${at(v.startsAt, `EEE, MMM d${year}, h:mm a`)} – ${at(v.endsAt, `EEE, MMM d${year}, h:mm a`)}`;
+  }
+  return `${at(v.startsAt, `EEE, MMM d${year}`)} · ${at(v.startsAt, "h:mm a")}–${at(v.endsAt, "h:mm a")}`;
 }
 
 /** "8 guests · Anniversary". */
 export function charterParty(v: { guestCount: number; occasion: string | null }): string {
-  return [`${v.guestCount} ${v.guestCount === 1 ? "guest" : "guests"}`, v.occasion].filter(Boolean).join(" · ");
+  return [`${v.guestCount} ${v.guestCount === 1 ? "guest" : "guests"}`, v.occasion]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** The request can still be answered: asked, no yes or no yet, and the charter still open. */
@@ -37,7 +50,9 @@ export function canDeclineOnly(v: Pick<OwnerCharterView, "answer" | "closed">): 
 }
 
 /** Waiting on you (Overview) and Requests (Charters): the asks still to answer. */
-export function waitingOnYou<T extends Pick<OwnerCharterView, "answer" | "closed">>(views: T[]): T[] {
+export function waitingOnYou<T extends Pick<OwnerCharterView, "answer" | "closed">>(
+  views: T[]
+): T[] {
   return views.filter(canAnswer);
 }
 
@@ -58,24 +73,45 @@ export interface StatusLine {
   answer: boolean;
 }
 
-/** The charter page's status line, one sentence (9.11). `deciding`: KOS is settling the owner's share. */
-export function charterStatusLine(v: OwnerCharterView, o: { deciding?: boolean } = {}): StatusLine {
+/**
+ * The charter page's status line, one sentence (9.11). `deciding`: KOS is
+ * settling the owner's share. With `now`, a booked charter that's over reads
+ * Completed, as the Charters list's chip does, unless the owner said they
+ * can't do it: their boat didn't sail it, so it still says KOS is on it.
+ */
+export function charterStatusLine(
+  v: OwnerCharterView,
+  o: { deciding?: boolean; now?: Date } = {}
+): StatusLine {
   const a = v.answer;
   if (v.stage === "CANCELLED") {
-    return { text: o.deciding ? "Cancelled · KOS is settling your share" : "Cancelled", tone: "destructive", answer: false };
+    return {
+      text: o.deciding ? "Cancelled · KOS is settling your share" : "Cancelled",
+      tone: "destructive",
+      answer: false,
+    };
   }
-  if (v.stage === "COMPLETED") return { text: "Done", tone: "muted", answer: false };
-  if (v.stage === "CONFIRMED") return { text: "Confirmed: guest paid, captain assigned", tone: "success", answer: false };
+  const over = o.now !== undefined && a.state !== "NO" && v.endsAt.getTime() < o.now.getTime();
+  if (v.stage === "COMPLETED" || ((v.stage === "CONFIRMED" || v.stage === "RESERVED") && over)) {
+    return { text: "Completed", tone: "muted", answer: false };
+  }
+  if (v.stage === "CONFIRMED")
+    return { text: "Confirmed: guest paid, captain assigned", tone: "success", answer: false };
   if (v.stage === "RESERVED") {
-    if (a.state === "NO") return { text: "You said you can't do it. KOS is on it.", tone: "warning", answer: false };
-    return { text: "Booked: the guest paid the deposit", tone: "info", answer: false };
+    if (a.state === "NO")
+      return { text: "You said you can't do it. KOS is on it.", tone: "warning", answer: false };
+    return { text: "Booked: the guest paid to hold the date", tone: "info", answer: false };
   }
   if (v.stage === "LOST" || v.closed) {
     return { text: "This request is closed", tone: "muted", answer: false };
   }
   switch (a.state) {
     case "WAITING":
-      return { text: `Waiting on your answer${a.answerBy ? ` · by ${a.answerBy}` : ""}`, tone: "warning", answer: true };
+      return {
+        text: `Waiting on your answer${a.answerBy ? ` · by ${a.answerBy}` : ""}`,
+        tone: "warning",
+        answer: true,
+      };
     case "LATE":
       return { text: "The answer window has passed", tone: "warning", answer: true };
     case "YES":
@@ -118,23 +154,36 @@ export interface HappenedLine {
 
 /**
  * What happened, owner-safe only (9.11): the ask, the answer, the booking,
- * the end, and the payout. No guest names, no prices, no staff notes.
+ * the end, and the payout. No guest names, no prices, no staff notes. A
+ * booked charter whose time has passed (given `now`) says it sailed, even
+ * before the team marks it completed, so the story doesn't stop at Booked.
+ * Not one the owner said they can't do: their boat didn't sail it.
  */
-export function whatHappened(v: OwnerCharterView, o: { lastPayout?: LastPayout | null } = {}): HappenedLine[] {
+export function whatHappened(
+  v: OwnerCharterView,
+  o: { lastPayout?: LastPayout | null; now?: Date } = {}
+): HappenedLine[] {
   const lines: HappenedLine[] = [];
   const a = v.answer;
-  if (a.askedAt && a.via !== "AUTO") lines.push({ key: "asked", text: "KOS asked you", at: a.askedAt });
+  if (a.askedAt && a.via !== "AUTO")
+    lines.push({ key: "asked", text: "KOS asked you", at: a.askedAt });
   if (a.state === "YES" && a.answeredAt) {
     lines.push({
       key: "yes",
-      text: a.via === "AUTO" ? "Pre-approved: no answer needed" : a.via === "PHONE" || a.via === "TEXT" ? "KOS recorded your yes" : "You said yes",
+      text:
+        a.via === "AUTO"
+          ? "Pre-approved: no answer needed"
+          : a.via === "PHONE" || a.via === "TEXT"
+            ? "KOS recorded your yes"
+            : "You said yes",
       at: a.answeredAt,
     });
   }
   if (a.state === "NO" && a.answeredAt) {
     lines.push({
       key: "no",
-      text: a.via === "PHONE" || a.via === "TEXT" ? "KOS recorded your no" : "You said you can't do it",
+      text:
+        a.via === "PHONE" || a.via === "TEXT" ? "KOS recorded your no" : "You said you can't do it",
       at: a.answeredAt,
     });
   }
@@ -142,11 +191,24 @@ export function whatHappened(v: OwnerCharterView, o: { lastPayout?: LastPayout |
     lines.push({ key: "booked", text: "Booked", at: null });
   }
   if (v.stage === "CONFIRMED" || v.stage === "COMPLETED") {
-    lines.push({ key: "captain", text: v.captainFirstName ? `Capt. ${v.captainFirstName} assigned` : "Captain assigned", at: null });
+    lines.push({
+      key: "captain",
+      text: v.captainFirstName ? `Capt. ${v.captainFirstName} assigned` : "Captain assigned",
+      at: null,
+    });
   }
-  if (v.stage === "COMPLETED") lines.push({ key: "done", text: "Done", at: v.endsAt });
+  if (v.stage === "COMPLETED") lines.push({ key: "done", text: "Completed", at: v.endsAt });
+  else if (
+    (v.stage === "RESERVED" || v.stage === "CONFIRMED") &&
+    a.state !== "NO" &&
+    o.now &&
+    v.endsAt.getTime() <= o.now.getTime()
+  ) {
+    lines.push({ key: "sailed", text: "Sailed", at: v.endsAt });
+  }
   if (v.stage === "CANCELLED") lines.push({ key: "cancelled", text: "Cancelled", at: null });
-  if (o.lastPayout?.status === "PAID") lines.push({ key: "paid", text: "Paid", at: o.lastPayout.at });
+  if (o.lastPayout?.status === "PAID")
+    lines.push({ key: "paid", text: "Paid", at: o.lastPayout.at });
   return lines;
 }
 

@@ -59,7 +59,7 @@ export function WhenAndWho({
     onChange({ guests: String(Math.max(1, (Number.isFinite(n) ? n : 0) + by)) });
 
   return (
-    <GlassPanel title="When and who" className="gap-5">
+    <GlassPanel title="When and who">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Field label="Date" htmlFor={ids.date}>
           <DatePicker id={ids.date} value={slot.date} onChange={(date) => onChange({ date })} />
@@ -94,9 +94,9 @@ export function WhenAndWho({
             <Button
               type="button"
               variant="glass"
-              size="icon"
+              size="icon-round"
               aria-label="Fewer guests"
-              className="size-9 shrink-0 rounded-full border-0"
+              className="shrink-0"
               onClick={() => step(-1)}
             >
               <Minus />
@@ -104,9 +104,9 @@ export function WhenAndWho({
             <Button
               type="button"
               variant="glass"
-              size="icon"
+              size="icon-round"
               aria-label="More guests"
-              className="size-9 shrink-0 rounded-full border-0"
+              className="shrink-0"
               onClick={() => step(1)}
             >
               <Plus />
@@ -134,21 +134,19 @@ export function WhenAndWho({
       </div>
       <Field label="Length">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {/* A phone scrolls the pills in their own row, not the page. */}
-          <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-            <SegmentedPills
-              label="Length"
-              value={formatSlotLength(slot.length)}
-              onChange={(v) => {
-                const length = parseSlotLength(v);
-                if (length !== null) onChange({ length });
-              }}
-              options={lengths.map((l) => ({
-                value: formatSlotLength(l),
-                label: slotLengthLabel(l, "long"),
-              }))}
-            />
-          </div>
+          {/* A phone scrolls the pills in their own track, not the page, fading where it's cut. */}
+          <SegmentedPills
+            label="Length"
+            value={formatSlotLength(slot.length)}
+            onChange={(v) => {
+              const length = parseSlotLength(v);
+              if (length !== null) onChange({ length });
+            }}
+            options={lengths.map((l) => ({
+              value: formatSlotLength(l),
+              label: slotLengthLabel(l, "long"),
+            }))}
+          />
           <span className="text-[13px] tabular-nums text-muted-foreground">
             {end === null
               ? `${clockLabel(slot.startMinute)} to ${clockLabel(slot.startMinute)} the next day`

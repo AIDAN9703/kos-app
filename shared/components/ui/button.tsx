@@ -22,8 +22,7 @@ const buttonVariants = cva(
         soft: "bg-foreground/10 text-primary hover:bg-foreground/15",
         link: "text-primary-strong underline-offset-4 hover:underline",
         /** Frosted, for glass pages: the portals' secondary button (no border, see UI-GUIDE). */
-        glass:
-          "rounded-full bg-glass-strong text-foreground hover:bg-glass-inset hover:brightness-125",
+        glass: "rounded-full bg-glass-strong text-foreground hover:bg-glass-hover",
       },
       size: {
         default: "h-10 px-4 py-2",

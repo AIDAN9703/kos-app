@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
-import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
  * Copies the guest's trip link, where they pay what's left (the trip page's
@@ -26,8 +25,9 @@ export function CopyTripLinkButton({ tripId, className }: { tripId: string; clas
     <Button
       type="button"
       variant="glass"
+      size="pill"
       onClick={() => void copy()}
-      className={cn("h-10 gap-2 border-0 px-4 font-semibold", className)}
+      className={className}
     >
       {copied ? <Check className="text-success" /> : <Copy />}
       {copied ? "Copied" : "Copy pay link"}

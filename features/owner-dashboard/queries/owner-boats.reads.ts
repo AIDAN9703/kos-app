@@ -104,6 +104,7 @@ export async function getOwnerBoat(
   } = row;
   return {
     ...toOwnerBoat(boat),
+    listingName: { name: boat.name, displayTitle: boat.displayTitle },
     description,
     features,
     safetyEquipment: safetyEquipment ?? [],

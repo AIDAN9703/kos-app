@@ -2,6 +2,7 @@ import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { RuleViolation } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
+import { jobViolation } from "../domain/crew-rules";
 import { findCaptainClashes, getCaptainFacts, getTripBoats } from "../queries/trip-boats.reads";
 import { lockCaptain } from "../queries/trip-boats.writes";
 import { getUserName } from "../queries/trips.reads";
@@ -39,10 +40,12 @@ function captainBusy(name: string, clashes: readonly { number: number }[]): Rule
 /**
  * The 5.5 checks for this captain on this slot. Run them under the captain's
  * lock (lockCaptains). `checks` is what the change can break:
- * - "all" (a new captain, or a new time): ACTIVE, licensed through the trip's
- *   last local day (a license with no expiry on file can't be shown valid),
- *   and on no other Quoted, Reserved or Confirmed trip boat at the time: all
- *   hard. Then the guest count.
+ * - "all" (a new captain, or a new time): first the login, which holds the
+ *   captain role and isn't deactivated (crew-rules; when it fails, that's the
+ *   only answer). Then ACTIVE, licensed through the trip's last local day (a
+ *   license with no expiry on file can't be shown valid), and on no other
+ *   Quoted, Reserved or Confirmed trip boat at the time: all hard. Then the
+ *   guest count.
  * - "guests" (a new guest count only): max_passengers, when set, at least the
  *   guest count: a warning.
  */
@@ -59,6 +62,8 @@ export async function captainViolations(
   }
   const v: RuleViolation[] = [];
   if (o.checks === "all") {
+    const login = jobViolation({ name, roles: facts.roles, banned: facts.banned }, "captain");
+    if (login) return [login];
     if (facts.status !== "ACTIVE") {
       v.push({ code: "CAPTAIN_INACTIVE", message: `${name} isn't an active captain.`, hard: true });
     }

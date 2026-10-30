@@ -129,15 +129,7 @@ export function ReplyBox({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-        <SegmentedPills
-          label="Reply as"
-          size="sm"
-          options={MODES}
-          value={mode}
-          onChange={setMode}
-        />
-      </div>
+      <SegmentedPills label="Reply as" size="sm" options={MODES} value={mode} onChange={setMode} />
       <label htmlFor="reply-box" className="sr-only">
         {placeholder}
       </label>
@@ -163,7 +155,7 @@ export function ReplyBox({
         <Button
           type="submit"
           variant="glass"
-          className="gap-2 border-0 px-5 font-semibold"
+          size="pill"
           disabled={busy || !text.trim() || blocked !== null || tooLong}
         >
           {busy ? (

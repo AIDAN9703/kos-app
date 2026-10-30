@@ -3,7 +3,7 @@ import { GlassPage } from "@/shared/admin/components/glass";
 
 export function AdminListLoading() {
   return (
-    <GlassPage fill compact>
+    <GlassPage fill>
       <AdminListShell
         toolbar={
           <div className="flex shrink-0 flex-wrap items-center gap-2 pb-3">

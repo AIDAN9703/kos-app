@@ -103,10 +103,11 @@ export function UserActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
+          {/* size-11: level with the header's other buttons. */}
           <Button
             variant="glass"
-            size="icon"
-            className="size-11 border-0"
+            size="icon-round"
+            className="size-11"
             aria-label="Account actions"
           >
             <MoreHorizontal className="size-4" />

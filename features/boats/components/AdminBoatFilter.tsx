@@ -79,7 +79,7 @@ export function AdminBoatFilter({
     update({ search: "", region: null, owner: null, approval: null, noRate: null });
 
   return (
-    <div className="flex flex-col gap-3 pb-4">
+    <div className="flex flex-col gap-3 pb-5">
       <div className="flex flex-wrap items-center gap-2.5">
         {/* The + opens the sheet over the list, keeping the filters. */}
         <ListTitle
@@ -89,11 +89,12 @@ export function AdminBoatFilter({
             onClick: () => void setFilters({ new: 1 }, { shallow: true }),
           }}
         />
-        <div className="flex min-w-[180px] flex-[1_1_180px]">
+        <div className="flex min-w-[180px] max-w-md flex-[1_1_180px]">
           <FilterSearch
             value={filters.search}
             onChange={(v) => update({ search: v })}
-            placeholder="Search by name, make, model, location..."
+            // Short enough to show whole beside the title on a phone; it also finds make, model and marina.
+            placeholder="Search boats"
           />
         </div>
         <SegmentedPills

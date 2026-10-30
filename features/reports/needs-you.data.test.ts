@@ -21,7 +21,9 @@ vi.mock("@/database/client", () => ({ db: { name: "db" } }));
 vi.mock("@/features/app-settings/queries/policy.reads", () => ({
   getPolicy: async () => ({ notConfirmedAlertHours: 48, quoteHoldHours: 48 }) as unknown as Policy,
 }));
-vi.mock("@/features/reports/queries/needs-you.reads", () => ({ needsYouFacts: mocks.needsYouFacts }));
+vi.mock("@/features/reports/queries/needs-you.reads", () => ({
+  needsYouFacts: mocks.needsYouFacts,
+}));
 vi.mock("@/features/commissions/queries/brokers.reads", () => ({
   getBrokerOfUser: async () => ({ isTeam: mocks.teamBroker }),
 }));
@@ -32,7 +34,8 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
       if (!mocks.user) throw new Error("Not signed in");
       return mocks.user;
     },
-    can: (user: SessionUser, request: Parameters<typeof rolesCan>[1]) => rolesCan(user.roles, request),
+    can: (user: SessionUser, request: Parameters<typeof rolesCan>[1]) =>
+      rolesCan(user.roles, request),
   };
 });
 
@@ -64,6 +67,7 @@ function staff(id: string, roles: Role[]): SessionUser {
 
 const BROKER = staff("u-broker", ["broker"]);
 const ADMIN = staff("u-admin", ["admin"]);
+const ADMIN_BROKER = staff("u-broker", ["admin", "broker"]);
 const theirs = { userId: BROKER.id, name: "Ana Broker" };
 
 /** What reads that leaked would give: the broker's boats with the owner's phone, and admin-only facts. */
@@ -172,5 +176,20 @@ describe("getNeedsYou", () => {
     expect(vm.rows.map((r) => r.type)).toEqual(
       expect.arrayContaining(["ZELLE_DUE", "INSURANCE_EXPIRING", "JOB_FAILED", "JOB_LATE"])
     );
+  });
+
+  it("gives an admin who is also a broker a broker's list in the broker portal", async () => {
+    mocks.user = ADMIN_BROKER;
+    const vm = await getNeedsYou("broker");
+    expect(mocks.needsYouFacts).toHaveBeenCalledWith(
+      expect.anything(),
+      { userId: ADMIN_BROKER.id, viewAll: false },
+      expect.any(Date),
+      expect.anything(),
+      { economics: false, admin: false, cronsScheduled: false }
+    );
+    expect(vm.rows.map((r) => r.id)).toEqual(["OWNER_OK:tb1"]);
+    expect(vm.rows[0].href).toBe("/brokers/trips/t1");
+    expect(vm.rows.every((r) => r.call === null)).toBe(true);
   });
 });

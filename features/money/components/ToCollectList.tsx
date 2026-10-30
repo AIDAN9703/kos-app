@@ -1,5 +1,4 @@
-import { HandCoins } from "lucide-react";
-import { AdminEmptyState } from "@/shared/admin/components/AdminEmptyState";
+import { EmptyState } from "@/shared/admin/components/EmptyState";
 import type { CollectGroupKey, CollectRow, ToCollect } from "../money.types";
 import { CopyTripLinkButton } from "./CopyTripLinkButton";
 import { dayLabel, MoneyChip, MoneyGroup, MoneyRow } from "./MoneyRow";
@@ -13,7 +12,7 @@ const GROUPS: Record<CollectGroupKey, { title: string; tone: "bad" | "warn" | "n
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** When it's due, in words: "Overdue 2 days", "Due today", "Due Fri Nov 20". */
+/** When it's due, in words: "Overdue 2 days", "Due today", "Due Fri, Nov 20". */
 function DueChip({ row }: { row: CollectRow }) {
   if (row.dueDate === null) return <MoneyChip tone="neutral">No due date</MoneyChip>;
   if (row.overdue) {
@@ -34,18 +33,17 @@ function DueChip({ row }: { row: CollectRow }) {
 
 /**
  * To collect: what guests still owe on booked trips, overdue first. A row
- * opens the trip. Send link sends the guest their trip link to pay what's
- * left (email, and text when they agreed); Copy pay link copies it to paste
- * anywhere. With no email or texts on file, only Copy pay link.
+ * opens the trip. Send link (gold, the row's next step) sends the guest
+ * their trip link to pay what's left (email, and text when they agreed);
+ * Copy pay link copies it to paste anywhere. With no email or texts on file,
+ * only Copy pay link.
  */
 export function ToCollectList({ data }: { data: ToCollect }) {
   if (data.groups.length === 0) {
     return (
-      <AdminEmptyState
-        icon={HandCoins}
-        title="Nothing to collect"
-        description="Every booked trip is paid in full. What guests owe shows here, overdue first."
-      />
+      <EmptyState title="Nothing to collect">
+        Every booked trip is paid in full. What guests owe shows here, overdue first.
+      </EmptyState>
     );
   }
   return (

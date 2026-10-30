@@ -52,9 +52,11 @@ const SIZE_SEATS: Record<BoatSize, { min: number; max: number | null }> = {
 };
 
 /**
- * The boats to draw, by name: live ones that match the filters, plus any
- * boat in `alsoIds` (one with something on the calendar though it's off
- * now). With `onlyIds`, just those boats (live or not), still filtered.
+ * The boats to draw, by length (feet), then name: live ones that match the
+ * filters, plus any boat in `alsoIds` (one with something on the calendar
+ * though it's off now). With `onlyIds`, just those boats (live or not),
+ * still filtered. By length, not by name: names often start with the length
+ * ("100ft …", "20ft …"), which sorts as text.
  */
 export async function listFleetBoats(
   q: Queryable,
@@ -105,7 +107,7 @@ export async function listFleetBoats(
     .leftJoin(boatMakes, eq(boatMakes.id, boats.makeId))
     .leftJoin(boatModels, eq(boatModels.id, boats.modelId))
     .where(also ? or(live, also) : live)
-    .orderBy(asc(boats.name), asc(boats.id));
+    .orderBy(asc(boats.lengthFt), asc(boats.name), asc(boats.id));
   return rows.map(({ make, model, regionId, ...r }) => ({
     ...r,
     regionId: regionId as RegionId | null,
@@ -118,7 +120,11 @@ export async function listBoatOwners(
   q: Queryable
 ): Promise<{ id: string; name: string; isHouse: boolean }[]> {
   return q
-    .selectDistinct({ id: ownerAccounts.id, name: ownerAccounts.name, isHouse: ownerAccounts.isHouse })
+    .selectDistinct({
+      id: ownerAccounts.id,
+      name: ownerAccounts.name,
+      isHouse: ownerAccounts.isHouse,
+    })
     .from(ownerAccounts)
     .innerJoin(boats, and(eq(boats.ownerAccountId, ownerAccounts.id), eq(boats.active, true)))
     .orderBy(desc(ownerAccounts.isHouse), asc(ownerAccounts.name), asc(ownerAccounts.id));
@@ -137,9 +143,14 @@ export async function listImportedEvents(
     .from(e)
     .innerJoin(
       boatExternalCalendars,
-      and(eq(boatExternalCalendars.id, e.externalCalendarId), eq(boatExternalCalendars.syncEnabled, true))
+      and(
+        eq(boatExternalCalendars.id, e.externalCalendarId),
+        eq(boatExternalCalendars.syncEnabled, true)
+      )
     )
-    .where(and(inArray(e.boatId, [...boatIds]), lt(e.startTime, range.to), gt(e.endTime, range.from)))
+    .where(
+      and(inArray(e.boatId, [...boatIds]), lt(e.startTime, range.to), gt(e.endTime, range.from))
+    )
     .orderBy(asc(e.boatId), asc(e.startTime));
 }
 
@@ -165,10 +176,17 @@ export async function listTripGuestNames(
 export async function captainCostEstimate(q: Queryable): Promise<number | null> {
   const [row] = await q
     .select({
-      median: sql<string | null>`percentile_disc(0.5) within group (order by ${captainProfiles.defaultTripCostCents})`,
+      median: sql<
+        string | null
+      >`percentile_disc(0.5) within group (order by ${captainProfiles.defaultTripCostCents})`,
     })
     .from(captainProfiles)
-    .where(and(eq(captainProfiles.status, "ACTIVE"), sql`${captainProfiles.defaultTripCostCents} is not null`));
+    .where(
+      and(
+        eq(captainProfiles.status, "ACTIVE"),
+        sql`${captainProfiles.defaultTripCostCents} is not null`
+      )
+    );
   return row?.median == null ? null : Number(row.median);
 }
 
@@ -193,7 +211,15 @@ export async function loadFindFacts(
   const boats = rows.flatMap((r) => {
     const fact = facts.get(r.id);
     return fact
-      ? [{ ...fact, ownerApproval: r.ownerApproval, image: r.image, model: r.model, ownerName: r.ownerName }]
+      ? [
+          {
+            ...fact,
+            ownerApproval: r.ownerApproval,
+            image: r.image,
+            model: r.model,
+            ownerName: r.ownerName,
+          },
+        ]
       : [];
   });
   const ids = boats.map((b) => b.boatId);

@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import {
   BOAT_FALLBACK_IMAGE,
   categoryLabel,
   listingChip,
   ownerBoatHref,
+  ownerDay,
   type ChipTone,
 } from "../owner-presentation";
 import type { AttentionItem } from "../owner-insights";
@@ -44,7 +44,7 @@ function PhotoChip({
   );
 }
 
-/** The status chip over a boat photo, in the glass palette. */
+/** The listing chip over a boat photo (Live, Draft, With KOS…). */
 export function StatusChip({ boat, className }: { boat: OwnerBoat; className?: string }) {
   const chip = listingChip(boat);
   return (
@@ -55,23 +55,28 @@ export function StatusChip({ boat, className }: { boat: OwnerBoat; className?: s
 }
 
 /**
- * The owner's boats as photo cards: status, this year's hours and charters,
- * the next charter, any flags. No money: that lives on Earnings (PORTALS 4.1).
+ * The owner's boats as the website's boat cards (the Featured Fleet): the
+ * photo with only its listing chip on it, the name and a muted "Yacht ·
+ * 55 ft · Up to 12 guests" under it, then this year's charters and hours and the
+ * next charter under a hairline, and any flags. No money: that lives on
+ * Earnings (PORTALS 4.1).
  */
 export function FleetGrid({
   boats,
   performance,
   flags,
+  now = new Date(),
 }: {
   boats: OwnerBoat[];
   performance: BoatPerformance[];
   /** Attention items, for a per-boat flag count. */
   flags: AttentionItem[];
+  now?: Date;
 }) {
   const byId = new Map(performance.map((p) => [p.boatId, p]));
 
   return (
-    <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+    <ul className="grid grid-cols-1 gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
       {boats.map((boat) => {
         const perf = byId.get(boat.id);
         const flagged = flags.filter((f) => f.id.startsWith(`${boat.id}:`));
@@ -79,58 +84,53 @@ export function FleetGrid({
           <li key={boat.id}>
             <Link
               href={ownerBoatHref(boat)}
-              className="group glass-panel block overflow-hidden p-0 transition-[transform,filter] duration-300 hover:-translate-y-0.5 hover:brightness-110"
+              className="group flex flex-col gap-3.5 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background"
             >
-              <div className="relative aspect-[16/10]">
+              <div className="relative aspect-[3/2] overflow-hidden rounded-2xl bg-glass-strong [box-shadow:var(--glass-shadow)]">
                 <Image
                   src={boat.mainImage || BOAT_FALLBACK_IMAGE}
-                  alt={boat.name}
+                  alt=""
                   fill
                   className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  sizes="(max-width: 640px) 100vw, (max-width: 1280px) 50vw, 420px"
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 380px"
                 />
-                <div className="absolute inset-0 bg-linear-to-t from-background/85 via-background/10 to-transparent" />
                 <StatusChip boat={boat} className="absolute top-3 left-3" />
-                {flagged.length > 0 ? (
-                  <PhotoChip tone="warning" className="absolute top-3 right-3">
-                    {flagged.length} to fix
-                  </PhotoChip>
-                ) : null}
-                <div className="absolute inset-x-4 bottom-3">
-                  {/* Boat names run long: two lines before it cuts off. */}
-                  <h3 className="line-clamp-2 text-lg leading-snug font-semibold text-foreground">
-                    {boat.name}
-                  </h3>
-                  <p className="truncate text-sm text-foreground/75">
-                    {[
-                      categoryLabel(boat.category),
-                      `${boat.lengthFt} ft`,
-                      `${boat.capacity} guests`,
-                    ].join(" · ")}
-                  </p>
-                </div>
               </div>
-              <dl className="grid grid-cols-3 gap-2 px-4 py-3.5 text-sm">
+              <div className="flex flex-col gap-0.5">
+                {/* Boat names run long: two lines before it cuts off. */}
+                <h3 className="line-clamp-2 text-lg leading-snug font-semibold text-foreground underline-offset-4 group-hover:underline">
+                  {boat.name}
+                </h3>
+                <p className="truncate text-sm text-muted-foreground">
+                  {[
+                    categoryLabel(boat.category),
+                    `${boat.lengthFt} ft`,
+                    `Up to ${boat.capacity} guests`,
+                  ].join(" · ")}
+                </p>
+                {flagged.length > 0 ? (
+                  <p className="text-[13px] font-medium text-warning">
+                    {flagged.length === 1 ? "1 thing to fix" : `${flagged.length} things to fix`}
+                  </p>
+                ) : null}
+              </div>
+              <dl className="grid grid-cols-3 gap-3 border-t border-glass-border pt-3 text-sm">
                 <div>
-                  <dt className="text-xs text-muted-foreground">Hours this year</dt>
-                  <dd className="font-semibold text-foreground tabular-nums">{perf?.hours ?? 0}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-muted-foreground">Charters</dt>
+                  <dt className="text-xs leading-snug text-muted-foreground">Charters this year</dt>
                   <dd className="font-semibold text-foreground tabular-nums">
                     {perf?.charters ?? 0}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-muted-foreground">Next</dt>
+                  <dt className="text-xs leading-snug text-muted-foreground">Hours this year</dt>
+                  <dd className="font-semibold text-foreground tabular-nums">{perf?.hours ?? 0}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs leading-snug text-muted-foreground">Next charter</dt>
                   <dd className="font-semibold text-foreground">
                     {perf?.nextCharter
-                      ? formatBoatLocal(
-                          perf.nextCharter.startsAt,
-                          perf.nextCharter.timezone,
-                          "MMM d"
-                        )
-                      : "—"}
+                      ? ownerDay(perf.nextCharter.startsAt, perf.nextCharter.timezone, now)
+                      : "None"}
                   </dd>
                 </div>
               </dl>

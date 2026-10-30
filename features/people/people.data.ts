@@ -1,9 +1,15 @@
 import "server-only";
 
+import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
-import { getBroker, getBrokerOfUser, type BrokerRecord } from "@/features/commissions/queries/brokers.reads";
+import {
+  getBroker,
+  getBrokerOfUser,
+  type BrokerRecord,
+} from "@/features/commissions/queries/brokers.reads";
 import { getCustomer } from "@/features/customers/queries/customers.reads";
+import { homeToday, licenseExpiryDay } from "@/features/profiles/captain-license";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
 import { listTimeline } from "@/features/history/queries/events.reads";
 import { owedNowByOwner } from "@/features/owner-payouts/queries/payouts.reads";
@@ -11,7 +17,7 @@ import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { userService } from "@/features/users/user.service";
-import { localDate, startOfLocalDay } from "@/shared/domain/local-time";
+import { diffDays, localDate, startOfLocalDay } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
@@ -20,9 +26,9 @@ import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
+import { initials } from "@/shared/lib/utils/people-display";
 import {
   canonicalHref,
-  initials,
   monthOf,
   resolveCanonicalPerson,
   rolesOfPerson,
@@ -34,6 +40,7 @@ import type {
   PeopleListItem,
   PeopleListVM,
   PersonBroker,
+  PersonCaptain,
   PersonPageResult,
   PersonPageVM,
   PortalUse,
@@ -44,13 +51,15 @@ import {
   brokerNumbers,
   crewNumbers,
   findPersonIds,
-  getCaptainLicense,
+  getCaptainDetails,
+  getCrewNotes,
   guestNumbers,
   listCrewWork,
   listCustomerLeads,
   listPeople,
   ownerNumbers,
   staffNumbers,
+  type CaptainDetailsRow,
 } from "./queries/people.reads";
 
 /**
@@ -101,14 +110,25 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
   const today = localDate(now, DEFAULT_TIMEZONE);
 
   if (f.pill === "guest") {
-    const numbers = await guestNumbers(db, ids((r) => r.customerId), now);
+    const numbers = await guestNumbers(
+      db,
+      ids((r) => r.customerId),
+      now
+    );
     for (const r of items) {
-      if (r.customerId) r.guest = numbers.get(r.customerId) ?? { trips: 0, bookedCents: 0, lastTripAt: null };
+      if (r.customerId)
+        r.guest = numbers.get(r.customerId) ?? { trips: 0, bookedCents: 0, lastTripAt: null };
     }
   } else if (f.pill === "owner") {
-    const numbers = await ownerNumbers(db, ids((r) => (r.kind === "owner" ? r.id : null)), now);
+    const numbers = await ownerNumbers(
+      db,
+      ids((r) => (r.kind === "owner" ? r.id : null)),
+      now
+    );
     // Owed now is money: only for who may see payouts.
-    const owed = can(me, { payout: ["view"] }) ? await owedNowByOwner(db, now) : new Map<string, number>();
+    const owed = can(me, { payout: ["view"] })
+      ? await owedNowByOwner(db, now)
+      : new Map<string, number>();
     for (const r of items) {
       const n = numbers.get(r.id);
       if (!n) continue;
@@ -122,18 +142,26 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
     }
   } else if (f.pill === "crew") {
     const month = monthOf(today);
-    const numbers = await crewNumbers(db, ids((r) => r.userId), {
-      now,
-      monthStart: teamDay(month.first),
-      monthEnd: teamDay(month.next),
-    });
+    const numbers = await crewNumbers(
+      db,
+      ids((r) => r.userId),
+      {
+        now,
+        monthStart: teamDay(month.first),
+        monthEnd: teamDay(month.next),
+      }
+    );
     for (const r of items) {
       const n = r.userId ? numbers.get(r.userId) : undefined;
       if (!n) continue;
       r.crewInfo = { captain: r.roles.includes("captain"), crew: r.roles.includes("crew"), ...n };
     }
   } else if (f.pill === "broker") {
-    const numbers = await brokerNumbers(db, ids((r) => r.brokerId), teamDay(yearOf(today)));
+    const numbers = await brokerNumbers(
+      db,
+      ids((r) => r.brokerId),
+      teamDay(yearOf(today))
+    );
     for (const r of items) {
       const n = r.brokerId ? numbers.get(r.brokerId) : undefined;
       if (!n) continue;
@@ -145,7 +173,10 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
       };
     }
   } else if (f.pill === "staff") {
-    const numbers = await staffNumbers(db, ids((r) => r.userId));
+    const numbers = await staffNumbers(
+      db,
+      ids((r) => r.userId)
+    );
     for (const r of items) {
       const n = r.userId ? numbers.get(r.userId) : undefined;
       if (n) r.staffInfo = n;
@@ -155,7 +186,36 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
   return { pill: f.pill, rows: items, total, page: f.page, pageSize: f.pageSize, now };
 }
 
-function brokerVM(b: BrokerRecord, totals: { owedCents: number; paidThisYearCents: number }): PersonBroker {
+/** A license running out within this many days reads amber. */
+const LICENSE_SOON_DAYS = 60;
+
+function captainVM(c: CaptainDetailsRow, now: Date): PersonCaptain {
+  const expiry = c.licenseExpiry ? licenseExpiryDay(c.licenseExpiry) : null;
+  const today = homeToday(now);
+  return {
+    status: c.status,
+    licenseType: c.licenseType,
+    licenseNumber: c.licenseNumber,
+    licenseExpiry: expiry,
+    license:
+      expiry === null
+        ? "missing"
+        : expiry < today
+          ? "expired"
+          : diffDays(expiry, today) <= LICENSE_SOON_DAYS
+            ? "soon"
+            : "ok",
+    uscg: c.uscg,
+    maxPassengers: c.maxPassengers,
+    defaultTripCostCents: c.defaultTripCostCents,
+    notes: c.adminNotes,
+  };
+}
+
+function brokerVM(
+  b: BrokerRecord,
+  totals: { owedCents: number; paidThisYearCents: number }
+): PersonBroker {
   return {
     id: b.id,
     recordOnly: b.userId === null,
@@ -179,7 +239,7 @@ function brokerVM(b: BrokerRecord, totals: { owedCents: number; paidThisYearCent
  * or broker id of someone with a customer, and an owner record's id, come
  * back as a redirect to the canonical page.
  */
-export async function getPersonPage(rawId: string): Promise<PersonPageResult> {
+async function readPersonPage(rawId: string): Promise<PersonPageResult> {
   const me = await assertCan({ user: ["get"], customer: ["view"], trip: ["view-all"] });
   if (!isUuid(rawId)) throw new AccessDenied("That person doesn't exist.", 404);
   const person = resolveCanonicalPerson(rawId, await findPersonIds(db, rawId));
@@ -196,16 +256,27 @@ export async function getPersonPage(rawId: string): Promise<PersonPageResult> {
   const userId = person.kind === "user" ? person.id : (customer?.userId ?? null);
   const account = userId ? await userService.getAdminAccount(userId) : null;
   const brokerRow =
-    person.kind === "broker" ? await getBroker(db, person.id) : userId ? await getBrokerOfUser(db, userId) : null;
-  if (!customer && !account && !brokerRow) throw new AccessDenied("That person doesn't exist.", 404);
+    person.kind === "broker"
+      ? await getBroker(db, person.id)
+      : userId
+        ? await getBrokerOfUser(db, userId)
+        : null;
+  if (!customer && !account && !brokerRow)
+    throw new AccessDenied("That person doesn't exist.", 404);
 
   // Their trips and leads as the guest.
   const policy = await getPolicy(db);
   const theirs = customer
-    ? await listTripIds(db, { customerId: customer.id, sort: "created", page: 1, pageSize: LISTED }, scope)
+    ? await listTripIds(
+        db,
+        { customerId: customer.id, sort: "created", page: 1, pageSize: LISTED },
+        scope
+      )
     : { ids: [], total: 0 };
   const trips = theirs.ids.length > 0 ? await getBoardRows(db, theirs.ids, now, policy) : [];
-  const leads = customer ? await listCustomerLeads(db, customer.id, LISTED) : [];
+  const allLeads = customer ? await listCustomerLeads(db, customer.id, LISTED) : [];
+  // A converted lead is its trip, listed already.
+  const leads = allLeads.filter((l) => l.status !== "CONVERTED");
 
   const userRoles = account?.roles ?? [];
   const roles = rolesOfPerson({
@@ -213,22 +284,28 @@ export async function getPersonPage(rawId: string): Promise<PersonPageResult> {
     brokerRecordOnly: person.kind === "broker",
     ownerMember: (account?.owners ?? []).some((o) => !o.isHouse),
     hasCustomer: customer !== null,
-    dealings: theirs.total > 0 || leads.length > 0,
+    dealings: theirs.total > 0 || allLeads.length > 0,
   });
 
-  // Staff: the open trips assigned to them.
+  // Staff: the open trips assigned to them, less their own (listed in Trips).
   const isStaff = userRoles.includes("admin") || userRoles.includes("broker");
   const assignedIds = isStaff
-    ? await listTripIds(db, { staff: userId!, stages: [...OPEN_STAGES], sort: "start", page: 1, pageSize: LISTED }, scope)
+    ? await listTripIds(
+        db,
+        { staff: userId!, stages: [...OPEN_STAGES], sort: "start", page: 1, pageSize: LISTED },
+        scope
+      )
     : null;
+  const ownTrips = new Set(theirs.ids);
+  const othersIds = assignedIds?.ids.filter((tripId) => !ownTrips.has(tripId)) ?? [];
   const assigned = assignedIds
     ? {
-        rows: assignedIds.ids.length > 0 ? await getBoardRows(db, assignedIds.ids, now, policy) : [],
+        rows: othersIds.length > 0 ? await getBoardRows(db, othersIds, now, policy) : [],
         total: assignedIds.total,
       }
     : null;
 
-  // Captains and crew: the next 30 days, and the captain's license.
+  // Captains and crew: the next 30 days, the captain's details and the crew's notes.
   const onCrew = userRoles.includes("captain") || userRoles.includes("crew");
   const crewWork =
     onCrew && userId
@@ -245,9 +322,11 @@ export async function getPersonPage(rawId: string): Promise<PersonPageResult> {
             timezone: w.timezone,
             as: w.as,
           })),
-          license: userRoles.includes("captain") ? await getCaptainLicense(db, userId) : null,
         }
       : null;
+  const captainRow =
+    userId && userRoles.includes("captain") ? await getCaptainDetails(db, userId) : null;
+  const crewRow = userId && userRoles.includes("crew") ? await getCrewNotes(db, userId) : null;
 
   // A former broker's record (the role was taken away) keeps its commissions, but not the block.
   const broker =
@@ -258,7 +337,9 @@ export async function getPersonPage(rawId: string): Promise<PersonPageResult> {
   // Their guest record's timeline, and a broker's edits (rate, team, contact).
   const customerTimeline = customer ? await listTimeline(db, { customerId: customer.id }) : [];
   const brokerTimeline = brokerRow ? await listTimeline(db, { brokerId: brokerRow.id }) : [];
-  const timeline = [...customerTimeline, ...brokerTimeline].sort((a, b) => b.at.getTime() - a.at.getTime());
+  const timeline = [...customerTimeline, ...brokerTimeline].sort(
+    (a, b) => b.at.getTime() - a.at.getTime()
+  );
 
   const name =
     customer?.name.trim() ||
@@ -307,6 +388,8 @@ export async function getPersonPage(rawId: string): Promise<PersonPageResult> {
     leads,
     assigned,
     crewWork,
+    captain: captainRow ? captainVM(captainRow, now) : null,
+    crew: crewRow ? { notes: crewRow.adminNotes } : null,
     owners: account?.owners ?? [],
     timeline,
     stripeHref: stripeCustomerHref(customer?.stripeCustomerId ?? account?.stripeCustomerId ?? null),
@@ -320,6 +403,9 @@ export async function getPersonPage(rawId: string): Promise<PersonPageResult> {
   };
   return { page };
 }
+
+/** One read per request: the page and its tab title share it. */
+export const getPersonPage = cache(readPersonPage);
 
 /** Add person, guest: finds them by email or phone first, so nobody is added twice. */
 export async function addGuest(raw: unknown): Promise<{ customerId: string; created: boolean }> {

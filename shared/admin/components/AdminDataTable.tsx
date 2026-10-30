@@ -7,7 +7,6 @@ import {
   type ColumnDef,
   type VisibilityState,
 } from "@tanstack/react-table";
-import type { LucideIcon } from "lucide-react";
 
 import {
   Table,
@@ -18,7 +17,7 @@ import {
   TableRow,
 } from "@/shared/components/ui/table";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { AdminEmptyState } from "./AdminEmptyState";
+import { EmptyState } from "./EmptyState";
 
 interface AdminDataTableProps<TData> {
   data: TData[];
@@ -27,8 +26,9 @@ interface AdminDataTableProps<TData> {
   columnVisibility?: VisibilityState;
   loading?: boolean;
   loadingLabel?: string;
-  emptyIcon: LucideIcon;
+  /** The empty panel's title, what's missing ("No boats match"). */
   emptyTitle: string;
+  /** The line under it: what fills the list, or what to try. */
   emptyDescription: string;
   onRowClick?: (row: TData) => void;
 }
@@ -60,7 +60,6 @@ export function AdminDataTable<TData>({
   columnVisibility,
   loading,
   loadingLabel = "Loading…",
-  emptyIcon,
   emptyTitle,
   emptyDescription,
   onRowClick,
@@ -84,7 +83,7 @@ export function AdminDataTable<TData>({
   }
 
   if (!data || data.length === 0) {
-    return <AdminEmptyState icon={emptyIcon} title={emptyTitle} description={emptyDescription} />;
+    return <EmptyState title={emptyTitle}>{emptyDescription}</EmptyState>;
   }
 
   return (
@@ -113,7 +112,10 @@ export function AdminDataTable<TData>({
           {table.getRowModel().rows.map((row) => (
             <TableRow
               key={row.id}
-              className={cn("border-glass-border hover:bg-glass-inset", onRowClick && "cursor-pointer")}
+              className={cn(
+                "border-glass-border hover:bg-glass-inset",
+                onRowClick && "cursor-pointer"
+              )}
               onClick={onRowClick ? () => onRowClick(row.original) : undefined}
             >
               {row.getVisibleCells().map((cell) => {

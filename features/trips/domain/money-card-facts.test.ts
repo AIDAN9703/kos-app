@@ -194,7 +194,7 @@ describe("moneyCardFacts", () => {
     expect(owner).toMatchObject({
       label: "Owner gets · Bayview Marine LLC",
       amountCents: -240_000,
-      detail: "4-hour net · direct deposit · releases Sun Nov 8",
+      detail: "4-hour net · direct deposit · releases Sun, Nov 8",
     });
     expect(card.whereItGoes.find((l) => l.kind === "COSTS")?.detail).toBe(
       "Captain Dan Ortiz $250 · Seabob vendor $200"
@@ -299,9 +299,9 @@ describe("ownerPayoutWords (admin's payout words on the card, PORTALS 8.7)", () 
 
   it("says where the pay is once the trip is over", () => {
     expect(ownerPayoutWords({ ...base, payouts: [payout("HELD", 120_000)] })).toBe(
-      "held in their Stripe · releases Sun Nov 8"
+      "held in their Stripe · releases Sun, Nov 8"
     );
-    expect(ownerPayoutWords({ ...base, method: "ZELLE" })).toBe("Zelle due Sun Nov 8");
+    expect(ownerPayoutWords({ ...base, method: "ZELLE" })).toBe("Zelle due Sun, Nov 8");
     expect(ownerPayoutWords({ ...base, payouts: [payout("PENDING")] })).toBe("payout in flight");
     expect(ownerPayoutWords({ ...base, payouts: [payout("PAID")], paidOutOn: "2026-11-09" })).toBe("paid Nov 9");
     expect(ownerPayoutWords({ ...base, payouts: [payout("FAILED")] })).toBe("payout failed");
@@ -309,10 +309,10 @@ describe("ownerPayoutWords (admin's payout words on the card, PORTALS 8.7)", () 
 
   it("puts them on the Owner gets line without naming Zelle twice", () => {
     const card = moneyCardFacts(source({ now: AFTER, boats: [{ ...kismet(), payoutMethod: "ZELLE" }] }));
-    expect(card.boats[0].payoutWords).toBe("Zelle due Sun Nov 8");
+    expect(card.boats[0].payoutWords).toBe("Zelle due Sun, Nov 8");
     const owner = moneyCard({ facts: card, today: "2026-11-08", timezone: NY, broughtBy: null }).whereItGoes.find(
       (l) => l.kind === "OWNER"
     );
-    expect(owner?.detail).toBe("4-hour net · Zelle due Sun Nov 8");
+    expect(owner?.detail).toBe("4-hour net · Zelle due Sun, Nov 8");
   });
 });

@@ -25,9 +25,9 @@ async function load<T>(work: Promise<T>, what: string): Promise<Loaded<T>> {
   }
 }
 
-/** A tab's total: "To collect · $9,804" in whole dollars, a commission total to the cent. */
-const withTotal = (label: string, cents: number | null, showCents = false) =>
-  cents ? `${label} · ${formatCentsAsCurrency(cents, { showCents })}` : label;
+/** A tab's total, in whole dollars like the others: "To collect · $9,804"; nothing at $0. */
+const withTotal = (label: string, cents: number | null) =>
+  cents ? `${label} · ${formatCentsAsCurrency(cents, { showCents: false })}` : label;
 
 /**
  * Money (PORTALS 9.9): To collect, To pay, Commissions and Report, as pill
@@ -44,32 +44,35 @@ export async function MoneyScreen({ tab, month }: { tab: MoneyTab; month: string
   ]);
 
   return (
-    <GlassPage compact>
+    <GlassPage>
       <GlassHeader
         title="Money"
         actions={
-          // On a phone the pills scroll sideways out to the screen's edges, not clipped at the gutter.
-          <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 [scrollbar-width:none] sm:-mx-1 sm:max-w-full sm:px-1">
-            <SegmentedNav
-              label="Money"
-              activeHref={moneyTabHref(tab)}
-              links={[
-                {
-                  href: moneyTabHref("collect"),
-                  label: withTotal("To collect", collect.ok ? collect.data.totalCents : null),
-                },
-                {
-                  href: moneyTabHref("pay"),
-                  label: withTotal("To pay", pay.ok ? pay.data.zelleCents : null),
-                },
-                {
-                  href: moneyTabHref("commissions"),
-                  label: withTotal("Commissions", commissions.ok ? commissions.data : null, true),
-                },
-                { href: moneyTabHref("report"), label: "Report" },
-              ]}
-            />
-          </div>
+          <SegmentedNav
+            label="Money"
+            fill
+            activeHref={moneyTabHref(tab)}
+            links={[
+              {
+                href: moneyTabHref("collect"),
+                label: withTotal("To collect", collect.ok ? collect.data.totalCents : null),
+              },
+              {
+                href: moneyTabHref("pay"),
+                label: withTotal("To pay", pay.ok ? pay.data.zelleCents : null),
+              },
+              {
+                href: moneyTabHref("commissions"),
+                label: withTotal("Commissions", commissions.ok ? commissions.data : null),
+              },
+              { href: moneyTabHref("report"), label: "Report" },
+            ]}
+            // On a phone the pills share the column's width (fill) and scroll in their track
+            // when the totals are long. The header's actions row is only as wide as what's in
+            // it, so the track asks for the screen's width and its own max-w-full holds it to
+            // the column: edge to edge of the content, never past it beside a scrollbar.
+            className="max-sm:w-screen"
+          />
         }
       />
       <div className="flex flex-col gap-5">

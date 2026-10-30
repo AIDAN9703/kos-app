@@ -27,7 +27,8 @@ test database. Nothing here touches the live site, real guests or real owners.
 ## 2. The owner portal and the broker portal
 
 **As an owner (read-only).** People → Owners → open the owner with a boat (not KOS
-fleet) → **Open as owner**. You see their portal as their Owner sees it, for 2 hours. A banner
+fleet) → **Open as owner**. You see their portal as the owner sees it, in the site's
+light look, for 2 hours. A banner
 says Read-only, and every save is refused. **Back to admin** in the banner brings you
 back.
 
@@ -119,6 +120,10 @@ everything they can see.
 - Luke's list: moving boats to their owners, trip 1003's payout, the 7 boats with no
   rate
 - Undo after a Needs you action
+- the night pass's calls (2026-10-30): the light owner portal, deleting a login, what
+  a broker preview shows, where a record's hero buttons go, one set of words across
+  pages, and the data to clean with Luke. `docs/SCHEMA-REVIEW.md` answers whether the
+  schema makes sense.
 
 **Not built yet:**
 - on To collect: Last reminder, Bank payments clearing, and Paid but the dates were

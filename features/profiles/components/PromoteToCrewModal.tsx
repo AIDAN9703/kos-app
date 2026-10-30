@@ -76,10 +76,9 @@ export function PromoteToCrewModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Promote to crew</DialogTitle>
+          <DialogTitle>Make {displayName} crew</DialogTitle>
           <DialogDescription>
-            Add a crew profile for <span className="font-medium">{displayName}</span>. They can be
-            assigned on bookings once their profile is <span className="font-medium">ACTIVE</span>.
+            Saving makes them active crew, so they can be put on trips.
           </DialogDescription>
         </DialogHeader>
 
@@ -90,12 +89,11 @@ export function PromoteToCrewModal({
               name="adminNotes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Internal notes (optional)</FormLabel>
+                  <FormLabel>Notes (optional, only staff see these)</FormLabel>
                   <FormControl>
                     <Textarea
                       {...field}
                       value={field.value || ""}
-                      className="min-h-[88px]"
                       placeholder="Anything ops should know"
                     />
                   </FormControl>
@@ -109,7 +107,7 @@ export function PromoteToCrewModal({
                 Cancel
               </Button>
               <Button type="submit" size="pill" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? "Saving…" : "Create crew profile"}
+                {form.formState.isSubmitting ? "Saving…" : "Make crew"}
               </Button>
             </DialogFooter>
           </form>

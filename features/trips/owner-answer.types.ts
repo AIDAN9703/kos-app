@@ -16,7 +16,7 @@ export interface OwnerCharterView {
   startsAt: Date;
   endsAt: Date;
   timezone: string;
-  /** "Sat, Nov 28 · 11:00 AM – 3:00 PM EST". */
+  /** "Sat, Nov 28 · 11:00 AM–3:00 PM EST". */
   localWhen: string;
   guestCount: number;
   occasion: string | null;

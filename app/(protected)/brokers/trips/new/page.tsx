@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { ComposerScreen } from "@/features/trips/components/composer/ComposerScreen";
+
+export const metadata: Metadata = { title: "New trip · Broker portal" };
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -8,5 +11,5 @@ export default async function BrokerNewTripPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
-  return <ComposerScreen params={await searchParams} path="/brokers/trips/new" />;
+  return <ComposerScreen params={await searchParams} portal="broker" path="/brokers/trips/new" />;
 }

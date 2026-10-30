@@ -1,12 +1,16 @@
+import type { Metadata } from "next";
 import { listAddOns } from "@/features/add-ons/add-on.data";
 import { addOnSearchParamsCache } from "@/features/add-ons/searchParams";
 import { AdminAddOnFilter } from "@/features/add-ons/components/AdminAddOnFilter";
 import { AdminAddOnsTable } from "@/features/add-ons/components/AdminAddOnsTable";
 import { AdminAddOnTablePagination } from "@/features/add-ons/components/AdminAddOnTablePagination";
+import { NewAddOnButton } from "@/features/add-ons/components/NewAddOnButton";
 import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
 import type { SearchParams } from "nuqs/server";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+
+export const metadata: Metadata = { title: "Add-ons · Settings · Admin" };
 
 /** Settings > Add-ons: the catalog boats pick their extras from. */
 export default async function AddOnsPage({
@@ -25,12 +29,12 @@ export default async function AddOnsPage({
   });
 
   return (
-    <GlassPage fill compact>
+    <GlassPage fill>
       <AdminListShell
         toolbar={
           <>
             <GlassHeader title="Settings" />
-            <SettingsTabs />
+            <SettingsTabs action={<NewAddOnButton />} />
             <AdminAddOnFilter />
           </>
         }

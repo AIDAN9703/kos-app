@@ -114,7 +114,7 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Cancel and refund {trip.tripRef}</DialogTitle>
@@ -271,22 +271,11 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
           </div>
 
           {/* "Go back", not "Cancel", beside the Cancel trip button. */}
-          <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="glass"
-              className="border-0"
-              onClick={onClose}
-              disabled={busy}
-            >
+          <DialogFooter>
+            <Button type="button" variant="glass" size="pill" onClick={onClose} disabled={busy}>
               Go back
             </Button>
-            <Button
-              type="submit"
-              variant="destructive"
-              className="rounded-full px-5 font-semibold"
-              disabled={busy || !valid}
-            >
+            <Button type="submit" variant="destructive" size="pill" disabled={busy || !valid}>
               {busy ? <Loader2 className="size-4 animate-spin" /> : "Cancel trip"}
             </Button>
           </DialogFooter>

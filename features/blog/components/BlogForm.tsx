@@ -1,14 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { format } from "date-fns";
 import { z } from "zod";
 import { ImagePlus, Loader2, Upload, X } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
+import { DateTimePicker } from "@/shared/components/ui/date-time-picker";
 import { Input } from "@/shared/components/ui/input";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { Field } from "@/shared/components/ui/field";
@@ -20,12 +20,14 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Switch } from "@/shared/components/ui/switch";
-import { GlassPanel } from "@/shared/admin/components/glass";
+import { GlassColumns, GlassHeader, GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { BLOG_CATEGORY_LABELS } from "@/features/blog/blog.constants";
 import { createBlogPost, updateBlogPost } from "@/features/blog/actions/admin-blog-actions";
 import type { BlogPostInput } from "@/features/blog/blog.validation";
 import type { BlogDetails, BlogStatus } from "@/features/blog/blog.types";
+import { BlogPostActions } from "@/features/blog/components/admin/BlogPostActions";
+import { postHeadline } from "@/features/blog/components/admin/blog-words";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
 // Validation schema
@@ -76,13 +78,13 @@ type TextName =
   | "author"
   | "imageAlt"
   | "metaTitle"
-  | "metaDescription"
-  | "publishedAt"
-  | "scheduledFor";
+  | "metaDescription";
 
 interface BlogFormProps {
   mode: "create" | "edit";
   initialData?: BlogDetails;
+  /** The title row's words: the post's name, and its chip and numbers under it. */
+  header: { title: ReactNode; meta?: ReactNode };
 }
 
 const categoryOptions = Object.entries(BLOG_CATEGORY_LABELS).map(([value, label]) => ({
@@ -91,12 +93,12 @@ const categoryOptions = Object.entries(BLOG_CATEGORY_LABELS).map(([value, label]
 }));
 
 /**
- * A stored instant as a datetime-local value ("2026-11-21T14:30") on the
- * browser's clock. Saving reads the value back with `new Date(value)`, which
- * is local time too, so the time survives a save unchanged.
+ * A stored instant as the date pickers hold it, an ISO string. They show
+ * and pick it on the team's clock (Eastern, named in the field); saving
+ * reads it back with `new Date(value)`.
  */
-function toLocalInput(instant: Date | string | null | undefined): string {
-  return instant ? format(new Date(instant), "yyyy-MM-dd'T'HH:mm") : "";
+function toIso(instant: Date | string | null | undefined): string {
+  return instant ? new Date(instant).toISOString() : "";
 }
 
 const STATUS_OPTIONS: { value: BlogStatus; label: string }[] = [
@@ -107,11 +109,11 @@ const STATUS_OPTIONS: { value: BlogStatus; label: string }[] = [
 ];
 
 /**
- * Writing or editing a news post: the words on the left; publishing, the
- * image and the search-engine text on the right; Cancel and Save pinned at
- * the bottom.
+ * Writing or editing a news post: the title row with Save (the back arrow
+ * leaves without saving), the words on the left; publishing, the image and
+ * the search-engine text on the right.
  */
-export default function BlogForm({ mode, initialData }: BlogFormProps) {
+export default function BlogForm({ mode, initialData, header }: BlogFormProps) {
   const router = useRouter();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -132,8 +134,8 @@ export default function BlogForm({ mode, initialData }: BlogFormProps) {
       imageAlt: initialData?.imageAlt || "",
       metaTitle: initialData?.metaTitle || "",
       metaDescription: initialData?.metaDescription || "",
-      publishedAt: toLocalInput(initialData?.publishedAt),
-      scheduledFor: toLocalInput(initialData?.scheduledFor),
+      publishedAt: toIso(initialData?.publishedAt),
+      scheduledFor: toIso(initialData?.scheduledFor),
     },
   });
 
@@ -230,296 +232,348 @@ export default function BlogForm({ mode, initialData }: BlogFormProps) {
     }
   };
 
+  // Outside the form, tied to it by id, so the header's menu and its dialog aren't inside the form.
+  const save = (
+    <Button type="submit" form="blog-form" size="pill" disabled={isSubmitting}>
+      {isSubmitting ? <Loader2 className="animate-spin" /> : null}
+      {isSubmitting
+        ? mode === "create"
+          ? "Creating…"
+          : "Saving…"
+        : mode === "create"
+          ? "Create post"
+          : "Save changes"}
+    </Button>
+  );
+
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
-        <GlassPanel title="Post" className="gap-5">
-          <Field label="Title" htmlFor="blog-title" required error={errors.title?.message}>
-            <Input
-              id="blog-title"
-              aria-describedby="blog-title-message"
-              placeholder="Five sandbars worth the trip this summer"
-              aria-invalid={!!errors.title}
-              {...text("title")}
+    <>
+      <GlassHeader
+        back="/admin/settings/blog"
+        title={header.title}
+        meta={header.meta}
+        actions={
+          initialData ? (
+            <BlogPostActions
+              id={initialData.id}
+              title={postHeadline(initialData.title)}
+              slug={initialData.slug}
+              published={initialData.status === "PUBLISHED"}
+              save={save}
             />
-          </Field>
+          ) : (
+            save
+          )
+        }
+      />
+      <form id="blog-form" onSubmit={form.handleSubmit(onSubmit)}>
+        <GlassColumns
+          side={
+            <>
+              <GlassPanel title="Publishing">
+                <Field label="Status">
+                  <SegmentedPills
+                    label="Status"
+                    size="sm"
+                    options={STATUS_OPTIONS}
+                    value={watchedStatus}
+                    onChange={(status) => form.setValue("status", status, { shouldDirty: true })}
+                  />
+                </Field>
 
-          <Field
-            label="URL slug"
-            htmlFor="blog-slug"
-            required
-            error={errors.slug?.message}
-            hint={
-              <>
-                Lowercase letters, numbers and hyphens. The post lives at /news/
-                <span className="text-foreground/85">{slug || "your-slug"}</span>
-              </>
-            }
-          >
-            <Input
-              id="blog-slug"
-              aria-describedby="blog-slug-message"
-              placeholder="five-sandbars-worth-the-trip"
-              aria-invalid={!!errors.slug}
-              {...text("slug")}
-            />
-          </Field>
-
-          <Field
-            label="Excerpt"
-            htmlFor="blog-excerpt"
-            required
-            error={errors.excerpt?.message}
-            hint={`Shown in post previews. ${excerptLength}/500 characters.`}
-          >
-            <Textarea
-              id="blog-excerpt"
-              aria-describedby="blog-excerpt-message"
-              rows={3}
-              placeholder="Our captains' favorite spots to anchor, swim and spend the afternoon."
-              aria-invalid={!!errors.excerpt}
-              {...text("excerpt")}
-            />
-          </Field>
-
-          <Field label="Content" htmlFor="blog-content" required error={errors.content?.message}>
-            <Textarea
-              id="blog-content"
-              aria-describedby="blog-content-message"
-              rows={16}
-              className="font-mono"
-              aria-invalid={!!errors.content}
-              {...text("content")}
-            />
-          </Field>
-        </GlassPanel>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <GlassPanel title="Publishing" className="gap-5">
-            <Field label="Status">
-              <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-                <SegmentedPills
-                  label="Status"
-                  size="sm"
-                  options={STATUS_OPTIONS}
-                  value={watchedStatus}
-                  onChange={(status) => form.setValue("status", status, { shouldDirty: true })}
-                />
-              </div>
-            </Field>
-
-            {watchedStatus === "PUBLISHED" && (
-              <Field
-                label="Publish date"
-                htmlFor="blog-published-at"
-                optional
-                hint="Leave empty to use the current date and time."
-                error={errors.publishedAt?.message}
-              >
-                <Input
-                  id="blog-published-at"
-                  aria-describedby="blog-published-at-message"
-                  type="datetime-local"
-                  {...text("publishedAt")}
-                />
-              </Field>
-            )}
-
-            {watchedStatus === "SCHEDULED" && (
-              <Field
-                label="Publish on"
-                htmlFor="blog-scheduled-for"
-                hint="When the post goes live on its own."
-                error={errors.scheduledFor?.message}
-              >
-                <Input
-                  id="blog-scheduled-for"
-                  aria-describedby="blog-scheduled-for-message"
-                  type="datetime-local"
-                  {...text("scheduledFor")}
-                />
-              </Field>
-            )}
-
-            <Field label="Category" htmlFor="blog-category" error={errors.category?.message}>
-              <Controller
-                control={form.control}
-                name="category"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="blog-category" aria-describedby="blog-category-message">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categoryOptions.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {option.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                {watchedStatus === "PUBLISHED" && (
+                  <Field
+                    label="Publish date"
+                    htmlFor="blog-published-at"
+                    optional
+                    hint="Leave empty to use the current date and time."
+                    error={errors.publishedAt?.message}
+                  >
+                    <Controller
+                      control={form.control}
+                      name="publishedAt"
+                      render={({ field }) => (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <DateTimePicker
+                            id="blog-published-at"
+                            value={field.value}
+                            onChange={field.onChange}
+                            placeholder="Now"
+                            className="min-w-56 flex-1"
+                          />
+                          {/* The picker can't be emptied, so going back to "now" is its
+                              own button. A post already published keeps its date. */}
+                          {field.value && !initialData?.publishedAt ? (
+                            <Button
+                              type="button"
+                              variant="glass"
+                              size="pill-sm"
+                              onClick={() => field.onChange("")}
+                            >
+                              Use now
+                            </Button>
+                          ) : null}
+                        </div>
+                      )}
+                    />
+                  </Field>
                 )}
-              />
-            </Field>
 
-            <Field
-              label="Author"
-              htmlFor="blog-author"
-              required
-              hint="The person who wrote the post."
-              error={errors.author?.message}
-            >
-              <Input
-                id="blog-author"
-                aria-describedby="blog-author-message"
-                aria-invalid={!!errors.author}
-                {...text("author")}
-              />
-            </Field>
+                {watchedStatus === "SCHEDULED" && (
+                  <Field
+                    label="Publish on"
+                    htmlFor="blog-scheduled-for"
+                    hint="When the post goes live on its own."
+                    error={errors.scheduledFor?.message}
+                  >
+                    <Controller
+                      control={form.control}
+                      name="scheduledFor"
+                      render={({ field }) => (
+                        <DateTimePicker
+                          id="blog-scheduled-for"
+                          value={field.value}
+                          onChange={field.onChange}
+                        />
+                      )}
+                    />
+                  </Field>
+                )}
 
-            <Controller
-              control={form.control}
-              name="isFeatured"
-              render={({ field }) => (
-                <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-glass-border pt-4">
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium text-foreground">Featured</span>
-                    <span className="block text-[13px] text-muted-foreground">
-                      Featured posts appear prominently on the news page.
-                    </span>
-                  </span>
-                  <Switch checked={field.value} onCheckedChange={field.onChange} />
-                </label>
-              )}
-            />
-          </GlassPanel>
+                <Field label="Category" htmlFor="blog-category" error={errors.category?.message}>
+                  <Controller
+                    control={form.control}
+                    name="category"
+                    render={({ field }) => (
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <SelectTrigger id="blog-category" aria-describedby="blog-category-message">
+                          {/* The label as children: Radix fills SelectValue only after hydration. */}
+                          <SelectValue>{BLOG_CATEGORY_LABELS[field.value]}</SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {categoryOptions.map((option) => (
+                            <SelectItem key={option.value} value={option.value}>
+                              {option.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  />
+                </Field>
 
-          <GlassPanel title="Image" className="gap-4">
-            {featuredImage ? (
-              <div className="relative overflow-hidden rounded-xl ring-1 ring-glass-border">
-                <Image
-                  src={featuredImage}
-                  alt="Featured image preview"
-                  width={640}
-                  height={400}
-                  className="aspect-[16/10] w-full object-cover"
-                />
-                <Button
-                  type="button"
-                  variant="glass"
-                  size="icon"
-                  aria-label="Remove image"
-                  className="absolute right-2 top-2 size-9 rounded-full border-0 backdrop-blur-xl"
-                  onClick={() => form.setValue("featuredImage", "", { shouldDirty: true })}
+                <Field
+                  label="Author"
+                  htmlFor="blog-author"
+                  required
+                  hint="The person who wrote the post."
+                  error={errors.author?.message}
                 >
-                  <X className="size-4" />
-                </Button>
-              </div>
-            ) : (
-              <div className="flex aspect-[16/10] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-input text-sm text-muted-foreground">
-                <ImagePlus className="size-6" />
-                No image yet
-              </div>
-            )}
+                  <Input
+                    id="blog-author"
+                    aria-describedby="blog-author-message"
+                    aria-invalid={!!errors.author}
+                    {...text("author")}
+                  />
+                </Field>
 
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleImageUpload(file);
-              }}
-              className="hidden"
-              id="image-upload"
-            />
-            <label htmlFor="image-upload" className="self-start">
-              <Button
-                type="button"
-                variant="glass"
-                className="cursor-pointer border-0"
-                disabled={imageUploading}
-                asChild
-              >
-                <span>
-                  {imageUploading ? <Loader2 className="animate-spin" /> : <Upload />}
-                  {imageUploading ? "Uploading…" : featuredImage ? "Replace image" : "Upload image"}
-                </span>
-              </Button>
-            </label>
-
-            {featuredImage ? (
-              <Field
-                label="Alt text"
-                htmlFor="blog-image-alt"
-                optional
-                hint="Describes the image for people using screen readers."
-              >
-                <Input
-                  id="blog-image-alt"
-                  aria-describedby="blog-image-alt-message"
-                  placeholder="A center console anchored off a sandbar at sunset"
-                  {...text("imageAlt")}
+                <Controller
+                  control={form.control}
+                  name="isFeatured"
+                  render={({ field }) => (
+                    <label className="flex cursor-pointer items-center justify-between gap-4 border-t border-glass-border pt-4">
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-foreground">Featured</span>
+                        <span className="block text-[13px] text-muted-foreground">
+                          Featured posts appear prominently on the news page.
+                        </span>
+                      </span>
+                      <Switch checked={field.value} onCheckedChange={field.onChange} />
+                    </label>
+                  )}
                 />
-              </Field>
-            ) : null}
-          </GlassPanel>
+              </GlassPanel>
 
-          <GlassPanel title="Search engines" className="gap-5">
-            <Field
-              label="Meta title"
-              htmlFor="blog-meta-title"
-              optional
-              error={errors.metaTitle?.message}
-              hint={`Best at 50 to 60 characters. ${metaTitleLength}/60.`}
-            >
+              <GlassPanel title="Image">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) handleImageUpload(file);
+                    e.target.value = "";
+                  }}
+                  className="hidden"
+                  id="image-upload"
+                  disabled={imageUploading}
+                />
+                {featuredImage ? (
+                  <>
+                    <div className="relative overflow-hidden rounded-xl ring-1 ring-glass-border">
+                      <Image
+                        src={featuredImage}
+                        alt="Featured image preview"
+                        width={640}
+                        height={400}
+                        className="aspect-[16/10] w-full object-cover"
+                      />
+                      <Button
+                        type="button"
+                        variant="glass"
+                        size="icon-round"
+                        aria-label="Remove image"
+                        className="absolute right-2 top-2 backdrop-blur-xl"
+                        onClick={() => form.setValue("featuredImage", "", { shouldDirty: true })}
+                      >
+                        <X className="size-4" />
+                      </Button>
+                    </div>
+                    <label htmlFor="image-upload" className="self-start">
+                      <Button
+                        type="button"
+                        variant="glass"
+                        size="pill"
+                        className="cursor-pointer"
+                        disabled={imageUploading}
+                        asChild
+                      >
+                        <span>
+                          {imageUploading ? <Loader2 className="animate-spin" /> : <Upload />}
+                          {imageUploading ? "Uploading…" : "Replace image"}
+                        </span>
+                      </Button>
+                    </label>
+                    <Field
+                      label="Alt text"
+                      htmlFor="blog-image-alt"
+                      optional
+                      hint="Describes the image for people using screen readers."
+                    >
+                      <Input
+                        id="blog-image-alt"
+                        aria-describedby="blog-image-alt-message"
+                        placeholder="A center console anchored off a sandbar at sunset"
+                        {...text("imageAlt")}
+                      />
+                    </Field>
+                  </>
+                ) : (
+                  // The same drop-in as a campaign's image: the box is the button.
+                  <label
+                    htmlFor="image-upload"
+                    className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-input px-4 py-6 text-sm text-muted-foreground transition-colors hover:border-primary/60 hover:text-foreground"
+                  >
+                    {imageUploading ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <ImagePlus className="size-4" />
+                    )}
+                    {imageUploading ? "Uploading…" : "Add an image"}
+                  </label>
+                )}
+              </GlassPanel>
+
+              <GlassPanel title="Search engines">
+                <Field
+                  label="Meta title"
+                  htmlFor="blog-meta-title"
+                  optional
+                  error={errors.metaTitle?.message}
+                  hint={`Best at 50 to 60 characters. ${metaTitleLength}/60.`}
+                >
+                  <Input
+                    id="blog-meta-title"
+                    aria-describedby="blog-meta-title-message"
+                    aria-invalid={!!errors.metaTitle}
+                    {...text("metaTitle")}
+                  />
+                </Field>
+                <Field
+                  label="Meta description"
+                  htmlFor="blog-meta-description"
+                  optional
+                  error={errors.metaDescription?.message}
+                  hint={`Best at 150 to 160 characters. ${metaDescriptionLength}/160.`}
+                >
+                  <Textarea
+                    id="blog-meta-description"
+                    aria-describedby="blog-meta-description-message"
+                    rows={3}
+                    aria-invalid={!!errors.metaDescription}
+                    {...text("metaDescription")}
+                  />
+                </Field>
+              </GlassPanel>
+            </>
+          }
+        >
+          <GlassPanel title="Post">
+            <Field label="Title" htmlFor="blog-title" required error={errors.title?.message}>
               <Input
-                id="blog-meta-title"
-                aria-describedby="blog-meta-title-message"
-                aria-invalid={!!errors.metaTitle}
-                {...text("metaTitle")}
+                id="blog-title"
+                aria-describedby="blog-title-message"
+                placeholder="Five sandbars worth the trip this summer"
+                aria-invalid={!!errors.title}
+                {...text("title")}
               />
             </Field>
+
             <Field
-              label="Meta description"
-              htmlFor="blog-meta-description"
-              optional
-              error={errors.metaDescription?.message}
-              hint={`Best at 150 to 160 characters. ${metaDescriptionLength}/160.`}
+              label="URL slug"
+              htmlFor="blog-slug"
+              required
+              error={errors.slug?.message}
+              hint={
+                <>
+                  Lowercase letters, numbers and hyphens. The post lives at /news/
+                  <span className="text-foreground/85">{slug || "your-slug"}</span>
+                </>
+              }
+            >
+              <Input
+                id="blog-slug"
+                aria-describedby="blog-slug-message"
+                placeholder="five-sandbars-worth-the-trip"
+                aria-invalid={!!errors.slug}
+                {...text("slug")}
+              />
+            </Field>
+
+            <Field
+              label="Excerpt"
+              htmlFor="blog-excerpt"
+              required
+              error={errors.excerpt?.message}
+              hint={`Shown in post previews. ${excerptLength}/500 characters.`}
             >
               <Textarea
-                id="blog-meta-description"
-                aria-describedby="blog-meta-description-message"
+                id="blog-excerpt"
+                aria-describedby="blog-excerpt-message"
                 rows={3}
-                aria-invalid={!!errors.metaDescription}
-                {...text("metaDescription")}
+                placeholder="Our captains' favorite spots to anchor, swim and spend the afternoon."
+                aria-invalid={!!errors.excerpt}
+                {...text("excerpt")}
+              />
+            </Field>
+
+            <Field
+              label="Content"
+              htmlFor="blog-content"
+              required
+              error={errors.content?.message}
+              hint="Plain text, shown on the site as it's typed here: each new line stays a new line."
+            >
+              <Textarea
+                id="blog-content"
+                aria-describedby="blog-content-message"
+                rows={16}
+                aria-invalid={!!errors.content}
+                {...text("content")}
               />
             </Field>
           </GlassPanel>
-        </div>
-      </div>
-
-      {/* Cancel and Save stay in reach on a long post. */}
-      <div className="glass-panel sticky bottom-4 z-20 flex items-center gap-2 self-end rounded-full p-1.5">
-        <Button
-          type="button"
-          variant="glass"
-          size="pill"
-          onClick={() => router.replace("/admin/settings/blog")}
-          disabled={isSubmitting}
-        >
-          Cancel
-        </Button>
-        <Button type="submit" size="pill" disabled={isSubmitting}>
-          {isSubmitting ? <Loader2 className="animate-spin" /> : null}
-          {isSubmitting
-            ? mode === "create"
-              ? "Creating…"
-              : "Saving…"
-            : mode === "create"
-              ? "Create post"
-              : "Save changes"}
-        </Button>
-      </div>
-    </form>
+        </GlassColumns>
+      </form>
+    </>
   );
 }

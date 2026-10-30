@@ -118,7 +118,8 @@ export function captainFit(
     const [c] = clashes;
     return {
       status: "busy",
-      reason: `On ${refList(clashes)} · ${clock(c!.startsAt, slot)} – ${clock(c!.endsAt, slot)}`,
+      // No spaces around the dash, as the picker writes the boat's own time (formatBoatWhen).
+      reason: `On ${refList(clashes)} · ${clock(c!.startsAt, slot)}–${clock(c!.endsAt, slot)}`,
     };
   }
   if (clashes.length > 1) return { status: "busy", reason: `On ${refList(clashes)}` };

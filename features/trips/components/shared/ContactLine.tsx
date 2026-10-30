@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Mail, Phone } from "lucide-react";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
+import { mailableEmail } from "@/shared/lib/utils/people-display";
 
 /**
  * A record header's contact line (PORTALS 9.3), along the bottom of the
@@ -17,12 +18,14 @@ export function ContactLine({
   phone: string | null;
   assignee: ReactNode;
 }) {
+  // A stand-in login address (…@kos.placeholder) mails nowhere: it reads as no email.
+  const shownEmail = mailableEmail(email);
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-glass-border px-5 py-3 text-sm md:px-7">
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-glass-border px-5 py-3 text-sm">
       <span className="flex min-w-0 items-center gap-2">
         <Mail className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        {email ? (
-          <CopyableText value={email} label="email" className="text-sm text-foreground" />
+        {shownEmail ? (
+          <CopyableText value={shownEmail} label="email" className="text-sm text-foreground" />
         ) : (
           <span className="text-muted-foreground">No email</span>
         )}

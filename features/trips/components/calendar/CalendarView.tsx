@@ -34,6 +34,7 @@ import {
 } from "@/features/availability/fleet.types";
 import { pickableRegions, regionNameIn } from "@/features/settings/domain/regions";
 import type { RegionChoice } from "@/features/settings/settings.types";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import {
   FilterChips,
@@ -44,6 +45,7 @@ import {
   type FilterChipItem,
 } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { newTripHref } from "../composer/composer-href";
 import { calendarSearchParams } from "./calendar-search-params";
 import { CalendarDayList } from "./CalendarDayList";
@@ -69,8 +71,8 @@ function useGuestsDraft(value: number | null, commit: (n: number) => void) {
 /**
  * The Calendar (PORTALS 9.5): the title, the Find a free boat panel with its
  * answer, then the grid with its range, Filters (region, size, owner) and
- * key. Everything is in the URL; a
- * change loads the page again, and what's on screen dims meanwhile.
+ * key. Everything is in the URL; a change loads the page again, and what's
+ * on screen dims meanwhile.
  */
 export function CalendarView({
   vm,
@@ -145,10 +147,15 @@ export function CalendarView({
       from: vm.days.includes(date) ? params.from : date,
     });
 
+  // Without Find's answer the grid takes the rest of the screen and is the one thing that
+  // scrolls. With it, the page scrolls (the answer comes first) and the grid keeps a screen's
+  // height. Phones always scroll the page: the day list is the page.
+  const fill = !findOn;
+
   return (
-    <GlassPage compact>
+    <GlassPage fill={fill} className={fill ? "max-md:flex-none" : undefined}>
       <GlassHeader title="Calendar" />
-      <div className="flex flex-col gap-4">
+      <div className={cn("flex flex-col gap-5", fill && "md:min-h-0 md:flex-1")}>
         <GlassPanel
           title="Find a free boat"
           aside={
@@ -156,18 +163,18 @@ export function CalendarView({
               <Button
                 type="button"
                 variant="glass"
-                size="sm"
-                className="h-8 gap-1.5 rounded-full border-0 px-3.5"
+                size="pill-sm"
                 onClick={() => void setParams({ date: null, at: null, len: null, guests: null })}
               >
-                <X className="size-3.5" />
+                <X />
                 Clear
               </Button>
             ) : null
           }
-          className="gap-4 p-5 md:p-6"
+          className="shrink-0"
         >
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-end">
+          {/* Two columns even on a phone (Date beside Start), so Find doesn't fill the first screen. */}
+          <div className="grid grid-cols-2 gap-4 lg:flex lg:flex-wrap lg:items-end">
             <DateField value={findDate} onChange={setDate} className="lg:w-52" />
             <StartField
               value={startMinute}
@@ -176,9 +183,9 @@ export function CalendarView({
             />
             <LengthField
               value={length}
-              style="short"
+              style="long"
               onChange={(l) => void setParams({ len: formatSlotLength(l) })}
-              className="sm:col-span-2 lg:col-span-1"
+              className="col-span-2 min-w-0 lg:col-span-1"
             />
             <GuestsField value={guests} onChange={setGuests} className="lg:w-48" />
           </div>
@@ -209,106 +216,109 @@ export function CalendarView({
           ) : null}
         </GlassPanel>
 
-        <GlassPanel className="gap-4 px-3 py-5 md:px-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-1 md:px-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <Button
-                type="button"
-                variant="glass"
-                size="icon"
-                aria-label={`Previous ${GRID_RANGE_LABELS[vm.range].toLowerCase()}`}
-                className="size-10 rounded-full border-0"
-                onClick={() => void setParams({ from: shiftGrid(vm.from, vm.range, -1) })}
-              >
-                <ChevronLeft className="size-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="glass"
-                size="icon"
-                aria-label={`Next ${GRID_RANGE_LABELS[vm.range].toLowerCase()}`}
-                className="size-10 rounded-full border-0"
-                onClick={() => void setParams({ from: shiftGrid(vm.from, vm.range, 1) })}
-              >
-                <ChevronRight className="size-4" />
-              </Button>
-              <h2 className="ml-2 truncate text-[15px] font-semibold tracking-tight">
-                {gridTitle(vm.days, vm.range)}
-              </h2>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="glass"
-                className="border-0 px-4 font-semibold"
-                onClick={() => void setParams({ from: null })}
-              >
-                Today
-              </Button>
-              <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
+        {/* Edge to edge: the grid runs to the panel's sides under its own toolbar. */}
+        <GlassPanel flush className={cn(fill && "md:min-h-0 md:flex-1")}>
+          <div className="flex shrink-0 flex-col gap-4 px-5 pt-5 pb-4">
+            {/* Today and the arrows by the range's name; the range and Filters on the right
+                (on a phone, a row of their own). */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="pill"
+                  onClick={() => void setParams({ from: null })}
+                >
+                  Today
+                </Button>
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="icon-round"
+                  aria-label={`Previous ${GRID_RANGE_LABELS[vm.range].toLowerCase()}`}
+                  onClick={() => void setParams({ from: shiftGrid(vm.from, vm.range, -1) })}
+                >
+                  <ChevronLeft />
+                </Button>
+                <Button
+                  type="button"
+                  variant="glass"
+                  size="icon-round"
+                  aria-label={`Next ${GRID_RANGE_LABELS[vm.range].toLowerCase()}`}
+                  onClick={() => void setParams({ from: shiftGrid(vm.from, vm.range, 1) })}
+                >
+                  <ChevronRight />
+                </Button>
+                <h2 className="ml-1 truncate text-[15px] font-semibold tracking-tight">
+                  {gridTitle(vm.days, vm.range)}
+                </h2>
+              </div>
+              <div className="flex min-w-0 items-center gap-2 max-sm:w-full">
                 <SegmentedPills
                   label="Range"
                   value={vm.range}
                   onChange={(r) => void setParams({ range: r === "14" ? null : r })}
                   options={GRID_RANGES.map((r) => ({ value: r, label: GRID_RANGE_LABELS[r] }))}
+                  // A phone shares the row with Filters.
+                  fill
+                  className="max-sm:min-w-0 max-sm:flex-1"
                 />
-              </div>
-              <FilterPopover activeCount={chips.length} onClearAll={clearFilters}>
-                <FilterField icon={MapPin} label="Region">
-                  <FilterSelect
-                    value={params.region}
-                    onChange={(region) => void setParams({ region })}
-                    options={pickableRegions(regions, params.region).map((r) => r.id)}
-                    placeholder="All regions"
-                    allLabel="All regions"
-                    width="w-full"
-                    renderLabel={(r) => regionNameIn(regions, r)}
-                  />
-                </FilterField>
-                <FilterField icon={Users} label="Size">
-                  <FilterSelect
-                    value={params.size}
-                    onChange={(size) => void setParams({ size })}
-                    options={BOAT_SIZES}
-                    placeholder="Any size"
-                    allLabel="Any size"
-                    width="w-full"
-                    renderLabel={(s) => BOAT_SIZE_LABELS[s]}
-                  />
-                </FilterField>
-                {/* No owners for an outside broker (PORTALS 5.1): no names, so no filter. */}
-                {vm.owners.length > 0 ? (
-                  <FilterField icon={UserRound} label="Owner">
+                <FilterPopover activeCount={chips.length} onClearAll={clearFilters}>
+                  <FilterField icon={MapPin} label="Region">
                     <FilterSelect
-                      value={params.owner}
-                      onChange={(owner) => void setParams({ owner })}
-                      options={vm.owners.map((o) => o.id)}
-                      placeholder="All owners"
-                      allLabel="All owners"
+                      value={params.region}
+                      onChange={(region) => void setParams({ region })}
+                      options={pickableRegions(regions, params.region).map((r) => r.id)}
+                      placeholder="All regions"
+                      allLabel="All regions"
                       width="w-full"
-                      renderLabel={ownerName}
+                      renderLabel={(r) => regionNameIn(regions, r)}
                     />
                   </FilterField>
-                ) : null}
-              </FilterPopover>
+                  <FilterField icon={Users} label="Size">
+                    <FilterSelect
+                      value={params.size}
+                      onChange={(size) => void setParams({ size })}
+                      options={BOAT_SIZES}
+                      placeholder="Any size"
+                      allLabel="Any size"
+                      width="w-full"
+                      renderLabel={(s) => BOAT_SIZE_LABELS[s]}
+                    />
+                  </FilterField>
+                  {/* No owners for an outside broker (PORTALS 5.1): no names, so no filter. */}
+                  {vm.owners.length > 0 ? (
+                    <FilterField icon={UserRound} label="Owner">
+                      <FilterSelect
+                        value={params.owner}
+                        onChange={(owner) => void setParams({ owner })}
+                        options={vm.owners.map((o) => o.id)}
+                        placeholder="All owners"
+                        allLabel="All owners"
+                        width="w-full"
+                        renderLabel={ownerName}
+                      />
+                    </FilterField>
+                  ) : null}
+                </FilterPopover>
+              </div>
             </div>
+            <FilterChips chips={chips} onClearAll={clearFilters} />
           </div>
 
-          <FilterChips chips={chips} onClearAll={clearFilters} />
-
           {vm.rows.length === 0 ? (
-            <p className="px-1 py-6 text-center text-sm text-muted-foreground md:px-2">
-              No boats match these filters.
-            </p>
+            <div className="px-5 pb-5">
+              <EmptyLine>No boats match these filters.</EmptyLine>
+            </div>
           ) : (
             <>
-              <div className="hidden md:block">
-                <FleetGrid vm={vm} slot={slot} dim={pending} />
+              <div className={cn("hidden md:flex md:flex-col", fill && "md:min-h-0 md:flex-1")}>
+                <FleetGrid vm={vm} slot={slot} dim={pending} fill={fill} />
               </div>
-              <div className="px-1 md:hidden">
+              <div className="px-5 pb-5 md:hidden">
                 <CalendarDayList vm={vm} dim={pending} />
               </div>
-              <div className="hidden flex-wrap items-center justify-between gap-x-6 gap-y-2 px-2 md:flex">
+              <div className="hidden shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-glass-border px-5 py-4 md:flex">
                 <p className="text-xs text-muted-foreground">
                   Click a free day to start a trip there.
                   {vm.canBlock ? " Drag across a row to block days." : ""}

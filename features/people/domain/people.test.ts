@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalHref,
   formatBps,
-  initials,
   monthOf,
   parsePercentToBps,
+  peopleFiltersFor,
   personRoles,
   pillKeyNumber,
   resolveCanonicalPerson,
@@ -47,43 +47,46 @@ function facts(over: Partial<PersonFacts> = {}): PersonFacts {
   };
 }
 
-describe("initials", () => {
-  it("takes the first letters of the first two words", () => {
-    expect(initials("Maria Alvarez")).toBe("MA");
-    expect(initials("bayview marine llc")).toBe("BM");
-  });
-  it("uses two letters of a single word, and ? for nothing", () => {
-    expect(initials("Kismet")).toBe("KI");
-    expect(initials("A")).toBe("A");
-    expect(initials("   ")).toBe("?");
-  });
-  it("skips punctuation", () => {
-    expect(initials("(Dan) O'Neil")).toBe("DO");
-  });
-});
-
 describe("personRoles", () => {
   it("lists the chips in the PORTALS order", () => {
     expect(
-      personRoles({ guest: true, crew: false, captain: true, owner: true, broker: true, staff: true })
+      personRoles({
+        guest: true,
+        crew: false,
+        captain: true,
+        owner: true,
+        broker: true,
+        staff: true,
+      })
     ).toEqual(["staff", "broker", "owner", "captain", "guest"]);
   });
   it("is empty when nothing applies", () => {
     expect(
-      personRoles({ guest: false, crew: false, captain: false, owner: false, broker: false, staff: false })
+      personRoles({
+        guest: false,
+        crew: false,
+        captain: false,
+        owner: false,
+        broker: false,
+        staff: false,
+      })
     ).toEqual([]);
   });
 });
 
 describe("rolesOfPerson", () => {
-  const base = { userRoles: [], brokerRecordOnly: false, ownerMember: false, hasCustomer: false, dealings: false };
+  const base = {
+    userRoles: [],
+    brokerRecordOnly: false,
+    ownerMember: false,
+    hasCustomer: false,
+    dealings: false,
+  };
 
   it("calls a customer with trips or leads a guest, beside their other roles", () => {
-    expect(rolesOfPerson({ ...base, userRoles: ["admin", "broker"], hasCustomer: true, dealings: true })).toEqual([
-      "staff",
-      "broker",
-      "guest",
-    ]);
+    expect(
+      rolesOfPerson({ ...base, userRoles: ["admin", "broker"], hasCustomer: true, dealings: true })
+    ).toEqual(["staff", "broker", "guest"]);
   });
 
   it("doesn't call staff a guest for a customer record with nothing on it", () => {
@@ -96,10 +99,9 @@ describe("rolesOfPerson", () => {
   });
 
   it("gives an owner member the Owner chip, and a broker record the Broker chip only", () => {
-    expect(rolesOfPerson({ ...base, ownerMember: true, hasCustomer: true, dealings: true })).toEqual([
-      "owner",
-      "guest",
-    ]);
+    expect(
+      rolesOfPerson({ ...base, ownerMember: true, hasCustomer: true, dealings: true })
+    ).toEqual(["owner", "guest"]);
     expect(rolesOfPerson({ ...base, brokerRecordOnly: true })).toEqual(["broker"]);
   });
 
@@ -119,7 +121,15 @@ describe("toPersonListRow (the union mapping)", () => {
 
   it("opens a login with no customer by the user id", () => {
     const row = toPersonListRow(
-      facts({ kind: "login", id: U, customerId: null, userId: U, staff: true, guest: false, hasLogin: true })
+      facts({
+        kind: "login",
+        id: U,
+        customerId: null,
+        userId: U,
+        staff: true,
+        guest: false,
+        hasLogin: true,
+      })
     );
     expect(row.href).toBe(`/admin/people/${U}`);
     expect(row.roles).toEqual(["staff"]);
@@ -271,5 +281,20 @@ describe("parsePercentToBps", () => {
     expect(parsePercentToBps("12.555").ok).toBe(false);
     expect(parsePercentToBps("101").ok).toBe(false);
     expect(parsePercentToBps("-5").ok).toBe(false);
+  });
+});
+
+describe("peopleFiltersFor", () => {
+  it("offers every filter on Everyone and Guests", () => {
+    expect(peopleFiltersFor(null)).toEqual(["emailOk", "textsOk", "hasLogin", "deactivated"]);
+    expect(peopleFiltersFor("guest")).toEqual(["emailOk", "textsOk", "hasLogin", "deactivated"]);
+  });
+  it("offers only what can narrow the other pills", () => {
+    // Owner records have no login or consent; captains, crew and staff all sign in.
+    expect(peopleFiltersFor("owner")).toEqual([]);
+    expect(peopleFiltersFor("crew")).toEqual(["deactivated"]);
+    expect(peopleFiltersFor("staff")).toEqual(["deactivated"]);
+    // A broker can be a record with no login.
+    expect(peopleFiltersFor("broker")).toEqual(["hasLogin", "deactivated"]);
   });
 });

@@ -43,9 +43,10 @@ const wholeOrNull = (text: string): number | null => (text.trim() === "" ? null 
 
 /**
  * Booking rules (PORTALS 9.8): region, guests, minimum, notice, turnaround,
- * hours, Instant Book and Owner approval, each saved on its own through the
- * booking settings (checked and logged there). Instant Book needs
- * Pre-approved (7.1); a KOS fleet boat is never asked.
+ * hours, Instant book and Owner approval, each saved on its own through the
+ * booking settings (checked and logged there). Instant book needs
+ * Pre-approved (7.1); a KOS fleet boat is never asked, so it has no Owner
+ * approval row.
  */
 export function BoatRulesPanel({
   boatId,
@@ -63,7 +64,7 @@ export function BoatRulesPanel({
   const save = (patch: Record<string, unknown>) => saveBoatBookingSettingsAction({ boatId, patch });
 
   return (
-    <GlassPanel title="Booking rules" className={className}>
+    <GlassPanel title="Booking rules" rows className={className}>
       <div className="flex flex-col">
         <EditRow
           label="Region"
@@ -97,7 +98,7 @@ export function BoatRulesPanel({
           initial={String(v.capacity)}
           onSave={(text) => save({ capacity: Number(text) })}
           edit={(draft, set) => (
-            <RowField label="Passenger limit">
+            <RowField label="Guest limit">
               <Input
                 inputMode="numeric"
                 value={draft}
@@ -125,11 +126,11 @@ export function BoatRulesPanel({
         />
         <EditRow
           label="Notice"
-          value={v.advanceNoticeHours ? hoursText(v.advanceNoticeHours) : "None"}
+          value={v.advanceNoticeHours ? hoursText(v.advanceNoticeHours) : "None needed"}
           initial={v.advanceNoticeHours == null ? "" : String(v.advanceNoticeHours)}
           onSave={(text) => save({ advanceNoticeHours: wholeOrNull(text) })}
           edit={(draft, set) => (
-            <RowField label="Hours before a trip starts">
+            <RowField label="Hours before a trip starts, empty for none">
               <Input
                 inputMode="numeric"
                 value={draft}
@@ -167,12 +168,30 @@ export function BoatRulesPanel({
           instantBook={v.instantBook}
           ownerApproval={v.ownerApproval}
         />
-        <ApprovalRow
-          boatId={boatId}
-          ownerApproval={v.ownerApproval}
-          instantBook={v.instantBook}
-          ownerIsHouse={ownerIsHouse}
-        />
+        {ownerIsHouse ? null : (
+          <EditRow
+            label="Owner approval"
+            value={OWNER_APPROVAL_CHOICES.find((c) => c.value === v.ownerApproval)?.label}
+            initial={v.ownerApproval}
+            onSave={async (next) => {
+              const refused = instantBookApprovalError({
+                instantBook: v.instantBook,
+                ownerApproval: next,
+              });
+              return refused ? { success: false, error: refused } : save({ ownerApproval: next });
+            }}
+            edit={(draft, set) => (
+              <SegmentedPills
+                label="Owner approval"
+                size="sm"
+                className="w-fit"
+                options={OWNER_APPROVAL_CHOICES}
+                value={draft}
+                onChange={set}
+              />
+            )}
+          />
+        )}
       </div>
     </GlassPanel>
   );
@@ -285,7 +304,7 @@ function InstantBookRow({
   return (
     <div className="border-b border-glass-border last:border-b-0">
       <InfoRow
-        label="Instant Book"
+        label="Instant book"
         value={
           <>
             {pending ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
@@ -298,7 +317,7 @@ function InstantBookRow({
             <Switch
               checked={instantBook}
               disabled={pending}
-              aria-label="Instant Book"
+              aria-label="Instant book"
               onCheckedChange={(on) => {
                 const refused = instantBookApprovalError({ instantBook: on, ownerApproval });
                 if (refused) setError(refused);
@@ -309,49 +328,7 @@ function InstantBookRow({
         }
         className="border-b-0"
       />
-      {error ? <p className="pb-3 pl-1 text-sm text-destructive">{error}</p> : null}
-    </div>
-  );
-}
-
-function ApprovalRow({
-  boatId,
-  ownerApproval,
-  instantBook,
-  ownerIsHouse,
-}: {
-  boatId: string;
-  ownerApproval: OwnerApproval;
-  instantBook: boolean;
-  ownerIsHouse: boolean;
-}) {
-  const { error, setError, pending, save } = useInstantSave(boatId);
-  return (
-    <div className="flex flex-col gap-2 py-2.5 pl-1">
-      <div className="flex min-h-8 items-center justify-between gap-2">
-        <span className="text-[13px] text-muted-foreground">Owner approval</span>
-        {pending ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
-      </div>
-      {ownerIsHouse ? (
-        <p className="text-sm font-semibold text-foreground">
-          Never asked: it&apos;s a KOS fleet boat
-        </p>
-      ) : (
-        <SegmentedPills
-          label="Owner approval"
-          size="sm"
-          className="w-fit"
-          options={OWNER_APPROVAL_CHOICES}
-          value={ownerApproval}
-          onChange={(next) => {
-            if (next === ownerApproval || pending) return;
-            const refused = instantBookApprovalError({ instantBook, ownerApproval: next });
-            if (refused) setError(refused);
-            else save({ ownerApproval: next });
-          }}
-        />
-      )}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {error ? <p className="pb-3 text-sm text-destructive">{error}</p> : null}
     </div>
   );
 }

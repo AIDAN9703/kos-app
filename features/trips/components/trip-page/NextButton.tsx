@@ -139,14 +139,15 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
 
   const action = actionFor(next.verb);
   if (action === null) return null;
-  const gold = cn("h-11 rounded-full px-6 text-[15px] font-semibold", className);
+  // The header's size of the gold pill (UI-GUIDE, Buttons).
+  const gold = cn("h-11", className);
 
   if (action === "link") {
     const disputed = trip.payments.find(
       (p) => p.stripeUrl && p.disputes.some((d) => d.status === "OPEN")
     );
     return (
-      <Button asChild className={gold}>
+      <Button asChild size="pill" className={gold}>
         <a href={disputed?.stripeUrl ?? "#"} target="_blank" rel="noreferrer">
           {next.label}
         </a>
@@ -155,7 +156,7 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
   }
   return (
     <>
-      <Button className={gold} onClick={() => void action()} disabled={busy}>
+      <Button size="pill" className={gold} onClick={() => void action()} disabled={busy}>
         {busy ? <Loader2 className="size-4 animate-spin" /> : null}
         {next.label}
       </Button>

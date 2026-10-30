@@ -30,6 +30,7 @@ import { lengthWords } from "../../domain/money-card-facts";
 import { priceTripAction, updateTripDetailsAction } from "../../trip.actions";
 import { CHANNEL_LABELS } from "../../trip-presentation";
 import type { CrewOption, TripPageVM } from "../../trip-page.types";
+import { dayWords, timeWords } from "../shared/when-words";
 import { AddBoatDialog, DropBoatDialog, SwapBoatDialog } from "./BoatDialogs";
 import { CaptainControl, CrewControl } from "./CrewControls";
 import { OwnerLine } from "./OwnerLine";
@@ -48,9 +49,7 @@ function Muted({ children }: { children: ReactNode }) {
 
 /** A small heading over a group of rows. */
 function GroupTitle({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="px-1 pb-1 pt-1 text-[13px] font-semibold text-foreground/85">{children}</h3>
-  );
+  return <h3 className="pb-1 pt-1 text-[13px] font-semibold text-foreground/85">{children}</h3>;
 }
 
 /**
@@ -96,18 +95,14 @@ export function TripDetailsPanel({ trip, crew }: { trip: TripPageVM; crew: CrewO
   const editable = rights.editOpen;
 
   return (
-    <div id={TRIP_DETAILS_ID} className="scroll-mt-6 rounded-[1.5rem]">
+    // The panel's radius, for showDetails' ring.
+    <div id={TRIP_DETAILS_ID} className="scroll-mt-6 rounded-panel">
       <GlassPanel
         title="Trip details"
-        className="gap-2"
+        rows
         aside={
           editable ? (
-            <Button
-              type="button"
-              variant="glass"
-              className="h-9 gap-1.5 border-0 px-4 text-[13px] font-semibold"
-              onClick={() => setAdding(true)}
-            >
+            <Button type="button" variant="glass" size="pill-sm" onClick={() => setAdding(true)}>
               <Plus />
               Add a boat
             </Button>
@@ -128,7 +123,7 @@ export function TripDetailsPanel({ trip, crew }: { trip: TripPageVM; crew: CrewO
           <AboutRows trip={trip} editable={editable} />
         </div>
         {dropped.length > 0 ? (
-          <div className="space-y-1 px-1 pt-2 text-xs text-muted-foreground">
+          <div className="flex flex-col gap-1 border-t border-glass-border py-3 text-xs text-muted-foreground">
             {dropped.map((b) => (
               <p key={b.tripBoatId}>
                 <span className="font-medium text-foreground/80">{b.boatName}</span> was dropped
@@ -143,7 +138,7 @@ export function TripDetailsPanel({ trip, crew }: { trip: TripPageVM; crew: CrewO
   );
 }
 
-/** One boat's rows: two groups side by side on a wide screen (who, then when). */
+/** One boat's rows: two groups side by side on a wide screen (who, its owner among them, then when). */
 function BoatRows({
   trip,
   boat,
@@ -158,6 +153,7 @@ function BoatRows({
   editable: boolean;
 }) {
   const [dialog, setDialog] = useState<"swap" | "drop" | null>(null);
+  const [now] = useState(() => new Date());
   const { openPrice } = useTripEditing();
   const save = useSaveDetails(trip.tripId);
   const isAdmin = trip.viewer.basePath === "/admin/trips";
@@ -209,10 +205,10 @@ function BoatRows({
   const zone = tz === HOME_ZONE ? "" : ` ${formatInTimeZone(boat.startsAt, tz, "zzz")}`;
   const length = lengthWords(boat.startsAt, boat.endsAt);
   const lengthMs = boat.endsAt.getTime() - boat.startsAt.getTime();
-  // "Wed Oct 28, 9:00 AM–5:00 PM" (the header's words): a narrow row wraps
+  // "Wed, Oct 28, 9:00 AM–5:00 PM" (the header's words): a narrow row wraps
   // after the day, never inside the times.
-  const dayOf = (d: Date) => `${formatInTimeZone(d, tz, "EEE MMM d")}, `;
-  const timeOf = (d: Date) => formatInTimeZone(d, tz, "h:mm a");
+  const dayOf = (d: Date) => `${dayWords(d, tz, now)}, `;
+  const timeOf = (d: Date) => timeWords(d, tz);
   const when = sameDay ? (
     <>
       {dayOf(boat.startsAt)}
@@ -234,7 +230,7 @@ function BoatRows({
         <button
           type="button"
           aria-label={`More for ${boat.boatName}`}
-          className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
+          className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground data-[state=open]:bg-glass-strong"
         >
           <MoreHorizontal className="size-4" />
         </button>
@@ -281,15 +277,19 @@ function BoatRows({
             </span>
           }
           action={boatMenu}
+          slot={editable}
         />
         <InfoRow
           label="Captain"
           value={<CaptainControl tripId={trip.tripId} boat={boat} editable={editable} />}
+          slot={editable}
         />
         <InfoRow
           label="Crew"
           value={<CrewControl tripId={trip.tripId} boat={boat} crew={crew} editable={editable} />}
+          slot={editable}
         />
+        <OwnerLine trip={trip} boat={boat} editable={editable} />
       </div>
 
       <div className="min-w-0">
@@ -393,10 +393,6 @@ function BoatRows({
         ) : null}
       </div>
 
-      <div className="min-w-0 lg:col-span-2">
-        <OwnerLine trip={trip} boat={boat} editable={editable} />
-      </div>
-
       {dialog === "swap" ? (
         <SwapBoatDialog
           tripId={trip.tripId}
@@ -479,7 +475,7 @@ function AboutRows({ trip, editable }: { trip: TripPageVM; editable: boolean }) 
               value={d}
               onChange={(e) => set(e.target.value)}
               rows={3}
-              placeholder="What they asked for"
+              placeholder="Celebrating a 40th, would love the sandbar"
               aria-label="From the guest"
               autoFocus
             />
@@ -492,19 +488,26 @@ function AboutRows({ trip, editable }: { trip: TripPageVM; editable: boolean }) 
           readOnly={!editable}
           value={
             <p className="whitespace-pre-wrap text-foreground/90">
-              {trip.staffNotes || <Muted>Only staff see these</Muted>}
+              {trip.staffNotes || <Muted>None</Muted>}
             </p>
           }
           initial={trip.staffNotes ?? ""}
           edit={(d, set) => (
-            <Textarea
-              value={d}
-              onChange={(e) => set(e.target.value)}
-              rows={3}
-              placeholder="Only staff see these"
-              aria-label="Staff notes"
-              autoFocus
-            />
+            // The hint under the box, as a Field puts it.
+            <div className="flex flex-col gap-1.5">
+              <Textarea
+                value={d}
+                onChange={(e) => set(e.target.value)}
+                rows={3}
+                placeholder="Repeat client, prefers the Azimut"
+                aria-label="Staff notes"
+                aria-describedby="staff-notes-hint"
+                autoFocus
+              />
+              <p id="staff-notes-hint" className="text-xs text-muted-foreground">
+                Only staff see these.
+              </p>
+            </div>
           )}
           onSave={(d) => save({ staffNotes: d })}
         />

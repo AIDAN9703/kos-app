@@ -28,5 +28,5 @@ export function instantBookApprovalError(boat: {
   ownerApproval: OwnerApproval;
 }): string | null {
   if (!boat.instantBook || boat.ownerApproval === "PRE_APPROVED") return null;
-  return "Instant Book books without asking, so its owner has to be pre-approved. Turn Instant Book off first, or keep Pre-approved.";
+  return "Instant book books without asking, so its owner has to be pre-approved. Turn Instant book off first, or keep Pre-approved.";
 }

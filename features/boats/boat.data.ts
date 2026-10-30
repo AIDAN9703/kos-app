@@ -102,10 +102,13 @@ export async function listBoats(filters?: BoatFilterInput): Promise<PaginatedBoa
 }
 
 /** Everything about a boat, active or not. */
-export async function getBoatDetail(id: string): Promise<BoatDetail | null> {
+async function readBoatDetail(id: string): Promise<BoatDetail | null> {
   await assertCan({ boat: ["edit"] });
   return isUuid(id) ? boatService.getBoatDetail(id) : null;
 }
+
+/** One read per request: the page and its tab title share it. */
+export const getBoatDetail = cache(readBoatDetail);
 
 /**
  * A new boat from the New boat sheet, hidden until staff finish it on its

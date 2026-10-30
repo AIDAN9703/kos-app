@@ -184,20 +184,17 @@ export function AddPersonSheet() {
         onSubmit={() => void submit()}
       >
         <Field label="What are they?">
-          {/* Scrolls edge to edge of the sheet, so on a phone the last pill peeks out. */}
-          <div className="-mx-6 overflow-x-auto px-6 [scrollbar-width:none]">
-            <SegmentedPills
-              label="What are they?"
-              size="sm"
-              options={WHAT}
-              value={what}
-              onChange={(next) => {
-                setWhat(next);
-                setError(null);
-                setFieldErrors({});
-              }}
-            />
-          </div>
+          <SegmentedPills
+            label="What are they?"
+            size="sm"
+            options={WHAT}
+            value={what}
+            onChange={(next) => {
+              setWhat(next);
+              setError(null);
+              setFieldErrors({});
+            }}
+          />
         </Field>
 
         {what === "owner" ? (

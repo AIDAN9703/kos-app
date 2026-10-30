@@ -6,7 +6,8 @@ import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import { cronsRunHere } from "@/features/jobs/schedule";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
-import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
+import { assertCan } from "@/shared/lib/utils/auth-utils";
 import { buildNeedsYouRows, forBroker, waitingOnOwners } from "./domain/needs-you";
 import { needsYouFacts } from "./queries/needs-you.reads";
 import type { NeedsYouVM } from "./today.types";
@@ -22,17 +23,20 @@ import type { NeedsYouVM } from "./today.types";
  *   admin-only, and never an owner's phone (forBroker, whatever the reads
  *   gave). An outside broker reads "the owner" for every owner's name;
  *   a team broker, whose rows are all their own trips, sees names (5.1).
- *   The broker portal's bell reads it too.
+ * The portal is a lens, as on the trip page (portalCan): the broker portal's
+ * bell gives an admin who is also a broker the broker's list, with links that
+ * stay under /brokers. Today and the admin's bell read the admin portal.
  * Read once per request, so the hero and the block share it.
  */
-export const getNeedsYou = cache(async (): Promise<NeedsYouVM> => {
+export const getNeedsYou = cache(async (portal: StaffPortal = "admin"): Promise<NeedsYouVM> => {
   const user = await assertCan({ trip: ["view"] });
-  const viewAll = can(user, { trip: ["view-all"] });
-  const admin = viewAll && can(user, { trip: ["view-economics"], payout: ["view"] });
+  const can = (request: Parameters<typeof portalCan>[2]) => portalCan(user, portal, request);
+  const viewAll = can({ trip: ["view-all"] });
+  const admin = viewAll && can({ trip: ["view-economics"], payout: ["view"] });
   const now = new Date();
   const policy = await getPolicy(db);
   const facts = await needsYouFacts(db, { userId: user.id, viewAll }, now, policy, {
-    economics: can(user, { trip: ["view-economics"] }),
+    economics: can({ trip: ["view-economics"] }),
     admin,
     cronsScheduled: cronsRunHere(),
   });

@@ -2,18 +2,45 @@ import type { ReactNode } from "react";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
- * The glass band at the top of every portal (admin, broker, owner, and the
- * owner's answer-link and invite pages): a hairline under it, a soft shadow,
- * the page area's side gutters, and the row inside capped at the page's max
- * width (1680px) so the logo lines up with the content. `className` lays out
- * the row (gaps, wrapping, a grid).
+ * Where the row sits, the same frames as GlassPage's `width`, so the logo
+ * lines up with the page under it:
+ * - app: the admin and broker pages, the top bar's gutters around a row
+ *   capped at 1680px.
+ * - site: the owner pages, the website's container (1200px with its 16/32px
+ *   padding inside).
  */
-export function TopBand({ className, children }: { className?: string; children: ReactNode }) {
+const WIDTHS = {
+  app: { band: "px-4 md:px-6 xl:px-12", row: "max-w-[1680px]" },
+  site: { band: "", row: "max-w-[1200px] px-4 sm:px-8" },
+} as const;
+
+/**
+ * The band at the top of every portal (admin, broker, owner, and the owner's
+ * answer-link and invite pages): a hairline under it, and the fill and
+ * shadow from the theme (--bar, --bar-fade, --bar-shadow: glass with a soft
+ * shadow in the admin theme, solid white in the owner's). The row inside is
+ * 72px tall from lg. `className` lays out the row (gaps, wrapping).
+ */
+export function TopBand({
+  width = "app",
+  className,
+  children,
+}: {
+  width?: keyof typeof WIDTHS;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <header className="shrink-0 border-b border-glass-border px-4 shadow-[0_18px_50px_-36px_rgb(0_0_0/0.85)] [background-image:linear-gradient(180deg,var(--glass),var(--glass-fade))] md:px-6 xl:px-12">
+    <header
+      className={cn(
+        "shrink-0 border-b border-glass-border shadow-(--bar-shadow) [background-image:linear-gradient(180deg,var(--bar),var(--bar-fade))]",
+        WIDTHS[width].band
+      )}
+    >
       <div
         className={cn(
-          "mx-auto flex w-full max-w-[1680px] items-center py-3 lg:h-[72px] lg:py-0",
+          "mx-auto flex w-full items-center py-3 lg:h-[72px] lg:py-0",
+          WIDTHS[width].row,
           className
         )}
       >

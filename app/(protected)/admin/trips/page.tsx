@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import type { SearchParams } from "nuqs/server";
 import { boardParamsTarget, type RawParams } from "@/features/pipeline/domain/legacy-params";
 import { TripsListScreen } from "@/features/trips/components/board/TripsListScreen";
 import { calendarHref } from "@/features/trips/components/calendar/calendar-search-params";
+
+export const metadata: Metadata = { title: "Trips · Admin" };
 
 /**
  * Trips (PORTALS 9.2): every lead and every trip in one list, from the first

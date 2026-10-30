@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
-import { brokers, customers, inquiries, ownerAccountMembers, ownerAccounts, users } from "@/database/schema";
+import { brokers, customers, events, inquiries, ownerAccountMembers, ownerAccounts, users } from "@/database/schema";
+import { linkCustomerToUser } from "@/features/customers/use-cases";
 import {
   rolesOfPerson,
   toPersonListRow,
@@ -8,15 +9,25 @@ import {
   type PersonRoleFacts,
 } from "@/features/people/domain/people";
 import { listPeople } from "@/features/people/queries/people.reads";
-import { inTransaction } from "@/shared/lib/use-case";
+import { recordRoleChange } from "@/features/users/use-cases";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { systemActor } from "@/shared/lib/auth/actor";
+import { inTransaction, runUseCase } from "@/shared/lib/use-case";
+import { makeBoat, makeQuotedTrip, makeStaff, unique } from "./setup";
 
 /**
  * People's union read (PORTALS 9.6) against real rows: one row per person,
  * the guest rule, an owner-only login left out, a broker record with no
  * login, an owner member who is also a guest. Each row's chips are compared
  * with rolesOfPerson (the person page's chips) for the same facts, so the
- * SQL and the TypeScript can't drift apart unnoticed.
+ * SQL and the TypeScript can't drift apart unnoticed. And hasNoRecords, the
+ * person page's Delete.
  */
+
+// user.service brings in the Better Auth instance; hasNoRecords is SQL alone.
+vi.mock("@/shared/lib/auth/auth", () => ({ auth: {} }));
+
+const { userService } = await import("@/features/users/user.service");
 
 interface Person {
   /** The row's name, as the list shows it. */
@@ -124,5 +135,50 @@ describe("listPeople", () => {
     }
     expect(listed.find((r) => r.name === named("Outside broker"))).toMatchObject({ kind: "broker", noLogin: true });
     expect(listed.find((r) => r.name === named("Harbor Line"))).toMatchObject({ kind: "owner", keptByKos: false });
+  });
+});
+
+describe("hasNoRecords", () => {
+  it("lets a login with only role changes go, but not one linked to a customer or named on a trip", async () => {
+    const admin = await makeStaff();
+    const login = async (email = `${unique("login")}@people.test`) => {
+      const name = unique("login");
+      const [u] = await inTransaction((tx) =>
+        tx
+          .insert(users)
+          .values({ email, username: name, name, role: "customer", emailVerified: true })
+          .returning({ id: users.id })
+      );
+      return u.id;
+    };
+
+    // Add user logs the roles it gave, and a later change logs another: nothing else's history.
+    const mistake = await login();
+    await runUseCase(recordRoleChange, { userId: mistake, before: [], after: ["captain"] }, admin.actor);
+    await runUseCase(recordRoleChange, { userId: mistake, before: ["captain"], after: ["crew"] }, admin.actor);
+    expect(await userService.hasNoRecords(mistake)).toBe(true);
+
+    // A verified email that links a customer record (customer.linked), with nothing booked yet.
+    const email = `${unique("linked")}@people.test`;
+    await inTransaction((tx) => tx.insert(customers).values({ name: "Linked Guest", email, source: "staff" }));
+    const linked = await login(email);
+    expect((await runUseCase(linkCustomerToUser, { userId: linked }, systemActor("auth"))).linked).toBe(true);
+    expect(await userService.hasNoRecords(linked)).toBe(false);
+
+    // A role change on a row that names a trip is on that trip's timeline.
+    const boat = await makeBoat();
+    const { tripId } = await makeQuotedTrip(admin.actor, boat.boatId);
+    const onTrip = await login();
+    await inTransaction((tx) =>
+      tx.insert(events).values({
+        tripId,
+        subjectUserId: onTrip,
+        type: EVENT_TYPES.ROLES_CHANGED,
+        actorKind: "STAFF",
+        actorUserId: admin.userId,
+        summary: "Roles changed: added crew",
+      })
+    );
+    expect(await userService.hasNoRecords(onTrip)).toBe(false);
   });
 });

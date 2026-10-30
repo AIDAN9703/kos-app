@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { format, parse } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { teamToday } from "@/features/inquiries/components/inquiry-presentation";
 import { RetryPill } from "@/shared/admin/components/RetryPill";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
@@ -11,17 +12,25 @@ import type { LocalDate } from "@/shared/domain/local-time";
 
 /**
  * The pieces Money's lists are built from: a group panel with its colored
- * dot, the list inside it (rows edge to edge, split by hairlines), a row,
- * and a ring chip. On a phone a row stacks: what it is and the amount on
- * top, the details under it, the button full width at the bottom. From lg
- * it's one line: what, details, amount, action.
+ * dot, the list inside it (rows edge to edge, split by hairlines, running to
+ * the panel's foot), a row, and a ring chip. On a phone a row stacks: what
+ * it is and the amount on top, the details under it, the button full width
+ * at the bottom. From lg it's one line: what, details, the action, and the
+ * amount at the right edge, so amounts line up down the page.
  */
 
 export const money = (cents: number) => formatCentsAsCurrency(cents);
 
-/** A local calendar date ("2026-11-08") as "Sun Nov 8" (or another date-fns pattern). */
-export function dayLabel(day: LocalDate, pattern = "EEE MMM d"): string {
-  return format(parse(day, "yyyy-MM-dd", new Date()), pattern);
+/**
+ * A local calendar date ("2026-11-08") as "Sun, Nov 8", with the year when
+ * it isn't this year on the team's calendar ("Fri, Jan 1, 2027"), never the
+ * server's clock; or another date-fns pattern.
+ */
+export function dayLabel(day: LocalDate, pattern?: string): string {
+  const date = parse(day, "yyyy-MM-dd", new Date());
+  if (pattern) return format(date, pattern);
+  const thisYear = day.slice(0, 4) === teamToday(new Date()).slice(0, 4);
+  return format(date, thisYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
 }
 
 type Tone = "bad" | "warn" | "ok" | "info" | "neutral";
@@ -53,15 +62,13 @@ export function DotTitle({ tone, children }: { tone: Tone; children: ReactNode }
 }
 
 /**
- * The rows of a panel, edge to edge, split by hairlines. It sits in a
- * GlassPanel with the panel's own padding (p-5): it reaches out to the
- * panel's sides, and each row pads itself back in.
+ * The rows of a panel, edge to edge, split by hairlines. It sits last in a
+ * `flush` GlassPanel: a hairline under the title, then rows that pad
+ * themselves in and run to the panel's foot.
  */
 export function MoneyList({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <ul
-      className={cn("-mx-5 divide-y divide-glass-border border-y border-glass-border", className)}
-    >
+    <ul className={cn("divide-y divide-glass-border border-t border-glass-border", className)}>
       {children}
     </ul>
   );
@@ -78,7 +85,7 @@ export function MoneyGroup({
   children: ReactNode;
 }) {
   return (
-    <GlassPanel className="gap-4" title={<DotTitle tone={tone}>{title}</DotTitle>}>
+    <GlassPanel flush title={<DotTitle tone={tone}>{title}</DotTitle>}>
       <MoneyList>{children}</MoneyList>
     </GlassPanel>
   );
@@ -121,7 +128,7 @@ export function MonthStep({
   dir: "prev" | "next";
 }) {
   return (
-    <Button asChild variant="glass" size="icon" className="size-9 border-0">
+    <Button asChild variant="glass" size="icon-round">
       <Link href={href} aria-label={label}>
         {dir === "prev" ? <ChevronLeft /> : <ChevronRight />}
       </Link>
@@ -132,9 +139,9 @@ export function MonthStep({
 /**
  * One row, inside a MoneyList. The whole row opens `href`; links and
  * buttons inside it sit above that link. `action` is the one thing to do (or
- * a note, like a release date); a row with nothing to do just opens its
- * record. Without `href` (a record the viewer can't open) it's text;
- * `external` opens it in a new tab.
+ * a note, like a release date), at most one gold button: the row's next
+ * step. A row with nothing to do just opens its record. Without `href` (a
+ * record the viewer can't open) it's text; `external` opens it in a new tab.
  */
 export function MoneyRow({
   href,
@@ -160,7 +167,7 @@ export function MoneyRow({
       className={cn(
         "relative grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-2.5 px-5 py-3.5 transition-colors",
         href && "hover:bg-glass-inset",
-        "lg:min-h-[68px] lg:grid-cols-[minmax(0,1fr)_minmax(0,17rem)_7rem_16rem] lg:items-center lg:gap-x-5 lg:py-3"
+        "lg:min-h-[68px] lg:grid-cols-[minmax(0,1fr)_minmax(0,17rem)_16rem_8rem] lg:items-center lg:gap-x-5 lg:py-3"
       )}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -184,11 +191,11 @@ export function MoneyRow({
       ) : (
         <span aria-hidden className="hidden lg:block" />
       )}
-      <span className="col-start-2 row-start-1 text-right text-[15px] font-semibold tabular-nums text-foreground lg:col-start-auto lg:row-start-auto">
+      <span className="col-start-2 row-start-1 text-right text-[15px] font-semibold tabular-nums text-foreground lg:col-start-4">
         {amountCents != null ? money(amountCents) : null}
       </span>
       {action ? (
-        <div className="relative z-10 col-span-2 flex items-center gap-2 text-[13px] font-medium text-muted-foreground max-lg:[&>a]:flex-1 max-lg:[&>button]:flex-1 lg:col-span-1 lg:justify-end">
+        <div className="relative z-10 col-span-2 flex items-center gap-2 text-[13px] font-medium text-muted-foreground max-lg:[&>a]:flex-1 max-lg:[&>button]:flex-1 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:justify-end">
           {action}
         </div>
       ) : null}
@@ -199,7 +206,7 @@ export function MoneyRow({
 /**
  * A tab that didn't load: Today's "Couldn't load this · Retry" pill, naming
  * what didn't load ("Couldn't load what guests owe"). Empty tabs use
- * AdminEmptyState.
+ * EmptyState.
  */
 export function MoneyNote({ children, retryHref }: { children: ReactNode; retryHref?: string }) {
   return (

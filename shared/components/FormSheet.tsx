@@ -55,7 +55,7 @@ export function FormSheet({
       <SheetContent
         side="right"
         className={cn(
-          "flex w-full flex-col gap-0 bg-card p-0",
+          "flex w-full flex-col gap-0 p-0",
           size === "lg" ? "sm:max-w-xl" : "sm:max-w-md"
         )}
       >

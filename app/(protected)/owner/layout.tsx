@@ -5,20 +5,23 @@ import { OwnerViewBanner } from "@/features/owner-dashboard/components/OwnerView
 import { getMyOwnerView, requireOwnerPortal } from "@/features/owner-dashboard/owner.data";
 import { portalsFor } from "@/shared/lib/constants/navigation-data";
 
+// The template repeats the root layout's: a plain-string title here would
+// reset it, and pages below the first level would lose "| KOS Yachts".
 export const metadata: Metadata = {
-  title: "Owner portal",
+  title: { default: "Owner portal", template: "%s | KOS Yachts" },
   robots: { index: false, follow: false },
 };
 
 /**
- * /owner — the owner portal, in the admin's glass theme (data-admin-theme
- * switches globals.css to it, like AdminShell). For people in an owner
- * account, or an admin in "Open as owner" (read-only, with a banner):
- * requireOwnerPortal() sends everyone else to /profile; proxy.ts handles
- * sign-in.
+ * /owner — the owner portal, in the owner theme (data-owner-theme switches
+ * globals.css to the site's light theme, made warm; the staff portals stay
+ * dark). For people in an owner account, or an admin in "Open as owner"
+ * (read-only, with a banner): requireOwnerPortal() sends everyone else to
+ * /profile; proxy.ts handles sign-in.
  *
- * The page area's padding matches the top bar's; GlassPage undoes it so its
- * background runs edge to edge, then caps its own content.
+ * The page area's padding is the one GlassPage undoes so its background
+ * runs edge to edge; GlassPage then sets the owner frame (the website's
+ * 1200px container), the same width as the top bar's row.
  */
 export default async function OwnerLayout({ children }: { children: ReactNode }) {
   const session = await requireOwnerPortal();
@@ -36,7 +39,7 @@ export default async function OwnerLayout({ children }: { children: ReactNode })
 
   return (
     <div
-      data-admin-theme
+      data-owner-theme
       className="flex h-svh flex-col overflow-hidden bg-background font-sans text-foreground antialiased"
     >
       {view.viewOnly ? <OwnerViewBanner accountName={view.accountName} /> : null}

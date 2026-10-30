@@ -10,36 +10,123 @@ The theme itself (colors, glass tokens, two themes) is in `app/globals.css`;
 this file is about using it. Styling is shared through components and their
 variants, never through exported class-string constants.
 
+## Themes
+
+- **Two themes, chosen by who the screen is for.** The staff portals (admin, broker) are dark glass: `data-admin-theme` on `AdminShell`. The owner portal and the owner's links (`/o/[token]`, `/owner-invite`) use the website's light theme, made warm: `data-owner-theme` on the owner layout and `OwnerGlassFrame`. Both match on `<html>` in `app/globals.css`, so dialogs, sheets, menus and toasts follow with no per-component code.
+- **Why:** owners are outside customers. They sign up on /list-your-boat and leave to /profile, both light, so a dark portal in between felt like another company. Brokers use the admin's own screens (Trips, the trip page, Calendar), so they keep its look and its training.
+- **Warm, never plain white.** Aidan called the plain white version "bland and boring" (2026-10-08). The owner theme is:
+  - the sand canvas `#f7f4ee`
+  - opaque white cards with the site's 16px radius and card shadow, and no blur
+  - the navy primary `#27445c`: the current pill, the main button
+  - the site's navy crest in the bar
+- **Gold on purpose for owners.**
+  - `bg-highlight` as a fill: the current month's bar, a progress bar.
+  - Gold-glow (`text-gold-glow`) only on navy.
+  - Gold text on white only as `text-highlight-strong` (gold-deep #6a5d38).
+  - Owner-facing chips stay semantic.
+- **Components read tokens, never a dark-canvas assumption.**
+  - Glass fills are `bg-glass-strong` (white 10% on dark, a slate tint for owners) with `hover:bg-glass-hover`. No `hover:brightness-*`: it does nothing on white.
+  - Panel corners are `rounded-panel` (24px dark, 16px owner); `glass-panel` uses it.
+  - No `rgba(255,255,255,…)`.
+  - No `from-background/…` veils over photos: they turn milky on sand.
+  - Behind a dialog is `bg-scrim`.
+
 ## Pages
 
-- **Every page sits in `GlassPage`** (`shared/admin/components/glass.tsx`).
-  List pages: `<GlassPage fill compact>`; the dashboard and the boat page:
-  `compact`; detail pages: the default.
-- **The top bar is `TopBand`** (`shared/admin/components/top-nav/TopBand.tsx`):
-  the admin, broker and owner bars and the owner's answer-link pages all use
-  it. The portal's name beside the logo is `PortalSwitcher`, which reads the
-  names from `PORTAL_LINKS` ("Admin", "Broker portal", "Owner portal") and
-  links home when the person has only one portal.
+- **Every page sits in `GlassPage`** (`shared/admin/components/glass.tsx`),
+  one frame for every page: its padding is the top bar's gutters (px-4
+  md:px-6 xl:px-12, py-4 md:py-6), so the content's left edge is always the
+  logo's. Only the width differs, by portal, never between a list and a
+  record: admin and broker pages are the default, capped at 1680px; owner
+  pages and the owner's links are `width="site"`, the website's 1200px with
+  px-4 sm:px-8 inside (the owner bar's row is the same). List pages whose
+  table scrolls inside add `fill`. No hand-written `mx-auto max-w-*` column
+  inside a page: a narrow message is a panel with a max width, not a
+  narrower page.
+- **One rhythm:** 20px between panels, and between a page's header and its
+  content (`gap-5`; `GlassHeader` carries its own 20px under it); 20px
+  inside a panel; 16px from a panel's title to its content.
+- **The top bar** is one layout for every portal; see Top bar below.
 - **Title row: `GlassHeader`** with `back="/admin/…"` on every page you click
-  into, never on top-level pages. Title `text-2xl font-semibold`. No
-  eyebrow over the title.
-- **A record's header** (trip, boat, owner) is `GlassHero`: the same glass as
-  the other panels with the record's photo fading in on the right. Inside:
-  back arrow + title + chips on top, a meta line, then stats on the left and
-  actions on the right at the bottom. The photo goes beside the words only
-  when the hero itself is at least 56rem wide; narrower (a phone, a tablet,
-  the owner's one-column pages) it's a band across the top that fades out
-  before the first line of text. Layout inside that follows the same switch
-  uses the `@4xl/hero:` variant, not `md:`; the photo's `sizes` is
-  `GLASS_HERO_SIZES`.
-- **Cards are `GlassPanel`** with a `title` (15px semibold). Don't nest
-  boxes in boxes: inside a panel use rows separated by hairlines
-  (`border-b border-glass-border`), not inset tiles inside tiles. Headline
-  numbers in a panel are `GlassFigure`s in one `<dl>`, split by hairlines.
+  into, never on top-level pages. Today opens with its hero instead, on
+  purpose: it's the dashboard, and a title would only repeat the nav. Title `text-2xl font-semibold` (24px), the
+  one page-title size (`ListTitle` is the same). No eyebrow over the title.
+- **A record's header** (trip, lead, boat, owner, person, the owner's boat
+  and charter) is `GlassHero` with `RecordTitle` at the top: the back arrow,
+  an optional line above the title (the ref, chips, when it was made), the
+  title, the same size for every record (30px on a phone, 36px from md), and
+  a meta line under it. Then stats on the left and actions on the right at
+  the bottom. The hero is the same glass as the other panels, with the
+  record's photo fading in on the right. The photo goes beside the words
+  only when the hero itself is at least 56rem wide; narrower (a phone, a
+  tablet) it's a band across the top that fades out before the first line
+  of text. On the owner's light pages pass `framed`: the photo is a picture
+  with hard, rounded edges inset in the card (a band on top, or the right
+  42%), since a fade turns milky on white. Layout inside that follows the
+  same switch uses the `@4xl/hero:` variant, not `md:`; the photo's `sizes`
+  is `GLASS_HERO_SIZES`.
+- **Two columns are `GlassColumns`**, never one grid whose rows the panels
+  share: the main stack (children) and the `side` stack are independent
+  flex columns with the 20px gap, so a short panel never leaves a hole
+  beside a long one. `split="8/4"` (the default) or `"7/5"`; one column
+  below xl, the main stack first, or the side with `sideFirst`;
+  `sideLabel` makes the side an `<aside>`. A side that should stay in view
+  is `sticky`: it sticks at the page's top line and never runs past the
+  screen (taller, it scrolls inside). A side with one or two facts belongs
+  in the main column (or the header), not in a column of its own.
 - **List pages:** the title, then the round gold **+** button right after it
   (aria-label "New …"), then search and the pill filters. A toolbar that puts
   them on one row uses `ListTitle` (glass.tsx) for the title and the +.
-  A row opens its record; no ⋯ column.
+  A row opens its record; no ⋯ column. The pager (`AdminListPagination`)
+  sits 20px under the table and hides itself at a count of 0. Toolbars sit
+  20px above the table (`pb-5`).
+- **Settings tabs** have no list title, so a tab's gold **New …** sits at the
+  right end of the tab row (`SettingsTabs` `action` + `SettingsNewButton`:
+  the words from sm, the round + on a phone); the toolbar under it holds
+  only search and filters.
+- **A person's contact** in their record header is Email and Call glass
+  pills (`ContactButtons`); the address and number live only on the Details
+  rows. A placeholder address (`@kos.placeholder`) gets no Email button.
+
+## Top bar
+
+- **One bar for every portal: `PortalNav`** (`shared/admin/components/top-nav/PortalNav.tsx`) in a `TopBand`. `AdminTopNav` (admin, broker) and `OwnerHeader` only hand it the pages, the line under the name, the actions and the account menu. The owner's link pages (`OwnerGlassFrame`) use `TopBand` with the crest and the name alone.
+- **From lg, one 72px row.**
+  - Left: the logo (`PortalLogo`: the badge for staff, the site's navy crest for owners), then the portal's name (`PortalSwitcher`: a switcher when the person has two portals, else a link home) with a line under it (today's date, or the owner's name), then every page as a labelled `NavPill`. The current pill is the primary.
+  - Right: the actions (search, the admin's + menu, the bell, the gear), then the avatar. The broker bar has no +: their one door, New trip or lead, is the Trips title's gold +.
+- **Below lg, a top row and a pill track.**
+  - The top row is the logo and name, the actions and the avatar. Below sm a bar with actions (admin, broker) drops the logo and the date to make room; the owner's keeps both.
+  - Under it, the pages sit in a frosted track across the full width and share it equally. When they don't fit (the admin's seven on a phone), the track scrolls sideways, fades at the end that has more, and keeps the current page in view.
+  - The admin's Settings is the last pill below md, where the gear is hidden.
+- **The bar lines up with the page.** `TopBand width` matches `GlassPage width`, so the logo's left edge is the content's:
+  - `"app"` (admin, broker): the bar's gutters, a row capped at 1680px.
+  - `"site"` (owner): the website's 1200px container with px-4 sm:px-8 inside.
+- The bar's fill and shadow are tokens (`--bar`, `--bar-fade`, `--bar-shadow`): glass with a soft shadow on dark, solid white with a hairline for owners.
+- **The avatar opens `AccountMenu`, the same 256px menu in every portal.** From top to bottom:
+  1. The name and email.
+  2. The portal's own items (`children`, `AccountMenuLink` for a link). Admin: Two-factor sign-in. Owner: Team, Switch owner, Your profile, or Back to admin in a read-only view.
+  3. "Switch to …" for the person's other portals.
+  4. View the website.
+  5. Sign out, in red.
+- The controls on the right are 40px circles with `hover:bg-glass-hover`. Every one has an `aria-label`.
+
+## Panels
+
+- **Cards are `GlassPanel`** with a `title` (15px semibold) and an optional
+  `aside` on the right of the title row. The panel owns its insides: 20px
+  padding, the title row, 16px between the title and the content (and
+  between the things it holds). `className` is for layout only (width, grid
+  placement, order), never padding, gap or radius; the radius comes from the
+  theme (24px on the dark portals, 16px on the owner's).
+- **`rows`** when the content is hairline rows that carry their own padding
+  (`EditRow`, `EditableField`, the person page's panels): no gap between
+  them and a thin bottom, so the title sits on the first row.
+- **`flush`** for content that runs edge to edge (a photo, a table, a strip
+  of `GlassFigure`s): no padding, clipped to the corners; a title keeps its
+  padding above it. Never `className="p-0"`.
+- Don't nest boxes in boxes: inside a panel use rows separated by hairlines
+  (`border-b border-glass-border`), not inset tiles inside tiles. Headline
+  numbers in a panel are `GlassFigure`s in one `<dl>`, split by hairlines.
 
 ## Forms
 
@@ -74,12 +161,18 @@ variants, never through exported class-string constants.
 - **Dialogs** (`Dialog`): `DialogHeader` (title + one line), the fields,
   `DialogFooter` with Cancel (`variant="glass"`) and the gold action
   (`size="pill"`). `DialogContent` is already inset from a phone's edges
-  with round corners; pass only a max width (`sm:max-w-md`).
+  with round corners; pass only a max width (`sm:max-w-md`). `DialogHeader`
+  leaves room for the close X, so a long title wraps before it; a dialog
+  needs no `pr-8` of its own.
 - **Choices of two to six short options are pills** (`SegmentedPills` in
   `shared/admin/filters`); longer lists are a `Select`. `disabled` locks
-  them while a change saves; a long set scrolls sideways in its own track.
-  Page tabs are `SegmentedNav`; `fill` makes the pills share the row on a
-  phone.
+  them while a change saves. Page tabs are `SegmentedNav`; `fill` makes the
+  pills share the row on a phone. The track is as wide as its pills (no
+  `self-start` or `w-fit` needed) and never wider than its column: a set
+  that doesn't fit scrolls inside the track, fades at the end that has more,
+  and keeps the picked pill in view. Don't wrap it in a scrolling div. Any
+  other row that scrolls sideways uses `ScrollFade`
+  (`shared/components/ScrollFade.tsx`).
 - No icons inside select triggers or inputs except a leading `$` for money
   and the calendar icon the date pickers draw themselves.
 - A placeholder is an example ("Birthday, bachelorette"), never the label.
@@ -95,7 +188,12 @@ variants, never through exported class-string constants.
   with a description under them (settings, the person page): the label
   `text-[13px]` muted over the value, as in EditRow's stacked rows. A
   number field passes `inputMode` (the phone's number keypad) and `compact`
-  (a short input); money is `type: "money"` (a `MoneyInput`).
+  (a short input); money is `type: "money"` (a `MoneyInput`). When a row's
+  one field has the row's own label (Phone, Name), the open row says it once;
+  a field label that adds something ("Percent", "The email or phone their
+  Zelle uses") stays.
+- Row labels line up with the panel's title: no `px-1`/`pl-1` insets on
+  rows or their footnotes.
 - The pencil is named "Edit {label}"; pass EditRow `editLabel` when that
   doesn't read well ("Edit Zelle contact", not "Edit send to").
 - An open row's buttons: Save is the gold `size="pill-sm"`, Cancel the same
@@ -133,26 +231,63 @@ instead of repeating classes:
   labels and meta `text-[13px]`/`text-xs` in `text-muted-foreground`.
   Nothing smaller than 12px except a badge count; no `text-[10px]`/`[11px]`
   for anything a person has to read.
-- Sentence case everywhere. No ALL-CAPS eyebrows except table headers.
+- Sentence case everywhere. No ALL-CAPS eyebrows except table headers, and
+  the owner Overview's navy "Next charter" label, in small caps on purpose:
+  it copies /profile's KOS Points card, so the portal reads like the site.
 - Money is `tabular-nums`, right-aligned in tables.
+- **Days and times read one way.** A day is "Wed, Oct 28", with the year
+  only when it isn't this year on the team's calendar ("Fri, Jan 1, 2027").
+  A payment or payout date is short: "Oct 19". A time range on screen has no
+  spaces around the dash ("9:00 AM–5:00 PM", `formatBoatWhen(…, { tight:
+  true })`); emails and texts keep the spaced form. Helpers:
+  `features/trips/components/shared/when-words.ts` for screens; domain files
+  write their own (they can't import components).
 
 ## States
 
 - A block or a page that didn't load shows `RetryPill`
   (`shared/admin/components/RetryPill.tsx`): "<what> · Retry". Today's
   blocks, the bell, Money's tabs and the portals' error page all use it.
+- **Empty is one muted line in the panel the content would be in**
+  (`shared/admin/components/EmptyState.tsx`, one import for both):
+  `EmptyLine` inside a panel that holds other things ("No trips in the next
+  7 days."); `EmptyState` when a whole list, tab or page is empty: the panel
+  the list would be in, titled with what's missing, the line saying what
+  fills it or what to try, and at most one `action`. No icons, no centered
+  boxes, no full-height empty panels. Say it once, and make it true for the
+  data.
+- **A panel with nothing to say is hidden**, not shown empty at full size;
+  a list's pager hides at a count of 0.
+- **A timeline is `TimelineStory`** (`features/inquiries/components/TimelineEntry.tsx`):
+  the story by day, newest first. The old app's rows fold into "Earlier
+  history (n)", collapsed; no raw enums or system strings; a failure goes
+  once a later row shows that same thing went through.
+- **Read-only (Open as owner).** A panel that writes takes `readOnly`:
+  pencils hidden (`EditRow readOnly`, which also drops the pencil's room so
+  values reach the panel's edge), action buttons hidden or disabled, and a
+  muted `text-[13px]` "Read-only" in the panel's aside or where the removed
+  button was. The server refuses the write anyway; the page shouldn't offer
+  it.
 
 ## Chips
 
 - Status chips use the per-domain chip components (ring style, soft fill).
   Role chips are colored per role. No emojis or icons on chips.
 
-## Menus
+## Menus and overlays
 
-- `DropdownMenu`, `Select` and `Popover` render in a portal, so they always
-  float above panels; don't add `z-index` hacks around them.
-- The date grid (`Calendar`) is themed: the picked day is a gold circle,
-  today has a hairline ring.
+- **One overlay surface.** `DropdownMenuContent` (and sub-menus), `PopoverContent`, `SelectContent`, `DialogContent`, `SheetContent` and the command palette are `bg-popover` with one `border`, `shadow-xl` and 16px corners (`rounded-2xl`), in both themes. A sheet rounds only the corners that don't meet the screen's edge. Behind a dialog or a sheet is `bg-scrim`.
+- **Don't restyle the surface.** Pass only:
+  - a width (`w-64`, `w-[400px] max-w-[calc(100vw-2rem)]`)
+  - `p-0` for edge-to-edge content (a list with search, a table)
+  - `align` and `sideOffset`
+
+  Never `rounded-*`, `bg-*`, `border-*` or `shadow-*`.
+- **16px from a screen's edge.** Menus, popovers and selects default to `collisionPadding={16}`, so one opened near the edge of a phone moves in instead of touching it. Dialogs are already inset by 16px.
+- Items are `rounded-xl` and highlight with `focus:bg-accent`. A destructive item is red text, last, after a separator.
+- They render in a portal, so they always float above panels; don't add `z-index` hacks around them.
+- The date grid (`Calendar`) is themed: the picked day is a circle in the primary, today has a hairline ring.
+- Search (⌘K, admin and broker) is a `Dialog` on the same surface, 12vh from the top.
 
 ## Exceptions
 
@@ -162,8 +297,15 @@ instead of repeating classes:
 ## Phones
 
 - Check 375px wide: no sideways scroll, headers wrap, the gold button can
-  take the full width, two-column field grids drop to one. Below sm the top
-  bar shows the portal's name (the switcher, without the date) in place of
-  the logo and Today; the menu sheet lists every page. Dialogs sit
+  take the full width, two-column field grids drop to one. The top bar's
+  pages move to a pill track under it (see Top bar). Dialogs sit
   inset with round corners; the list pages' pager drops "Page x / y" and
   keeps the count on one line.
+- The page frame is 16px from the screen's edges on a phone (the top bar's
+  gutter, and the owner frame's px-4), 16px under the bar.
+- `GlassColumns` is one column below xl: the main stack, then the side, or
+  the side first with `sideFirst` (a trip's money). A sticky side only
+  sticks from xl.
+- Record titles are 30px on a phone; the back arrow stays beside the title
+  block, never on a row of its own. A `framed` hero photo is a band across
+  the top, 144px on a phone and 176px from sm.

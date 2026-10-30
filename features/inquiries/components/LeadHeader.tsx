@@ -8,8 +8,7 @@ import { MoreHorizontal } from "lucide-react";
 import { ReasonChips } from "@/features/payments/components/staff/ReasonChips";
 import { AssigneeControl } from "@/features/trips/components/shared/Assignee";
 import { ContactLine } from "@/features/trips/components/shared/ContactLine";
-import { BackButton } from "@/shared/admin/components/BackButton";
-import { GLASS_HERO_SIZES, GlassHero } from "@/shared/admin/components/glass";
+import { GLASS_HERO_SIZES, GlassHero, RecordTitle } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import {
   Dialog,
@@ -73,7 +72,7 @@ function focusReply() {
 export interface LeadHeaderProps {
   inquiryId: string;
   status: InquiryStatus;
-  /** Replied already: the gold button is Build the trip. */
+  /** Replied already: Build the trip is the gold button, not Reply. */
   replied: boolean;
   guestName: string;
   /** Their person page (admins). */
@@ -97,12 +96,13 @@ export interface LeadHeaderProps {
 
 /**
  * The lead face's header (PORTALS 9.3), a GlassHero laid out like the
- * trip's: the boat they asked about fading in on the right; the back arrow,
- * "Lead" with its status and "Created X ago" where a trip has its number,
- * then their name (to their person page); on the right one gold button
- * (Reply, then Build the trip) and ⋯ with Close and Reopen. Along the
- * bottom, the trip's contact line: email, phone and Assigned to. The budget
- * shows once, in the money card (LeadFaceScreen).
+ * trip's: the boat they asked about fading in on the right; RecordTitle with
+ * the back arrow, "Lead" with its status and "Created X ago" where a trip
+ * has its number, then their name (to their person page); on the right the
+ * verbs: Reply in gold until someone has replied, Build the trip (gold once
+ * they have, quiet before, for a lead taken by phone), and ⋯ with Close and
+ * Reopen. Along the bottom, the trip's contact line: email, phone and
+ * Assigned to. What they asked, the budget among it, is in the panel below.
  */
 export function LeadHeader(p: LeadHeaderProps) {
   const { pending, run } = useRun();
@@ -111,25 +111,12 @@ export function LeadHeader(p: LeadHeaderProps) {
   const [note, setNote] = useState("");
   const open = p.status === "NEW" || p.status === "REPLIED";
   const phone = formatPhoneNumberForDisplay(p.phone);
-
-  const gold = !open ? null : !p.replied && p.canReply ? (
-    <Button
-      type="button"
-      className="h-11 rounded-full px-6 text-[15px] font-semibold"
-      onClick={focusReply}
-    >
-      Reply
-    </Button>
-  ) : p.canEdit ? (
-    <Button asChild className="h-11 rounded-full px-6 text-[15px] font-semibold">
-      <Link href={p.buildHref}>Build the trip</Link>
-    </Button>
-  ) : null;
+  const replyFirst = open && !p.replied && p.canReply;
+  const canBuild = open && p.canEdit;
 
   return (
     <GlassHero
       labelledBy="lead-name"
-      className="mb-5"
       photo={
         p.boatImage ? (
           <Image
@@ -144,11 +131,13 @@ export function LeadHeader(p: LeadHeaderProps) {
       }
     >
       {/* The trip header's layout; with no number to show, the verbs sit beside the name from sm. */}
-      <div className="flex flex-col gap-6 p-5 sm:flex-row sm:items-end sm:justify-between md:p-7">
-        <div className="flex min-w-0 items-start gap-3 md:gap-4">
-          <BackButton href={p.backHref} />
-          <div className="flex min-w-0 flex-col gap-1.5">
-            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-end sm:justify-between">
+        <RecordTitle
+          id="lead-name"
+          back={p.backHref}
+          className="flex-1"
+          above={
+            <>
               <span className="font-semibold text-foreground/80">Lead</span>
               <InquiryStatusChip status={p.status} />
               {/* A phone puts "Created" on its own line, without the dot. */}
@@ -156,43 +145,58 @@ export function LeadHeader(p: LeadHeaderProps) {
                 ·
               </span>
               <span className="basis-full sm:basis-auto">{p.created}</span>
-            </div>
-            <h1
-              id="lead-name"
-              className="truncate text-3xl font-semibold tracking-tight text-foreground md:text-[36px] md:leading-[1.15]"
-            >
-              {p.guestHref ? (
-                <Link href={p.guestHref} className="underline-offset-4 hover:underline">
-                  {p.guestName}
-                </Link>
-              ) : (
-                p.guestName
-              )}
-            </h1>
-          </div>
-        </div>
+            </>
+          }
+          title={
+            p.guestHref ? (
+              <Link href={p.guestHref} className="underline-offset-4 hover:underline">
+                {p.guestName}
+              </Link>
+            ) : (
+              p.guestName
+            )
+          }
+        />
 
-        {gold || p.canEdit ? (
+        {replyFirst || p.canEdit ? (
+          // A phone gives the gold button the room that's left.
           <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto">
-            {/* A phone gives the gold button the full width. */}
-            {gold ? (
-              <div className="flex-1 sm:flex-none [&>*]:w-full sm:[&>*]:w-auto">{gold}</div>
+            {replyFirst ? (
+              <Button
+                type="button"
+                size="pill"
+                className="h-11 flex-1 sm:flex-none"
+                onClick={focusReply}
+              >
+                Reply
+              </Button>
+            ) : null}
+            {canBuild ? (
+              <Button
+                asChild
+                variant={replyFirst ? "glass" : "default"}
+                size="pill"
+                className="h-11 flex-1 sm:flex-none"
+              >
+                <Link href={p.buildHref}>Build the trip</Link>
+              </Button>
             ) : null}
             {p.canEdit ? (
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
+                  {/* As tall as the buttons beside it. */}
                   <Button
                     type="button"
                     variant="glass"
-                    size="icon"
-                    className="size-11 shrink-0 border-0"
+                    size="icon-round"
+                    className="size-11 shrink-0"
                     aria-label="More actions"
                     disabled={pending}
                   >
                     <MoreHorizontal className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-52 rounded-xl">
+                <DropdownMenuContent align="end" className="w-52">
                   {open ? (
                     <DropdownMenuItem
                       className="text-destructive focus:text-destructive"
@@ -229,7 +233,7 @@ export function LeadHeader(p: LeadHeaderProps) {
       />
 
       <Dialog open={closing} onOpenChange={setClosing}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Close this lead</DialogTitle>
             <DialogDescription>It moves to Closed. You can reopen it later.</DialogDescription>
@@ -255,19 +259,14 @@ export function LeadHeader(p: LeadHeaderProps) {
               />
             </Field>
           </div>
-          <DialogFooter className="gap-2">
-            <Button
-              type="button"
-              variant="glass"
-              className="border-0"
-              onClick={() => setClosing(false)}
-            >
+          <DialogFooter>
+            <Button type="button" variant="glass" size="pill" onClick={() => setClosing(false)}>
               Cancel
             </Button>
             <Button
               type="button"
               variant="destructive"
-              className="rounded-full px-5 font-semibold"
+              size="pill"
               disabled={pending}
               onClick={() =>
                 run(

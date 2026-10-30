@@ -3,7 +3,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Loader2, Plus, Trash2 } from "lucide-react";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { Button } from "@/shared/components/ui/button";
+import { DatePicker } from "@/shared/components/ui/date-picker";
 import {
   Dialog,
   DialogContent,
@@ -25,7 +27,6 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { TRIP_COST_KINDS, type TripCostKind } from "@/shared/domain/values";
 import { formatBps, formatCents } from "@/shared/money/cents";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { cn } from "@/shared/lib/utils/general-utils";
 import {
   setBroughtByAction,
   setOwnerPayAction,
@@ -57,11 +58,11 @@ function Footer({
   label: string;
 }) {
   return (
-    <DialogFooter className="gap-2">
-      <Button type="button" variant="glass" className="border-0" onClick={onClose} disabled={busy}>
+    <DialogFooter>
+      <Button type="button" variant="glass" size="pill" onClick={onClose} disabled={busy}>
         Cancel
       </Button>
-      <Button type="submit" className="rounded-full px-5 font-semibold" disabled={busy || disabled}>
+      <Button type="submit" size="pill" disabled={busy || disabled}>
         {busy ? <Loader2 className="size-4 animate-spin" /> : label}
       </Button>
     </DialogFooter>
@@ -122,7 +123,7 @@ export function OwnerPayDialog({
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>
@@ -263,12 +264,7 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
       {/* Several boats add a "For" column to each cost, so the dialog is wider. */}
-      <DialogContent
-        className={cn(
-          "max-h-[90dvh] overflow-y-auto rounded-2xl",
-          boats.length > 1 ? "sm:max-w-4xl" : "sm:max-w-3xl"
-        )}
-      >
+      <DialogContent className={boats.length > 1 ? "sm:max-w-4xl" : "sm:max-w-3xl"}>
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Captain and costs</DialogTitle>
@@ -302,7 +298,7 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
                 <Button
                   type="button"
                   variant="glass"
-                  className="h-9 gap-1.5 border-0 px-4 text-[13px] font-semibold"
+                  size="pill-sm"
                   onClick={() =>
                     setRows((all) => [
                       ...all,
@@ -323,7 +319,7 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
               }
             >
               {rows.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No fuel, dockage or crew costs yet.</p>
+                <EmptyLine>No fuel, dockage or crew costs yet.</EmptyLine>
               ) : (
                 <div className="divide-y divide-border">
                   {rows.map((r) => (
@@ -398,8 +394,8 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
                         <Button
                           type="button"
                           variant="glass"
-                          size="icon"
-                          className="mb-0.5 size-9 shrink-0 rounded-full border-0 text-muted-foreground hover:text-destructive"
+                          size="icon-round"
+                          className="mb-0.5 shrink-0"
                           aria-label="Remove cost"
                           onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}
                         >
@@ -447,7 +443,7 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Deposit and due date</DialogTitle>
@@ -473,13 +469,24 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
               label="Balance due on"
               htmlFor="schedule-due"
               optional
+              aside={
+                dueOn ? (
+                  <button
+                    type="button"
+                    className="text-xs font-medium text-primary-strong hover:underline"
+                    onClick={() => setDueOn("")}
+                  >
+                    Clear
+                  </button>
+                ) : null
+              }
               hint={`Left blank, it's due ${dueDays} ${dueDays === 1 ? "day" : "days"} before the trip.`}
             >
-              <Input
+              <DatePicker
                 id="schedule-due"
-                type="date"
-                value={dueOn}
-                onChange={(e) => setDueOn(e.target.value)}
+                value={dueOn || null}
+                onChange={setDueOn}
+                placeholder="Not set"
               />
             </Field>
           </div>
@@ -520,7 +527,7 @@ export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose:
 
   return (
     <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="rounded-2xl sm:max-w-md">
+      <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
             <DialogTitle>Commission on {trip.tripRef}</DialogTitle>

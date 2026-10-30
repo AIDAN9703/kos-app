@@ -1,10 +1,12 @@
 import { and, asc, desc, eq, gte, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
+import type { CaptainStatus } from "@/database/types";
 import {
   boats,
   brokers,
   captainProfiles,
   commissions,
+  crewProfiles,
   customers,
   inquiries,
   ownerAccountInvites,
@@ -25,7 +27,13 @@ import {
 } from "@/shared/domain/values";
 import { tripTotalCents } from "@/shared/money";
 import { ownerDateTakenAtSql } from "@/features/trips/queries/trip-sql";
-import type { PeopleFilter, PeoplePill, PersonFacts, PersonIdLookup, PersonKind } from "../domain/people";
+import type {
+  PeopleFilter,
+  PeoplePill,
+  PersonFacts,
+  PersonIdLookup,
+  PersonKind,
+} from "../domain/people";
 
 /**
  * People reads (PORTALS 9.6). The list is one union over customer (joined to
@@ -279,8 +287,8 @@ export async function guestNumbers(
       customerId: trips.customerId,
       stage: trips.stage,
       firstStart: sql<Date | null>`(select min(tb.starts_at) from trip_boat tb
-        where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith((v: string | Date | null) =>
-        v === null ? null : new Date(v)
+        where tb.trip_id = "trip"."id" and tb.removed_at is null)`.mapWith(
+        (v: string | Date | null) => (v === null ? null : new Date(v))
       ),
     })
     .from(trips)
@@ -491,7 +499,10 @@ export interface StaffNumbers {
 }
 
 /** For the Staff pill: admin or broker, the open leads and trips assigned to them, and 2FA. */
-export async function staffNumbers(q: Queryable, userIds: string[]): Promise<Map<string, StaffNumbers>> {
+export async function staffNumbers(
+  q: Queryable,
+  userIds: string[]
+): Promise<Map<string, StaffNumbers>> {
   const out = new Map<string, StaffNumbers>();
   if (userIds.length === 0) return out;
   const people = await q
@@ -512,7 +523,9 @@ export async function staffNumbers(q: Queryable, userIds: string[]): Promise<Map
   const leadCounts = await q
     .select({ id: inquiries.staffUserId, n: sql<number>`count(*)`.mapWith(Number) })
     .from(inquiries)
-    .where(and(inArray(inquiries.staffUserId, userIds), inArray(inquiries.status, ["NEW", "REPLIED"])))
+    .where(
+      and(inArray(inquiries.staffUserId, userIds), inArray(inquiries.status, ["NEW", "REPLIED"]))
+    )
     .groupBy(inquiries.staffUserId);
   const tripsBy = new Map(tripCounts.map((r) => [r.id, r.n]));
   const leadsBy = new Map(leadCounts.map((r) => [r.id, r.n]));
@@ -533,7 +546,10 @@ export async function staffNumbers(q: Queryable, userIds: string[]): Promise<Map
 
 /** What an id from a link is: a customer, a user, a broker or an owner record (PORTALS 3.4). */
 export async function findPersonIds(q: Queryable, id: string): Promise<PersonIdLookup> {
-  const [customer] = await q.select({ id: customers.id }).from(customers).where(eq(customers.id, id));
+  const [customer] = await q
+    .select({ id: customers.id })
+    .from(customers)
+    .where(eq(customers.id, id));
   const [user] = await q
     .select({ id: users.id, customerId: customers.id })
     .from(users)
@@ -544,7 +560,10 @@ export async function findPersonIds(q: Queryable, id: string): Promise<PersonIdL
     .from(brokers)
     .leftJoin(customers, eq(customers.userId, brokers.userId))
     .where(eq(brokers.id, id));
-  const [owner] = await q.select({ id: ownerAccounts.id }).from(ownerAccounts).where(eq(ownerAccounts.id, id));
+  const [owner] = await q
+    .select({ id: ownerAccounts.id })
+    .from(ownerAccounts)
+    .where(eq(ownerAccounts.id, id));
   return {
     customer: customer ?? null,
     user: user ?? null,
@@ -564,7 +583,11 @@ export interface PersonLead {
 }
 
 /** A customer's leads, newest first. */
-export async function listCustomerLeads(q: Queryable, customerId: string, limit = 50): Promise<PersonLead[]> {
+export async function listCustomerLeads(
+  q: Queryable,
+  customerId: string,
+  limit = 50
+): Promise<PersonLead[]> {
   return q
     .select({
       id: inquiries.id,
@@ -637,20 +660,47 @@ export async function listCrewWork(
   }));
 }
 
-/** A captain's license, when they have a captain profile. */
-export async function getCaptainLicense(
+/** A captain's profile as their person page shows it (Captain details), when they have one. */
+export interface CaptainDetailsRow {
+  status: CaptainStatus;
+  licenseType: string | null;
+  licenseNumber: string | null;
+  licenseExpiry: Date | null;
+  uscg: boolean;
+  maxPassengers: number | null;
+  defaultTripCostCents: number | null;
+  adminNotes: string | null;
+}
+
+export async function getCaptainDetails(
   q: Queryable,
   userId: string
-): Promise<{ type: string | null; number: string | null; expiresAt: Date | null; uscg: boolean } | null> {
+): Promise<CaptainDetailsRow | null> {
   const [row] = await q
     .select({
-      type: captainProfiles.licenseType,
-      number: captainProfiles.licenseNumber,
-      expiresAt: captainProfiles.licenseExpiry,
+      status: captainProfiles.status,
+      licenseType: captainProfiles.licenseType,
+      licenseNumber: captainProfiles.licenseNumber,
+      licenseExpiry: captainProfiles.licenseExpiry,
       uscg: captainProfiles.uscgLicensed,
+      maxPassengers: captainProfiles.maxPassengers,
+      defaultTripCostCents: captainProfiles.defaultTripCostCents,
+      adminNotes: captainProfiles.adminNotes,
     })
     .from(captainProfiles)
     .where(eq(captainProfiles.userId, userId));
+  return row ?? null;
+}
+
+/** A crew member's staff notes (crew_profile.admin_notes), when they have a crew profile. */
+export async function getCrewNotes(
+  q: Queryable,
+  userId: string
+): Promise<{ adminNotes: string | null } | null> {
+  const [row] = await q
+    .select({ adminNotes: crewProfiles.adminNotes })
+    .from(crewProfiles)
+    .where(eq(crewProfiles.userId, userId));
   return row ?? null;
 }
 
@@ -739,4 +789,3 @@ export async function listOwnerWaiting(
     .limit(50);
   return rows;
 }
-

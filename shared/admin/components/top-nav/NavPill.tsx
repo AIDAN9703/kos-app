@@ -3,10 +3,10 @@ import type { LucideIcon } from "lucide-react";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
- * One page in the top bar, always labelled: flat until hovered, gold when
- * it's the current page. Its icon shows from xl, where six fit beside the
- * logo and the controls with room to spare; between lg and xl the labels
- * alone keep them on one row.
+ * One page in the top bar, always labelled: flat until hovered, the primary
+ * (gold for staff, navy for owners) when it's the current page. Its icon
+ * shows from xl, where six fit beside the logo and the controls with room
+ * to spare; between lg and xl the labels alone keep them on one row.
  */
 export function NavPill({
   href,

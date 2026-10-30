@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { sendBalanceLinkAction } from "@/features/trips/trip.actions";
 
 /**
@@ -41,9 +40,10 @@ export function SendBalanceLinkButton({
   return (
     <Button
       type="button"
+      size="pill"
       onClick={() => void send()}
       disabled={busy}
-      className={cn("h-10 rounded-full px-5 font-semibold", className)}
+      className={className}
     >
       {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
       Send link

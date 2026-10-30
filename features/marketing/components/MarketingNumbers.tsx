@@ -1,32 +1,47 @@
+import Link from "next/link";
 import type { ContactSummary } from "@/features/marketing/marketing.types";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { GlassFigure, GlassPanel } from "@/shared/admin/components/glass";
 
-/** Subscribed, lists, unsubscribed, waiting to sync: a label and a number each. */
+/**
+ * The mailing list at a glance, beside the campaigns: who a campaign can
+ * reach, and changes still on their way to Resend. The list itself (and
+ * importing one) is in People, which the title row links to.
+ */
 export function MarketingNumbers({ summary }: { summary: ContactSummary }) {
   const cells = [
     { label: "Subscribed", value: summary.subscribed },
-    { label: "Lists", value: summary.lists.length },
     { label: "Unsubscribed", value: summary.unsubscribed },
     { label: "Waiting to sync", value: summary.pending, warn: summary.pending > 0 },
+    { label: "Lists", value: summary.lists.length },
   ];
   return (
-    <div className="glass-panel grid grid-cols-2 overflow-hidden md:grid-cols-4">
-      {cells.map((c) => (
-        <div
-          key={c.label}
-          className="border-glass-border px-5 py-4 even:border-l [&:nth-child(n+3)]:border-t md:border-l md:first:border-l-0 md:[&:nth-child(n+3)]:border-t-0"
+    <GlassPanel
+      title="Mailing list"
+      flush
+      aside={
+        <Link
+          href="/admin/people?list=email"
+          className="text-[13px] font-medium text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
         >
-          <p className="text-xs text-muted-foreground">{c.label}</p>
-          <p
-            className={cn(
-              "mt-1.5 text-2xl font-semibold tabular-nums",
-              c.warn ? "text-warning" : "text-foreground"
-            )}
-          >
-            {c.value.toLocaleString()}
-          </p>
-        </div>
-      ))}
-    </div>
+          Open in People
+        </Link>
+      }
+    >
+      {/* Two by two, split by hairlines. */}
+      <dl className="grid grid-cols-2 border-t border-glass-border">
+        {cells.map((c) => (
+          <GlassFigure
+            key={c.label}
+            label={c.label}
+            value={
+              <span className={c.warn ? "text-warning" : undefined}>
+                {c.value.toLocaleString()}
+              </span>
+            }
+            className="border-glass-border even:border-l [&:nth-child(n+3)]:border-t"
+          />
+        ))}
+      </dl>
+    </GlassPanel>
   );
 }

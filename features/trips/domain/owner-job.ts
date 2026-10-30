@@ -7,7 +7,13 @@ import {
   type OwnerDeclineReason,
   type TripStage,
 } from "@/shared/domain/values";
-import { ANSWER_VIA_WORDS, DECLINE_REASON_STAFF, answerByWords, answerCap, ownerAskMode } from "./owner-ask";
+import {
+  ANSWER_VIA_WORDS,
+  DECLINE_REASON_STAFF,
+  answerByWords,
+  answerCap,
+  ownerAskMode,
+} from "./owner-ask";
 
 /**
  * Where a boat's owner OK stands as staff's job (PORTALS 7.7–7.10): the one
@@ -61,7 +67,8 @@ export type OwnerJobKind = OwnerJob["kind"];
 const NONE: OwnerJob = { kind: "NONE" };
 
 export function ownerJob(b: OwnerJobFacts, now: Date, notConfirmedAlertHours: number): OwnerJob {
-  if (b.removedAt || !OPEN_STAGES.includes(b.stage) || b.startsAt.getTime() <= now.getTime()) return NONE;
+  if (b.removedAt || !OPEN_STAGES.includes(b.stage) || b.startsAt.getTime() <= now.getTime())
+    return NONE;
   if (b.ownerOk) return NONE;
   if (b.declinedAt) return { kind: "DECLINED", at: b.declinedAt, reason: b.declineReason };
   if (b.askedAt && b.dateTakenAt && b.dateTakenAt.getTime() >= b.askedAt.getTime()) {
@@ -77,7 +84,8 @@ export function ownerJob(b: OwnerJobFacts, now: Date, notConfirmedAlertHours: nu
   }
   const windowStart = new Date(b.startsAt.getTime() - notConfirmedAlertHours * HOUR_MS);
   if (ownerAskMode(b) === "ASK") {
-    if (now.getTime() >= answerCap(b.startsAt).getTime()) return { kind: "CALL", dueAt: b.startsAt };
+    if (now.getTime() >= answerCap(b.startsAt).getTime())
+      return { kind: "CALL", dueAt: b.startsAt };
     // A Requested trip not asked yet: staff send it (Ask {owner} and send), or set owner pay first.
     return b.stage === "REQUESTED" ? NONE : { kind: "ANSWER", dueAt: windowStart };
   }
@@ -88,12 +96,19 @@ export function ownerJob(b: OwnerJobFacts, now: Date, notConfirmedAlertHours: nu
 
 /** An owner's boat still waiting on the owner's answer: Trips' Waiting on Owner and Today's count. */
 export function awaitsOwner(job: Pick<OwnerJob, "kind">, ownerIsHouse: boolean): boolean {
-  return !ownerIsHouse && (job.kind === "WAITING" || job.kind === "NO_ANSWER" || job.kind === "ANSWER");
+  return (
+    !ownerIsHouse && (job.kind === "WAITING" || job.kind === "NO_ANSWER" || job.kind === "ANSWER")
+  );
 }
 
 /** The jobs staff answer for the owner on (Answer for {owner}). */
 export function answersForOwner(job: Pick<OwnerJob, "kind">): boolean {
-  return job.kind === "WAITING" || job.kind === "NO_ANSWER" || job.kind === "ANSWER" || job.kind === "CALL";
+  return (
+    job.kind === "WAITING" ||
+    job.kind === "NO_ANSWER" ||
+    job.kind === "ANSWER" ||
+    job.kind === "CALL"
+  );
 }
 
 /** The jobs whose way on is another boat (Offer another boat). */
@@ -107,7 +122,9 @@ export function needsAnotherBoat(job: Pick<OwnerJob, "kind">): boolean {
  * taken (another boat is the way on).
  */
 export function canAskAgain(job: Pick<OwnerJob, "kind">, ownerIsHouse: boolean): boolean {
-  return !ownerIsHouse && (job.kind === "WAITING" || job.kind === "NO_ANSWER" || job.kind === "ANSWER");
+  return (
+    !ownerIsHouse && (job.kind === "WAITING" || job.kind === "NO_ANSWER" || job.kind === "ANSWER")
+  );
 }
 
 /** "40 min", "3h", "2 days": how long ago, for the owner line. */
@@ -142,7 +159,7 @@ export interface OwnerLineFacts {
   ownerApproval: OwnerApproval;
   ownerConfirmedAt: Date | null;
   ownerAnsweredVia: OwnerAnswerVia | null;
-  /** Who recorded a phone or text answer: "Ana". */
+  /** Who recorded a phone or text answer: "Ana". The line leaves it to the timeline. */
   confirmedBy: string | null;
   /** When a pre-approved owner was told (owner_asked_at is set when they are). */
   askedAt: Date | null;
@@ -155,33 +172,30 @@ export interface OwnerLineFacts {
 }
 
 /**
- * The owner line's words (PORTALS 9.3): "Said yes by link · Oct 18, 4:10 PM",
+ * The owner line's words (PORTALS 9.3): "Said yes by link · Sun, Oct 18",
  * "Asked 40 min ago · answer by 6:00 PM", "No answer by 6:00 PM · date held
  * until 8:00 PM", "Said no: not at this price", "KOS fleet · no OK needed",
- * "Pre-approved · told Oct 19". The tone colours it.
+ * "Pre-approved · told Mon, Oct 19". The tone colours it.
  */
 export function ownerLineWords(f: OwnerLineFacts): { text: string; tone: OwnerLineTone } {
-  const at = (d: Date) => formatInTimeZone(d, f.timezone, "MMM d, h:mm a");
+  // A day as the trip page says it ("Tue, Oct 27", the year only when it isn't this one); who
+  // recorded a phone or text yes is on the timeline.
+  const year = (d: Date) => formatInTimeZone(d, f.timezone, "yyyy");
+  const day = (d: Date) =>
+    formatInTimeZone(d, f.timezone, year(d) === year(f.now) ? "EEE, MMM d" : "EEE, MMM d, yyyy");
   if (f.ownerConfirmedAt) {
     const via = f.ownerAnsweredVia;
     if (via === "AUTO") {
       if (f.ownerIsHouse) return { text: "KOS fleet · no OK needed", tone: "muted" };
       return {
-        text: f.askedAt ? `Pre-approved · told ${formatInTimeZone(f.askedAt, f.timezone, "MMM d")}` : "Pre-approved",
-        tone: "ok",
-      };
-    }
-    if (via === "PHONE" || via === "TEXT") {
-      const how = ANSWER_VIA_WORDS[via];
-      return {
-        text: f.confirmedBy
-          ? `Said yes · ${f.confirmedBy} recorded it ${how} · ${at(f.ownerConfirmedAt)}`
-          : `Said yes ${how} · ${at(f.ownerConfirmedAt)}`,
+        text: f.askedAt ? `Pre-approved · told ${day(f.askedAt)}` : "Pre-approved",
         tone: "ok",
       };
     }
     return {
-      text: via ? `Said yes ${ANSWER_VIA_WORDS[via]} · ${at(f.ownerConfirmedAt)}` : `Said yes · ${at(f.ownerConfirmedAt)}`,
+      text: via
+        ? `Said yes ${ANSWER_VIA_WORDS[via]} · ${day(f.ownerConfirmedAt)}`
+        : `Said yes · ${day(f.ownerConfirmedAt)}`,
       tone: "ok",
     };
   }
@@ -210,11 +224,15 @@ export function ownerLineWords(f: OwnerLineFacts): { text: string; tone: OwnerLi
     case "CALL":
       return { text: "Starts within 3 hours · call them", tone: "late" };
     case "ANSWER":
-      return { text: f.ownerIsHouse ? "KOS fleet · no OK recorded" : "Not asked yet", tone: "wait" };
+      return {
+        text: f.ownerIsHouse ? "KOS fleet · no OK recorded" : "Not asked yet",
+        tone: "wait",
+      };
     case "NONE":
       if (f.ownerIsHouse) return { text: "KOS fleet · no OK needed", tone: "muted" };
       if (!f.open) return { text: "No OK recorded", tone: "muted" };
-      if (f.ownerApproval === "PRE_APPROVED") return { text: "Pre-approved · told when it's booked", tone: "muted" };
+      if (f.ownerApproval === "PRE_APPROVED")
+        return { text: "Pre-approved · told when it's booked", tone: "muted" };
       return { text: "Asks the owner · not asked yet", tone: "muted" };
   }
 }

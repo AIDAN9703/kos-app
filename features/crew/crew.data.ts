@@ -43,7 +43,7 @@ export async function getCaptainChoices(raw: unknown): Promise<CaptainChoicesVM>
   };
   return {
     tripBoatId: boat.id,
-    when: formatBoatWhen(boat.startsAt, boat.endsAt, timezone, { zone: true }),
+    when: formatBoatWhen(boat.startsAt, boat.endsAt, timezone, { zone: true, tight: true }),
     guestCount: boat.guestCount,
     choices: captainChoices(captains, slot, trips, { except: boat.captainUserId }),
   };

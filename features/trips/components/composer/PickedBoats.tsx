@@ -94,8 +94,8 @@ function PickedBoat({
           <Button
             type="button"
             variant="glass"
+            size="pill-sm"
             aria-expanded={open}
-            className="h-9 gap-1 rounded-full border-0 px-3.5 text-[13px] font-semibold"
             onClick={() => setOpen((o) => !o)}
           >
             Price and pickup
@@ -104,9 +104,8 @@ function PickedBoat({
           <Button
             type="button"
             variant="glass"
-            size="icon"
+            size="icon-round"
             aria-label={`Take ${b.name} off the trip`}
-            className="size-9 rounded-full border-0"
             onClick={onRemove}
           >
             <X />

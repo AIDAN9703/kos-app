@@ -80,7 +80,7 @@ export function TripRunnerProvider({ children }: { children: ReactNode }) {
     <RunnerContext.Provider value={run}>
       {children}
       <Dialog open={asking !== null} onOpenChange={(open) => !open && close(false)}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <AlertTriangle className="size-4 text-warning" />
@@ -100,11 +100,11 @@ export function TripRunnerProvider({ children }: { children: ReactNode }) {
               </li>
             ))}
           </ul>
-          <DialogFooter className="gap-2">
-            <Button variant="glass" className="border-0" onClick={() => close(false)}>
+          <DialogFooter>
+            <Button variant="glass" size="pill" onClick={() => close(false)}>
               Go back
             </Button>
-            <Button className="rounded-full px-5" onClick={() => close(true)}>
+            <Button size="pill" onClick={() => close(true)}>
               Continue anyway
             </Button>
           </DialogFooter>

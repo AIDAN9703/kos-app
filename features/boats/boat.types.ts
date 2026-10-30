@@ -157,6 +157,14 @@ export interface PaginatedBoatsResponse {
   page: number;
   limit: number;
   totalPages: number;
+  /**
+   * Whether the Owner and Owner approval columns say anything for the boats
+   * the filters find (every page, not just this one): they differ between
+   * them, or name one owner the filters don't already. Only KOS fleet boats,
+   * or one owner's boats filtered by that owner, would say the same on every
+   * row.
+   */
+  columns: { owner: boolean; approval: boolean };
 }
 
 /** Everything about a boat for staff: its columns, rates with nets, add-ons, owner and map point. */

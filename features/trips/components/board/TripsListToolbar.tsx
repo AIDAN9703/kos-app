@@ -45,7 +45,9 @@ const TIME_LABELS = { upcoming: "Upcoming", past: "Past" } as const;
  * Trips' one toolbar row (PORTALS 9.2): the title and a round gold + (New
  * trip or lead), the search, the lane pills with their counts, whose, and
  * Filters (waiting on, region, channel, boat, owner, assigned, dates). The
- * active filters sit under it as chips. Pills scroll sideways on a phone.
+ * active filters sit under it as chips. On a phone: the title and search,
+ * then the lanes beside Filters (they scroll sideways, fading at the cut
+ * edge), then whose across the width.
  */
 export function TripsListToolbar({
   portal = "admin",
@@ -122,11 +124,11 @@ export function TripsListToolbar({
     chip("time", `Dates: ${TIME_LABELS[filters.time]}`, () => update({ time: null }));
 
   return (
-    <div className="flex flex-col gap-3 pb-4">
+    <div className="flex flex-col gap-3 pb-5">
       <div className="flex flex-wrap items-center gap-2.5">
         <ListTitle title="Trips" add={{ label: "New trip or lead", href: newHref }} />
 
-        <div className="flex min-w-[180px] flex-[1_1_180px]">
+        <div className="flex min-w-[180px] max-w-md flex-[1_1_180px]">
           <FilterSearch
             value={filters.search}
             // Typing a search looks across every lane (9.2); a lane picked after narrows it.
@@ -138,110 +140,116 @@ export function TripsListToolbar({
           />
         </div>
 
-        <div className="-mx-1 max-w-full shrink-0 overflow-x-auto px-1 [scrollbar-width:none]">
-          <SegmentedPills
-            label="Lane"
-            options={lanes}
-            value={lane}
-            // Open is the default, except while searching, where no lane means every lane.
-            onChange={(next) =>
-              update({ lane: next === "open" && !searching ? null : (next as Lane) })
-            }
-          />
+        {/* On a phone the lanes share a row with Filters (they scroll, fading where they're
+            cut) and whose takes the next; from sm they're all items of this row, Filters last. */}
+        <div className="flex w-full min-w-0 items-center gap-2.5 sm:contents">
+          <div className="flex min-w-0 flex-1 sm:flex-none">
+            <SegmentedPills
+              label="Lane"
+              options={lanes}
+              value={lane}
+              // Open is the default, except while searching, where no lane means every lane.
+              onChange={(next) =>
+                update({ lane: next === "open" && !searching ? null : (next as Lane) })
+              }
+            />
+          </div>
+
+          <div className="shrink-0 sm:order-last">
+            <FilterPopover activeCount={chips.length} onClearAll={clearAll}>
+              <FilterField icon={Hand} label="Waiting on">
+                <FilterSelect
+                  value={filters.waiting}
+                  onChange={(waiting) => update({ waiting })}
+                  options={WAITING_ON}
+                  placeholder="Anyone"
+                  allLabel="Anyone"
+                  width="w-full"
+                  renderLabel={(w) => WAITING_ON_LABELS[w]}
+                />
+              </FilterField>
+              <FilterField icon={MapPin} label="Region">
+                <FilterSelect
+                  value={filters.region}
+                  onChange={(region) => update({ region })}
+                  options={pickableRegions(regions, filters.region).map((r) => r.id)}
+                  placeholder="Any region"
+                  allLabel="Any region"
+                  width="w-full"
+                  renderLabel={(r) => regionNameIn(regions, r)}
+                />
+              </FilterField>
+              <FilterField icon={Radio} label="Channel">
+                <FilterSelect
+                  value={filters.channel}
+                  onChange={(channel) => update({ channel })}
+                  options={CHANNELS}
+                  placeholder="Any channel"
+                  allLabel="Any channel"
+                  width="w-full"
+                  renderLabel={(c) => CHANNEL_LABELS[c]}
+                />
+              </FilterField>
+              <FilterField icon={Sailboat} label="Boat">
+                <FilterSelect
+                  value={filters.boat}
+                  onChange={(boat) => update({ boat })}
+                  options={choices.boats.map((b) => b.id)}
+                  placeholder="Any boat"
+                  allLabel="Any boat"
+                  width="w-full"
+                  renderLabel={boatName}
+                />
+              </FilterField>
+              {choices.owners.length > 0 ? (
+                <FilterField icon={KeyRound} label="Owner">
+                  <FilterSelect
+                    value={filters.owner}
+                    onChange={(owner) => update({ owner })}
+                    options={choices.owners.map((o) => o.id)}
+                    placeholder="Any owner"
+                    allLabel="Any owner"
+                    width="w-full"
+                    renderLabel={ownerName}
+                  />
+                </FilterField>
+              ) : null}
+              {staff.length > 0 ? (
+                <FilterField icon={User} label="Assigned">
+                  <FilterSelect
+                    value={filters.staff}
+                    onChange={(id) => update({ staff: id, scope: null })}
+                    options={staff.map((s) => s.userId)}
+                    placeholder="Anyone"
+                    allLabel="Anyone"
+                    width="w-full"
+                    renderLabel={staffName}
+                  />
+                </FilterField>
+              ) : null}
+              <FilterField icon={CalendarRange} label="Dates">
+                <FilterSelect
+                  value={filters.time}
+                  onChange={(time) => update({ time })}
+                  options={["upcoming", "past"] as const}
+                  placeholder="Any date"
+                  allLabel="Any date"
+                  width="w-full"
+                  renderLabel={(t) => TIME_LABELS[t]}
+                />
+              </FilterField>
+            </FilterPopover>
+          </div>
         </div>
 
-        <div className="-mx-1 max-w-full shrink-0 overflow-x-auto px-1 [scrollbar-width:none]">
-          <SegmentedPills
-            label="Assigned to"
-            options={SCOPES[portal]}
-            value={filters.scope}
-            onChange={(scope) => update({ scope, staff: null })}
-          />
-        </div>
-
-        <FilterPopover activeCount={chips.length} onClearAll={clearAll}>
-          <FilterField icon={Hand} label="Waiting on">
-            <FilterSelect
-              value={filters.waiting}
-              onChange={(waiting) => update({ waiting })}
-              options={WAITING_ON}
-              placeholder="Anyone"
-              allLabel="Anyone"
-              width="w-full"
-              renderLabel={(w) => WAITING_ON_LABELS[w]}
-            />
-          </FilterField>
-          <FilterField icon={MapPin} label="Region">
-            <FilterSelect
-              value={filters.region}
-              onChange={(region) => update({ region })}
-              options={pickableRegions(regions, filters.region).map((r) => r.id)}
-              placeholder="Any region"
-              allLabel="Any region"
-              width="w-full"
-              renderLabel={(r) => regionNameIn(regions, r)}
-            />
-          </FilterField>
-          <FilterField icon={Radio} label="Channel">
-            <FilterSelect
-              value={filters.channel}
-              onChange={(channel) => update({ channel })}
-              options={CHANNELS}
-              placeholder="Any channel"
-              allLabel="Any channel"
-              width="w-full"
-              renderLabel={(c) => CHANNEL_LABELS[c]}
-            />
-          </FilterField>
-          <FilterField icon={Sailboat} label="Boat">
-            <FilterSelect
-              value={filters.boat}
-              onChange={(boat) => update({ boat })}
-              options={choices.boats.map((b) => b.id)}
-              placeholder="Any boat"
-              allLabel="Any boat"
-              width="w-full"
-              renderLabel={boatName}
-            />
-          </FilterField>
-          {choices.owners.length > 0 ? (
-            <FilterField icon={KeyRound} label="Owner">
-              <FilterSelect
-                value={filters.owner}
-                onChange={(owner) => update({ owner })}
-                options={choices.owners.map((o) => o.id)}
-                placeholder="Any owner"
-                allLabel="Any owner"
-                width="w-full"
-                renderLabel={ownerName}
-              />
-            </FilterField>
-          ) : null}
-          {staff.length > 0 ? (
-            <FilterField icon={User} label="Assigned">
-              <FilterSelect
-                value={filters.staff}
-                onChange={(id) => update({ staff: id, scope: null })}
-                options={staff.map((s) => s.userId)}
-                placeholder="Anyone"
-                allLabel="Anyone"
-                width="w-full"
-                renderLabel={staffName}
-              />
-            </FilterField>
-          ) : null}
-          <FilterField icon={CalendarRange} label="Dates">
-            <FilterSelect
-              value={filters.time}
-              onChange={(time) => update({ time })}
-              options={["upcoming", "past"] as const}
-              placeholder="Any date"
-              allLabel="Any date"
-              width="w-full"
-              renderLabel={(t) => TIME_LABELS[t]}
-            />
-          </FilterField>
-        </FilterPopover>
+        {/* Whose: a row of its own on a phone, the three sharing it. */}
+        <SegmentedPills
+          label="Assigned to"
+          options={SCOPES[portal]}
+          value={filters.scope}
+          onChange={(scope) => update({ scope, staff: null })}
+          fill
+        />
       </div>
 
       <FilterChips chips={chips} onClearAll={clearAll} />

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { AlertTriangle, Loader2, RotateCw } from "lucide-react";
 import { slotLengthLabel, type SlotLength } from "@/features/availability/domain/slot";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { formatBps, formatCents } from "@/shared/money/cents";
@@ -97,18 +98,13 @@ export function ComposerMoney({
           {stale ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
         </span>
       }
-      className={cn("gap-5", className)}
+      className={className}
     >
       {failed !== null ? (
         <div className="flex items-center gap-2 rounded-2xl bg-destructive-soft px-3.5 py-2.5 text-sm">
           <AlertTriangle className="size-4 shrink-0 text-destructive" />
           <span className="flex-1">Couldn&apos;t work out the price.</span>
-          <Button
-            type="button"
-            variant="glass"
-            className="h-9 gap-1.5 rounded-full border-0 px-4 text-[13px] font-semibold"
-            onClick={onRetry}
-          >
+          <Button type="button" variant="glass" size="pill-sm" onClick={onRetry}>
             <RotateCw />
             Retry
           </Button>
@@ -117,7 +113,7 @@ export function ComposerMoney({
 
       {preview === null ? (
         failed === null ? (
-          <p className="text-sm text-muted-foreground">Pick a boat to see the price.</p>
+          <EmptyLine>Pick a boat to see the price.</EmptyLine>
         ) : null
       ) : (
         <>
@@ -142,27 +138,18 @@ export function ComposerMoney({
               strong
               className="mt-1 border-t border-glass-border pt-3 text-xl"
             />
+            {/* What books it, as one more row: no box inside the panel. */}
+            {preview.totalCents > 0 ? (
+              <Line
+                label={preview.depositBps >= 10_000 ? "Paid in full to book" : "Deposit to book"}
+                value={formatCents(
+                  preview.depositBps >= 10_000 ? preview.totalCents : preview.depositCents
+                )}
+                muted
+                className="text-[13px] text-muted-foreground"
+              />
+            ) : null}
           </div>
-          {preview.totalCents > 0 ? (
-            <p className="rounded-2xl bg-glass-inset px-4 py-3 text-[13px] text-muted-foreground">
-              {preview.depositBps >= 10_000 ? (
-                <>
-                  Paid in full to book,{" "}
-                  <b className="font-semibold tabular-nums text-foreground">
-                    {formatCents(preview.totalCents)}
-                  </b>
-                </>
-              ) : (
-                <>
-                  Deposit{" "}
-                  <b className="font-semibold tabular-nums text-foreground">
-                    {formatCents(preview.depositCents)}
-                  </b>{" "}
-                  to book
-                </>
-              )}
-            </p>
-          ) : null}
 
           {where ? (
             <div>
@@ -170,26 +157,30 @@ export function ComposerMoney({
                 <h3 className="text-sm font-semibold">Where it goes</h3>
                 <span className="text-xs text-muted-foreground">Admins only</span>
               </div>
-              {where.owners.map((o) => (
-                <Line
-                  key={o.key}
-                  label={
-                    <>
-                      {o.label}
-                      {o.detail ? (
-                        <span className="text-muted-foreground"> · {o.detail}</span>
-                      ) : null}
-                    </>
-                  }
-                  value={
-                    o.amountCents === null ? (
-                      <span className="text-muted-foreground">No net yet</span>
-                    ) : (
-                      formatCents(o.amountCents)
-                    )
-                  }
-                />
-              ))}
+              {/* KOS's own boat pays no owner: its $0 line says nothing, so it's left out. An
+                  owner's boat keeps its line at $0, so a typed 0 shows before the quote goes. */}
+              {where.owners
+                .filter((_, i) => !preview.boats[i]?.ownerIsHouse)
+                .map((o) => (
+                  <Line
+                    key={o.key}
+                    label={
+                      <>
+                        {o.label}
+                        {o.detail ? (
+                          <span className="text-muted-foreground"> · {o.detail}</span>
+                        ) : null}
+                      </>
+                    }
+                    value={
+                      o.amountCents === null ? (
+                        <span className="text-muted-foreground">No net yet</span>
+                      ) : (
+                        formatCents(o.amountCents)
+                      )
+                    }
+                  />
+                ))}
               {where.captain ? (
                 <Line
                   label={
@@ -203,9 +194,11 @@ export function ComposerMoney({
                   value={formatCents(where.captain.amountCents ?? 0)}
                 />
               ) : null}
-              {where.costs.map((c) => (
-                <Line key={c.key} label={c.label} value={formatCents(c.amountCents ?? 0)} />
-              ))}
+              {where.costs
+                .filter((c) => (c.amountCents ?? 0) !== 0)
+                .map((c) => (
+                  <Line key={c.key} label={c.label} value={formatCents(c.amountCents ?? 0)} />
+                ))}
               {econ ? (
                 <>
                   <Line

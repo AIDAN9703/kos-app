@@ -8,8 +8,12 @@ import { ownerApproval } from "@/features/availability/domain/free-boats";
 import type { BoatRatesEditorVM } from "@/features/boats/boat-rates.types";
 import { SetOwnerSheet } from "@/features/owner-accounts/components/admin/SetOwnerSheet";
 import type { OwnerAccountOption } from "@/features/owner-accounts/owner-accounts.types";
-import { BackButton } from "@/shared/admin/components/BackButton";
-import { GLASS_HERO_SIZES, GlassHero, GlassStat } from "@/shared/admin/components/glass";
+import {
+  GLASS_HERO_SIZES,
+  GlassHero,
+  GlassStat,
+  RecordTitle,
+} from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import type { OwnerApproval } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money";
@@ -36,14 +40,17 @@ export interface BoatHeroFacts {
   managedBy: "KOS" | "OWNER";
 }
 
-const money = (cents: number) => formatCents(cents, { showZeroCents: false });
+/** Headline figures in whole dollars ("$893", not "$892.67"). */
+const dollars = (cents: number) =>
+  formatCents(Math.round(cents / 100) * 100, { showZeroCents: false });
 
 /**
  * The boat page's header (PORTALS 9.8), a GlassHero with the boat's photo
- * fading in on the right: its name with Live and Ask or Pre-approved, the
- * owner line (the pencil opens the Set owner sheet), this year's booked and
- * KOS keeps, and the actions: New trip on this boat (gold), Public page and
- * ⋯ (Hide, Delete).
+ * fading in on the right. RecordTitle: Live (or Hidden), Ask or Pre-approved
+ * and Instant book over the name; the owner line under it (the pencil opens
+ * the Set owner sheet). Then this year's booked and KOS keeps, each only
+ * once there's money in it, and the actions: New trip on this boat (gold),
+ * Public page while it's live (in ⋯ on a phone) and ⋯ (Hide, Delete).
  */
 export function BoatHero({
   boat,
@@ -60,11 +67,16 @@ export function BoatHero({
   owners: OwnerAccountOption[];
 }) {
   const [settingOwner, setSettingOwner] = useState(false);
+  // A hidden boat's public page is a 404, so it's only offered while the boat is live.
+  const publicHref = boat.active ? `/boats/${boat.id}` : null;
+  const figures = [
+    { label: "Booked this year", cents: year.bookedCents, href: `/admin/trips?boat=${boat.id}` },
+    { label: "KOS keeps this year", cents: year.kosKeepsCents, href: null },
+  ].filter((f) => Math.round(f.cents / 100) !== 0);
 
   return (
     <GlassHero
       labelledBy="boat-title"
-      className="mb-4"
       photo={
         boat.photo ? (
           <BoatPhoto
@@ -76,85 +88,107 @@ export function BoatHero({
         ) : null
       }
     >
-      <div className="flex flex-col gap-5 p-5 @4xl/hero:min-h-[300px] @4xl/hero:justify-between md:p-8">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <BackButton href="/admin/boats" />
-            <h1
-              id="boat-title"
-              className="min-w-0 text-3xl font-semibold leading-tight tracking-tight text-foreground md:text-[40px]"
-            >
-              {boat.title}
-            </h1>
-            <BoatStatusChip active={boat.active} awaitingSetup={boat.awaitingSetup} />
-            {/* A KOS fleet boat is never asked; the owner line already says it's the fleet's. */}
-            {boat.ownerIsHouse ? null : <ApprovalChip approval={ownerApproval(boat)} />}
-            {boat.instantBook ? <BoatChip tone="info">Instant Book</BoatChip> : null}
-          </div>
-          {/* One line from sm up; a line each on a phone, so no dot is left at a line's end. */}
-          <div className="flex flex-col gap-1 text-[15px] text-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
-            <span className="flex items-center gap-2">
-              <span className="text-muted-foreground">Owner</span>
-              <Link
-                href={`/admin/people/owners/${boat.ownerAccountId}`}
-                className="font-semibold underline-offset-4 hover:underline"
-              >
-                {boat.ownerName}
-              </Link>
-              <button
-                type="button"
-                aria-label="Change owner"
-                onClick={() => setSettingOwner(true)}
-                className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
-              >
-                <Pencil className="size-3.5" />
-              </button>
-            </span>
-            {paidBy ? (
+      {/* With a photo beside the words, a little height so the hull has room to show. */}
+      <div
+        className={
+          boat.photo
+            ? "flex flex-col justify-between gap-6 p-5 @4xl/hero:min-h-64"
+            : "flex flex-col gap-6 p-5"
+        }
+      >
+        <RecordTitle
+          id="boat-title"
+          back="/admin/boats"
+          above={
+            <>
+              <BoatStatusChip active={boat.active} awaitingSetup={boat.awaitingSetup} />
+              {/* A KOS fleet boat is never asked; the owner line already says it's the fleet's. */}
+              {boat.ownerIsHouse ? null : <ApprovalChip approval={ownerApproval(boat)} />}
+              {boat.instantBook ? <BoatChip tone="info">Instant book</BoatChip> : null}
+            </>
+          }
+          title={boat.title}
+          meta={
+            // One line from sm up; a line each on a phone, so no dot is left at a line's end.
+            <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
               <span className="flex items-center gap-2">
-                <Dot />
-                {paidBy}
+                <span className="text-muted-foreground">Owner</span>
+                <Link
+                  href={`/admin/people/owners/${boat.ownerAccountId}`}
+                  className="font-semibold underline-offset-4 hover:underline"
+                >
+                  {boat.ownerName}
+                </Link>
+                <button
+                  type="button"
+                  aria-label="Change owner"
+                  onClick={() => setSettingOwner(true)}
+                  className="-my-1 grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
+                >
+                  <Pencil className="size-3.5" />
+                </button>
               </span>
-            ) : null}
-            <span className="flex items-center gap-2">
-              <Dot />
-              Listing run by {boat.managedBy === "OWNER" ? "the owner" : "KOS"}
-            </span>
-          </div>
-        </div>
+              {paidBy ? (
+                <span className="flex items-center gap-2">
+                  <Dot />
+                  {paidBy}
+                </span>
+              ) : null}
+              {/* KOS runs every fleet listing; who runs it only needs saying for an owner's boat. */}
+              {boat.ownerIsHouse ? null : (
+                <span className="flex items-center gap-2">
+                  <Dot />
+                  Listing run by {boat.managedBy === "OWNER" ? "the owner" : "KOS"}
+                </span>
+              )}
+            </div>
+          }
+        />
 
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:grid-cols-[repeat(2,220px)]">
-            <Link
-              href={`/admin/trips?boat=${boat.id}`}
-              className="rounded-2xl outline-none transition-[filter] hover:brightness-125 focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <GlassStat
-                size="lg"
-                label="Booked this year"
-                value={money(year.bookedCents)}
-                className="h-full"
-              />
-            </Link>
-            <GlassStat size="lg" label="KOS keeps this year" value={money(year.kosKeepsCents)} />
-          </div>
-          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-            <Button
-              asChild
-              className="h-11 flex-1 gap-1.5 rounded-full px-5 font-semibold sm:flex-none"
-            >
+          {figures.length > 0 ? (
+            <div className="grid w-full grid-cols-2 gap-2.5 sm:w-auto sm:grid-cols-[repeat(2,200px)]">
+              {figures.map((f) =>
+                f.href ? (
+                  <Link
+                    key={f.label}
+                    href={f.href}
+                    className="group rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <GlassStat
+                      size="lg"
+                      label={f.label}
+                      value={dollars(f.cents)}
+                      className="h-full transition-colors group-hover:bg-glass-hover"
+                    />
+                  </Link>
+                ) : (
+                  <GlassStat key={f.label} size="lg" label={f.label} value={dollars(f.cents)} />
+                )
+              )}
+            </div>
+          ) : null}
+          <div className="ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <Button asChild size="pill" className="h-11 flex-1 sm:flex-none">
               <Link href={`/admin/trips/new?boatId=${boat.id}`}>
-                <Plus className="size-4" />
+                <Plus />
                 New trip on this boat
               </Link>
             </Button>
-            <Button asChild variant="glass" className="h-11 gap-1.5 rounded-full border-0 px-5">
-              <a href={`/boats/${boat.id}`} target="_blank" rel="noopener noreferrer">
-                <ExternalLink className="size-3.5" />
-                Public page
-              </a>
-            </Button>
-            <BoatMenu boatId={boat.id} name={boat.title} live={boat.active} />
+            {publicHref ? (
+              <Button asChild variant="glass" size="pill" className="h-11 max-sm:hidden">
+                <a href={publicHref} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink />
+                  Public page
+                </a>
+              </Button>
+            ) : null}
+            <BoatMenu
+              boatId={boat.id}
+              name={boat.title}
+              live={boat.active}
+              publicHref={publicHref}
+            />
           </div>
         </div>
       </div>

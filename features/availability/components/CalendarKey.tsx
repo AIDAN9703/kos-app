@@ -2,15 +2,17 @@ import type { GridItemKind } from "@/features/availability/domain/fleet-calendar
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
- * How each kind of calendar item looks, the same on the Calendar's fleet grid
- * and a boat's month: trips gold, holds dashed, blocks hatched and events
- * from a connected calendar striped blue.
+ * How each kind of calendar item looks, the same on the Calendar's fleet grid,
+ * a boat's month and the owner's 4-week outlook: trips a tint of the primary
+ * (gold on the dark portals, navy for owners), holds dashed, blocks hatched
+ * and events from a connected calendar striped blue.
  */
 export const ITEM_TONES: Record<GridItemKind, string> = {
   trip: "bg-primary/20 ring-1 ring-inset ring-primary/50 hover:bg-primary/30",
   hold: "border border-dashed border-primary/70",
+  // The muted text color, thinned: shows on the dark canvas and on white.
   block:
-    "ring-1 ring-inset ring-glass-border [background-image:repeating-linear-gradient(135deg,var(--glass-strong)_0_5px,transparent_5px_10px)]",
+    "ring-1 ring-inset ring-glass-border [background-image:repeating-linear-gradient(135deg,color-mix(in_srgb,var(--muted-foreground)_28%,transparent)_0_5px,transparent_5px_10px)]",
   import:
     "ring-1 ring-inset ring-info/35 [background-image:repeating-linear-gradient(90deg,color-mix(in_srgb,var(--info)_18%,transparent)_0_2px,color-mix(in_srgb,var(--info)_5%,transparent)_2px_7px)]",
 };
@@ -30,8 +32,17 @@ const KEY: { kind: GridItemKind; label: string }[] = [
   { kind: "import", label: "Booked elsewhere" },
 ];
 
-/** The calendar's key: a swatch and a name for each kind of item. */
-export function CalendarLegend({ className }: { className?: string }) {
+/**
+ * The calendar's key: a swatch and a name for each kind of item. `labels`
+ * renames a kind for its reader (owners say "Booked" for a trip).
+ */
+export function CalendarLegend({
+  labels,
+  className,
+}: {
+  labels?: Partial<Record<GridItemKind, string>>;
+  className?: string;
+}) {
   return (
     <ul
       aria-label="Key"
@@ -43,7 +54,7 @@ export function CalendarLegend({ className }: { className?: string }) {
       {KEY.map((k) => (
         <li key={k.kind} className="flex items-center gap-2">
           <span aria-hidden className={cn("h-3.5 w-5 rounded-md", ITEM_TONES[k.kind])} />
-          {k.label}
+          {labels?.[k.kind] ?? k.label}
         </li>
       ))}
     </ul>

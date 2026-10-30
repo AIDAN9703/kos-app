@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useQueryStates } from "nuqs";
-import { Plus, Tag } from "lucide-react";
+import { Tag } from "lucide-react";
 
 import { addOnCategoryEnum } from "@/database/schema";
 import { addOnSearchParams } from "@/features/add-ons/searchParams";
@@ -16,9 +16,7 @@ import {
   SegmentedPills,
   type FilterChipItem,
 } from "@/shared/admin/filters";
-import { Button } from "@/shared/components/ui/button";
 import { addOnCategoryLabel } from "@/features/add-ons/add-on.constants";
-import { AddOnFormModal } from "@/features/add-ons/components/AddOnFormModal";
 import type { AddOnCategory } from "@/features/add-ons/add-on.types";
 
 type StatusView = "all" | "active" | "inactive";
@@ -29,26 +27,11 @@ const VIEWS: { value: StatusView; label: string }[] = [
   { value: "inactive", label: "Inactive" },
 ];
 
-/** The round gold + that leads the toolbar: opens the add-on form. */
-function NewAddOnButton() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button
-        size="icon"
-        className="size-10 shrink-0 rounded-full"
-        aria-label="New add-on"
-        title="New add-on"
-        onClick={() => setOpen(true)}
-      >
-        <Plus className="size-4" />
-      </Button>
-      <AddOnFormModal open={open} onOpenChange={setOpen} />
-    </>
-  );
-}
-
-/** Add-ons toolbar: the + button, search, which add-ons to show, and the category filter. */
+/**
+ * Add-ons toolbar: search, which add-ons to show and the category filter.
+ * New add-on isn't here: like every Settings tab's "New …", it sits at the
+ * end of the tabs' row (NewAddOnButton, SettingsTabs' `action`).
+ */
 export function AdminAddOnFilter() {
   const [filters, setFilters] = useQueryStates(addOnSearchParams, {
     clearOnDefault: true,
@@ -72,15 +55,14 @@ export function AdminAddOnFilter() {
   }
 
   return (
-    <div className="space-y-3 pb-4">
-      <AdminToolbar className="gap-3">
-        <NewAddOnButton />
+    <div className="flex flex-col gap-3 pb-5">
+      <AdminToolbar className="gap-2.5">
         {/* On a phone the search keeps a usable width and the pills drop to the next line. */}
         <div className="flex min-w-[180px] max-w-md flex-[1_1_180px]">
           <FilterSearch
             value={filters.search}
             onChange={(v) => update({ search: v })}
-            placeholder="Search add-ons…"
+            placeholder="Search add-ons"
           />
         </div>
         <SegmentedPills

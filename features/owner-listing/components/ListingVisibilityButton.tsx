@@ -30,13 +30,7 @@ export function ListingVisibilityButton({ boatId, live }: { boatId: string; live
   }
 
   return (
-    <Button
-      type="button"
-      variant="glass"
-      onClick={toggle}
-      disabled={pending}
-      className="h-11 gap-1.5 border-0 px-5"
-    >
+    <Button type="button" variant="glass" size="pill" onClick={toggle} disabled={pending}>
       {pending ? <Loader2 className="animate-spin" aria-hidden /> : null}
       {live ? "Hide listing" : "Show listing"}
     </Button>

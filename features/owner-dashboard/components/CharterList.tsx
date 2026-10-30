@@ -1,35 +1,35 @@
 import { Fragment } from "react";
 import Link from "next/link";
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import { charterStatus, guestsLabel, payoutAmount, tripTimeRange } from "../owner-presentation";
+import {
+  charterStatus,
+  guestsLabel,
+  ownerDay,
+  payoutAmount,
+  tripTimeRange,
+} from "../owner-presentation";
 import type { OwnerCharter } from "../owner.types";
-import { EmptyNote } from "./EmptyNote";
 import { ToneChip } from "./ToneChip";
 
 /**
- * Charters on the owner's boats, as rows inside a glass panel: date, time,
+ * Charters on the owner's boats, as rows inside a flush panel: date, time,
  * boat, guests and occasion. Every row opens its charter page. No guest
  * details, by design (Luke #12). `showMoney`: the Owner role sees what each
- * one pays.
+ * one pays. An empty list is the caller's EmptyState.
  */
 export function CharterList({
   charters,
   hideBoat = false,
-  empty,
   showMoney,
+  now = new Date(),
 }: {
   charters: OwnerCharter[];
   /** Show the date instead of the boat name (on a single boat's page). */
   hideBoat?: boolean;
-  empty: string;
   showMoney: boolean;
+  now?: Date;
 }) {
-  if (charters.length === 0) {
-    return <EmptyNote icon={CalendarDays}>{empty}</EmptyNote>;
-  }
-
-  const now = new Date();
   return (
     <ul className="divide-y divide-glass-border">
       {charters.map((c) => {
@@ -41,7 +41,7 @@ export function CharterList({
               href={`/owner/charters/${c.id}`}
               className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-glass-inset sm:gap-4 sm:px-5"
             >
-              <span className="w-12 shrink-0 rounded-2xl bg-glass-inset py-1.5 text-center ring-1 ring-glass-border ring-inset">
+              <span className="w-12 shrink-0 rounded-xl bg-glass-strong py-1.5 text-center">
                 <span className="block text-xs font-medium text-muted-foreground">
                   {formatBoatLocal(c.startsAt, c.timezone, "MMM")}
                 </span>
@@ -52,21 +52,35 @@ export function CharterList({
 
               <span className="min-w-0 flex-1">
                 <span className="block font-medium text-foreground sm:truncate">
-                  {hideBoat ? formatBoatLocal(c.startsAt, c.timezone, "EEEE, MMMM d") : c.boatName}
+                  {hideBoat ? ownerDay(c.startsAt, c.timezone, now) : c.boatName}
                 </span>
                 <span className="block text-sm text-muted-foreground sm:truncate">
                   {/* Each part keeps to one line on a phone, so "1 guest" never splits. */}
                   {[
-                    hideBoat ? null : formatBoatLocal(c.startsAt, c.timezone, "EEE"),
+                    // The weekday, and the year when it isn't this one.
+                    hideBoat
+                      ? null
+                      : formatBoatLocal(
+                          c.startsAt,
+                          c.timezone,
+                          formatBoatLocal(c.startsAt, c.timezone, "yyyy") ===
+                            formatBoatLocal(now, c.timezone, "yyyy")
+                            ? "EEE"
+                            : "EEE, yyyy"
+                        ),
                     tripTimeRange(c),
                     guestsLabel(c.guests),
                     c.occasion,
                   ]
                     .filter(Boolean)
                     .map((part, i) => (
+                      // The dot leads its part, so a wrapped line never ends on "·".
                       <Fragment key={i}>
-                        {i > 0 ? " · " : null}
-                        <span className="whitespace-nowrap">{part}</span>
+                        {i > 0 ? " " : null}
+                        <span className="whitespace-nowrap">
+                          {i > 0 ? "· " : null}
+                          {part}
+                        </span>
                       </Fragment>
                     ))}
                 </span>

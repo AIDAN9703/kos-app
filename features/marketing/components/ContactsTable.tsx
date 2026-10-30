@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
-import { MoreHorizontal, UserX, Users } from "lucide-react";
+import { MoreHorizontal, UserX } from "lucide-react";
 import type { MarketingContactRow } from "@/features/marketing/marketing.types";
 import { listLabel } from "@/features/marketing/domain/lists";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
@@ -167,7 +167,6 @@ export function ContactsTable({ contacts }: { contacts: MarketingContactRow[] })
       data={contacts}
       columns={columns}
       onRowClick={(c) => router.push(`/admin/people/${c.customerId}`)}
-      emptyIcon={Users}
       emptyTitle="No contacts match"
       emptyDescription="People join the list when they agree to marketing email, or when you import a list they agreed to."
     />

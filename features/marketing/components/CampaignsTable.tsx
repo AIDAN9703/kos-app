@@ -3,12 +3,10 @@
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
-import { Megaphone } from "lucide-react";
 import type { CampaignListItem } from "@/features/marketing/marketing.types";
 import { listLabel } from "@/features/marketing/domain/lists";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
-import { formatDate } from "@/shared/lib/utils/general-utils";
-import { CampaignStatusBadge, effectiveStatus } from "./campaign-status";
+import { CampaignStatusBadge, campaignDay, effectiveStatus } from "./campaign-status";
 
 const columnHelper = createColumnHelper<CampaignListItem>();
 
@@ -18,9 +16,19 @@ const PHONE_HIDDEN = {
   cellClassName: "hidden md:table-cell",
 };
 
-/** Every campaign, newest first. A row opens it. */
+/**
+ * Every campaign, newest first. A row opens it. Subject and Recipients show
+ * once a campaign has one (drafts have neither), not as a column of dashes.
+ */
 export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] }) {
   const router = useRouter();
+  const columnVisibility = useMemo(
+    () => ({
+      subject: campaigns.some((c) => c.subject),
+      recipientCount: campaigns.some((c) => c.recipientCount != null),
+    }),
+    [campaigns]
+  );
   const columns = useMemo(
     () => [
       columnHelper.accessor("name", {
@@ -68,7 +76,7 @@ export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] })
                 : c.updatedAt;
           return (
             <span className="whitespace-nowrap text-sm text-muted-foreground">
-              {date ? formatDate(date) : "—"}
+              {date ? campaignDay(date) : "—"}
             </span>
           );
         },
@@ -89,10 +97,10 @@ export function CampaignsTable({ campaigns }: { campaigns: CampaignListItem[] })
     <AdminDataTable
       data={campaigns}
       columns={columns}
+      columnVisibility={columnVisibility}
       onRowClick={(c) => router.push(`/admin/settings/campaigns/${c.id}`)}
-      emptyIcon={Megaphone}
       emptyTitle="No campaigns yet"
-      emptyDescription="Start one with the + button. It saves as a draft until you send it."
+      emptyDescription="Start one with New campaign. It saves as a draft until you send it."
     />
   );
 }

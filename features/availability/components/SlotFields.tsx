@@ -108,21 +108,19 @@ export function LengthField({
   return (
     <Field label="Length" className={className}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {/* A phone scrolls the pills in their own row, not the page. */}
-        <div className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]">
-          <SegmentedPills
-            label="Length"
-            value={formatSlotLength(value)}
-            onChange={(v) => {
-              const length = parseSlotLength(v);
-              if (length !== null) onChange(length);
-            }}
-            options={lengths.map((l) => ({
-              value: formatSlotLength(l),
-              label: slotLengthLabel(l, style),
-            }))}
-          />
-        </div>
+        {/* A phone scrolls the pills in their own track, not the page, fading where it's cut. */}
+        <SegmentedPills
+          label="Length"
+          value={formatSlotLength(value)}
+          onChange={(v) => {
+            const length = parseSlotLength(v);
+            if (length !== null) onChange(length);
+          }}
+          options={lengths.map((l) => ({
+            value: formatSlotLength(l),
+            label: slotLengthLabel(l, style),
+          }))}
+        />
         {aside}
       </div>
     </Field>
@@ -155,9 +153,9 @@ export function GuestsField({
         <Button
           type="button"
           variant="glass"
-          size="icon"
+          size="icon-round"
           aria-label="Fewer guests"
-          className="size-9 shrink-0 rounded-full border-0"
+          className="shrink-0"
           onClick={() => step(-1)}
         >
           <Minus />
@@ -165,9 +163,9 @@ export function GuestsField({
         <Button
           type="button"
           variant="glass"
-          size="icon"
+          size="icon-round"
           aria-label="More guests"
-          className="size-9 shrink-0 rounded-full border-0"
+          className="shrink-0"
           onClick={() => step(1)}
         >
           <Plus />

@@ -7,7 +7,9 @@ import type { AttentionItem } from "../owner-insights";
 
 /**
  * Needs attention (PORTALS 4.1, 9.10): problems only, one row each with the
- * one thing to do about it. Shown only when there are any.
+ * one thing to do about it. Shown only when there are any. The rows follow
+ * the panel's own width, not the screen's: in the Overview's rail the
+ * button goes under the words; across a boat page it sits at the end.
  */
 export function NeedsAttention({
   items,
@@ -19,11 +21,11 @@ export function NeedsAttention({
   if (items.length === 0) return null;
   return (
     <GlassPanel title="Needs attention" className={className}>
-      <ul className="flex flex-col">
+      <ul className="@container -my-1 flex flex-col">
         {items.map((item) => (
           <li
             key={item.id}
-            className="flex flex-col items-start gap-2.5 border-b border-glass-border py-3 first:pt-0 last:border-b-0 last:pb-0 sm:flex-row sm:items-center sm:gap-4"
+            className="flex flex-col items-start gap-2.5 border-b border-glass-border py-3 first:pt-1 last:border-b-0 last:pb-1 @lg:flex-row @lg:items-center @lg:gap-4"
           >
             <p className="flex min-w-0 flex-1 items-start gap-2.5 text-[15px] font-medium text-foreground">
               <AlertTriangle
@@ -35,11 +37,7 @@ export function NeedsAttention({
               />
               {item.title}
             </p>
-            <Button
-              asChild
-              variant="glass"
-              className="ml-[26px] h-9 shrink-0 gap-1 border-0 px-4 sm:ml-0"
-            >
+            <Button asChild variant="glass" size="pill-sm" className="ml-[26px] @lg:ml-0">
               <Link href={item.href}>
                 {item.cta}
                 <ChevronRight aria-hidden />

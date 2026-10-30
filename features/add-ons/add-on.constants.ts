@@ -1,7 +1,7 @@
 import type { AddOnCategory } from "@/features/add-ons/add-on.types";
 
 export const ADD_ON_CATEGORY_LABELS: Record<AddOnCategory, string> = {
-  FOOD_BEVERAGE: "Food & Beverage",
+  FOOD_BEVERAGE: "Food and drink",
   WATER_TOYS: "Water toys",
   FISHING: "Fishing",
   GEAR: "Gear",

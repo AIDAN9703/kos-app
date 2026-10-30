@@ -2,7 +2,7 @@ import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { events, messages, users } from "@/database/schema";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import type { ActorKind, MessageStatus } from "@/shared/domain/values";
+import type { ActorKind, ContactMethod, MessageStatus } from "@/shared/domain/values";
 
 /** One line of a timeline: an event row or a message row (rule 14.4). */
 export interface TimelineItem {
@@ -16,6 +16,8 @@ export interface TimelineItem {
   /** Who acted, for an event: an owner's own answer reads as the owner to viewers who don't see owners. */
   actorKind?: ActorKind;
   data: unknown;
+  /** An event's contact method (a logged email, text or call), kept when `data` is hidden from a viewer. */
+  contactMethod?: ContactMethod | null;
   messageStatus?: MessageStatus;
 }
 
@@ -42,6 +44,7 @@ const eventColumns = {
   summary: events.summary,
   content: events.content,
   data: events.data,
+  contactMethod: events.contactMethod,
   actorKind: events.actorKind,
   userName: users.name,
   userEmail: users.email,
@@ -54,6 +57,7 @@ function toEventItem(r: {
   summary: string;
   content: string | null;
   data: unknown;
+  contactMethod: ContactMethod | null;
   actorKind: ActorKind;
   userName: string | null;
   userEmail: string | null;
@@ -68,6 +72,7 @@ function toEventItem(r: {
     actorName: r.userName?.trim() || r.userEmail || NO_USER_NAMES[r.actorKind] || null,
     actorKind: r.actorKind,
     data: r.data,
+    contactMethod: r.contactMethod,
   };
 }
 
@@ -194,7 +199,10 @@ export async function hasReplyWithKey(
   subject: { tripId: string } | { inquiryId: string },
   replyKey: string
 ): Promise<boolean> {
-  const on = "tripId" in subject ? eq(events.tripId, subject.tripId) : eq(events.inquiryId, subject.inquiryId);
+  const on =
+    "tripId" in subject
+      ? eq(events.tripId, subject.tripId)
+      : eq(events.inquiryId, subject.inquiryId);
   const [row] = await q
     .select({ id: events.id })
     .from(events)

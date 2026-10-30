@@ -1,26 +1,31 @@
-import { GlassPage } from "@/shared/admin/components/glass";
+import { GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 
-/** Money's skeleton: the title row, then two group panels of rows. */
+const bar = "animate-pulse rounded-full bg-glass-inset";
+
+/** Money's skeleton: the title row with its tabs, then two group panels of rows. */
 export default function MoneyLoading() {
   return (
-    <GlassPage compact>
-      <div className="mb-4 flex flex-wrap items-center gap-4">
-        <div className="h-8 w-28 flex-1 animate-pulse rounded-full bg-glass-inset sm:max-w-40" />
-        <div className="h-10 w-full max-w-[34rem] animate-pulse rounded-full bg-glass-inset" />
+    <GlassPage>
+      <div className="mb-5 flex flex-wrap items-center gap-4">
+        <div className={`${bar} h-8 w-28 flex-1 sm:max-w-40`} />
+        <div className={`${bar} h-10 w-full max-w-[34rem]`} />
       </div>
-      <div className="flex flex-col gap-5">
+      <div aria-busy className="flex flex-col gap-5">
         {[0, 1].map((i) => (
-          <div key={i} className="glass-panel flex flex-col gap-4 p-5">
-            <div className="h-5 w-40 animate-pulse rounded-full bg-glass-inset" />
-            <div className="-mx-5 divide-y divide-glass-border border-y border-glass-border">
+          <GlassPanel key={i} flush>
+            {/* Where the title row is: GlassPanel's flush title padding. */}
+            <div className="px-5 pt-5 pb-4">
+              <div className={`${bar} h-5 w-40`} />
+            </div>
+            <div className="divide-y divide-glass-border border-t border-glass-border">
               {[0, 1].map((j) => (
                 <div key={j} className="flex items-center gap-4 px-5 py-4">
-                  <div className="h-4 w-48 animate-pulse rounded-full bg-glass-inset" />
-                  <div className="ml-auto h-4 w-20 animate-pulse rounded-full bg-glass-inset" />
+                  <div className={`${bar} h-4 w-48`} />
+                  <div className={`${bar} ml-auto h-4 w-20`} />
                 </div>
               ))}
             </div>
-          </div>
+          </GlassPanel>
         ))}
       </div>
     </GlassPage>

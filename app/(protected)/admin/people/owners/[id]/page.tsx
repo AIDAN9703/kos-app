@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ActivityTimeline } from "@/features/inquiries/components/ActivityTimeline";
 import {
@@ -21,14 +22,27 @@ import { getKeptByKosThisMonth } from "@/features/money/money.data";
 import { OwnerPayoutsPanel } from "@/features/owner-payouts/components/OwnerPayoutsPanel";
 import { getOwnerPayouts } from "@/features/owner-payouts/owner-payouts.data";
 import { getOwnerFaceExtras } from "@/features/people/owner-face.data";
-import { GlassPage } from "@/shared/admin/components/glass";
+import { GlassColumns, GlassPage } from "@/shared/admin/components/glass";
 import { requireAuth } from "@/shared/lib/utils/auth-utils";
+
+/** The owner's name · Admin: the same read as the page (cached). */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const account = await getOwnerAccount(id).catch(() => null);
+  return { title: account ? `${account.name} · Admin` : "Owner · Admin" };
+}
 
 /**
  * The owner face (PORTALS 9.7): an owner's whole relationship with KOS on
  * one page. Who's waiting on their OK, their boats, the money (what KOS owes
  * and has paid them, per trip), their team, and their details. KOS fleet has
- * no team or payout setup.
+ * no team or payout setup. Two independent columns (GlassColumns): the boats,
+ * the money and an owner's details (the long panel), then their team and
+ * activity beside them. KOS fleet's short details take the team's place.
  */
 export default async function OwnerFacePage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, session] = await Promise.all([params, requireAuth()]);
@@ -42,32 +56,51 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
     account.isHouse ? getKeptByKosThisMonth() : null,
   ]);
   const now = new Date();
-  // Last on a phone; on a wide screen an owner's activity moves under the money, the shorter
-  // column (their team and details run long). KOS fleet's boat list is the long one, so it stays.
-  const activity = (
-    <ActivityTimeline
-      items={extras.timeline}
-      now={now}
-      emptyText="Asks, answers and payouts will show here."
-    />
-  );
+  // Shown only with something in it, at the end of the side.
+  const activity =
+    extras.timeline.length > 0 ? <ActivityTimeline items={extras.timeline} now={now} /> : null;
+  const details = <OwnerDetailsPanel account={account} />;
 
   return (
     <GlassPage>
-      <OwnerFaceHeader account={account} />
+      <div className="flex flex-col gap-5">
+        <OwnerFaceHeader account={account} />
 
-      {extras.waiting.length > 0 ? (
-        <div className="mb-4">
+        {extras.waiting.length > 0 ? (
           <OwnerWaitingPanel
             ownerName={account.name}
             isHouse={account.isHouse}
             rows={extras.waiting}
           />
-        </div>
-      ) : null}
+        ) : null}
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-12">
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-7">
+        <GlassColumns
+          split="7/5"
+          side={
+            <>
+              {account.isHouse ? (
+                details
+              ) : (
+                <TeamPanel
+                  title="Team"
+                  team={{ members: account.members, invites: account.invites }}
+                  canManage
+                  currentUserId={session.user.id}
+                  suggestedEmail={account.contactEmail}
+                  actions={{
+                    invite: inviteToOwnerAction.bind(null, account.id),
+                    resend: resendOwnerInviteAction.bind(null, account.id),
+                    cancel: cancelOwnerInviteAction.bind(null, account.id),
+                    setRole: setOwnerMemberRoleAction.bind(null, account.id),
+                    remove: removeOwnerMemberAction.bind(null, account.id),
+                  }}
+                />
+              )}
+              {activity}
+            </>
+          }
+          sideLabel="About them"
+        >
           <OwnerBoatsPanel
             accountId={account.id}
             isHouse={account.isHouse}
@@ -83,28 +116,8 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
             payouts={payouts}
             keptByKos={keptByKos}
           />
-          {account.isHouse ? null : <div className="hidden xl:contents">{activity}</div>}
-        </div>
-        <div className="flex min-w-0 flex-col gap-4 xl:col-span-5">
-          {account.isHouse ? null : (
-            <TeamPanel
-              title="Team"
-              team={{ members: account.members, invites: account.invites }}
-              canManage
-              currentUserId={session.user.id}
-              suggestedEmail={account.contactEmail}
-              actions={{
-                invite: inviteToOwnerAction.bind(null, account.id),
-                resend: resendOwnerInviteAction.bind(null, account.id),
-                cancel: cancelOwnerInviteAction.bind(null, account.id),
-                setRole: setOwnerMemberRoleAction.bind(null, account.id),
-                remove: removeOwnerMemberAction.bind(null, account.id),
-              }}
-            />
-          )}
-          <OwnerDetailsPanel account={account} />
-          {account.isHouse ? activity : <div className="xl:hidden">{activity}</div>}
-        </div>
+          {account.isHouse ? null : details}
+        </GlassColumns>
       </div>
     </GlassPage>
   );

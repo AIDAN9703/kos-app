@@ -18,7 +18,7 @@ export default async function AnswerLinkPage({ params }: { params: Promise<{ tok
     throw error;
   });
   return (
-    <GlassPage>
+    <GlassPage width="site">
       <OwnerCharterPage view={view} frame={{ kind: "link", token }} kosPhone={KOS_CONTACT_PHONE} />
     </GlassPage>
   );

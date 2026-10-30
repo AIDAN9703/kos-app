@@ -47,3 +47,23 @@ export function regionClosedMessage(
   const why = `KOS isn't taking new ${what} in ${region.name} right now.`;
   return audience === "staff" ? `${why} Turn it on in Settings > Regions first.` : why;
 }
+
+/**
+ * A region's clock in words: "America/New_York" → "Eastern time",
+ * "Europe/Athens" → "Eastern European time". The zone's id when it has no
+ * name (a bare offset).
+ */
+export function timezoneWords(timezone: string): string {
+  try {
+    const name = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      timeZoneName: "longGeneric",
+    })
+      .formatToParts(new Date(Date.UTC(2026, 0, 1)))
+      .find((part) => part.type === "timeZoneName")?.value;
+    if (!name || /^GMT/.test(name)) return timezone;
+    return name.replace(/ Time$/, " time");
+  } catch {
+    return timezone;
+  }
+}

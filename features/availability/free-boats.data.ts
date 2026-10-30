@@ -5,9 +5,10 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import { ownerNameFor } from "@/features/owner-accounts/domain/owner-name";
+import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
 import { REGION_IDS } from "@/shared/domain/values";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
-import { assertCan, can } from "@/shared/lib/utils/auth-utils";
+import { assertCan } from "@/shared/lib/utils/auth-utils";
 import {
   findFreeBoats as findFree,
   nextFreeStart,
@@ -24,7 +25,9 @@ import { captainCostEstimate, loadFindFacts } from "./queries/fleet.reads";
  * Find a free boat (PORTALS 9.4, 9.5): one door for the Calendar's Find bar,
  * the composer's Free boats and the lead face. Staff who build trips (admins
  * and brokers) may ask; KOS keeps, owner pay and the low-margin flag are only
- * for viewers with trip:view-economics.
+ * for viewers with trip:view-economics. The page's portal decides what it
+ * shows: the broker portal's answer is a broker's, even for an admin
+ * (staff-portal.ts).
  */
 
 const querySchema = z.object({
@@ -35,26 +38,22 @@ const querySchema = z.object({
       const t = new Date(`${d}T00:00:00Z`);
       return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
     }, "Pick a date."),
-  start: z
-    .string()
-    .transform((s, ctx) => {
-      const minute = parseStartMinute(s);
-      if (minute === null) {
-        ctx.addIssue({ code: "custom", message: "Pick a start time." });
-        return z.NEVER;
-      }
-      return minute;
-    }),
-  length: z
-    .union([z.string(), z.number()])
-    .transform((v, ctx) => {
-      const length = parseSlotLength(String(v));
-      if (length === null) {
-        ctx.addIssue({ code: "custom", message: "Pick a length." });
-        return z.NEVER;
-      }
-      return length;
-    }),
+  start: z.string().transform((s, ctx) => {
+    const minute = parseStartMinute(s);
+    if (minute === null) {
+      ctx.addIssue({ code: "custom", message: "Pick a start time." });
+      return z.NEVER;
+    }
+    return minute;
+  }),
+  length: z.union([z.string(), z.number()]).transform((v, ctx) => {
+    const length = parseSlotLength(String(v));
+    if (length === null) {
+      ctx.addIssue({ code: "custom", message: "Pick a length." });
+      return z.NEVER;
+    }
+    return length;
+  }),
   guests: z.coerce.number().int().min(1, "At least one guest.").max(1000),
   regionId: z.enum(REGION_IDS).nullish(),
   ownerAccountId: z.string().uuid().nullish(),
@@ -99,15 +98,18 @@ function card(
  * seats the group, free (best fit first, with its price) or not (with why);
  * with nothing free, the next start that day when something is.
  */
-export async function findFreeBoats(raw: unknown): Promise<FreeBoatsResult> {
+export async function findFreeBoats(
+  raw: unknown,
+  portal: StaffPortal = "admin"
+): Promise<FreeBoatsResult> {
   const user = await assertCan({ trip: ["create"] });
   if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
   const input = parseOrThrow(querySchema, raw);
-  const economics = can(user, { trip: ["view-economics"] });
+  const economics = portalCan(user, portal, { trip: ["view-economics"] });
   // Owners' names, a block's note and an imported summary are for staff who
   // see every trip, and team brokers' names (PORTALS 5.1); an outside broker
   // can't filter by owner either.
-  const viewAll = can(user, { trip: ["view-all"] });
+  const viewAll = portalCan(user, portal, { trip: ["view-all"] });
   const seesOwners = viewAll || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const size = input.size ?? null;
 
@@ -142,7 +144,10 @@ export async function findFreeBoats(raw: unknown): Promise<FreeBoatsResult> {
     ...card(f, seesOwners),
     quote: economics ? f.quote : guestSideQuote(f.quote),
   }));
-  const notFree: BusyBoatCard[] = result.busy.map((b) => ({ ...card(b, seesOwners), reason: b.reason }));
+  const notFree: BusyBoatCard[] = result.busy.map((b) => ({
+    ...card(b, seesOwners),
+    reason: b.reason,
+  }));
 
   return {
     query: {

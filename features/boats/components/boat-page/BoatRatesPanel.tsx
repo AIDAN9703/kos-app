@@ -14,6 +14,7 @@ import {
   rateLength,
 } from "@/features/boats/boat-presentation";
 import { fillNets, rateViews, ratesToSave, type RateView } from "@/features/boats/domain/rate-rows";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -46,7 +47,9 @@ function marginOf(text: string): number | null {
  * net, guest price, margin and whether it's bookable, the cleaning fee, and
  * Fill nets for an owner's boat whose rates have none. Typing a new margin
  * shows the guest prices it would give before it's saved. The pencil opens
- * every rate to change at once (RatesEditGrid).
+ * every rate to change at once (RatesEditGrid). A KOS fleet boat has no
+ * owner's net, so it shows only its guest prices: the margin, the nets and
+ * the margins come back if one of its rates ever has a net.
  */
 export function BoatRatesPanel({
   editor,
@@ -70,6 +73,7 @@ export function BoatRatesPanel({
   const facts = { roundToCents: editor.priceRoundingCents, ownerIsHouse: editor.ownerIsHouse };
   const views = rateViews(editor.rates, { ...facts, markupPercent: shownMargin });
   const toFill = fillNets(editor.rates, { ...facts, markupPercent: editor.markupPercent });
+  const nets = !editor.ownerIsHouse || editor.rates.some((r) => r.ownerNetCents !== null);
 
   function saveMargin() {
     if (trying === null) return;
@@ -122,13 +126,13 @@ export function BoatRatesPanel({
       </span>
       {marginChanged && !editing ? (
         <>
-          <Button type="button" size="pill" onClick={saveMargin} disabled={savingMargin}>
-            {savingMargin ? <Loader2 className="size-4 animate-spin" /> : "Save margin"}
+          <Button type="button" size="pill-sm" onClick={saveMargin} disabled={savingMargin}>
+            {savingMargin ? <Loader2 className="animate-spin" /> : "Save margin"}
           </Button>
           <Button
             type="button"
             variant="glass"
-            size="pill"
+            size="pill-sm"
             disabled={savingMargin}
             onClick={() => setMargin(String(editor.markupPercent))}
           >
@@ -156,7 +160,7 @@ export function BoatRatesPanel({
       }
       className={className}
     >
-      {marginField}
+      {nets ? marginField : null}
       {marginError ? <p className="text-sm text-destructive">{marginError}</p> : null}
 
       {editing ? (
@@ -164,11 +168,16 @@ export function BoatRatesPanel({
       ) : (
         <>
           {views.length === 0 ? (
-            <p className="py-4 text-sm text-muted-foreground">
-              No rates yet: guests can&apos;t book it. Use the pencil to add them.
-            </p>
+            <EmptyLine>
+              No rates yet, so guests can&apos;t book it. Add them with the pencil.
+            </EmptyLine>
           ) : (
-            <RatesTable views={views} ownerIsHouse={editor.ownerIsHouse} onAddNet={openRates} />
+            <RatesTable
+              views={views}
+              ownerIsHouse={editor.ownerIsHouse}
+              nets={nets}
+              onAddNet={openRates}
+            />
           )}
           <EditRow
             label="Cleaning fee"
@@ -204,7 +213,7 @@ export function BoatRatesPanel({
                 {(1 + editor.markupPercent / 100).toFixed(2)}, rounded down to{" "}
                 {money(editor.priceRoundingCents)}.
               </p>
-              <Button type="button" variant="glass" size="pill" onClick={() => setFilling(true)}>
+              <Button type="button" variant="glass" size="pill-sm" onClick={() => setFilling(true)}>
                 Fill nets from guest prices
               </Button>
             </div>
@@ -260,14 +269,19 @@ function MarginCell({ v }: { v: RateView }) {
   );
 }
 
-/** A table from md up; one card per length on a phone. */
+/**
+ * A table from md up; one card per length on a phone. Without `nets` (a KOS
+ * fleet boat) the owner's net and margin columns are left out.
+ */
 function RatesTable({
   views,
   ownerIsHouse,
+  nets,
   onAddNet,
 }: {
   views: RateView[];
   ownerIsHouse: boolean;
+  nets: boolean;
   onAddNet: () => void;
 }) {
   const length = (v: RateView) => v.label || rateLength(v.unit, v.quantity);
@@ -277,9 +291,9 @@ function RatesTable({
         <thead>
           <tr className="text-left text-xs text-muted-foreground">
             <th className="py-2 pr-3 font-medium">Length</th>
-            <th className="px-3 py-2 text-right font-medium">Owner&apos;s net</th>
+            {nets ? <th className="px-3 py-2 text-right font-medium">Owner&apos;s net</th> : null}
             <th className="px-3 py-2 text-right font-medium">Guest price</th>
-            <th className="px-3 py-2 text-right font-medium">Margin</th>
+            {nets ? <th className="px-3 py-2 text-right font-medium">Margin</th> : null}
             <th className="py-2 pl-3 text-right font-medium">Bookable</th>
           </tr>
         </thead>
@@ -290,53 +304,74 @@ function RatesTable({
               className={cn("border-t border-glass-border", !v.bookable && "text-muted-foreground")}
             >
               <td className="h-12 py-2 pr-3 font-medium">{length(v)}</td>
-              <td className="px-3 py-2 text-right font-semibold">
-                <NetCell v={v} ownerIsHouse={ownerIsHouse} onAddNet={onAddNet} />
-              </td>
+              {nets ? (
+                <td className="px-3 py-2 text-right font-semibold">
+                  <NetCell v={v} ownerIsHouse={ownerIsHouse} onAddNet={onAddNet} />
+                </td>
+              ) : null}
               <td className="px-3 py-2 text-right font-semibold">
                 <PriceCell v={v} ownerIsHouse={ownerIsHouse} />
               </td>
-              <td className="px-3 py-2 text-right">
-                <MarginCell v={v} />
-              </td>
+              {nets ? (
+                <td className="px-3 py-2 text-right">
+                  <MarginCell v={v} />
+                </td>
+              ) : null}
               <td className="py-2 pl-3 text-right">{v.bookable ? "Yes" : "No"}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <ul className="flex flex-col md:hidden">
-        {views.map((v) => (
-          <li
-            key={v.id}
-            className={cn("border-t border-glass-border py-3", !v.bookable && "opacity-70")}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-semibold text-foreground">{length(v)}</span>
-              <span className="text-xs text-muted-foreground">
-                {v.bookable ? "Bookable" : "Not bookable"}
+        {views.map((v) =>
+          nets ? (
+            <li
+              key={v.id}
+              className={cn("border-t border-glass-border py-3", !v.bookable && "opacity-70")}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-foreground">{length(v)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {v.bookable ? "Bookable" : "Not bookable"}
+                </span>
+              </div>
+              <dl className="mt-2 grid grid-cols-3 gap-2 text-sm tabular-nums">
+                <div>
+                  <dt className="text-xs text-muted-foreground">Owner&apos;s net</dt>
+                  <dd className="font-semibold">
+                    <NetCell v={v} ownerIsHouse={ownerIsHouse} onAddNet={onAddNet} />
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted-foreground">Guest price</dt>
+                  <dd className="font-semibold">{money(v.guestCents)}</dd>
+                </div>
+                {/* The "Can't be quoted" chip is too wide for a third of a phone: its own row. */}
+                <div className={cn(v.cantQuote && "col-span-3")}>
+                  <dt className="text-xs text-muted-foreground">Margin</dt>
+                  <dd>
+                    <MarginCell v={v} />
+                  </dd>
+                </div>
+              </dl>
+            </li>
+          ) : (
+            // Only a price to show: one line, the length and what guests pay.
+            <li
+              key={v.id}
+              className={cn(
+                "flex min-h-12 items-center justify-between gap-3 border-t border-glass-border py-2 text-sm",
+                !v.bookable && "text-muted-foreground"
+              )}
+            >
+              <span className="font-medium">{length(v)}</span>
+              <span className="text-right">
+                <span className="font-semibold tabular-nums">{money(v.guestCents)}</span>
+                {v.bookable ? null : <span className="block text-xs">Not bookable</span>}
               </span>
-            </div>
-            <dl className="mt-2 grid grid-cols-3 gap-2 text-sm tabular-nums">
-              <div>
-                <dt className="text-xs text-muted-foreground">Owner&apos;s net</dt>
-                <dd className="font-semibold">
-                  <NetCell v={v} ownerIsHouse={ownerIsHouse} onAddNet={onAddNet} />
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted-foreground">Guest price</dt>
-                <dd className="font-semibold">{money(v.guestCents)}</dd>
-              </div>
-              {/* The "Can't be quoted" chip is too wide for a third of a phone: its own row. */}
-              <div className={cn(v.cantQuote && "col-span-3")}>
-                <dt className="text-xs text-muted-foreground">Margin</dt>
-                <dd>
-                  <MarginCell v={v} />
-                </dd>
-              </div>
-            </dl>
-          </li>
-        ))}
+            </li>
+          )
+        )}
       </ul>
     </>
   );
@@ -383,7 +418,7 @@ function FillNetsDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent className="w-[calc(100%-2rem)] max-w-md rounded-2xl">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Fill nets from guest prices</DialogTitle>
           <DialogDescription>

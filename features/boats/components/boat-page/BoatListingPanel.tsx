@@ -10,6 +10,7 @@ import { updateBoat } from "@/features/boats/boat.actions";
 import { categoryLabel } from "@/features/boats/boat-presentation";
 import type { BoatAddOnAssignmentInput } from "@/features/boats/boat.validation";
 import { boatCategoryEnum } from "@/database/schema/enums";
+import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { CustomPlacesAutocomplete } from "@/shared/components/ui/custom-places-autocomplete";
@@ -69,7 +70,9 @@ export interface BoatListingValues {
   fuelIncluded: boolean;
 }
 
+/** Add-ons are short names, shown as chips; features and safety run to sentences, shown as a list. */
 const CHIPS_SHOWN = 5;
+const ITEMS_SHOWN = 4;
 
 /** A whole number typed in a row, or null when it's left empty; NaN for the door to refuse. */
 const wholeOrNull = (text: string): number | null => (text.trim() === "" ? null : Number(text));
@@ -87,18 +90,19 @@ const CHARTER: {
   { key: "termCharter", label: "Term charters" },
 ];
 
-/**
- * Listing (PORTALS 9.8): the photo strip, then what the boat is and how
- * guests see it, each row saved on its own (updateBoat takes just the row's
- * fields). All photos opens them to add, reorder (the first is the cover)
- * and remove.
- */
 /** Saves one row's fields: staff's updateBoat by default, the owner portal's own door on /owner. */
 export type ListingSave = (
   boatId: string,
   patch: Record<string, unknown>
 ) => Promise<ActionResponse<unknown>>;
 
+/**
+ * Listing (PORTALS 9.8): the photo strip, then what the boat is and how
+ * guests see it, each row saved on its own (updateBoat takes just the row's
+ * fields). All photos opens them to add, reorder (the first is the cover)
+ * and remove. `readOnly` (an admin's "Open as owner") shows it all without
+ * pencils, and the photos don't open.
+ */
 export function BoatListingPanel({
   boatId,
   values: v,
@@ -106,6 +110,7 @@ export function BoatListingPanel({
   availableAddOns,
   saveListing = updateBoat,
   forOwner = false,
+  readOnly = false,
   className,
 }: {
   boatId: string;
@@ -119,6 +124,8 @@ export function BoatListingPanel({
    * included, add-ons, the home page and staff notes stay with staff.
    */
   forOwner?: boolean;
+  /** An admin's "Open as owner": the listing as it is, with no pencils and no photo editing. */
+  readOnly?: boolean;
   className?: string;
 }) {
   const [photosOpen, setPhotosOpen] = useState(false);
@@ -127,19 +134,95 @@ export function BoatListingPanel({
   const shown = v.photos.slice(0, 4);
   const more = v.photos.length - shown.length;
 
+  const typeRow = (stacked: boolean) => (
+    <EditRow
+      readOnly={readOnly}
+      label="Type"
+      stacked={stacked}
+      value={categoryLabel(v.category)}
+      initial={v.category}
+      onSave={(category) => save({ category })}
+      edit={(d, set) => (
+        <Select value={d} onValueChange={(next) => set(next as BoatListingValues["category"])}>
+          <SelectTrigger aria-label="Type">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {boatCategoryEnum.enumValues.map((c) => (
+              <SelectItem key={c} value={c}>
+                {categoryLabel(c)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+    />
+  );
+  const sizeRow = (stacked: boolean) => (
+    <EditRow
+      readOnly={readOnly}
+      label="Size"
+      stacked={stacked}
+      value={join([
+        `${v.lengthFt} ft`,
+        v.sleeps ? `sleeps ${v.sleeps}` : null,
+        v.bathrooms ? `${v.bathrooms} head${v.bathrooms === 1 ? "" : "s"}` : null,
+      ])}
+      initial={{
+        length: String(v.lengthFt),
+        sleeps: v.sleeps ? String(v.sleeps) : "",
+        bathrooms: v.bathrooms ? String(v.bathrooms) : "",
+      }}
+      onSave={(d) =>
+        save({
+          lengthFt: Number(d.length),
+          sleeps: wholeOrNull(d.sleeps),
+          bathrooms: wholeOrNull(d.bathrooms),
+        })
+      }
+      edit={(d, set) => (
+        <div className="grid grid-cols-3 gap-3">
+          <RowField label="Length in feet">
+            <Input
+              inputMode="numeric"
+              value={d.length}
+              onChange={(e) => set({ ...d, length: e.target.value })}
+            />
+          </RowField>
+          <RowField label="Sleeps">
+            <Input
+              inputMode="numeric"
+              value={d.sleeps}
+              onChange={(e) => set({ ...d, sleeps: e.target.value })}
+            />
+          </RowField>
+          <RowField label="Heads">
+            <Input
+              inputMode="numeric"
+              value={d.bathrooms}
+              onChange={(e) => set({ ...d, bathrooms: e.target.value })}
+            />
+          </RowField>
+        </div>
+      )}
+    />
+  );
+
   return (
     <GlassPanel
       title="Listing"
       aside={
-        <Button
-          type="button"
-          variant="glass"
-          size="sm"
-          className="h-8 rounded-full border-0 px-3.5"
-          onClick={() => setPhotosOpen(true)}
-        >
-          {v.photos.length === 0 ? "Add photos" : `All ${v.photos.length} photos`}
-        </Button>
+        readOnly ? (
+          <span className="text-[13px] text-muted-foreground">Read-only</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPhotosOpen(true)}
+            className="text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+          >
+            {v.photos.length === 0 ? "Add photos" : `All ${v.photos.length} photos`}
+          </button>
+        )
       }
       className={className}
     >
@@ -149,8 +232,18 @@ export function BoatListingPanel({
             <button
               key={url}
               type="button"
+              // Read-only, the photos only show: there's nothing to open them for.
+              disabled={readOnly}
               onClick={() => setPhotosOpen(true)}
-              aria-label={i === 0 ? "Cover photo: open all photos" : "Open all photos"}
+              aria-label={
+                readOnly
+                  ? i === 0
+                    ? "Cover photo"
+                    : "Photo"
+                  : i === 0
+                    ? "Cover photo: open all photos"
+                    : "Open all photos"
+              }
               className="relative aspect-[4/3] overflow-hidden rounded-xl ring-1 ring-inset ring-glass-border"
             >
               <BoatPhoto
@@ -177,6 +270,7 @@ export function BoatListingPanel({
       <div className="flex flex-col">
         {staff ? (
           <EditRow
+            readOnly={readOnly}
             label="Name"
             value={
               // "(shown as …)" only when guests see a different name.
@@ -201,28 +295,12 @@ export function BoatListingPanel({
             )}
           />
         ) : null}
-        <EditRow
-          label="Type"
-          value={categoryLabel(v.category)}
-          initial={v.category}
-          onSave={(category) => save({ category })}
-          edit={(d, set) => (
-            <Select value={d} onValueChange={(next) => set(next as BoatListingValues["category"])}>
-              <SelectTrigger aria-label="Type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {boatCategoryEnum.enumValues.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {categoryLabel(c)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        />
+        {/* The owner's page is one wide column: Type and Size sit side by side as stacked rows,
+            so each value stays under its label instead of across the page. */}
+        {staff ? typeRow(false) : null}
         {staff ? (
           <EditRow
+            readOnly={readOnly}
             label="Model"
             value={
               join([
@@ -274,68 +352,34 @@ export function BoatListingPanel({
             )}
           />
         ) : null}
+        {staff ? (
+          sizeRow(false)
+        ) : (
+          <div className="grid border-b border-glass-border sm:grid-cols-2 sm:gap-x-10 [&>*]:border-b-0 max-sm:[&>*:first-child]:border-b">
+            {typeRow(true)}
+            {sizeRow(true)}
+          </div>
+        )}
         <EditRow
-          label="Size"
-          value={join([
-            `${v.lengthFt} ft`,
-            v.sleeps ? `sleeps ${v.sleeps}` : null,
-            v.bathrooms ? `${v.bathrooms} head${v.bathrooms === 1 ? "" : "s"}` : null,
-          ])}
-          initial={{
-            length: String(v.lengthFt),
-            sleeps: v.sleeps ? String(v.sleeps) : "",
-            bathrooms: v.bathrooms ? String(v.bathrooms) : "",
-          }}
-          onSave={(d) =>
-            save({
-              lengthFt: Number(d.length),
-              sleeps: wholeOrNull(d.sleeps),
-              bathrooms: wholeOrNull(d.bathrooms),
-            })
-          }
-          edit={(d, set) => (
-            <div className="grid grid-cols-3 gap-3">
-              <RowField label="Length, ft">
-                <Input
-                  inputMode="numeric"
-                  value={d.length}
-                  onChange={(e) => set({ ...d, length: e.target.value })}
-                />
-              </RowField>
-              <RowField label="Sleeps">
-                <Input
-                  inputMode="numeric"
-                  value={d.sleeps}
-                  onChange={(e) => set({ ...d, sleeps: e.target.value })}
-                />
-              </RowField>
-              <RowField label="Heads">
-                <Input
-                  inputMode="numeric"
-                  value={d.bathrooms}
-                  onChange={(e) => set({ ...d, bathrooms: e.target.value })}
-                />
-              </RowField>
-            </div>
-          )}
-        />
-        <EditRow
+          readOnly={readOnly}
           label="Features"
           stacked
-          value={<Chips items={v.features} empty="None yet" />}
+          value={<Items items={v.features} empty="None yet" />}
           initial={v.features}
           onSave={(features) => save({ features })}
           edit={(d, set) => <ListEditor items={d} onChange={set} placeholder="Swim platform" />}
         />
         <EditRow
+          readOnly={readOnly}
           label="Safety equipment"
           stacked
-          value={<Chips items={v.safetyEquipment} empty="None listed" />}
+          value={<Items items={v.safetyEquipment} empty="None listed" />}
           initial={v.safetyEquipment}
           onSave={(safetyEquipment) => save({ safetyEquipment })}
           edit={(d, set) => <ListEditor items={d} onChange={set} placeholder="Life jackets" />}
         />
         <EditRow
+          readOnly={readOnly}
           label="Description"
           stacked
           value={
@@ -357,9 +401,10 @@ export function BoatListingPanel({
             />
           )}
         />
-        {staff ? <LocationRow v={v} onSave={save} /> : null}
+        {staff ? <LocationRow v={v} onSave={save} readOnly={readOnly} /> : null}
         {staff ? (
           <EditRow
+            readOnly={readOnly}
             label="Includes"
             stacked
             value={join(CHARTER.filter((c) => v[c.key]).map((c) => c.label)) || "Nothing yet"}
@@ -387,6 +432,7 @@ export function BoatListingPanel({
         ) : null}
         {staff ? (
           <EditRow
+            readOnly={readOnly}
             label="Add-ons offered"
             stacked
             value={<Chips items={v.addOnNames} empty="None" />}
@@ -399,6 +445,7 @@ export function BoatListingPanel({
         ) : null}
         {staff ? (
           <EditRow
+            readOnly={readOnly}
             label="Home page"
             value={
               v.featured
@@ -439,6 +486,7 @@ export function BoatListingPanel({
         ) : null}
         {staff ? (
           <EditRow
+            readOnly={readOnly}
             label="Notes for staff"
             stacked
             value={
@@ -455,15 +503,38 @@ export function BoatListingPanel({
         ) : null}
       </div>
 
-      <PhotosDialog
-        boatId={boatId}
-        boatName={v.name}
-        photos={v.photos}
-        save={save}
-        open={photosOpen}
-        onOpenChange={setPhotosOpen}
-      />
+      {readOnly ? null : (
+        <PhotosDialog
+          boatId={boatId}
+          boatName={v.name}
+          photos={v.photos}
+          save={save}
+          open={photosOpen}
+          onOpenChange={setPhotosOpen}
+        />
+      )}
     </GlassPanel>
+  );
+}
+
+/** A short list of sentences, one line each (the whole line on hover), then how many more. */
+function Items({ items, empty }: { items: string[]; empty: string }) {
+  if (items.length === 0) return <span className="text-muted-foreground">{empty}</span>;
+  const more = items.length - ITEMS_SHOWN;
+  return (
+    <ul className="flex flex-col gap-1">
+      {items.slice(0, ITEMS_SHOWN).map((item) => (
+        <li key={item} className="flex min-w-0 gap-2">
+          <span aria-hidden className="text-muted-foreground">
+            •
+          </span>
+          <span className="min-w-0 truncate" title={item}>
+            {item}
+          </span>
+        </li>
+      ))}
+      {more > 0 ? <li className="pl-4 text-muted-foreground">and {more} more</li> : null}
+    </ul>
   );
 }
 
@@ -489,7 +560,7 @@ function Chips({ items, empty }: { items: string[]; empty: string }) {
   );
 }
 
-/** A list of short items: type one and press Enter (or Add); x takes one out. */
+/** A list of items: type one and press Enter (or Add); x takes one out. */
 function ListEditor({
   items,
   onChange,
@@ -508,24 +579,24 @@ function ListEditor({
   return (
     <div className="flex flex-col gap-2">
       {items.length > 0 ? (
-        <span className="flex flex-wrap gap-1.5">
+        <ul className="flex flex-col">
           {items.map((item) => (
-            <span
+            <li
               key={item}
-              className="inline-flex items-center gap-1 rounded-full bg-glass-strong py-1 pl-2.5 pr-1 text-xs font-medium text-foreground"
+              className="flex min-h-10 items-center gap-2 border-b border-glass-border py-1 text-sm text-foreground"
             >
-              {item}
+              <span className="min-w-0 flex-1">{item}</span>
               <button
                 type="button"
                 aria-label={`Remove ${item}`}
                 onClick={() => onChange(items.filter((i) => i !== item))}
-                className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-glass-inset hover:text-foreground"
+                className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"
               >
-                <X className="size-3" />
+                <X className="size-3.5" />
               </button>
-            </span>
+            </li>
           ))}
-        </span>
+        </ul>
       ) : null}
       <div className="flex gap-2">
         <Input
@@ -550,13 +621,16 @@ function ListEditor({
 function LocationRow({
   v,
   onSave,
+  readOnly,
 }: {
   v: BoatListingValues;
   onSave: (patch: Record<string, unknown>) => Promise<ActionResponse<unknown>>;
+  readOnly: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <EditRow
+      readOnly={readOnly}
       label="Leaves from"
       value={v.locationLabel ?? <span className="text-warning">Not set</span>}
       aside={
@@ -662,7 +736,7 @@ function PhotosDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="max-h-[85vh] w-[calc(100%-2rem)] max-w-2xl overflow-y-auto rounded-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Photos</DialogTitle>
           <DialogDescription>Drag to reorder. The first is the cover.</DialogDescription>
@@ -681,7 +755,7 @@ function PhotosDialog({
             onDelete={(index) => setImages((list) => list.filter((_, i) => i !== index))}
           />
         ) : (
-          <p className="py-6 text-center text-sm text-muted-foreground">No photos yet.</p>
+          <EmptyLine>No photos yet.</EmptyLine>
         )}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         <DialogFooter className="items-center gap-2 sm:justify-between">
@@ -694,7 +768,7 @@ function PhotosDialog({
             }
             buttonText="Add photos"
             variant="glass"
-            className="border-0"
+            size="pill"
             multiple
           />
           <div className="flex gap-2">

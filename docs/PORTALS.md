@@ -637,8 +637,8 @@ under the chip (not in a tooltip), and the sentence depends on how the owner is 
 
 These are the 12 screens to mock up, plus notes for the rest.
 - **Theme:** dark glass with gold as the action color, using `GlassPage`, `GlassPanel`
-  and `GlassStat`. Lists use `GlassPage fill compact`; detail pages use the roomy
-  default.
+  and `GlassStat`. Lists use `GlassPage fill`; every page shares one frame (see
+  docs/UI-GUIDE.md, updated 2026-10-30).
 - **Controls:** round, fat pill controls. Glass secondary buttons, never outline.
 - **Chips:** coloured text chips with no icon circles. Role chips: Staff gold, Broker
   violet, Owner pink, Captain cyan, Crew emerald, Guest sky, Deactivated red.
@@ -719,7 +719,7 @@ Undo where possible.
 ### 9.2 Trips, the one place leads and trips live, `/admin/trips`
 **Purpose:** every lead and trip, and who has the ball.
 
-**Regions:** `GlassPage fill compact` with `AdminListShell`. One toolbar row:
+**Regions:** `GlassPage fill` with `AdminListShell`. One toolbar row:
 - "Trips" and a round gold **+** (the New trip or lead sheet)
 - the search pill
 - lane pills, scope pills, Filters

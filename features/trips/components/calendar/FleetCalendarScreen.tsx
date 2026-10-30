@@ -3,6 +3,7 @@ import { findFreeBoats } from "@/features/availability/free-boats.data";
 import type { FreeBoatsResult } from "@/features/availability/fleet.types";
 import { getRegionChoices } from "@/features/settings/regions.data";
 import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
+import type { StaffPortal } from "../../staff-portal";
 import { pageError } from "../trip-page/page-errors";
 import { CalendarView } from "./CalendarView";
 import type { calendarSearchParamsCache } from "./calendar-search-params";
@@ -25,15 +26,18 @@ function day(value: string | null): string | null {
  * prices (the one home for them); the grid keeps every boat, and a free day
  * clicked starts a trip at Find's time, length and group. The admin's
  * /admin/calendar and the broker portal's /brokers/calendar (5.1): the doors
- * scope it to the viewer.
+ * scope it to the viewer, as the portal shows it (a broker's Calendar under
+ * /brokers, even for an admin).
  */
 export async function FleetCalendarScreen({
   params,
-  path = "/admin/calendar",
+  portal,
+  path,
 }: {
   params: Params;
+  portal: StaffPortal;
   /** This page's address, to come back to after signing in. */
-  path?: string;
+  path: string;
 }) {
   const findDate = day(params.date);
   const owner = params.owner && UUID.test(params.owner) ? params.owner : null;
@@ -42,31 +46,38 @@ export async function FleetCalendarScreen({
   let findError: string | null = null;
   if (findDate) {
     try {
-      find = await findFreeBoats({
-        date: findDate,
-        start: params.at ?? "10:00",
-        length: params.len ?? "4",
-        guests: params.guests ?? 2,
-        regionId: params.region,
-        ownerAccountId: owner,
-        size: params.size,
-      });
+      find = await findFreeBoats(
+        {
+          date: findDate,
+          start: params.at ?? "10:00",
+          length: params.len ?? "4",
+          guests: params.guests ?? 2,
+          regionId: params.region,
+          ownerAccountId: owner,
+          size: params.size,
+        },
+        portal
+      );
     } catch (error) {
       if (error instanceof AccessDenied) pageError(path)(error);
-      if (!(error instanceof UserFacingError)) console.error("[Calendar] Find a free boat failed", error);
+      if (!(error instanceof UserFacingError))
+        console.error("[Calendar] Find a free boat failed", error);
       findError = error instanceof UserFacingError ? error.message : "Couldn't find free boats.";
     }
   }
 
   const [vm, regions] = await Promise.all([
-    getFleetCalendar({
-      from: day(params.from),
-      range: params.range,
-      regionId: params.region,
-      ownerAccountId: owner,
-      size: params.size,
-      boatIds: null,
-    }).catch(pageError(path)),
+    getFleetCalendar(
+      {
+        from: day(params.from),
+        range: params.range,
+        regionId: params.region,
+        ownerAccountId: owner,
+        size: params.size,
+        boatIds: null,
+      },
+      portal
+    ).catch(pageError(path)),
     getRegionChoices(),
   ]);
 

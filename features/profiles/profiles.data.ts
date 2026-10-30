@@ -1,5 +1,6 @@
 import "server-only";
 
+import { captainDetailsSchema } from "@/features/profiles/captain-details.validation";
 import { captainProfileService } from "@/features/profiles/captain-profile.service";
 import { crewProfileService } from "@/features/profiles/crew-profile.service";
 import { promoteCaptainFormSchema } from "@/features/profiles/promote-captain.validation";
@@ -7,16 +8,17 @@ import { promoteCrewFormSchema } from "@/features/profiles/promote-crew.validati
 import type { CrewOption } from "@/features/trips/trip-page.types";
 import { recordRoleChange } from "@/features/users/use-cases";
 import { staffActor } from "@/shared/lib/auth/actor";
-import { UserFacingError } from "@/shared/lib/errors";
+import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /**
  * Crew data layer: making someone a captain or crew member (admins, which
- * grants the role, so it needs user:set-role), and the people staff can put
- * on a trip boat. The people themselves are on the users list; assigning
- * them to a trip is the trip page's (trip.data.ts), which re-checks each one.
+ * grants the role, so it needs user:set-role), a captain's details (admins,
+ * who edit logins: user:update), and the people staff can put on a trip
+ * boat. The people themselves are on the People list; assigning them to a
+ * trip is the trip page's (trip.data.ts), which re-checks each one.
  */
 
 /** The role given, in the log (user.roles_changed, section 6), as the users page does. */
@@ -36,6 +38,18 @@ export async function promoteToCrew(userId: string, raw: unknown): Promise<void>
   if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
   const roles = await crewProfileService.promoteFromAdmin(userId, promoteCrewFormSchema.parse(raw));
   if (roles) await runUseCase(recordRoleChange, { userId, ...roles }, staffActor(admin));
+}
+
+/**
+ * Change a captain's details from their person page (schema review 4.1):
+ * the license, max passengers, the usual trip cost and staff notes, one row
+ * at a time. Admins only. The expiry is a day ("2027-03-31").
+ */
+export async function updateCaptainDetails(userId: string, raw: unknown): Promise<void> {
+  await assertCan({ user: ["update"] });
+  if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
+  const patch = parseOrThrow(captainDetailsSchema, raw);
+  await captainProfileService.updateDetails(userId, patch);
 }
 
 function toOption(p: {

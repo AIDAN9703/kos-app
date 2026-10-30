@@ -3,23 +3,44 @@
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { createColumnHelper } from "@tanstack/react-table";
-import { Anchor } from "lucide-react";
-import { ApprovalChip, BoatThumb } from "@/features/availability/components/FreeBoats";
-import { ownerApproval } from "@/features/availability/domain/free-boats";
-import type { BoatListItem } from "@/features/boats/boat.types";
+import { BoatThumb } from "@/features/availability/components/FreeBoats";
+import type { BoatListItem, PaginatedBoatsResponse } from "@/features/boats/boat.types";
 import { AdminDataTable } from "@/shared/admin/components/AdminDataTable";
 import { regionName } from "@/features/boats/boat-presentation";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money";
 import { BoatChip, BoatStatusChip } from "./BoatChips";
 
 const columnHelper = createColumnHelper<BoatListItem>();
 
-/** Columns a phone leaves out: it shows the boat and its status. */
-const WIDE = { headerClassName: "hidden md:table-cell", cellClassName: "hidden md:table-cell" };
+/**
+ * A column a phone leaves out (it shows the boat and its status), at a set
+ * width from md, so the columns stay put from page to page and the boat's
+ * name takes what's left.
+ */
+const wide = (width: string, align = "") => ({
+  headerClassName: cn("hidden md:table-cell", width, align),
+  cellClassName: cn("hidden md:table-cell", align),
+});
 
-/** The fleet. A row opens that boat's page, where it's edited or deleted. */
-export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
+/**
+ * The fleet. A row opens that boat's page, where it's edited or deleted.
+ * Owner shows only when it says something about the boats the filters find
+ * (`columns`, worked out over every page, so the columns stay put as you
+ * page): for the KOS fleet alone it would say the same on every row. One
+ * cell says whose boat it is and, for an owner's, whether KOS asks them
+ * first ("Harbor Line · asks first", "· pre-approved"). Each boat's page has
+ * both, and the Owner filter finds an owner's boats.
+ */
+export function AdminBoatsTable({
+  boats,
+  columns: shown,
+}: {
+  boats: BoatListItem[];
+  columns: PaginatedBoatsResponse["columns"];
+}) {
   const router = useRouter();
+  const visibility = { owner: shown.owner || shown.approval };
 
   const columns = useMemo(
     () => [
@@ -53,26 +74,32 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
         },
       }),
       columnHelper.accessor("ownerName", {
+        id: "owner",
         header: "Owner",
-        meta: WIDE,
-        cell: (info) => (
-          <span className="text-sm text-foreground/85">{info.getValue() || "—"}</span>
-        ),
-      }),
-      columnHelper.accessor("ownerApproval", {
-        header: "Owner approval",
-        meta: WIDE,
-        // A KOS fleet boat is never asked; the Owner column already says whose it is.
-        cell: ({ row }) =>
-          row.original.ownerIsHouse ? (
-            <span className="text-sm text-muted-foreground">—</span>
-          ) : (
-            <ApprovalChip approval={ownerApproval(row.original)} />
-          ),
+        meta: wide("md:w-60"),
+        // The fleet's boats quiet, so an owner's boat stands out among them; a KOS fleet boat is
+        // never asked, so only an owner's says whether KOS asks first.
+        cell: ({ row }) => {
+          const boat = row.original;
+          if (boat.ownerIsHouse) {
+            return (
+              <span className="line-clamp-1 text-sm text-muted-foreground">{boat.ownerName}</span>
+            );
+          }
+          return (
+            <span className="line-clamp-1 text-sm text-foreground/85">
+              {boat.ownerName || "No owner"}
+              <span className="text-muted-foreground">
+                {" "}
+                · {boat.ownerApproval === "PRE_APPROVED" ? "pre-approved" : "asks first"}
+              </span>
+            </span>
+          );
+        },
       }),
       columnHelper.accessor("regionId", {
         header: "Region",
-        meta: WIDE,
+        meta: wide("md:w-36"),
         cell: (info) => {
           const region = regionName(info.getValue());
           return region ? (
@@ -85,7 +112,7 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
       columnHelper.accessor("fromCents", {
         header: "Cheapest rate",
         meta: {
-          headerClassName: "hidden text-right sm:table-cell",
+          headerClassName: "hidden text-right sm:table-cell sm:w-36",
           cellClassName: "hidden text-right sm:table-cell",
         },
         cell: (info) => {
@@ -101,6 +128,7 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
       }),
       columnHelper.accessor("active", {
         header: "Status",
+        meta: { headerClassName: "md:w-48" },
         cell: ({ row }) => (
           <div className="flex flex-wrap gap-1">
             <BoatStatusChip
@@ -119,8 +147,8 @@ export function AdminBoatsTable({ boats }: { boats: BoatListItem[] }) {
     <AdminDataTable
       data={boats}
       columns={columns}
+      columnVisibility={visibility}
       onRowClick={(boat) => router.push(`/admin/boats/${boat.id}`)}
-      emptyIcon={Anchor}
       emptyTitle="No boats found"
       emptyDescription="Try a different search or view, or add a new boat."
     />
