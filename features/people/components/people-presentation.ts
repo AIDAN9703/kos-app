@@ -1,6 +1,7 @@
 import { format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { TEAM_TIMEZONE } from "@/features/inquiries/components/inquiry-presentation";
+import type { PersonPageVM } from "../people.types";
 
 /**
  * "Wed, Oct 28" this year, "Fri, May 15, 2025" otherwise, in the team's zone
@@ -54,4 +55,37 @@ export function consentPlace(source: string | null): string | null {
     return place ? `${place}, in the old app` : "in the old app";
   }
   return CONSENT_PLACES[source] ?? source.replace(/_/g, " ");
+}
+
+const FIRST_CONTACTS: Record<string, string> = {
+  booking: "Booked on the website",
+  account: "Signed up on the website",
+  inquiry: "Asked about a trip",
+  staff: "Added by staff",
+};
+
+/**
+ * How a guest first reached KOS (their record's source), in words: "Booked
+ * on the website", "Imported with QuickBooks", "From the old app".
+ */
+export function firstContactWords(source: string): string {
+  if (source.startsWith("import:")) {
+    const list = source.slice("import:".length).trim();
+    return list ? `Imported with ${list}` : "Imported";
+  }
+  if (source === "legacy" || source.startsWith("legacy:")) return "From the old app";
+  return (
+    FIRST_CONTACTS[source] ?? source.charAt(0).toUpperCase() + source.slice(1).replace(/_/g, " ")
+  );
+}
+
+/** When they joined: the earliest of their guest record, their login and their broker record. */
+export function joinedAt(
+  person: Pick<PersonPageVM, "customer" | "account" | "broker">
+): Date | null {
+  const dates = [person.customer?.createdAt, person.account?.createdAt, person.broker?.createdAt];
+  return dates.reduce<Date | null>(
+    (first, at) => (at && (!first || at < first) ? at : first),
+    null
+  );
 }

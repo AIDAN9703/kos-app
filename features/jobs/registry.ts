@@ -1,3 +1,4 @@
+import { clearOldSessions } from "@/features/auth/use-cases/clear-old-sessions";
 import { sweepExpiredHolds } from "@/features/availability/use-cases/sweep-expired-holds";
 import { syncAllExternalCalendarsFlow } from "@/features/availability/use-cases/sync-all-external-calendars.flow";
 import { alertRepliesDueFlow } from "@/features/inquiries/use-cases/alert-replies-due.flow";
@@ -75,6 +76,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("monthly-statements", monthlyStatements),
     flowStep("captain-tomorrow", captainTomorrowNotices),
     transactionStep("close-stale-leads", closeStaleLeads),
+    transactionStep("clear-old-sessions", clearOldSessions),
   ],
   /** Hourly: the iCal import, then flagImportClashes (both inside the flow). */
   "calendar-sync": [flowStep("calendar-sync", syncAllExternalCalendarsFlow)],

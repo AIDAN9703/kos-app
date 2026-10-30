@@ -10,8 +10,9 @@ import type { Bps, CommissionFact } from "@/shared/money/types";
  *
  * Once the trip is booked its commission row carries the rate frozen then
  * (syncTripCommission), and once it's locked the day it's payable. Before
- * that, the broker's own rate (their person page) stands in, payable the
- * day after the trip, the same local day the owner is paid (payout-date.ts).
+ * that, the broker's usual rate (Broker rates on Money > Commissions) stands
+ * in, payable the day after the trip, the same local day the owner is paid
+ * (payout-date.ts).
  */
 
 export interface BroughtBroker {

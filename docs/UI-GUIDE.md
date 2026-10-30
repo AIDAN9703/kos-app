@@ -53,10 +53,15 @@ variants, never through exported class-string constants.
   one page-title size (`ListTitle` is the same). No eyebrow over the title.
 - **A record's header** (trip, lead, boat, owner, person, the owner's boat
   and charter) is `GlassHero` with `RecordTitle` at the top: the back arrow,
-  an optional line above the title (the ref, chips, when it was made), the
+  an optional line above the title (the ref, status chips, when it was made), the
   title, the same size for every record (30px on a phone, 36px from md), and
   a meta line under it. Then stats on the left and actions on the right at
-  the bottom. The hero is the same glass as the other panels, with the
+  the bottom. A person's role chips, and an owner's neutral "Owner account"
+  tag (plus "Kept by KOS"), sit beside the title (`titleAside`): right of it
+  from sm, on their own line under it on a phone. **Header chips are display
+  only, and a header has no pencils:** what a chip says is changed in the
+  page's rows or its ⋯ menu (a person's admin and broker access is the Access
+  row in Login details). The hero is the same glass as the other panels, with the
   record's photo fading in on the right. The photo goes beside the words
   only when the hero itself is at least 56rem wide; narrower (a phone, a
   tablet) it's a band across the top that fades out before the first line
@@ -84,9 +89,27 @@ variants, never through exported class-string constants.
   right end of the tab row (`SettingsTabs` `action` + `SettingsNewButton`:
   the words from sm, the round + on a phone); the toolbar under it holds
   only search and filters.
-- **A person's contact** in their record header is Email and Call glass
-  pills (`ContactButtons`); the address and number live only on the Details
-  rows. A placeholder address (`@kos.placeholder`) gets no Email button.
+- **A record's contact band** (the trip, lead, person and owner pages) is
+  `ContactLine` (`features/trips/components/shared/ContactLine.tsx`) along the
+  bottom of the hero: the email and the phone as text that copies on click
+  (the copy icon shows on hover), then who it's assigned to on the right
+  where the record has one (the person and owner pages pass
+  `assignee={null}`). No mail or call buttons. A placeholder address
+  (`@kos.placeholder`) reads as no email. With neither, the person page drops
+  the band and the owner page shows its amber "Add an email or phone" band
+  instead. The address and number are edited on the Details rows, never in
+  the header.
+- **The person page** (`/admin/people/[id]`): the header is the name with
+  its role chips, a meta line ("Joined Thu, May 15, 2025 · Owner of Test
+  Owner", the owner links going to the owner page), then on the right the
+  gold New trip for {first name} (guests, full width on a phone) and ⋯ (people
+  with a login), a row that only shows when it has a button, then the
+  contact band. The body is `GlassColumns split="7/5" sideFirst sticky`:
+  Details, Login details, Consent, Captain details and Crew notes on the left,
+  each only when it applies; on the right one Activity panel (`PersonStory`)
+  whose pills switch to Trips (guests), Next 30 days (captains and crew, when
+  it has rows) or Assigned (staff, when it has rows). On a phone the Activity
+  panel comes first.
 
 ## Top bar
 

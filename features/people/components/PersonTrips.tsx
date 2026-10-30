@@ -7,7 +7,6 @@ import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { TripRef } from "@/features/trips/components/shared/TripRef";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
-import { GlassPanel } from "@/shared/admin/components/glass";
 import type { Channel } from "@/shared/domain/values";
 import { cn } from "@/shared/lib/utils/general-utils";
 import type { PersonLeadRow } from "../people.types";
@@ -17,7 +16,7 @@ const ROW =
   "flex items-start justify-between gap-4 rounded-xl px-2 py-2.5 transition-colors hover:bg-glass-inset";
 
 /**
- * A panel's count on the right of its title, muted: "All 4" when it opens
+ * A panel's count on the right of its title or pills, muted: "All 4" when it opens
  * the whole list (as the boat page's "All trips" does), else "3", or "50 of
  * 120" when the list stops short.
  */
@@ -151,55 +150,42 @@ function LeadRow({ lead, now }: { lead: PersonLeadRow; now: Date }) {
 
 /**
  * Their trips as the guest (PORTALS 9.7), newest first, each opening its
- * page. A lead that hasn't become a trip is a row here too, on top while
- * it's open (it waits on staff), closed ones last; a converted lead is its
- * trip, listed already.
+ * page: the person page's Trips pill, with PanelCount as its aside. A lead
+ * that hasn't become a trip is a row here too, on top while it's open (it
+ * waits on staff), closed ones last; a converted lead is its trip, listed
+ * already.
  */
-export function PersonTrips({
+export function PersonTripsList({
   trips,
-  tripsTotal,
   leads,
   now,
   emptyText = "No trips yet.",
-  allHref = null,
 }: {
   trips: BoardRow[];
-  tripsTotal: number;
   leads: PersonLeadRow[];
   now: Date;
   emptyText?: string;
-  /** Their trips on the Trips list (a search on their email), for the title's "All 4". */
-  allHref?: string | null;
 }) {
   const open = leads.filter((l) => l.status !== "CLOSED");
   const closed = leads.filter((l) => l.status === "CLOSED");
-  const shown = trips.length + leads.length;
+  if (trips.length + leads.length === 0) return <EmptyLine>{emptyText}</EmptyLine>;
   return (
-    <GlassPanel
-      title="Trips"
-      aside={<PanelCount shown={shown} total={tripsTotal + leads.length} href={allHref} />}
-    >
-      {shown === 0 ? (
-        <EmptyLine>{emptyText}</EmptyLine>
-      ) : (
-        <div className="flex flex-col">
-          {open.length > 0 ? (
-            <ul className="-mx-2">
-              {open.map((l) => (
-                <LeadRow key={l.id} lead={l} now={now} />
-              ))}
-            </ul>
-          ) : null}
-          {trips.length > 0 ? <TripRows trips={trips} now={now} /> : null}
-          {closed.length > 0 ? (
-            <ul className="-mx-2">
-              {closed.map((l) => (
-                <LeadRow key={l.id} lead={l} now={now} />
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      )}
-    </GlassPanel>
+    <div className="flex flex-col">
+      {open.length > 0 ? (
+        <ul className="-mx-2">
+          {open.map((l) => (
+            <LeadRow key={l.id} lead={l} now={now} />
+          ))}
+        </ul>
+      ) : null}
+      {trips.length > 0 ? <TripRows trips={trips} now={now} /> : null}
+      {closed.length > 0 ? (
+        <ul className="-mx-2">
+          {closed.map((l) => (
+            <LeadRow key={l.id} lead={l} now={now} />
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

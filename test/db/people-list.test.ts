@@ -8,7 +8,7 @@ import {
   type PersonRole,
   type PersonRoleFacts,
 } from "@/features/people/domain/people";
-import { listPeople } from "@/features/people/queries/people.reads";
+import { listPeople, ownerNumbers } from "@/features/people/queries/people.reads";
 import { recordRoleChange } from "@/features/users/use-cases";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { systemActor } from "@/shared/lib/auth/actor";
@@ -17,11 +17,12 @@ import { makeBoat, makeQuotedTrip, makeStaff, unique } from "./setup";
 
 /**
  * People's union read (PORTALS 9.6) against real rows: one row per person,
- * the guest rule, an owner-only login left out, a broker record with no
- * login, an owner member who is also a guest. Each row's chips are compared
- * with rolesOfPerson (the person page's chips) for the same facts, so the
- * SQL and the TypeScript can't drift apart unnoticed. And hasNoRecords, the
- * person page's Delete.
+ * the guest rule, an owner-only login listed with the Owner chip, a broker
+ * record with no login, an owner member who is also a guest, and the owner
+ * record only under Owners (with its team's names). Each row's chips are
+ * compared with rolesOfPerson (the person page's chips) for the same facts,
+ * so the SQL and the TypeScript can't drift apart unnoticed. And
+ * hasNoRecords, the person page's Delete.
  */
 
 // user.service brings in the Better Auth instance; hasNoRecords is SQL alone.
@@ -32,8 +33,8 @@ const { userService } = await import("@/features/users/user.service");
 interface Person {
   /** The row's name, as the list shows it. */
   name: string;
-  /** The person page's facts, or null for an owner record (the owner face has its own). */
-  facts: PersonRoleFacts | null;
+  /** The person page's facts. */
+  facts: PersonRoleFacts;
   chips: PersonRole[];
 }
 
@@ -53,7 +54,7 @@ describe("listPeople", () => {
     const email = (who: string) => `${tag}-${who.toLowerCase().replace(/[^a-z0-9]+/g, "-")}@people.test`;
     const named = (who: string) => `${tag} ${who}`;
 
-    const people = await inTransaction(async (tx) => {
+    const { people, ownerId } = await inTransaction(async (tx) => {
       const login = async (who: string, role: string) => {
         const [u] = await tx
           .insert(users)
@@ -85,7 +86,7 @@ describe("listPeople", () => {
       // Logins with no customer: a captain, and a sign-up with no role.
       await login("captain", "captain");
       await login("signup", "customer");
-      // A login that is only in an owner (the owner portal): no row.
+      // A login that is only in an owner (the owner portal): a person like any other, an Owner.
       const ownerOnly = await login("owner-only", "customer");
       await tx.insert(ownerAccountMembers).values({ ownerAccountId: owner.id, userId: ownerOnly, role: "OWNER" });
       // An owner member who is also a guest (a lead as a customer): one row, both chips.
@@ -97,7 +98,7 @@ describe("listPeople", () => {
       const brokerLogin = await login("broker", "broker");
       await tx.insert(brokers).values({ name: named("broker"), email: email("broker"), userId: brokerLogin });
 
-      return [
+      const listed = [
         { name: named("Guest with a lead"), facts: { ...none, hasCustomer: true, dealings: true }, chips: ["guest"] },
         { name: named("Customer, nothing yet"), facts: { ...none, hasCustomer: true }, chips: ["guest"] },
         { name: named("Staff member"), facts: { ...none, userRoles: ["admin"], hasCustomer: true }, chips: ["staff"] },
@@ -108,10 +109,15 @@ describe("listPeople", () => {
           facts: { ...none, userRoles: ["customer"], ownerMember: true, hasCustomer: true, dealings: true },
           chips: ["owner", "guest"],
         },
+        {
+          name: named("owner-only"),
+          facts: { ...none, userRoles: ["customer"], ownerMember: true },
+          chips: ["owner"],
+        },
         { name: named("Outside broker"), facts: { ...none, brokerRecordOnly: true }, chips: ["broker"] },
         { name: named("broker"), facts: { ...none, userRoles: ["broker"] }, chips: ["broker"] },
-        { name: named("Harbor Line"), facts: null, chips: ["owner"] },
       ] satisfies Person[];
+      return { people: listed, ownerId: owner.id };
     });
 
     const { rows, total } = await listPeople(db, {
@@ -123,18 +129,27 @@ describe("listPeople", () => {
     });
     const listed = rows.map(toPersonListRow);
 
-    // One row per person; the owner-only login has none.
+    // One row per person, the owner-only login too; Everyone has no owner records.
     expect(listed.map((r) => r.name).sort()).toEqual(people.map((p) => p.name).sort());
     expect(total).toBe(people.length);
-    expect(listed.some((r) => r.name === named("owner-only"))).toBe(false);
+    expect(listed.some((r) => r.kind === "owner" || r.name === named("Harbor Line"))).toBe(false);
 
     for (const person of people) {
       const row = listed.find((r) => r.name === person.name);
       expect(row?.roles, person.name).toEqual(person.chips);
-      if (person.facts) expect(rolesOfPerson(person.facts), person.name).toEqual(row?.roles);
+      expect(rolesOfPerson(person.facts), person.name).toEqual(row?.roles);
     }
     expect(listed.find((r) => r.name === named("Outside broker"))).toMatchObject({ kind: "broker", noLogin: true });
-    expect(listed.find((r) => r.name === named("Harbor Line"))).toMatchObject({ kind: "owner", keptByKos: false });
+    expect(listed.find((r) => r.name === named("owner-only"))).toMatchObject({ kind: "login", href: expect.stringMatching(/^\/admin\/people\/[^/]+$/) });
+
+    // The Owners pill: the owner records only, with their team by name, owners before managers.
+    const owners = await listPeople(db, { text: tag, pill: "owner", only: [], page: 1, pageSize: 100 });
+    expect(owners.total).toBe(1);
+    expect(owners.rows.map(toPersonListRow)).toEqual([
+      expect.objectContaining({ kind: "owner", id: ownerId, name: named("Harbor Line"), keptByKos: false, roles: ["owner"] }),
+    ]);
+    const numbers = (await ownerNumbers(db, [ownerId], new Date())).get(ownerId);
+    expect(numbers).toMatchObject({ members: 2, people: [named("owner-only"), named("member-guest")] });
   });
 });
 

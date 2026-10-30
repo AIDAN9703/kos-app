@@ -1,12 +1,14 @@
 import { UserFacingError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { lockOwnerPayoutAccount, setOwnerPayoutColumns } from "../queries/payouts.writes";
+import { recordPayoutDetailsChange } from "./payout-details-changed";
 import { directDepositStart, requireOwnerMoneyAccess } from "./payout-rules";
 
 /**
  * Direct deposit through Stripe, or Zelle. Each needs its setup first.
  * Switching to direct deposit starts it now: the daily run only sends KOS's
- * own money for trips that end after that.
+ * own money for trips that end after that. A switch is logged, and the team
+ * told when the owner made it (recordPayoutDetailsChange).
  */
 export const choosePayoutMethod: UseCase<
   { ownerAccountId: string; method: "STRIPE" | "ZELLE" },
@@ -24,5 +26,10 @@ export const choosePayoutMethod: UseCase<
   await setOwnerPayoutColumns(ctx.tx, owner.id, {
     payoutMethod: input.method,
     ...directDepositStart(owner.payoutMethod, input.method, ctx.now),
+  });
+  await recordPayoutDetailsChange(ctx, {
+    ownerAccountId: owner.id,
+    before: { zelleContact: owner.zelleContact, payoutMethod: owner.payoutMethod },
+    after: { zelleContact: owner.zelleContact, payoutMethod: input.method },
   });
 };

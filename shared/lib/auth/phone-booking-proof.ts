@@ -1,4 +1,5 @@
-import { createHmac, timingSafeEqual } from "crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "crypto";
+import { authSecret } from "./auth-secret";
 
 /**
  * Short-lived signed proofs for the booking flow's texted-code sign-in. The
@@ -8,7 +9,8 @@ import { createHmac, timingSafeEqual } from "crypto";
  *
  * - sign-in: "this account has proven it owns this number" (5 minutes)
  * - sign-up: "someone just proved they own this number" (15 minutes, long
- *   enough to type their name and email)
+ *   enough to type their name and email). It carries a random id, so the
+ *   sign-up step can spend it once (completePhoneSignUpFlow).
  *
  * Each proof names its purpose, so one can never stand in for the other.
  */
@@ -17,9 +19,9 @@ const SIGN_IN_TTL_MS = 5 * 60 * 1000;
 const SIGN_UP_TTL_MS = 15 * 60 * 1000;
 
 function getSecret(): string {
-  const secret = process.env.AUTH_SECRET ?? process.env.NEXTAUTH_SECRET;
+  const secret = authSecret();
   if (!secret) {
-    throw new Error("AUTH_SECRET is not configured");
+    throw new Error("BETTER_AUTH_SECRET (or AUTH_SECRET) is not configured");
   }
   return secret;
 }
@@ -30,8 +32,8 @@ function sign(fields: string[], ttlMs: number): string {
   return Buffer.from(`${payload}|${sig}`).toString("base64url");
 }
 
-/** The signed fields (without the expiry), or null when forged or expired. */
-function verify(proof: string): string[] | null {
+/** The signed fields and the expiry, or null when forged or expired. */
+function verify(proof: string): { fields: string[]; expiresAt: Date } | null {
   try {
     const decoded = Buffer.from(proof, "base64url").toString("utf8");
     const lastPipe = decoded.lastIndexOf("|");
@@ -48,7 +50,7 @@ function verify(proof: string): string[] | null {
     const fields = payload.split("|");
     const expires = Number(fields.pop());
     if (!Number.isFinite(expires) || Date.now() > expires) return null;
-    return fields;
+    return { fields, expiresAt: new Date(expires) };
   } catch {
     return null;
   }
@@ -59,18 +61,23 @@ export function createPhoneBookingProof(userId: string, phone: string): string {
 }
 
 export function verifyPhoneBookingProof(proof: string): { userId: string; phone: string } | null {
-  const fields = verify(proof);
+  const fields = verify(proof)?.fields;
   if (!fields || fields.length !== 3 || fields[0] !== "sign-in") return null;
   const [, userId, phone] = fields;
   return userId && phone ? { userId, phone } : null;
 }
 
 export function createPhoneSignUpProof(phone: string): string {
-  return sign(["sign-up", phone], SIGN_UP_TTL_MS);
+  return sign(["sign-up", phone, randomUUID()], SIGN_UP_TTL_MS);
 }
 
-export function verifyPhoneSignUpProof(proof: string): { phone: string } | null {
-  const fields = verify(proof);
-  if (!fields || fields.length !== 2 || fields[0] !== "sign-up") return null;
-  return fields[1] ? { phone: fields[1] } : null;
+/** A sign-up proof's number, its id (a UUID, spent once) and when it stops working. */
+export type PhoneSignUpProof = { phone: string; id: string; expiresAt: Date };
+
+export function verifyPhoneSignUpProof(proof: string): PhoneSignUpProof | null {
+  const verified = verify(proof);
+  const fields = verified?.fields;
+  if (!verified || !fields || fields.length !== 3 || fields[0] !== "sign-up") return null;
+  const [, phone, id] = fields;
+  return phone && id ? { phone, id, expiresAt: verified.expiresAt } : null;
 }

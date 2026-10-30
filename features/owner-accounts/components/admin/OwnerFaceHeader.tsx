@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { OpenAsOwnerButton } from "@/features/owner-dashboard/components/OpenAsOwnerButton";
-import { ContactButtons } from "@/features/people/components/ContactButtons";
-import { PersonRoleChips, PersonTag } from "@/features/people/components/PersonRoleChips";
+import { PersonTag } from "@/features/people/components/PersonRoleChips";
+import { ContactLine } from "@/features/trips/components/shared/ContactLine";
 import { GlassHero, RecordTitle } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
+import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { zelleLabel } from "../../owner-accounts.constants";
 import type { OwnerAccountDetail } from "../../owner-accounts.types";
 import { OwnerMenu } from "./OwnerMenu";
@@ -53,15 +54,18 @@ function portal(a: OwnerAccountDetail): ReactNode {
 
 /**
  * The owner face's header (PORTALS 9.7), a GlassHero with no photo (people
- * pages have none): RecordTitle with the owner's chips above the name and
- * one line of facts under it (how they're paid, who uses the portal), then
- * Email and Call on the left and the actions on the right. KOS fleet carries
- * "Kept by KOS" and no payout facts. With no way to reach them, a line under
- * says so, with the gold Add contact. The address and number themselves are
- * the Details rows, where they're edited.
+ * pages have none): RecordTitle with a neutral "Owner account" tag right of
+ * the name (pink Owner is only ever a person on a team) and one line of
+ * facts under it (how they're paid, who uses the portal), then Open as owner
+ * and ⋯ on the right. Their email and phone run along the bottom, each
+ * copying on click, like the trip page's; they're edited on the Details
+ * rows. KOS fleet carries "Kept by KOS" and no payout facts or buttons. With
+ * no way to reach them, the bottom line says so instead, with the gold Add
+ * contact.
  */
 export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
-  const noContact = !account.isHouse && !account.contactEmail && !account.contactPhone;
+  const hasContact = Boolean(account.contactEmail || account.contactPhone);
+  const noContact = !account.isHouse && !hasContact;
   const canDelete = !account.isHouse && account.boats.length === 0;
   const boats = `${account.boats.length} ${account.boats.length === 1 ? "boat" : "boats"}`;
   return (
@@ -70,12 +74,13 @@ export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
         <RecordTitle
           id="owner-title"
           back="/admin/people?role=owner"
-          above={
-            <PersonRoleChips roles={["owner"]}>
-              {account.isHouse ? <PersonTag>Kept by KOS</PersonTag> : null}
-            </PersonRoleChips>
-          }
           title={account.name}
+          titleAside={
+            <>
+              <PersonTag>Owner account</PersonTag>
+              {account.isHouse ? <PersonTag>Kept by KOS</PersonTag> : null}
+            </>
+          }
           meta={
             <p>
               {account.isHouse ? (
@@ -90,18 +95,20 @@ export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
             </p>
           }
         />
-        {account.isHouse && !account.contactEmail && !account.contactPhone ? null : (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <ContactButtons email={account.contactEmail} phone={account.contactPhone} />
-            {account.isHouse ? null : (
-              <div className="ml-auto flex flex-wrap items-center gap-2">
-                <OpenAsOwnerButton accountId={account.id} />
-                {canDelete ? <OwnerMenu accountId={account.id} name={account.name} /> : null}
-              </div>
-            )}
+        {account.isHouse ? null : (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <OpenAsOwnerButton accountId={account.id} />
+            {canDelete ? <OwnerMenu accountId={account.id} name={account.name} /> : null}
           </div>
         )}
       </div>
+      {hasContact ? (
+        <ContactLine
+          email={account.contactEmail}
+          phone={formatPhoneNumberForDisplay(account.contactPhone) || null}
+          assignee={null}
+        />
+      ) : null}
       {noContact ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass-border px-5 py-4">
           <span className="min-w-0 flex-1 basis-56 text-sm font-medium text-warning">

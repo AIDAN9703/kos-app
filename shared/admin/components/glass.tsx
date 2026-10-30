@@ -380,8 +380,9 @@ export const GLASS_HERO_SIZES = "(min-width: 1280px) 60vw, 100vw";
  * boat, an owner, a person, the owner's boat and charter): the back arrow,
  * an optional `leading` visual (an avatar), then a line `above` the title
  * (the ref, chips, when it was made), the title at 30px on a phone and 36px
- * from md, and a `meta` line under it. Give the title an `id` for the
- * header's labelledBy.
+ * from md, and a `meta` line under it. `titleAside` (a person's role chips)
+ * sits right of the title from sm, and on its own line under it on a phone.
+ * Give the title an `id` for the header's labelledBy.
  */
 export function RecordTitle({
   id,
@@ -389,6 +390,7 @@ export function RecordTitle({
   leading,
   above,
   title,
+  titleAside,
   meta,
   className,
 }: {
@@ -398,9 +400,22 @@ export function RecordTitle({
   leading?: ReactNode;
   above?: ReactNode;
   title: ReactNode;
+  titleAside?: ReactNode;
   meta?: ReactNode;
   className?: string;
 }) {
+  const heading = (
+    <h1
+      id={id}
+      // Three lines on a phone, where a long boat name at 30px needs them; two from md.
+      className={cn(
+        "line-clamp-3 text-3xl leading-[1.15] font-semibold tracking-tight break-words text-title md:line-clamp-2 md:text-4xl",
+        titleAside && "min-w-0"
+      )}
+    >
+      {title}
+    </h1>
+  );
   return (
     <div className={cn("flex min-w-0 items-start gap-3 md:gap-4", className)}>
       {back ? <BackButton href={back} /> : null}
@@ -411,13 +426,14 @@ export function RecordTitle({
             {above}
           </div>
         ) : null}
-        <h1
-          id={id}
-          // Three lines on a phone, where a long boat name at 30px needs them; two from md.
-          className="line-clamp-3 text-3xl leading-[1.15] font-semibold tracking-tight break-words text-title md:line-clamp-2 md:text-4xl"
-        >
-          {title}
-        </h1>
+        {titleAside ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+            {heading}
+            <div className="flex basis-full flex-wrap gap-1 sm:basis-auto">{titleAside}</div>
+          </div>
+        ) : (
+          heading
+        )}
         {meta ? <div className="text-[15px] leading-snug text-foreground/90">{meta}</div> : null}
       </div>
     </div>

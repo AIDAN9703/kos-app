@@ -1,8 +1,8 @@
 /**
- * What an edit on a broker's person page changed, for their timeline
- * (broker.changed): the rate, team or outside, their contact (a broker with
- * no login), and notes. Fields the edit left alone, or set to what they
- * already were, aren't changes. Pure.
+ * What an edit to a broker changed (Broker rates, or their person page), for
+ * their timeline (broker.changed): the rate, team or outside, their contact
+ * (a broker with no login), and notes. Fields the edit left alone, or set to
+ * what they already were, aren't changes. Pure.
  */
 
 export interface BrokerFields {
@@ -22,7 +22,7 @@ export interface BrokerChange {
 
 const FIELD_ORDER = ["defaultCommissionBps", "isTeam", "name", "email", "phone", "notes"] as const;
 
-/** A rate in basis points as the person page shows it: "12%", "12.5%". */
+/** A rate in basis points as Broker rates shows it: "12%", "12.5%". */
 function rateWords(bps: number): string {
   return `${Number((bps / 100).toFixed(2))}%`;
 }

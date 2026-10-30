@@ -1,15 +1,15 @@
+import { authSecret } from "@/shared/lib/auth/auth-secret";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { ownerLinkMatches, ownerLinkToken, type OwnerLinkSeed } from "./domain/owner-link";
 
 /**
  * The answer link's secret and URLs (PORTALS 7.3). OWNER_LINK_SECRET, else the
- * auth secret (the HMAC is labelled, so it never doubles as a session key).
+ * auth secret (authSecret; the HMAC is labelled, so it never doubles as a session key).
  * Off production a fixed development secret stands in when neither is set, so
  * tests and a fresh checkout work; production refuses to sign without one.
  */
 function ownerLinkSecret(): string {
-  const secret =
-    process.env.OWNER_LINK_SECRET || process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET;
+  const secret = process.env.OWNER_LINK_SECRET || authSecret();
   if (secret) return secret;
   const production = process.env.VERCEL_ENV
     ? process.env.VERCEL_ENV === "production"

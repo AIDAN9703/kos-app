@@ -988,19 +988,25 @@ button; it expands into the full panel.
 **Regions:** a toolbar, then the table. The toolbar holds:
 - "People" and a round gold **+**. The sheet asks for name, email, phone and "What are
   they?" (Guest · Owner · Captain · Crew · Broker · Staff). Owner opens the owner sheet;
-  Broker can skip the login.
+  Broker can skip the login. On the Owners pill the + is **New owner** and opens the New
+  owner sheet straight away (`?role=owner&new=1`); everywhere else, and from the top
+  bar's + menu, it opens Add person.
 - the search pill
-- pills: **Everyone · Guests · Owners · Crew · Brokers · Staff**
+- pills: **Everyone · Guests · Owners · Crew · Brokers · Staff · Mailing list**
 - filters: Email list OK, Texts OK, Has a login, Deactivated
 
-**Rows**
-- One per person: a customer joined to its login; a login with no customer (staff,
-  captains); a broker with no login.
-- One per **owner record**, named by the business ("Bayview Marine LLC").
-- Owner-portal logins get no row of their own unless they hold another role. They show
-  on the owner face's Team block.
+**Rows** (rebuilt 2026-10-30: Everyone is people only)
+- **Everyone lists people only,** one row per person: a customer joined to its login; a
+  login with no customer (staff, captains); a broker with no login. A person who only
+  uses the owner portal gets a row too, with the pink Owner chip. The Owner chip means
+  "on an owner account's team"; their page says which ("Owner of Test Owner").
+- **Owners lists the owner accounts only,** the businesses KOS pays, one row per owner
+  record named by the business ("Bayview Marine LLC"). They're never in Everyone, and a
+  row opens the owner face.
 - **KOS fleet** is pinned first under Owners, with a "Kept by KOS" chip.
 - Sorted by last activity, so the 107 imported logins that never booked sink.
+- Trial: Everyone went from 294 rows to 291 (the owner accounts out, the one
+  owner-portal-only person in).
 
 **Columns by pill**
 
@@ -1008,39 +1014,53 @@ button; it expands into the full panel.
 |---|---|
 | Everyone | Person + role chips · Email · Phone · Last activity |
 | Guests | Person · Email · Phone · Trips · Booked value · Last trip |
-| Owners | Owner · Boats · Paid by (Direct deposit / Zelle / **Not set** in red) · Owed now · Asks (Ask / Pre-approved) · Portal (Using / Invited / —) |
+| Owners | Owner (+ "Kept by KOS") · Phone · Boats · Paid by (Direct deposit / Zelle / **Not set** in amber) · Owed now · **People** |
 | Crew | Person · Captain or Crew · Next trip · Trips this month · License expires |
 | Brokers | Broker · Team or Outside · Commission % · Owed · Paid this year |
 | Staff | Person · Admin or Broker · Open leads and trips · 2FA |
 
+**The Owners pill's People column** (it replaced Portal on 2026-10-30) names the account's
+team: owners before managers, then by when they joined, two names then a muted "+N more"
+("Test Owner, Aidan Alexander"). A muted "Invited" when only an invite is open, a muted
+"No one yet" when there's nobody, and "—" for KOS fleet. On the owner face, the Team
+block's names link to each person's page, so a person and their owner account link both
+ways.
+
 **Sample rows (Everyone)**
 - Maria Alvarez · Guest · maria.alvarez@example.com · (305) 555-0118 · Nov 5
-- Bayview Marine LLC · Owner · ops@bayview-marine.example · (305) 555-0172 · Nov 5
+- Rob Hale · Owner · rob@bayview-marine.example · (305) 555-0172 · Nov 5
 - Dan Ortiz · Captain · Nov 4
 - Coastline Concierge · Broker · No login · Oct 18
 - Jane Park · Staff · Nov 5
 - Ana Ruiz · Staff · Broker · Nov 5
 
-**Actions:** a row opens the person page or the owner face. ⋯ in the header has "Import a
-list" (moved from Marketing).
+**Actions:** a row opens the person page (Everyone and the people pills) or the owner face
+(Owners). ⋯ in the header has "Import a list" (moved from Marketing).
 
-**States:** "No one matches." for search; "No brokers yet." for an empty pill; standard
-loading and error.
+**States:** "No one matches." for search. On Everyone it adds where the businesses went:
+"No one matches. Try a name, an email or a phone number. Owner businesses are under
+Owners." "No brokers yet." for an empty pill; standard loading and error.
 
 **Mobile:** cards with name, chips, a tap-to-call phone, and one key number per pill
-(Owed now, Next trip, Trips).
+(Owed now, Next trip, Trips). Owners shows the name, the phone line and Owed now; the
+People column is hidden.
 
 ### 9.7 The owner face, `/admin/people/owners/[id]`
 **Purpose:** an owner's whole relationship with KOS on one page. It's the owner console
 plus what only admins can do.
 
 **Header**
-- "Bayview Marine LLC", an Owner chip, and one line: "Paid by direct deposit •••4421 ·
+- "Bayview Marine LLC" with a neutral **Owner account** tag beside it (under it on a
+  phone; KOS fleet adds "Kept by KOS"), and one line: "Paid by direct deposit •••4421 ·
   Portal: 2 people · Agreed to texts Oct 2". For Zelle, "Paid by Zelle (305) 555-0172";
-  with nothing set, "**Not set up**" in amber.
-- Contact band: ops@bayview-marine.example · (305) 555-0172.
-- Actions: glass **Open as owner** (their portal, read-only, as they see it), and ⋯
-  (Invite to the portal, Edit).
+  with nothing set, "**Not set up**" in amber. The pink Owner chip is only ever a person
+  on a team (since 2026-10-30).
+- Contact band: ops@bayview-marine.example · (305) 555-0172, each copying on click (the
+  trip page's `ContactLine`). With neither, the amber "Add an email or phone so the app
+  can ask them for OKs" band and its gold Add contact.
+- Actions on the right: glass **Open as owner** (their portal, read-only, as they see it),
+  and ⋯ with Delete for an owner with no boats. KOS fleet has neither. Inviting and
+  editing are in the Team and Details blocks.
 
 **Blocks, in order** (each only when it has something)
 1. **Waiting on them:** KOS-1055 · Kismet · Sat Nov 28 · 11 AM–3 PM · "answer by Fri
@@ -1050,7 +1070,9 @@ plus what only admins can do.
 3. **Money:** the same statement component the owner sees on Earnings: "Next payout
    $2,400 · Sun Nov 8", then rows with the payout words (8.7). Admins also get **Mark
    Zelle sent** and **Void** on Zelle rows.
-4. **Team:** Rob Hale (Owner), Kim Hale (Manager); Invite, Resend, Remove.
+4. **Team:** Rob Hale (Owner), Kim Hale (Manager); Invite, Resend, Remove. Each name
+   links to that person's page (`TeamPanel memberHrefBase="/admin/people/"`); the owner
+   portal's own Team page has no links.
 5. **Details:** row editing for kind, contact email and phone, how they're paid, Zelle
    contact, **Agreed to texts** (with the date), admin notes.
 6. **Timeline:** asks, answers, payouts, listing edits ("Rob updated Kismet's photos ·
@@ -1066,19 +1088,51 @@ month. No Team, no payout setup, no invite.
 
 **Mobile:** one column, in the order above.
 
-**The person page,** `/admin/people/[id]`, follows the same pattern:
-- **Header:** initials, name, role chips, and a contact band with "Has a login" or "No
-  login".
-- **Gold button by role:** Guest → **New trip for Maria**; otherwise none.
-- **Blocks, each only when it applies:**
-  - Details (row editing; "Signs in with x@…" only when it differs)
-  - Trips and leads
-  - Work (staff: open assigned; captain: next 30 days and license)
-  - **Commission** (broker: rate %, team or outside, how they're paid, owed and paid)
-  - Owner of (a link to the owner face)
-  - Consent (read-only)
-  - Access (admins: roles, 2FA, password email, deactivate)
-  - Timeline
+**The person page,** `/admin/people/[id]`, follows the same pattern (rebuilt 2026-10-30):
+- **Header** (glass, no photo)
+  - Back arrow, the avatar (hidden on a phone) and the name. The role chips sit right of
+    the name from 640px up and on their own line under it on a phone, in the order
+    Deactivated (red), Staff, Broker, Owner, Captain, Crew, Guest, then "No login". They're
+    display only, with no pencil.
+  - The line under the name: "Joined Thu, May 15, 2025 · Owner of Test Owner". Joined is
+    the earliest of the guest record, the login and the broker record; "Owner of" and
+    "Manages" link to the owner face. (The old "Booked online" is gone.)
+  - On the right: the gold **New trip for Maria** (guests who aren't deactivated; full
+    width on a phone) and ⋯ (people with a login). The row only shows when it has a
+    button. The middle stays empty on purpose: no headline numbers.
+  - Along the bottom, the contact band (`ContactLine`): email and phone copy on click,
+    hidden when there's neither. A deactivated login's "They can't sign in" line comes
+    under it.
+- **Body:** two columns, 7/5, the right one staying in view from xl and coming first on a
+  phone.
+  - **Left, each only when it applies:**
+    1. **Details:** Name (the pencil for the name; a viewer who can't edit sees no Name
+       row), Email and Phone with their Verified chips, More about them, then the
+       read-only **First contact**: "Booked on the website", "Signed up on the
+       website", "Asked about a trip", "Added by staff", "Imported with X" or "From the
+       old app".
+    2. **Login details:** first the **Access** row ("Admin and broker", "Admin",
+       "Broker" or "No admin or broker access"), whose pencil opens the admin and broker checklist
+       in the row with Save and Cancel (only with `user:set-role`); then Signs in
+       with, How they sign in, and Two-step sign-in (staff). No Joined row; the header
+       says it.
+    3. **Consent** (read-only)
+    4. **Captain details**
+    5. **Crew notes**
+  - **Right: one Activity panel** with pills **Activity · Trips N · Next 30 days N ·
+    Assigned N**, each only when it applies (a plain "Activity" title when it's alone).
+    Trips follows the guest rule (open leads first, then trips, then closed leads, with
+    "All N" linking to the Trips list); Next 30 days is for captains and crew, Assigned
+    for staff, each only when it has rows. It opens on Activity unless Activity is empty
+    and another pill has rows. From large screens it's at most one screen tall and
+    scrolls inside.
+- **Who changes what:** admin and broker access is the Access row; captain and crew the ⋯
+  menu; an owner's team the owner face's Team block; a broker's usual rate and team or
+  outside **Money > Commissions > Broker rates** (9.9). A broker's name, email, phone and
+  notes stay on Details.
+- **Gone from the page:** the Commission panel, the Email and Call pills, the chip
+  pencil, "Booked online", the separate Trips, Next 30 days and Assigned panels (now
+  pills), and the narrow-page layout for people with little work.
 
 ### 9.8 The boat page, `/admin/boats/[id]`
 **Purpose:** the whole boat (owner, money, calendar, listing) on one page, each row saving
@@ -1177,6 +1231,24 @@ pay $1,850 · Commissions $311.92 · Report**.
   - "Ana Ruiz · Team · 10% · owed $214.30 · paid through payroll" → **Mark October
     paid**.
 - Each trip line shows Estimate, Owed or Paid.
+- **Broker rates** (built 2026-10-30; the rate used to be on each broker's person page).
+  The tab is two columns, 8/4, with this panel on the right (an `<aside>`, anchor
+  `#broker-rates`); on a phone it comes after payroll and the broker panels.
+  - It lists every active broker, team first then A to Z, including brokers with no
+    commission yet.
+  - One pencil row each: the name, then "10% · Team · Paid through payroll" or "Set on
+    each trip · Outside · Paid by Zelle". How they're paid follows team or outside, the
+    same rule payroll and Mark paid use; there's no separate setting.
+  - The pencil ("Edit rate for {name}") opens the rate % (empty means "set on each
+    trip") and Team / Outside pills, with the hint "A booked trip keeps the rate it was
+    booked at." Save sends both in one `updateBrokerAction` call, which logs the change
+    on the broker's timeline.
+  - Read-only (no pencils, "Read-only" in the aside) without `commission:manage`. With
+    no brokers: "No brokers yet. Add one from People."
+  - The rates load on their own, with their own Retry, so a failure doesn't hide the
+    board.
+  - The trip page's Brought-by dialog now says "change their usual rate in Money >
+    Commissions" and, for admins, links to `/admin/money?tab=commissions#broker-rates`.
 
 **Report**
 - A month picker, then lines for trips sailing that month: Guest pays $38,400 → Owner

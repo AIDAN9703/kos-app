@@ -9,6 +9,7 @@ import {
   verifyPhoneCodeFlow,
   type PhoneCodeResult,
 } from "@/features/auth/use-cases";
+import { verifyPhoneSignUpProof } from "@/shared/lib/auth/phone-booking-proof";
 import { InvalidFields, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
@@ -22,6 +23,8 @@ import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
  */
 
 const TEN_MINUTES = 10 * 60 * 1000;
+/** A sign-up proof's lifetime (phone-booking-proof.ts). */
+const FIFTEEN_MINUTES = 15 * 60 * 1000;
 
 /** A typed number as E.164 (+13055550100), the way verified numbers are stored. */
 const phoneInput = z
@@ -90,11 +93,31 @@ export async function verifySignInCode(
 /**
  * Create the account for a number verified moments ago, then sign it in.
  * If an account verified the number in the meantime, that account signs in.
+ * Throttled per proof and per caller: the answer says whether an email
+ * already has an account, so one texted code mustn't check a list of them.
  */
 export async function completeSignUp(
   signUpProof: string,
   profile: { firstName: string; lastName: string; email: string }
 ): Promise<void> {
   const { proof, ...fields } = parse(signUpInput, { ...profile, proof: signUpProof });
+  // A proof that doesn't verify can't sign anyone up (the flow refuses it too),
+  // and it mustn't become a limiter key: the text is the caller's, any length.
+  const proven = verifyPhoneSignUpProof(proof);
+  if (!proven) throw new UserFacingError("That code has expired. Request a new one.");
+  // Keyed by the proof's signed id, so re-encodings of one proof share a count.
+  const ip = await getClientIp();
+  const perProof = checkRateLimit(`signup-complete:proof:${proven.id}`, {
+    limit: 5,
+    windowMs: FIFTEEN_MINUTES,
+  });
+  const perIp = checkRateLimit(`signup-complete:ip:${ip}`, { limit: 10, windowMs: TEN_MINUTES });
+  if (!perProof.allowed || !perIp.allowed) {
+    throw new UserFacingError(
+      "Too many attempts. Please request a new code in a few minutes.",
+      409
+    );
+  }
+
   await completePhoneSignUpFlow({ proof, profile: fields, requestHeaders: await headers() });
 }

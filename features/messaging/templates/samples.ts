@@ -153,7 +153,11 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     trip: sampleTrip({ money: UNPAID }),
     hearBy: "2026-10-24T22:00:00.000Z",
   },
-  "guest.request_declined": { trip: sampleTrip({ money: UNPAID }), boatName: "Kismet", day: "Nov 28" },
+  "guest.request_declined": {
+    trip: sampleTrip({ money: UNPAID }),
+    boatName: "Kismet",
+    day: "Nov 28",
+  },
   "guest.trip_rescheduled": { trip: sampleTrip(), was: "Sat, Nov 7 · 9:00 AM – 1:00 PM EST" },
   "guest.trip_link": {
     trip: sampleTrip({ money: UNPAID }),
@@ -214,6 +218,7 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     newEmail: "new@example.com",
     url: "https://kos.test/change",
   },
+  "auth.two_factor_notice": { name: "Sam", change: "locked", lockedMinutes: 15 },
   "owner.paid": {
     ownerName: "Sam Rivera",
     method: "STRIPE",
@@ -270,6 +275,14 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     reason: null,
   },
   "owner.date_released": { charter: sampleCharter() },
+  "owner.payout_details_changed": {
+    ownerName: "Sam Rivera",
+    accountName: "Bayview Yachts",
+    changes: [{ label: "Zelle contact", was: "sam@example.com", now: "sam.r@example.com" }],
+    when: "Fri, Oct 30 at 6:05 PM EDT",
+    changedBy: "Sam Rivera",
+    earningsUrl: "https://kos.test/owner/earnings",
+  },
   "team.alert": {
     kind: "payment",
     subject: "Payment received: KOS-1042",
@@ -327,7 +340,10 @@ export const VARIANTS: TemplateSample[] = [
     recordedBy: null,
     reason: "Booked elsewhere",
   }),
-  sample("captain.trip_cancelled", "taken off the boat", { sheet: sampleSheet(), why: "TAKEN_OFF" }),
+  sample("captain.trip_cancelled", "taken off the boat", {
+    sheet: sampleSheet(),
+    why: "TAKEN_OFF",
+  }),
   sample("guest.trip_link", "a party, no hold, full payment only", {
     trip: {
       ...PARTY_TRIP,
@@ -484,6 +500,12 @@ export const VARIANTS: TemplateSample[] = [
   sample("guest.reply", "a lead, one line", {
     text: "Three boats are free that Saturday. Call me when you have a minute?",
     tripRef: null,
+  }),
+  sample("auth.two_factor_notice", "turned on", { name: "Sam", change: "on" }),
+  sample("auth.two_factor_notice", "locked until reset", {
+    name: "Sam",
+    change: "locked",
+    lockedMinutes: null,
   }),
   sample("auth.reset_password", "an account an admin created", {
     name: null,

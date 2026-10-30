@@ -138,6 +138,7 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
         // KOS fleet isn't paid out, so it never owes itself anything.
         owedNowCents: r.keptByKos ? 0 : (owed.get(r.id) ?? 0),
         portal: portalUse(n),
+        people: n.people,
       };
     }
   } else if (f.pill === "crew") {
@@ -334,10 +335,12 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
       ? brokerVM(brokerRow, await brokerCommissionTotals(db, brokerRow.id, teamDay(yearOf(today))))
       : null;
 
-  // Their guest record's timeline, and a broker's edits (rate, team, contact).
+  // Their guest record's timeline, a broker's edits (rate, team, contact) and their login's
+  // access (roles, deactivation).
   const customerTimeline = customer ? await listTimeline(db, { customerId: customer.id }) : [];
   const brokerTimeline = brokerRow ? await listTimeline(db, { brokerId: brokerRow.id }) : [];
-  const timeline = [...customerTimeline, ...brokerTimeline].sort(
+  const loginTimeline = userId ? await listTimeline(db, { subjectUserId: userId }) : [];
+  const timeline = [...customerTimeline, ...brokerTimeline, ...loginTimeline].sort(
     (a, b) => b.at.getTime() - a.at.getTime()
   );
 

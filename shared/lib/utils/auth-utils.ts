@@ -11,6 +11,7 @@ import { auth } from "@/shared/lib/auth/auth";
 import { AccessDenied } from "@/shared/lib/errors";
 import { rolesCan, type PermissionRequest, type Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
+import { stepUpStillValid } from "@/shared/lib/auth/step-up";
 
 /**
  * The only way server code asks "who is signed in, and may they do this?".
@@ -24,9 +25,10 @@ import type { SessionUser } from "@/shared/lib/auth/session-user";
  * check is always one of these.
  *
  * Admin two-factor (rule 13.2, ARCHITECTURE section 9). With
- * REQUIRE_ADMIN_2FA=1 (production), an admin's admin role counts only once
- * this session has passed a TOTP or backup code (session.twoFactorVerifiedAt,
- * stamped by auth.ts). Until then:
+ * REQUIRE_ADMIN_2FA=1 (production), an admin's admin role counts only while
+ * this session has passed a TOTP or backup code in the last
+ * ADMIN_STEP_UP_HOURS (session.twoFactorVerifiedAt, stamped by auth.ts;
+ * shared/lib/auth/step-up.ts). Until then, and again once it's older:
  * - requireAdmin sends them to /admin/two-factor, to set it up or enter a code,
  *   and so does assertCan while a page renders (client-side navigations
  *   don't run the admin layout again);
@@ -106,11 +108,18 @@ export function adminStepUpEnforced(): boolean {
 /** What an admin still owes this session: set two-factor up, or enter a code. */
 export type AdminStepUp = "enroll" | "verify";
 
-/** The step this session's admin still owes before the admin role counts, or null (none, or not an admin). */
-export function pendingAdminStepUp(session: AppSession): AdminStepUp | null {
+/**
+ * The step this session's admin still owes before the admin role counts, or
+ * null (none, or not an admin). A code passed more than ADMIN_STEP_UP_HOURS
+ * ago is owed again ("verify").
+ */
+export function pendingAdminStepUp(
+  session: AppSession,
+  now: Date = new Date()
+): AdminStepUp | null {
   if (!session.user.isAdmin || !adminStepUpEnforced()) return null;
   if (!session.user.twoFactorEnabled) return "enroll";
-  return session.session.twoFactorVerifiedAt ? null : "verify";
+  return stepUpStillValid(session.session.twoFactorVerifiedAt, now) ? null : "verify";
 }
 
 /** Refused because only the admin role allows it, and this session hasn't passed two-factor yet (403). */

@@ -4,14 +4,15 @@ import { APIError } from "better-auth/api";
 import { z } from "zod";
 
 import { auth } from "@/shared/lib/auth/auth";
+import { stepUpStillValid } from "@/shared/lib/auth/step-up";
 import { AccessDenied, InvalidFields, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { authRequestHeaders, getSession, type AppSession } from "@/shared/lib/utils/auth-utils";
 
 /**
  * Admin two-factor (rule 13.2, ARCHITECTURE section 9): set up an
  * authenticator app with backup codes, and pass the step-up that lets this
- * session use the admin (auth-utils.ts checks session.twoFactorVerifiedAt,
- * which auth.ts stamps on a right code).
+ * session use the admin for the next ADMIN_STEP_UP_HOURS (auth-utils.ts
+ * checks session.twoFactorVerifiedAt, which auth.ts stamps on a right code).
  *
  * Every call goes through Better Auth's twoFactor plugin, so auth.ts's hooks
  * apply: wrong step-up codes count toward the account lock, and showing the
@@ -52,7 +53,10 @@ export class TwoFactorError extends UserFacingError {
 export interface TwoFactorState {
   /** An authenticator app is set up and confirmed. */
   enrolled: boolean;
-  /** This session passed a code (at sign-in, at enrolment or at the step-up). */
+  /**
+   * This session passed a code (at sign-in, at enrolment or at the step-up)
+   * in the last ADMIN_STEP_UP_HOURS; an older one asks for a code again.
+   */
   verifiedThisSession: boolean;
   /** The account has a password, which the plugin asks for on setup and changes. */
   hasPassword: boolean;
@@ -210,7 +214,7 @@ export async function getMyTwoFactorState(): Promise<TwoFactorState> {
   const enrolled = session.user.twoFactorEnabled;
   return {
     enrolled,
-    verifiedThisSession: enrolled && Boolean(session.session.twoFactorVerifiedAt),
+    verifiedThisSession: enrolled && stepUpStillValid(session.session.twoFactorVerifiedAt),
     hasPassword: methods.some((method) => method.providerId === "credential"),
   };
 }

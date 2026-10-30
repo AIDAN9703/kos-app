@@ -29,6 +29,7 @@ import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { normalizeEmail } from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { formatTripRef } from "@/shared/domain/trip-ref";
+import { isPlaceholderEmail } from "@/shared/lib/utils/people-display";
 import type { PayoutMethod } from "@/shared/domain/values";
 import { AccessDenied } from "@/shared/lib/errors";
 import {
@@ -197,7 +198,8 @@ export async function ownerPayRecipients(
   const owners = new Map<string, string | null>();
   for (const m of members) {
     const email = normalizeEmail(m.email);
-    if (email === null || owners.has(email)) continue;
+    // A stand-in login address (…@kos.placeholder) reaches nobody.
+    if (email === null || isPlaceholderEmail(email) || owners.has(email)) continue;
     owners.set(email, m.firstName?.trim() || m.fullName.trim().split(/\s+/)[0] || null);
   }
   if (owners.size > 0) return [...owners].map(([email, name]) => ({ email, name }));

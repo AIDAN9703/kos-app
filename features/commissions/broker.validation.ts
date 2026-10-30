@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { parsePercentToBps } from "@/features/people/domain/people";
 
-/** Brokers as staff add and edit them (the People pages). */
+/** Brokers as staff add and edit them (the People pages, and Money > Commissions' Broker rates). */
 
 const id = z.string().uuid("That broker doesn't exist.");
 

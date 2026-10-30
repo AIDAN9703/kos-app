@@ -41,7 +41,8 @@ const FILTER_HINTS: Record<PeopleFilter, string> = {
 
 /**
  * The People toolbar (PORTALS 9.6), in the list pages' order: the title with
- * a round gold + (New person, which opens Add person), the search, who to
+ * a round gold + (New person, which opens Add person; New owner on the
+ * Owners pill, which opens the New owner sheet), the search, who to
  * show (a pill per role, or the mailing list), then Filters with only the
  * filters that apply to the pill, the ones on as chips under the row. On
  * the mailing list the search reads the contacts (the same ?search=), and
@@ -76,7 +77,7 @@ export function PeopleToolbar({ actions }: { actions?: ReactNode }) {
         <ListTitle
           title="People"
           add={{
-            label: "New person",
+            label: view === "owner" ? "New owner" : "New person",
             onClick: () => void setFilters({ new: 1 }, { shallow: true }),
           }}
         />

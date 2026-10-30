@@ -16,7 +16,14 @@ export type PortalUse = "USING" | "INVITED" | "NONE";
 /** A row of the list, with the numbers its pill shows. */
 export interface PeopleListItem extends PersonListRow {
   guest?: { trips: number; bookedCents: number; lastTripAt: Date | null };
-  ownerInfo?: { boats: number; paidBy: PaidBy; owedNowCents: number; portal: PortalUse };
+  ownerInfo?: {
+    boats: number;
+    paidBy: PaidBy;
+    owedNowCents: number;
+    portal: PortalUse;
+    /** The people on its team by name, owners before managers (the People column). */
+    people: string[];
+  };
   crewInfo?: {
     captain: boolean;
     crew: boolean;

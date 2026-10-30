@@ -17,7 +17,7 @@ import {
   type PersonRole,
   type PillKeyNumber,
 } from "../domain/people";
-import type { PaidBy, PeopleListItem, PortalUse } from "../people.types";
+import type { PaidBy, PeopleListItem } from "../people.types";
 import { calendarDayWords, dayWords, telHref } from "./people-presentation";
 import { PersonRoleChips, PersonTag } from "./PersonRoleChips";
 
@@ -32,8 +32,6 @@ const PAID_BY: Record<PaidBy, { label: string; className: string }> = {
   ZELLE: { label: "Zelle", className: "text-foreground" },
   NOT_SET: { label: "Not set", className: "font-medium text-warning" },
 };
-
-const PORTAL: Record<PortalUse, string> = { USING: "Active", INVITED: "Invited", NONE: "—" };
 
 /** A number as the table says it: US numbers in one format, with or without the stored +1. */
 function phoneWords(phone: string | null | undefined): string {
@@ -83,6 +81,27 @@ function Day({ at, now }: { at: Date | null; now: Date }) {
 
 function Num({ children, className }: { children: React.ReactNode; className?: string }) {
   return <span className={cn("text-sm tabular-nums text-foreground", className)}>{children}</span>;
+}
+
+/**
+ * An owner's People cell: the first two on its team, then "+N more"; "Invited"
+ * while only an invite is open, "No one yet" with nobody. KOS fleet has no team.
+ */
+function OwnerPeople({ row }: { row: PeopleListItem }) {
+  const info = row.ownerInfo;
+  if (!info || row.keptByKos) return <Muted>—</Muted>;
+  if (info.people.length === 0) {
+    return <Muted>{info.portal === "INVITED" ? "Invited" : "No one yet"}</Muted>;
+  }
+  const more = info.people.length - 2;
+  return (
+    <span className="flex min-w-0 max-w-[18rem] items-baseline gap-1.5 text-sm">
+      <span className="truncate text-foreground">{info.people.slice(0, 2).join(", ")}</span>
+      {more > 0 ? (
+        <span className="shrink-0 whitespace-nowrap text-muted-foreground">+{more} more</span>
+      ) : null}
+    </span>
+  );
 }
 
 function PersonCell({ row, hideRole }: { row: PeopleListItem; hideRole: PersonRole | null }) {
@@ -231,15 +250,10 @@ function columnsFor(
             ),
         }),
         col.display({
-          id: "portal",
-          header: "Portal",
+          id: "people",
+          header: "People",
           meta: WIDE,
-          cell: ({ row }) =>
-            row.original.keptByKos ? (
-              <Muted>—</Muted>
-            ) : (
-              <Muted>{PORTAL[row.original.ownerInfo?.portal ?? "NONE"]}</Muted>
-            ),
+          cell: ({ row }) => <OwnerPeople row={row.original} />,
         }),
       ];
     case "crew": {
@@ -397,7 +411,10 @@ function columnsFor(
   }
 }
 
-/** The People table: one row per person or owner record. A row opens their page. */
+/**
+ * The People table: one row per person, or per owner record on the Owners
+ * pill. A row opens their page.
+ */
 export function PeopleTable({
   rows,
   pill,
@@ -413,6 +430,10 @@ export function PeopleTable({
   const router = useRouter();
   const columns = useMemo(() => columnsFor(pill, now, rows), [pill, now, rows]);
   const empty = searching || !pill ? null : EMPTY[pill];
+  // Everyone lists people only, so a search for a business there says where it is.
+  const tryWords = pill
+    ? "Try a name, an email or a phone number."
+    : "Try a name, an email or a phone number. Owner businesses are under Owners.";
 
   return (
     <AdminDataTable
@@ -420,7 +441,7 @@ export function PeopleTable({
       columns={columns}
       onRowClick={(row) => router.push(row.href)}
       emptyTitle={empty?.title ?? "No one matches."}
-      emptyDescription={empty?.description ?? "Try a name, an email or a phone number."}
+      emptyDescription={empty?.description ?? tryWords}
     />
   );
 }

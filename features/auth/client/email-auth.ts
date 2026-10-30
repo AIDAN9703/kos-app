@@ -63,7 +63,8 @@ function twoFactorProblem(error: AuthError): TwoFactorProblem {
       return { message: "That backup code isn't right.", restart: false };
     case "ACCOUNT_TEMPORARILY_LOCKED":
       return {
-        message: "Too many wrong codes. Please wait 15 minutes, then sign in again.",
+        message:
+          "Too many wrong codes. Please wait 15 minutes, then sign in again. If it still says this, ask the team to reset your two-factor.",
         restart: true,
       };
     case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":

@@ -57,6 +57,8 @@ export const EVENT_TYPES = {
   PAYOUT_RECORDED: "owner_payout.recorded",
   PAYOUT_VOIDED: "owner_payout.voided",
   PAYOUT_FAILED: "owner_payout.failed",
+  /** An owner account's Zelle contact or payout method changed (before/after, and who). */
+  PAYOUT_DETAILS_CHANGED: "owner_account.payout_details_changed",
   /** A broker's commission was written at booking, locked, cancelled or worked out again (PORTALS 12.3). */
   COMMISSION_COMPUTED: "commission.computed",
   COMMISSION_PAID: "commission.paid",
@@ -78,6 +80,9 @@ export const EVENT_TYPES = {
   BOAT_UNBLOCKED: "boat.unblocked",
   BOAT_OWNER_MOVED: "boat.owner_moved",
   ROLES_CHANGED: "user.roles_changed",
+  /** Staff deactivated a login (signed out everywhere, can't sign in) or reactivated it. */
+  USER_DEACTIVATED: "user.deactivated",
+  USER_REACTIVATED: "user.reactivated",
   /** A broker's rate, team, contact or notes changed (data.brokerId: the broker's timeline). */
   BROKER_CHANGED: "broker.changed",
   SETTINGS_CHANGED: "settings.changed",

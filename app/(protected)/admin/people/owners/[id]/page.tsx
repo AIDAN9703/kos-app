@@ -87,6 +87,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
                   canManage
                   currentUserId={session.user.id}
                   suggestedEmail={account.contactEmail}
+                  memberHrefBase="/admin/people/"
                   actions={{
                     invite: inviteToOwnerAction.bind(null, account.id),
                     resend: resendOwnerInviteAction.bind(null, account.id),

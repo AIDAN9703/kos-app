@@ -9,10 +9,10 @@ import { localDate } from "@/shared/domain/local-time";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { commissionTotals } from "@/shared/money";
 import { markCommissionsPaidSchema } from "./commission.validation";
-import type { BrokerEarningsVM, CommissionsBoardVM } from "./commissions.types";
+import type { BrokerEarningsVM, BrokerRatesVM, CommissionsBoardVM } from "./commissions.types";
 import {
   brokerCommissions,
   commissionLines,
@@ -24,16 +24,16 @@ import {
 } from "./domain/commission-lines";
 import { parseMonth, shiftMonth } from "./domain/commission-words";
 import { paidViaFor } from "./domain/pay";
-import { getBrokerOfUser } from "./queries/brokers.reads";
+import { getBrokerOfUser, listBrokers } from "./queries/brokers.reads";
 import { listCommissionLines, type CommissionLineRow } from "./queries/commissions.reads";
 import { payCommissions } from "./use-cases";
 
 /**
  * Commissions (PORTALS 9.9, 5.1, 10.1 rows 34–35): what brokers are owed and
  * were paid, worked out from each trip's money now, and Mark paid.
- * - Money > Commissions: commission:view-all (admins).
+ * - Money > Commissions and its Broker rates: commission:view-all (admins).
  * - A broker's own Earnings: commission:view-own, their broker record only.
- * - Mark paid: commission:manage.
+ * - Mark paid, and editing a broker's rate: commission:manage.
  */
 
 /** Paid lines this far back cover "paid this year" in any time zone. */
@@ -69,6 +69,25 @@ export async function getCommissionsBoard(o: { month?: unknown } = {}): Promise<
       nextMonth: shiftMonth(payroll.month, 1),
     },
     owedCents: owedCents(lines),
+  };
+}
+
+/**
+ * Broker rates: every active broker's usual rate and team or outside, the
+ * brokers with no commission yet too. Editable with commission:manage.
+ */
+export async function getBrokerRates(): Promise<BrokerRatesVM> {
+  const me = await assertCan({ commission: ["view-all"] });
+  const rows = await listBrokers(db);
+  return {
+    brokers: rows.map((b) => ({
+      brokerId: b.id,
+      name: b.name,
+      isTeam: b.isTeam,
+      rateBps: b.defaultCommissionBps,
+      paidVia: paidViaFor(b.isTeam),
+    })),
+    canEdit: can(me, { commission: ["manage"] }),
   };
 }
 

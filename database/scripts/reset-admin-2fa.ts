@@ -7,7 +7,8 @@
  *   npx tsx database/scripts/reset-admin-2fa.ts <email> --prod --confirm-prod=<prod host>   PROD_DATABASE_URL
  *   npx tsx database/scripts/reset-admin-2fa.ts <email> --url-env <NAME>                   another env var
  *
- * In one transaction it deletes the account's two_factor row, sets
+ * In one transaction it deletes the account's two_factor row (and with it a
+ * lock held until reset), clears the record of its recent code locks, sets
  * user.two_factor_enabled = false and signs the account out everywhere, so
  * no session keeps a step-up passed with the old factor. With
  * REQUIRE_ADMIN_2FA=1, the admin then signs in and sets two-factor up again
@@ -165,6 +166,10 @@ async function main() {
       [user.id]
     );
     const sessions = await client.query(`DELETE FROM session WHERE user_id = $1`, [user.id]);
+    // The record of recent code locks (auth.ts recordStepUpLock), so a fresh start counts from zero.
+    await client.query(`DELETE FROM auth_verification WHERE identifier = $1`, [
+      `two-factor-lock:${user.id}`,
+    ]);
     await client.query("COMMIT");
 
     const roles = user.role.split(",").map((role) => role.trim());

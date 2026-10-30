@@ -188,10 +188,11 @@ Two small fixes. The comment in `appSettings.table.ts` calls it a "Card processi
 ### 4.7 Deleting a login can erase history, and Better Auth's admin endpoints skip the app's rules (low to medium)
 
 - **What.** `event.subject_user_id` is ON DELETE CASCADE: deleting the user deletes those rows. The delete guard (`hasNoRecords`) only checks events the person *did*, not events *about* them. So deleting an unused login silently removes rows like "Assigned to X" from a trip's timeline, or a broker's rate changes. `trip_boat_crew.user_id` also cascades, while the app's rule is "never delete someone with history".
-- **And the back door.** Better Auth's own `/admin/remove-user`, `/admin/set-role` and `/admin/update-user` can be called from the browser by any admin. The only guard is the two-factor step-up, and only when `REQUIRE_ADMIN_2FA=1`. These calls skip the delete guard, the role-change log and the broker row, and `update-user` can change an email without resetting "verified".
-- **The change.** Add a subject-event check to `hasNoRecords`, or make the key SET NULL. Make `trip_boat_crew.user_id` RESTRICT. Refuse those `/admin/*` paths when they arrive as browser requests, after checking how Better Auth treats the app's own server-side calls.
-- **Cost.** 1 tiny migration and about 2 files. **Can wait** (admins only), but it's cheap.
-- **Done 2026-10-30 (the guard, no migration).** `hasNoRecords` now also counts events *about* the person, so a login with any history can't be deleted, only deactivated. One exception: role changes on their own row that name nothing else ("given the broker role") don't count, so a login made by mistake and given a role can still be deleted. The SET NULL / RESTRICT keys and the `/admin/*` back door are still to do.
+- **And the back door.** Better Auth's own admin endpoints (`/admin/remove-user`, `/admin/set-role`, `/admin/update-user` and 12 more) could be called from the browser by any admin. The only guard was the two-factor step-up, and only when `REQUIRE_ADMIN_2FA=1`. These calls skipped the delete guard, the role-change log and the broker row. `update-user` writes any field onto a login, not just the email: "email verified", "phone verified", "two-factor on" and `username` too. `set-user-password` sets anyone's password, other admins included, and `impersonate-user` signs in as any guest, broker or owner member for an hour, hidden from that person's own session list.
+- **The change.** Add a subject-event check to `hasNoRecords`. **Keep `event.subject_user_id` as CASCADE; don't make it SET NULL** (corrected 2026-10-30). The event table's `event_has_subject` rule says every row must be about something: at least one of trip, lead, customer, owner, boat or subject user. Some rows are about a login and nothing else (2 of the trial's 3, `settings.changed` and `broker.changed`, plus every "given the broker role" row). SET NULL would leave those rows about nothing, so Postgres would refuse the whole delete with a confusing check error, including the mistaken-login delete `hasNoRecords` allows on purpose. If you still want the database itself to refuse, use RESTRICT and have `deleteUser` remove the login's self-only rows first. Make `trip_boat_crew.user_id` RESTRICT (0 rows today, so it's safe). Refuse the `/admin/*` paths when they arrive as browser requests.
+- **Cost.** About 2 files, plus one line in the cleanup migration (the RESTRICT on `trip_boat_crew.user_id`). **Can wait** (admins only), but it's cheap.
+- **Done 2026-10-30 (the guard, no migration).** `hasNoRecords` now also counts events *about* the person, so a login with any history can't be deleted, only deactivated. One exception: changes to the login's own access on their own row that name nothing else ("given the broker role", deactivated, reactivated) don't count, so a login made by mistake and given a role can still be deleted.
+- **Done 2026-10-30 (the back door, no migration).** All 15 admin-plugin paths are in `disabledPaths`, so the browser gets a 404. Better Auth checks that list only for HTTP requests, so the app's own server calls in `features/users` (create, set role, deactivate, reactivate, delete) keep working. `auth.test.ts` fails if a Better Auth upgrade adds an `/admin/` path that isn't listed (ARCHITECTURE section 9). Still to do: the RESTRICT on `trip_boat_crew.user_id`, in the cleanup migration.
 
 ### 4.8 Boat insurance expiry is stored as a moment, three different ways (low: do before anyone enters a date)
 
@@ -215,7 +216,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - `trip.currency` and `region.currency` with their CHECKs: always USD, never read. Real euros would need a currency on every money row anyway.
 - `trip_boat.rate_id`: the CHARTER line's `rate_id` is the copy re-pricing reads. Keep that one.
 - `user.email_notifications`, `user.sms_notifications` and the NotificationPreference enum: nothing writes them. Decide whether captains can opt out of trip-sheet texts through the same consent toggle guests use.
-- `user.username`, its unique key and its duplicate index: hidden from everyone, and its random 0 to 9999 suffix can make a sign-up fail.
+- `user.username`, its unique key and its duplicate index: hidden from everyone, and its random 0 to 9999 suffix can make a sign-up fail (230 of 288 have it). **It must leave the code in the same change** (see the safety rules in section 7, step 2).
 - `user.address`, `postal_code`, `state` and `country`: filled on 1 to 5 of 288 logins, and nothing uses them. Keep `city` and `bio` for the profile checklist.
 - `broker.payout_method` and `stripe_account_id`: never written; `is_team` decides payroll or Zelle. Keep `zelle_contact` and add it to the outside-broker form. Make "How they're paid" read `is_team` (it says "Not set up" for everyone today).
 - `boat.showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required` and `crew_included`: empty, or true on every boat (every trip is crewed). Show "Captain and crew included" as fixed text. Keep `day_charter`, which week-only boats may need.
@@ -231,7 +232,9 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - `boat`: capacity > 0, length > 0, turnaround 0 to 1440, minimum hours > 0, and `captain_arrangement` from its list. Add-on prices >= 0. Remove the dead `IS NULL OR` in `boat_markup_range`.
 - `inquiry`: closed means both a reason and a time; `website_form` only on WEBSITE leads; at most one of hours or days. Clear hours where days are set first, because 0087 can write both.
 - `message`: `sent_at` only when SENT, and `skipped_reason` only when SKIPPED.
-- Phones in E.164 format (+1...). 1 user phone and 1 owner contact phone fail today, so fix those first.
+- Phones in E.164 format (+1...). 1 user phone and 1 owner contact phone fail today, so fix those first, by asking (see the safety rules in section 7, step 2).
+- `user.email` is lowercase: `CHECK (email = lower(btrim(email)))`, the rule `customer` already has. Better Auth always looks people up by the lowercased email, so one 'Jane@x.com' saved by a script would lock Jane out and allow a second account for 'jane@x.com'. All 288 trial emails pass; the rebuild fixture doesn't (step 2). Optionally the same on `owner_account_invite.email` and `broker.email`; their rows pass.
+- `two_factor.user_id` is unique: make `two_factor_user_idx` a unique index. Better Auth's setup checks for a row and then adds one, so two setups started at the same moment (two tabs) can leave two secrets, and codes from the scanned one may then be refused. Better Auth only asks for a plain index, so a unique one is compatible. The trial's 1 row passes.
 - Later: an open trip must have a region.
 
 **Indexes**
@@ -269,7 +272,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
   - `_bps` / `_cents` / `_percent`
 - Write the naming rule into SCHEMA §1: `is_*` for an on/off switch, `*_at` for a moment, `*_on` for a calendar day, booleans NOT NULL, and actor columns `*_by_user_id`. Apply it only when a table is touched anyway.
 - Delete `job_run` rows older than 90 days in the daily job; it grows by about 146 rows a day forever.
-- The trial DB has a `neon_auth` schema with 9 empty tables, including a second `user` and `account`. No code uses it. Turn off Neon Auth on the project if it's unused.
+- **`neon_auth` (corrected 2026-10-30).** The trial DB has a `neon_auth` schema with 9 tables: a second `user`, `account`, `session` and `verification`, plus `jwks`, `organization`, `member`, `invitation` and `project_config`. 8 are empty. `project_config` has 1 settings row, dated 2026-10-22 02:47 UTC (10:47 PM Eastern on Oct 21), that points at this trial branch's own address. So Neon Auth (Neon's hosted Better Auth) was switched on for the trial branch itself, not copied from production. Nothing links it to our tables in either direction (no keys, triggers, functions or views), no code uses it, and Drizzle never looks at it. It does give the branch a public sign-up address that anyone could use. Neon Auth is set per branch, so there's no single project switch. **Turn it off with Neon's own switch, deleting its data:** `neon neon-auth disable --branch redesign --delete-data`. Don't `DROP SCHEMA` it by hand: that would leave Neon's service, and its `neon_auth` role, pointing at tables that are gone, and since our login is a member of that role the DROP would actually run. Production and development need their own look (BACKLOG, Waiting on Aidan).
 
 ---
 
@@ -330,7 +333,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 **Step 1: code only, no migration, no decision (unblocks the trial).**
 1. The "Edit captain details" row, with notes visible (4.1).
 2. The fleet share in code (4.2, step 1).
-3. Server checks in `assignCaptain` and `setCrew`, the subject-event check in `hasNoRecords`, and refusing browser calls to Better Auth's `/admin/*` (4.6, 4.7).
+3. Server checks in `assignCaptain` and `setCrew`, the subject-event check in `hasNoRecords`, and refusing browser calls to Better Auth's `/admin/*` (4.6, 4.7). All three done 2026-10-30.
 4. Clear `confirmed_at` on un-confirm. Add the blog date filter and remove Scheduled. Add the `display_title` save rule and the campaign SENT step (4.9).
 5. Verified-only contact sync, and reading login brokers through the login (4.5).
 6. Comments and docs (section 5).
@@ -339,8 +342,14 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - **Types:** `license_expiry` and `insurance_expiry` become dates. `license_type` becomes a list, backfilled, and `uscg_licensed` is dropped.
 - **Drops:** `user.status` and both profile statuses with their enums. The two currency columns, `trip_boat.rate_id`, the notification columns, `username`, the user address fields, the broker payout columns, the empty boat columns and `inbound_email.received_at`.
 - **Indexes:** the duplicate and useless ones out, the five useful ones in.
-- **Checks:** all the ones in section 5, and RESTRICT on `trip_boat_crew.user_id`.
-- **Data:** `display_title` nulls, '' labels to NULL, `featured_order`, the 521 ft typo, the inquiry durations and the missing broker row.
+- **Checks:** all the ones in section 5 (including lowercase `user.email` and the unique `two_factor.user_id`), and RESTRICT on `trip_boat_crew.user_id`. `event.subject_user_id` stays CASCADE (4.7).
+- **Data:** `display_title` nulls, '' labels to NULL, `featured_order`, the 521 ft typo and the inquiry durations. (The "missing broker row" was dropped from this list on 2026-10-30: the one broker-role login without a broker row is the throwaway test admin made for the night's browser checks, not a real broker. Delete or deactivate it when trial testing is done, and if its script is kept, have it make the broker row as Add user does.)
+
+**Safety rules for this migration** (from the night's auth and schema review, 2026-10-30):
+- **Lowercase `user.email`.** Every trial row passes, but the rebuild rehearsal (`db:rehearse --fixtures`) doesn't: `database/scripts/rebuild-fixtures.sql` deliberately adds a 'Dup.Guest@example.com' login next to 'dup.guest@example.com'. A plain lowercase UPDATE won't help, because the pair then collides on the unique email. Change that fixture row, or give the migration a rule for case-only duplicates, in the same change.
+- **Unique `two_factor.user_id`.** Safe as it stands: 1 row, and `reset-admin-2fa.ts` deletes by user.
+- **Dropping `username` must change the code in the same change.** Better Auth compares the code's table definitions with its own config before every auth call, page loads included. If the column leaves the Drizzle table while `auth.ts` still lists it, every sign-in fails; the other way round (out of `auth.ts`, still a NOT NULL column) fails too. TypeScript catches neither. In one change: take it out of `auth.ts` (`additionalFields`, the create hook, `makeUsername`), the readers (admin search, `profile.service.ts` and `profile.types.ts`, `ProfileIdentity.tsx`, which uses it as the fallback display name and needs a new one, `user.types.ts`, `user.service.ts`), the test fixtures (`test/db/setup.ts` and the other test files that insert it) and `rebuild-fixtures.sql`. Ship the code and the migration together; safest is to drop NOT NULL first and drop the column once the code is live. Write the rule into SCHEMA.md: a Better Auth table can't gain a required column without a default.
+- **The one bad user phone: fix it by asking, not by adding +1.** It's marked verified, but it's 10 digits starting with 0, so it isn't a US or Canadian number; it looks like a foreign number written the local way. Adding +1 would pass the CHECK and give a number no text can reach. Get the real number and country from the guest (or Luke), or set its `phone_verified` to false, and only then add the E.164 CHECK. Same for the 1 owner contact phone. The rebuild fixture's '305-555-0101' on a user also fails the CHECK, so change it too (or normalize phones in the migration). The cause is `formatPhoneNumberE164` turning any 10 digits into +1….
 
 That's one migration file plus the matching code edits. You run it on the trial DB the usual way.
 
@@ -370,4 +379,4 @@ That's one migration file plus the matching code edits. You run it on the trial 
 1. Drop the `review` table and the boat rating columns now, reversing your 2026-10-06 choice?
 2. Drop the captain wish-list fields, same question?
 3. Record terms acceptance at payment, and drop the two user columns?
-4. Turn off Neon Auth on the project, if nothing uses it?
+4. Turn off Neon Auth? It's set per branch: on for the trial branch since Oct 21 (1 settings row, 0 users, linked to nothing), and production and development need a look (section 5, and BACKLOG's Waiting on Aidan).

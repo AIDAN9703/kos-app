@@ -112,12 +112,13 @@ class UserService {
    * rows like "Captain: X" off a trip's timeline (SCHEMA-REVIEW 4.7), and
    * the customer link a verified email makes, so those block.
    *
-   * One kind doesn't: a role change on nothing but the login itself
-   * (user.roles_changed with no trip, inquiry, customer, owner or boat on
-   * the row). It only records the login's own access, nobody else's history
-   * shows it, and it goes with the login, so a login made by mistake
-   * through Add user (which logs the roles it was given) can still be
-   * deleted rather than only deactivated.
+   * One kind doesn't: a change to the login's own access on nothing but the
+   * login itself (user.roles_changed, user.deactivated or user.reactivated
+   * with no trip, inquiry, customer, owner or boat on the row). It only
+   * records the login's own access, nobody else's history shows it, and it
+   * goes with the login, so a login made by mistake through Add user (which
+   * logs the roles it was given) can still be deleted, deactivated first or
+   * not.
    */
   async hasNoRecords(id: string): Promise<boolean> {
     const [row] = await db
@@ -136,7 +137,7 @@ class UserService {
               OR (
                 e.subject_user_id = ${id}
                 AND NOT (
-                  e.type = ${EVENT_TYPES.ROLES_CHANGED}
+                  e.type IN (${EVENT_TYPES.ROLES_CHANGED}, ${EVENT_TYPES.USER_DEACTIVATED}, ${EVENT_TYPES.USER_REACTIVATED})
                   AND num_nonnulls(e.trip_id, e.trip_boat_id, e.inquiry_id, e.customer_id, e.owner_account_id, e.boat_id) = 0
                 )
               )
@@ -256,8 +257,17 @@ class UserService {
     return { before: parseRoles(current.role), after };
   }
 
-  /** Deactivate (signs them out everywhere and blocks sign-in) or reactivate. */
-  async setDeactivated(id: string, deactivated: boolean): Promise<void> {
+  /**
+   * Deactivate (signs them out everywhere and blocks sign-in) or reactivate.
+   * Returns whether they were deactivated before, for the log line.
+   */
+  async setDeactivated(id: string, deactivated: boolean): Promise<{ wasDeactivated: boolean }> {
+    const [current] = await db
+      .select({ banned: users.banned })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    if (!current) throw new UserFacingError("User not found", 404);
     const requestHeaders = await headers();
     if (deactivated) {
       await auth.api.banUser({
@@ -267,6 +277,7 @@ class UserService {
     } else {
       await auth.api.unbanUser({ body: { userId: id }, headers: requestHeaders });
     }
+    return { wasDeactivated: Boolean(current.banned) };
   }
 
   /** Email the set-password (or reset-password) link. */

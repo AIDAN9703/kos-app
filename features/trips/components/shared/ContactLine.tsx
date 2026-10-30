@@ -5,8 +5,9 @@ import { mailableEmail } from "@/shared/lib/utils/people-display";
 
 /**
  * A record header's contact line (PORTALS 9.3), along the bottom of the
- * trip's and the lead's GlassHero: the guest's email and phone (each copies
- * on click), then on the right who it's assigned to.
+ * trip's, the lead's, a person's and an owner's GlassHero: the email and
+ * phone (each copies on click), then on the right who it's assigned to
+ * (null on the person and owner pages, which have no assignee).
  */
 export function ContactLine({
   email,
@@ -16,7 +17,7 @@ export function ContactLine({
   email: string | null;
   /** As it should read and copy. */
   phone: string | null;
-  assignee: ReactNode;
+  assignee: ReactNode | null;
 }) {
   // A stand-in login address (…@kos.placeholder) mails nowhere: it reads as no email.
   const shownEmail = mailableEmail(email);
@@ -36,7 +37,7 @@ export function ContactLine({
           <CopyableText value={phone} label="phone" className="text-sm text-foreground" />
         </span>
       ) : null}
-      <span className="flex min-w-0 sm:ml-auto">{assignee}</span>
+      {assignee ? <span className="flex min-w-0 sm:ml-auto">{assignee}</span> : null}
     </div>
   );
 }

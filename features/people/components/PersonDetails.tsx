@@ -9,6 +9,7 @@ import { EditableField } from "@/shared/components/EditableField";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { isPlaceholderEmail } from "@/shared/lib/utils/people-display";
 import type { PersonPageVM } from "../people.types";
+import { firstContactWords } from "./people-presentation";
 import { ReadOnlyRow, VerifiedChip } from "./PersonRows";
 
 const phoneText = (p: string | null | undefined) => formatPhoneNumberForDisplay(p) || null;
@@ -37,22 +38,25 @@ export function sameLoginEmail(person: PersonPageVM): boolean {
 }
 
 /**
- * A guest's contact details: the customer record's rows. When their login
- * signs in with the same email, its Verified sits on the Email row (Login
- * writes the sign-in email out only when it differs). Where they came from
- * is in the header.
+ * A guest's contact details: the customer record's rows, then how they
+ * first reached KOS. When their login signs in with the same email, its
+ * Verified sits on the Email row (Login details writes the sign-in email out
+ * only when it differs).
  */
 function CustomerRows({ person }: { person: PersonPageVM }) {
   const c = person.customer!;
   const save = (values: Record<string, string | null>) => updateCustomerAction(c.id, values);
   const same = sameLoginEmail(person);
+  const firstContact = (
+    <ReadOnlyRow label="First contact">{firstContactWords(c.source)}</ReadOnlyRow>
+  );
 
   if (!person.can.editCustomer) {
     return (
       <>
-        <ReadOnlyRow label="Name">{c.name}</ReadOnlyRow>
         <ReadOnlyRow label="Email">{c.email ?? "Not provided"}</ReadOnlyRow>
         <ReadOnlyRow label="Phone">{phoneText(c.phone) ?? "Not provided"}</ReadOnlyRow>
+        {firstContact}
       </>
     );
   }
@@ -86,6 +90,7 @@ function CustomerRows({ person }: { person: PersonPageVM }) {
         onSave={save}
       />
       <OptionalRows person={person} />
+      {firstContact}
       {c.relayEmail ? (
         <ReadOnlyRow label="Marketplace relay email">{c.relayEmail}</ReadOnlyRow>
       ) : null}
@@ -155,7 +160,6 @@ function LoginRows({ person }: { person: PersonPageVM }) {
   if (!person.can.editLogin) {
     return (
       <>
-        <ReadOnlyRow label="Name">{person.name}</ReadOnlyRow>
         <ReadOnlyRow label="Email">
           {placeholder ? <span className="text-muted-foreground">No email on file</span> : a.email}
         </ReadOnlyRow>
@@ -198,7 +202,10 @@ function LoginRows({ person }: { person: PersonPageVM }) {
   );
 }
 
-/** A broker with no login: the broker record's rows (when it was added is in the header). */
+/**
+ * A broker with no login: the broker record's rows (when it was added is in
+ * the header; their rate and team are Money > Commissions' Broker rates).
+ */
 function BrokerRows({ person }: { person: PersonPageVM }) {
   const b = person.broker!;
   const save = (values: Record<string, string | null>) =>
@@ -206,7 +213,6 @@ function BrokerRows({ person }: { person: PersonPageVM }) {
   if (!person.can.editCommission) {
     return (
       <>
-        <ReadOnlyRow label="Name">{b.name}</ReadOnlyRow>
         <ReadOnlyRow label="Email">{b.email ?? "Not provided"}</ReadOnlyRow>
         <ReadOnlyRow label="Phone">{phoneText(b.phone) ?? "Not provided"}</ReadOnlyRow>
       </>
@@ -246,7 +252,9 @@ function BrokerRows({ person }: { person: PersonPageVM }) {
 
 /**
  * The person's details, each row edited in place: a guest's customer record,
- * else their login, else a broker record with no login.
+ * else their login, else a broker record with no login. The name is the
+ * page's title, so its row here is there for its pencil: a viewer who can't
+ * edit gets none.
  */
 export function PersonDetails({ person }: { person: PersonPageVM }) {
   return (

@@ -497,7 +497,10 @@ export async function previewInvite(token: string): Promise<OwnerInvitePreview |
 
 /**
  * Joins the signed-in person to the owner. Needs a login with the invited
- * email; following the emailed link also confirms that email.
+ * email; following the emailed link also confirms that email. A first
+ * confirmation this way also stops the phone counting as verified, the rule
+ * for every email confirmed from outside the account (EMAIL_PROOF_PATHS in
+ * shared/lib/auth/auth.ts).
  */
 export async function acceptInvite(
   token: string,
@@ -524,7 +527,13 @@ export async function acceptInvite(
       .update(ownerAccountInvites)
       .set({ acceptedAt: new Date() })
       .where(eq(ownerAccountInvites.id, invite.id));
-    await tx.update(users).set({ emailVerified: true }).where(eq(users.id, user.id));
+    await tx
+      .update(users)
+      .set({
+        emailVerified: true,
+        phoneVerified: sql`CASE WHEN ${users.emailVerified} THEN ${users.phoneVerified} ELSE false END`,
+      })
+      .where(eq(users.id, user.id));
   });
   return invite.accountId;
 }

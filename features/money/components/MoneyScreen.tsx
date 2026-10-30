@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { CommissionsTab } from "@/features/commissions/components/CommissionsTab";
 import { getCommissionsOwedCents } from "@/features/commissions/commissions.data";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
@@ -14,11 +15,15 @@ import { ToPayList } from "./ToPayList";
 
 type Loaded<T> = { ok: true; data: T } | { ok: false };
 
-/** A tab's data, or a failure the tab shows with Retry (the other tab still loads). Access errors aren't caught. */
+/**
+ * A tab's data, or a failure the tab shows with Retry (the other tab still
+ * loads). Access errors and Next's redirects (the admin step-up) aren't caught.
+ */
 async function load<T>(work: Promise<T>, what: string): Promise<Loaded<T>> {
   try {
     return { ok: true, data: await work };
   } catch (error) {
+    unstable_rethrow(error);
     if (error instanceof AccessDenied) throw error;
     console.error(`[Money] Couldn't load ${what}`, error);
     return { ok: false };

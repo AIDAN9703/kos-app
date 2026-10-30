@@ -1,28 +1,28 @@
 import type { Metadata } from "next";
-import { Fragment, type ReactElement, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Plus } from "lucide-react";
-import { sourceLabel } from "@/features/customers/components/customer-presentation";
-import { ActivityTimeline } from "@/features/inquiries/components/ActivityTimeline";
-import { BrokerCommission } from "@/features/people/components/BrokerCommission";
+import { ActivityStory, PanelScroll } from "@/features/inquiries/components/ActivityTimeline";
 import { CaptainDetails, CrewNotes } from "@/features/people/components/CaptainDetails";
-import { ContactButtons } from "@/features/people/components/ContactButtons";
-import { dayWords } from "@/features/people/components/people-presentation";
-import { PersonAccess } from "@/features/people/components/PersonAccess";
+import { dayWords, joinedAt } from "@/features/people/components/people-presentation";
 import { PersonConsent } from "@/features/people/components/PersonConsent";
 import { PersonDetails } from "@/features/people/components/PersonDetails";
 import { PersonLogin } from "@/features/people/components/PersonLogin";
 import { PersonRoleChips, PersonTag } from "@/features/people/components/PersonRoleChips";
-import { PersonTrips } from "@/features/people/components/PersonTrips";
-import { AssignedToThem, NextThirtyDays } from "@/features/people/components/PersonWork";
+import { PersonStory, type PersonStoryTab } from "@/features/people/components/PersonStory";
+import { PanelCount, PersonTripsList } from "@/features/people/components/PersonTrips";
+import { AssignedList, NextThirtyDaysList } from "@/features/people/components/PersonWork";
 import { getPersonPage } from "@/features/people/people.data";
 import type { PersonPageVM } from "@/features/people/people.types";
+import { ContactLine } from "@/features/trips/components/shared/ContactLine";
 import { UserActionsMenu } from "@/features/users/components/UserActionsMenu";
 import { GlassColumns, GlassHero, GlassPage, RecordTitle } from "@/shared/admin/components/glass";
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/components/ui/avatar";
 import { Button } from "@/shared/components/ui/button";
 import { AccessDenied } from "@/shared/lib/errors";
+import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
+import { mailableEmail } from "@/shared/lib/utils/people-display";
 
 /** Their name · Admin: the same read as the page (cached). */
 export async function generateMetadata({
@@ -36,22 +36,22 @@ export async function generateMetadata({
 }
 
 /**
- * The facts under their name, each said once on the page: where a guest
- * came from (or when a broker record was added), and the owners they're in,
+ * The facts under their name, each said once on the page: when they joined
+ * (the earliest of their guest record, login and broker record; "Added" for
+ * someone with no login, who never signed up), and the owners they're in,
  * each opening its owner face.
  */
 function headerFacts(person: PersonPageVM, now: Date): ReactNode[] {
   const facts: ReactNode[] = [];
-  // A date stays on one line; the words around it may wrap on a phone.
-  const day = (at: Date) => <span className="whitespace-nowrap">{dayWords(at, now)}</span>;
-  if (person.customer) {
+  const joined = joinedAt(person);
+  if (joined) {
+    // A date stays on one line; the words around it may wrap on a phone.
     facts.push(
       <>
-        {sourceLabel(person.customer.source)}&nbsp;· {day(person.customer.createdAt)}
+        {person.account ? "Joined" : "Added"}{" "}
+        <span className="whitespace-nowrap">{dayWords(joined, now)}</span>
       </>
     );
-  } else if (person.broker && !person.account) {
-    facts.push(<>Added {day(person.broker.createdAt)}</>);
   }
   for (const o of person.owners) {
     facts.push(
@@ -70,13 +70,120 @@ function headerFacts(person: PersonPageVM, now: Date): ReactNode[] {
 }
 
 /**
+ * The right column's tabs, each only when it applies: their Activity
+ * (always, one muted line when empty), their Trips as the guest (open leads,
+ * trips, then closed leads), a captain's or crew's Next 30 days, and the
+ * trips assigned to staff. Lists scroll inside the panel, as the story does.
+ */
+function storyTabs(person: PersonPageVM, now: Date): PersonStoryTab[] {
+  const tabs: PersonStoryTab[] = [
+    {
+      value: "activity",
+      label: "Activity",
+      content: (
+        <ActivityStory
+          items={person.timeline}
+          now={now}
+          emptyText="Messages, notes and changes to their record will show here."
+        />
+      ),
+    },
+  ];
+
+  // Trips show for a guest, or anyone with trips or open leads; a guest with a login and no
+  // guest record yet gets the empty list, saying when their trips will show.
+  const listed = person.trips.length + person.leads.length;
+  const total = person.tripsTotal + person.leads.length;
+  if (
+    person.customer !== null &&
+    (person.roles.includes("guest") || person.trips.length > 0 || person.leads.length > 0)
+  ) {
+    tabs.push({
+      value: "trips",
+      label: "Trips",
+      count: total,
+      aside: (
+        <PanelCount
+          shown={listed}
+          total={total}
+          href={
+            person.customer.email
+              ? `/admin/trips?search=${encodeURIComponent(person.customer.email)}`
+              : null
+          }
+        />
+      ),
+      content: (
+        <PanelScroll>
+          <PersonTripsList trips={person.trips} leads={person.leads} now={now} />
+        </PanelScroll>
+      ),
+    });
+  } else if (!person.customer && person.roles.includes("guest") && person.account) {
+    tabs.push({
+      value: "trips",
+      label: "Trips",
+      count: 0,
+      content: (
+        <PersonTripsList
+          trips={[]}
+          leads={[]}
+          now={now}
+          emptyText={
+            person.account.emailVerified
+              ? "No trips yet."
+              : "No trips yet. Trips booked with this email show here once they verify it."
+          }
+        />
+      ),
+    });
+  }
+
+  if (person.crewWork && person.crewWork.trips.length > 0) {
+    tabs.push({
+      value: "next",
+      label: "Next 30 days",
+      count: person.crewWork.trips.length,
+      content: (
+        <PanelScroll>
+          <NextThirtyDaysList work={person.crewWork} />
+        </PanelScroll>
+      ),
+    });
+  }
+
+  if (person.assigned && person.account && person.assigned.rows.length > 0) {
+    tabs.push({
+      value: "assigned",
+      label: "Assigned",
+      count: person.assigned.total,
+      aside: (
+        <PanelCount
+          shown={person.assigned.rows.length}
+          total={person.assigned.total}
+          href={`/admin/trips?staff=${person.account.id}`}
+        />
+      ),
+      content: (
+        <PanelScroll>
+          <AssignedList assigned={person.assigned} now={now} />
+        </PanelScroll>
+      ),
+    });
+  }
+  return tabs;
+}
+
+/**
  * One person (PORTALS 9.7, "The person page"): whichever of their ids the
  * link used, on their one page. A guest, a login, a broker with no login, or
  * all of these at once; each block shows only when it applies, and each fact
- * once. The wide column is what they do with KOS (their trips, their work as
- * crew or staff, their commission, the history); the side is who they are
- * (details, login, consent). With nothing in the first, or one short panel,
- * the details take it.
+ * once. The header says who they are (their roles, display only, beside the
+ * name; when they joined; their email and phone to copy). The wide column is
+ * about them (details, login details, consent, a captain's or crew's notes);
+ * the side is what they've done with KOS, in one panel (Activity, and pills
+ * for their trips and work), first on a phone and in view while the page
+ * scrolls. Their usual commission is Money > Commissions' Broker rates.
  */
 export default async function PersonPage({
   params,
@@ -98,87 +205,17 @@ export default async function PersonPage({
   // A guest's next step is a trip: the gold button, full width on a phone.
   const newTrip = isGuest && !person.deactivated;
   const facts = headerFacts(person, now);
+  const phone = formatPhoneNumberForDisplay(person.phone) || null;
 
-  // What they do with KOS. Trips show for a guest, or anyone with trips or open leads.
-  const showTrips =
-    person.customer !== null &&
-    (person.roles.includes("guest") || person.trips.length > 0 || person.leads.length > 0);
-  const work = [
-    showTrips ? (
-      <PersonTrips
-        key="trips"
-        trips={person.trips}
-        tripsTotal={person.tripsTotal}
-        leads={person.leads}
-        now={now}
-        allHref={
-          person.customer?.email
-            ? `/admin/trips?search=${encodeURIComponent(person.customer.email)}`
-            : null
-        }
-      />
-    ) : !person.customer && person.roles.includes("guest") && person.account ? (
-      <PersonTrips
-        key="trips"
-        trips={[]}
-        tripsTotal={0}
-        leads={[]}
-        now={now}
-        emptyText={
-          person.account.emailVerified
-            ? "No trips yet."
-            : "No trips yet. Trips booked with this email show here once they verify it."
-        }
-      />
-    ) : null,
-    person.crewWork && person.crewWork.trips.length > 0 ? (
-      <NextThirtyDays key="crew-work" work={person.crewWork} />
-    ) : null,
-    person.captain && person.account ? (
-      <CaptainDetails
-        key="captain"
-        userId={person.account.id}
-        captain={person.captain}
-        canEdit={person.can.editLogin}
-        now={now}
-      />
-    ) : null,
-    person.crew?.notes ? <CrewNotes key="crew" notes={person.crew.notes} /> : null,
-    person.assigned && person.account && person.assigned.rows.length > 0 ? (
-      <AssignedToThem
-        key="assigned"
-        assigned={person.assigned}
-        userId={person.account.id}
-        now={now}
-      />
-    ) : null,
-    person.broker ? (
-      <BrokerCommission
-        key="commission"
-        personId={person.id}
-        broker={person.broker}
-        canEdit={person.can.editCommission}
-      />
-    ) : null,
-    person.timeline.length > 0 ? (
-      <ActivityTimeline key="activity" items={person.timeline} now={now} />
-    ) : null,
-  ].filter(Boolean);
-
-  // One short panel (a broker's commission, crew notes) would sit alone beside the details and
-  // login; then the details join it in the wide column, with the login beside them.
-  const shortWork =
-    work.length === 1 &&
-    ["commission", "crew", "crew-work"].includes(String((work[0] as ReactElement).key));
-
-  const details = <PersonDetails person={person} />;
-  const about = (
-    <>
-      {person.account ? <PersonLogin person={person} account={person.account} /> : null}
-      {person.customer ? <PersonConsent customer={person.customer} now={now} /> : null}
-    </>
-  );
-  const hasAbout = person.account !== null || person.customer !== null;
+  const tabs = storyTabs(person, now);
+  // Activity first, unless it's empty and another tab has rows.
+  const initial =
+    person.timeline.length > 0
+      ? "activity"
+      : (tabs.find((t) => t.value !== "activity" && (t.count ?? 0) > 0)?.value ?? "activity");
+  // On a phone the story comes before the details, but not when it would open on an empty line.
+  const storyFirst =
+    person.timeline.length > 0 || tabs.some((t) => t.value !== "activity" && (t.count ?? 0) > 0);
 
   return (
     <GlassPage>
@@ -197,25 +234,14 @@ export default async function PersonPage({
                   </AvatarFallback>
                 </Avatar>
               }
-              above={
-                // The access pencil is glued to the last chip, so on a phone it never sits on a line alone.
-                <PersonRoleChips
-                  roles={person.roles}
-                  deactivated={person.deactivated}
-                  trailing={
-                    person.account && person.can.setRoles ? (
-                      <PersonAccess
-                        userId={person.account.id}
-                        firstName={person.firstName}
-                        roles={person.account.roles}
-                      />
-                    ) : null
-                  }
-                >
+              title={person.name}
+              // Display only: admin and broker access is Login details' Access row, captain and
+              // crew the ⋯ menu, an owner's team the owner page.
+              titleAside={
+                <PersonRoleChips roles={person.roles} deactivated={person.deactivated}>
                   {person.hasLogin ? null : <PersonTag>No login</PersonTag>}
                 </PersonRoleChips>
               }
-              title={person.name}
               meta={
                 facts.length > 0 ? (
                   <p>
@@ -230,15 +256,8 @@ export default async function PersonPage({
                 ) : null
               }
             />
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <ContactButtons email={person.email} phone={person.phone} />
-              <div
-                className={
-                  newTrip
-                    ? "flex w-full items-center gap-2 sm:ml-auto sm:w-auto"
-                    : "ml-auto flex items-center gap-2"
-                }
-              >
+            {newTrip || person.account ? (
+              <div className="flex items-center justify-end gap-2">
                 {newTrip ? (
                   <Button asChild size="pill" className="h-11 min-w-0 flex-1 sm:flex-none">
                     <Link href={`/admin/trips/new?customerId=${person.customer!.id}`}>
@@ -261,8 +280,12 @@ export default async function PersonPage({
                   />
                 ) : null}
               </div>
-            </div>
+            ) : null}
           </div>
+          {/* Copied from here, edited on the Details rows. */}
+          {mailableEmail(person.email) || phone ? (
+            <ContactLine email={person.email} phone={phone} assignee={null} />
+          ) : null}
           {person.deactivated && person.account ? (
             <p className="border-t border-glass-border px-5 py-3.5 text-sm text-muted-foreground">
               They can&apos;t sign in. Reactivate them from the ⋯ menu.
@@ -270,25 +293,26 @@ export default async function PersonPage({
           ) : null}
         </GlassHero>
 
-        {work.length > 0 && !shortWork ? (
-          <GlassColumns
-            split="7/5"
-            side={
-              <>
-                {details}
-                {about}
-              </>
-            }
-            sideLabel="About them"
-          >
-            {work}
-          </GlassColumns>
-        ) : (
-          <GlassColumns split="7/5" side={hasAbout ? about : null} sideLabel="Their login">
-            {work}
-            {details}
-          </GlassColumns>
-        )}
+        <GlassColumns
+          split="7/5"
+          sideFirst={storyFirst}
+          sticky
+          side={<PersonStory tabs={tabs} initial={initial} />}
+          sideLabel="Activity"
+        >
+          <PersonDetails person={person} />
+          {person.account ? <PersonLogin person={person} account={person.account} /> : null}
+          {person.customer ? <PersonConsent customer={person.customer} now={now} /> : null}
+          {person.captain && person.account ? (
+            <CaptainDetails
+              userId={person.account.id}
+              captain={person.captain}
+              canEdit={person.can.editLogin}
+              now={now}
+            />
+          ) : null}
+          {person.crew?.notes ? <CrewNotes notes={person.crew.notes} /> : null}
+        </GlassColumns>
       </div>
     </GlassPage>
   );

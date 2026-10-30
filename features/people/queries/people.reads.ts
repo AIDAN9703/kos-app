@@ -43,8 +43,9 @@ import type {
  * - Staff: the admin role. Broker: the broker role, or a broker record.
  * - Owner: in an owner other than KOS fleet, or an owner record.
  * - Guest: a customer with trips or leads, or a login with no other role.
- * - A login that is only in an owner (the owner portal) gets no row: it shows
- *   on the owner face's Team block.
+ * - Everyone is people only: the owner records (the businesses KOS pays) are
+ *   the Owners pill's rows, and nobody else's. A login that is only in an
+ *   owner (the owner portal) is a person like any other, with the Owner chip.
  */
 
 export interface PeopleListFilters {
@@ -73,7 +74,7 @@ function textCondition(text: string | undefined): SQL | null {
     OR coalesce(extra, '') ILIKE ${pattern}${phone})`;
 }
 
-function pillCondition(pill: PeoplePill | null): SQL | null {
+function pillCondition(pill: PeoplePill | null): SQL {
   switch (pill) {
     case "guest":
       return sql`guest`;
@@ -86,7 +87,8 @@ function pillCondition(pill: PeoplePill | null): SQL | null {
     case "staff":
       return sql`(has_login AND (staff OR broker) AND kind IN ('customer', 'login'))`;
     default:
-      return null;
+      // Everyone: people only. The owner records are the Owners pill's.
+      return sql`kind <> 'owner'`;
   }
 }
 
@@ -167,8 +169,6 @@ const PEOPLE_UNION = sql`
       (p.kind IN ('customer', 'login')
         AND (p.dealings OR NOT (p.staff OR p.broker OR p.owner OR p.captain OR p.crew))) AS guest
     FROM p
-    WHERE NOT (p.kind IN ('customer', 'login') AND p.owner
-      AND NOT (p.staff OR p.broker OR p.captain OR p.crew OR p.dealings))
   )`;
 
 interface PeopleRow extends Record<string, unknown> {
@@ -332,9 +332,11 @@ export interface OwnerNumbers {
   zelleContact: string | null;
   members: number;
   openInvites: number;
+  /** The people on its team, owners before managers, then by when they joined. */
+  people: string[];
 }
 
-/** For the Owners pill: boats, how they're paid, and whether anyone uses the portal. */
+/** For the Owners pill: boats, how they're paid, and who's on its team (or invited). */
 export async function ownerNumbers(
   q: Queryable,
   ownerIds: string[],
@@ -357,11 +359,22 @@ export async function ownerNumbers(
     .from(boats)
     .where(inArray(boats.ownerAccountId, ownerIds))
     .groupBy(boats.ownerAccountId);
-  const memberCounts = await q
-    .select({ id: ownerAccountMembers.ownerAccountId, n: sql<number>`count(*)`.mapWith(Number) })
+  // A name as the list shows a login's: the name, else first and last, else the email.
+  const members = await q
+    .select({
+      id: ownerAccountMembers.ownerAccountId,
+      name: sql<string>`coalesce(nullif(btrim(${users.name}), ''),
+        nullif(btrim(concat_ws(' ', ${users.firstName}, ${users.lastName})), ''), ${users.email})`,
+    })
     .from(ownerAccountMembers)
+    .innerJoin(users, eq(users.id, ownerAccountMembers.userId))
     .where(inArray(ownerAccountMembers.ownerAccountId, ownerIds))
-    .groupBy(ownerAccountMembers.ownerAccountId);
+    // The role enum's order is OWNER, then MANAGER.
+    .orderBy(
+      asc(ownerAccountMembers.role),
+      asc(ownerAccountMembers.createdAt),
+      asc(ownerAccountMembers.id)
+    );
   const inviteCounts = await q
     .select({ id: ownerAccountInvites.ownerAccountId, n: sql<number>`count(*)`.mapWith(Number) })
     .from(ownerAccountInvites)
@@ -375,16 +388,19 @@ export async function ownerNumbers(
     .groupBy(ownerAccountInvites.ownerAccountId);
   const count = (rows: { id: string | null; n: number }[]) => new Map(rows.map((r) => [r.id, r.n]));
   const boatsBy = count(boatCounts);
-  const membersBy = count(memberCounts);
   const invitesBy = count(inviteCounts);
+  const peopleBy = new Map<string, string[]>();
+  for (const m of members) peopleBy.set(m.id, [...(peopleBy.get(m.id) ?? []), m.name]);
   for (const a of accounts) {
+    const people = peopleBy.get(a.id) ?? [];
     out.set(a.id, {
       boats: boatsBy.get(a.id) ?? 0,
       payoutMethod: a.payoutMethod,
       stripeReady: Boolean(a.stripeAccountId) && a.stripePayoutsEnabled,
       zelleContact: a.zelleContact,
-      members: membersBy.get(a.id) ?? 0,
+      members: people.length,
       openInvites: invitesBy.get(a.id) ?? 0,
+      people,
     });
   }
   return out;

@@ -836,7 +836,7 @@ plus `ADMIN_ALERT_EMAIL`. With a `dedupeKey`, it sends once.
 | Audience | Keys |
 |---|---|
 | Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite` |
-| Auth | `auth.sign_in_code`, `auth.verify_email`, `auth.reset_password`, `auth.change_email` |
+| Auth | `auth.sign_in_code`, `auth.verify_email`, `auth.reset_password`, `auth.change_email`, `auth.two_factor_notice` (section 9) |
 | Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement` |
 | Team | `team.alert` (one layout: subject, heading, label/value lines, a note and a link) |
 
@@ -980,7 +980,116 @@ Brokers never see economics or owner pay. Views drop those fields without
   - Not enrolled → redirect to `/admin/two-factor` to enroll.
   - Enrolled, but this session isn't stamped → `/admin/two-factor` asks for a code.
   - This covers Google and texted-code sign-ins, which the plugin itself skips.
+- **A step-up lasts 12 hours** (since 2026-10-30). Sessions roll forward while they're
+  used, so a stamp with no age would cover a device for months. `stepUpStillValid` and
+  `ADMIN_STEP_UP_HOURS = 12` (`shared/lib/auth/step-up.ts`, pure) are the one rule for
+  `pendingAdminStepUp` (so `requireAdmin` and `assertCan`), `proxy.ts`'s
+  `stepUpRedirect` and the two-factor screen's "verified this session". After 12 hours
+  the admin sees the code screen again, and a right code stamps the session anew.
+  Showing, replacing or removing the second factor still needs a step-up within the
+  last 15 minutes. The admin plugin's own guard (`refuseAdminPluginWithoutStepUp`, below)
+  still checks only that a stamp exists, not its age.
+- **The lock** (`auth.ts`, `claimStepUpTry`). The step-up form is a server action calling
+  `auth.api.verifyTOTP`, which Better Auth's HTTP rate limit never counts, and the
+  plugin's own counter covers only sign-in challenges. So the app keeps its own count on
+  the plugin's `two_factor` columns:
+  - Each try is counted before its code is checked, in one `UPDATE … RETURNING`, and
+    refused while the codes are locked. Codes sent all at once can't slip past.
+  - The 10th try in a row without a right code locks the codes for 15 minutes. A right
+    code clears the count; an expired lock starts it over.
+  - Each lock is recorded (`recordStepUpLock`) as a row in `auth_verification`
+    (`two-factor-lock:<userId>`, kept 24 hours). The 3rd lock within 24 hours holds the
+    codes until `reset-admin-2fa.ts` deletes the row: "Your codes are locked until the
+    team resets your two-factor." Someone holding the admin's session can therefore
+    lock the real admin out until the script runs. That's accepted.
+- **Two-factor emails** (`auth.two_factor_notice`, to the account, never a code or a
+  secret): on a lock (15 minutes, or until reset), when two-factor is turned on (the
+  first right code at enrolment), turned off, and when new backup codes are made. The
+  after hook sends them; server-action `auth.api` calls run the hooks too. A password
+  sign-in's own two-factor challenge that locks sends nothing, because the hook can't
+  tell whose challenge it was.
 - Recovery: `database/scripts/reset-admin-2fa.ts <email>` (prod-guarded like the runner).
+
+**Sign-in safety (2026-10-30, from the night's auth review)**
+- **Better Auth's admin endpoints are off over HTTP.** All 15 of the admin plugin's paths
+  in 1.7.7 are in `disabledPaths`: `/admin/set-role`, `get-user`, `create-user`,
+  `update-user`, `list-users`, `list-user-sessions`, `ban-user`, `unban-user`,
+  `impersonate-user`, `stop-impersonating`, `revoke-user-session`,
+  `revoke-user-sessions`, `remove-user`, `set-user-password` and `has-permission`.
+  - Over HTTP they skipped every app rule: the delete guard, role history and the broker
+    row, un-confirming a changed email, and who acted as whom (an impersonation session
+    is hidden from the person's own session list).
+  - Better Auth checks `disabledPaths` only in its HTTP router, so the app's own server
+    calls in `features/users` (`auth.api.createUser`, `setRole`, `banUser`, `unbanUser`,
+    `removeUser`, behind `assertCan`) keep working.
+  - The unused `adminClient` is gone from `auth-client.ts`.
+  - `refuseAdminPluginWithoutStepUp` stays as a second guard on those server calls, and
+    on any path a Better Auth upgrade adds before it's listed.
+  - `shared/lib/auth/auth.test.ts` fails if an upgrade adds an `/admin/` endpoint that
+    isn't listed, and checks that a POST to set-role, update-user or impersonate-user
+    answers 404.
+  - So "Log in as this customer" (BACKLOG 5) has to be an app action with its own log.
+- **An email confirmed from outside the account turns its phone off.** Phone sign-up
+  takes any email, and texted-code sign-in trusts `phone_verified` alone. Without this
+  rule, someone could sign up first with a stranger's email and their own phone, then
+  still sign in by text after the real owner confirmed the email and their trips linked
+  to the account. So `phone_verified` goes false **in the same write** that confirms the
+  email, before any customer link reads it. It's the mirror of Better Auth's
+  `revokeUnprovenAccountAccess`, which clears passwords, Google links and sessions but
+  doesn't know our phone sign-in. "From outside" means:
+  - an email-code sign-in into an unconfirmed account (always);
+  - a confirm link (the profile's email-change link too) or an email code used while
+    not signed in as that account: `databaseHooks.user.update.before`
+    (`forgetPhoneWhenProvenFromOutside`), which sees the endpoint's own request;
+  - a finished password reset (`onPasswordReset`);
+  - a first confirmation by accepting an owner invite (`acceptInvite`, which writes the
+    database directly). The reviewer judged this one unnecessary, since accepting
+    always happens signed in as the invited email; dropping it is one `.set()`.
+
+  A code typed while signed in as the account (the booking's email step) keeps the
+  phone. The cost: a genuine phone sign-up who later confirms their email from outside
+  signs in by email after that, not by text, and profile has no "verify my phone again"
+  step. `email-proof.test.ts` runs the real hook inside Better Auth's in-memory adapter.
+- **The phone sign-up proof is single-use.** The proof (`phone-booking-proof.ts`, an
+  HMAC labelled sign-up, 15 minutes) carries a random id.
+  - `completePhoneSignUpFlow` spends it first: the phone-booking plugin's
+    `spendPhoneSignUpProof` inserts an `auth_verification` row whose id is the proof's
+    (identifier `phone-signup-proof:<id>`, expiring with the proof). A second spend hits
+    the primary key: "That code has expired. Request a new one."
+  - When the try signs nobody in ("An account with this email already exists…"),
+    `returnPhoneSignUpProof` deletes the row, so a genuine guest can fix the email.
+  - `completeSignUp` is limited to 5 tries per proof per 15 minutes and 10 per address
+    per 10 minutes (`checkRateLimit`, in each server's memory, like the send and check
+    steps).
+  - One text no longer lets someone check a run of emails for an existing account.
+- **Sign-in redirects stay on the site.** `safeRedirectPath` resolves the path against a
+  placeholder origin and keeps it only if the origin didn't change, returning path,
+  query and hash. A tab or newline in `?callbackUrl` can't reach another site any more.
+- **One auth secret.** `authSecret()` (`shared/lib/auth/auth-secret.ts`) is
+  `BETTER_AUTH_SECRET || AUTH_SECRET`; an empty value counts as unset, as in Better Auth.
+  Better Auth, the texted-code proofs and the owner answer links (`owner-link.ts`, which
+  reads `OWNER_LINK_SECRET` first) all read it, each HMAC labelled. `NEXTAUTH_SECRET` is
+  no longer read. The trial sets `AUTH_SECRET`; check which name production sets in
+  Vercel.
+- **Emails about the account.**
+  - Two-factor changes and locks, above.
+  - A failed account email is logged by template and user id (`sendAuthEmail`), never by
+    address.
+  - An owner's payout details: `saveZelle` and `choosePayoutMethod` call
+    `recordPayoutDetailsChange`, which logs `owner_account.payout_details_changed` on the
+    owner's timeline with the old and new values and who saved it (staff edits too).
+    When an Owner made the change in the portal, the team also gets an alert after commit
+    (`notifyPayoutDetailsChangedFlow`, `alertTeam` to `ADMIN_ALERT_EMAIL`, once per
+    change): "If it looks wrong, call the owner before sending any Zelle." No payout is
+    held (BACKLOG, Waiting on Aidan).
+  - The owner's own notice to every Owner on the account (`payoutDetailsChangedEmail` in
+    `templates/owner.ts`) is written but not registered in `TemplateName` or sent yet.
+- **Deactivate and reactivate are logged** (`user.deactivated`, `user.reactivated`, with
+  who), on the person (`recordDeactivation`). Like a self-only role change, they don't
+  count as history that blocks deleting a login made by mistake.
+- **Old sessions go.** The daily job's `clear-old-sessions` step deletes sessions that
+  expired more than 30 days ago, up to 1,000 a run. Better Auth deletes an expired
+  session only when its cookie comes back.
 
 ---
 
@@ -1817,7 +1926,7 @@ export function listRecentActivity(q: Queryable, limit: number): Promise<Timelin
 export type TemplateName = "guest.inquiry_received" | "guest.request_received" | "guest.trip_link" | "guest.payment_receipt" | "guest.payment_clearing"
   | "guest.payment_failed" | "guest.trip_confirmed" | "guest.balance_changed" | "guest.balance_reminder" | "guest.balance_due" | "guest.trip_details"
   | "guest.thank_you" | "guest.trip_cancelled" | "guest.refund_issued" | "guest.account_invite" | "auth.sign_in_code" | "auth.verify_email"
-  | "auth.reset_password" | "auth.change_email" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement" | "team.alert";
+  | "auth.reset_password" | "auth.change_email" | "auth.two_factor_notice" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement" | "team.alert";
 export interface TemplateData {          // one payload per name; W2-0 writes them all. Examples:
   "guest.payment_receipt": { trip: TripEmailData; receipt: Receipt };
   "guest.trip_link": { trip: TripEmailData; holdExpiresAt: string | null /* ISO time */; tripUrl: string };
@@ -2006,7 +2115,8 @@ export function verifyPhoneCodeFlow(i: { phone: string; code: string; requestHea
   // checks the code, once; the one account that verified the number signs in, else a short-lived sign-up proof
 export function completePhoneSignUpFlow(i: { proof: string; profile: { firstName: string; lastName: string; email: string };
   requestHeaders: Headers }): Promise<void>;
-  // makes the account and signs it in; if an account verified the number meanwhile, that one signs in instead
+  // makes the account and signs it in; if an account verified the number meanwhile, that one signs in instead.
+  // Spends the proof first (single-use, section 9) and gives it back when nobody was signed in.
 // features/auth/use-cases/phone-account.flow.ts: private, not in the barrel. The steps both flows share.
 export function verifiedAccountFor(phone: string): Promise<{ id: string } | null>;   // UserFacingError 409 when two accounts verified it
 export function signInVerifiedAccount(userId: string, phone: string, requestHeaders: Headers): Promise<void>;   // then linkCustomer
@@ -2306,7 +2416,7 @@ Each row ends with the default the build uses.
 | 24 | Broker commission payments (DATA-MODEL choice 4) | Schema now: `commission` with `status`, `paid_at` and `reference`. When built, broker payments join the payout ledger (`owner_payout` gains a `broker_id` payee), per DATA-MODEL's recommendation. |
 | 25 | Sign-in by code creates an account for any email | Allowed, because booking needs an account. Rate limits as in W2-1. A customer links only through a verified email. |
 | 26 | Phone-only customers can't sign in by email code | Staff record their payments, or add their email. |
-| 27 | Admin two-factor locks someone out | It's enforced only with `REQUIRE_ADMIN_2FA=1` (production). Backup codes and `reset-admin-2fa.ts` are the way back. |
+| 27 | Admin two-factor locks someone out | It's enforced only with `REQUIRE_ADMIN_2FA=1` (production). Backup codes and `reset-admin-2fa.ts` are the way back. Since 2026-10-30 the third lock within 24 hours holds the codes until that script runs, and every lock emails the admin (section 9). Have every admin enroll the day the flag goes on: until then, whoever first reaches an un-enrolled admin's signed-in session sets up their own authenticator. |
 | 28 | Stripe's test-mode webhook endpoint points at prod (`www.kosyachts.com`) | The user repoints it to the redesign deployment before the smoke pass. |
 | 29 | Marketplace trips: fee and payment (Luke #11) | `service_fee_bps = 0`. The platform payout is a `MARKETPLACE` payment. No account needed. |
 | 30 | Affirm and Klarna (Luke #13) | Off, through the payment method configuration. Bank debit stays on for Instant Book: rule 8.3 lists it, and a clearing trip holds the date and shows as clearing. |

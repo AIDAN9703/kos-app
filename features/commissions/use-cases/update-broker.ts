@@ -22,9 +22,10 @@ export interface UpdateBrokerInput {
 }
 
 /**
- * One row of a broker's person page: their rate, team or outside, notes, and
- * for a broker with no login their name, email and phone. A broker with a
- * login keeps the login's name and contact, which are edited on the login.
+ * One edit to a broker: their rate and team or outside (Broker rates on
+ * Money > Commissions), and on their person page their notes and, for a
+ * broker with no login, their name, email and phone. A broker with a login
+ * keeps the login's name and contact, which are edited on the login.
  * What changed goes on the broker's timeline (broker.changed, data.brokerId),
  * on their login when they have one, else on the admin who made it.
  */

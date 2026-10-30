@@ -2,6 +2,7 @@ import "server-only";
 
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { recordRoleChange } from "@/features/users/use-cases";
+import { recordDeactivation } from "@/features/users/use-cases/record-deactivation";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import {
@@ -27,7 +28,8 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
  * features/people/people.data.ts.
  *
  * Every role change is logged, and granting the broker role gives them a
- * broker row (recordRoleChange). A new account is linked to its customer
+ * broker row (recordRoleChange); so is every deactivation and reactivation
+ * (recordDeactivation). A new account is linked to its customer
  * (linkCustomerToUser), which happens only once the email is verified.
  */
 
@@ -117,12 +119,16 @@ export async function sendUserPasswordEmail(id: string): Promise<void> {
   await userService.sendPasswordEmail(profile.email);
 }
 
-/** Deactivate (signed out everywhere, can't sign in; history kept) or reactivate. */
+/**
+ * Deactivate (signed out everywhere, can't sign in; history kept) or
+ * reactivate. Logged on the person with who did it (recordDeactivation).
+ */
 export async function setUserDeactivated(id: string, deactivated: boolean): Promise<void> {
   const me = await assertCan({ user: ["ban"] });
   requireUserId(id);
   if (id === me.id) throw new UserFacingError("You can't deactivate your own account.");
-  await userService.setDeactivated(id, deactivated);
+  const { wasDeactivated } = await userService.setDeactivated(id, deactivated);
+  await runUseCase(recordDeactivation, { userId: id, wasDeactivated, deactivated }, staffActor(me));
 }
 
 /** Delete an account outright — only one with no trips or history. */

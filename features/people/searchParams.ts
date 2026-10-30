@@ -24,7 +24,7 @@ export const peopleSearchParams = {
   deactivated: parseAsBoolean.withDefault(false),
   page: parseAsInteger.withDefault(1),
   limit: parseAsInteger.withDefault(ADMIN_LIST_DEFAULT_PAGE_SIZE),
-  /** ?new=1 opens Add person (the toolbar's +, the top bar's + menu). */
+  /** ?new=1 opens Add person (the toolbar's +, the top bar's + menu), or New owner on the Owners pill. */
   new: parseAsInteger,
 };
 

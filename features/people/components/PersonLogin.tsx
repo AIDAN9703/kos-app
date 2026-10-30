@@ -5,7 +5,7 @@ import type { AdminUserAccount } from "@/features/users/user.types";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { EditableField } from "@/shared/components/EditableField";
 import type { PersonPageVM } from "../people.types";
-import { dayWords } from "./people-presentation";
+import { PersonAccess } from "./PersonAccess";
 import { sameLoginEmail } from "./PersonDetails";
 import { ReadOnlyRow, VerifiedChip } from "./PersonRows";
 
@@ -15,12 +15,12 @@ const SIGN_IN_LABELS: Record<string, string> = {
 };
 
 /**
- * Their login: the email they sign in with (when it's the guest's own, which
- * Details shows, the row says so rather than repeating it, and its pencil
- * still changes the sign-in email), how they sign in, two-step sign-in for
- * staff, and when they joined. Their access is the pencil beside their role
- * chips; password emails, captain and crew, and deactivating are in the ⋯
- * menu.
+ * Their login details: their admin and broker access (its own pencil), the
+ * email they sign in with (when it's the guest's own, which Details shows,
+ * the row says so rather than repeating it, and its pencil still changes the
+ * sign-in email), how they sign in, and two-step sign-in for staff. When they
+ * joined is in the header; password emails, captain and crew, and
+ * deactivating are in the ⋯ menu.
  */
 export function PersonLogin({
   person,
@@ -35,7 +35,13 @@ export function PersonLogin({
   const ownEmail = person.customer !== null && !same;
 
   return (
-    <GlassPanel title="Login" rows>
+    <GlassPanel title="Login details" rows>
+      <PersonAccess
+        userId={account.id}
+        firstName={person.firstName}
+        roles={account.roles}
+        canEdit={person.can.setRoles}
+      />
       {person.customer && person.can.editLogin ? (
         <EditableField
           label="Signs in with"
@@ -62,7 +68,6 @@ export function PersonLogin({
           {account.twoFactorEnabled ? "On" : <span className="font-medium text-warning">Off</span>}
         </ReadOnlyRow>
       ) : null}
-      <ReadOnlyRow label="Joined">{dayWords(account.createdAt, new Date())}</ReadOnlyRow>
     </GlassPanel>
   );
 }

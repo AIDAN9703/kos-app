@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { safeRedirectPath } from "@/features/auth/client/safe-redirect";
 import { getMyTwoFactorState } from "@/features/auth/two-factor.data";
 import { TwoFactorScreen } from "@/features/auth/components/two-factor/TwoFactorScreen";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
@@ -14,11 +15,14 @@ export const dynamic = "force-dynamic";
  * is pending, and lets this page itself render.
  */
 
-/** The admin or broker page to go back to: same site only, and never this page. */
+/**
+ * The admin or broker page to go back to: same site only, and never this
+ * page. The path is cleaned the way the browser would read it first
+ * (safeRedirectPath), so "/admin/../..//evil.com" can't pass the prefix check.
+ */
 function nextPath(raw: string | string[] | undefined): string | null {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\"))
-    return null;
+  const value = safeRedirectPath(Array.isArray(raw) ? raw[0] : raw, "");
+  if (!value) return null;
   const pathname = value.split(/[?#]/, 1)[0].replace(/\/$/, "");
   if (pathname === TWO_FACTOR_PATH || !/^\/(admin|brokers)(\/|$)/.test(pathname)) return null;
   return value;

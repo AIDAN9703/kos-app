@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import {
   dayLabel,
   DotTitle,
@@ -9,11 +10,11 @@ import {
   MonthStep,
 } from "@/features/money/components/MoneyRow";
 import { EmptyLine, EmptyState } from "@/shared/admin/components/EmptyState";
-import { GlassPanel } from "@/shared/admin/components/glass";
+import { GlassColumns, GlassPanel } from "@/shared/admin/components/glass";
 import { AccessDenied } from "@/shared/lib/errors";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { formatBps } from "@/shared/money";
-import { getCommissionsBoard } from "../commissions.data";
+import { getBrokerRates, getCommissionsBoard } from "../commissions.data";
 import type {
   BrokerCommissions,
   CommissionLine,
@@ -22,6 +23,7 @@ import type {
 } from "../commissions.types";
 import { monthName, monthWords } from "../domain/commission-words";
 import { payrollReference } from "../domain/pay";
+import { BrokerRatesPanel } from "./BrokerRatesPanel";
 import { CommissionLineRow } from "./CommissionLineRow";
 import { MarkCommissionsPaidButton } from "./MarkCommissionsPaidButton";
 
@@ -30,8 +32,10 @@ import { MarkCommissionsPaidButton } from "./MarkCommissionsPaidButton";
  * list for team brokers, then one panel per broker with each trip's line
  * (Estimate, Owed or Paid). Outside brokers are paid by Zelle with Mark
  * paid on their panel; team brokers with Mark {month} paid on the payroll
- * list: one gold button per row or panel, its next step. The Money page
- * mounts it under ?tab=commissions; ?month=YYYY-MM picks the payroll month.
+ * list: one gold button per row or panel, its next step. Beside them (after
+ * them on a phone), Broker rates: every broker's usual rate, #broker-rates.
+ * The Money page mounts it under ?tab=commissions; ?month=YYYY-MM picks the
+ * payroll month.
  */
 
 const TAB_HREF = "/admin/money?tab=commissions";
@@ -43,35 +47,60 @@ const money = (cents: number) => formatCentsAsCurrency(cents);
 /** Paid lines shown per broker; the rest are counted. */
 const PAID_SHOWN = 8;
 
+/**
+ * One block's data, or null when it failed: it shows Retry and the other
+ * block still loads. Access errors and Next's redirects (the admin step-up)
+ * aren't caught.
+ */
+async function settle<T>(work: Promise<T>, what: string): Promise<T | null> {
+  try {
+    return await work;
+  } catch (error) {
+    unstable_rethrow(error);
+    if (error instanceof AccessDenied) throw error;
+    console.error(`[Money] Couldn't load ${what}`, error);
+    return null;
+  }
+}
+
 export async function CommissionsTab({
   searchParams,
 }: {
   searchParams: Record<string, string | string[] | undefined>;
 }) {
-  let board: CommissionsBoardVM;
-  try {
-    board = await getCommissionsBoard({ month: searchParams.month });
-  } catch (error) {
-    if (error instanceof AccessDenied) throw error;
-    console.error("[Money] Couldn't load commissions", error);
-    return <MoneyNote retryHref={TAB_HREF}>Couldn&apos;t load commissions</MoneyNote>;
-  }
-
-  if (board.brokers.length === 0 && !board.payroll?.rows.length) {
-    return (
-      <EmptyState title="No commissions yet">
-        When a broker brings a trip, their commission shows here.
-      </EmptyState>
-    );
-  }
+  const [board, rates] = await Promise.all([
+    settle(getCommissionsBoard({ month: searchParams.month }), "commissions"),
+    settle(getBrokerRates(), "broker rates"),
+  ]);
 
   return (
-    <div className="flex flex-col gap-5">
-      {board.payroll ? <PayrollPanel payroll={board.payroll} /> : null}
-      {board.brokers.map((b) => (
-        <BrokerPanel key={b.brokerId} broker={b} />
-      ))}
-    </div>
+    <GlassColumns
+      sideLabel="Broker rates"
+      side={
+        <div id="broker-rates" className="flex scroll-mt-4 flex-col">
+          {rates ? (
+            <BrokerRatesPanel rates={rates} />
+          ) : (
+            <MoneyNote retryHref={TAB_HREF}>Couldn&apos;t load broker rates</MoneyNote>
+          )}
+        </div>
+      }
+    >
+      {!board ? (
+        <MoneyNote retryHref={TAB_HREF}>Couldn&apos;t load commissions</MoneyNote>
+      ) : board.brokers.length === 0 && !board.payroll?.rows.length ? (
+        <EmptyState title="No commissions yet">
+          When a broker brings a trip, their commission shows here.
+        </EmptyState>
+      ) : (
+        <>
+          {board.payroll ? <PayrollPanel payroll={board.payroll} /> : null}
+          {board.brokers.map((b) => (
+            <BrokerPanel key={b.brokerId} broker={b} />
+          ))}
+        </>
+      )}
+    </GlassColumns>
   );
 }
 

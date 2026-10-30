@@ -52,6 +52,9 @@ const STYLES: Record<string, TimelineMarker> = {
   [EVENT_TYPES.CLAIMED]: { Icon: UserCog, tone: PEOPLE },
   [EVENT_TYPES.ASSIGNED]: { Icon: UserCog, tone: PEOPLE },
   [EVENT_TYPES.CUSTOMER_LINKED]: { Icon: UserCog, tone: PEOPLE },
+  [EVENT_TYPES.ROLES_CHANGED]: { Icon: UserCog, tone: PEOPLE },
+  [EVENT_TYPES.USER_DEACTIVATED]: { Icon: Flag, tone: CLOSED },
+  [EVENT_TYPES.USER_REACTIVATED]: { Icon: UserCog, tone: PEOPLE },
   [EVENT_TYPES.CUSTOMER_UPDATED]: { Icon: Pencil, tone: QUIET },
   [EVENT_TYPES.CONSENT_CHANGED]: { Icon: Pencil, tone: QUIET },
   // The old app's rows, in Earlier history.
@@ -77,6 +80,48 @@ function markerFor(item: TimelineItem): TimelineMarker {
   return STYLES[item.type] ?? { Icon: Circle, tone: QUIET };
 }
 
+const DEFAULT_EMPTY = "Replies, notes and messages will show here.";
+
+/**
+ * The part of a panel that scrolls inside it, once the panel is capped at a
+ * screen tall (ActivityTimeline, the person page's Activity). It reaches the
+ * panel's edges, so its scrollbar sits in the padding.
+ */
+export function PanelScroll({ children }: { children: ReactNode }) {
+  return (
+    <div className="-mx-5 -mb-5 min-h-0 flex-1 overflow-y-auto px-5 pb-5 [scrollbar-gutter:stable]">
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The entries, scrolling inside their panel under sticky day labels: the
+ * same story on the lead, the owner and the person page.
+ */
+export function ActivityStory({
+  items,
+  now,
+  emptyText = DEFAULT_EMPTY,
+}: {
+  items: TimelineItem[];
+  now: Date;
+  emptyText?: string;
+}) {
+  return (
+    <PanelScroll>
+      <TimelineStory
+        items={items}
+        timeZone={TEAM_TIMEZONE}
+        now={now}
+        marker={markerFor}
+        stickyDays
+        empty={emptyText}
+      />
+    </PanelScroll>
+  );
+}
+
 /**
  * The panel: the title (and `actions` on its right), the reply box when
  * there is one, then the entries. From lg it's at most a screen tall and
@@ -88,7 +133,7 @@ export function ActivityTimeline({
   title = "Activity",
   actions,
   composer,
-  emptyText = "Replies, notes and messages will show here.",
+  emptyText = DEFAULT_EMPTY,
   className,
 }: {
   items: TimelineItem[];
@@ -111,17 +156,7 @@ export function ActivityTimeline({
       )}
     >
       {composer}
-      {/* The scroll box reaches the panel's edges, so its scrollbar sits in the padding. */}
-      <div className="-mx-5 -mb-5 min-h-0 flex-1 overflow-y-auto px-5 pb-5 [scrollbar-gutter:stable]">
-        <TimelineStory
-          items={items}
-          timeZone={TEAM_TIMEZONE}
-          now={now}
-          marker={markerFor}
-          stickyDays
-          empty={emptyText}
-        />
-      </div>
+      <ActivityStory items={items} now={now} emptyText={emptyText} />
     </GlassPanel>
   );
 }

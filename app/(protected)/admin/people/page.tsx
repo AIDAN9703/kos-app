@@ -20,9 +20,10 @@ import { GlassPage } from "@/shared/admin/components/glass";
 export const metadata: Metadata = { title: "People · Admin" };
 
 /**
- * People (PORTALS 9.6): everyone KOS deals with, one row per person, plus a
- * row per owner record. Pills by role, filters, and ?list=email for the
- * marketing email list (consent and list membership).
+ * People (PORTALS 9.6): everyone KOS deals with, one row per person; the
+ * Owners pill lists the owner records (the businesses KOS pays) instead.
+ * Pills by role, filters, and ?list=email for the marketing email list
+ * (consent and list membership).
  */
 export default async function PeoplePage({
   searchParams,

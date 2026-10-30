@@ -8,7 +8,7 @@ import { captainTemplates, type CaptainTripSheet } from "./captain";
 import { draftToText, type EmailAttachment } from "./draft";
 import { gsmSafe } from "./format";
 import { guestTemplates, type Built } from "./guest";
-import { ownerTemplates, type OwnerCharterNote } from "./owner";
+import { ownerTemplates, type OwnerCharterNote, type OwnerPayoutDetailsChanged } from "./owner";
 import { draftToHtml } from "./layout";
 
 /**
@@ -37,6 +37,7 @@ export type TemplateName =
   | "auth.verify_email"
   | "auth.reset_password"
   | "auth.change_email"
+  | "auth.two_factor_notice"
   | "owner.paid"
   | "owner.invite"
   | "owner.insurance_expiring"
@@ -48,6 +49,7 @@ export type TemplateName =
   | "owner.trip_cancelled"
   | "owner.answer_recorded"
   | "owner.date_released"
+  | "owner.payout_details_changed"
   | "guest.request_declined"
   | "guest.trip_rescheduled"
   | "captain.trip_assigned"
@@ -128,6 +130,17 @@ export interface TemplateData {
     accountSetup?: boolean;
   };
   "auth.change_email": { name: string | null; newEmail: string; url: string };
+  /**
+   * A change to the person's own two-factor (rule 13.2), so someone signed in
+   * as them can't change it unnoticed. Never carries a code or a secret.
+   * `lockedMinutes`: how long codes are locked; null when they stay locked
+   * until the team resets two-factor.
+   */
+  "auth.two_factor_notice": {
+    name: string | null;
+    change: "on" | "off" | "backup_codes" | "locked";
+    lockedMinutes?: number | null;
+  };
   "owner.paid": {
     ownerName: string;
     method: PayoutMethod;
@@ -197,6 +210,8 @@ export interface TemplateData {
   };
   /** The quote hold ran out after the owner's yes (10.1 row 19). Email only. */
   "owner.date_released": { charter: OwnerCharterNote };
+  /** An Owner changed the account's Zelle contact or payout method (AUTH-4): every Owner is emailed. Email only. */
+  "owner.payout_details_changed": OwnerPayoutDetailsChanged;
   /** A staff member's reply from a lead or a trip (PORTALS 6.1 b): their words, as written. */
   "guest.reply": { text: string; tripRef: string | null };
   "team.alert": TeamAlert;

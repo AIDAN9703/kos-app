@@ -1,4 +1,4 @@
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { events, messages, users } from "@/database/schema";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
@@ -26,7 +26,15 @@ type TimelineSubject =
   | { inquiryId: string }
   | { customerId: string }
   | { ownerAccountId: string }
-  | { brokerId: string };
+  | { brokerId: string }
+  | { subjectUserId: string };
+
+/** What's about a login itself (its access), shown on their person page. */
+const LOGIN_EVENT_TYPES = [
+  EVENT_TYPES.ROLES_CHANGED,
+  EVENT_TYPES.USER_DEACTIVATED,
+  EVENT_TYPES.USER_REACTIVATED,
+];
 
 const DEFAULT_LIMIT = 200;
 
@@ -115,6 +123,16 @@ function subjectFilters(s: TimelineSubject): { event: SQL; message: SQL } {
       message: sql`false`,
     };
   }
+  if ("subjectUserId" in s) {
+    // A login's own rows (roles, deactivation); its guest and broker rows come through those subjects.
+    return {
+      event: and(
+        eq(events.subjectUserId, s.subjectUserId),
+        inArray(events.type, LOGIN_EVENT_TYPES)
+      )!,
+      message: sql`false`,
+    };
+  }
   return {
     event: eq(events.ownerAccountId, s.ownerAccountId),
     message: eq(messages.ownerAccountId, s.ownerAccountId),
@@ -122,8 +140,8 @@ function subjectFilters(s: TimelineSubject): { event: SQL; message: SQL } {
 }
 
 /**
- * The event and message rows of a trip, an inquiry, a customer, an owner or
- * a broker (their edits only), newest first (rule 14.4). A message sits at the time it was first tried;
+ * The event and message rows of a trip, an inquiry, a customer, an owner, a
+ * broker (their edits only) or a login (its access), newest first (rule 14.4). A message sits at the time it was first tried;
  * its status (sent, skipped, failed) is on the item. One use case's events
  * are 1 ms apart (logEvent), so they read in the order they were written.
  */

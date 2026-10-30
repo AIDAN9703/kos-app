@@ -1,4 +1,11 @@
-import { strong, type DraftBlock, type DraftRow, type EmailDraft, type Inline } from "./draft";
+import {
+  KOS_CONTACT_PHONE,
+  strong,
+  type DraftBlock,
+  type DraftRow,
+  type EmailDraft,
+  type Inline,
+} from "./draft";
 import { hi, money } from "./format";
 import type { Built } from "./guest";
 import type { TemplateData } from "./index";
@@ -8,7 +15,8 @@ import type { TemplateData } from "./index";
  * reminder, the notice when a pre-approved boat is booked or a charter
  * changes, the cancel, an answer staff recorded for them, and a date given
  * back. No guest contact and no guest price, ever (Luke #12); a manager's
- * copy has no pay (4.3). Pure.
+ * copy has no pay (4.3). Also the notice to every Owner when the account's
+ * payout details change (payoutDetailsChangedEmail). Pure.
  */
 
 /** The templates in this file (account.ts holds the other owner mail). */
@@ -19,7 +27,8 @@ export type OwnerCharterTemplate =
   | "owner.trip_changed"
   | "owner.trip_cancelled"
   | "owner.answer_recorded"
-  | "owner.date_released";
+  | "owner.date_released"
+  | "owner.payout_details_changed";
 
 /** One charter as its owner reads it. Plain JSON: it's stored on the message row. */
 export interface OwnerCharterNote {
@@ -203,8 +212,68 @@ export const ownerTemplates = {
       sms: `KOS Yachts: the guest didn't book ${c.boatName}, ${c.shortWhen}. The date is yours again.`,
     };
   },
+
+  /** An Owner changed where the account's pay goes (AUTH-4). Email only. */
+  "owner.payout_details_changed": (d: TemplateData["owner.payout_details_changed"]): Built =>
+    payoutDetailsChangedEmail(d),
 } satisfies {
   [K in keyof TemplateData as K extends OwnerCharterTemplate ? K : never]: (
     d: TemplateData[K]
   ) => Built;
 };
+
+/**
+ * An Owner changed the account's Zelle contact or payout method (AUTH-4).
+ * Plain JSON: it's stored on the message row.
+ */
+export interface OwnerPayoutDetailsChanged {
+  /** For the greeting; null greets "there". */
+  ownerName: string | null;
+  accountName: string;
+  /** Each changed detail: "Zelle contact" or "Paid by", with the old and new value ("None" for none). */
+  changes: { label: string; was: string; now: string }[];
+  /** When it was saved, worded on the team's clock: "Fri, Oct 30 at 6:05 PM EDT". */
+  when: string;
+  /** Who saved it, or null when that isn't known. */
+  changedBy: string | null;
+  /** The owner portal's Earnings page, where payouts are set up. */
+  earningsUrl: string;
+}
+
+/**
+ * owner.payout_details_changed: to every Owner of the account (Managers
+ * see no money) after an Owner changed where its pay goes, so a change
+ * nobody there made is caught before the next payout. Email only.
+ */
+export function payoutDetailsChangedEmail(d: OwnerPayoutDetailsChanged): Built {
+  const by = d.changedBy ? ` by ${d.changedBy}` : "";
+  return {
+    email: {
+      subject: `Payout details changed: ${d.accountName}`,
+      previewText: `If this wasn't you, call KOS Yachts at ${KOS_CONTACT_PHONE}.`,
+      layout: "brand",
+      greeting: hi(d.ownerName),
+      blocks: [
+        {
+          kind: "paragraph",
+          text: ["How ", strong(d.accountName), ` is paid was changed on ${d.when}${by}.`],
+        },
+        {
+          kind: "rows",
+          title: "What changed",
+          rows: d.changes.map((c) => ({ label: c.label, value: `${c.now} (was ${c.was})` })),
+        },
+        // The footer gives the number (owner mail says it once).
+        { kind: "paragraph", text: [strong("If this wasn't you, call KOS Yachts right away.")] },
+        { kind: "action", label: "See how you're paid", url: d.earningsUrl },
+        {
+          kind: "note",
+          text: "Every owner on the account gets this email when an owner changes the payout details in the portal.",
+        },
+      ],
+      signOff: null,
+      footer: "contact",
+    },
+    sms: `KOS Yachts: how ${d.accountName} is paid was changed. If this wasn't you, call us at ${KOS_CONTACT_PHONE}.`,
+  };
+}

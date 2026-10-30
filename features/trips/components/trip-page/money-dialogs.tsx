@@ -502,7 +502,7 @@ const KOS_ITSELF = "kos";
 /**
  * Brought by, on the commission line (8.3): the broker who brought the guest,
  * or KOS. A trip can't carry a rate of its own yet, so the rate shown is the
- * broker's, changed on their page.
+ * broker's, changed in Money > Commissions' Broker rates.
  */
 export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose: () => void }) {
   const run = useTripRunner();
@@ -558,15 +558,21 @@ export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose:
               {current.rateBps !== null
                 ? `${formatBps(current.rateBps)} of KOS keeps on this trip. `
                 : `${current.name} has no rate yet. `}
-              A booked trip keeps the rate it was booked at; a new rate is set on their page.{" "}
+              A booked trip keeps the rate it was booked at
               {isAdmin ? (
-                <Link
-                  href={`/admin/people/${current.brokerId}`}
-                  className="font-medium text-primary-strong hover:underline"
-                >
-                  Open {current.name}
-                </Link>
-              ) : null}
+                <>
+                  ; change their usual rate in{" "}
+                  <Link
+                    href="/admin/money?tab=commissions#broker-rates"
+                    className="font-medium text-primary-strong hover:underline"
+                  >
+                    Money &gt; Commissions
+                  </Link>
+                  .
+                </>
+              ) : (
+                "."
+              )}
             </p>
           ) : null}
           <Footer

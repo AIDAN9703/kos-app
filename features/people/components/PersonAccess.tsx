@@ -6,30 +6,43 @@ import { RoleToggles } from "@/features/users/components/RoleToggles";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "@/features/users/user-roles.constants";
 import { setUserAccess } from "@/features/users/user.actions";
 import { Button } from "@/shared/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { Role } from "@/shared/lib/auth/permissions";
+import { ReadOnlyRow } from "./PersonRows";
+
+/** "Admin and broker", "Admin", "Broker", or "No admin or broker access" with neither. */
+function accessWords(roles: readonly AssignableRole[]): string {
+  const admin = roles.includes("admin");
+  const broker = roles.includes("broker");
+  if (admin && broker) return "Admin and broker";
+  if (admin) return "Admin";
+  if (broker) return "Broker";
+  return "No admin or broker access";
+}
 
 /**
- * The pencil after a person's role chips: their admin and broker access,
- * edited where the roles show, so the page says them once. Opens the
- * checklist with its own Save and Cancel; captain and crew come from the ⋯
- * menu. The page refreshes after a save (setUserAccess revalidates).
+ * Login details' first row: their admin and broker access. Its pencil opens
+ * the checklist in the row, with Save and Cancel, the way EditableField
+ * opens; captain and crew come from the ⋯ menu, an owner's team from the
+ * owner page. Without the set-role permission it only reads. The page
+ * refreshes after a save (setUserAccess revalidates).
  */
 export function PersonAccess({
   userId,
   firstName,
   roles,
+  canEdit,
 }: {
   userId: string;
   firstName: string;
   roles: Role[];
+  canEdit: boolean;
 }) {
   const { toast } = useToast();
   const assigned = roles.filter((r): r is AssignableRole =>
     (ASSIGNABLE_ROLES as readonly Role[]).includes(r)
   );
-  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<AssignableRole[]>(assigned);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,57 +54,74 @@ export function PersonAccess({
     const result = await setUserAccess(userId, draft);
     setSaving(false);
     if (result.success) {
-      setOpen(false);
+      setEditing(false);
       toast({ title: "Saved", description: result.message });
     } else {
       setError(result.error ?? "Couldn't change their access.");
     }
   };
 
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (saving) return;
-        if (next) {
-          setDraft(assigned);
-          setError(null);
+  if (!editing) {
+    return (
+      <ReadOnlyRow
+        label="Access"
+        action={
+          canEdit ? (
+            <button
+              type="button"
+              onClick={() => {
+                setDraft(assigned);
+                setError(null);
+                setEditing(true);
+              }}
+              aria-label="Edit access"
+              title="Edit access"
+              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+            >
+              <Pencil className="size-3.5" />
+            </button>
+          ) : null
         }
-        setOpen(next);
+      >
+        {accessWords(assigned)}
+      </ReadOnlyRow>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
       }}
+      className="border-b border-border py-4 last:border-b-0"
     >
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          aria-label="Edit access"
-          title="Edit access"
-          className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground data-[state=open]:bg-glass-strong data-[state=open]:text-foreground"
-        >
-          <Pencil className="size-3.5" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-80 flex-col gap-3">
-        <div>
-          <p className="text-sm font-semibold text-foreground">Access</p>
-          <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
-            What {firstName} can open. Captain and crew are in the ⋯ menu.
-          </p>
-        </div>
+      <p className="text-[13px] font-medium text-foreground/85">Access</p>
+      <p className="mt-0.5 text-xs leading-5 text-muted-foreground">
+        What {firstName} can open. Captain and crew are in the ⋯ menu.
+      </p>
+      <div className="mt-3">
         <RoleToggles label="Access" value={draft} onChange={setDraft} disabled={saving} />
-        <p className="text-xs text-muted-foreground">
-          {draft.length === 0 ? "None: the website only. " : null}Changes apply on their next click.
-        </p>
-        {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        <div className="flex items-center gap-2">
-          <Button size="pill-sm" onClick={save} disabled={saving || !dirty}>
-            {saving ? <Loader2 className="animate-spin" /> : null}
-            {saving ? "Saving…" : "Save"}
-          </Button>
-          <Button size="pill-sm" variant="glass" onClick={() => setOpen(false)} disabled={saving}>
-            Cancel
-          </Button>
-        </div>
-      </PopoverContent>
-    </Popover>
+      </div>
+      <p className="mt-2 text-xs leading-5 text-muted-foreground">
+        {draft.length === 0 ? "None: the website only. " : null}Changes apply on their next click.
+      </p>
+      {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
+      <div className="mt-4 flex items-center gap-2">
+        <Button type="submit" size="pill-sm" disabled={saving || !dirty}>
+          {saving ? <Loader2 className="animate-spin" /> : null}
+          {saving ? "Saving…" : "Save"}
+        </Button>
+        <Button
+          type="button"
+          size="pill-sm"
+          variant="glass"
+          onClick={() => setEditing(false)}
+          disabled={saving}
+        >
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 }

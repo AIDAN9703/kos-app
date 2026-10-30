@@ -17,7 +17,11 @@ export async function createBrokerAction(raw: unknown): Promise<ActionResponse<{
   }
 }
 
-/** Saves one row of a broker's page. `personId` is the page it's on. */
+/**
+ * Saves one edit to a broker: a row of their person page, or their row in
+ * Money > Commissions' Broker rates. `personId` is their person page (any of
+ * their ids).
+ */
 export async function updateBrokerAction(
   personId: string,
   brokerId: string,
@@ -27,6 +31,7 @@ export async function updateBrokerAction(
     await brokerDoor.updateBrokerRecord(brokerId, patch);
     revalidatePath("/admin/people");
     revalidatePath(`/admin/people/${personId}`);
+    revalidatePath("/admin/money");
     return { success: true, data: null, message: "Saved." };
   } catch (error) {
     return actionError(error, "Couldn't save that change.");

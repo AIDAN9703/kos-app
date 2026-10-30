@@ -2,8 +2,9 @@
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
 work; this file is what we've decided to do later. Last updated 2026-10-30, after waves 0
-to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7) and the night UI
-pass on branch `redesign`. Items the rebuild finished are listed at the end.
+to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
+pass, and the People and sign-in pass on branch `redesign`. Items the rebuild finished
+are listed at the end.
 
 ---
 
@@ -58,6 +59,71 @@ build, so nothing is blocked.
     +1 (000) 000-0000 phones); the 521 ft "52ft Prestige"; boats with 400+ guests;
     KOS-1005's hero photo is a 100 ft Azimut on the 55; captains and crew whose login is
     a `@kos.placeholder` address.
+
+- **From the sign-in review (2026-10-30).** The fixes that needed no decision are built
+  (ARCHITECTURE section 9, "Sign-in safety"). These need you:
+  - **The "Confirm my email" link (AUTH-2).** Today a password sign-up is signed in at
+    once and emailed a "Confirm my email" link, and anyone can ask for that link to be
+    sent again without signing in. If the real owner of the address clicks it, the app
+    confirms the email, links their trips to the account and signs in whoever opened
+    the link. But the person who signed up first keeps their password and stays signed
+    in. So someone who signs up first with a stranger's email gets into the stranger's
+    account the day the stranger clicks. The profile's "change my email" sends the same
+    kind of link. (Tonight's fix already takes texted-code sign-in away in this case;
+    the password stays.) Two ways to close it:
+    - **(a) Stop sending confirm links; confirm by code.** An email counts as confirmed
+      only when a 6-digit code is typed in: at the booking's email step, or by signing
+      in with an emailed code (which already clears out any earlier password and
+      sessions). Profile's "resend" becomes "send me a code", reusing the booking's code
+      step, and "change my email" gets a code step too, since it uses a link today. The
+      public "send the link again" door is switched off as well. Trade-offs: a few
+      screens change; nobody can confirm by tapping a link, they type a code; old
+      unconfirmed accounts (179 in the trial, mostly from the old app) confirm at their
+      next code sign-in or booking.
+    - **(b) Keep the link, but it only works in a browser already signed in as that
+      account,** and it stops signing people in. Anywhere else it says "sign in first".
+      Trade-offs: less to build, but someone who opens the email on their phone while
+      signed in on their laptop is told to sign in first; the email-change link needs
+      its own check, because Better Auth's built-in one skips it; and the public "send
+      the link again" door still has to be closed.
+    - **Recommendation: (a).** One rule (an email is proven only by a code), it covers
+      sign-up and email change alike, and guests already sign in by code. Until you
+      decide, the link works as today. Section 5's `requireEmailVerification` alone
+      doesn't close this, because the password still works after the owner clicks.
+  - **Two-factor for brokers (AUTH-8).** Brokers sign in with only an email code, a
+    password or Google. Anyone who gets into a broker's inbox sees the broker portal:
+    customers' names, emails and phones, the money on their deals, and every unassigned
+    lead. The fix extends the admin step-up (12 hours, the lock, the emails) to brokers.
+    It's a small build, not a switch: the code screen is admin-only today, so brokers
+    need one they can reach. Say yes, and whether it's required from day one or
+    optional at first. Until then, brokers sign in as today.
+  - **Hold payouts after a Zelle change?** When an Owner changes their Zelle contact or
+    how they're paid in the portal, the change now goes on the owner's timeline (old and
+    new, and who) and the team gets an alert email: "If it looks wrong, call the owner
+    before sending any Zelle." Nothing is held, so the next Zelle staff send goes to the
+    new contact. Should To pay hold an owner's Zelle payouts for about 48 hours after a
+    change (or until staff confirm it by phone)? The change time is already in the
+    history, so no migration is needed. Built as: alert only, no hold.
+  - **Turn Neon Auth off.** Neon's own hosted login service was switched on for the
+    trial branch on Oct 21 at 10:47 PM Eastern, probably a click in the console while
+    setting it up. KOS doesn't use it (KOS runs its own Better Auth), but it added a
+    separate `neon_auth` set of tables (0 users) and a public sign-up address anyone
+    could use. It's linked to nothing in KOS.
+    - Trial: run `neon neon-auth disable --branch redesign --delete-data` (the Neon CLI
+      in `~/kos-app-redesign` is already linked to the project).
+    - Production and development: in the Neon console, open the project, pick the
+      branch, and open its Auth page. If it shows an Auth URL, it's on: turn it off and
+      delete its data (if the console has no off switch, use the same command with that
+      branch's name).
+    - Don't delete the `neon_auth` schema by hand with SQL. The project is in your
+      boss's Neon org, so this is your click (SCHEMA-REVIEW section 5).
+  - **The small cleanup migration** (SCHEMA-REVIEW section 7, step 2). One migration on
+    the trial DB: the dead columns and indexes out, the useful indexes in, the database
+    checks (now also lowercase emails and one two-factor row per login), the captain and
+    insurance dates. It has safety rules written down there: the rebuild fixture's
+    duplicate-case email, `username` leaving the code in the same change, and the one
+    foreign phone fixed by asking the guest, not by adding +1. Say go and it gets
+    written; you run it on the trial DB the usual way. Nothing changes until then.
 
 - **The owner contact.** Should `owner_account.contact_email` and `contact_phone` follow
   the main owner once they sign in? Until you decide:
@@ -343,6 +409,55 @@ section 13.
 - **On a phone the top bar** shows the menu button before the portal name, while the
   keyboard reaches the name first.
 
+### Left open by the People and sign-in pass (2026-10-30)
+- **A broker's Zelle contact can't be entered anywhere.** `broker.zelle_contact` exists,
+  but no form has the field, so Mark paid for an outside broker never shows where to
+  send the money. Add it to Broker rates or the broker's Details (SCHEMA-REVIEW
+  section 5).
+- **A broker with no login can't be retired.** Their page has no ⋯ menu, and the broker
+  form has no active or inactive field.
+- **Code nothing uses any more,** since the person page lost its Commission panel: the
+  owed and paid fields and the totals read in `features/people/people.data.ts`
+  (`getPersonPage`, about lines 331–335), and `PersonRoleChips`' `trailing` slot, whose
+  comment still mentions "the person page's access pencil".
+- **A number in a guest's header,** if you later want the empty middle of the person
+  header filled (trips, or booked value). Left empty on purpose for now; the trips are
+  one click away in the Activity panel.
+- **Small calls, built as described:**
+  - Details' First contact row sits after the editable rows (Name, Email, Phone, More
+    about them), not right after Name as the spec had it. A one-line move.
+  - On Broker rates each broker's name is the row's small gray label and the rate line
+    is the value, so the names look secondary. More weight needs a label option on
+    `EditRow`.
+- **Not seen with data:** the Owners pill's "+N more" and "Invited" People cells (no
+  trial owner has more than 2 people or only an invite), and a real Save on Broker rates
+  (the checks never press Save). Each was checked in the code.
+- **Not run:** `test/db/people-list.test.ts` (it needs `DB_TEST_BRANCH`; it typechecks).
+  The phone sign-up proof's spend and the step-up lock math have no Postgres test either;
+  the spend was tested against an in-memory table with a primary key.
+- **Sign-in leftovers:**
+  - The admin plugin's own guard on the server's calls (`refuseAdminPluginWithoutStepUp`
+    in `auth.ts`) checks that the session passed a step-up, not that it was in the last
+    12 hours. The HTTP doors are off, so only the app's own staff actions reach it, and
+    those are behind `assertCan`, which does check the age.
+  - Lock emails cover the admin step-up only. A password sign-in's two-factor challenge
+    that locks sends nothing.
+  - A step-up try that fails for a reason other than a wrong code (a malformed request)
+    still counts toward the lock. Real use only sends real codes.
+  - Someone who signed up by text and later confirms their email from outside (an
+    email-code sign-in, a link in another browser, a password reset) loses texted-code
+    sign-in. Profile has no "verify my phone again" step. In the trial this mostly hits
+    the 103 old-app accounts with a verified phone and an unconfirmed email.
+  - Accepting an owner invite also turns the phone off on a first email confirmation.
+    The reviewer judged it unnecessary (accepting always happens signed in as the
+    invited email), so it only costs a genuine phone sign-up owner their texted sign-in.
+    Dropping it is one `.set()` in `acceptInvite`.
+  - The owner's own email about a payout-details change (`payoutDetailsChangedEmail`,
+    to every Owner on the account) is written but not registered or sent yet; only the
+    team alert goes out.
+  - Delete or deactivate the throwaway test admin from the night's browser checks when
+    trial testing is done (SCHEMA-REVIEW section 7).
+
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand
 (APP-STATE section 9). These parts only production can show:
@@ -463,14 +578,16 @@ variables.
 
 ## 5. Accounts and staff (Better Auth)
 - **Two-factor for brokers.** Admins have it (on with `REQUIRE_ADMIN_2FA=1`). Brokers
-  don't.
+  don't. Waiting on your yes (Waiting on Aidan, AUTH-8).
 - **Retire the old "status" field.** Deactivating (a Better Auth ban) is live on the
   person's page. The staff pickers still also check the old `user.status`, which nothing
   can change any more. Turn any non-ACTIVE statuses into bans with a migration, then
   drop the checks.
-- **"Log in as this customer"** for support, with a log of every use.
-- **Audit log:** sign-ins, bans and impersonations. (Role changes and every money action
-  are already logged.)
+- **"Log in as this customer"** for support, with a log of every use. It has to be an
+  app action: Better Auth's own impersonate endpoint is off for browsers since
+  2026-10-30, so nobody can do it unlogged.
+- **Audit log:** sign-ins. (Role changes, deactivations and reactivations, payout-detail
+  changes and every money action are already logged. Impersonation over HTTP is off.)
 - **Customers can delete their own account** (privacy laws expect it).
 - **Email verification for password sign-ups.** Booking or paying now needs a verified
   email, checked by an emailed code at that step. A password sign-up is still logged in
@@ -486,6 +603,10 @@ variables.
 
   Count affected users on production first:
   `SELECT count(*) FROM "user" u JOIN account a ON a.user_id = u.id AND a.provider_id = 'credential' WHERE NOT u.email_verified;`
+
+  On its own this doesn't close the confirm-link hole (AUTH-2, in Waiting on Aidan):
+  whoever signed up first keeps the password after the real owner clicks. Decide that
+  first.
 - Optional: shorter login sessions for staff, passkeys.
 
 ## 6. Calendar and availability
@@ -573,7 +694,15 @@ Left out on purpose (APP-STATE section 14).
 - **Owners block dates** in the portal.
 - **A dispute holds the owner's waiting pay**, and so does a cancellation until owner
   pay is decided again.
-- **Two-step login for admins.**
+- **Two-step login for admins.** Since 2026-10-30 a passed code lasts 12 hours, the
+  third lock in a day holds the codes until reset, and turning it on or off, new backup
+  codes and every lock email the admin.
+- **Sign-in safety (2026-10-30).** Better Auth's admin endpoints are off for browsers; an
+  email confirmed from outside the account turns its texted sign-in off; the phone
+  sign-up proof is single-use and rate limited; sign-in redirects can't leave the site;
+  one auth secret (`BETTER_AUTH_SECRET`, else `AUTH_SECRET`); an Owner's payout-detail
+  change is logged and alerts the team; deactivations are logged; sessions that expired
+  over 30 days ago are deleted daily (ARCHITECTURE section 9).
 - **Texted sign-in codes outside production** are off unless `ALLOW_REAL_SMS=1`, like
   every other text, so a test on dev or a preview never texts a real phone.
 - **Turnaround per boat** in the boat form. Changing it re-pads the boat's blocks.

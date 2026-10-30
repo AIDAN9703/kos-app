@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "@/shared/lib/auth/auth";
+import { stepUpStillValid } from "@/shared/lib/auth/step-up";
 
 /**
  * Route gate. Signed-in-only areas get a cheap "is there a session cookie"
@@ -52,10 +53,11 @@ const TWO_FACTOR_PATH = "/admin/two-factor";
 
 /**
  * With REQUIRE_ADMIN_2FA=1, an admin page for an admin whose session hasn't
- * passed two-factor goes to /admin/two-factor first, then back. requireAdmin
- * does the same, but the admin layout doesn't run again on a client-side
- * navigation; this runs on every request. The data layer still refuses
- * what needs the admin role (auth-utils assertCan).
+ * passed two-factor in the last ADMIN_STEP_UP_HOURS goes to
+ * /admin/two-factor first, then back. requireAdmin does the same, but the
+ * admin layout doesn't run again on a client-side navigation; this runs on
+ * every request. The data layer still refuses what needs the admin role
+ * (auth-utils assertCan).
  */
 function stepUpRedirect(
   req: NextRequest,
@@ -65,7 +67,9 @@ function stepUpRedirect(
   }
 ): NextResponse | null {
   if (process.env.REQUIRE_ADMIN_2FA !== "1" || !session.user.isAdmin) return null;
-  if (session.user.twoFactorEnabled && session.session.twoFactorVerifiedAt) return null;
+  if (session.user.twoFactorEnabled && stepUpStillValid(session.session.twoFactorVerifiedAt)) {
+    return null;
+  }
   const { pathname } = req.nextUrl;
   if (pathname.replace(/\/$/, "") === TWO_FACTOR_PATH) return null;
   const search = new URLSearchParams(req.nextUrl.search);

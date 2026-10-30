@@ -46,7 +46,8 @@ const needsLogin = (what: What) => what === "captain" || what === "crew" || what
  * phone and "What are they?".
  * - A guest is a customer with no login; someone already known by that email
  *   or phone opens instead of being added twice.
- * - An owner opens the New owner sheet.
+ * - An owner opens the New owner sheet; on the Owners pill (?role=owner) the
+ *   + (New owner) opens it straight away.
  * - Captains, crew and staff get a login and an email to choose a password;
  *   captains and crew then fill in their profile on their page.
  * - A broker here is a record with no login, with their rate. A broker who
@@ -56,6 +57,8 @@ export function AddPersonSheet() {
   const router = useRouter();
   const { toast } = useToast();
   const [open, setOpen] = useQueryState("new", peopleSearchParams.new);
+  const [role] = useQueryState("role", peopleSearchParams.role);
+  const ownerStraight = open === 1 && role === "owner";
   const [what, setWhat] = useState<What>("guest");
   const [values, setValues] = useState(EMPTY);
   const [roles, setRoles] = useState<AssignableRole[]>(["admin"]);
@@ -173,7 +176,7 @@ export function AddPersonSheet() {
   return (
     <>
       <FormSheet
-        open={open === 1}
+        open={open === 1 && !ownerStraight}
         onOpenChange={(next) => (next ? void setOpen(1) : close())}
         title="Add person"
         description="Who they are and how to reach them."
@@ -272,10 +275,13 @@ export function AddPersonSheet() {
       </FormSheet>
 
       <NewOwnerDialog
-        open={ownerOpen}
+        open={ownerOpen || ownerStraight}
         onOpenChange={(next) => {
           setOwnerOpen(next);
-          if (!next) reset();
+          if (!next) {
+            if (ownerStraight) void setOpen(null);
+            reset();
+          }
         }}
         initialName={values.name}
         onCreated={(owner) => {

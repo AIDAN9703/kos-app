@@ -34,7 +34,8 @@ back.
 
 **As a broker.**
 1. **+ → New person** → Staff, with the Broker role, using a second email of yours.
-2. On their person page, set a commission %.
+2. In **Money > Commissions**, find them under **Broker rates** and set a commission %
+   with the pencil on their row.
 3. Open a private window, sign in with that email (the code is in the terminal again),
    and go to `http://localhost:3000/brokers`.
 
@@ -57,8 +58,8 @@ the price editor. There's no page-wide Edit mode any more.
 | **Trips** | <ul><li>The lanes and the Next column. Open the Reserved trip: its money card, the owner line, and the timeline, where automatic steps carry an Auto chip.</li><li>On that trip, set Brought by to your broker. The card shows their commission as an estimate.</li><li>Cancel and refund on a test trip with a Zelle part you don't tick as sent. It waits in Money > To pay.</li></ul> |
 | **Calendar** | <ul><li>Boats × days, with region, size and owner filters.</li><li>Find a free boat for a date, a start and a length.</li><li>Drag across a row to block dates.</li></ul> |
 | **Boats** | <ul><li>The list's filters (Live, region, owner, Ask or Pre-approved, No rate).</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
-| **People** | <ul><li>The pills: Guests, Owners, Crew, Brokers, Staff, Mailing list.</li><li>A broker's page: change their rate, then look at their history.</li><li>The owner face: Money, the payout rows, Mark sent, and Open as owner.</li></ul> |
-| **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, Going automatically, Waiting on a decision (Use $X), Problems.</li><li>Commissions: the payroll month with its arrows, and one panel per broker. Report: the three statements, then Export CSV.</li></ul> |
+| **People** | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers, Staff, Mailing list. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
+| **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, Going automatically, Waiting on a decision (Use $X), Problems.</li><li>Commissions: the payroll month with its arrows, one panel per broker, and Broker rates on the right (change a rate, then look at that broker's Activity). Report: the three statements, then Export CSV.</li></ul> |
 
 **The gear (Settings).** Business rules, Add-ons, Campaigns, Blog, Regions and
 Automations.
@@ -124,6 +125,9 @@ everything they can see.
   a broker preview shows, where a record's hero buttons go, one set of words across
   pages, and the data to clean with Luke. `docs/SCHEMA-REVIEW.md` answers whether the
   schema makes sense.
+- the sign-in review's calls (2026-10-30): the "Confirm my email" link (confirm by code
+  instead?), two-factor for brokers, holding Zelle payouts after an owner changes their
+  Zelle, turning Neon Auth off, and the small cleanup migration
 
 **Not built yet:**
 - on To collect: Last reminder, Bank payments clearing, and Paid but the dates were

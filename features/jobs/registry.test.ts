@@ -22,6 +22,7 @@ const m = vi.hoisted(() => {
     ownerAskJobs: flow("ownerAsks"),
     ownerDeclineEscalations: flow("ownerDeclines"),
     closeStaleLeads: vi.fn(),
+    clearOldSessions: vi.fn(),
     tripDetailsEmails: flow("tripDetails"),
     balanceReminders: flow("balance"),
     thankYouEmails: flow("thankYou"),
@@ -43,6 +44,9 @@ vi.mock("@/features/inquiries/use-cases/alert-replies-due.flow", () => ({
 }));
 vi.mock("@/features/inquiries/use-cases/close-stale-leads", () => ({
   closeStaleLeads: m.closeStaleLeads,
+}));
+vi.mock("@/features/auth/use-cases/clear-old-sessions", () => ({
+  clearOldSessions: m.clearOldSessions,
 }));
 vi.mock("@/features/marketing/resend-sync.flow", () => ({
   syncCustomersToResendFlow: m.syncCustomersToResendFlow,
@@ -104,6 +108,7 @@ describe("JOBS", () => {
       "monthly-statements",
       "captain-tomorrow",
       "close-stale-leads",
+      "clear-old-sessions",
     ]);
     expect(names("calendar-sync")).toEqual(["calendar-sync"]);
     expect(names("marketing-sync")).toEqual(["marketing-sync"]);
@@ -148,6 +153,18 @@ describe("JOBS", () => {
     );
   });
 
+  it("clears old sessions in the daily job as a CRON use case", async () => {
+    m.runUseCase.mockResolvedValue({ cleared: 4 });
+    const step = JOBS.daily.find((s) => s.name === "clear-old-sessions")!;
+    expect(await step.run(NOW)).toEqual({ ok: true, counts: { cleared: 4 } });
+    expect(m.runUseCase).toHaveBeenCalledWith(
+      m.clearOldSessions,
+      {},
+      { kind: "CRON", job: "clear-old-sessions" },
+      { now: NOW }
+    );
+  });
+
   it("reports a batch step not ok when one of its trips failed", async () => {
     m.runUseCase.mockResolvedValue({ completed: 2, failed: 1 });
     expect(await JOBS.tick[2].run(NOW)).toEqual({
@@ -159,7 +176,16 @@ describe("JOBS", () => {
   it("passes the clock to every flow step", async () => {
     for (const job of ["tick", "daily", "calendar-sync"] as const) {
       for (const step of JOBS[job]) {
-        if (["sweep-holds", "complete-trips", "lose-expired", "close-stale-leads"].includes(step.name)) continue;
+        if (
+          [
+            "sweep-holds",
+            "complete-trips",
+            "lose-expired",
+            "close-stale-leads",
+            "clear-old-sessions",
+          ].includes(step.name)
+        )
+          continue;
         await step.run(NOW);
       }
     }

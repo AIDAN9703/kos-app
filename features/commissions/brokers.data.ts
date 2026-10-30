@@ -31,7 +31,7 @@ export async function createBrokerRecord(raw: unknown): Promise<{ brokerId: stri
   );
 }
 
-/** One row of the broker's person page. Field errors come back by field name. */
+/** One edit, from Broker rates or their person page. Field errors come back by field name. */
 export async function updateBrokerRecord(rawId: unknown, rawPatch: unknown): Promise<void> {
   const me = await assertCan({ commission: ["manage"] });
   const brokerId = parseOrThrow(brokerIdSchema, rawId);

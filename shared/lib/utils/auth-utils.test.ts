@@ -107,6 +107,13 @@ describe("with REQUIRE_ADMIN_2FA off (dev)", () => {
     expect((await utils.assertCan({ payment: ["refund"] })).isAdmin).toBe(true);
     await expect(utils.requireAdmin()).resolves.toBeTruthy();
   });
+
+  it("never asks for a code, however old the last one", async () => {
+    const stamp = new Date(Date.now() - 30 * 24 * 3_600_000);
+    state.session = sessionFor(["admin"], { enabled: true, stamp });
+    expect(utils.pendingAdminStepUp(state.session)).toBeNull();
+    await expect(utils.requireAdmin()).resolves.toBeTruthy();
+  });
 });
 
 describe("with REQUIRE_ADMIN_2FA=1 (production)", () => {
@@ -164,6 +171,20 @@ describe("with REQUIRE_ADMIN_2FA=1 (production)", () => {
       expect((await utils.assertCan({ payment: ["refund"] })).isAdmin).toBe(true);
     });
 
+    it("asks for a code again once the step-up is more than 12 hours old", async () => {
+      const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+      state.session = sessionFor(["admin"], { enabled: true, stamp: hoursAgo(11) });
+      expect((await utils.assertCan({ payment: ["refund"] })).isAdmin).toBe(true);
+      state.session = sessionFor(["admin"], { enabled: true, stamp: hoursAgo(13) });
+      expect(utils.pendingAdminStepUp(state.session)).toBe("verify");
+      await expect(utils.assertCan({ payment: ["refund"] })).rejects.toMatchObject({
+        step: "verify",
+      });
+      // An admin who is also a broker keeps the broker's powers meanwhile.
+      state.session = sessionFor(["admin", "broker"], { enabled: true, stamp: hoursAgo(13) });
+      expect((await utils.assertCan({ trip: ["view"] })).roles).toEqual(["broker"]);
+    });
+
     it("asks a stamped session to enroll again once two-factor is off", async () => {
       state.session = sessionFor(["admin"], { enabled: false, stamp: new Date() });
       await expect(utils.assertCan({ payment: ["refund"] })).rejects.toMatchObject({
@@ -208,6 +229,17 @@ describe("with REQUIRE_ADMIN_2FA=1 (production)", () => {
     it("lets a session that passed a code in", async () => {
       state.session = sessionFor(["admin"], { enabled: true, stamp: new Date() });
       await expect(utils.requireAdmin()).resolves.toBeTruthy();
+    });
+
+    it("sends an admin whose code is more than 12 hours old back to the code screen; /brokers stays open to a broker", async () => {
+      const stamp = new Date(Date.now() - 13 * 3_600_000);
+      state.session = sessionFor(["admin"], { enabled: true, stamp });
+      await expect(utils.requireAdmin()).rejects.toThrow(
+        twoFactorFor("/admin/trips/abc?tab=money")
+      );
+      state.store = rendering("/brokers");
+      state.session = sessionFor(["admin", "broker"], { enabled: true, stamp });
+      await expect(utils.requireBrokerPortal()).resolves.toBeTruthy();
     });
 
     it("sends a pending admin to /admin/two-factor with the page as callbackUrl, minus _rsc", async () => {

@@ -64,7 +64,7 @@ export function TwoFactorScreen({
       <GlassPanel title="Enter your code" className="max-w-xl">
         <p className="text-sm leading-relaxed text-muted-foreground">
           Open your authenticator app and enter the 6-digit code for KOS Yachts.
-          {required ? " Admins do this once each time they sign in." : null}
+          {required ? " Admins enter a code when they sign in, and again every 12 hours." : null}
         </p>
         <StepUpForm onVerified={carryOn} />
         <div className="space-y-1.5 border-t border-border pt-4 text-xs text-muted-foreground">

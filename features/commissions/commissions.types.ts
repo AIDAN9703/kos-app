@@ -18,6 +18,24 @@ export interface CommissionsBoardVM {
 }
 
 /**
+ * Money > Commissions' Broker rates (PORTALS 9.9): every active broker, the
+ * team first, then A to Z, including brokers with no commission yet.
+ */
+export interface BrokerRatesVM {
+  brokers: {
+    brokerId: string;
+    name: string;
+    isTeam: boolean;
+    /** Their usual rate, null when it's set on each trip; a booked trip keeps its own. */
+    rateBps: number | null;
+    /** Team brokers through payroll, outside brokers by Zelle. */
+    paidVia: CommissionPaidVia;
+  }[];
+  /** commission:manage; without it the rows are read-only. */
+  canEdit: boolean;
+}
+
+/**
  * A broker's own Earnings (PORTALS 5.1): owed to them, paid this year, one
  * line per trip (Estimate → Owed → Paid), their rate and how they're paid.
  */

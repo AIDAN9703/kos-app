@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Send, X } from "lucide-react";
 import { dayWords } from "@/features/people/components/people-presentation";
@@ -47,7 +48,8 @@ type Confirming =
  * `canManage`, invite, change roles (Owner or Manager pills) and remove;
  * without it, read-only. Removing someone or withdrawing an invite asks first.
  * `readOnly` is an admin's "Open as owner": the same read-only rows, and the
- * title row says so.
+ * title row says so. `memberHrefBase` makes each name a link to that path plus
+ * their user id (the admin's person page); text, since a server page passes it.
  */
 export function TeamPanel({
   team,
@@ -57,6 +59,7 @@ export function TeamPanel({
   currentUserId,
   suggestedEmail,
   title = "People",
+  memberHrefBase,
 }: {
   team: OwnerTeam;
   actions: TeamActions;
@@ -67,6 +70,8 @@ export function TeamPanel({
   /** Prefills the invite (the owner's contact email when nobody has joined). */
   suggestedEmail?: string | null;
   title?: string;
+  /** "/admin/people/": each name links to their person page. */
+  memberHrefBase?: string;
 }) {
   const canManage = mayManage && !readOnly;
   const router = useRouter();
@@ -122,7 +127,16 @@ export function TeamPanel({
             <li key={m.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
               <div className="min-w-0 flex-1 basis-48">
                 <p className="truncate text-sm font-medium text-foreground">
-                  {m.name}
+                  {memberHrefBase ? (
+                    <Link
+                      href={`${memberHrefBase}${m.userId}`}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {m.name}
+                    </Link>
+                  ) : (
+                    m.name
+                  )}
                   {m.userId === currentUserId ? (
                     <span className="ml-1.5 text-xs font-normal text-muted-foreground">(you)</span>
                   ) : null}
