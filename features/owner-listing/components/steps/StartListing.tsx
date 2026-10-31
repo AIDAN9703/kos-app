@@ -6,6 +6,7 @@ import { Loader2 } from "lucide-react";
 import AuthForm from "@/features/auth/components/AuthForm";
 import { signInWithEmail, signUpWithEmail } from "@/features/auth/client/email-auth";
 import { signInSchema, signUpSchema } from "@/features/_validation/validations";
+import { useSession } from "@/shared/lib/auth/auth-client";
 import { startListingAction } from "../../listing.actions";
 import { shownCatalogName } from "@/features/boat-catalog/boat-catalog.keys";
 import { listingStepHref } from "../../listing.constants";
@@ -32,6 +33,11 @@ export function StartListing({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  // Signed in since the page loaded: a sign-up here shows the email code step
+  // and stays on this page, so "Back to the boat details" then Continue must
+  // save the boat, not ask for an account again.
+  const { data: clientSession } = useSession();
+  const signedInNow = signedIn || Boolean(clientSession);
   const [pending, startTransition] = useTransition();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>();
   const [formError, setFormError] = useState<string>();
@@ -145,7 +151,7 @@ export function StartListing({
       submitLabel="Continue"
       backHref="/list-your-boat"
       onSubmit={(values) => {
-        if (signedIn) return create(values);
+        if (signedInNow) return create(values);
         // Check the boat before asking for an account.
         const check = basicsSchema.safeParse(values);
         if (!check.success) {

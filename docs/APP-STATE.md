@@ -274,7 +274,7 @@ trips (PORTALS 9.2).
 
 - **Booking needs an account** (rule 2.2). Guests sign in with an emailed code, a texted
   code, Google, or a password. An email that isn't verified yet is verified by code
-  before booking or paying.
+  before booking or paying, typed while signed in; there's no "confirm my email" link.
 - **The boat page** shows the all-in "from" price: the cheapest rate, plus cleaning,
   plus the service fee (4.1). Busy times show with no names.
 - **Instant Book** (on boats that allow it). The guest picks a time and pays the deposit
@@ -578,7 +578,7 @@ review queue (3.4).
 | To | Messages |
 |---|---|
 | Guests | We got your question; we got your request; the quote with the trip link; payment received (the receipt); payment clearing; payment failed; trip confirmed; the balance went up; balance reminder; balance due; trip details 48 hours before, with "gratuity isn't included"; thank you, 1 to 3 days after (with a review link when `GUEST_REVIEW_URL` is set); trip cancelled; refund issued; account invite |
-| Sign-in | Sign-in code, verify email, reset password, change email |
+| Sign-in | Sign-in code; the code to confirm an email; reset password; change email (approve from the old address, then confirm the new one by link) |
 | Guests, from staff | Reply (staff's own words, by email or text, from a lead or a trip); the balance link, sent now |
 | Guests, since wave 4 | We got your request now says when they'll hear from the boat; the boat can't do it (a website request the owner said no to); your trip's time changed (a booked trip) |
 | Owners | You've been paid; portal invite; insurance expiring; monthly statement. Since wave 4: can you do this trip, and its reminder (email, and text if they agreed); new booking; trip changed; trip cancelled; what staff recorded for you; date released |

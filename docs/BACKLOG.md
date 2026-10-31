@@ -62,34 +62,24 @@ build, so nothing is blocked.
 
 - **From the sign-in review (2026-10-30).** The fixes that needed no decision are built
   (ARCHITECTURE section 9, "Sign-in safety"). These need you:
-  - **The "Confirm my email" link (AUTH-2).** Today a password sign-up is signed in at
-    once and emailed a "Confirm my email" link, and anyone can ask for that link to be
-    sent again without signing in. If the real owner of the address clicks it, the app
-    confirms the email, links their trips to the account and signs in whoever opened
-    the link. But the person who signed up first keeps their password and stays signed
-    in. So someone who signs up first with a stranger's email gets into the stranger's
-    account the day the stranger clicks. The profile's "change my email" sends the same
-    kind of link. (Tonight's fix already takes texted-code sign-in away in this case;
-    the password stays.) Two ways to close it:
-    - **(a) Stop sending confirm links; confirm by code.** An email counts as confirmed
-      only when a 6-digit code is typed in: at the booking's email step, or by signing
-      in with an emailed code (which already clears out any earlier password and
-      sessions). Profile's "resend" becomes "send me a code", reusing the booking's code
-      step, and "change my email" gets a code step too, since it uses a link today. The
-      public "send the link again" door is switched off as well. Trade-offs: a few
-      screens change; nobody can confirm by tapping a link, they type a code; old
-      unconfirmed accounts (179 in the trial, mostly from the old app) confirm at their
-      next code sign-in or booking.
-    - **(b) Keep the link, but it only works in a browser already signed in as that
-      account,** and it stops signing people in. Anywhere else it says "sign in first".
-      Trade-offs: less to build, but someone who opens the email on their phone while
-      signed in on their laptop is told to sign in first; the email-change link needs
-      its own check, because Better Auth's built-in one skips it; and the public "send
-      the link again" door still has to be closed.
-    - **Recommendation: (a).** One rule (an email is proven only by a code), it covers
-      sign-up and email change alike, and guests already sign in by code. Until you
-      decide, the link works as today. Section 5's `requireEmailVerification` alone
-      doesn't close this, because the password still works after the owner clicks.
+  - **The email change's link (left over from AUTH-2).** Confirm by code is built for
+    sign-up and Verify, but the profile's "change my email" still ends with a "Confirm
+    my new email" link to the new address, and that link works for whoever opens it,
+    signed in or not (it even signs a signed-out browser in). So the old hole is still
+    there by another door: someone signs up with their own address and a password,
+    changes the email to a stranger's, and if the stranger clicks "Confirm my new
+    email", the account takes the stranger's address, the stranger's trips link to it,
+    and the person who signed up keeps their password. Two ways to close it:
+    - **(a) A code for the new address too.** Better Auth's email-code plugin already
+      has this (`/email-otp/request-email-change` and `/email-otp/change-email`, off
+      today): the code goes to the new address and is typed in on the profile, signed
+      in; a confirmed account can be asked for a code from its current address first.
+      Profile's email row gets the same code step as Verify.
+    - **(b) Keep the link, but only in a browser signed in as that account;**
+      anywhere else it says "sign in first". Less to build; opening it on a phone
+      while signed in on a laptop means signing in on the phone.
+    - **Recommendation: (a),** the one rule again. Until you decide, the email change
+      works as today.
   - **Two-factor for brokers (AUTH-8).** Brokers sign in with only an email code, a
     password or Google. Anyone who gets into a broker's inbox sees the broker portal:
     customers' names, emails and phones, the money on their deals, and every unassigned
@@ -445,8 +435,8 @@ section 13.
   - A step-up try that fails for a reason other than a wrong code (a malformed request)
     still counts toward the lock. Real use only sends real codes.
   - Someone who signed up by text and later confirms their email from outside (an
-    email-code sign-in, a link in another browser, a password reset) loses texted-code
-    sign-in. Profile has no "verify my phone again" step. In the trial this mostly hits
+    email-code sign-in, an email-change link in another browser, a password reset)
+    loses texted-code sign-in. Profile has no "verify my phone again" step. In the trial this mostly hits
     the 103 old-app accounts with a verified phone and an unconfirmed email.
   - Accepting an owner invite also turns the phone off on a first email confirmation.
     The reviewer judged it unnecessary (accepting always happens signed in as the
@@ -457,6 +447,11 @@ section 13.
     team alert goes out.
   - Delete or deactivate the throwaway test admin from the night's browser checks when
     trial testing is done (SCHEMA-REVIEW section 7).
+  - Confirm by code (AUTH-2, built 2026-10-30): the sign-up form's code step wasn't seen
+    in a browser (the check pane is signed in, and `/sign-up` sends a signed-in visitor
+    to `/profile`); it was read in the code and the server half is unit-tested. On a
+    phone, profile's code step sits in the email row's column, so it stops short of the
+    pencil's column on the right.
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand
@@ -591,22 +586,21 @@ variables.
 - **Customers can delete their own account** (privacy laws expect it).
 - **Email verification for password sign-ups.** Booking or paying now needs a verified
   email, checked by an emailed code at that step. A password sign-up is still logged in
-  at once with a confirm link. The stricter option is Better Auth's
-  `requireEmailVerification`:
-  - **New sign-ups:** a "check your email" screen instead of a login; the link confirms
+  at once, then asked for a code to confirm the email (it can say Later). The stricter
+  option is Better Auth's `requireEmailVerification`:
+  - **New sign-ups:** a "check your email" screen instead of a login; the code confirms
     the email and signs them in, back where they were.
   - **Duplicate emails:** the "email already exists" message becomes the same generic
     "check your email" (by design, so nobody can probe who has an account).
-  - **Existing unconfirmed password users:** they must click a fresh link at their next
+  - **Existing unconfirmed password users:** they must type a code at their next
     sign-in. Google, code and admin-invited accounts aren't affected.
   - **Clean-up:** remove never-confirmed accounts after about 7 days.
 
   Count affected users on production first:
   `SELECT count(*) FROM "user" u JOIN account a ON a.user_id = u.id AND a.provider_id = 'credential' WHERE NOT u.email_verified;`
 
-  On its own this doesn't close the confirm-link hole (AUTH-2, in Waiting on Aidan):
-  whoever signed up first keeps the password after the real owner clicks. Decide that
-  first.
+  The confirm-link hole (AUTH-2) is closed separately: an email is confirmed only by a
+  code typed while signed in as that account (Done, "Confirm by code").
 - Optional: shorter login sessions for staff, passkeys.
 
 ## 6. Calendar and availability
@@ -703,6 +697,33 @@ Left out on purpose (APP-STATE section 14).
   one auth secret (`BETTER_AUTH_SECRET`, else `AUTH_SECRET`); an Owner's payout-detail
   change is logged and alerts the team; deactivations are logged; sessions that expired
   over 30 days ago are deleted daily (ARCHITECTURE section 9).
+- **Confirm by code, never by a link (AUTH-2, Aidan's call 2026-10-30).** An email
+  counts as confirmed only when a 6-digit code is typed in while signed in as that
+  account. Before, a password sign-up was emailed a "Confirm my email" link that anyone
+  could re-send without signing in; the real owner clicking it confirmed the account and
+  linked their trips while whoever signed up kept the password and session. Built:
+  - No link after a password sign-up. The sign-up form (the sign-up page and List your
+    boat) shows the code step instead, "Confirm your email", with a quiet Later that
+    goes on to where they were going. An owner invite's sign-up skips it: accepting the
+    invite with that email confirms it.
+  - Profile's Unverified · Verify opens the same code step under the email row; it
+    sends only when the person presses "Email me a code".
+  - The server refuses a confirm code, and a request for one, unless the request is
+    signed in as that email: "Sign in first, then enter the code."
+    (`SIGN_IN_TO_CONFIRM_EMAIL`).
+  - Old "Confirm my email" links still in inboxes confirm nothing: they open the
+    profile's code step in a signed-in browser (`/profile/settings?confirm=code`), else
+    sign-in. The public "send the link again" (`/send-verification-email`) is off.
+  - An admin changing someone's email sends nothing now; the new email shows Unverified
+    until the person confirms it with a code.
+  - The code email says what it's for: "Your code to confirm your email", or the
+    sign-in wording.
+  - Unchanged: the profile's email change is still approved from the old address and
+    confirmed by a link to the new one. That last link works for whoever opens it, so
+    it still has the same hole for the new address (Waiting on Aidan, "The email
+    change's link").
+  - The 179 unconfirmed password accounts in the trial confirm at their next code
+    sign-in, booking, payment or profile Verify.
 - **Texted sign-in codes outside production** are off unless `ALLOW_REAL_SMS=1`, like
   every other text, so a test on dev or a preview never texts a real phone.
 - **Turnaround per boat** in the boat form. Changing it re-pads the boat's blocks.

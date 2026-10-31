@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
+import { VerifyEmailStep } from "@/features/auth/components/VerifyEmailStep";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
@@ -138,43 +139,57 @@ export function SignedInDevices({ count }: { count: number }) {
   );
 }
 
-/** "Unverified" badge on the email row with a button that sends the link. */
-export function VerifyEmailButton({ email }: { email: string }) {
+/**
+ * The email row's "Unverified · Verify". Verify opens the code step under the
+ * row (VerifyEmailStep): an email is confirmed by a code typed here, signed
+ * in, never by a link. Nothing is sent until the person asks for the code.
+ * `startOpen`: arrived from an old "Confirm my email" link (?confirm=code).
+ */
+export function VerifyEmailButton({
+  email,
+  startOpen = false,
+}: {
+  email: string;
+  startOpen?: boolean;
+}) {
   const { toast } = useToast();
-  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [open, setOpen] = useState(startOpen);
+  const stepRef = useRef<HTMLDivElement>(null);
 
-  const send = async () => {
-    setState("sending");
-    const { error } = await authClient.sendVerificationEmail({
-      email,
-      callbackURL: "/profile/settings?verified=1",
-    });
-    if (error) {
-      setState("idle");
-      toast({
-        title: "Couldn't send the link",
-        description:
-          error.status === 429 ? "Please wait a few minutes and try again." : error.message,
-        variant: "destructive",
-      });
-      return;
-    }
-    setState("sent");
-  };
+  // Opened from the link: bring the step into view.
+  useEffect(() => {
+    if (startOpen) stepRef.current?.scrollIntoView({ block: "center" });
+  }, [startOpen]);
 
-  if (state === "sent") {
-    return (
-      <span className="text-[11px] font-semibold text-slate-500">Link sent, check your inbox</span>
-    );
-  }
   return (
-    <button
-      type="button"
-      onClick={send}
-      disabled={state === "sending"}
-      className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning hover:underline disabled:opacity-60"
-    >
-      {state === "sending" ? "Sending…" : "Unverified · Verify"}
-    </button>
+    <>
+      {open ? (
+        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning">
+          Unverified
+        </span>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning hover:underline"
+        >
+          Unverified · Verify
+        </button>
+      )}
+      {open ? (
+        <div ref={stepRef} className="mt-2 basis-full">
+          <VerifyEmailStep
+            email={email}
+            reason="confirm"
+            onVerified={() => {
+              setOpen(false);
+              toast({ title: "Email confirmed" });
+            }}
+            onLater={() => setOpen(false)}
+            laterLabel="Cancel"
+          />
+        </div>
+      ) : null}
+    </>
   );
 }

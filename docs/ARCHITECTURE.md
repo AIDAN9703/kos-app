@@ -1038,18 +1038,65 @@ Brokers never see economics or owner pay. Views drop those fields without
   `revokeUnprovenAccountAccess`, which clears passwords, Google links and sessions but
   doesn't know our phone sign-in. "From outside" means:
   - an email-code sign-in into an unconfirmed account (always);
-  - a confirm link (the profile's email-change link too) or an email code used while
-    not signed in as that account: `databaseHooks.user.update.before`
-    (`forgetPhoneWhenProvenFromOutside`), which sees the endpoint's own request;
+  - the profile's email-change link opened while not signed in as that account:
+    `databaseHooks.user.update.before` (`forgetPhoneWhenProvenFromOutside`), which sees
+    the endpoint's own request. (An email code to confirm can't come from outside any
+    more, see below; its path stays in the hook as a second guard.)
   - a finished password reset (`onPasswordReset`);
   - a first confirmation by accepting an owner invite (`acceptInvite`, which writes the
     database directly). The reviewer judged this one unnecessary, since accepting
     always happens signed in as the invited email; dropping it is one `.set()`.
 
-  A code typed while signed in as the account (the booking's email step) keeps the
-  phone. The cost: a genuine phone sign-up who later confirms their email from outside
+  A code typed while signed in as the account (the booking's email step, profile's
+  Verify) keeps the phone. The cost: a genuine phone sign-up who later confirms their email from outside
   signs in by email after that, not by text, and profile has no "verify my phone again"
   step. `email-proof.test.ts` runs the real hook inside Better Auth's in-memory adapter.
+- **An email is confirmed by code, never by a link (AUTH-2).** A password sign-up takes
+  any email and signs the person in. Its old "Confirm my email" link, which anyone could
+  re-send without a session, let the real owner of the address confirm the account while
+  whoever signed up kept their password and session, and the owner's trips then linked
+  to it. Now (`auth.ts`, `confirmByCodeOnly` in the before hook):
+  - **Plain links are refused.** `GET /verify-email` with a token that isn't an email
+    change's (no `updateTo`; `shared/lib/auth/verification-token.ts` reads it, unchecked,
+    only to refuse) confirms nothing. An old link in an inbox redirects, with no error
+    page, to `/profile/settings?confirm=code` (the code step, open) in a signed-in
+    browser, else to `/sign-in`.
+  - **The code needs the account's session.** `/email-otp/verify-email`, and asking for
+    an `email-verification` code, are refused unless the request is signed in as the
+    email in the body (lowercased, trimmed): 403 `SIGN_IN_TO_CONFIRM_EMAIL`, "Sign in
+    first, then enter the code." The refusal comes before the code is checked, so it
+    spends no tries. Every caller is `VerifyEmailStep` (booking, paying, a trip link,
+    profile's Verify, the sign-up form), which always runs signed in.
+  - **`/send-verification-email` is off** (`disabledPaths`), and `sendOnSignUp` is
+    false. `sendVerificationEmail` sends only the email change's links; a plain token is
+    dropped with one log line (user id, no address).
+  - **`autoSignInAfterVerification` is off.** It only reached plain links (refused) and
+    the code, where it swapped the signed-in session for a new one (dropping an admin's
+    step-up stamp and leaving the old session). The email change's link signs a
+    signed-out browser in by itself, as before.
+  - **The email change stays link-based:** approve from the old address
+    (`auth.change_email`), then confirm the new one (`auth.verify_email`, now worded
+    for a new address). Those tokens carry `updateTo` and come from the signed-in
+    account's own `/change-email`, but the new-address link works for whoever opens it
+    (Better Auth signs a signed-out browser in), so it keeps the old hole for the new
+    address: BACKLOG, Waiting on Aidan, "The email change's link". Don't use emailOTP's
+    `overrideDefaultEmailVerification`: it replaces `sendVerificationEmail` everywhere,
+    including that new-address step, and its code would look up a user who doesn't have
+    the new email yet.
+  - **An admin changing someone's email** (`user.service.ts` `updateDetails`) sends
+    nothing; the email shows Unverified until the person confirms it by code.
+  - **The code email says what it's for** (`auth.sign_in_code` with `purpose`):
+    "Your code to confirm your email" or the sign-in wording. Codes of the
+    password-reset kind, whose endpoints are off, aren't sent.
+  - **The sign-up form** (`AuthForm`, after `signUpWithEmail`) shows the code step,
+    "Confirm your email", with a quiet Later. It doesn't refresh the page before moving
+    on, since the sign-up page sends a signed-in visitor to `/profile`. An owner
+    invite's sign-up skips the step (`confirmEmailAfterSignUp={false}`): accepting the
+    invite with that email confirms it.
+  - Tests: `email-proof.test.ts` runs the real before hook in Better Auth's in-memory
+    setup (old links redirect, codes outside the session refused, the email change still
+    works); `auth.test.ts` checks the disabled path answers 404 and what each send
+    does.
 - **The phone sign-up proof is single-use.** The proof (`phone-booking-proof.ts`, an
   HMAC labelled sign-up, 15 minutes) carries a random id.
   - `completePhoneSignUpFlow` spends it first: the phone-booking plugin's

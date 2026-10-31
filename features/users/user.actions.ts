@@ -50,7 +50,9 @@ export async function createUser(input: CreateUserInput): Promise<ActionResponse
 export async function updateUserDetails(userId: string, input: UpdateUserDetailsInput): Promise<Done> {
   return run(
     () => users.updateUserDetails(userId, input),
-    input.email ? "Saved. We emailed the new address a confirmation link." : "Saved.",
+    input.email
+      ? "Saved. The new email shows Unverified until they confirm it with a code."
+      : "Saved.",
     "Couldn't save that change."
   );
 }

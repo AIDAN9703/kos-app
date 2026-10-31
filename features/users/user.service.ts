@@ -190,7 +190,10 @@ class UserService {
 
   /**
    * Change a person's name, email or phone. A new email or phone isn't
-   * verified until they prove it (a new email gets a confirmation link).
+   * verified until they prove it. Nothing is sent: they confirm a new email
+   * with a code, signed in (profile shows Verify; booking and paying ask). A
+   * link would sign in whoever opens it, so a typo would hand the account to
+   * a stranger.
    */
   async updateDetails(id: string, input: UpdateUserDetailsInput): Promise<void> {
     const [current] = await db
@@ -206,11 +209,10 @@ class UserService {
     if (!current) throw new UserFacingError("User not found", 404);
 
     const set: Partial<typeof users.$inferInsert> = { updatedAt: new Date() };
-    let newEmail: string | null = null;
     if (input.email !== undefined) {
       const email = input.email.trim().toLowerCase();
       if (email !== current.email) {
-        set.email = newEmail = email;
+        set.email = email;
         set.emailVerified = false;
       }
     }
@@ -233,11 +235,6 @@ class UserService {
       if (pgErrorCode(error) === "23505")
         throw new UserFacingError("Someone else already uses that email.", 409);
       throw error;
-    }
-    if (newEmail) {
-      await auth.api
-        .sendVerificationEmail({ body: { email: newEmail, callbackURL: "/profile" } })
-        .catch((err) => console.error("Verification email failed:", err));
     }
   }
 

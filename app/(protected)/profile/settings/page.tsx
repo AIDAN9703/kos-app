@@ -26,11 +26,12 @@ import {
 export default async function AccountSettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ verified?: string }>;
+  /** verified=1: back from the email change's link. confirm=code: an old "Confirm my email" link, which now opens the code step. */
+  searchParams: Promise<{ verified?: string; confirm?: string }>;
 }) {
   await requireSessionFor("/profile/settings");
   // The account, how this person can sign in, and where they're signed in.
-  const [account, { hasPassword, googleAccountId, deviceCount }, contact, { verified }] =
+  const [account, { hasPassword, googleAccountId, deviceCount }, contact, { verified, confirm }] =
     await Promise.all([getMyAccount(), getMySignIn(), getMyContactPreferences(), searchParams]);
   if (!account) redirect("/sign-in");
 
@@ -76,7 +77,7 @@ export default async function AccountSettingsPage({
                   {verified ? "Verified just now" : "Verified"}
                 </span>
               ) : (
-                <VerifyEmailButton email={account.email} />
+                <VerifyEmailButton email={account.email} startOpen={confirm === "code"} />
               )
             }
             onSave={requestEmailChange}

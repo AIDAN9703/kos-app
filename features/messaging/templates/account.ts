@@ -104,31 +104,45 @@ function twoFactorNotice(d: TemplateData["auth.two_factor_notice"]): {
 }
 
 export const accountTemplates = {
-  // One code signs in and confirms an email before booking or paying, so the copy names neither.
-  "auth.sign_in_code": (d: TemplateData["auth.sign_in_code"]): Built => ({
-    email: accountEmail({
-      name: null,
-      subject: "Your KOS Yachts code",
-      previewText: `${d.code} is your code. It works for ${minutes(d.expiresInMinutes)}.`,
-      lead: `Here's your KOS Yachts code. Enter it on the page that asked for it. It works for ${minutes(d.expiresInMinutes)}.`,
-      extra: [{ kind: "code", code: d.code }],
-      button: null,
-      footnote:
-        "Didn't ask for a code? You can ignore this email. Nobody can use your account without it.",
-    }),
-    sms: `${d.code} is your KOS Yachts code. It works for ${minutes(d.expiresInMinutes)}.`,
-  }),
+  // An emailed code says what it's for: signing in, or confirming the signed-in account's email.
+  "auth.sign_in_code": (d: TemplateData["auth.sign_in_code"]): Built => {
+    const works = `It works for ${minutes(d.expiresInMinutes)}.`;
+    const confirm = d.purpose === "confirm-email";
+    return {
+      email: accountEmail({
+        name: null,
+        subject: confirm
+          ? "Your code to confirm your email — KOS Yachts"
+          : "Your KOS Yachts sign-in code",
+        previewText: confirm
+          ? `${d.code} confirms your email. ${works}`
+          : `${d.code} is your sign-in code. ${works}`,
+        lead: confirm
+          ? `Here's your code to confirm the email on your KOS Yachts account. Enter it on the page that asked for it. ${works}`
+          : `Here's your code to sign in to KOS Yachts. Enter it on the page that asked for it. ${works}`,
+        extra: [{ kind: "code", code: d.code }],
+        button: null,
+        footnote: confirm
+          ? "Didn't ask for this? You can ignore this email. Don't share the code with anyone."
+          : "Didn't ask for a code? You can ignore this email. Nobody can sign in as you without it.",
+      }),
+      sms: confirm
+        ? `${d.code} is your KOS Yachts code to confirm your email. ${works}`
+        : `${d.code} is your KOS Yachts sign-in code. ${works}`,
+    };
+  },
 
+  // Only the profile's email change sends a link now, to the NEW address; an email is otherwise confirmed by code.
   "auth.verify_email": (d: TemplateData["auth.verify_email"]): Built => ({
     email: accountEmail({
       name: d.name,
-      subject: "Confirm your email — KOS Yachts",
-      previewText: "One click to confirm your email address.",
-      lead: "Please confirm this is your email address. It's where we send your trip, your receipts and your trip details.",
-      button: { label: "Confirm my email", url: d.url },
-      footnote: "Didn't create an account with us? You can ignore this email.",
+      subject: "Confirm your new email — KOS Yachts",
+      previewText: "Confirm this as the new email on your KOS Yachts account.",
+      lead: "Please confirm this is the new email for your KOS Yachts account. Once you do, you sign in with it, and your trips and receipts come here.",
+      button: { label: "Confirm my new email", url: d.url },
+      footnote: "Didn't ask to change your email? You can ignore this email; nothing changes.",
     }),
-    sms: `KOS Yachts: confirm your email here: ${d.url}`,
+    sms: `KOS Yachts: confirm your new email here: ${d.url}`,
   }),
 
   "auth.reset_password": (d: TemplateData["auth.reset_password"]): Built => ({

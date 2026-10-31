@@ -9,7 +9,11 @@ import { signInSchema, signUpSchema } from "@/features/_validation/validations";
 import { Button } from "@/shared/components/ui/button";
 import { acceptOwnerInviteAction } from "../owner-accounts.actions";
 
-/** Signed out: make an account or sign in, then come back here. */
+/**
+ * Signed out: make an account or sign in, then come back here. A sign-up here
+ * skips the email code step: accepting the invite, which needs the invited
+ * email, confirms it (acceptInvite).
+ */
 export function InviteSignIn({ token }: { token: string }) {
   const [mode, setMode] = useState<"sign-up" | "sign-in">("sign-up");
   const callbackUrl = `/owner-invite/${token}`;
@@ -23,6 +27,7 @@ export function InviteSignIn({ token }: { token: string }) {
       embeddedCallbackUrl={callbackUrl}
       variant="embedded"
       hideHeading
+      confirmEmailAfterSignUp={false}
       onSwitchToSignIn={() => setMode("sign-in")}
     />
   ) : (

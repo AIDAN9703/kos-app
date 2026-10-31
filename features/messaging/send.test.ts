@@ -325,7 +325,7 @@ describe("sendNow", () => {
   const code = {
     channel: "EMAIL" as const,
     template: "auth.sign_in_code" as const,
-    data: { code: "482913", expiresInMinutes: 10 },
+    data: { code: "482913", expiresInMinutes: 10, purpose: "sign-in" as const },
     to: { address: "maria@example.com" },
     audience: "auth" as const,
     links: {},

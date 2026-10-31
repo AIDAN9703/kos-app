@@ -21,7 +21,9 @@ test database. Nothing here touches the live site, real guests or real owners.
 3. **The code doesn't reach your inbox.** Look in the terminal running `npm run dev`
    for a line like `[auth] sign-in code for you@example.com: 123456`, and type that
    code in.
-4. You can ask for 3 codes in 10 minutes. After that, wait.
+4. You can ask for 3 codes in 10 minutes. After that, wait. A code to confirm an email
+   (after a password sign-up, or profile's Verify) prints as
+   `[auth] email confirmation code for …`.
 5. The admin is at `http://localhost:3000/admin`.
 
 ## 2. The owner portal and the broker portal
@@ -125,9 +127,11 @@ everything they can see.
   a broker preview shows, where a record's hero buttons go, one set of words across
   pages, and the data to clean with Luke. `docs/SCHEMA-REVIEW.md` answers whether the
   schema makes sense.
-- the sign-in review's calls (2026-10-30): the "Confirm my email" link (confirm by code
-  instead?), two-factor for brokers, holding Zelle payouts after an owner changes their
-  Zelle, turning Neon Auth off, and the small cleanup migration
+- the sign-in review's calls (2026-10-30): two-factor for brokers, holding Zelle payouts
+  after an owner changes their Zelle, turning Neon Auth off, and the small cleanup
+  migration. (The "Confirm my email" link is gone: an email is confirmed by a code typed
+  while signed in. A password sign-up shows that step right away, with Later; profile's
+  Verify opens it too.)
 
 **Not built yet:**
 - on To collect: Last reminder, Bank payments clearing, and Paid but the dates were

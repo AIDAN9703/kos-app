@@ -372,14 +372,36 @@ describe("the account templates", () => {
       "auth.sign_in_code",
       SAMPLES["auth.sign_in_code"]
     );
-    expect(subject).toBe("Your KOS Yachts code");
-    expect(previewText).toBe("482913 is your code. It works for 10 minutes.");
+    expect(subject).toBe("Your KOS Yachts sign-in code");
+    expect(previewText).toBe("482913 is your sign-in code. It works for 10 minutes.");
     expect(text).toContain("\n\n482913\n\n");
     expect(html).toMatch(/font-size:30px;[^>]*letter-spacing:0\.3em;[^>]*>482913<\/td>/);
+    expect(text).toContain("Here's your code to sign in to KOS Yachts.");
+    expect(text).not.toMatch(/confirm/i);
+    expect(
+      renderSms("auth.sign_in_code", { code: "000111", expiresInMinutes: 1, purpose: "sign-in" })
+    ).toBe("000111 is your KOS Yachts sign-in code. It works for 1 minute.");
+  });
+
+  it("the code to confirm an email says so, and never mentions signing in", () => {
+    const data = { code: "482913", expiresInMinutes: 10, purpose: "confirm-email" } as const;
+    const { subject, previewText, text } = renderEmail("auth.sign_in_code", data);
+    expect(subject).toBe("Your code to confirm your email — KOS Yachts");
+    expect(previewText).toBe("482913 confirms your email. It works for 10 minutes.");
+    expect(text).toContain("\n\n482913\n\n");
+    expect(text).toContain("Here's your code to confirm the email on your KOS Yachts account.");
+    expect(text).toContain("Don't share the code with anyone.");
     expect(text).not.toMatch(/sign in|sign-in/i);
-    expect(renderSms("auth.sign_in_code", { code: "000111", expiresInMinutes: 1 })).toBe(
-      "000111 is your KOS Yachts code. It works for 1 minute."
+    expect(renderSms("auth.sign_in_code", data)).toBe(
+      "482913 is your KOS Yachts code to confirm your email. It works for 10 minutes."
     );
+  });
+
+  it("the confirm link is for a new address (the profile's email change)", () => {
+    const { subject, text } = renderEmail("auth.verify_email", SAMPLES["auth.verify_email"]);
+    expect(subject).toBe("Confirm your new email — KOS Yachts");
+    expect(text).toContain("the new email for your KOS Yachts account");
+    expect(text).toContain("Confirm my new email: https://kos.test/verify?token=abc");
   });
 
   it("the account setup variant of the reset email keeps today's invitation copy", () => {

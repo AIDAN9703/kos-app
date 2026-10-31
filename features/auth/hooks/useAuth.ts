@@ -24,17 +24,24 @@ export function useAuth<T>() {
     router.refresh();
   };
 
+  /**
+   * Runs the sign-in or sign-up. On success it moves on to `callbackUrl`,
+   * unless `stay` is set: then the form shows a next step (the sign-up's
+   * email code) and calls `finish` itself.
+   */
   const handleAuth = async (
     data: T,
     action: AuthAction<T>,
     callbackUrl: string = "/",
-    successMessage?: string
+    successMessage?: string,
+    options?: { stay?: boolean }
   ): Promise<{ success: boolean; error?: string; twoFactor?: boolean }> => {
     setIsSubmitting(true);
 
     try {
       const result = await action(data);
 
+      if (result.success && options?.stay) return { success: true };
       if (result.success) {
         await finish(
           result.data?.redirectUrl || callbackUrl,

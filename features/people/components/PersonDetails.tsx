@@ -185,7 +185,7 @@ function LoginRows({ person }: { person: PersonPageVM }) {
         values={{ email: placeholder ? null : a.email }}
         empty="No email on file"
         aside={placeholder ? null : <VerifiedChip verified={a.emailVerified} />}
-        editDescription="They'll get a link to confirm the new address."
+        editDescription="Nothing is emailed. It shows Unverified until they confirm it with a code from their account."
         onSave={save}
       />
       <EditableField

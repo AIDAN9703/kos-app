@@ -32,6 +32,7 @@ import { authClient } from "@/shared/lib/auth/auth-client";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { authInputClass, authMenuButtonClass, authPrimaryButtonClass } from "./auth-ui";
 import { TwoFactorSignInStep } from "./TwoFactorSignInStep";
+import { VerifyEmailStep } from "./VerifyEmailStep";
 
 interface Props<T extends FieldValues> {
   schema: ZodType<T>;
@@ -56,6 +57,12 @@ interface Props<T extends FieldValues> {
   onSwitchToSignIn?: () => void;
   /** Leave out the Google button and the footer (SignInPanel shows its own). */
   hideGoogle?: boolean;
+  /**
+   * After a password sign-up, show the code step that confirms the email
+   * (default), with "Later" to go straight on. Off where something else
+   * proves the email (accepting an owner invite).
+   */
+  confirmEmailAfterSignUp?: boolean;
 }
 
 const noSubscription = () => () => {};
@@ -93,12 +100,15 @@ const AuthForm = <T extends FieldValues>({
   onSwitchToSignUp,
   onSwitchToSignIn,
   hideGoogle = false,
+  confirmEmailAfterSignUp = true,
 }: Props<T>) => {
   const searchParams = useSearchParams();
   const isSignIn = type === "SIGN_IN";
   const { isSubmitting, handleAuth, finish } = useAuth<T>();
   // The password was right and the account has two-factor on: ask for the code.
   const [twoFactor, setTwoFactor] = useState(false);
+  // Signed up (and signed in) with this email, not confirmed yet: offer the code step.
+  const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
 
   const callbackUrl = embeddedCallbackUrl ?? (searchParams.get("callbackUrl") || "/");
   const prefilledEmail = embeddedPrefillEmail ?? searchParams.get("email") ?? "";
@@ -115,12 +125,21 @@ const AuthForm = <T extends FieldValues>({
     defaultValues: mergedDefaultValues,
   });
 
+  const askToConfirm = !isSignIn && confirmEmailAfterSignUp;
+
   const handleSubmit: SubmitHandler<T> = async (data) => {
     const successMessage = isSignIn
       ? "You have successfully signed in."
       : "You have successfully signed up.";
-    const result = await handleAuth(data, onSubmit, callbackUrl, successMessage);
+    const result = await handleAuth(data, onSubmit, callbackUrl, successMessage, {
+      stay: askToConfirm,
+    });
     if (result.twoFactor) setTwoFactor(true);
+    const email = (data as { email?: unknown }).email;
+    if (askToConfirm && result.success) {
+      if (typeof email === "string") setConfirmEmail(email.trim().toLowerCase());
+      else await finish(callbackUrl, successMessage);
+    }
   };
 
   const isEmbedded = variant === "embedded";
@@ -134,6 +153,23 @@ const AuthForm = <T extends FieldValues>({
   const frameClass = isEmbedded
     ? "w-full"
     : "bg-white rounded-xl border width-[400px] border-gray-200 p-6 sm:p-8 shadow-sm";
+
+  if (confirmEmail) {
+    // Signed in already; the code confirms the email. It moves on itself, so it doesn't refresh
+    // this page first (the sign-up page sends a signed-in visitor to /profile).
+    return (
+      <div className={frameClass}>
+        <VerifyEmailStep
+          email={confirmEmail}
+          reason="confirm"
+          refresh={false}
+          onVerified={() => finish(callbackUrl, "Your email is confirmed.")}
+          onLater={() => finish(callbackUrl, "Account created.")}
+          className={isEmbedded ? undefined : "bg-transparent p-0"}
+        />
+      </div>
+    );
+  }
 
   if (twoFactor) {
     return (

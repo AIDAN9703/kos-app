@@ -98,6 +98,11 @@ export async function verifySignInTwoFactor(
   return error ? twoFactorProblem(error) : null;
 }
 
+/**
+ * A password sign-up. The person is signed in straight away (autoSignIn),
+ * with the email not yet confirmed: the form then shows the code step that
+ * confirms it (VerifyEmailStep). No link is emailed.
+ */
 export async function signUpWithEmail(
   data: SignUpData
 ): Promise<ActionResponse<{ message: string }>> {
@@ -115,7 +120,7 @@ export async function signUpWithEmail(
     return { success: false, error: authErrorMessage(error, "Couldn't create your account.") };
   return {
     success: true,
-    data: { message: "Account created. We've sent a link to confirm your email." },
+    data: { message: "Account created." },
   };
 }
 

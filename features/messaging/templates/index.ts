@@ -121,7 +121,16 @@ export interface TemplateData {
     signInUrl: string;
     tripRef: string | null;
   };
-  "auth.sign_in_code": { code: string; expiresInMinutes: number };
+  /**
+   * An emailed code. `purpose`: signing in (or signing up), or confirming the
+   * signed-in account's email (the booking's email step, profile's Verify).
+   */
+  "auth.sign_in_code": {
+    code: string;
+    expiresInMinutes: number;
+    purpose: "sign-in" | "confirm-email";
+  };
+  /** The profile's email change: the link that confirms the new address, sent to it. */
   "auth.verify_email": { name: string | null; url: string };
   "auth.reset_password": {
     name: string | null;

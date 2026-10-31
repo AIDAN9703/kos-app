@@ -50,7 +50,7 @@ export function PersonLogin({
           // The same address as Details' Email row (which carries its Verified): said once.
           displayValue={same ? "Same as their email" : undefined}
           aside={same ? null : <VerifiedChip verified={account.emailVerified} />}
-          editDescription="They'll get a link to confirm the new address."
+          editDescription="Nothing is emailed. It shows Unverified until they confirm it with a code from their account."
           onSave={save}
         />
       ) : ownEmail ? (

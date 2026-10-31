@@ -210,7 +210,7 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     text: "Hi Maria, Kismet and Sundance are both free on the 7th for 10 guests.\n\nKismet is $3,026 all in for 4 hours. Want me to hold it?",
     tripRef: "KOS-1042",
   },
-  "auth.sign_in_code": { code: "482913", expiresInMinutes: 10 },
+  "auth.sign_in_code": { code: "482913", expiresInMinutes: 10, purpose: "sign-in" },
   "auth.verify_email": { name: "Maria", url: "https://kos.test/verify?token=abc" },
   "auth.reset_password": { name: "Maria", url: "https://kos.test/reset?token=abc" },
   "auth.change_email": {
@@ -500,6 +500,11 @@ export const VARIANTS: TemplateSample[] = [
   sample("guest.reply", "a lead, one line", {
     text: "Three boats are free that Saturday. Call me when you have a minute?",
     tripRef: null,
+  }),
+  sample("auth.sign_in_code", "confirming the signed-in account's email", {
+    code: "482913",
+    expiresInMinutes: 10,
+    purpose: "confirm-email",
   }),
   sample("auth.two_factor_notice", "turned on", { name: "Sam", change: "on" }),
   sample("auth.two_factor_notice", "locked until reset", {
