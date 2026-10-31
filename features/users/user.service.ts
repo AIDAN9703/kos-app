@@ -15,7 +15,7 @@ import {
   setUserRoles,
 } from "@/features/users/user-access.service";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
-import type { AdminUserAccount, UserOption } from "@/features/users/user.types";
+import type { AdminUserAccount, LoginDetailChange, UserOption } from "@/features/users/user.types";
 import type { CreateUserData, UpdateUserDetailsInput } from "@/features/users/user.validation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { auth } from "@/shared/lib/auth/auth";
@@ -112,10 +112,11 @@ class UserService {
    * rows like "Captain: X" off a trip's timeline (SCHEMA-REVIEW 4.7), and
    * the customer link a verified email makes, so those block.
    *
-   * One kind doesn't: a change to the login's own access on nothing but the
-   * login itself (user.roles_changed, user.deactivated or user.reactivated
-   * with no trip, inquiry, customer, owner or boat on the row). It only
-   * records the login's own access, nobody else's history shows it, and it
+   * One kind doesn't: a change to the login's own access or details on
+   * nothing but the login itself (user.roles_changed, user.deactivated,
+   * user.reactivated or user.details_changed with no trip, inquiry,
+   * customer, owner or boat on the row). It only
+   * records the login's own access or details, nobody else's history shows it, and it
    * goes with the login, so a login made by mistake through Add user (which
    * logs the roles it was given) can still be deleted, deactivated first or
    * not.
@@ -137,7 +138,7 @@ class UserService {
               OR (
                 e.subject_user_id = ${id}
                 AND NOT (
-                  e.type IN (${EVENT_TYPES.ROLES_CHANGED}, ${EVENT_TYPES.USER_DEACTIVATED}, ${EVENT_TYPES.USER_REACTIVATED})
+                  e.type IN (${EVENT_TYPES.ROLES_CHANGED}, ${EVENT_TYPES.USER_DEACTIVATED}, ${EVENT_TYPES.USER_REACTIVATED}, ${EVENT_TYPES.LOGIN_DETAILS_CHANGED})
                   AND num_nonnulls(e.trip_id, e.trip_boat_id, e.inquiry_id, e.customer_id, e.owner_account_id, e.boat_id) = 0
                 )
               )
@@ -195,7 +196,10 @@ class UserService {
    * link would sign in whoever opens it, so a typo would hand the account to
    * a stranger.
    */
-  async updateDetails(id: string, input: UpdateUserDetailsInput): Promise<void> {
+  async updateDetails(
+    id: string,
+    input: UpdateUserDetailsInput
+  ): Promise<{ changes: LoginDetailChange[] }> {
     const [current] = await db
       .select({
         firstName: users.firstName,
@@ -209,24 +213,34 @@ class UserService {
     if (!current) throw new UserFacingError("User not found", 404);
 
     const set: Partial<typeof users.$inferInsert> = { updatedAt: new Date() };
+    const changes: LoginDetailChange[] = [];
     if (input.email !== undefined) {
       const email = input.email.trim().toLowerCase();
       if (email !== current.email) {
         set.email = email;
         set.emailVerified = false;
+        changes.push({ field: "email", was: current.email, now: email });
       }
     }
     if (input.phoneNumber !== undefined) {
       const phone = input.phoneNumber ? formatPhoneNumberE164(input.phoneNumber) : null;
       if (phone !== current.phoneNumber) {
         set.phoneNumber = phone;
-        set.phoneVerified = false;
+        // An old row's number not stored as +1XXXXXXXXXX is saved that way, but
+        // it's the same number: still verified, and not a change (as profile.data).
+        const was = current.phoneNumber ? formatPhoneNumberE164(current.phoneNumber) : null;
+        if (phone !== was) {
+          set.phoneVerified = false;
+          changes.push({ field: "phone", was: current.phoneNumber, now: phone });
+        }
       }
     }
     if (input.firstName !== undefined || input.lastName !== undefined) {
       set.firstName = input.firstName ?? current.firstName;
       set.lastName = input.lastName ?? current.lastName;
+      const was = displayName(current.firstName, current.lastName, current.email);
       set.name = displayName(set.firstName, set.lastName, set.email ?? current.email);
+      if (set.name !== was) changes.push({ field: "name", was, now: set.name });
     }
 
     try {
@@ -236,6 +250,7 @@ class UserService {
         throw new UserFacingError("Someone else already uses that email.", 409);
       throw error;
     }
+    return { changes };
   }
 
   /** Replace the admin / broker roles (captain and crew are kept). Returns the roles before and after. */

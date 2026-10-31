@@ -85,6 +85,8 @@ export const EVENT_TYPES = {
   /** Staff deactivated a login (signed out everywhere, can't sign in) or reactivated it. */
   USER_DEACTIVATED: "user.deactivated",
   USER_REACTIVATED: "user.reactivated",
+  /** Staff changed a login's email, phone or name (the person page). */
+  LOGIN_DETAILS_CHANGED: "user.details_changed",
   /** A broker's rate, team, contact or notes changed (data.brokerId: the broker's timeline). */
   BROKER_CHANGED: "broker.changed",
   SETTINGS_CHANGED: "settings.changed",

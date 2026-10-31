@@ -3,6 +3,7 @@ import "server-only";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { recordRoleChange } from "@/features/users/use-cases";
 import { recordDeactivation } from "@/features/users/use-cases/record-deactivation";
+import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import {
@@ -29,7 +30,8 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
  *
  * Every role change is logged, and granting the broker role gives them a
  * broker row (recordRoleChange); so is every deactivation and reactivation
- * (recordDeactivation). A new account is linked to its customer
+ * (recordDeactivation), and every change staff make to a login's email,
+ * phone or name (recordLoginDetailsChange). A new account is linked to its customer
  * (linkCustomerToUser), which happens only once the email is verified.
  */
 
@@ -91,11 +93,12 @@ export async function createUser(
 
 /** Change a person's name, email or phone (one row of their page). */
 export async function updateUserDetails(id: string, input: UpdateUserDetailsInput): Promise<void> {
-  await assertCan({ user: ["update"] });
+  const me = await assertCan({ user: ["update"] });
   requireUserId(id);
   const parsed = updateUserDetailsSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
-  await userService.updateDetails(id, parsed.data);
+  const { changes } = await userService.updateDetails(id, parsed.data);
+  await runUseCase(recordLoginDetailsChange, { userId: id, changes }, staffActor(me));
 }
 
 /** Set someone's admin / broker / owner access. You can't take away your own admin. */

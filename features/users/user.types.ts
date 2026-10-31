@@ -40,3 +40,10 @@ export interface AdminUserAccount {
   /** Nothing in the records points at them, so they can be deleted outright. */
   canDelete: boolean;
 }
+
+/** One detail staff changed on a login (the person page): its old and new value, null for none. */
+export interface LoginDetailChange {
+  field: "email" | "phone" | "name";
+  was: string | null;
+  now: string | null;
+}

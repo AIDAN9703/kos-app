@@ -1184,13 +1184,17 @@ Brokers never see economics or owner pay. Views drop those fields without
     (`notifyPayoutDetailsChangedFlow`, `alertTeam` to `ADMIN_ALERT_EMAIL`, once per
     change): "If it looks wrong, call the owner before sending any Zelle." No payout is
     held (BACKLOG, Waiting on Aidan).
-  - The owner's own notice to every Owner on the account (`payoutDetailsChangedEmail` in
-    `templates/owner.ts`) is written but not registered in `TemplateName` or sent yet.
+  - Every Owner on the account is emailed too (`owner.payout_details_changed`, keyed by
+    the event), never Managers and never a stand-in `@kos.placeholder` address.
 - **Deactivate and reactivate are logged** (`user.deactivated`, `user.reactivated`, with
-  who), on the person (`recordDeactivation`). Like a self-only role change, they don't
-  count as history that blocks deleting a login made by mistake.
+  who), on the person (`recordDeactivation`), and so is every staff change to a login's
+  email, phone or name (`user.details_changed`, `recordLoginDetailsChange`; a new email's
+  line says "not confirmed yet", since it isn't until they type its code, and a stand-in
+  address reads "none"). Like a self-only role change,
+  none of them count as history that blocks deleting a login made by mistake.
 - **Old sessions go.** The daily job's `clear-old-sessions` step deletes sessions that
-  expired more than 30 days ago, up to 1,000 a run. Better Auth deletes an expired
+  expired more than 30 days ago, up to 1,000 a run, keeping each person's newest (the
+  People list's "Last activity" reads it). Better Auth deletes an expired
   session only when its cookie comes back.
 
 ---

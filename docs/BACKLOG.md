@@ -441,11 +441,6 @@ section 13.
     The reviewer judged it unnecessary (accepting always happens signed in as the
     invited email), so it only costs a genuine phone sign-up owner their texted sign-in.
     Dropping it is one `.set()` in `acceptInvite`.
-  - The owner's own email about a payout-details change (`payoutDetailsChangedEmail`,
-    to every Owner on the account) is written but not registered or sent yet; only the
-    team alert goes out.
-  - Delete or deactivate the throwaway test admin from the night's browser checks when
-    trial testing is done (SCHEMA-REVIEW section 7).
   - Confirm by code (AUTH-2, built 2026-10-30): the sign-up form's code step wasn't seen
     in a browser (the check pane is signed in, and `/sign-up` sends a signed-in visitor
     to `/profile`); it was read in the code and the server half is unit-tested. On a
@@ -580,8 +575,9 @@ variables.
 - **"Log in as this customer"** for support, with a log of every use. It has to be an
   app action: Better Auth's own impersonate endpoint is off for browsers since
   2026-10-30, so nobody can do it unlogged.
-- **Audit log:** sign-ins. (Role changes, deactivations and reactivations, payout-detail
-  changes and every money action are already logged. Impersonation over HTTP is off.)
+- **Audit log:** sign-ins. (Role changes, deactivations and reactivations, staff edits to
+  a login's email, phone or name, payout-detail changes and every money action are
+  already logged. Impersonation over HTTP is off.)
 - **Customers can delete their own account** (privacy laws expect it).
 - **Email verification for password sign-ups.** Booking or paying now needs a verified
   email, checked by an emailed code at that step. A password sign-up is still logged in

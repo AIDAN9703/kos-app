@@ -29,11 +29,12 @@ type TimelineSubject =
   | { brokerId: string }
   | { subjectUserId: string };
 
-/** What's about a login itself (its access), shown on their person page. */
+/** What's about a login itself (its access and the details staff changed), shown on their person page. */
 const LOGIN_EVENT_TYPES = [
   EVENT_TYPES.ROLES_CHANGED,
   EVENT_TYPES.USER_DEACTIVATED,
   EVENT_TYPES.USER_REACTIVATED,
+  EVENT_TYPES.LOGIN_DETAILS_CHANGED,
 ];
 
 const DEFAULT_LIMIT = 200;
@@ -124,7 +125,8 @@ function subjectFilters(s: TimelineSubject): { event: SQL; message: SQL } {
     };
   }
   if ("subjectUserId" in s) {
-    // A login's own rows (roles, deactivation); its guest and broker rows come through those subjects.
+    // A login's own rows (roles, deactivation, staff edits to its email, phone or name); its
+    // guest and broker rows come through those subjects.
     return {
       event: and(
         eq(events.subjectUserId, s.subjectUserId),
@@ -141,7 +143,7 @@ function subjectFilters(s: TimelineSubject): { event: SQL; message: SQL } {
 
 /**
  * The event and message rows of a trip, an inquiry, a customer, an owner, a
- * broker (their edits only) or a login (its access), newest first (rule 14.4). A message sits at the time it was first tried;
+ * broker (their edits only) or a login (its access and details), newest first (rule 14.4). A message sits at the time it was first tried;
  * its status (sent, skipped, failed) is on the item. One use case's events
  * are 1 ms apart (logEvent), so they read in the order they were written.
  */

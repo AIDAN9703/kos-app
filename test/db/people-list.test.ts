@@ -10,6 +10,7 @@ import {
 } from "@/features/people/domain/people";
 import { listPeople, ownerNumbers } from "@/features/people/queries/people.reads";
 import { recordRoleChange } from "@/features/users/use-cases";
+import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
@@ -154,7 +155,7 @@ describe("listPeople", () => {
 });
 
 describe("hasNoRecords", () => {
-  it("lets a login with only role changes go, but not one linked to a customer or named on a trip", async () => {
+  it("lets a login with only role and detail changes go, but not one linked to a customer or named on a trip", async () => {
     const admin = await makeStaff();
     const login = async (email = `${unique("login")}@people.test`) => {
       const name = unique("login");
@@ -167,10 +168,13 @@ describe("hasNoRecords", () => {
       return u.id;
     };
 
-    // Add user logs the roles it gave, and a later change logs another: nothing else's history.
+    // Add user logs the roles it gave, and a later change logs another, as does staff fixing
+    // its email on the person page: nothing else's history.
     const mistake = await login();
     await runUseCase(recordRoleChange, { userId: mistake, before: [], after: ["captain"] }, admin.actor);
     await runUseCase(recordRoleChange, { userId: mistake, before: ["captain"], after: ["crew"] }, admin.actor);
+    const changes = [{ field: "email" as const, was: "typo@people.test", now: "fixed@people.test" }];
+    await runUseCase(recordLoginDetailsChange, { userId: mistake, changes }, admin.actor);
     expect(await userService.hasNoRecords(mistake)).toBe(true);
 
     // A verified email that links a customer record (customer.linked), with nothing booked yet.
