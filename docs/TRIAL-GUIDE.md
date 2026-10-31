@@ -23,7 +23,9 @@ test database. Nothing here touches the live site, real guests or real owners.
    code in.
 4. You can ask for 3 codes in 10 minutes. After that, wait. A code to confirm an email
    (after a password sign-up, or profile's Verify) prints as
-   `[auth] email confirmation code for …`.
+   `[auth] email confirmation code for …`. Changing your email in the profile (the
+   pencil on Email) prints `[auth] email change approval code for …` (to your current
+   address, when it's confirmed) and then `[auth] new email code for …`.
 5. The admin is at `http://localhost:3000/admin`.
 
 ## 2. The owner portal and the broker portal
@@ -131,7 +133,8 @@ everything they can see.
   after an owner changes their Zelle, turning Neon Auth off, and the small cleanup
   migration. (The "Confirm my email" link is gone: an email is confirmed by a code typed
   while signed in. A password sign-up shows that step right away, with Later; profile's
-  Verify opens it too.)
+  Verify opens it too. Changing your email is by code as well: your current address's
+  code first when it's confirmed, then the new address's.)
 
 **Not built yet:**
 - on To collect: Last reminder, Bank payments clearing, and Paid but the dates were

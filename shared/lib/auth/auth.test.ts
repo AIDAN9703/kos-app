@@ -1,4 +1,3 @@
-import { createEmailVerificationToken } from "better-auth/api";
 import { describe, expect, it, vi } from "vitest";
 
 // The config only touches the database inside its hooks; nothing here reaches them.
@@ -8,8 +7,9 @@ const sendNow = vi.hoisted(() => vi.fn(async (_message: unknown) => true));
 vi.mock("@/features/messaging/send", () => ({ sendNow }));
 vi.mock("@vercel/functions", () => ({ waitUntil: (work: Promise<unknown>) => work }));
 
-const { auth, confirmedFromOutside, plainConfirmLinkTarget, provenEmail, signedInAs } =
-  await import("./auth");
+const { auth, confirmedFromOutside, oldEmailLinkTarget, provenEmail, signedInAs } = await import(
+  "./auth"
+);
 
 /** Every endpoint path Better Auth serves with this config, plugins included. */
 const endpointPaths = Object.values(auth.api as Record<string, { path?: unknown }>)
@@ -56,12 +56,6 @@ describe("Better Auth's admin endpoints", () => {
   });
 });
 
-/** An email-change link's token as Better Auth makes it: a JWT whose payload carries the account's email and the new one. */
-function tokenFor(email: string): string {
-  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  return `${part({ alg: "HS256" })}.${part({ email, updateTo: "new@example.com", iat: 1 })}.signature`;
-}
-
 describe("provenEmail", () => {
   it("reads an email code's address, lowercased", () => {
     expect(provenEmail({ path: "/sign-in/email-otp", body: { email: "Maria@Example.com" } })).toBe(
@@ -72,15 +66,9 @@ describe("provenEmail", () => {
     ).toBe("maria@example.com");
   });
 
-  it("reads the account's address from an email-change link's token", () => {
-    expect(
-      provenEmail({ path: "/verify-email", query: { token: tokenFor("Maria@example.com") } })
-    ).toBe("maria@example.com");
-  });
-
-  it("is null when there's no address to read", () => {
-    expect(provenEmail({ path: "/verify-email", query: {} })).toBeNull();
-    expect(provenEmail({ path: "/verify-email", query: { token: "not-a-token" } })).toBeNull();
+  it("is null for a link, which proves nothing now, and when there's no address", () => {
+    expect(provenEmail({ path: "/verify-email" })).toBeNull();
+    expect(provenEmail({ path: "/verify-email", body: { email: "maria@example.com" } })).toBeNull();
     expect(provenEmail({ path: "/email-otp/verify-email", body: {} })).toBeNull();
     expect(provenEmail({ path: "/email-otp/verify-email" })).toBeNull();
   });
@@ -94,39 +82,43 @@ describe("confirmedFromOutside", () => {
     ).toBe(true);
   });
 
-  it("leaves a code or email-change link used while signed in as that account (the booking's email step)", () => {
+  it("leaves a confirm code typed while signed in as that account (the booking's email step)", () => {
     expect(
-      confirmedFromOutside("/email-otp/verify-email", "maria@example.com", "maria@example.com")
+      confirmedFromOutside("/email-otp/verify-email", "maria@example.com", "Maria@Example.com")
     ).toBe(false);
-    expect(confirmedFromOutside("/verify-email", "maria@example.com", "Maria@Example.com")).toBe(
-      false
-    );
   });
 
-  it("counts a code or email-change link used while signed out, or signed in as someone else", () => {
-    expect(confirmedFromOutside("/verify-email", "maria@example.com", null)).toBe(true);
-    expect(confirmedFromOutside("/verify-email", "maria@example.com", undefined)).toBe(true);
+  it("counts a code used while signed out, or signed in as someone else", () => {
+    expect(confirmedFromOutside("/email-otp/verify-email", "maria@example.com", null)).toBe(true);
+    expect(confirmedFromOutside("/email-otp/verify-email", "maria@example.com", undefined)).toBe(
+      true
+    );
     expect(
       confirmedFromOutside("/email-otp/verify-email", "maria@example.com", "sam@example.com")
     ).toBe(true);
   });
 
-  it("counts it when the proven address can't be read", () => {
-    expect(confirmedFromOutside("/verify-email", null, "maria@example.com")).toBe(true);
+  it("counts a link (its second guard: every link is refused before this)", () => {
+    const proven = provenEmail({ path: "/verify-email" });
+    expect(confirmedFromOutside("/verify-email", proven, "maria@example.com")).toBe(true);
   });
 });
 
 describe("confirming an email by code, never by a link", () => {
-  it("the public 'send the confirm link again' is off over HTTP", async () => {
-    expect(auth.options.disabledPaths).toContain("/send-verification-email");
-    const response = await auth.handler(
-      new Request(new URL("/api/auth/send-verification-email", auth.options.baseURL), {
+  const post = (path: string, body: object) =>
+    auth.handler(
+      new Request(new URL(`/api/auth${path}`, auth.options.baseURL), {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: "maria@example.com" }),
+        body: JSON.stringify(body),
       })
     );
-    expect(response.status).toBe(404);
+
+  it("the public 'send the confirm link again' is off over HTTP", async () => {
+    expect(auth.options.disabledPaths).toContain("/send-verification-email");
+    expect((await post("/send-verification-email", { email: "maria@example.com" })).status).toBe(
+      404
+    );
   });
 
   it("no link after a password sign-up, and a code keeps the session it's typed in", () => {
@@ -134,9 +126,13 @@ describe("confirming an email by code, never by a link", () => {
     expect(auth.options.emailVerification.autoSignInAfterVerification).toBe(false);
   });
 
-  it("an old plain link lands on the code step when signed in, else on sign-in", () => {
-    expect(plainConfirmLinkTarget(true)).toBe("/profile/settings?confirm=code");
-    expect(plainConfirmLinkTarget(false)).toBe("/sign-in");
+  it("nothing can send a confirm link: there's no sendVerificationEmail", () => {
+    expect(auth.options.emailVerification).not.toHaveProperty("sendVerificationEmail");
+  });
+
+  it("an old email link lands on the code step when signed in, else on sign-in", () => {
+    expect(oldEmailLinkTarget(true)).toBe("/profile/settings?confirm=code");
+    expect(oldEmailLinkTarget(false)).toBe("/sign-in");
   });
 
   it("signedInAs compares the addresses lowercased and trimmed", () => {
@@ -149,55 +145,76 @@ describe("confirming an email by code, never by a link", () => {
   });
 });
 
-describe("the account emails sent for email proof", () => {
-  const user = {
-    id: "user-1",
-    email: "pat.new@example.com",
-    name: "Pat Lee",
-    firstName: "Pat",
-    emailVerified: false,
-    createdAt: new Date(),
-    updatedAt: new Date(),
+describe("the email change, by code", () => {
+  const plugin = auth.options.plugins.find((p) => p.id === "email-otp") as unknown as {
+    options: { changeEmail?: { enabled?: boolean; verifyCurrentEmail?: boolean } };
   };
-  const sendLink = auth.options.emailVerification.sendVerificationEmail;
-  const secret = "auth-test-secret-auth-test-secret-0123";
 
-  it("a plain confirm link is never sent", async () => {
-    sendNow.mockClear();
-    const token = await createEmailVerificationToken(secret, user.email);
-    await sendLink({ user, url: `https://kos.test/api/auth/verify-email?token=${token}`, token });
-    expect(sendNow).not.toHaveBeenCalled();
+  it("the link flow is off: over HTTP, and on the server", async () => {
+    expect(auth.options.disabledPaths).toContain("/change-email");
+    const response = await auth.handler(
+      new Request(new URL("/api/auth/change-email", auth.options.baseURL), {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ newEmail: "new@example.com" }),
+      })
+    );
+    expect(response.status).toBe(404);
+    // auth.api.changeEmail answers CHANGE_EMAIL_DISABLED without this.
+    expect(auth.options.user).not.toHaveProperty("changeEmail");
   });
 
-  it("the email change's link to the new address is sent, in its own wording", async () => {
-    sendNow.mockClear();
-    const token = await createEmailVerificationToken(secret, "pat@example.com", user.email, 3600, {
-      requestType: "change-email-verification",
-    });
-    const url = `https://kos.test/api/auth/verify-email?token=${token}`;
-    await sendLink({ user, url, token });
-    expect(sendNow).toHaveBeenCalledTimes(1);
-    expect(sendNow.mock.calls[0]![0]).toMatchObject({
-      template: "auth.verify_email",
-      to: { address: "pat.new@example.com" },
-      data: { name: "Pat", url },
-    });
+  it("the code flow is on, with the current address's code asked for by the app's own hook", () => {
+    const disabled = new Set(auth.options.disabledPaths);
+    expect(disabled.has("/email-otp/request-email-change")).toBe(false);
+    expect(disabled.has("/email-otp/change-email")).toBe(false);
+    expect(plugin.options.changeEmail).toEqual({ enabled: true, verifyCurrentEmail: false });
   });
 
+  it("the plugin's password reset by code stays off", () => {
+    for (const path of [
+      "/email-otp/request-password-reset",
+      "/forget-password/email-otp",
+      "/email-otp/reset-password",
+    ]) {
+      expect(auth.options.disabledPaths).toContain(path);
+    }
+  });
+
+  it("has room for the approval code's tries, and no more", () => {
+    const rules = auth.options.rateLimit.customRules;
+    expect(rules["/email-otp/request-email-change"]).toEqual({ window: 600, max: 5 });
+    expect(rules["/email-otp/change-email"]).toEqual({ window: 600, max: 5 });
+  });
+});
+
+describe("the account emails sent for email proof", () => {
   it("the code email says what the code is for, and other kinds aren't sent", async () => {
     const plugin = auth.options.plugins.find((p) => p.id === "email-otp") as unknown as {
       options: {
         sendVerificationOTP: (data: { email: string; otp: string; type: string }) => Promise<void>;
       };
     };
-    const send = (type: string) =>
-      plugin.options.sendVerificationOTP({ email: "maria@example.com", otp: "482913", type });
+    const send = (type: string, email = "maria@example.com") =>
+      plugin.options.sendVerificationOTP({ email, otp: "482913", type });
     sendNow.mockClear();
     await send("sign-in");
     await send("email-verification");
+    await send("change-email", "maria.new@example.com");
     await send("forget-password");
-    expect(
-      sendNow.mock.calls.map(([m]) => (m as { data: { purpose: string } }).data.purpose)
-    ).toEqual(["sign-in", "confirm-email"]);
+    const sent = sendNow.mock.calls.map(
+      ([m]) =>
+        m as { template: string; to: { address: string }; data: { purpose: string; code: string } }
+    );
+    expect(sent.map((m) => m.template)).toEqual([
+      "auth.sign_in_code",
+      "auth.sign_in_code",
+      "auth.sign_in_code",
+    ]);
+    expect(sent.map((m) => m.data.purpose)).toEqual(["sign-in", "confirm-email", "change-email"]);
+    expect(sent[2]).toMatchObject({
+      to: { address: "maria.new@example.com" },
+      data: { code: "482913", purpose: "change-email" },
+    });
   });
 });

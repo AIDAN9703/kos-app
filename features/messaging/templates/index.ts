@@ -34,9 +34,7 @@ export type TemplateName =
   | "guest.account_invite"
   | "guest.reply"
   | "auth.sign_in_code"
-  | "auth.verify_email"
   | "auth.reset_password"
-  | "auth.change_email"
   | "auth.two_factor_notice"
   | "owner.paid"
   | "owner.invite"
@@ -122,23 +120,25 @@ export interface TemplateData {
     tripRef: string | null;
   };
   /**
-   * An emailed code. `purpose`: signing in (or signing up), or confirming the
-   * signed-in account's email (the booking's email step, profile's Verify).
+   * An emailed code. `purpose`: signing in (or signing up); confirming the
+   * signed-in account's email (the booking's email step, profile's Verify);
+   * or the profile's email change: approving it from the current address
+   * ("approve-email-change", which names `newEmail`), then making the new
+   * address the account's ("change-email", sent to it).
    */
   "auth.sign_in_code": {
     code: string;
     expiresInMinutes: number;
-    purpose: "sign-in" | "confirm-email";
+    purpose: "sign-in" | "confirm-email" | "approve-email-change" | "change-email";
+    /** approve-email-change: the address the account is changing to. */
+    newEmail?: string | null;
   };
-  /** The profile's email change: the link that confirms the new address, sent to it. */
-  "auth.verify_email": { name: string | null; url: string };
   "auth.reset_password": {
     name: string | null;
     url: string;
     /** An account an admin created has no password yet: the email is its invitation. */
     accountSetup?: boolean;
   };
-  "auth.change_email": { name: string | null; newEmail: string; url: string };
   /**
    * A change to the person's own two-factor (rule 13.2), so someone signed in
    * as them can't change it unnoticed. Never carries a code or a secret.

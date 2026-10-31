@@ -30,14 +30,6 @@ export async function updateAccountDetails(
   }
 }
 
-export async function requestEmailChange(input: Partial<ProfileFormValues>): Promise<ActionResult> {
-  try {
-    return { success: true, data: null, message: await profile.requestMyEmailChange(input) };
-  } catch (error) {
-    return actionError(error, "We couldn't start the change. Please try again.");
-  }
-}
-
 /** Texts about trips and marketing email: consent on the person's customer record. */
 export async function updateContactPreferences(
   input: profile.ContactPreferencesInput

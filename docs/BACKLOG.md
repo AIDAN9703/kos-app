@@ -62,24 +62,6 @@ build, so nothing is blocked.
 
 - **From the sign-in review (2026-10-30).** The fixes that needed no decision are built
   (ARCHITECTURE section 9, "Sign-in safety"). These need you:
-  - **The email change's link (left over from AUTH-2).** Confirm by code is built for
-    sign-up and Verify, but the profile's "change my email" still ends with a "Confirm
-    my new email" link to the new address, and that link works for whoever opens it,
-    signed in or not (it even signs a signed-out browser in). So the old hole is still
-    there by another door: someone signs up with their own address and a password,
-    changes the email to a stranger's, and if the stranger clicks "Confirm my new
-    email", the account takes the stranger's address, the stranger's trips link to it,
-    and the person who signed up keeps their password. Two ways to close it:
-    - **(a) A code for the new address too.** Better Auth's email-code plugin already
-      has this (`/email-otp/request-email-change` and `/email-otp/change-email`, off
-      today): the code goes to the new address and is typed in on the profile, signed
-      in; a confirmed account can be asked for a code from its current address first.
-      Profile's email row gets the same code step as Verify.
-    - **(b) Keep the link, but only in a browser signed in as that account;**
-      anywhere else it says "sign in first". Less to build; opening it on a phone
-      while signed in on a laptop means signing in on the phone.
-    - **Recommendation: (a),** the one rule again. Until you decide, the email change
-      works as today.
   - **Two-factor for brokers (AUTH-8).** Brokers sign in with only an email code, a
     password or Google. Anyone who gets into a broker's inbox sees the broker portal:
     customers' names, emails and phones, the money on their deals, and every unassigned
@@ -718,12 +700,33 @@ Left out on purpose (APP-STATE section 14).
     until the person confirms it with a code.
   - The code email says what it's for: "Your code to confirm your email", or the
     sign-in wording.
-  - Unchanged: the profile's email change is still approved from the old address and
-    confirmed by a link to the new one. That last link works for whoever opens it, so
-    it still has the same hole for the new address (Waiting on Aidan, "The email
-    change's link").
+  - The profile's email change is by code too (next item).
   - The 179 unconfirmed password accounts in the trial confirm at their next code
     sign-in, booking, payment or profile Verify.
+- **The email change by code (AUTH-2's option (a), 2026-10-30).** The profile's "change
+  my email" used to end with a "Confirm my new email" link to the new address that
+  worked for whoever opened it, even signed out (it signed them in). Someone could sign
+  up with their own address and a password, change the email to a stranger's, and the
+  account took the stranger's address and trips the moment the stranger clicked, while
+  they kept the password. Now every step is a code typed into the signed-in profile:
+  - Pencil on the Email row, type the new address, "Email me a code".
+  - A confirmed account first gets a code at its current address ("We emailed a code
+    to …"), and that email names the new address. An unconfirmed account skips this:
+    its address may be a typo, and nothing is linked to it yet.
+  - Then a code to the new address ("Your code to change your KOS Yachts email to this
+    address"). Entering it changes the email, confirmed; the row shows it as Verified,
+    an account with no customer yet links the one with that address (one that has a
+    customer keeps it), and the phone stays verified.
+  - The new address's code works only typed into the account that asked for it: not
+    signed out, not in another account, not to sign in or confirm. An address that
+    already has an account gets no code, and the profile answers the same either way
+    (its "No code?" line says so without saying whether one exists).
+  - Cancel at every step changes nothing. Wrong, expired and too-many-tries codes say
+    so; signed out meanwhile says "For your safety, sign in again to change your
+    email".
+  - Better Auth's link flow (`/change-email`) is off, nothing sends a confirm link any
+    more, and every old link in an inbox (confirm, approve or confirm-new) changes
+    nothing: it opens the profile in a signed-in browser, else sign-in.
 - **Texted sign-in codes outside production** are off unless `ALLOW_REAL_SMS=1`, like
   every other text, so a test on dev or a preview never texts a real phone.
 - **Turnaround per boat** in the boat form. Changing it re-pads the boat's blocks.

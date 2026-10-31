@@ -6,24 +6,49 @@ import { describe, expect, it, vi } from "vitest";
 
 // auth.ts builds the app's own config at import; its database is only touched inside hooks.
 vi.mock("@/database/client", () => ({ db: {}, pool: {} }));
+// Account emails: record what would go out, codes included, instead of sending it.
+const sendNow = vi.hoisted(() => vi.fn(async (_message: unknown) => true));
+vi.mock("@/features/messaging/send", () => ({ sendNow }));
+vi.mock("@vercel/functions", () => ({ waitUntil: (work: Promise<unknown>) => work }));
+// The customer link (linkCustomer runs linkCustomerToUser): record whose, touch no database.
+const linked = vi.hoisted(() => [] as string[]);
+vi.mock("@/shared/lib/use-case", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/shared/lib/use-case")>()),
+  runUseCase: async (_useCase: unknown, input: { userId: string }) => {
+    linked.push(input.userId);
+    return { customerId: "customer-1", linked: true };
+  },
+}));
 
-const { beforeAuthHook, forgetPhoneWhenProvenFromOutside } = await import("./auth");
-const { isEmailChangeToken, readEmailLinkToken } = await import("./verification-token");
+const { auth: app } = await import("./auth");
 
 const ORIGIN = "http://localhost:3000";
 const SECRET = "email-proof-test-secret-email-proof-test";
 
-type Row = { email: string; emailVerified: boolean; phoneVerified: boolean };
+type Row = { id: string; email: string; emailVerified: boolean; phoneVerified: boolean };
+type Sent = {
+  template: string;
+  to: { address: string };
+  data: { code?: string; purpose?: string; newEmail?: string | null; url?: string };
+};
+
+/** The app's emailOTP options as auth.ts configures them (codes, the email change, what each email says). */
+const appEmailCodes = app.options.plugins.find((p) => p.id === "email-otp") as unknown as {
+  options: Parameters<typeof emailOTP>[0];
+};
 
 /**
- * The app's own hooks from auth.ts, run by Better Auth 1.7.7 itself on an
- * in-memory store, with the app's email settings:
- * - an email is confirmed only by a code typed while signed in as that
- *   account; a plain "confirm my email" link is refused (beforeAuthHook);
- * - an email confirmed from outside the account turns phone_verified off in
- *   the same write; one confirmed while signed in as the account leaves it
- *   (forgetPhoneWhenProvenFromOutside). The customer link that follows reads
- *   that row.
+ * The app's own auth rules from auth.ts, run by Better Auth 1.7.7 itself on an
+ * in-memory store: its before and after hooks, its email settings (no confirm
+ * link, the customer link after a proven email), its disabled paths, its
+ * emailOTP options and its phone rule (user.update.before). What the app
+ * would email is recorded (sendNow), codes included.
+ * - An email is confirmed only by a code typed while signed in as that
+ *   account; every email link is refused.
+ * - The profile's email change is by codes typed in the account: a confirmed
+ *   account's current address first, then the new address.
+ * - An email confirmed from outside the account turns phone_verified off in
+ *   the same write; one confirmed or changed inside it leaves it.
  */
 function setUp() {
   const store: Record<string, Record<string, unknown>[]> = {
@@ -32,9 +57,8 @@ function setUp() {
     account: [],
     verification: [],
   };
-  const codes = new Map<string, string>();
-  const linksSent: string[] = [];
-  const approvalsSent: string[] = [];
+  sendNow.mockClear();
+  linked.length = 0;
   const auth = betterAuth({
     baseURL: ORIGIN,
     secret: SECRET,
@@ -44,31 +68,13 @@ function setUp() {
       additionalFields: {
         phoneVerified: { type: "boolean", required: false, defaultValue: false, input: false },
       },
-      // As auth.ts: a confirmed account approves the change from its current address first.
-      changeEmail: {
-        enabled: true,
-        sendChangeEmailConfirmation: async ({ url }) => {
-          approvalsSent.push(url);
-        },
-      },
     },
     emailAndPassword: { enabled: true, autoSignIn: true },
-    emailVerification: {
-      sendOnSignUp: false,
-      autoSignInAfterVerification: false,
-      sendVerificationEmail: async ({ url }) => {
-        linksSent.push(url);
-      },
-    },
-    hooks: { before: beforeAuthHook },
-    databaseHooks: { user: { update: { before: forgetPhoneWhenProvenFromOutside } } },
-    plugins: [
-      emailOTP({
-        sendVerificationOTP: async ({ email, otp, type }) => {
-          codes.set(`${type}:${email}`, otp);
-        },
-      }),
-    ],
+    emailVerification: app.options.emailVerification,
+    disabledPaths: app.options.disabledPaths,
+    hooks: app.options.hooks,
+    databaseHooks: { user: { update: app.options.databaseHooks.user.update } },
+    plugins: [emailOTP(appEmailCodes.options)],
   });
 
   const post = (path: string, body: unknown, cookie = "") =>
@@ -85,11 +91,18 @@ function setUp() {
       .map((cookie) => cookie.split(";")[0])
       .join("; ");
   const row = (email: string) => store.user.find((u) => u.email === email) as Row | undefined;
+  const sent = () => sendNow.mock.calls.map(([message]) => message as Sent);
+  /** The last code emailed to `address` for `purpose`. */
+  const codeTo = (address: string, purpose: string) =>
+    sent()
+      .filter((m) => m.to.address === address && m.data.purpose === purpose)
+      .at(-1)?.data.code;
 
-  return {
+  const t = {
+    store,
     row,
-    linksSent,
-    approvalsSent,
+    sent,
+    codeTo,
     sessionCount: () => store.session.length,
     /** A password sign-up (email unconfirmed, signed in), then a phone verified on it, as phone sign-up leaves one. */
     async signUpWithPhone(email: string): Promise<string> {
@@ -106,51 +119,101 @@ function setUp() {
         await post("/sign-up/email", { email, password: "a-long-password-1", name: "Y" })
       );
     },
+    /** A password sign-up whose email is then confirmed by code (profile's Verify), phone verified too. */
+    async signUpConfirmed(email: string): Promise<string> {
+      const cookie = await t.signUpWithPhone(email);
+      const { code } = await t.askForConfirmCode(email, cookie);
+      expect((await t.typeConfirmCode(email, code, cookie)).status).toBe(200);
+      expect(row(email)).toMatchObject({ emailVerified: true, phoneVerified: true });
+      return cookie;
+    },
+    /** Another session for an account that has a password (a second device). */
+    async signInWithPassword(email: string): Promise<string> {
+      return cookieFrom(await post("/sign-in/email", { email, password: "a-long-password-1" }));
+    },
     async signInWithEmailCode(email: string, cookie = ""): Promise<number> {
       await post("/email-otp/send-verification-otp", { email, type: "sign-in" });
-      return (
-        await post("/sign-in/email-otp", { email, otp: codes.get(`sign-in:${email}`) }, cookie)
-      ).status;
+      return (await post("/sign-in/email-otp", { email, otp: codeTo(email, "sign-in") }, cookie))
+        .status;
+    },
+    /** Tries to sign in with a code that wasn't sent for signing in. */
+    async signInWithCode(email: string, otp: string): Promise<number> {
+      return (await post("/sign-in/email-otp", { email, otp })).status;
+    },
+    async signInWithWrongCode(email: string): Promise<number> {
+      await post("/email-otp/send-verification-otp", { email, type: "sign-in" });
+      return (await post("/sign-in/email-otp", { email, otp: "000000" })).status;
     },
     /** Asks for a code to confirm `email`; the status, and the code if one went out. */
     async askForConfirmCode(
       email: string,
       cookie = ""
     ): Promise<{ status: number; code?: string }> {
-      codes.delete(`email-verification:${email}`);
+      const before = sent().length;
       const response = await post(
         "/email-otp/send-verification-otp",
         { email, type: "email-verification" },
         cookie
       );
-      return { status: response.status, code: codes.get(`email-verification:${email}`) };
+      const code = sent()
+        .slice(before)
+        .find((m) => m.to.address === email && m.data.purpose === "confirm-email")?.data.code;
+      return { status: response.status, code };
     },
     /** Types a code to confirm `email`; the response. */
     typeConfirmCode(email: string, otp: string | undefined, cookie = ""): Promise<Response> {
       return post("/email-otp/verify-email", { email, otp }, cookie);
     },
+    /** The profile's "Email me a code" (no code), or "Continue" with the current address's code. */
+    async askToChange(
+      cookie: string,
+      newEmail: string,
+      otp?: string
+    ): Promise<{ status: number; body: Record<string, unknown> }> {
+      const response = await post(
+        "/email-otp/request-email-change",
+        otp === undefined ? { newEmail } : { newEmail, otp },
+        cookie
+      );
+      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    },
+    /** The profile's "Change email" with the new address's code. */
+    changeEmail(cookie: string, newEmail: string, otp: string | undefined): Promise<Response> {
+      return post("/email-otp/change-email", { newEmail, otp }, cookie);
+    },
+    /** The old link-based change (Better Auth's core /change-email). */
+    oldChangeRequest(cookie: string, newEmail: string): Promise<Response> {
+      return post("/change-email", { newEmail, callbackURL: "/profile/settings" }, cookie);
+    },
+    async sessionEmail(cookie: string): Promise<string | null> {
+      const response = await auth.handler(
+        new Request(`${ORIGIN}/api/auth/get-session`, { headers: { origin: ORIGIN, cookie } })
+      );
+      const body = (await response.json()) as { user?: { email?: string } } | null;
+      return body?.user?.email ?? null;
+    },
     open(link: string, cookie = ""): Promise<Response> {
       return auth.handler(new Request(link, { headers: { origin: ORIGIN, cookie } }));
     },
-    /** A plain "Confirm my email" link as Better Auth made them before this change. */
+    /** A plain "Confirm my email" link as Better Auth made them before AUTH-2. */
     async oldConfirmLink(email: string): Promise<string> {
       const token = await createEmailVerificationToken(SECRET, email);
       return `${ORIGIN}/api/auth/verify-email?token=${token}&callbackURL=${encodeURIComponent("/")}`;
     },
-    /** The profile's email change from a signed-in, unconfirmed account: the link that confirms the new address. */
-    async changeEmail(cookie: string, newEmail: string): Promise<string> {
-      await post("/change-email", { newEmail }, cookie);
-      return linksSent.at(-1) ?? "";
-    },
-    async signInWithWrongCode(email: string): Promise<number> {
-      await post("/email-otp/send-verification-otp", { email, type: "sign-in" });
-      return (await post("/sign-in/email-otp", { email, otp: "000000" })).status;
+    /** One of the old email change's links: the approval to the old address, or the confirm to the new one. */
+    async oldChangeLink(
+      email: string,
+      newEmail: string,
+      requestType: "change-email-confirmation" | "change-email-verification"
+    ): Promise<string> {
+      const token = await createEmailVerificationToken(SECRET, email, newEmail, 3600, {
+        requestType,
+      });
+      return `${ORIGIN}/api/auth/verify-email?token=${token}&callbackURL=${encodeURIComponent("/profile/settings?verified=1")}`;
     },
   };
+  return t;
 }
-
-/** The token in an emailed link. */
-const tokenIn = (link: string) => new URL(link).searchParams.get("token");
 
 /** The refusal's body: a stable code and a plain message. */
 async function refusal(response: Response): Promise<{ code?: string; message?: string }> {
@@ -158,11 +221,16 @@ async function refusal(response: Response): Promise<{ code?: string; message?: s
   return (await response.json()) as { code?: string; message?: string };
 }
 
+/** The error code of a Better Auth answer. */
+async function codeOf(response: Response): Promise<string | undefined> {
+  return ((await response.json()) as { code?: string }).code;
+}
+
 describe("an email is confirmed by a code typed while signed in as that account", () => {
   it("a password sign-up gets no confirm link", async () => {
     const t = setUp();
     await t.signUp("maria@example.com");
-    expect(t.linksSent).toEqual([]);
+    expect(t.sent()).toEqual([]);
     expect(t.row("maria@example.com")).toMatchObject({ emailVerified: false });
   });
 
@@ -222,7 +290,7 @@ describe("an email is confirmed by a code typed while signed in as that account"
     expect(t.row("maria@example.com")).toMatchObject({ emailVerified: false, phoneVerified: true });
   });
 
-  it("a right code keeps the session the person is signed in with", async () => {
+  it("a right code keeps the session the person is signed in with, and links the customer", async () => {
     const t = setUp();
     const cookie = await t.signUpWithPhone("maria@example.com");
     const { code } = await t.askForConfirmCode("maria@example.com", cookie);
@@ -231,6 +299,7 @@ describe("an email is confirmed by a code typed while signed in as that account"
     expect(response.status).toBe(200);
     expect(t.sessionCount()).toBe(sessions);
     expect(response.headers.getSetCookie().some((c) => c.includes("session_token"))).toBe(false);
+    expect(linked).toContain(t.row("maria@example.com")!.id);
   });
 });
 
@@ -248,70 +317,263 @@ describe("an email confirmed from outside the account", () => {
     expect(await t.signInWithWrongCode("maria@example.com")).not.toBe(200);
     expect(t.row("maria@example.com")).toMatchObject({ emailVerified: false, phoneVerified: true });
   });
-
-  it("the email-change link opened signed out turns the phone off", async () => {
-    const t = setUp();
-    const cookie = await t.signUpWithPhone("pat@example.com");
-    const link = await t.changeEmail(cookie, "maria@example.com");
-    expect((await t.open(link)).status).toBe(302);
-    expect(t.row("maria@example.com")).toMatchObject({ emailVerified: true, phoneVerified: false });
-  });
 });
 
-describe("an email confirmed while signed in as the account", () => {
-  it("the booking's email code step keeps the phone", async () => {
+describe("the booking's email code step", () => {
+  it("keeps the phone: it's typed signed in as the account", async () => {
     const t = setUp();
     const cookie = await t.signUpWithPhone("maria@example.com");
     const { code } = await t.askForConfirmCode("maria@example.com", cookie);
     expect((await t.typeConfirmCode("maria@example.com", code, cookie)).status).toBe(200);
     expect(t.row("maria@example.com")).toMatchObject({ emailVerified: true, phoneVerified: true });
   });
-
-  it("the email-change link opened in the same browser keeps the phone", async () => {
-    const t = setUp();
-    const cookie = await t.signUpWithPhone("pat@example.com");
-    const link = await t.changeEmail(cookie, "pat.new@example.com");
-    expect(link).toContain("/verify-email?token=");
-    expect((await t.open(link, cookie)).status).toBe(302);
-    expect(t.row("pat.new@example.com")).toMatchObject({
-      emailVerified: true,
-      phoneVerified: true,
-    });
-  });
 });
 
-describe("the profile's email change keeps its links", () => {
-  it("a confirmed account approves from the old address, then confirms the new one", async () => {
+describe("the profile's email change is by codes typed in the account", () => {
+  it("an unconfirmed account goes straight to the new address's code", async () => {
     const t = setUp();
     const cookie = await t.signUpWithPhone("pat@example.com");
-    const { code } = await t.askForConfirmCode("pat@example.com", cookie);
-    expect((await t.typeConfirmCode("pat@example.com", code, cookie)).status).toBe(200);
+    const { id } = t.row("pat@example.com")!;
 
-    await t.changeEmail(cookie, "pat.new@example.com");
-    expect(t.linksSent).toEqual([]);
-    const approval = t.approvalsSent.at(-1) ?? "";
-    expect(readEmailLinkToken(tokenIn(approval))).toMatchObject({
-      email: "pat@example.com",
-      updateTo: "pat.new@example.com",
-      requestType: "change-email-confirmation",
-    });
+    const asked = await t.askToChange(cookie, "pat.new@example.com");
+    expect(asked).toEqual({ status: 200, body: { success: true } });
+    // Nothing to the current (unconfirmed, maybe mistyped) address; one code to the new one.
+    expect(t.sent().map((m) => [m.to.address, m.data.purpose])).toEqual([
+      ["pat.new@example.com", "change-email"],
+    ]);
 
-    // Approved from the old inbox (any browser): the new address gets its link,
-    // one the app's sendVerificationEmail sends (it names the new address).
-    expect((await t.open(approval)).status).toBe(302);
-    const confirm = t.linksSent.at(-1) ?? "";
-    expect(isEmailChangeToken(tokenIn(confirm))).toBe(true);
-    expect(readEmailLinkToken(tokenIn(confirm))).toMatchObject({
-      updateTo: "pat.new@example.com",
-      requestType: "change-email-verification",
-    });
-    expect(t.row("pat@example.com")).toMatchObject({ emailVerified: true });
-
-    expect((await t.open(confirm, cookie)).status).toBe(302);
+    linked.length = 0;
+    const code = t.codeTo("pat.new@example.com", "change-email");
+    const changed = await t.changeEmail(cookie, "pat.new@example.com", code);
+    expect(changed.status).toBe(200);
     expect(t.row("pat@example.com")).toBeUndefined();
+    // Confirmed by the code; the phone stays (this is inside the account).
     expect(t.row("pat.new@example.com")).toMatchObject({
+      id,
       emailVerified: true,
       phoneVerified: true,
     });
+    // The customer with the new address links to the account, as a confirmed email does.
+    expect(linked).toContain(id);
+    // The session it was typed in carries on, now with the new address.
+    expect(await t.sessionEmail(cookie)).toBe("pat.new@example.com");
+  });
+
+  it("a confirmed account gives a code from its current address first, and can't skip it", async () => {
+    const t = setUp();
+    const cookie = await t.signUpConfirmed("pat@example.com");
+    const { id } = t.row("pat@example.com")!;
+    sendNow.mockClear();
+
+    const asked = await t.askToChange(cookie, "pat.new@example.com");
+    expect(asked).toEqual({ status: 200, body: { success: true, currentEmailCodeSent: true } });
+    // The current address gets a code naming the new one; the new address gets nothing yet.
+    expect(t.sent()).toHaveLength(1);
+    expect(t.sent()[0]).toMatchObject({
+      template: "auth.sign_in_code",
+      to: { address: "pat@example.com" },
+      data: { purpose: "approve-email-change", newEmail: "pat.new@example.com" },
+    });
+    const approval = t.codeTo("pat@example.com", "approve-email-change");
+    expect(approval).toMatch(/^\d{6}$/);
+
+    // No skipping: no new-address code exists, a guess at one is refused,
+    // and asking again only sends the current address another code.
+    const skipped = await t.changeEmail(cookie, "pat.new@example.com", "123456");
+    expect(skipped.status).toBe(400);
+    expect(await codeOf(skipped)).toBe("INVALID_OTP");
+    expect((await t.askToChange(cookie, "pat.new@example.com")).body).toEqual({
+      success: true,
+      currentEmailCodeSent: true,
+    });
+    const wrong = await t.askToChange(cookie, "pat.new@example.com", "000000");
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.code).toBe("INVALID_OTP");
+    expect(t.codeTo("pat.new@example.com", "change-email")).toBeUndefined();
+
+    // The newest current-address code approves it; then the new address gets its code.
+    const latest = t.codeTo("pat@example.com", "approve-email-change")!;
+    expect(await t.askToChange(cookie, "pat.new@example.com", latest)).toEqual({
+      status: 200,
+      body: { success: true },
+    });
+    const code = t.codeTo("pat.new@example.com", "change-email");
+    expect(code).toMatch(/^\d{6}$/);
+
+    linked.length = 0;
+    expect((await t.changeEmail(cookie, "pat.new@example.com", code)).status).toBe(200);
+    expect(t.row("pat.new@example.com")).toMatchObject({
+      id,
+      emailVerified: true,
+      phoneVerified: true,
+    });
+    expect(linked).toContain(id);
+    expect(await t.sessionEmail(cookie)).toBe("pat.new@example.com");
+  });
+
+  it("an approval code is single use, approves only the address it names, and only this session", async () => {
+    const t = setUp();
+    const cookie = await t.signUpConfirmed("pat@example.com");
+    await t.askToChange(cookie, "pat.new@example.com");
+    const approval = t.codeTo("pat@example.com", "approve-email-change")!;
+
+    // Not for another address.
+    const elsewhere = await t.askToChange(cookie, "someone.else@example.com", approval);
+    expect(elsewhere.status).toBe(400);
+    expect(t.codeTo("someone.else@example.com", "change-email")).toBeUndefined();
+
+    expect((await t.askToChange(cookie, "pat.new@example.com", approval)).status).toBe(200);
+    // Spent: it doesn't work twice.
+    const again = await t.askToChange(cookie, "pat.new@example.com", approval);
+    expect(again.status).toBe(400);
+    expect(again.body.code).toBe("INVALID_OTP");
+
+    // "Send a new code" in this session goes straight to the new address...
+    sendNow.mockClear();
+    expect((await t.askToChange(cookie, "pat.new@example.com")).body).toEqual({ success: true });
+    expect(t.sent().map((m) => [m.to.address, m.data.purpose])).toEqual([
+      ["pat.new@example.com", "change-email"],
+    ]);
+    // ...but another session of the same account still has to approve.
+    const otherDevice = await t.signInWithPassword("pat@example.com");
+    expect((await t.askToChange(otherDevice, "pat.new@example.com")).body).toEqual({
+      success: true,
+      currentEmailCodeSent: true,
+    });
+  });
+
+  it("a session's approval is for that change only: once the email moves, the new address approves", async () => {
+    const t = setUp();
+    const laptop = await t.signUpConfirmed("pat@example.com");
+    const phone = await t.signInWithPassword("pat@example.com");
+
+    // The laptop approves pat -> x from pat's inbox, and stops there.
+    await t.askToChange(laptop, "x@example.com");
+    const fromPat = t.codeTo("pat@example.com", "approve-email-change")!;
+    expect((await t.askToChange(laptop, "x@example.com", fromPat)).status).toBe(200);
+
+    // The phone moves the account to y, approved from pat and confirmed by y's code.
+    await t.askToChange(phone, "y@example.com");
+    const alsoFromPat = t.codeTo("pat@example.com", "approve-email-change")!;
+    expect((await t.askToChange(phone, "y@example.com", alsoFromPat)).status).toBe(200);
+    const fromY = t.codeTo("y@example.com", "change-email")!;
+    expect((await t.changeEmail(phone, "y@example.com", fromY)).status).toBe(200);
+
+    // The laptop's old approval (pat -> x) doesn't carry over to y -> x: y approves first.
+    sendNow.mockClear();
+    expect((await t.askToChange(laptop, "x@example.com")).body).toEqual({
+      success: true,
+      currentEmailCodeSent: true,
+    });
+    expect(t.sent().map((m) => [m.to.address, m.data.purpose])).toEqual([
+      ["y@example.com", "approve-email-change"],
+    ]);
+    expect(t.codeTo("x@example.com", "change-email")).toBeUndefined();
+    expect(t.row("y@example.com")).toMatchObject({ emailVerified: true });
+  });
+
+  it("an approval code allows 5 tries and lasts 10 minutes", async () => {
+    const t = setUp();
+    const cookie = await t.signUpConfirmed("pat@example.com");
+    await t.askToChange(cookie, "pat.new@example.com");
+    const approval = t.codeTo("pat@example.com", "approve-email-change")!;
+    const wrongCode = approval === "000000" ? "111111" : "000000";
+    for (let i = 0; i < 5; i += 1) {
+      expect((await t.askToChange(cookie, "pat.new@example.com", wrongCode)).body.code).toBe(
+        "INVALID_OTP"
+      );
+    }
+    const spent = await t.askToChange(cookie, "pat.new@example.com", approval);
+    expect(spent).toMatchObject({ status: 403, body: { code: "TOO_MANY_ATTEMPTS" } });
+
+    await t.askToChange(cookie, "pat.new@example.com");
+    const fresh = t.codeTo("pat@example.com", "approve-email-change")!;
+    for (const row of t.store.verification) {
+      if (String(row.identifier).startsWith("approve-email-change-otp-")) {
+        row.expiresAt = new Date(Date.now() - 1000);
+      }
+    }
+    const late = await t.askToChange(cookie, "pat.new@example.com", fresh);
+    expect(late).toMatchObject({ status: 400, body: { code: "OTP_EXPIRED" } });
+    expect(t.codeTo("pat.new@example.com", "change-email")).toBeUndefined();
+  });
+
+  it("the new address's code works only typed in the account that asked", async () => {
+    const t = setUp();
+    // Someone signs up with their own address and a password (unconfirmed, so no
+    // approval step), then asks to change the email to a stranger's.
+    const theirs = await t.signUp("sam@example.com");
+    expect((await t.askToChange(theirs, "maria@example.com")).status).toBe(200);
+    const code = t.codeTo("maria@example.com", "change-email")!;
+    expect(code).toMatch(/^\d{6}$/);
+
+    // The stranger's email has a code, never a link that does anything by itself.
+    for (const message of t.sent()) {
+      expect(message.template).toBe("auth.sign_in_code");
+      expect(message.data).not.toHaveProperty("url");
+    }
+
+    // Whatever the stranger does with it outside that account changes nothing:
+    // it isn't a link, it doesn't sign in, it doesn't confirm anything.
+    expect((await t.changeEmail("", "maria@example.com", code)).status).toBe(401);
+    expect(await t.signInWithCode("maria@example.com", code)).toBe(400);
+    expect((await t.typeConfirmCode("maria@example.com", code)).status).toBe(403);
+    // Nor typed into another account.
+    const another = await t.signUp("lee@example.com");
+    const elsewhere = await t.changeEmail(another, "maria@example.com", code);
+    expect(elsewhere.status).toBe(400);
+    expect(await codeOf(elsewhere)).toBe("INVALID_OTP");
+
+    // No account took the stranger's address, and none was made for it. (Only
+    // typing this code into sam's own signed-in profile would change it: the
+    // stranger would have to hand it over, which the email warns against.)
+    expect(t.row("maria@example.com")).toBeUndefined();
+    expect(t.row("sam@example.com")).toMatchObject({ emailVerified: false });
+    expect(t.row("lee@example.com")).toMatchObject({ emailVerified: false });
+  });
+
+  it("an address that already has an account gets nothing, and the answer is the same", async () => {
+    const t = setUp();
+    await t.signUp("maria@example.com");
+    const theirs = await t.signUp("sam@example.com");
+    sendNow.mockClear();
+
+    const taken = await t.askToChange(theirs, "maria@example.com");
+    const free = await t.askToChange(theirs, "nobody@example.com");
+    expect(taken).toEqual(free);
+    expect(t.sent().map((m) => m.to.address)).toEqual(["nobody@example.com"]);
+    const guessed = await t.changeEmail(theirs, "maria@example.com", "123456");
+    expect(guessed.status).toBe(400);
+    expect(t.row("sam@example.com")).toBeDefined();
+  });
+
+  it("asking signed out is refused and sends nothing", async () => {
+    const t = setUp();
+    expect((await t.askToChange("", "pat.new@example.com")).status).toBe(401);
+    expect((await t.changeEmail("", "pat.new@example.com", "123456")).status).toBe(401);
+    expect(t.sent()).toEqual([]);
+  });
+
+  it("the old link-based change is off, and its old links change nothing", async () => {
+    const t = setUp();
+    const cookie = await t.signUpConfirmed("pat@example.com");
+    sendNow.mockClear();
+
+    expect((await t.oldChangeRequest(cookie, "pat.new@example.com")).status).toBe(404);
+    expect(t.sent()).toEqual([]);
+
+    for (const requestType of ["change-email-confirmation", "change-email-verification"] as const) {
+      const link = await t.oldChangeLink("pat@example.com", "pat.new@example.com", requestType);
+      const signedIn = await t.open(link, cookie);
+      expect(signedIn.status).toBe(302);
+      expect(signedIn.headers.get("location")).toBe("/profile/settings?confirm=code");
+      const signedOut = await t.open(link);
+      expect(signedOut.status).toBe(302);
+      expect(signedOut.headers.get("location")).toBe("/sign-in");
+      expect(signedOut.headers.getSetCookie()).toEqual([]);
+    }
+    expect(t.row("pat.new@example.com")).toBeUndefined();
+    expect(t.row("pat@example.com")).toMatchObject({ emailVerified: true, phoneVerified: true });
+    expect(t.sent()).toEqual([]);
   });
 });

@@ -13,6 +13,9 @@ import {
 import { waitUntil } from "@vercel/functions";
 import { compare, hash } from "bcryptjs";
 import { and, count, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { createHash, randomInt, timingSafeEqual } from "node:crypto";
+// zod's v4 email rule, as Better Auth's endpoints check an address (they check it again).
+import * as z from "zod/v4";
 
 import { db } from "@/database/client";
 import {
@@ -36,12 +39,11 @@ import { ac, roles, DEFAULT_ROLE, parseRoles } from "./permissions";
 import { phoneBookingPlugin } from "./phone-booking-plugin";
 import { displayName, toSessionUser } from "./session-user";
 import { stepUpStillValid } from "./step-up";
-import { isEmailChangeToken, readEmailLinkToken } from "./verification-token";
 
 /**
  * The one authentication setup for the whole app: email + password, Google,
- * a code by email (sign-in and sign-up, and confirming the signed-in
- * account's email: never a link), texted codes in the booking flow,
+ * a code by email (sign-in and sign-up, confirming the signed-in account's
+ * email, and changing it: never a link), texted codes in the booking flow,
  * admin two-factor (TOTP and backup codes), roles, and the signed-in session.
  *
  * Server code reads the session through shared/lib/utils/auth-utils.ts;
@@ -109,6 +111,27 @@ function logCodeInDevelopment(kind: string, email: string, code: string) {
     console.info(`[auth] ${kind} code for ${email}: ${code}`);
 }
 
+type CodePurpose = TemplateData["auth.sign_in_code"]["purpose"];
+
+/** What each kind of emailOTP code says it's for; null: that flow is off and nothing is sent. */
+const CODE_PURPOSES: Record<
+  "sign-in" | "email-verification" | "forget-password" | "change-email",
+  CodePurpose | null
+> = {
+  "sign-in": "sign-in",
+  "email-verification": "confirm-email",
+  "change-email": "change-email",
+  "forget-password": null,
+};
+
+/** How each code is named in the development log. */
+const CODE_LOG_KINDS: Record<CodePurpose, string> = {
+  "sign-in": "sign-in",
+  "confirm-email": "email confirmation",
+  "approve-email-change": "email change approval",
+  "change-email": "new email",
+};
+
 /**
  * Sends an account email without making the request wait for it (no timing
  * hint about whether an account exists), kept alive past the response on
@@ -162,21 +185,25 @@ async function linkCustomer(userId: string): Promise<void> {
  * So whenever an email is confirmed from outside the account, phone_verified
  * goes false in the same write that confirms the email, before any customer
  * link can read it. From outside means: an email-code sign-in into an
- * unconfirmed account (always, as Better Auth treats it), the profile's
- * email-change link opened while not signed in as that account
- * (user.update.before below), a finished password reset (onPasswordReset)
- * and a first confirmation by accepting an owner invite (acceptInvite in
+ * unconfirmed account (always, as Better Auth treats it; user.update.before
+ * below), a finished password reset (onPasswordReset) and a first
+ * confirmation by accepting an owner invite (acceptInvite in
  * owner-accounts.service.ts). The cost: someone who signed up by text and
  * later confirms their email from outside signs in by email after that, not
  * by text.
  *
- * Confirming by code (the booking's email step, profile's Verify) leaves the
- * phone alone: beforeAuthHook refuses that code unless the request is signed
- * in as that account, and that person proved the phone as well. Its path stays
- * in the list as a second guard, should that refusal ever let one through. A
- * plain "confirm my email" link no longer confirms anything (also
- * beforeAuthHook), so the only links that reach "/verify-email" are the email
- * change's.
+ * Everything else that confirms an email happens inside the account and
+ * leaves the phone alone, since that person proved the phone as well:
+ * - a confirm code (the booking's email step, profile's Verify):
+ *   beforeAuthHook refuses it unless the request is signed in as that email.
+ *   Its path stays in the list as a second guard, should that refusal ever
+ *   let one through.
+ * - the profile's email change (/email-otp/change-email, not in the list):
+ *   Better Auth's own session check signs it in as the account, and its code
+ *   is stored under the account's current address (EMAIL_CHANGE_REQUEST_PATH).
+ * No link confirms anything any more: beforeAuthHook turns every
+ * "/verify-email" token away before it's read. That path stays in the list as
+ * a second guard too, where it always counts as from outside.
  */
 const EMAIL_PROOF_PATHS = new Set([
   "/sign-in/email-otp",
@@ -184,29 +211,17 @@ const EMAIL_PROOF_PATHS = new Set([
   "/email-otp/verify-email",
 ]);
 
-/**
- * The address a request proves it reads mail for: the email code's, or, for
- * an email-change link, the account's address when the change was asked for
- * (Better Auth has checked the token's signature before it confirms anything).
- */
-export function provenEmail(request: {
-  path?: string;
-  body?: unknown;
-  query?: unknown;
-}): string | null {
-  if (request.path === "/verify-email") {
-    return (
-      readEmailLinkToken((request.query as { token?: unknown } | undefined)?.token)?.email ?? null
-    );
-  }
+/** The address a request proves it reads mail for: the email code's (null for a link, which proves nothing now). */
+export function provenEmail(request: { path?: string; body?: unknown }): string | null {
+  if (request.path === "/verify-email") return null;
   const email = (request.body as { email?: unknown } | undefined)?.email;
   return typeof email === "string" ? email.toLowerCase() : null;
 }
 
 /**
  * Whether an email confirmed on this path was confirmed from outside the
- * account: an email-code sign-in always is; an email-change link or a
- * confirm code is unless the request is signed in as the address it proves.
+ * account: an email-code sign-in always is; a confirm code is unless the
+ * request is signed in as the address it proves (a link proves none).
  */
 export function confirmedFromOutside(
   path: string,
@@ -245,16 +260,17 @@ export const forgetPhoneWhenProvenFromOutside: UserUpdateBefore = async (data, c
  * owner's trips then linked to it. A code works only inside the account.
  * (The real owner can still sign in with an email code: Better Auth's
  * revokeUnprovenAccountAccess clears an unconfirmed account's password and
- * sessions first.)
- *
- * The email change keeps its links: an approval to the old address, then a
- * confirm link to the new one. Their tokens name the new address (updateTo)
- * and come from the signed-in account's own request (/change-email).
+ * sessions first.) The profile's email change is by code too
+ * (EMAIL_CHANGE_REQUEST_PATH, below).
  */
 const CONFIRM_BY_CODE_PAGE = "/profile/settings?confirm=code";
 
-/** Where an old plain "Confirm my email" link lands: the code step if signed in, else sign-in. */
-export function plainConfirmLinkTarget(signedIn: boolean): string {
+/**
+ * Where an old email link lands ("Confirm my email", or the email change's
+ * approve and confirm links): the profile, with the code step open, if
+ * signed in, else sign-in. It confirms and changes nothing.
+ */
+export function oldEmailLinkTarget(signedIn: boolean): string {
   return signedIn ? CONFIRM_BY_CODE_PAGE : "/sign-in";
 }
 
@@ -277,8 +293,9 @@ function signInFirstError(step: "send" | "verify"): APIError {
 
 /**
  * The before-hook half of confirming by code:
- * - GET /verify-email with a plain token (anything but an email-change link)
- *   is refused. An old link still in an inbox redirects, with no error page,
+ * - GET /verify-email is refused, whatever its token: nothing in the app
+ *   sends a link to it any more. An old link still in an inbox (a plain
+ *   confirm link, or the old email change's) redirects, with no error page,
  *   to the profile's code step in a signed-in browser, else to sign-in.
  * - /email-otp/verify-email, and asking for an email-verification code, need
  *   a session whose email is the one in the body.
@@ -288,15 +305,12 @@ async function confirmByCodeOnly(
   ctx: Parameters<typeof getSessionFromCtx>[0] & {
     path?: string;
     body?: unknown;
-    query?: unknown;
     redirect: (url: string) => Error;
   }
 ): Promise<boolean> {
   if (ctx.path === "/verify-email") {
-    const token = (ctx.query as { token?: unknown } | undefined)?.token;
-    if (isEmailChangeToken(token)) return true;
     const signedIn = await getSessionFromCtx(ctx);
-    throw ctx.redirect(plainConfirmLinkTarget(Boolean(signedIn)));
+    throw ctx.redirect(oldEmailLinkTarget(Boolean(signedIn)));
   }
   const body = ctx.body as { email?: unknown; type?: unknown } | undefined;
   const step =
@@ -308,6 +322,184 @@ async function confirmByCodeOnly(
   if (!step) return false;
   const signedIn = await getSessionFromCtx(ctx);
   if (!signedInAs(signedIn?.user.email, body?.email)) throw signInFirstError(step);
+  return true;
+}
+
+/**
+ * The profile's email change, by code (AUTH-2's option (a)), on Better Auth's
+ * emailOTP change-email. The old link flow (core /change-email: an approve
+ * link to the old address, then a "Confirm my new email" link to the new one)
+ * is off. That last link worked for whoever opened it, even signed out (it
+ * signed them in): someone could sign up with their own address and a
+ * password, change the email to a stranger's, and the account took the
+ * stranger's address and trips the moment the stranger clicked, while the
+ * person who signed up kept the password.
+ *
+ * Now every step is typed into the signed-in profile:
+ * 1. A CONFIRMED account proves its current inbox first. Asking for the
+ *    change (/email-otp/request-email-change) without a code emails one to
+ *    the current address, naming the new one; asking again with it spends it.
+ * 2. Better Auth emails a code to the new address. To an address that already
+ *    has an account it sends nothing and answers the same, so the profile
+ *    can't be used to find out who has an account.
+ * 3. /email-otp/change-email with that code sets the new email, confirmed,
+ *    links the customer with it (afterEmailVerification) and puts the new
+ *    email in the session cookie. Better Auth's session check
+ *    (sensitiveSessionMiddleware) holds both endpoints to a signed-in
+ *    account, and the code is stored under the account's current address and
+ *    the new one, so it works nowhere else: not signed out, not in another
+ *    account, not to sign in or to confirm. The phone stays verified: this is
+ *    inside the account (EMAIL_PROOF_PATHS).
+ *
+ * Why this and not the plugin's changeEmail.verifyCurrentEmail: that asks
+ * EVERY account for a code from its current address, and an unconfirmed
+ * account's address may be a typo nobody reads (nothing is linked to it yet),
+ * so it could never fix it. This asks only a confirmed one. Its code is its
+ * own kind (approve-email-change-otp-<current>-<new>), kept as the plugin
+ * keeps its codes (hashed, "<hash>:<tries>", in Better Auth's verification
+ * table) and spent the same way: single use, 5 tries, 10 minutes. It approves
+ * only the change its email names. A right one marks this session approved
+ * for that change (this current address to that new one) while the code
+ * would have lasted, so "Send a new code" for the new address doesn't ask for
+ * another. Once the account's address is something else (changed in another
+ * session, say), that mark approves nothing: the new current address must
+ * approve.
+ *
+ * Better Auth's session check here is that the session is valid, not how old
+ * it is (1.7.7); the code from the current inbox is what a confirmed account
+ * must show.
+ */
+const EMAIL_CHANGE_REQUEST_PATH = "/email-otp/request-email-change";
+
+/** The approval code's identifier: the account's current address, and the address it approves. */
+const approvalCodeId = (current: string, next: string) =>
+  `approve-email-change-otp-${current}-${next}`;
+
+/** Marks a session that spent an approval code; the row's value is that code's identifier (both addresses). */
+const approvedSessionId = (sessionId: string) => `email-change-approved-${sessionId}`;
+
+const minutesFromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000);
+
+/** As the emailOTP plugin keeps a code with storeOTP "hashed": SHA-256, base64url, no padding. */
+const hashCode = (code: string) => createHash("sha256").update(code).digest("base64url");
+
+function sameHash(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+/** Better Auth's own answers to a code (the emailOTP plugin's), which the browser already words. */
+function codeError(code: "INVALID_OTP" | "OTP_EXPIRED" | "TOO_MANY_ATTEMPTS"): APIError {
+  if (code === "TOO_MANY_ATTEMPTS")
+    return new APIError("FORBIDDEN", { code, message: "Too many attempts" });
+  return new APIError("BAD_REQUEST", {
+    code,
+    message: code === "OTP_EXPIRED" ? "OTP expired" : "Invalid OTP",
+  });
+}
+
+type HookContext = Parameters<typeof getSessionFromCtx>[0];
+type InternalAdapter = HookContext["context"]["internalAdapter"];
+
+/**
+ * Spends an approval code the way the plugin spends its own: the row is
+ * taken first, so only one right try can win; a wrong one puts it back with
+ * one more try counted, and the 5th wrong try leaves it spent.
+ */
+async function spendApprovalCode(
+  adapter: InternalAdapter,
+  identifier: string,
+  code: string
+): Promise<void> {
+  const existing = await adapter.findVerificationValue(identifier);
+  if (existing && existing.expiresAt < new Date()) {
+    await adapter.deleteVerificationByIdentifier(identifier);
+    throw codeError("OTP_EXPIRED");
+  }
+  const taken = await adapter.consumeVerificationValue(identifier);
+  if (!taken) throw codeError("INVALID_OTP");
+  const split = taken.value.lastIndexOf(":");
+  if (split < 0) throw codeError("INVALID_OTP");
+  const stored = taken.value.slice(0, split);
+  const tries = Number.parseInt(taken.value.slice(split + 1), 10) || 0;
+  if (tries >= SIGN_IN_CODE_TRIES) throw codeError("TOO_MANY_ATTEMPTS");
+  if (!sameHash(hashCode(code), stored)) {
+    await adapter.createVerificationValue({
+      identifier,
+      value: `${stored}:${tries + 1}`,
+      expiresAt: taken.expiresAt,
+    });
+    throw codeError("INVALID_OTP");
+  }
+}
+
+/** Emails a confirmed account's current address the code that approves changing it to `newEmail`. */
+async function sendApprovalCode(
+  adapter: InternalAdapter,
+  user: { id: string; email: string; name: string },
+  newEmail: string
+): Promise<void> {
+  const code = String(randomInt(1_000_000)).padStart(6, "0");
+  const identifier = approvalCodeId(user.email.toLowerCase(), newEmail);
+  // A new code replaces the last one, as the plugin's do.
+  await adapter.deleteVerificationByIdentifier(identifier);
+  await adapter.createVerificationValue({
+    identifier,
+    value: `${hashCode(code)}:0`,
+    expiresAt: minutesFromNow(SIGN_IN_CODE_MINUTES),
+  });
+  logCodeInDevelopment(CODE_LOG_KINDS["approve-email-change"], user.email, code);
+  sendAuthEmail(
+    "auth.sign_in_code",
+    { address: user.email, name: user.name },
+    { code, expiresInMinutes: SIGN_IN_CODE_MINUTES, purpose: "approve-email-change", newEmail },
+    user.id
+  );
+}
+
+/**
+ * The before-hook half of the email change, on /email-otp/request-email-change.
+ * True when it emailed the current address an approval code (the request
+ * stops there); false to let Better Auth carry on and email the new address:
+ * an unconfirmed account, an approval code just spent, or this session
+ * already approved for that address. Anything else from a confirmed account
+ * is refused here, so it never reaches the endpoint unapproved.
+ */
+async function approveEmailChangeFirst(ctx: HookContext & { body?: unknown }): Promise<boolean> {
+  const current = await getSessionFromCtx(ctx);
+  if (!current) {
+    throw new APIError("UNAUTHORIZED", { code: "UNAUTHORIZED", message: "Unauthorized" });
+  }
+  if (!current.user.emailVerified) return false;
+  const body = (ctx.body ?? {}) as { newEmail?: unknown; otp?: unknown };
+  const email = current.user.email.toLowerCase();
+  const newEmail = typeof body.newEmail === "string" ? body.newEmail.toLowerCase() : "";
+  if (!z.email().safeParse(newEmail).success) {
+    throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Invalid email" });
+  }
+  if (newEmail === email) throw new APIError("BAD_REQUEST", { message: "Email is the same" });
+
+  const adapter = ctx.context.internalAdapter;
+  const change = approvalCodeId(email, newEmail);
+  const sessionApproval = approvedSessionId(current.session.id);
+  if (typeof body.otp === "string" && body.otp.trim() !== "") {
+    await spendApprovalCode(adapter, change, body.otp.trim());
+    await adapter.deleteVerificationByIdentifier(sessionApproval);
+    await adapter.createVerificationValue({
+      identifier: sessionApproval,
+      value: change,
+      expiresAt: minutesFromNow(SIGN_IN_CODE_MINUTES),
+    });
+    // Spent here. Better Auth would only log a warning about a code it doesn't ask for.
+    delete body.otp;
+    return false;
+  }
+  // This exact change: the same current address too, so an approval from an
+  // address the account has since left approves nothing.
+  const approval = await adapter.findVerificationValue(sessionApproval);
+  if (approval && approval.expiresAt > new Date() && approval.value === change) return false;
+  await sendApprovalCode(adapter, current.user, newEmail);
   return true;
 }
 
@@ -544,7 +736,11 @@ async function refuseAdminPluginWithoutStepUp(
 /**
  * Runs before every auth endpoint.
  * - An email is confirmed only by a code typed while signed in as that
- *   account; a plain confirm link is refused (confirmByCodeOnly).
+ *   account; every email link is refused (confirmByCodeOnly).
+ * - A confirmed account approves an email change with a code from its
+ *   current address first (approveEmailChangeFirst): the first ask answers
+ *   { success: true, currentEmailCodeSent: true } and sends nothing to the
+ *   new address.
  * - The admin plugin's endpoints need a passed step-up (refuseAdminPluginWithoutStepUp).
  * - For an account with two-factor on, signed in (a sign-in challenge has no
  *   session yet, and the plugin guards that itself; an account still
@@ -554,6 +750,12 @@ async function refuseAdminPluginWithoutStepUp(
  */
 export const beforeAuthHook = createAuthMiddleware(async (ctx) => {
   if (await confirmByCodeOnly(ctx)) return;
+  if (ctx.path === EMAIL_CHANGE_REQUEST_PATH) {
+    if (await approveEmailChangeFirst(ctx)) {
+      return ctx.json({ success: true, currentEmailCodeSent: true });
+    }
+    return;
+  }
   if (ctx.path?.startsWith("/admin/") && !ADMIN_PLUGIN_OPEN_PATHS.has(ctx.path)) {
     await refuseAdminPluginWithoutStepUp(ctx);
     return;
@@ -663,17 +865,20 @@ const options = {
     // reset a changed email's or phone's verified flag. Better Auth's generic
     // update endpoint wouldn't, so it's off.
     "/update-user",
-    // The email-code plugin's password reset and email change: the links below
-    // already do both, with their own approvals. The code is for signing in.
+    // The email-code plugin's password reset: the reset link below does it.
+    // (Its email change by code is on: EMAIL_CHANGE_REQUEST_PATH, above.)
     "/email-otp/request-password-reset",
     "/forget-password/email-otp",
     "/email-otp/reset-password",
-    "/email-otp/request-email-change",
-    "/email-otp/change-email",
     // The public "send the confirm link again", which answered anyone without a
     // session. An email is confirmed by a code now (beforeAuthHook), so nothing
     // in the app asks for that link.
     "/send-verification-email",
+    // The email change by link, whose last link worked for whoever opened it.
+    // The profile changes the email by code (emailOTP's change-email). Off on
+    // the server too: user.changeEmail isn't enabled and there's no
+    // sendVerificationEmail, so auth.api.changeEmail refuses.
+    "/change-email",
   ],
 
   database: drizzleAdapter(db, {
@@ -706,24 +911,8 @@ const options = {
       phoneVerified: { type: "boolean", required: false, defaultValue: false, input: false },
       username: { type: "string", required: false, input: false, returned: false },
     },
-    // The new address is confirmed by email before it replaces the old one;
-    // a verified account approves from its current address first.
-    changeEmail: {
-      enabled: true,
-      sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
-        logLinkInDevelopment("email change approval", user.email, url);
-        sendAuthEmail(
-          "auth.change_email",
-          { address: user.email, name: user.name },
-          {
-            name: firstNameOf(user),
-            newEmail,
-            url,
-          },
-          user.id
-        );
-      },
-    },
+    // No changeEmail here: Better Auth's link-based change is off. The profile
+    // changes the email by code (emailOTP's changeEmail, EMAIL_CHANGE_REQUEST_PATH).
   },
 
   session: {
@@ -798,39 +987,24 @@ const options = {
   },
 
   // An email is confirmed by a code typed while signed in (VerifyEmailStep),
-  // never by a link: see confirmByCodeOnly.
+  // and changed by codes typed in the profile, never by a link: see
+  // confirmByCodeOnly and EMAIL_CHANGE_REQUEST_PATH.
   emailVerification: {
     // No "Confirm my email" link after a password sign-up: the sign-up form
     // shows the code step instead.
     sendOnSignUp: false,
-    // Off. It only ever applied to a plain confirm link (refused now) and to
-    // the code, where it swapped the signed-in session for a new one, leaving
-    // the old one behind and dropping an admin's step-up stamp. The code is
-    // typed signed in as the account, so that session carries on. The email
-    // change's link signs a signed-out browser in by itself (Better Auth's
-    // change-email step makes a session when there's none), with or without this.
+    // Off. It only ever applied to a confirm link (refused now) and to the
+    // code, where it swapped the signed-in session for a new one, leaving the
+    // old one behind and dropping an admin's step-up stamp. The code is typed
+    // signed in as the account, so that session carries on.
     autoSignInAfterVerification: false,
-    // Used only by the profile's email change now: the link that confirms the
-    // NEW address (to: that address). A plain "confirm my email" token isn't
-    // sent; nothing in the app asks for one any more.
-    sendVerificationEmail: async ({ user, url, token }) => {
-      if (!isEmailChangeToken(token)) {
-        console.info(`[auth] a plain confirm-email link for user ${user.id} was not sent`);
-        return;
-      }
-      logLinkInDevelopment("new email confirmation", user.email, url);
-      sendAuthEmail(
-        "auth.verify_email",
-        { address: user.email, name: user.name },
-        {
-          name: firstNameOf(user),
-          url,
-        },
-        user.id
-      );
-    },
-    // A newly proven email links the customer with it. Its phone flag was
-    // settled in the same write (user.update.before).
+    // No sendVerificationEmail: nothing sends a confirm link any more. Without
+    // it Better Auth sends none (sign-up, a Google sign-in with an unconfirmed
+    // address) and refuses its link-based email change.
+    //
+    // A newly proven email links the customer with it: a confirm code, and an
+    // email change's new address (emailOTP's change-email calls this too). Its
+    // phone flag was settled in the same write (user.update.before).
     afterEmailVerification: async (user) => {
       await linkCustomer(user.id);
     },
@@ -861,6 +1035,11 @@ const options = {
       "/sign-in/email-otp": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
       "/email-otp/check-verification-otp": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
       "/email-otp/verify-email": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
+      // The email change (the plugin's default is 3): asking for it sends the
+      // current address's approval code, the same path takes that code (its
+      // tries), then sends the new address's; the change takes that one.
+      "/email-otp/request-email-change": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
+      "/email-otp/change-email": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
       // Two-factor codes sent over HTTP, such as a password sign-in's challenge
       // from the browser (the plugin's default is 3 per 10 seconds). The admin
       // step-up form runs as a server action calling auth.api, which these
@@ -924,17 +1103,24 @@ const options = {
       storeOTP: "hashed",
       disableSignUp: false,
       rateLimit: { window: 10 * 60, max: 3 },
-      // The email says what the code is for: signing in, or confirming the
-      // signed-in account's email (asked for only signed in as it, beforeAuthHook).
-      // The password-reset and email-change codes belong to endpoints that are
-      // off (disabledPaths), so a code of those kinds is never sent.
+      // The profile's email change: a code to the new address, typed in the
+      // signed-in profile. verifyCurrentEmail stays off: beforeAuthHook asks a
+      // confirmed account (only) for a code from its current address first
+      // (the comment over EMAIL_CHANGE_REQUEST_PATH says why).
+      changeEmail: { enabled: true, verifyCurrentEmail: false },
+      // The email says what the code is for: signing in; confirming the
+      // signed-in account's email (asked for only signed in as it,
+      // beforeAuthHook); or making the new address of an email change the
+      // account's (to that address). The password-reset code belongs to
+      // endpoints that are off (disabledPaths), so it's never sent. (The
+      // current address's approval code is sent by sendApprovalCode.)
       sendVerificationOTP: async ({ email, otp, type }) => {
-        if (type !== "sign-in" && type !== "email-verification") {
+        const purpose = CODE_PURPOSES[type];
+        if (!purpose) {
           console.info(`[auth] a ${type} code was asked for; that flow is off, nothing sent`);
           return;
         }
-        const purpose = type === "sign-in" ? "sign-in" : "confirm-email";
-        logCodeInDevelopment(purpose === "sign-in" ? "sign-in" : "email confirmation", email, otp);
+        logCodeInDevelopment(CODE_LOG_KINDS[purpose], email, otp);
         sendAuthEmail(
           "auth.sign_in_code",
           { address: email },

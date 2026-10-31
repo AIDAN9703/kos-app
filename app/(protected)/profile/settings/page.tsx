@@ -1,12 +1,10 @@
 import { redirect } from "next/navigation";
 import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { SignOutButton } from "@/features/auth/components/SignOutButton";
-import {
-  requestEmailChange,
-  updateAccountDetails,
-} from "@/features/profile/actions/account.actions";
+import { updateAccountDetails } from "@/features/profile/actions/account.actions";
 import { BillingPortalButton } from "@/features/profile/components/BillingPortalButton";
 import { PageHeader } from "@/features/profile/components/PageHeader";
+import { EmailChangeField } from "@/features/profile/components/settings/EmailChangeField";
 import { EditableField } from "@/shared/components/EditableField";
 import { NotificationPreferencesForm } from "@/features/profile/components/settings/NotificationPreferencesForm";
 import { PasswordSection } from "@/features/profile/components/settings/PasswordSection";
@@ -26,12 +24,12 @@ import {
 export default async function AccountSettingsPage({
   searchParams,
 }: {
-  /** verified=1: back from the email change's link. confirm=code: an old "Confirm my email" link, which now opens the code step. */
-  searchParams: Promise<{ verified?: string; confirm?: string }>;
+  /** confirm=code: an old email link (confirm, or the old email change's), which now opens the code step. */
+  searchParams: Promise<{ confirm?: string }>;
 }) {
   await requireSessionFor("/profile/settings");
   // The account, how this person can sign in, and where they're signed in.
-  const [account, { hasPassword, googleAccountId, deviceCount }, contact, { verified, confirm }] =
+  const [account, { hasPassword, googleAccountId, deviceCount }, contact, { confirm }] =
     await Promise.all([getMyAccount(), getMySignIn(), getMyContactPreferences(), searchParams]);
   if (!account) redirect("/sign-in");
 
@@ -66,21 +64,19 @@ export default async function AccountSettingsPage({
             displayValue={[account.firstName, account.lastName].filter(Boolean).join(" ") || null}
             onSave={updateAccountDetails}
           />
-          <EditableField
-            label="Email"
-            fields={[{ key: "email", label: "Email address", type: "email", required: true }]}
-            values={{ email: account.email }}
-            description="Your trips, links to pay and receipts go here. A new address is confirmed by email before it's used."
+          {/* Changed with codes typed here (the current address's first, when it's confirmed), never a link. */}
+          <EmailChangeField
+            email={account.email}
+            verified={account.emailVerified}
             aside={
               account.emailVerified ? (
                 <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
-                  {verified ? "Verified just now" : "Verified"}
+                  Verified
                 </span>
               ) : (
                 <VerifyEmailButton email={account.email} startOpen={confirm === "code"} />
               )
             }
-            onSave={requestEmailChange}
           />
           <EditableField
             label="Phone"

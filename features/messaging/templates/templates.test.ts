@@ -397,11 +397,55 @@ describe("the account templates", () => {
     );
   });
 
-  it("the confirm link is for a new address (the profile's email change)", () => {
-    const { subject, text } = renderEmail("auth.verify_email", SAMPLES["auth.verify_email"]);
-    expect(subject).toBe("Confirm your new email — KOS Yachts");
-    expect(text).toContain("the new email for your KOS Yachts account");
-    expect(text).toContain("Confirm my new email: https://kos.test/verify?token=abc");
+  it("the email change's first code, to the current address, names the new one", () => {
+    const data = {
+      code: "482913",
+      expiresInMinutes: 10,
+      purpose: "approve-email-change",
+      newEmail: "maria.new@example.com",
+    } as const;
+    const { subject, previewText, text } = renderEmail("auth.sign_in_code", data);
+    expect(subject).toBe("Your code to change your email — KOS Yachts");
+    expect(previewText).toBe(
+      "482913 approves changing your email to maria.new@example.com. It works for 10 minutes."
+    );
+    expect(text).toContain("\n\n482913\n\n");
+    expect(text).toContain(
+      "Someone signed in to your KOS Yachts account asked to change its email to maria.new@example.com. If that was you, here's your code to approve it."
+    );
+    expect(text).toContain("Don't share the code with anyone, and change your password.");
+    expect(text).not.toMatch(/https?:\/\//);
+    expect(text).not.toMatch(/sign in to|sign-in code/i);
+    expect(renderSms("auth.sign_in_code", data)).toBe(
+      "482913 is your KOS Yachts code to change your email to maria.new@example.com. It works for 10 minutes."
+    );
+  });
+
+  it("the email change's code to the new address says what it does, with no link", () => {
+    const data = { code: "482913", expiresInMinutes: 10, purpose: "change-email" } as const;
+    const { subject, previewText, text } = renderEmail("auth.sign_in_code", data);
+    expect(subject).toBe("Your code to change your KOS Yachts email to this address");
+    expect(previewText).toBe(
+      "482913 makes this the email on your KOS Yachts account. It works for 10 minutes."
+    );
+    expect(text).toContain("\n\n482913\n\n");
+    expect(text).toContain("Here's your code to make this the email on your KOS Yachts account.");
+    expect(text).toContain("You can ignore this email; nothing changes.");
+    expect(text).toContain("Don't share the code with anyone.");
+    expect(text).not.toMatch(/https?:\/\//);
+    expect(text).not.toMatch(/sign in|sign-in/i);
+    expect(renderSms("auth.sign_in_code", data)).toBe(
+      "482913 is your KOS Yachts code to change your email to this address. It works for 10 minutes."
+    );
+  });
+
+  it("no account email carries a confirm link any more", () => {
+    const names = TEMPLATE_NAMES.filter((name) => name.startsWith("auth."));
+    expect(names.sort()).toEqual([
+      "auth.reset_password",
+      "auth.sign_in_code",
+      "auth.two_factor_notice",
+    ]);
   });
 
   it("the account setup variant of the reset email keeps today's invitation copy", () => {

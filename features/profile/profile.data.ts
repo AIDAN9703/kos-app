@@ -26,7 +26,7 @@ import {
 } from "@/shared/lib/errors";
 import { assertSignedIn, authRequestHeaders, hasRole } from "@/shared/lib/utils/auth-utils";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
-import { emailSchema, passwordSchema } from "@/shared/lib/validation/common";
+import { passwordSchema } from "@/shared/lib/validation/common";
 
 /**
  * Profile data layer: the signed-in person's own account, how they hear from
@@ -104,8 +104,9 @@ function samePhone(a: string | null | undefined, b: string | null | undefined): 
 /**
  * Update any subset of the editable account fields. The merged record is
  * validated as a whole (so a required name can't be blanked), but only the
- * keys that were passed are written. Email changes go through
- * requestMyEmailChange, which confirms the new address first.
+ * keys that were passed are written. The email isn't one: the profile
+ * changes it with codes from the browser (EmailChangeField, Better Auth's
+ * emailOTP change-email), which confirm the new address first.
  */
 export async function updateMyAccount(input: Partial<ProfileFormValues>): Promise<void> {
   const me = await assertSignedIn();
@@ -159,37 +160,6 @@ export async function updateMyAccount(input: Partial<ProfileFormValues>): Promis
     );
   }
   await profileService.updateAccount(me.id, patch);
-}
-
-/**
- * Change the sign-in email the safe way (Better Auth's change-email flow):
- * nothing changes until the person opens a link sent to the NEW address, and
- * a verified account first approves from its CURRENT address. An address that
- * already has an account gets the same answer, so this can't be used to
- * discover who has an account. Returns what to tell the person.
- */
-export async function requestMyEmailChange(input: Partial<ProfileFormValues>): Promise<string> {
-  const me = await assertSignedIn();
-  const parsed = emailSchema.safeParse(input.email?.trim() ?? "");
-  if (!parsed.success) {
-    throw new InvalidFields({ email: [parsed.error.issues[0]?.message ?? "Enter a valid email"] });
-  }
-  const newEmail = parsed.data.toLowerCase();
-  if (newEmail === me.email) return "That's already your email.";
-
-  try {
-    await auth.api.changeEmail({
-      body: { newEmail, callbackURL: "/profile/settings?verified=1" },
-      headers: await authRequestHeaders(),
-    });
-  } catch (error) {
-    if (error instanceof APIError && error.body?.message)
-      throw new UserFacingError(error.body.message);
-    throw error;
-  }
-  return me.emailVerified
-    ? `To keep your account safe, approve the change from your current email first. Then confirm ${newEmail}.`
-    : `We sent a link to ${newEmail}. Your email changes once you open it.`;
 }
 
 const contactPreferencesSchema = z

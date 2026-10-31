@@ -211,13 +211,7 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     tripRef: "KOS-1042",
   },
   "auth.sign_in_code": { code: "482913", expiresInMinutes: 10, purpose: "sign-in" },
-  "auth.verify_email": { name: "Maria", url: "https://kos.test/verify?token=abc" },
   "auth.reset_password": { name: "Maria", url: "https://kos.test/reset?token=abc" },
-  "auth.change_email": {
-    name: "Maria",
-    newEmail: "new@example.com",
-    url: "https://kos.test/change",
-  },
   "auth.two_factor_notice": { name: "Sam", change: "locked", lockedMinutes: 15 },
   "owner.paid": {
     ownerName: "Sam Rivera",
@@ -505,6 +499,17 @@ export const VARIANTS: TemplateSample[] = [
     code: "482913",
     expiresInMinutes: 10,
     purpose: "confirm-email",
+  }),
+  sample("auth.sign_in_code", "approving an email change, to the current address", {
+    code: "482913",
+    expiresInMinutes: 10,
+    purpose: "approve-email-change",
+    newEmail: "maria.new@example.com",
+  }),
+  sample("auth.sign_in_code", "an email change's code, to the new address", {
+    code: "482913",
+    expiresInMinutes: 10,
+    purpose: "change-email",
   }),
   sample("auth.two_factor_notice", "turned on", { name: "Sam", change: "on" }),
   sample("auth.two_factor_notice", "locked until reset", {

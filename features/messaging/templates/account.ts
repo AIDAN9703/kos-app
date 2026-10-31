@@ -72,6 +72,58 @@ const teamTime = (iso: string) =>
 /** "10 minutes", "1 minute". */
 const minutes = (n: number) => (n === 1 ? "1 minute" : `${n} minutes`);
 
+/** What an emailed code is for, in the words of its email and text. */
+function codeWords(d: TemplateData["auth.sign_in_code"]): {
+  subject: string;
+  preview: string;
+  lead: string;
+  footnote: string;
+  sms: string;
+} {
+  switch (d.purpose) {
+    case "confirm-email":
+      return {
+        subject: "Your code to confirm your email — KOS Yachts",
+        preview: "confirms your email.",
+        lead: "Here's your code to confirm the email on your KOS Yachts account.",
+        footnote:
+          "Didn't ask for this? You can ignore this email. Don't share the code with anyone.",
+        sms: "code to confirm your email",
+      };
+    // To the current address of a confirmed account, before anything goes to the new one.
+    case "approve-email-change": {
+      const to = d.newEmail ? ` to ${d.newEmail}` : "";
+      return {
+        subject: "Your code to change your email — KOS Yachts",
+        preview: `approves changing your email${to}.`,
+        lead: `Someone signed in to your KOS Yachts account asked to change its email${to}. If that was you, here's your code to approve it.`,
+        footnote:
+          "Didn't ask for this? Don't share the code with anyone, and change your password. Your email stays the same.",
+        sms: `code to change your email${to}`,
+      };
+    }
+    // To the new address: whoever reads it can only type the code into the account that asked.
+    case "change-email":
+      return {
+        subject: "Your code to change your KOS Yachts email to this address",
+        preview: "makes this the email on your KOS Yachts account.",
+        lead: "Here's your code to make this the email on your KOS Yachts account.",
+        footnote:
+          "Didn't ask for this? You can ignore this email; nothing changes. Don't share the code with anyone.",
+        sms: "code to change your email to this address",
+      };
+    case "sign-in":
+      return {
+        subject: "Your KOS Yachts sign-in code",
+        preview: "is your sign-in code.",
+        lead: "Here's your code to sign in to KOS Yachts.",
+        footnote:
+          "Didn't ask for a code? You can ignore this email. Nobody can sign in as you without it.",
+        sms: "sign-in code",
+      };
+  }
+}
+
 /** What changed on the person's two-factor, in plain words: a subject and one sentence. */
 function twoFactorNotice(d: TemplateData["auth.two_factor_notice"]): {
   subject: string;
@@ -104,46 +156,25 @@ function twoFactorNotice(d: TemplateData["auth.two_factor_notice"]): {
 }
 
 export const accountTemplates = {
-  // An emailed code says what it's for: signing in, or confirming the signed-in account's email.
+  // An emailed code says what it's for: signing in, confirming the signed-in
+  // account's email, or the profile's email change (approve it from the
+  // current address, then make the new address the account's).
   "auth.sign_in_code": (d: TemplateData["auth.sign_in_code"]): Built => {
     const works = `It works for ${minutes(d.expiresInMinutes)}.`;
-    const confirm = d.purpose === "confirm-email";
+    const words = codeWords(d);
     return {
       email: accountEmail({
         name: null,
-        subject: confirm
-          ? "Your code to confirm your email — KOS Yachts"
-          : "Your KOS Yachts sign-in code",
-        previewText: confirm
-          ? `${d.code} confirms your email. ${works}`
-          : `${d.code} is your sign-in code. ${works}`,
-        lead: confirm
-          ? `Here's your code to confirm the email on your KOS Yachts account. Enter it on the page that asked for it. ${works}`
-          : `Here's your code to sign in to KOS Yachts. Enter it on the page that asked for it. ${works}`,
+        subject: words.subject,
+        previewText: `${d.code} ${words.preview} ${works}`,
+        lead: `${words.lead} Enter it on the page that asked for it. ${works}`,
         extra: [{ kind: "code", code: d.code }],
         button: null,
-        footnote: confirm
-          ? "Didn't ask for this? You can ignore this email. Don't share the code with anyone."
-          : "Didn't ask for a code? You can ignore this email. Nobody can sign in as you without it.",
+        footnote: words.footnote,
       }),
-      sms: confirm
-        ? `${d.code} is your KOS Yachts code to confirm your email. ${works}`
-        : `${d.code} is your KOS Yachts sign-in code. ${works}`,
+      sms: `${d.code} is your KOS Yachts ${words.sms}. ${works}`,
     };
   },
-
-  // Only the profile's email change sends a link now, to the NEW address; an email is otherwise confirmed by code.
-  "auth.verify_email": (d: TemplateData["auth.verify_email"]): Built => ({
-    email: accountEmail({
-      name: d.name,
-      subject: "Confirm your new email — KOS Yachts",
-      previewText: "Confirm this as the new email on your KOS Yachts account.",
-      lead: "Please confirm this is the new email for your KOS Yachts account. Once you do, you sign in with it, and your trips and receipts come here.",
-      button: { label: "Confirm my new email", url: d.url },
-      footnote: "Didn't ask to change your email? You can ignore this email; nothing changes.",
-    }),
-    sms: `KOS Yachts: confirm your new email here: ${d.url}`,
-  }),
 
   "auth.reset_password": (d: TemplateData["auth.reset_password"]): Built => ({
     email: d.accountSetup
@@ -164,19 +195,6 @@ export const accountTemplates = {
           footnote: "Didn't ask for this? You can ignore this email; your password stays the same.",
         }),
     sms: `KOS Yachts: choose a new password here: ${d.url}`,
-  }),
-
-  "auth.change_email": (d: TemplateData["auth.change_email"]): Built => ({
-    email: accountEmail({
-      name: d.name,
-      subject: "Approve your new email — KOS Yachts",
-      previewText: `Approve changing your sign-in email to ${d.newEmail}.`,
-      lead: `Someone asked to change the email on your KOS Yachts account to ${d.newEmail}. If that was you, approve it below and we'll send a confirmation to the new address.`,
-      button: { label: "Approve the change", url: d.url },
-      footnote:
-        "Didn't ask for this? Ignore this email and change your password; your email stays the same.",
-    }),
-    sms: `KOS Yachts: approve changing your email to ${d.newEmail}: ${d.url}`,
   }),
 
   // Tells the person their own two-factor changed, so a change by someone else signed in as them doesn't go unnoticed.
