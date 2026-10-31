@@ -19,8 +19,11 @@ const store = vi.hoisted(() => ({
   locks: [] as string[],
   /** Runs when a contact lock is taken: a concurrent request that committed while we waited. */
   onLock: null as null | ((key: string) => void),
+  /** What the use case queued for after COMMIT (ctx.after). */
+  effects: [] as (() => Promise<unknown>)[],
   nextId: 1,
 }));
+const stripeEmail = vi.hoisted(() => ({ update: vi.fn(async (_i: unknown) => {}) }));
 
 function sameDigits(stored: string | null, digits: string): boolean {
   const s = (stored ?? "").replace(/\D/g, "");
@@ -79,6 +82,22 @@ vi.mock("@/features/history/log", () => ({
     return `event-${store.events.length}`;
   },
 }));
+vi.mock("@/features/history/queries/events.reads", () => ({
+  hasCustomerEventWith: async (
+    _q: unknown,
+    f: { customerId: string; type: string; field: string; value: string }
+  ) =>
+    store.events.some(
+      (e) =>
+        e.customerId === f.customerId &&
+        e.type === f.type &&
+        (e.data as Record<string, unknown> | undefined)?.[f.field] === f.value
+    ),
+}));
+// Stripe after COMMIT: recorded, never called.
+vi.mock("@/features/payments/use-cases/update-stripe-customer-email.flow", () => ({
+  updateStripeCustomerEmailFlow: stripeEmail.update,
+}));
 
 const {
   customerForGuest,
@@ -93,7 +112,16 @@ const {
 
 const now = new Date("2026-10-22T15:00:00.000Z");
 const tx = { name: "tx" } as unknown as Tx;
-const ctx = (actor: Actor = systemActor("test")): Ctx => ({ tx, actor, now, after: () => {} });
+const ctx = (actor: Actor = systemActor("test")): Ctx => ({
+  tx,
+  actor,
+  now,
+  after: (effect) => void store.effects.push(effect),
+});
+/** Runs what was queued for after COMMIT, as runUseCase does. */
+async function commit(): Promise<void> {
+  for (const effect of store.effects.splice(0)) await effect();
+}
 const admin: Actor = { kind: "STAFF", userId: "admin-1", roles: ["admin"] };
 const broker: Actor = { kind: "STAFF", userId: "broker-1", roles: ["broker"] };
 const captain: Actor = { kind: "STAFF", userId: "captain-1", roles: ["captain"] };
@@ -147,7 +175,9 @@ beforeEach(() => {
   store.events = [];
   store.locks = [];
   store.onLock = null;
+  store.effects = [];
   store.nextId = 1;
+  stripeEmail.update.mockClear();
 });
 
 describe("findOrCreateCustomer", () => {
@@ -392,6 +422,191 @@ describe("linkCustomerToUser", () => {
   });
 });
 
+describe("linkCustomerToUser: the email follows a confirmed login email", () => {
+  it("copies a changed login email onto their customer, logs it and updates Stripe after COMMIT", async () => {
+    user({ id: "u-1", email: "new@example.com" });
+    const maria = seed({
+      id: "c-maria",
+      email: "old@example.com",
+      userId: "u-1",
+      stripeCustomerId: "cus_A",
+    });
+    expect(await linkCustomerToUser(ctx(), { userId: "u-1" })).toEqual({
+      customerId: "c-maria",
+      linked: false,
+    });
+    expect(maria.email).toBe("new@example.com");
+    expect(maria.updatedAt).toEqual(now);
+    // The email's lock before the row's, as every customer write takes them.
+    expect(store.locks).toEqual(["email:new@example.com", "row:c-maria"]);
+    expect(store.events).toEqual([
+      expect.objectContaining({
+        type: "customer.updated",
+        customerId: "c-maria",
+        subjectUserId: "u-1",
+        summary: "Email updated to match their login: old@example.com → new@example.com",
+        before: { email: "old@example.com" },
+        after: { email: "new@example.com" },
+      }),
+    ]);
+    expect(stripeEmail.update).not.toHaveBeenCalled();
+    await commit();
+    expect(stripeEmail.update).toHaveBeenCalledWith({
+      customerId: "c-maria",
+      stripeCustomerId: "cus_A",
+      email: "new@example.com",
+    });
+  });
+
+  it("does nothing on a second confirmation with the same email", async () => {
+    user({ id: "u-1", email: "new@example.com" });
+    seed({ id: "c-maria", email: "old@example.com", userId: "u-1", stripeCustomerId: "cus_A" });
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    await commit();
+    store.locks = [];
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    await commit();
+    expect(store.events).toHaveLength(1);
+    expect(store.locks).toEqual([]);
+    expect(stripeEmail.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("compares normalized emails, and queues Stripe only on a real change", async () => {
+    // A login email in another case is the same address: nothing to copy.
+    user({ id: "u-1", email: " Maria@Example.COM " });
+    const maria = seed({
+      id: "c-maria",
+      email: "maria@example.com",
+      userId: "u-1",
+      stripeCustomerId: "cus_A",
+    });
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(maria.email).toBe("maria@example.com");
+    expect(store.effects).toHaveLength(0);
+
+    // A real change with no Stripe customer yet: copied, nothing for Stripe.
+    user({ id: "u-2", email: "kim.new@example.com" });
+    const kim = seed({ id: "c-kim", email: "kim@example.com", userId: "u-2" });
+    await linkCustomerToUser(ctx(), { userId: "u-2" });
+    expect(kim.email).toBe("kim.new@example.com");
+    expect(store.effects).toHaveLength(0);
+
+    // A customer with no email gets the login's.
+    user({ id: "u-3", email: "jo@example.com" });
+    const jo = seed({ id: "c-jo", email: null, userId: "u-3" });
+    await linkCustomerToUser(ctx(), { userId: "u-3" });
+    expect(jo.email).toBe("jo@example.com");
+    expect(store.events.at(-1)).toMatchObject({
+      summary: "Email updated to match their login: none → jo@example.com",
+    });
+  });
+
+  it("never copies an unconfirmed login email (an admin's edit, until they type a code)", async () => {
+    user({ id: "u-1", email: "typo@example.com", emailVerified: false });
+    const maria = seed({ id: "c-maria", email: "old@example.com", userId: "u-1" });
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(maria.email).toBe("old@example.com");
+    expect(store.events).toHaveLength(0);
+    expect(store.locks).toEqual([]);
+  });
+
+  it("never copies a relay or stand-in login address", async () => {
+    user({ id: "u-1", email: "abc@reply.boatsetter.com" });
+    const relay = seed({ id: "c-relay", email: "real@example.com", userId: "u-1" });
+    user({ id: "u-2", email: "leo.captain@kos.placeholder" });
+    const leo = seed({ id: "c-leo", email: "leo@example.com", userId: "u-2" });
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    await linkCustomerToUser(ctx(), { userId: "u-2" });
+    expect(relay.email).toBe("real@example.com");
+    expect(leo.email).toBe("leo@example.com");
+    expect(store.events).toHaveLength(0);
+  });
+
+  it("leaves both customers alone when another has the address, and notes it once", async () => {
+    user({ id: "u-1", email: "shared@example.com" });
+    const maria = seed({
+      id: "c-maria",
+      email: "old@example.com",
+      userId: "u-1",
+      stripeCustomerId: "cus_A",
+    });
+    const other = seed({ id: "c-other", email: "shared@example.com" });
+    expect(await linkCustomerToUser(ctx(), { userId: "u-1" })).toEqual({
+      customerId: "c-maria",
+      linked: false,
+    });
+    expect(maria.email).toBe("old@example.com");
+    expect(maria.updatedAt).toEqual(new Date("2026-01-01T00:00:00Z"));
+    expect(other).toMatchObject({ email: "shared@example.com", userId: null });
+    expect(store.events).toEqual([
+      expect.objectContaining({
+        type: "customer.email_clash",
+        customerId: "c-maria",
+        subjectUserId: "u-1",
+        summary:
+          "Their login email changed to shared@example.com, but another guest record already uses it, so trip emails still go to old@example.com. Staff: sort it out by hand.",
+        data: {
+          loginEmail: "shared@example.com",
+          email: "old@example.com",
+          otherCustomerId: "c-other",
+        },
+      }),
+    ]);
+    // Every sign-in runs this: the note stays one.
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(store.events).toHaveLength(1);
+    await commit();
+    expect(stripeEmail.update).not.toHaveBeenCalled();
+
+    // Once staff free the address, the next sign-in copies it.
+    other.email = "other@example.com";
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(maria.email).toBe("shared@example.com");
+    expect(store.events.at(-1)).toMatchObject({ type: "customer.updated" });
+  });
+
+  it("does the same when the other customer belongs to another login", async () => {
+    user({ id: "u-1", email: "shared@example.com" });
+    const maria = seed({ id: "c-maria", email: null, userId: "u-1" });
+    seed({ id: "c-other", email: "shared@example.com", userId: "u-2" });
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(maria.email).toBeNull();
+    expect(store.events[0]).toMatchObject({
+      type: "customer.email_clash",
+      summary: expect.stringContaining("so trip emails have no address."),
+    });
+  });
+
+  it("re-checks under the lock: a sign-in that copied it meanwhile wins", async () => {
+    user({ id: "u-1", email: "new@example.com" });
+    const maria = seed({ id: "c-maria", email: "old@example.com", userId: "u-1" });
+    store.onLock = () => void (maria.email = "new@example.com");
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(store.events).toHaveLength(0);
+  });
+
+  it("re-reads the login under the lock: an older address never lands over a newer one", async () => {
+    const login = user({ id: "u-1", email: "new@example.com" });
+    const maria = seed({
+      id: "c-maria",
+      email: "old@example.com",
+      userId: "u-1",
+      stripeCustomerId: "cus_A",
+    });
+    // A second change committed while this run waited for the lock.
+    store.onLock = () => void (login.email = "newer@example.com");
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(maria.email).toBe("old@example.com");
+    expect(store.events).toHaveLength(0);
+    expect(store.effects).toHaveLength(0);
+    // That change's own run copies the newer one.
+    store.onLock = null;
+    await linkCustomerToUser(ctx(), { userId: "u-1" });
+    expect(maria.email).toBe("newer@example.com");
+    expect(store.events).toHaveLength(1);
+  });
+});
+
 describe("customerForGuest", () => {
   it("returns the linked customer, or links by verified email", async () => {
     user({ id: "u-1", email: "a@example.com" });
@@ -540,6 +755,57 @@ describe("updateCustomerDetails", () => {
     await expect(update({ name: "B" }, { kind: "GUEST", userId: "u-1" })).rejects.toBeInstanceOf(
       AccessDenied
     );
+  });
+});
+
+describe("updateCustomerDetails on a customer with a login", () => {
+  it("refuses an email other than the login's confirmed one: the next sign-in would put it back", async () => {
+    user({ id: "u-1", email: "maria@example.com" });
+    const maria = seed({ id: "c-1", email: "maria@example.com", userId: "u-1" });
+    await expect(
+      updateCustomerDetails(ctx(admin), { customerId: "c-1", patch: { email: "work@example.com" } })
+    ).rejects.toBeInstanceOf(InvalidFields);
+    await expect(
+      updateCustomerDetails(ctx(admin), { customerId: "c-1", patch: { email: "" } })
+    ).rejects.toBeInstanceOf(InvalidFields);
+    // Other details still save.
+    await updateCustomerDetails(ctx(admin), { customerId: "c-1", patch: { phone: "3055551234" } });
+    expect(maria).toMatchObject({ email: "maria@example.com", phone: "+13055551234" });
+  });
+
+  it("allows the login's own confirmed email (what the next sign-in would do)", async () => {
+    user({ id: "u-1", email: "new@example.com" });
+    const maria = seed({ id: "c-1", email: "old@example.com", userId: "u-1" });
+    await updateCustomerDetails(ctx(admin), {
+      customerId: "c-1",
+      patch: { email: "New@Example.com" },
+    });
+    expect(maria.email).toBe("new@example.com");
+  });
+
+  it("refuses even the login's email while it's unconfirmed", async () => {
+    user({ id: "u-1", email: "typo@example.com", emailVerified: false });
+    seed({ id: "c-1", email: "old@example.com", userId: "u-1" });
+    await expect(
+      updateCustomerDetails(ctx(admin), { customerId: "c-1", patch: { email: "typo@example.com" } })
+    ).rejects.toBeInstanceOf(InvalidFields);
+  });
+
+  it("allows any email when the login's is a relay or stand-in address (never copied)", async () => {
+    user({ id: "u-1", email: "abc@reply.boatsetter.com" });
+    const relay = seed({ id: "c-1", email: null, userId: "u-1" });
+    await updateCustomerDetails(ctx(admin), {
+      customerId: "c-1",
+      patch: { email: "real@example.com" },
+    });
+    expect(relay.email).toBe("real@example.com");
+    user({ id: "u-2", email: "leo@kos.placeholder" });
+    const leo = seed({ id: "c-2", email: null, userId: "u-2" });
+    await updateCustomerDetails(ctx(admin), {
+      customerId: "c-2",
+      patch: { email: "leo@example.com" },
+    });
+    expect(leo.email).toBe("leo@example.com");
   });
 });
 

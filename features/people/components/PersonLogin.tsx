@@ -16,11 +16,11 @@ const SIGN_IN_LABELS: Record<string, string> = {
 
 /**
  * Their login details: their admin and broker access (its own pencil), the
- * email they sign in with (when it's the guest's own, which Details shows,
- * the row says so rather than repeating it, and its pencil still changes the
- * sign-in email), how they sign in, and two-step sign-in for staff. When they
- * joined is in the header; password emails, captain and crew, and
- * deactivating are in the ⋯ menu.
+ * email they sign in with (a guest whose email follows it has it on Details'
+ * Email row, with the pencil, so this row only says so; a guest with a relay
+ * or stand-in login address keeps this row's pencil), how they sign in, and
+ * two-step sign-in for staff. When they joined is in the header; password
+ * emails, captain and crew, and deactivating are in the ⋯ menu.
  */
 export function PersonLogin({
   person,
@@ -42,7 +42,10 @@ export function PersonLogin({
         roles={account.roles}
         canEdit={person.can.setRoles}
       />
-      {person.customer && person.can.editLogin ? (
+      {person.emailFollowsLogin ? (
+        // Details' Email row is this login's email, with its Verified and its pencil.
+        <ReadOnlyRow label="Signs in with">Same as their email</ReadOnlyRow>
+      ) : person.customer && person.can.editLogin ? (
         <EditableField
           label="Signs in with"
           fields={[{ key: "email", label: "Email", type: "email", required: true }]}

@@ -231,6 +231,9 @@ vi.mock(
         stubs.stripeCalls.push(`billingPortal.sessions.create ${stripeCustomerId}`);
         return `https://billing.stripe.test/p/session/${stripeCustomerId}`;
       },
+      updateStripeCustomerEmail: async (stripeCustomerId: string) => {
+        stubs.stripeCalls.push(`customers.update ${stripeCustomerId}`);
+      },
     }) satisfies typeof import("@/features/payments/stripe/customer")
 );
 vi.mock(

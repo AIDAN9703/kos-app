@@ -169,6 +169,14 @@ Two small fixes. The comment in `appSettings.table.ts` calls it a "Card processi
   - Copy a phone only once it's verified, and never an unverified one. A phone-only inquiry attaches to the customer with that phone, so copying an unverified number would let someone pull another person's bookings into their account.
   - For brokers with a login, read the name, email and phone through the login.
 - **Cost.** No migration, about 6 files. Low risk. **Wait?** Do it before real guests edit their profiles.
+- **Done 2026-10-30 (the email, no migration).** Trip emails, pay links, receipts and reminders now follow a guest's new address once they confirm it.
+  - **When.** Every time a login's email is confirmed, and every new session: a confirm code, the profile's email change by code, a code sign-in, a password reset, a phone sign-in. (Accepting an owner invite confirms an email without linking, so that one is copied at their next sign-in.) `linkCustomerToUser` copies the login's email onto their linked customer when the two differ (compared lowercased and trimmed), under the email's contact lock, in the same transaction. A second confirmation with the same email does nothing.
+  - **Never copied:** an unconfirmed email (an admin's edit stays unconfirmed until the person types a code), a marketplace relay address, and a stand-in `@kos.placeholder` address (`loginEmailToFollow` in `shared/domain/contact.ts`).
+  - **On a copy:** "Email updated to match their login: old → new" on the person's Activity, and the Stripe customer's email is updated after COMMIT (`updateStripeCustomerEmailFlow`; it never throws, and a failure is logged with the ids, never the address).
+  - **The clash rule.** If another customer already has the new address (unlinked, or linked to someone else), nothing is copied and nothing is merged. A `customer.email_clash` note goes on the person's Activity, once per address: "Their login email changed to x, but another guest record already uses it, so trip emails still go to old. Staff: sort it out by hand." Once staff free the address on the other record, the person's next sign-in copies it.
+  - **Staff edits.** On a linked guest's person page, Details' Email row is now the login's email (its pencil changes the sign-in email, which then shows Not verified until they confirm it with a code; Login details' row just says "Same as their email"). While their trip emails go elsewhere, the row has a one-line amber note: "Trip emails go to old@… until they confirm this one" (an admin's edit), "… until they next sign in" (the copy hasn't run yet), or "…: another guest record has this one" (the clash). The server refuses to set a linked customer's own email to anything but the login's confirmed one, since the next sign-in would put it back. A login with a relay or stand-in address keeps the old behaviour: the customer's email is its own and staff edit it.
+  - **Trial:** 108 linked customers, none with a different email today.
+  - **Still to do:** the name, the verified phone, and reading a login broker's name, email and phone through the login.
 
 ### 4.6 "Is this person active?" is stored five ways, and the server doesn't check who goes on a trip (medium)
 
@@ -335,7 +343,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 2. The fleet share in code (4.2, step 1).
 3. Server checks in `assignCaptain` and `setCrew`, the subject-event check in `hasNoRecords`, and refusing browser calls to Better Auth's `/admin/*` (4.6, 4.7). All three done 2026-10-30.
 4. Clear `confirmed_at` on un-confirm. Add the blog date filter and remove Scheduled. Add the `display_title` save rule and the campaign SENT step (4.9).
-5. Verified-only contact sync, and reading login brokers through the login (4.5).
+5. Verified-only contact sync, and reading login brokers through the login (4.5). The email part is done (2026-10-30); the name, the phone and the brokers are still to do.
 6. Comments and docs (section 5).
 
 **Step 2: one cleanup migration on the trial DB (no decision needed).**

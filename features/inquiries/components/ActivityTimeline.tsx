@@ -56,6 +56,7 @@ const STYLES: Record<string, TimelineMarker> = {
   [EVENT_TYPES.USER_DEACTIVATED]: { Icon: Flag, tone: CLOSED },
   [EVENT_TYPES.USER_REACTIVATED]: { Icon: UserCog, tone: PEOPLE },
   [EVENT_TYPES.CUSTOMER_UPDATED]: { Icon: Pencil, tone: QUIET },
+  [EVENT_TYPES.CUSTOMER_EMAIL_CLASH]: { Icon: Flag, tone: CLOSED },
   [EVENT_TYPES.CONSENT_CHANGED]: { Icon: Pencil, tone: QUIET },
   // The old app's rows, in Earlier history.
   "legacy.status_changed": { Icon: GitBranch, tone: MILESTONE },

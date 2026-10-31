@@ -25,6 +25,17 @@ export async function ensureStripeCustomer(c: {
 }
 
 /**
+ * Puts a new email on the Stripe customer, so Stripe's receipts and the
+ * billing portal match the customer record (after it followed their login's).
+ */
+export async function updateStripeCustomerEmail(
+  stripeCustomerId: string,
+  email: string
+): Promise<void> {
+  await getStripe().customers.update(stripeCustomerId, { email });
+}
+
+/**
  * A Stripe billing portal session for this Stripe customer (their card
  * payments and saved cards), as its URL. Stripe sends them back to `returnUrl`.
  */

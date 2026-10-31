@@ -1,3 +1,5 @@
+import { isPlaceholderEmail } from "@/shared/lib/utils/people-display";
+
 /**
  * A marketplace relay address (Boatsetter, GetMyBoat, reply/relay/inquiry
  * hosts). It reaches the guest only through the platform, so it is never
@@ -15,6 +17,27 @@ export function normalizeEmail(raw: string | null | undefined): string | null {
 
 export function isRelayAddress(email: string): boolean {
   return RELAY_ADDRESS_PATTERN.test(email.trim().toLowerCase());
+}
+
+/**
+ * A login address a linked customer's email follows (SCHEMA-REVIEW 4.5): not
+ * a marketplace relay or a stand-in (@kos.placeholder), which are never a
+ * customer's email. With one of those, the customer's email stays its own.
+ */
+export function isFollowableAddress(email: string): boolean {
+  return !isRelayAddress(email) && !isPlaceholderEmail(email);
+}
+
+/**
+ * The email a linked customer follows: their login's, normalized, once it's
+ * confirmed and followable. Null while it isn't confirmed (an admin's edit
+ * stays unconfirmed until the person types a code).
+ */
+export function loginEmailToFollow(
+  login: { email: string | null; emailVerified: boolean } | null | undefined
+): string | null {
+  const email = normalizeEmail(login?.email);
+  return login?.emailVerified && email && isFollowableAddress(email) ? email : null;
 }
 
 /**

@@ -1,9 +1,15 @@
 import { logEvent } from "@/features/history/log";
-import { isRelayAddress, normalizeEmail, normalizePhone } from "@/shared/domain/contact";
+import {
+  isFollowableAddress,
+  isRelayAddress,
+  loginEmailToFollow,
+  normalizeEmail,
+  normalizePhone,
+} from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { ConflictError, InvalidFields } from "@/shared/lib/errors";
-import type { UseCase } from "@/shared/lib/use-case";
+import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { CustomerRow, NewCustomer } from "../customer.types";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
@@ -47,6 +53,29 @@ function cleanPatch(patch: DetailsPatch): Partial<NewCustomer> {
   return clean;
 }
 
+/**
+ * A linked customer's email follows their login's (SCHEMA-REVIEW 4.5): the
+ * next sign-in would put the login's confirmed email back over any other, so
+ * staff change the email they sign in with instead (the person page's Email
+ * row does), and it moves here once they confirm it with a code. Allowed: the
+ * login's own confirmed email (what that sign-in would do), and anything when
+ * the login is a marketplace relay or stand-in address, which is never copied.
+ */
+async function refuseUnfollowedEmail(
+  ctx: Ctx,
+  userId: string,
+  email: string | null
+): Promise<void> {
+  const login = await customerReads.getUserContact(ctx.tx, userId);
+  const loginEmail = normalizeEmail(login?.email);
+  if (!loginEmail || !isFollowableAddress(loginEmail)) return;
+  const followed = loginEmailToFollow(login);
+  if (followed !== null && email === followed) return;
+  throw new InvalidFields({
+    email: ["Their email follows the email they sign in with. Change that one instead."],
+  });
+}
+
 /** Staff edit a customer's details (customer:edit). Logged with before and after. */
 export const updateCustomerDetails: UseCase<
   { customerId: string; patch: DetailsPatch },
@@ -64,6 +93,9 @@ export const updateCustomerDetails: UseCase<
   );
   if (changed.length === 0) return;
 
+  if (changed.includes("email") && customer.userId !== null) {
+    await refuseUnfollowedEmail(ctx, customer.userId, clean.email ?? null);
+  }
   if (changed.includes("email") && clean.email) {
     const holder = await customerReads.findCustomerByEmail(ctx.tx, clean.email);
     if (holder && holder.id !== customer.id) {

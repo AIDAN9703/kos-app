@@ -3,7 +3,7 @@ import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AdminUserAccount } from "@/features/users/user.types";
 import type { InquiryStatus, TripStage } from "@/shared/domain/values";
-import type { PeoplePill, PersonListRow, PersonRole } from "./domain/people";
+import type { PeoplePill, PersonListRow, PersonRole, TripEmailLag } from "./domain/people";
 
 /** View models for the People pages (client-safe). */
 
@@ -152,6 +152,14 @@ export interface PersonPageVM {
   phone: string | null;
   hasLogin: boolean;
   customer: PersonCustomer | null;
+  /**
+   * A guest whose login has a real address (not a relay or stand-in): their
+   * email follows the login's once it's confirmed (SCHEMA-REVIEW 4.5), so
+   * Details' Email row is the login's.
+   */
+  emailFollowsLogin: boolean;
+  /** Set while such a guest's trip emails still go to another address, and why. */
+  tripEmailLag: TripEmailLag | null;
   account: AdminUserAccount | null;
   broker: PersonBroker | null;
   /** Their trips as the guest, newest first, and how many there are in all. */

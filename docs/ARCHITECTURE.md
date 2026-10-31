@@ -1120,7 +1120,8 @@ Brokers never see economics or owner pay. Views drop those fields without
      which.
   4. **`POST /email-otp/change-email { newEmail, otp }`** sets the new email, confirmed,
      calls `afterEmailVerification` (an account with no customer yet links the one with
-     that address, as a confirmed email does; one that has a customer keeps it), and rewrites
+     that address, as a confirmed email does; one that has a customer moves its email to
+     the new address, unless another customer has it: `linkCustomerToUser`), and rewrites
      the session cookie with it; other sessions carry on. The phone stays verified: the
      path isn't in `EMAIL_PROOF_PATHS`, as it's inside the account.
   - **The code works only in the account that asked.** Both endpoints run Better Auth's
@@ -1318,6 +1319,9 @@ export function minutesAfterLocalMidnight(at: Date, timezone: string): number;
 export const RELAY_ADDRESS_PATTERN: RegExp;   // same regex as the SQL in SCHEMA §8.3
 export function normalizeEmail(raw: string | null | undefined): string | null;   // trim + lower; null when empty
 export function isRelayAddress(email: string): boolean;
+export function isFollowableAddress(email: string): boolean;                       // not a relay or @kos.placeholder address
+export function loginEmailToFollow(login: { email: string | null; emailVerified: boolean } | null | undefined): string | null;
+  // the login's email a linked customer follows (SCHEMA-REVIEW 4.5): normalized, confirmed and followable, else null
 export function normalizePhone(raw: string | null | undefined): string | null;   // E.164; 10 digits → +1…; null under 7 digits
 export function phoneDigits(raw: string | null | undefined): string | null;
 export function greetingName(fullName: string): string;                          // first word
@@ -1348,7 +1352,7 @@ export const EVENT_TYPES: {
   INQUIRY_RECEIVED: "inquiry.received"; INQUIRY_CLAIMED: "inquiry.claimed"; INQUIRY_ASSIGNED: "inquiry.assigned";
   INQUIRY_REPLIED: "inquiry.replied"; INQUIRY_CLOSED: "inquiry.closed"; INQUIRY_REOPENED: "inquiry.reopened";
   INQUIRY_CONVERTED: "inquiry.converted"; CUSTOMER_LINKED: "customer.linked"; CUSTOMER_UPDATED: "customer.updated";
-  CONSENT_CHANGED: "customer.consent_changed"; BOAT_RATES_CHANGED: "boat.rates_changed";
+  CUSTOMER_EMAIL_CLASH: "customer.email_clash"; CONSENT_CHANGED: "customer.consent_changed"; BOAT_RATES_CHANGED: "boat.rates_changed";
   BOAT_OWNER_RATES_CHANGED: "boat.owner_rates_changed"; BOAT_SETTINGS_CHANGED: "boat.settings_changed";
   BOAT_BLOCKED: "boat.blocked"; BOAT_UNBLOCKED: "boat.unblocked"; BOAT_OWNER_MOVED: "boat.owner_moved";
   ROLES_CHANGED: "user.roles_changed"; SETTINGS_CHANGED: "settings.changed";
@@ -1615,8 +1619,14 @@ export interface FindOrCreateCustomerInput extends ContactInput { userId?: strin
 export const findOrCreateCustomer: UseCase<FindOrCreateCustomerInput, { customerId: string; created: boolean }>;
   // non-relay email → that customer; else phone digits with exactly one match; else new. Fills blanks, never overwrites.
 export const updateCustomerDetails: UseCase<{ customerId: string; patch: Partial<Pick<CustomerRow, "name" | "email" | "phone" | "company" | "notes" | "socialHandle">> }, void>;
+  // a linked customer's email only to its login's confirmed one (the next sign-in would undo any other);
+  // any email when the login's is a relay or stand-in address. Staff change the login's email instead.
 export const linkCustomerToUser: UseCase<{ userId: string }, { customerId: string | null; linked: boolean }>;
   // verified email → the unlinked customer with it; never relinks; creates one if none. Idempotent.
+  // A user with a customer already: its email follows the login's (loginEmailToFollow: confirmed, not a relay or
+  // stand-in address), under the email's contact lock, logged "Email updated to match their login: old → new",
+  // then updateStripeCustomerEmailFlow after COMMIT when it has a Stripe customer. Another customer has the address →
+  // nothing copied or merged, a customer.email_clash note on their timeline once per address (hasCustomerEventWith).
 export const customerForGuest: UseCase<{ userId: string }, CustomerRow>;
   // by user_id; else link by verified email; else create with the user's email when no customer has it;
   // RuleError "Verify your email to book" when an unlinked customer has that email and it isn't verified.
@@ -1899,6 +1909,7 @@ export function createCheckoutSession(p: PreparedCheckout): Promise<{ id: string
 export function expireSessions(sessionIds: string[]): Promise<void>;                                     // never throws; skips complete
 export function ensureStripeCustomer(c: { customerId: string; email: string | null; name: string; stripeCustomerId: string | null }): Promise<string>;  // stripe/customer.ts
 export function billingPortalUrl(stripeCustomerId: string, returnUrl: string): Promise<string>;         // stripe/customer.ts; for openBillingPortalFlow (11.17)
+export function updateStripeCustomerEmail(stripeCustomerId: string, email: string): Promise<void>;      // stripe/customer.ts; customers.update
 export function createStripeRefund(r: { refundId: string; tripId: string; paymentIntentId: string; amountCents: number }): Promise<{ id: string; status: RefundStatus } | { failure: string }>;
 export function listStripeRefunds(paymentIntentId: string): Promise<Stripe.Refund[]>;
 export function verifyWebhookSignature(body: string, signature: string): Stripe.Event | null;           // stripe/webhook.ts
@@ -1910,6 +1921,8 @@ export const prepareCheckout: UseCase<{ tripId: string; option: CheckoutOption }
 export const attachCheckoutSession: UseCase<{ paymentId: string; sessionId: string; url: string; expiresAt: Date }, void>;
 export function ensureStripeCustomerFlow(i: { tripId: string } | { customerId: string }): Promise<string>;   // Stripe call, then setStripeCustomerId
 export function expireCheckoutSessionsFlow(sessionIds: string[]): Promise<void>;                        // never throws; for ctx.after
+export function updateStripeCustomerEmailFlow(i: { customerId: string; stripeCustomerId: string; email: string }): Promise<void>;
+  // for ctx.after (linkCustomerToUser, when the customer's email followed their login's); never throws; logs ids, never the address
 export function startCheckoutFlow(i: { tripId: string; option: CheckoutOption }, actor: GuestActor): Promise<{ url: string }>;
 export function startInstantBookFlow(i: GuestTripInput & { option: CheckoutOption }, actor: GuestActor): Promise<{ url: string; tripId: string }>;
 export const recordCheckoutPayment: UseCase<{ paymentId: string; facts: StripeFacts }, FulfillOutcome>;
@@ -2018,6 +2031,8 @@ export interface TimelineItem { id: string; at: Date; kind: "event" | "message";
 export function listTimeline(q: Queryable, s: { tripId: string } | { inquiryId: string } | { customerId: string } | { ownerAccountId: string }
   | { brokerId: string } /* broker.changed events only */, limit?: number): Promise<TimelineItem[]>;
 export function listRecentActivity(q: Queryable, limit: number): Promise<TimelineItem[]>;
+export function hasCustomerEventWith(q: Queryable, f: { customerId: string; type: string; field: string; value: string }): Promise<boolean>;
+  // a note written once per thing (linkCustomerToUser's email clash, once per address); hasTripEventWith is the trip's twin
 ```
 
 ### 11.12 Messaging (`features/messaging`)

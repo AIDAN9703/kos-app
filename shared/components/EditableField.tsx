@@ -34,7 +34,8 @@ interface EditableFieldProps {
   values: Record<string, string | null | undefined>;
   /** Read-mode text; defaults to the non-empty values joined with commas. Line breaks show. */
   displayValue?: string | null;
-  description?: string;
+  /** Read-mode words under the value, muted; a caller may color a part (an amber note). */
+  description?: ReactNode;
   /** Shown under the inputs only while editing, e.g. what saving will do. */
   editDescription?: string;
   /** Extra read-mode content next to the value, e.g. a "Verified" chip. */

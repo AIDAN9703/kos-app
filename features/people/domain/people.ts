@@ -299,3 +299,29 @@ export function parsePercentToBps(
   if (bps > 10_000) return { ok: false, message: "A commission can't be over 100%" };
   return { ok: true, bps };
 }
+
+// ── A guest's trip email ────────────────────────────────────────────────────
+
+/**
+ * Where a guest's trip emails go while that isn't their login's email
+ * (SCHEMA-REVIEW 4.5), and until when: they confirm the login's (an admin's
+ * edit), their next sign-in (it copies a confirmed one), or staff sort it out
+ * (another customer already has the address, so nothing is copied).
+ */
+export interface TripEmailLag {
+  to: string | null;
+  until: "confirmed" | "signed-in" | "sorted-out";
+}
+
+/** The Email row's amber line: "Trip emails go to old@example.com until they confirm this one." */
+export function tripEmailLagWords(lag: TripEmailLag): string {
+  const where = lag.to ? `Trip emails go to ${lag.to}` : "Trip emails have no address";
+  switch (lag.until) {
+    case "confirmed":
+      return `${where} until they confirm this one.`;
+    case "signed-in":
+      return `${where} until they next sign in.`;
+    case "sorted-out":
+      return `${where}: another guest record has this one.`;
+  }
+}

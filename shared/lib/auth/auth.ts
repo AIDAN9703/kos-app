@@ -52,8 +52,9 @@ import { stepUpStillValid } from "./step-up";
  * Account emails leave through features/messaging (sendNow), which writes a
  * message row and applies the outside-production delivery rules. A verified
  * email links the person's customer record (linkCustomerToUser) from the hooks
- * below; Better Auth runs its database after-hooks once its transaction has
- * committed, so each link is its own transaction.
+ * below, and a linked record's email follows a newly confirmed one; Better
+ * Auth runs its database after-hooks once its transaction has committed, so
+ * each link is its own transaction.
  */
 
 const baseURL = getBaseUrl();
@@ -343,13 +344,13 @@ async function confirmByCodeOnly(
  *    has an account it sends nothing and answers the same, so the profile
  *    can't be used to find out who has an account.
  * 3. /email-otp/change-email with that code sets the new email, confirmed,
- *    links the customer with it (afterEmailVerification) and puts the new
- *    email in the session cookie. Better Auth's session check
- *    (sensitiveSessionMiddleware) holds both endpoints to a signed-in
- *    account, and the code is stored under the account's current address and
- *    the new one, so it works nowhere else: not signed out, not in another
- *    account, not to sign in or to confirm. The phone stays verified: this is
- *    inside the account (EMAIL_PROOF_PATHS).
+ *    links the customer with it, or moves their linked customer's email to it
+ *    (afterEmailVerification), and puts the new email in the session cookie.
+ *    Better Auth's session check (sensitiveSessionMiddleware) holds both
+ *    endpoints to a signed-in account, and the code is stored under the
+ *    account's current address and the new one, so it works nowhere else: not
+ *    signed out, not in another account, not to sign in or to confirm. The
+ *    phone stays verified: this is inside the account (EMAIL_PROOF_PATHS).
  *
  * Why this and not the plugin's changeEmail.verifyCurrentEmail: that asks
  * EVERY account for a code from its current address, and an unconfirmed
@@ -1003,8 +1004,10 @@ const options = {
     // address) and refuses its link-based email change.
     //
     // A newly proven email links the customer with it: a confirm code, and an
-    // email change's new address (emailOTP's change-email calls this too). Its
-    // phone flag was settled in the same write (user.update.before).
+    // email change's new address (emailOTP's change-email calls this too). A
+    // customer linked already takes the new address, unless another customer
+    // has it (linkCustomerToUser). Its phone flag was settled in the same
+    // write (user.update.before).
     afterEmailVerification: async (user) => {
       await linkCustomer(user.id);
     },

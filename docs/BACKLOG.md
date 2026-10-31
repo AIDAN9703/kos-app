@@ -401,6 +401,23 @@ section 13.
   - On Broker rates each broker's name is the row's small gray label and the rate line
     is the value, so the names look secondary. More weight needs a label option on
     `EditRow`.
+- **The rest of SCHEMA-REVIEW 4.5 (contact details that drift).** The email is done
+  (trip emails follow a confirmed new email). Still copied once, at linking, and never
+  again:
+  - **The name.** A guest who renames themselves in their profile keeps the old name on
+    their guest record (trips, emails). Plan: copy it at once.
+  - **The phone.** Copy it only once it's verified, never an unverified one (a phone-only
+    inquiry attaches to the guest with that phone, so an unverified copy could pull in
+    someone else's bookings).
+  - **Brokers with a login.** Read their name, email and phone through the login. Today
+    a renamed team broker keeps the old name on trips and commissions, and the broker
+    form refuses the edit ("change it on the login").
+- **An email clash is sorted out by hand.** When a guest's new login email is already on
+  another guest record, their Activity says so and the Email row is amber, but there's
+  no merge tool. Staff change or clear the other record's email (if that one has a login
+  with a confirmed email, it can only take that email, and its own next sign-in does
+  that), and the guest's next sign-in copies theirs. Not seen with data (no trial guest
+  has one).
 - **Not seen with data:** the Owners pill's "+N more" and "Invited" People cells (no
   trial owner has more than 2 people or only an invite), and a real Save on Broker rates
   (the checks never press Save). Each was checked in the code.
@@ -716,7 +733,7 @@ Left out on purpose (APP-STATE section 14).
   - Then a code to the new address ("Your code to change your KOS Yachts email to this
     address"). Entering it changes the email, confirmed; the row shows it as Verified,
     an account with no customer yet links the one with that address (one that has a
-    customer keeps it), and the phone stays verified.
+    customer moves its email there: next item), and the phone stays verified.
   - The new address's code works only typed into the account that asked for it: not
     signed out, not in another account, not to sign in or confirm. An address that
     already has an account gets no code, and the profile answers the same either way
@@ -727,6 +744,14 @@ Left out on purpose (APP-STATE section 14).
   - Better Auth's link flow (`/change-email`) is off, nothing sends a confirm link any
     more, and every old link in an inbox (confirm, approve or confirm-new) changes
     nothing: it opens the profile in a signed-in browser, else sign-in.
+- **Trip emails follow a new email (SCHEMA-REVIEW 4.5, 2026-10-30).** When someone
+  confirms a new email (the profile's change by code, a code sign-in, a password reset),
+  their guest record takes it, so trip emails, pay links, receipts and reminders go there,
+  and so does their Stripe customer. An unconfirmed email (an admin's edit) is never
+  copied. If another guest record already has the address, nothing is copied or merged:
+  a note on their Activity says so, for staff to sort out by hand. On their person page
+  the Email row is the email they sign in with, with an amber line while trip emails
+  still go elsewhere.
 - **Texted sign-in codes outside production** are off unless `ALLOW_REAL_SMS=1`, like
   every other text, so a test on dev or a preview never texts a real phone.
 - **Turnaround per boat** in the boat form. Changing it re-pads the boat's blocks.

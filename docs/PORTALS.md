@@ -1110,7 +1110,10 @@ month. No Team, no payout setup, no invite.
        row), Email and Phone with their Verified chips, More about them, then the
        read-only **First contact**: "Booked on the website", "Signed up on the
        website", "Asked about a trip", "Added by staff", "Imported with X" or "From the
-       old app".
+       old app". A guest with a login has the login's email on the Email row (their
+       email follows it once confirmed, SCHEMA-REVIEW 4.5): its pencil changes the
+       email they sign in with, Login details' Signs in with says "Same as their
+       email", and an amber line says where trip emails go while that's elsewhere.
     2. **Login details:** first the **Access** row ("Admin and broker", "Admin",
        "Broker" or "No admin or broker access"), whose pencil opens the admin and broker checklist
        in the row with Save and Cancel (only with `user:set-role`); then Signs in

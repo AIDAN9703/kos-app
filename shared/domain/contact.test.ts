@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   RELAY_ADDRESS_PATTERN,
   greetingName,
+  isFollowableAddress,
   isRelayAddress,
+  loginEmailToFollow,
   normalizeEmail,
   normalizePhone,
   phoneDigits,
@@ -110,5 +112,28 @@ describe("greetingName", () => {
   it("greets a blank name as there", () => {
     expect(greetingName("")).toBe("there");
     expect(greetingName("   ")).toBe("there");
+  });
+});
+
+describe("loginEmailToFollow", () => {
+  it("is the login's email, normalized, once it's confirmed", () => {
+    expect(loginEmailToFollow({ email: " New@Example.COM ", emailVerified: true })).toBe(
+      "new@example.com"
+    );
+    expect(loginEmailToFollow({ email: "new@example.com", emailVerified: false })).toBeNull();
+    expect(loginEmailToFollow({ email: "", emailVerified: true })).toBeNull();
+    expect(loginEmailToFollow(null)).toBeNull();
+  });
+
+  it("never follows a relay or stand-in address", () => {
+    expect(isFollowableAddress("guest@example.com")).toBe(true);
+    expect(isFollowableAddress("abc@reply.boatsetter.com")).toBe(false);
+    expect(isFollowableAddress("leo.captain@kos.placeholder")).toBe(false);
+    expect(
+      loginEmailToFollow({ email: "abc@reply.boatsetter.com", emailVerified: true })
+    ).toBeNull();
+    expect(
+      loginEmailToFollow({ email: "leo.captain@kos.placeholder", emailVerified: true })
+    ).toBeNull();
   });
 });

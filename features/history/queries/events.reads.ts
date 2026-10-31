@@ -230,6 +230,28 @@ export async function hasReplyWithKey(
 }
 
 /**
+ * Whether the customer's timeline has an event of this type whose data carries
+ * this value (a note written once per thing: an email clash once per address).
+ */
+export async function hasCustomerEventWith(
+  q: Queryable,
+  f: { customerId: string; type: string; field: string; value: string }
+): Promise<boolean> {
+  const [row] = await q
+    .select({ id: events.id })
+    .from(events)
+    .where(
+      and(
+        eq(events.customerId, f.customerId),
+        eq(events.type, f.type),
+        sql`${events.data}->>${f.field} = ${f.value}`
+      )
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
  * Whether the trip's timeline has an event of this type whose data carries
  * this value (a job's once-per-thing key: "No answer from Bayview" once per ask).
  */

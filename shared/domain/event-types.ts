@@ -71,6 +71,8 @@ export const EVENT_TYPES = {
   INQUIRY_CONVERTED: "inquiry.converted",
   CUSTOMER_LINKED: "customer.linked",
   CUSTOMER_UPDATED: "customer.updated",
+  /** Their confirmed login email wasn't copied: another customer already has it (staff sort it out). */
+  CUSTOMER_EMAIL_CLASH: "customer.email_clash",
   CONSENT_CHANGED: "customer.consent_changed",
   BOAT_RATES_CHANGED: "boat.rates_changed",
   BOAT_OWNER_RATES_CHANGED: "boat.owner_rates_changed",

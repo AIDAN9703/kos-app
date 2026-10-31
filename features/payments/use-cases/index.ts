@@ -6,6 +6,7 @@
 export { prepareCheckout, type PreparedCheckout } from "./prepare-checkout";
 export { attachCheckoutSession } from "./attach-checkout-session";
 export { ensureStripeCustomerFlow } from "./ensure-stripe-customer.flow";
+export { updateStripeCustomerEmailFlow } from "./update-stripe-customer-email.flow";
 export { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 export { startCheckoutFlow } from "./start-checkout.flow";
 export { startInstantBookFlow } from "./start-instant-book.flow";

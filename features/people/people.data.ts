@@ -8,7 +8,7 @@ import {
   getBrokerOfUser,
   type BrokerRecord,
 } from "@/features/commissions/queries/brokers.reads";
-import { getCustomer } from "@/features/customers/queries/customers.reads";
+import { findCustomerByEmail, getCustomer } from "@/features/customers/queries/customers.reads";
 import { homeToday, licenseExpiryDay } from "@/features/profiles/captain-license";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
 import { listTimeline } from "@/features/history/queries/events.reads";
@@ -17,6 +17,8 @@ import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { userService } from "@/features/users/user.service";
+import type { AdminUserAccount } from "@/features/users/user.types";
+import { isFollowableAddress, normalizeEmail } from "@/shared/domain/contact";
 import { diffDays, localDate, startOfLocalDay } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { OPEN_STAGES } from "@/shared/domain/values";
@@ -34,6 +36,7 @@ import {
   rolesOfPerson,
   toPersonListRow,
   yearOf,
+  type TripEmailLag,
 } from "./domain/people";
 import type {
   PaidBy,
@@ -236,6 +239,23 @@ function brokerVM(
 }
 
 /**
+ * Where a guest's trip emails go while their customer email isn't their
+ * login's (SCHEMA-REVIEW 4.5), however that happened, and until when: null
+ * when they match. Their customer email follows a confirmed login email at
+ * the next sign-in, unless another customer already has that address.
+ */
+async function tripEmailLagOf(
+  customer: { email: string | null },
+  login: Pick<AdminUserAccount, "email" | "emailVerified">
+): Promise<TripEmailLag | null> {
+  const loginEmail = normalizeEmail(login.email);
+  if (!loginEmail || normalizeEmail(customer.email) === loginEmail) return null;
+  if (!login.emailVerified) return { to: customer.email, until: "confirmed" };
+  const holder = await findCustomerByEmail(db, loginEmail);
+  return { to: customer.email, until: holder ? "sorted-out" : "signed-in" };
+}
+
+/**
  * The person page: one person, whichever of their ids the link used. A user
  * or broker id of someone with a customer, and an owner record's id, come
  * back as a redirect to the canonical page.
@@ -344,6 +364,13 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     (a, b) => b.at.getTime() - a.at.getTime()
   );
 
+  // A guest's email follows their login's when it's a real address (relay and stand-in ones aren't).
+  const loginAddress = normalizeEmail(account?.email);
+  const emailFollowsLogin =
+    customer !== null && loginAddress !== null && isFollowableAddress(loginAddress);
+  const tripEmailLag =
+    customer && account && emailFollowsLogin ? await tripEmailLagOf(customer, account) : null;
+
   const name =
     customer?.name.trim() ||
     account?.name.trim() ||
@@ -384,6 +411,8 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
           createdAt: customer.createdAt,
         }
       : null,
+    emailFollowsLogin,
+    tripEmailLag,
     account,
     broker,
     trips,

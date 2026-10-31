@@ -10,6 +10,7 @@ import {
   resolveCanonicalPerson,
   rolesOfPerson,
   toPersonListRow,
+  tripEmailLagWords,
   yearOf,
   type PersonFacts,
   type PersonIdLookup,
@@ -296,5 +297,22 @@ describe("peopleFiltersFor", () => {
     expect(peopleFiltersFor("staff")).toEqual(["deactivated"]);
     // A broker can be a record with no login.
     expect(peopleFiltersFor("broker")).toEqual(["hasLogin", "deactivated"]);
+  });
+});
+
+describe("tripEmailLagWords", () => {
+  it("says where trip emails go, and until when", () => {
+    expect(tripEmailLagWords({ to: "old@example.com", until: "confirmed" })).toBe(
+      "Trip emails go to old@example.com until they confirm this one."
+    );
+    expect(tripEmailLagWords({ to: "old@example.com", until: "signed-in" })).toBe(
+      "Trip emails go to old@example.com until they next sign in."
+    );
+    expect(tripEmailLagWords({ to: "old@example.com", until: "sorted-out" })).toBe(
+      "Trip emails go to old@example.com: another guest record has this one."
+    );
+    expect(tripEmailLagWords({ to: null, until: "signed-in" })).toBe(
+      "Trip emails have no address until they next sign in."
+    );
   });
 });

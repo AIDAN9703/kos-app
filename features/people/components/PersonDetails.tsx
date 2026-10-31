@@ -8,6 +8,7 @@ import { GlassPanel } from "@/shared/admin/components/glass";
 import { EditableField } from "@/shared/components/EditableField";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { isPlaceholderEmail } from "@/shared/lib/utils/people-display";
+import { tripEmailLagWords } from "../domain/people";
 import type { PersonPageVM } from "../people.types";
 import { firstContactWords } from "./people-presentation";
 import { ReadOnlyRow, VerifiedChip } from "./PersonRows";
@@ -37,11 +38,52 @@ export function sameLoginEmail(person: PersonPageVM): boolean {
   return Boolean(login && theirs && login.toLowerCase() === theirs.toLowerCase());
 }
 
+/** The amber line under a guest's Email row while their trip emails go elsewhere. */
+function TripEmailNote({ person }: { person: PersonPageVM }) {
+  if (!person.tripEmailLag) return null;
+  return <span className="text-warning">{tripEmailLagWords(person.tripEmailLag)}</span>;
+}
+
+/**
+ * The Email row of a guest whose email follows their login's (SCHEMA-REVIEW
+ * 4.5): the email they sign in with, its Verified, and the amber line while
+ * their trip emails still go elsewhere. Its pencil changes the login's email
+ * (user:update): editing the customer's own would be put back at their next
+ * sign-in.
+ */
+function LoginEmailRow({ person }: { person: PersonPageVM }) {
+  const a = person.account!;
+  const note = <TripEmailNote person={person} />;
+  if (!person.can.editLogin) {
+    return (
+      <ReadOnlyRow label="Email">
+        <span className="flex flex-wrap items-center gap-2">
+          {a.email}
+          <VerifiedChip verified={a.emailVerified} />
+        </span>
+        {person.tripEmailLag ? <p className="mt-1 text-xs leading-5">{note}</p> : null}
+      </ReadOnlyRow>
+    );
+  }
+  return (
+    <EditableField
+      label="Email"
+      fields={[{ key: "email", label: "Email", type: "email", required: true }]}
+      values={{ email: a.email }}
+      aside={<VerifiedChip verified={a.emailVerified} />}
+      description={person.tripEmailLag ? note : undefined}
+      editDescription="Also the email they sign in with. Nothing is emailed: trip emails move to it once they confirm it with a code from their account."
+      onSave={(values) => updateUserDetails(a.id, values)}
+    />
+  );
+}
+
 /**
  * A guest's contact details: the customer record's rows, then how they
- * first reached KOS. When their login signs in with the same email, its
- * Verified sits on the Email row (Login details writes the sign-in email out
- * only when it differs).
+ * first reached KOS. The Email row is their login's when their email follows
+ * it (LoginEmailRow); else the customer's own (no login, or a relay or
+ * stand-in login address), with the login's Verified when it's the same
+ * address (Login details writes the sign-in email out only when it differs).
  */
 function CustomerRows({ person }: { person: PersonPageVM }) {
   const c = person.customer!;
@@ -50,11 +92,16 @@ function CustomerRows({ person }: { person: PersonPageVM }) {
   const firstContact = (
     <ReadOnlyRow label="First contact">{firstContactWords(c.source)}</ReadOnlyRow>
   );
+  const followsLogin = person.emailFollowsLogin && person.account !== null;
 
   if (!person.can.editCustomer) {
     return (
       <>
-        <ReadOnlyRow label="Email">{c.email ?? "Not provided"}</ReadOnlyRow>
+        {followsLogin ? (
+          <LoginEmailRow person={person} />
+        ) : (
+          <ReadOnlyRow label="Email">{c.email ?? "Not provided"}</ReadOnlyRow>
+        )}
         <ReadOnlyRow label="Phone">{phoneText(c.phone) ?? "Not provided"}</ReadOnlyRow>
         {firstContact}
       </>
@@ -68,20 +115,24 @@ function CustomerRows({ person }: { person: PersonPageVM }) {
         values={{ name: c.name }}
         onSave={save}
       />
-      <EditableField
-        label="Email"
-        fields={[{ key: "email", label: "Email", type: "email" }]}
-        values={{ email: c.email }}
-        aside={
-          same && person.account ? <VerifiedChip verified={person.account.emailVerified} /> : null
-        }
-        editDescription={
-          person.hasLogin
-            ? "Where KOS writes to them. It doesn't change the email they sign in with."
-            : "Signing in with this email links their login to them."
-        }
-        onSave={save}
-      />
+      {followsLogin ? (
+        <LoginEmailRow person={person} />
+      ) : (
+        <EditableField
+          label="Email"
+          fields={[{ key: "email", label: "Email", type: "email" }]}
+          values={{ email: c.email }}
+          aside={
+            same && person.account ? <VerifiedChip verified={person.account.emailVerified} /> : null
+          }
+          editDescription={
+            person.hasLogin
+              ? "Where KOS writes to them. It doesn't change the email they sign in with."
+              : "Signing in with this email links their login to them."
+          }
+          onSave={save}
+        />
+      )}
       <EditableField
         label="Phone"
         fields={[{ key: "phone", label: "Phone", type: "tel", placeholder: "+1 305 555 0123" }]}
