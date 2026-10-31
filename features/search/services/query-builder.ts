@@ -4,10 +4,12 @@ import { boats, boatCategoryEnum } from "@/database/schema";
 import { SearchParamsType } from "@/shared/lib/types/types";
 import { and, asc, desc, eq, gte, inArray, lte, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { parseArrayParam, parseNumberParam, parseStringParam } from "@/shared/lib/utils/search-params-utils";
+import { REGION_IDS, type RegionId } from "@/shared/domain/values";
 
 type BoatCategory = (typeof boatCategoryEnum.enumValues)[number];
 const isBoatCategory = (value: string): value is BoatCategory =>
   (boatCategoryEnum.enumValues as readonly string[]).includes(value);
+const isRegionId = (value: string): value is RegionId => (REGION_IDS as readonly string[]).includes(value);
 
 /**
  * Service for building complex database queries for boat search
@@ -52,6 +54,15 @@ export class SearchQueryBuilder {
           this.conditions.push(inArray(boats.category, validCategories));
         }
       }
+    }
+    return this;
+  }
+
+  /** The region the boat sails in (`?region=miami`). An unknown region filters nothing. */
+  addRegionFilter(searchParams: SearchParamsType): this {
+    const region = parseStringParam(searchParams.region);
+    if (region && isRegionId(region)) {
+      this.conditions.push(eq(boats.regionId, region));
     }
     return this;
   }
@@ -180,6 +191,7 @@ export class SearchQueryBuilder {
     return new SearchQueryBuilder(o.fromPrice)
       .addExclusionFilter(searchParams)
       .addCategoryFilter(searchParams)
+      .addRegionFilter(searchParams)
       .addPriceFilter(searchParams)
       .addSpecificationFilters(searchParams)
       .addLocationFilter(searchParams)

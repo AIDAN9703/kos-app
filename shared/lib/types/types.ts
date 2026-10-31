@@ -33,6 +33,7 @@ export type SearchParamsType = {
   maxLength?: string;
   passengers?: string;
   location?: string;
+  region?: string;
   date?: string;
   page?: string;
   sort?: string;

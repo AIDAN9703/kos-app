@@ -2,9 +2,15 @@ import "server-only";
 
 import { cache } from "react";
 
+import { db } from "@/database/client";
+import type { ApiBoatList } from "@/features/boats/boat-api.types";
+import { liveBoatsQuerySchema } from "@/features/boats/boat-api.validation";
 import { boatService, fromPriceSql } from "@/features/boats/boat.service";
+import { apiRegions, regionNames, toApiBoatList } from "@/features/boats/domain/boat-api";
 import { SearchQueryBuilder } from "@/features/search/services/query-builder";
+import { listRegions } from "@/features/settings/queries/regions.reads";
 import type { boats } from "@/database/schema";
+import { parseOrThrow } from "@/shared/lib/errors";
 import type { SearchParamsType, SearchResults } from "@/shared/lib/types/types";
 
 /**
@@ -41,6 +47,36 @@ export const searchBoats = cache(
     };
   }
 );
+
+/**
+ * One page of live boats for the app (GET /api/v1/boats, docs/MOBILE.md): the
+ * search page's query and cards, filtered by region and party size, featured
+ * boats first. Public. Also returns the regions the app's filter offers.
+ */
+export async function listLiveBoats(raw: unknown): Promise<ApiBoatList> {
+  const input = parseOrThrow(liveBoatsQuerySchema, raw);
+  const query = SearchQueryBuilder.forSearch(
+    { region: input.region, passengers: input.guests?.toString() },
+    { fromPrice: fromPriceSql(await boatService.serviceFeeBps()) }
+  );
+  const [{ cards, totalCount }, regions] = await Promise.all([
+    boatService.searchActiveCards({
+      where: query.buildConditions(),
+      orderBy: query.getOrderBy(),
+      limit: input.pageSize,
+      offset: (input.page - 1) * input.pageSize,
+    }),
+    listRegions(db),
+  ]);
+  return toApiBoatList({
+    cards,
+    total: totalCount,
+    page: input.page,
+    pageSize: input.pageSize,
+    regions: apiRegions(regions),
+    names: regionNames(regions),
+  });
+}
 
 const CATEGORY_LABELS: Record<(typeof boats.$inferSelect)["category"], string> = {
   YACHT: "Yachts",

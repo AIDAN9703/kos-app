@@ -94,8 +94,9 @@ export type PublicBoat = Pick<BoatRow, (typeof PUBLIC_BOAT_FIELDS)[number]> &
 /** A listing card: search results, the featured fleet, term charters. */
 export type BoatCard = Pick<
   BoatRow,
-  "id" | "name" | "displayTitle" | "mainImage" | "galleryImages" | "locationLabel" | "capacity" | "instantBook"
+  "id" | "name" | "displayTitle" | "mainImage" | "galleryImages" | "locationLabel" | "capacity" | "lengthFt" | "instantBook"
 > & {
+  regionId: RegionId | null;
   /** The all-in "from" price (rule 4.1), in cents; null when the boat has no rate. */
   fromCents: number | null;
   /** The lowest guest price per hour, in dollars (0 without an hourly rate). Kept for the home page reel. */

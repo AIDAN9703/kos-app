@@ -83,11 +83,16 @@ const cardColumns = {
   galleryImages: boats.galleryImages,
   locationLabel: boats.locationLabel,
   capacity: boats.capacity,
+  lengthFt: boats.lengthFt,
+  regionId: boats.regionId,
   instantBook: boats.instantBook,
   cleaningFeeCents: boats.cleaningFeeCents,
 };
 
-type CardRow = Omit<BoatCard, "fromCents" | "startingHourlyRate"> & { cleaningFeeCents: number | null };
+type CardRow = Omit<BoatCard, "fromCents" | "startingHourlyRate" | "regionId"> & {
+  regionId: string | null;
+  cleaningFeeCents: number | null;
+};
 
 type ActiveRate = RateFact & { boatId: string; label: string | null };
 
@@ -237,7 +242,8 @@ class BoatService {
   }): Promise<{ cards: BoatCard[]; totalCount: number }> {
     const conditions = and(eq(boats.active, true), where);
     const [rows, [{ value }]] = await Promise.all([
-      db.select(cardColumns).from(boats).where(conditions).orderBy(...orderBy).limit(limit).offset(offset),
+      // The id breaks ties, so a page never repeats or skips a boat.
+      db.select(cardColumns).from(boats).where(conditions).orderBy(...orderBy, asc(boats.id)).limit(limit).offset(offset),
       db.select({ value: count() }).from(boats).where(conditions),
     ]);
     return { cards: await this.withPrices(rows), totalCount: value };
@@ -528,6 +534,8 @@ class BoatService {
       const hourly = boatRatesList.filter((r) => r.unit === "HOUR").map((r) => r.guestPriceCents / r.quantity);
       return {
         ...card,
+        // region_id_valid (a CHECK on REGION_IDS) makes the column a RegionId.
+        regionId: card.regionId as RegionId | null,
         fromCents: allInFromCents({ rates: boatRatesList, cleaningFeeCents, serviceFeeBps }),
         startingHourlyRate: hourly.length > 0 ? Math.round(Math.min(...hourly)) / 100 : 0,
       };
