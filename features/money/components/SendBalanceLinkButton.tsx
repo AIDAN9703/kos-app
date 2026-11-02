@@ -33,7 +33,7 @@ export function SendBalanceLinkButton({
       toast({ title: "That didn't work", description: result.error, variant: "destructive" });
       return;
     }
-    toast({ title: result.message ?? "Balance link sent." });
+    toast({ title: result.message ?? "Pay link sent." });
     router.refresh();
   }
 

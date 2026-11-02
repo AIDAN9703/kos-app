@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   awaitsOwnerOk,
   compareByNext,
-  holdEndsWords,
   nextFor,
+  payByWords,
   timeLeftWords,
   waitsOn,
   type Next,
@@ -112,7 +112,7 @@ describe("nextFor: trouble comes first, whatever the stage", () => {
     expect(nextFor(trip({ flags: ["BALANCE_OVERDUE"], balanceCents: 166_904, dueDate: "2026-10-31" }), admin)).toEqual({
       kind: "do",
       verb: "SEND_BALANCE_LINK",
-      label: "Send Maria the balance link",
+      label: "Send Maria the pay link",
       // Midnight Oct 31 in Miami (EDT).
       dueAt: new Date("2026-10-31T04:00:00Z"),
       urgent: true,
@@ -185,11 +185,11 @@ describe("nextFor: Quoted", () => {
     expect(nextFor(hold("2026-11-06T02:00:00Z"), admin)).toEqual({
       kind: "wait",
       party: "guest",
-      label: "Guest · hold ends 9 PM",
+      label: "Guest · pay by 9 PM",
       dueAt: new Date("2026-11-06T02:00:00Z"),
     });
-    expect(nextFor(hold("2026-11-07T02:30:00Z"), admin)).toMatchObject({ label: "Guest · hold ends Fri 9:30 PM" });
-    expect(nextFor(hold("2026-11-20T17:00:00Z"), admin)).toMatchObject({ label: "Guest · hold ends Nov 20" });
+    expect(nextFor(hold("2026-11-07T02:30:00Z"), admin)).toMatchObject({ label: "Guest · pay by Fri 9:30 PM" });
+    expect(nextFor(hold("2026-11-20T17:00:00Z"), admin)).toMatchObject({ label: "Guest · pay by Nov 20" });
     expect(nextFor(hold("2026-11-05T14:00:00Z"), admin)).toMatchObject({
       verb: "SEND_QUOTE_AGAIN",
       label: "Send the quote again",
@@ -254,16 +254,27 @@ describe("nextFor: Booked", () => {
       dueAt: new Date("2026-11-14T05:00:00Z"),
     });
     expect(nextFor(trip({ balanceCents: 100, dueDate: null }), admin)).toMatchObject({ label: "Guest · balance to pay" });
-    // Inside the balance reminder (3 days): the link is ours to send (9.3).
+    // Inside the reminder window, and on the day itself, the reminder emails go by themselves: the guest's move.
     expect(nextFor(trip({ balanceCents: 166_904, dueDate: "2026-11-08" }), admin)).toEqual({
+      kind: "wait",
+      party: "guest",
+      label: "Guest · balance due Nov 8",
+      dueAt: new Date("2026-11-08T05:00:00Z"),
+    });
+    expect(nextFor(trip({ balanceCents: 166_904, dueDate: "2026-11-05" }), admin)).toMatchObject({
+      kind: "wait",
+      label: "Guest · balance due Nov 5",
+    });
+    // Once it's passed, the link is ours to send (9.3), even without the overdue flag (pay later, a broker).
+    expect(nextFor(trip({ balanceCents: 166_904, dueDate: "2026-11-04" }), admin)).toEqual({
       kind: "do",
       verb: "SEND_BALANCE_LINK",
-      label: "Send Maria the balance link",
-      dueAt: new Date("2026-11-08T05:00:00Z"),
+      label: "Send Maria the pay link",
+      // Midnight Nov 4 in Miami (EST, after the clocks went back).
+      dueAt: new Date("2026-11-04T05:00:00Z"),
       urgent: false,
       boat: null,
     });
-    expect(nextFor(trip({ balanceCents: 166_904, dueDate: "2026-11-09" }), admin)).toMatchObject({ kind: "wait" });
     expect(nextFor(trip({ clearingCents: 100, balanceCents: 100 }), admin)).toMatchObject({
       label: "Guest · payment clearing",
     });
@@ -310,7 +321,7 @@ describe("waitsOn (the Waiting-on filter)", () => {
     expect(waitsOn(verb("ANSWER_FOR_OWNER"), "us")).toBe(true);
     expect(waitsOn(verb("ANSWER_FOR_OWNER", true), "owner")).toBe(false);
     const owner: Next = { kind: "wait", party: "owner", label: "Owner · 2d left", dueAt: null };
-    const guest: Next = { kind: "wait", party: "guest", label: "Guest · hold ends 9 PM", dueAt: null };
+    const guest: Next = { kind: "wait", party: "guest", label: "Guest · pay by 9 PM", dueAt: null };
     const admins: Next = { kind: "wait", party: "us", label: "Ask an admin for owner pay", dueAt: null };
     expect([owner, guest, admins].map((n) => waitsOn(n, "owner"))).toEqual([true, false, false]);
     expect([owner, guest, admins].map((n) => waitsOn(n, "guest"))).toEqual([false, true, false]);
@@ -385,10 +396,12 @@ describe("the words", () => {
     expect(timeLeftWords(new Date("2026-11-28T15:00:00Z"), now, TZ)).toBe("by Nov 28");
   });
 
-  it("when a hold ends, in the trip's zone", () => {
-    expect(holdEndsWords(new Date("2026-11-05T21:00:00Z"), now, TZ)).toBe("hold ends 4 PM");
+  it("when the guest should pay by (the hold's end), in the trip's zone", () => {
+    expect(payByWords(new Date("2026-11-05T21:00:00Z"), now, TZ)).toBe("pay by 4 PM");
     // Chicago is an hour behind: the same moment reads 8 PM there.
-    expect(holdEndsWords(new Date("2026-11-06T02:00:00Z"), now, "America/Chicago")).toBe("hold ends 8 PM");
+    expect(payByWords(new Date("2026-11-06T02:00:00Z"), now, "America/Chicago")).toBe("pay by 8 PM");
+    expect(payByWords(new Date("2026-11-07T02:30:00Z"), now, TZ)).toBe("pay by Fri 9:30 PM");
+    expect(payByWords(new Date("2026-11-20T17:00:00Z"), now, TZ)).toBe("pay by Nov 20");
   });
 });
 

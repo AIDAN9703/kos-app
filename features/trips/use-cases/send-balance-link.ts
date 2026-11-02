@@ -63,7 +63,7 @@ export const sendBalanceLink: UseCase<
   const channels = [input.email ? "email" : null, input.sms ? "text" : null].filter(Boolean);
   const eventId = await tripEvent(ctx, trip.id, {
     type: EVENT_TYPES.BALANCE_LINK_SENT,
-    summary: `Balance link sent to ${firstName(to.customerName)} by ${channels.join(" and ")}: ${formatCents(money.balanceCents)}`,
+    summary: `Pay link sent to ${firstName(to.customerName)} by ${channels.join(" and ")}: ${formatCents(money.balanceCents)}`,
     data: { email: input.email, sms: input.sms, balanceCents: money.balanceCents, dueDate: money.dueDate },
   });
 

@@ -409,7 +409,7 @@ describe("buildNeedsYouRows: trip flags", () => {
       detail: "KOS-1038 · Ben Carter",
       action: {
         do: "send-balance-link",
-        label: "Send Ben the balance link",
+        label: "Send Ben the pay link",
         tripId: "t2",
         email: true,
         sms: true,

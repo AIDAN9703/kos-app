@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
-import { isFromOldApp, timelineStory } from "./timeline-story";
+import { guestMessageWords, isFromOldApp, timelineStory } from "./timeline-story";
 
 let n = 0;
 function row(over: Partial<Omit<TimelineItem, "at">> & { at: string }): TimelineItem {
@@ -385,6 +385,97 @@ describe("timelineStory", () => {
     const failed = { ...echo, id: "failed", messageStatus: "FAILED" as const };
     expect(words(timelineStory([echo, reply]).recent)).toEqual(["Emailed the guest"]);
     expect(timelineStory([failed, reply]).recent).toHaveLength(2);
+  });
+});
+
+describe("guestMessageWords", () => {
+  const guest = { name: "Aidan Alexander", tripRef: "KOS-1007" };
+  const message = (type: string, summary: string, status: TimelineItem["messageStatus"] = "SENT") =>
+    row({
+      at: "2026-11-02T17:42:00Z",
+      kind: "message",
+      type,
+      summary,
+      messageStatus: status,
+      data: { channel: summary.startsWith("Text") ? "SMS" : "EMAIL" },
+    });
+
+  it("names the guest by first name, with no address and no trip reference", () => {
+    expect(
+      guestMessageWords(
+        message(
+          "guest.payment_receipt",
+          "Email to aidanalexander97@gmail.com: Payment received — KOS-1007"
+        ),
+        guest
+      )
+    ).toBe("Emailed Aidan: Payment received");
+    expect(
+      guestMessageWords(message("guest.trip_link", "Text to +17246889698: Trip link"), guest)
+    ).toBe("Texted Aidan: Trip link");
+  });
+
+  it("says Email to or Text to, not Emailed, until it went (the chip says why)", () => {
+    expect(
+      guestMessageWords(
+        message("guest.trip_link", "Text to +17246889698: Trip link", "SKIPPED"),
+        guest
+      )
+    ).toBe("Text to Aidan: Trip link");
+    expect(
+      guestMessageWords(
+        message("guest.payment_receipt", "Email to a@b.co: Payment received — KOS-1007", "FAILED"),
+        guest
+      )
+    ).toBe("Email to Aidan: Payment received");
+    expect(
+      guestMessageWords(
+        message("guest.trip_confirmed", "Email to a@b.co: Booking confirmed", "SENDING"),
+        guest
+      )
+    ).toBe("Email to Aidan: Booking confirmed");
+  });
+
+  it("keeps the rest of the subject: a boat, or another trip's reference", () => {
+    expect(
+      guestMessageWords(
+        message(
+          "guest.trip_link",
+          "Email to a@b.co: Your trip is ready to book — 30ft 2022 Pontoon with Slide"
+        ),
+        guest
+      )
+    ).toBe("Emailed Aidan: Your trip is ready to book — 30ft 2022 Pontoon with Slide");
+    expect(
+      guestMessageWords(
+        message("guest.payment_receipt", "Email to a@b.co: Payment received — KOS-1042"),
+        guest
+      )
+    ).toBe("Emailed Aidan: Payment received — KOS-1042");
+  });
+
+  it("says the guest when there's no name", () => {
+    expect(
+      guestMessageWords(
+        message("guest.balance_due", "Email to a@b.co: Your balance is due today — KOS-1007"),
+        { name: "  ", tripRef: "KOS-1007" }
+      )
+    ).toBe("Emailed the guest: Your balance is due today");
+  });
+
+  it("leaves everyone else's messages and every event as they are", () => {
+    const captain = message("captain.trip_assigned", "Text to +15550001111: Trip assigned");
+    const alert = message("team.alert", "Email to luke@kosyachts.com: Payment received: KOS-1007");
+    const event = row({
+      at: "2026-11-02T17:42:00Z",
+      type: "payment.received",
+      summary: "Payment received: $519.95 by card",
+    });
+    expect([captain, alert, event].map((i) => guestMessageWords(i, guest))).toEqual([
+      "Text to +15550001111: Trip assigned",
+      "Email to luke@kosyachts.com: Payment received: KOS-1007",
+      "Payment received: $519.95 by card",
+    ]);
   });
 });
 

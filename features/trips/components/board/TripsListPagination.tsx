@@ -4,7 +4,7 @@ import { useQueryStates } from "nuqs";
 import { pipelineSearchParams } from "@/features/pipeline/pipeline.searchParams";
 import { AdminListPagination } from "@/shared/admin/components/AdminListPagination";
 
-/** Trips' pages. */
+/** The trips table's pages (the Leads table above has none). */
 export function TripsListPagination({
   total,
   page,
@@ -24,8 +24,8 @@ export function TripsListPagination({
       totalPages={Math.max(1, Math.ceil(total / limit))}
       page={page}
       limit={limit}
-      entityLabel="trips and leads"
-      entityLabelOne="trip or lead"
+      entityLabel="trips"
+      entityLabelOne="trip"
       onPageChange={(next) => void setFilters({ page: next })}
       onLimitChange={(next) => void setFilters({ limit: next, page: 1 })}
     />

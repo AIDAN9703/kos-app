@@ -1,9 +1,11 @@
 import type { InquiryStatus, TripStage } from "@/shared/domain/values";
 
 /**
- * Trips' lanes (PORTALS 9.2): one list over leads and trips, from the first
- * message to Done. Open is every lane still being worked; the others are one
- * stage of the deal each. Pure and client-safe.
+ * Trips' lanes (PORTALS 9.2), from the first message to Done. Open is every
+ * lane still being worked; the others are one stage of the deal each. The
+ * pills count trips: leads sit in their own table over the trips (the open
+ * ones, or the closed ones on the Closed lane), so a lead's lane only says
+ * which of the two it is. Pure and client-safe.
  */
 
 export const LANES = ["open", "new", "quoted", "booked", "done", "closed"] as const;
@@ -26,7 +28,7 @@ export const LANE_LABELS: Record<Lane, string> = {
 /** One sentence when a lane has nothing in it (9.2, States). */
 export const LANE_EMPTY: Record<Lane, string> = {
   open: "Nothing open.",
-  new: "No new leads or requests.",
+  new: "No new trip requests.",
   quoted: "Nothing quoted.",
   booked: "Nothing booked.",
   done: "Nothing done yet.",

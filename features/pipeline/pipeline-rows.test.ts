@@ -61,6 +61,7 @@ const extras: TripNextExtras = {
       ownerIsHouse: false,
       ownerOk: true,
       hasCaptain: true,
+      captainName: "Aaron Weltz",
       ownerPayCents: null,
       ownerApproval: "ASK",
       askedAt: null,
@@ -78,6 +79,7 @@ const extras: TripNextExtras = {
       ownerIsHouse: false,
       ownerOk: false,
       hasCaptain: false,
+      captainName: null,
       ownerPayCents: 50_000,
       ownerApproval: "ASK",
       askedAt: null,
@@ -306,6 +308,8 @@ describe("rows", () => {
     status: "NEW",
     channel: "WEBSITE",
     customerName: "Priya Shah",
+    customerEmail: "priya@example.com",
+    customerPhone: "+13055550100",
     preferredDate: "2026-11-21",
     guestCount: 12,
     boatName: null,
@@ -314,9 +318,12 @@ describe("rows", () => {
     budgetCents: 300_000,
     staffUserId: null,
     staffName: null,
+    // Mon, Nov 2, 9:40 AM in Miami.
+    createdAt: new Date("2026-11-02T14:40:00Z"),
   } as InquiryRow;
+  const now = new Date("2026-11-02T18:00:00Z");
 
-  it("a lead: Lead over its channel, what they asked, the budget, Claim", () => {
+  it("a lead: who, what they want, where and when it came in, its Next, Claim", () => {
     const reply: Next = {
       kind: "do",
       verb: "REPLY",
@@ -325,29 +332,45 @@ describe("rows", () => {
       urgent: false,
       boat: null,
     };
-    expect(leadRow(lead, reply, admin)).toEqual({
+    expect(leadRow(lead, reply, admin, now)).toEqual({
       key: "lead:l-1",
-      kind: "lead",
       id: "l-1",
       href: "/admin/trips/leads/l-1",
-      ref: "Lead",
-      source: "Website",
       guestName: "Priya Shah",
-      title: "Wants Sat, Nov 21",
-      detail: "12 guests · sandbar",
+      email: "priya@example.com",
+      phone: "+13055550100",
+      wants: "Sat, Nov 21",
+      wantsDetail: "12 guests · sandbar · Budget $3,000",
+      channel: "Website",
+      receivedDay: "Mon, Nov 2",
+      receivedTime: "9:40 AM",
       next: { kind: "link", label: "Reply", href: "/admin/trips/leads/l-1?reply=1" },
-      totalCents: 300_000,
-      budget: true,
-      paid: null,
-      kosKeepsCents: null,
+      closed: false,
       assigned: null,
     });
+    const build: Next = { ...reply, verb: "BUILD_TRIP", label: "Build the trip" };
     expect(
-      leadRow({ ...lead, budgetCents: null, staffUserId: "u-1", staffName: " " }, reply, broker)
+      leadRow(
+        {
+          ...lead,
+          customerEmail: "guest-1@kos.placeholder",
+          staffUserId: "u-1",
+          staffName: " ",
+        },
+        build,
+        broker,
+        now
+      )
     ).toMatchObject({
       href: "/brokers/trips/leads/l-1",
-      budget: false,
+      // A stand-in login address reads as no email.
+      email: null,
+      next: { kind: "link", label: "Build the trip", href: "/brokers/trips/new?leadId=l-1" },
       assigned: { userId: "u-1", name: "Staff" },
+    });
+    expect(leadRow({ ...lead, status: "CLOSED" }, { kind: "none" }, admin, now)).toMatchObject({
+      closed: true,
+      next: { kind: "none", label: "Closed" },
     });
   });
 
@@ -360,11 +383,23 @@ describe("rows", () => {
       seesStripe: true,
       holdHours: 48,
     };
-    expect(tripRow({ board, money, extras }, ready, admin, 48_808, v)).toMatchObject({
+    const paidInFull = {
+      kind: "payment" as const,
+      icon: "dollar" as const,
+      tone: "green" as const,
+      slash: false,
+      label: "Paid in full",
+    };
+    expect(
+      tripRow({ board, money, extras, emblems: [paidInFull] }, ready, admin, 48_808, v)
+    ).toMatchObject({
       key: "trip:t-1",
+      kind: "trip",
       href: "/admin/trips/t-1",
       ref: "KOS-1042",
+      stage: "CONFIRMED",
       source: "Staff",
+      emblems: [paidInFull],
       title: "Kismet",
       detail: "Sat, Nov 7 · 10 AM–2 PM",
       next: { kind: "ready", label: "Ready" },
@@ -386,6 +421,8 @@ describe("rows", () => {
       href: "/brokers/trips/t-1",
       source: "Request",
       title: "Kismet + 1 more",
+      // None given, none shown.
+      emblems: [],
     });
     const empty = { ...board, boats: [], staffUserId: null };
     const unpriced = { ...money, totalCents: 0, paidCents: 0 } as TripMoney;
@@ -409,7 +446,7 @@ describe("rows", () => {
     const send: Next = {
       kind: "do",
       verb: "SEND_BALANCE_LINK",
-      label: "Send Maria the balance link",
+      label: "Send Maria the pay link",
       dueAt: null,
       urgent: false,
       boat: null,

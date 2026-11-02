@@ -21,9 +21,9 @@ import { formatCents } from "@/shared/money/cents";
  * the Open lane's order. Pure and client-safe.
  *
  * - **do**: the ball is with us. One gold verb, often with a name in it
- *   ("Send Ben the balance link").
+ *   ("Send Ben the pay link").
  * - **wait**: someone else has it, with when it's due: "Owner · 18h left",
- *   "Guest · hold ends 9 PM". A broker waits on an admin for owner pay.
+ *   "Guest · pay by 9 PM". A broker waits on an admin for owner pay.
  * - **ready**: booked, paid in full, every boat has its OK and a captain.
  * - **none**: nothing left to do (Done, Closed).
  *
@@ -140,8 +140,13 @@ export interface NextOptions {
   now: Date;
   /** The policy's not-confirmed window: an owner's OK is due this long before the start. */
   notConfirmedAlertHours: number;
-  /** The policy's balance reminder: inside this many days of the due date, staff send the link. */
-  balanceReminderDays: number;
+  /**
+   * The policy's balance reminder. Not read any more: the reminder emails go
+   * by themselves (this many days before, and on the due date), so the link
+   * is staff's only once the balance is overdue. Optional so the trip page
+   * can stop passing it.
+   */
+  balanceReminderDays?: number;
   /** Admins. A broker never sees owner pay (section 9), so its steps read as an admin's job. */
   seesOwnerPay: boolean;
 }
@@ -189,12 +194,15 @@ export function timeLeftWords(dueAt: Date, now: Date, timezone: string): string 
   return `by ${formatInTimeZone(dueAt, timezone, "MMM d")}`;
 }
 
-/** "hold ends 9 PM" today, "hold ends Fri 9 PM" this week, "hold ends Nov 14" after. */
-export function holdEndsWords(at: Date, now: Date, timezone: string): string {
+/**
+ * When a quote's hold ends, as the time the guest should pay by: "pay by 9 PM"
+ * today, "pay by Fri 9 PM" this week, "pay by Nov 14" after.
+ */
+export function payByWords(at: Date, now: Date, timezone: string): string {
   const days = (at.getTime() - now.getTime()) / DAY_MS;
-  if (localDate(at, timezone) === localDate(now, timezone)) return `hold ends ${clock(at, timezone)}`;
-  if (days < 6) return `hold ends ${formatInTimeZone(at, timezone, "EEE")} ${clock(at, timezone)}`;
-  return `hold ends ${formatInTimeZone(at, timezone, "MMM d")}`;
+  if (localDate(at, timezone) === localDate(now, timezone)) return `pay by ${clock(at, timezone)}`;
+  if (days < 6) return `pay by ${formatInTimeZone(at, timezone, "EEE")} ${clock(at, timezone)}`;
+  return `pay by ${formatInTimeZone(at, timezone, "MMM d")}`;
 }
 
 // ── The rule ────────────────────────────────────────────────────────────────
@@ -284,17 +292,19 @@ function captainStep(f: TripNextFacts, o: NextOptions): Next | null {
 }
 
 /**
- * What the guest still owes on a booked trip, or Ready. Inside the balance
- * reminder window the ball is ours (9.3: send the balance link); before it,
- * the guest has it.
+ * What the guest still owes on a booked trip, or Ready. Until the due date the
+ * guest has the ball: the reminder emails go by themselves (the policy's days
+ * before, 3 by default, and on the day). Once it's passed, the balance link
+ * is ours to send (9.3); an overdue balance usually comes first, as money
+ * trouble (BALANCE_OVERDUE).
  */
 function guestOwes(f: TripNextFacts, o: NextOptions): Next {
   if (f.clearingCents > 0) return wait("guest", "Guest · payment clearing");
   if (f.balanceCents > 0) {
     if (!f.dueDate) return wait("guest", "Guest · balance to pay");
     const dueAt = startOfLocalDay(f.dueDate, f.timezone);
-    if (diffDays(f.dueDate, localDate(o.now, f.timezone)) <= o.balanceReminderDays) {
-      return act("SEND_BALANCE_LINK", `Send ${firstName(f.guestName)} the balance link`, { dueAt });
+    if (diffDays(f.dueDate, localDate(o.now, f.timezone)) < 0) {
+      return act("SEND_BALANCE_LINK", `Send ${firstName(f.guestName)} the pay link`, { dueAt });
     }
     return wait("guest", `Guest · balance due ${dayOf(f.dueDate)}`, dueAt);
   }
@@ -311,7 +321,7 @@ function tripNext(f: TripNextFacts, o: NextOptions): Next {
   if (has("DISPUTE_OPEN")) return act("SEE_DISPUTE", "See the dispute", { urgent: true });
   if (has("PAYMENT_ON_CLOSED_TRIP")) return act("REFUND", "Refund or reopen", { urgent: true });
   if (has("BALANCE_OVERDUE")) {
-    return act("SEND_BALANCE_LINK", `Send ${first} the balance link`, {
+    return act("SEND_BALANCE_LINK", `Send ${first} the pay link`, {
       urgent: true,
       dueAt: f.dueDate ? startOfLocalDay(f.dueDate, f.timezone) : null,
     });
@@ -343,7 +353,7 @@ function tripNext(f: TripNextFacts, o: NextOptions): Next {
       if (hold && hold.getTime() > o.now.getTime()) {
         // The last 12 hours of the hold (HOLD_EXPIRING): a nudge, as Needs you offers.
         if (has("HOLD_EXPIRING")) return act("NUDGE", `Nudge ${first}`, { dueAt: hold });
-        return wait("guest", `Guest · ${holdEndsWords(hold, o.now, f.timezone)}`, hold);
+        return wait("guest", `Guest · ${payByWords(hold, o.now, f.timezone)}`, hold);
       }
       return act("SEND_QUOTE_AGAIN", "Send the quote again", { dueAt: hold });
     }

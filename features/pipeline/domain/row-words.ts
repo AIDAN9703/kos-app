@@ -1,10 +1,12 @@
 import { formatInTimeZone } from "date-fns-tz";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { BookedVia, PaymentStatus } from "@/shared/domain/values";
+import { formatCents } from "@/shared/money/cents";
 
 /**
- * How a Trips row reads (PORTALS 9.2): the boat and when, what a lead asked
- * for, and the Paid column. Pure and client-safe; times in the trip's zone.
+ * How a Trips row reads (PORTALS 9.2): the boat and when, the Paid column,
+ * and in the Leads table what a lead asked for and when it came in. Pure and
+ * client-safe; times in the trip's zone, a lead's on the team's clock.
  */
 
 export const BOOKED_VIA_LABELS: Record<BookedVia, string> = {
@@ -43,34 +45,52 @@ export function compactWhen(startsAt: Date, endsAt: Date, timezone: string): str
   return `${day(startsAt)} · ${clock(startsAt, timezone, !shared)}–${clock(endsAt, timezone, true)}`;
 }
 
-/** "Sat, Nov 21" for a calendar date. */
-function localDay(d: LocalDate): string {
-  return formatInTimeZone(new Date(`${d}T12:00:00Z`), "UTC", "EEE, MMM d");
+/** "Wed, Oct 28", or "Fri, Jan 1, 2027" when it isn't this year on `timezone`'s calendar. */
+function dayWords(at: Date, now: Date, timezone: string): string {
+  const sameYear =
+    formatInTimeZone(at, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
+  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
 }
 
 /**
- * What a lead asked for, as the Boat and when column reads it: "Wants Sat,
- * Nov 21" over "12 guests · Kismet · sandbar". With no date, the boat or
- * the group leads.
+ * What a lead asked for, as the Leads table's What they want reads it: the
+ * day ("Sat, Nov 21", or "No date yet") over the group, the boat, the place
+ * and the budget ("12 guests · Kismet · sandbar · Budget $3,000"). The year
+ * shows only when it isn't this year.
  */
-export function leadWants(l: {
-  preferredDate: LocalDate | null;
-  guestCount: number | null;
-  boatName: string | null;
-  destination: string | null;
-  occasion: string | null;
-}): { title: string; detail: string | null } {
+export function leadAsk(
+  l: {
+    preferredDate: LocalDate | null;
+    guestCount: number | null;
+    boatName: string | null;
+    destination: string | null;
+    occasion: string | null;
+    budgetCents: number | null;
+  },
+  now: Date
+): { when: string; detail: string | null } {
   const guests = l.guestCount ? `${l.guestCount} ${l.guestCount === 1 ? "guest" : "guests"}` : null;
   const place = l.destination?.trim() || l.occasion?.trim() || null;
-  if (l.preferredDate) {
-    const detail = [guests, l.boatName, place].filter(Boolean).join(" · ");
-    return { title: `Wants ${localDay(l.preferredDate)}`, detail: detail || null };
-  }
-  if (l.boatName) {
-    const detail = [guests, place].filter(Boolean).join(" · ");
-    return { title: `Wants ${l.boatName}`, detail: detail || "No date yet" };
-  }
-  return { title: "No date yet", detail: [guests, place].filter(Boolean).join(" · ") || null };
+  const budget =
+    l.budgetCents !== null
+      ? `Budget ${formatCents(l.budgetCents, { showZeroCents: false })}`
+      : null;
+  return {
+    // A calendar day: read at noon UTC so it never shifts a day.
+    when: l.preferredDate
+      ? dayWords(new Date(`${l.preferredDate}T12:00:00Z`), now, "UTC")
+      : "No date yet",
+    detail: [guests, l.boatName, place, budget].filter(Boolean).join(" · ") || null,
+  };
+}
+
+/** When a lead came in, as the Leads table's Received reads it: "Mon, Nov 2" over "9:40 AM". */
+export function receivedWords(
+  at: Date,
+  now: Date,
+  timezone: string
+): { day: string; time: string } {
+  return { day: dayWords(at, now, timezone), time: formatInTimeZone(at, timezone, "h:mm a") };
 }
 
 /** The Paid column (9.2): Unpaid · Deposit · Paid · Overdue, and Refunded once money went back. */

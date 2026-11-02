@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { TimelineStory, type TimelineMarker } from "@/features/inquiries/components/TimelineEntry";
+import { guestMessageWords } from "@/features/inquiries/domain/timeline-story";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
@@ -33,7 +34,8 @@ import { pageRights } from "./trip-page-rules";
  * over from the old app folded into "Earlier history". Two tiers, so it
  * reads like a story: milestones (created, quoted, paid, confirmed, closed)
  * get full markers; notes, contacts, people and edits small ones. The
- * markers and rows are the lead timeline's (TimelineEntry).
+ * markers and rows are the lead timeline's (TimelineEntry); a message to
+ * the guest names them ("Emailed Aidan: Payment received").
  */
 
 const MILESTONE = "milestone";
@@ -138,6 +140,7 @@ function withAmounts(text: string): ReactNode {
 export function TripTimeline({ trip, className }: { trip: TripPageVM; className?: string }) {
   const rights = pageRights(trip);
   const [now] = useState(() => new Date());
+  const guest = { name: trip.customer.name, tripRef: trip.tripRef };
 
   return (
     <GlassPanel title="Timeline" className={cn("[--glass-fade:var(--glass)]", className)}>
@@ -158,7 +161,8 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
         timeZone={trip.timezone}
         now={now}
         marker={styleFor}
-        summary={(item) => withAmounts(item.summary)}
+        // "Emailed Aidan: Payment received", not the address and the trip's own reference.
+        summary={(item) => withAmounts(guestMessageWords(item, guest))}
         empty="Changes, notes, payments and messages will show here."
       />
     </GlassPanel>

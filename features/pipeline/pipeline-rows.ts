@@ -4,17 +4,28 @@ import { dayLabel, firstName } from "@/features/reports/domain/needs-you";
 import type { BoardRow } from "@/features/trips/board.types";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import type { TripStage } from "@/shared/domain/values";
+import { mailableEmail } from "@/shared/lib/utils/people-display";
 import type { TripMoney } from "@/shared/money";
 import type { Next, NextVerb, TripNextFacts } from "./domain/next-move";
-import { BOOKED_VIA_LABELS, compactWhen, leadWants, paidState } from "./domain/row-words";
+import type { RowEmblem } from "./domain/row-emblems";
+import {
+  BOOKED_VIA_LABELS,
+  compactWhen,
+  leadAsk,
+  paidState,
+  receivedWords,
+} from "./domain/row-words";
 import type { TripNextExtras } from "./queries/pipeline.reads";
-import type { NextCell, PipelineRow } from "./pipeline.types";
+import type { NextCell, PipelineLeadRow, PipelineRow } from "./pipeline.types";
 
 /**
  * Trips' rows from what the reads gathered (PORTALS 9.2): the facts the Next
- * rule reads, and each row as the page shows it. No database here; the door
- * calls these. Client-safe.
+ * rule reads, and each row of the Leads table and the trips table as the page
+ * shows it. No database here; the door calls these. Client-safe.
  */
+
+/** A lead has no zone of its own: when it came in reads on the team's clock (Miami). */
+const TEAM_TIMEZONE = "America/New_York";
 
 /** Where things open, by portal. */
 export interface RowPaths {
@@ -223,24 +234,28 @@ export function nextCell(next: Next, c: CellContext): NextCell {
   return { kind: "link", label: next.label, href: c.href };
 }
 
-export function leadRow(l: InquiryRow, next: Next, p: RowPaths): PipelineRow {
+export function leadRow(l: InquiryRow, next: Next, p: RowPaths, now: Date): PipelineLeadRow {
   const href = `${p.leadsBase}/${l.id}`;
-  const wants = leadWants(l);
+  const ask = leadAsk(l, now);
+  const received = receivedWords(l.createdAt, now, TEAM_TIMEZONE);
+  const closed = l.status === "CLOSED";
   return {
     key: `lead:${l.id}`,
-    kind: "lead",
     id: l.id,
     href,
-    ref: "Lead",
-    source: CHANNEL_LABELS[l.channel],
     guestName: l.customerName,
-    title: wants.title,
-    detail: wants.detail,
-    next: nextCell(next, { href, newTripHref: `${p.tripsBase}/new?leadId=${l.id}` }),
-    totalCents: l.budgetCents,
-    budget: l.budgetCents !== null,
-    paid: null,
-    kosKeepsCents: null,
+    email: mailableEmail(l.customerEmail),
+    phone: l.customerPhone,
+    wants: ask.when,
+    wantsDetail: ask.detail,
+    channel: CHANNEL_LABELS[l.channel],
+    receivedDay: received.day,
+    receivedTime: received.time,
+    next:
+      closed && next.kind === "none"
+        ? { kind: "none", label: "Closed" }
+        : nextCell(next, { href, newTripHref: `${p.tripsBase}/new?leadId=${l.id}` }),
+    closed,
     assigned: l.staffUserId
       ? { userId: l.staffUserId, name: l.staffName?.trim() || "Staff" }
       : null,
@@ -254,7 +269,13 @@ const CLOSED_WORDS: Partial<Record<BoardRow["stage"], string>> = {
 };
 
 export function tripRow(
-  t: { board: BoardRow; money: TripMoney; extras: Pick<TripNextExtras, "bookedVia" | "guest"> },
+  t: {
+    board: BoardRow;
+    money: TripMoney;
+    extras: Pick<TripNextExtras, "bookedVia" | "guest">;
+    /** Payment, captain, the owner's answer (tripEmblems); none when left out. */
+    emblems?: RowEmblem[];
+  },
   next: Next,
   p: RowPaths,
   kosKeepsCents: number | null,
@@ -280,7 +301,9 @@ export function tripRow(
     id: board.tripId,
     href,
     ref: board.tripRef,
+    stage: board.stage,
     source: BOOKED_VIA_LABELS[t.extras.bookedVia],
+    emblems: t.emblems ?? [],
     guestName: board.customerName,
     title: first ? (more > 0 ? `${first.name} + ${more} more` : first.name) : "No boat yet",
     detail: first ? compactWhen(first.startsAt, first.endsAt, board.timezone) : null,

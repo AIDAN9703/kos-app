@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactWhen, leadWants, paidState } from "./row-words";
+import { compactWhen, leadAsk, paidState, receivedWords } from "./row-words";
 
 const TZ = "America/New_York";
 const at = (iso: string) => new Date(iso);
@@ -30,54 +30,67 @@ describe("compactWhen (Boat and when)", () => {
   });
 });
 
-describe("leadWants (what a lead asked)", () => {
+describe("leadAsk (the Leads table's What they want)", () => {
+  /** Mon, Nov 2, 2026. */
+  const now = at("2026-11-02T15:00:00Z");
   const none = {
     preferredDate: null,
     guestCount: null,
     boatName: null,
     destination: null,
     occasion: null,
+    budgetCents: null,
   };
 
-  it("leads with the date, then the group, the boat and the place", () => {
+  it("the day over the group, the boat, the place and the budget", () => {
     expect(
-      leadWants({ ...none, preferredDate: "2026-11-21", guestCount: 12, destination: "sandbar" })
-    ).toEqual({
-      title: "Wants Sat, Nov 21",
-      detail: "12 guests · sandbar",
-    });
+      leadAsk({ ...none, preferredDate: "2026-11-21", guestCount: 12, destination: "sandbar" }, now)
+    ).toEqual({ when: "Sat, Nov 21", detail: "12 guests · sandbar" });
     expect(
-      leadWants({
-        ...none,
-        preferredDate: "2026-11-21",
-        guestCount: 1,
-        boatName: "Kismet",
-        occasion: "Birthday",
-      })
-    ).toEqual({
-      title: "Wants Sat, Nov 21",
-      detail: "1 guest · Kismet · Birthday",
-    });
-    expect(leadWants({ ...none, preferredDate: "2026-11-21" })).toEqual({
-      title: "Wants Sat, Nov 21",
+      leadAsk(
+        {
+          ...none,
+          preferredDate: "2026-11-21",
+          guestCount: 1,
+          boatName: "Kismet",
+          occasion: "Birthday",
+          budgetCents: 300_000,
+        },
+        now
+      )
+    ).toEqual({ when: "Sat, Nov 21", detail: "1 guest · Kismet · Birthday · Budget $3,000" });
+    expect(leadAsk({ ...none, preferredDate: "2026-11-21" }, now)).toEqual({
+      when: "Sat, Nov 21",
       detail: null,
     });
+    // Another year says so.
+    expect(leadAsk({ ...none, preferredDate: "2027-01-01" }, now).when).toBe("Fri, Jan 1, 2027");
   });
 
-  it("with no date: the boat, or says so", () => {
-    expect(leadWants({ ...none, boatName: "Kismet", guestCount: 8 })).toEqual({
-      title: "Wants Kismet",
-      detail: "8 guests",
+  it("with no date, says so", () => {
+    expect(leadAsk({ ...none, boatName: "Kismet", guestCount: 8 }, now)).toEqual({
+      when: "No date yet",
+      detail: "8 guests · Kismet",
     });
-    expect(leadWants({ ...none, boatName: "Kismet" })).toEqual({
-      title: "Wants Kismet",
-      detail: "No date yet",
-    });
-    expect(leadWants({ ...none, destination: "  ", occasion: "Bachelorette" })).toEqual({
-      title: "No date yet",
+    expect(leadAsk({ ...none, destination: "  ", occasion: "Bachelorette" }, now)).toEqual({
+      when: "No date yet",
       detail: "Bachelorette",
     });
-    expect(leadWants(none)).toEqual({ title: "No date yet", detail: null });
+    expect(leadAsk(none, now)).toEqual({ when: "No date yet", detail: null });
+  });
+});
+
+describe("receivedWords (when a lead came in)", () => {
+  it("the day over the time, on the clock given; the year only when it isn't this year", () => {
+    const now = at("2026-11-02T15:00:00Z");
+    expect(receivedWords(at("2026-11-02T14:40:00Z"), now, TZ)).toEqual({
+      day: "Mon, Nov 2",
+      time: "9:40 AM",
+    });
+    expect(receivedWords(at("2025-12-31T23:00:00Z"), now, TZ)).toEqual({
+      day: "Wed, Dec 31, 2025",
+      time: "6:00 PM",
+    });
   });
 });
 

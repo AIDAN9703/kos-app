@@ -16,11 +16,19 @@ import { parseOrThrow } from "@/shared/lib/errors";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
 import { tripEconomics, tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
 import { effectiveLane, inLane, isOpenLane, laneCounts } from "./domain/lanes";
-import { awaitsOwnerOk, nextFor, waitsOn, type Next, type NextOptions } from "./domain/next-move";
+import {
+  awaitsOwnerOk,
+  nextFor,
+  waitsOn,
+  type Next,
+  type NextOptions,
+  type TripNextFacts,
+} from "./domain/next-move";
 import { orderItems, pageOf } from "./domain/order";
+import { tripEmblems } from "./domain/row-emblems";
 import { pipelineLens } from "./pipeline-lens";
 import { leadRow, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
-import type { PipelineChoices, PipelineVM } from "./pipeline.types";
+import type { LeadView, PipelineChoices, PipelineVM } from "./pipeline.types";
 import { pipelineQuerySchema } from "./pipeline.validation";
 import {
   listPipelineChoices,
@@ -31,16 +39,23 @@ import {
 } from "./queries/pipeline.reads";
 
 /**
- * Trips (PORTALS 9.2): every lead and trip in one list, for the admin area
- * (/admin/trips) and the broker portal (/brokers), with lanes, the Next
- * column and the Waiting-on filter. Any staff member may ask (trip:view):
+ * Trips (PORTALS 9.2) for the admin area (/admin/trips) and the broker portal
+ * (/brokers): the Leads table over the trips table, with the trips' lanes,
+ * the Next column and the Waiting-on filter. Any staff member may ask
+ * (trip:view):
  * - a broker sees their own leads and trips and the unassigned ones, never
  *   owner pay and never the KOS keeps column (section 9); so does an admin
  *   in the broker portal (pipelineLens), so it matches the broker Calendar
  * - the SQL finds what matches; the pure rules work out each row's Next,
  *   which the Waiting-on filter and the Open lanes' order read, so only
  *   the rows those need are loaded in full (risk 17: fine at KOS volume)
+ * - the lanes and the pager count trips; the leads are few and show
+ *   without pages (the open ones; the closed ones on the Closed lane; every
+ *   one while searching), the first LEADS_LIMIT of them
  */
+
+/** The most leads the Leads table holds; past it, a search finds the rest. */
+const LEADS_LIMIT = 50;
 
 interface TripFacts {
   board: BoardRow;
@@ -128,11 +143,12 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
   const options: NextOptions = {
     now,
     notConfirmedAlertHours: policy.notConfirmedAlertHours,
-    balanceReminderDays: policy.balanceReminderDays,
     seesOwnerPay: seesEconomics,
   };
   const loader = new RowLoader(now, policy);
   const nexts = new Map<string, Next>();
+  /** Each trip's Next facts, for its emblems. */
+  const tripFacts = new Map<string, TripNextFacts>();
   /** Trips with an owner's OK still to come (the Waiting-on Owner filter). */
   const ownerOkOpen = new Set<string>();
   const work = async (list: readonly PipelineItem[]) => {
@@ -155,22 +171,46 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
         if (!t) continue;
         const seesOwners = lens.seesAllOwners || (teamBroker && t.board.staffUserId === user.id);
         const facts = tripNextFacts(t.board, t.money, t.extras, allowedFlags, seesOwners);
+        tripFacts.set(key, facts);
         nexts.set(key, nextFor(facts, options));
         if (awaitsOwnerOk(facts, options)) ownerOkOpen.add(key);
       }
     }
   };
 
-  // The Waiting-on filter reads every row's Next; the open lanes sort by it.
-  // Done and Closed sort by date, so without the filter only their page is read.
-  // Only open trips wait on an owner or a guest (Done and Closed can still
-  // wait on us: a refund, owner pay), so those two read the open lanes alone.
   const waiting = query.waiting;
-  const candidates = waiting && waiting !== "us" ? items.filter((i) => isOpenLane(i.lane)) : items;
+
+  // The Leads table: the open leads, the closed ones on the Closed lane, every
+  // one while a search looks across every lane. Open leads sort by their Next
+  // (a reply due first), so they're read in full; closed ones by when they closed.
+  const leadView: LeadView = lane === "all" ? "all" : lane === "closed" ? "closed" : "open";
+  const leadItems = items.filter(
+    (i) =>
+      i.kind === "lead" && (leadView === "all" || (leadView === "closed") === (i.lane === "closed"))
+  );
+  await work(leadItems.filter((i) => isOpenLane(i.lane)));
+  // A lead only ever waits on us (Reply, Build the trip); a closed one on no one.
+  const leadPool = waiting
+    ? leadItems.filter((i) => {
+        const next = nexts.get(keyOf(i));
+        return next !== undefined && waitsOn(next, waiting);
+      })
+    : leadItems;
+  const leadPage = orderItems(leadPool, (i) => nexts.get(keyOf(i))).slice(0, LEADS_LIMIT);
+  await work(leadPage);
+
+  // The trips table. The Waiting-on filter reads every trip's Next; the open
+  // lanes sort by it. Done and Closed sort by date, so without the filter only
+  // their page is read. Only open trips wait on an owner or a guest (Done and
+  // Closed can still wait on us: a refund, owner pay), so those two read the
+  // open lanes alone.
+  const tripItems = items.filter((i) => i.kind === "trip");
+  const candidates =
+    waiting && waiting !== "us" ? tripItems.filter((i) => isOpenLane(i.lane)) : tripItems;
   await work(
     waiting
       ? candidates
-      : items.filter((i) => isOpenLane(i.lane) && (lane === "all" || inLane(i.lane, lane)))
+      : tripItems.filter((i) => isOpenLane(i.lane) && (lane === "all" || inLane(i.lane, lane)))
   );
   const pool = waiting
     ? candidates.filter((i) => {
@@ -179,7 +219,7 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
         if (waiting === "owner") return ownerOkOpen.has(keyOf(i));
         return next !== undefined && waitsOn(next, waiting);
       })
-    : items;
+    : tripItems;
   const inView = lane === "all" ? pool : pool.filter((i) => inLane(i.lane, lane));
   const ordered = orderItems(inView, (i) => nexts.get(keyOf(i)));
   const page = pageOf(ordered, query.page, query.limit);
@@ -192,17 +232,32 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
     seesStripe: seesEconomics,
     holdHours: policy.quoteHoldHours,
   };
+  const none: Next = { kind: "none" };
+  const leads = leadPage.flatMap((item) => {
+    const l = loader.leads.get(item.id);
+    return l ? [leadRow(l, nexts.get(keyOf(item)) ?? none, paths, now)] : [];
+  });
   const rows = page.flatMap((item) => {
-    const next = nexts.get(keyOf(item)) ?? { kind: "none" as const };
-    if (item.kind === "lead") {
-      const l = loader.leads.get(item.id);
-      return l ? [leadRow(l, next, paths)] : [];
-    }
     const t = loader.trips.get(item.id);
-    if (!t) return [];
+    const facts = tripFacts.get(keyOf(item));
+    if (!t || !facts) return [];
     const keeps = seesEconomics ? tripEconomics(t.facts).kosKeepsCents : null;
+    const captains = new Map(t.extras.boats.map((b) => [b.tripBoatId, b.captainName]));
+    const emblems = tripEmblems({
+      stage: t.board.stage,
+      money: t.money,
+      boats: facts.boats.map((b) => ({ ...b, captainName: captains.get(b.tripBoatId) ?? null })),
+      now,
+      notConfirmedAlertHours: policy.notConfirmedAlertHours,
+    });
     return [
-      tripRow({ board: t.board, money: t.money, extras: t.extras }, next, paths, keeps, rowViewer),
+      tripRow(
+        { board: t.board, money: t.money, extras: t.extras, emblems },
+        nexts.get(keyOf(item)) ?? none,
+        paths,
+        keeps,
+        rowViewer
+      ),
     ];
   });
 
@@ -212,6 +267,9 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
     page: query.page,
     pageSize: query.limit,
     counts: laneCounts(pool),
+    leads,
+    leadTotal: leadPool.length,
+    leadView,
     lane,
     search: query.search,
     viewerId: user.id,

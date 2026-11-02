@@ -1,6 +1,6 @@
 import { and, asc, eq, exists, gte, inArray, isNotNull, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { boats, customers, inquiries, ownerAccounts, tripBoats, trips } from "@/database/schema";
+import { boats, customers, inquiries, ownerAccounts, tripBoats, trips, users } from "@/database/schema";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import { leadListConditions } from "@/features/inquiries/queries/inquiries.reads";
 import {
@@ -166,6 +166,8 @@ export interface TripNextExtras {
     ownerIsHouse: boolean;
     ownerOk: boolean;
     hasCaptain: boolean;
+    /** The captain's name (their display name, else their email), for the row's captain emblem. */
+    captainName: string | null;
     ownerPayCents: number | null;
     /** Where the owner's answer stands (ownerJob). */
     ownerApproval: OwnerApproval;
@@ -205,6 +207,8 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
       ownerIsHouse: ownerAccounts.isHouse,
       ownerConfirmedAt: tripBoats.ownerConfirmedAt,
       captainUserId: tripBoats.captainUserId,
+      captainName: users.name,
+      captainEmail: users.email,
       ownerPayCents: tripBoats.ownerPayCents,
       ownerApproval: boats.ownerApproval,
       askedAt: tripBoats.ownerAskedAt,
@@ -216,6 +220,7 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
     .from(tripBoats)
     .innerJoin(boats, eq(boats.id, tripBoats.boatId))
     .innerJoin(ownerAccounts, eq(ownerAccounts.id, tripBoats.ownerAccountId))
+    .leftJoin(users, eq(users.id, tripBoats.captainUserId))
     .where(inArray(tripBoats.tripId, ids))
     .orderBy(asc(tripBoats.startsAt), asc(tripBoats.sortOrder), asc(tripBoats.id));
   for (const t of tripRows) {
@@ -238,6 +243,7 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
           ownerIsHouse: b.ownerIsHouse,
           ownerOk: b.ownerConfirmedAt !== null,
           hasCaptain: b.captainUserId !== null,
+          captainName: b.captainUserId === null ? null : b.captainName?.trim() || b.captainEmail || null,
           ownerPayCents: b.ownerPayCents,
           ownerApproval: b.ownerApproval,
           askedAt: b.askedAt,

@@ -348,7 +348,7 @@ export async function sendBalanceLinkAction(
 ): Promise<TripActionResult<{ balanceCents: number }>> {
   return run(() => tripDoor.sendBalanceLink(raw), {
     fallback: "Couldn't send the balance link.",
-    message: (r) => `Balance link sent: ${formatCents(r.balanceCents)} to pay.`,
+    message: (r) => `Pay link sent: ${formatCents(r.balanceCents)} to pay.`,
     tripId: tripIdOf(raw),
   });
 }

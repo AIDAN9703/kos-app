@@ -34,3 +34,21 @@ export function StageBadge({ stage, className }: { stage: TripStage; className?:
     </span>
   );
 }
+
+/**
+ * A Trips row washed in its stage's tone: the chip's color family, about 10%
+ * at rest and 16% on hover or while something in the row has focus, so the
+ * list and the trip page agree. Reserved's white wash is a little lighter
+ * (white reads stronger on the dark theme); Completed and Lost share the
+ * grey of their chips. Rows that use it lift their muted words (see
+ * TripsList) so they keep 4.5:1 on every wash.
+ */
+export const STAGE_ROW_TONES: Record<TripStage, string> = {
+  REQUESTED: "bg-warning/10 hover:bg-warning/16 focus-within:bg-warning/16",
+  QUOTED: "bg-info/10 hover:bg-info/16 focus-within:bg-info/16",
+  RESERVED: "bg-foreground/8 hover:bg-foreground/12 focus-within:bg-foreground/12",
+  CONFIRMED: "bg-success/10 hover:bg-success/16 focus-within:bg-success/16",
+  COMPLETED: "bg-muted-foreground/10 hover:bg-muted-foreground/16 focus-within:bg-muted-foreground/16",
+  LOST: "bg-muted-foreground/10 hover:bg-muted-foreground/16 focus-within:bg-muted-foreground/16",
+  CANCELLED: "bg-destructive/10 hover:bg-destructive/16 focus-within:bg-destructive/16",
+};

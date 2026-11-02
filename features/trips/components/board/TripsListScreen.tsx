@@ -11,12 +11,13 @@ import { TripsListPagination } from "./TripsListPagination";
 import { TripsListToolbar } from "./TripsListToolbar";
 
 /**
- * Trips (PORTALS 9.2), the one place leads and trips live: the admin's
- * /admin/trips and the broker portal's /brokers. Both read the same door; a
- * broker gets their own leads and trips plus the unassigned ones, claims but
- * doesn't assign, never sees KOS keeps, and opens rows under /brokers. The
- * broker portal shows a broker's list to an admin too: no KOS keeps and no
- * assigning from the row (staff-portal.ts).
+ * Trips (PORTALS 9.2), the one place leads and trips live, each in its own
+ * table: the leads over the trips, which have the lanes and the pages. The
+ * admin's /admin/trips and the broker portal's /brokers both read the same
+ * door; a broker gets their own leads and trips plus the unassigned ones,
+ * claims but doesn't assign, never sees KOS keeps, and opens rows under
+ * /brokers. The broker portal shows a broker's list to an admin too: no KOS
+ * keeps and no assigning from the row (staff-portal.ts).
  */
 export async function TripsListScreen({
   portal,
@@ -66,6 +67,9 @@ export async function TripsListScreen({
       >
         <TripsList
           rows={vm.rows}
+          leads={vm.leads}
+          leadTotal={vm.leadTotal}
+          leadView={vm.leadView}
           lane={vm.lane}
           search={vm.search}
           narrowed={narrowed}

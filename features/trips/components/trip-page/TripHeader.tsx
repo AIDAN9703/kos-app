@@ -3,50 +3,15 @@ import { formatDistanceToNowStrict } from "date-fns";
 import Image from "next/image";
 import Link from "next/link";
 import { Image as IKImage } from "@imagekit/next";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { getImageKitProps } from "@/shared/lib/utils/imagekit";
-import {
-  GLASS_HERO_SIZES,
-  GlassHero,
-  GlassStat,
-  RecordTitle,
-} from "@/shared/admin/components/glass";
-import { formatCents } from "@/shared/money/cents";
+import { GLASS_HERO_SIZES, GlassHero, RecordTitle } from "@/shared/admin/components/glass";
 import type { TripPageVM } from "../../trip-page.types";
 import { StageBadge } from "../shared/StageBadge";
-import { dayWords, localDayWords, timeRange } from "../shared/when-words";
+import { dayWords, timeRange } from "../shared/when-words";
 import { ContactBand } from "./ContactBand";
 import { NextButton } from "./NextButton";
 import { activeBoats } from "./trip-page-rules";
 import { TripHeaderActions } from "./TripHeaderActions";
-
-/** The one number the header shows for the trip's stage (9.3), with when it's due. */
-function headline(
-  trip: TripPageVM,
-  now: Date
-): { label: string; cents: number; when: string | null } | null {
-  const m = trip.money;
-  if (m.refundDueCents > 0) return { label: "Refund due", cents: m.refundDueCents, when: null };
-  switch (trip.stage) {
-    case "REQUESTED":
-    case "QUOTED":
-      return m.totalCents > 0 ? { label: "Total", cents: m.totalCents, when: null } : null;
-    case "RESERVED":
-    case "CONFIRMED":
-    case "COMPLETED":
-      return m.balanceCents > 0
-        ? {
-            label: m.overdue ? "Balance overdue" : "Balance due",
-            cents: m.balanceCents,
-            when: m.dueDate ? localDayWords(m.dueDate, now) : null,
-          }
-        : { label: "Paid", cents: m.paidCents, when: null };
-    case "CANCELLED":
-      return m.paidCents > 0 ? { label: "Kept", cents: m.paidCents, when: null } : null;
-    case "LOST":
-      return null;
-  }
-}
 
 /** The boat's photo, filling the hero's photo box (GlassHero fades it into the glass). */
 function HeaderPhoto({ src }: { src: string }) {
@@ -89,10 +54,11 @@ function summary(trip: TripPageVM, now: Date): { boat: string; when: string[] } 
  * as the panels under it, with the boat's photo fading in on the right.
  * RecordTitle: the back arrow, the trip's reference, stage and age, the
  * guest's name (it opens their person page) and one summary line; then the
- * stage's one number on the left and the verbs on the right: the gold next
- * step and ⋯. The contact line runs along the bottom. On a phone it stacks:
- * ⋯ stays beside the number, and the gold button takes its own full-width
- * row.
+ * verbs: the gold next step and ⋯. The contact line runs along the bottom.
+ * No money here: what's due is said once, in the Money card (2026-11-02,
+ * Aidan: the header's "Balance due" repeated the card's gold box). The
+ * verbs sit on the right in a row under the title, as on the person page;
+ * on a phone the gold button fills what ⋯ leaves.
  */
 export function TripHeader({
   trip,
@@ -102,7 +68,6 @@ export function TripHeader({
   staff: { userId: string; name: string }[];
 }) {
   const now = new Date();
-  const head = headline(trip, now);
   const photo =
     activeBoats(trip).find((b) => b.image)?.image ?? trip.boats.find((b) => b.image)?.image ?? null;
   const name = trip.customer.name || "Unnamed guest";
@@ -160,25 +125,11 @@ export function TripHeader({
             ) : null
           }
         />
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          {head ? (
-            <GlassStat
-              size="lg"
-              label={head.when ? `${head.label} · ${head.when}` : head.label}
-              value={formatCents(head.cents)}
-              className={cn(
-                "min-w-48",
-                head.label === "Balance overdue" && "ring-1 ring-warning/50"
-              )}
-            />
-          ) : (
-            <span />
-          )}
-          {/* Beside the number while it fits; a gold button that doesn't wraps to a row of its own. */}
-          <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">
-            <NextButton trip={trip} className="min-w-0 flex-1 sm:flex-none" />
-            <TripHeaderActions trip={trip} />
-          </div>
+        {/* A row of its own, low in the hero where the photo has faded, so ⋯ reads on a bright
+            photo too. Hidden when neither shows (no step and no ⋯ for this viewer). */}
+        <div className="flex items-center justify-end gap-2 empty:hidden">
+          <NextButton trip={trip} className="min-w-0 flex-1 sm:flex-none" />
+          <TripHeaderActions trip={trip} />
         </div>
       </div>
       <ContactBand trip={trip} staff={staff} />

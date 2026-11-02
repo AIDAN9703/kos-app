@@ -19,7 +19,8 @@ import type { TimelineItem } from "@/features/history/queries/events.reads";
  * - A few system lines read in the page's words (recentWords): a team alert
  *   says it emailed the team (not to which address), "Inquiry received:
  *   Website" is "Lead came in from Website", and a broker's change is about
- *   their commission.
+ *   their commission. The trip page names its guest the same way
+ *   (guestMessageWords: "Emailed Aidan: Payment received").
  */
 export interface TimelineStory {
   /** Everything since the move to the new app, newest first. */
@@ -271,6 +272,9 @@ function movedPastProposal(item: TimelineItem): boolean {
 /** A team alert's address is the team's inbox: the line says who, not where. */
 const TEAM_ALERT = "team.alert";
 
+/** A message row's stored line (listTimeline): "Email to a@b.co: Payment received — KOS-1007". */
+const MESSAGE_LINE = /^(Email|Text) to [^:]+: (.+)$/;
+
 /**
  * A recent row's line in the page's words, where the stored one reads like
  * the system: a team alert ("Email to luke@…: New inquiry: Maria" → Emailed
@@ -280,7 +284,7 @@ const TEAM_ALERT = "team.alert";
 function recentWords(item: TimelineItem): string {
   const summary = item.summary;
   if (item.kind === "message") {
-    const alert = /^(Email|Text) to [^:]+: (.+)$/.exec(summary);
+    const alert = MESSAGE_LINE.exec(summary);
     if (item.type === TEAM_ALERT && alert) {
       return `${alert[1] === "Text" ? "Texted" : "Emailed"} the team: “${alert[2]}”`;
     }
@@ -306,6 +310,41 @@ function recentWords(item: TimelineItem): string {
     return what.charAt(0).toUpperCase() + what.slice(1);
   }
   return summary;
+}
+
+/** The trip's guest, as the trip page names them on its timeline (guestMessageWords). */
+export interface TimelineGuest {
+  /** Their name: the line says the first ("Emailed Aidan"). */
+  name: string;
+  /** The trip's reference: a subject's " — KOS-1007" says nothing on the trip's own page. */
+  tripRef: string;
+}
+
+/**
+ * A message to the guest in the trip page's words (2026-11-02): "Emailed
+ * Aidan: Payment received", not "Email to aidan@…: Payment received —
+ * KOS-1007". Their first name, not their address (as a team alert says
+ * "Emailed the team"), and the subject without the trip's own reference.
+ * Only the guest's messages (the guest.* templates); every other row keeps
+ * its words, and the Sent / Not sent chip still says whether it went. Until
+ * it went it says "Email to Aidan: …", so a "Not sent" or "Failed" chip
+ * never sits next to "Emailed". It reads the stored line, so it works for a
+ * broker, who gets no message data.
+ */
+export function guestMessageWords(item: TimelineItem, guest: TimelineGuest): string {
+  if (item.kind !== "message" || !item.type.startsWith("guest.")) return item.summary;
+  const line = MESSAGE_LINE.exec(item.summary);
+  if (!line) return item.summary;
+  const first = guest.name.trim().split(/\s+/)[0] || "the guest";
+  const suffix = ` — ${guest.tripRef}`;
+  const subject =
+    line[2].endsWith(suffix) && line[2].length > suffix.length
+      ? line[2].slice(0, -suffix.length)
+      : line[2];
+  const went = item.messageStatus === undefined || item.messageStatus === "SENT";
+  const text = line[1] === "Text";
+  const verb = went ? (text ? "Texted" : "Emailed") : text ? "Text to" : "Email to";
+  return `${verb} ${first}: ${subject}`;
 }
 
 /**

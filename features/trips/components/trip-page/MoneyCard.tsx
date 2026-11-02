@@ -30,7 +30,7 @@ import { extendQuoteHoldAction, sendBalanceLinkAction, sendQuoteAction } from ".
 import { BUSY_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
 import { TogglePill } from "../shared/TogglePill";
-import { dayWords, timeWords } from "../shared/when-words";
+import { dayWords, localDayWords, timeWords } from "../shared/when-words";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripDialogs } from "./TripDialogs";
 import { useTripEditing } from "./TripEditing";
@@ -41,7 +41,8 @@ import { useTripRunner } from "./TripRunner";
  * card at the top of the right rail. Guest pays (the lines, the total, each
  * payment and what's left), then for admins Where it goes (owner gets,
  * captain and costs, KOS keeps, the broker's commission, Stripe fees, KOS
- * net), the amber line when KOS keeps is under 8%, and Send to the guest.
+ * net), the amber line when KOS keeps is under 8%, and the send to the
+ * guest (the quote, or the pay link now, ahead of the reminders).
  * Every line says when its money moves (shared/money moneyCard). Owner gets,
  * the costs and the commission open their dialog; each payment has ⋯
  * Refund, Correct and, for a card payment, Stripe. On a phone it starts
@@ -173,10 +174,10 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
       title="Money"
       aside={
         canRecord ? (
-          // Gold only while something is left to pay; paid in full, it's a quiet glass pill.
+          // Always glass: the page's one gold button is the header's next step (UI-GUIDE, Buttons).
           <Button
             size="pill-sm"
-            variant={trip.money.balanceCents > 0 ? "default" : "glass"}
+            variant="glass"
             className="shrink-0"
             onClick={() => open({ kind: "record-payment" })}
           >
@@ -583,22 +584,59 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
   );
 }
 
+/** "Email Aidan the pay link now": by the ways the guest can be reached ("Send" for both, or neither). */
+function payLinkTitle(first: string, canEmail: boolean, canText: boolean): string {
+  const verb = canEmail === canText ? "Send" : canText ? "Text" : "Email";
+  return `${verb} ${first} the pay link now`;
+}
+
+/** "Email the link", "Text the link" or both: what pressing it sends. */
+function payLinkButton(email: boolean, sms: boolean): string {
+  if (email && sms) return "Email and text the link";
+  return sms ? "Text the link" : "Email the link";
+}
+
 /**
- * Send to the guest: the quote (Requested), again (Quoted), or the balance
- * link (booked, with a balance), by email and, with their consent, text.
- * Their trip page's link is copied from the header's ⋯.
+ * Why the pay link is optional on a booked trip: the reminders go on their
+ * own (balance-reminders: by email, before the due date and on the day,
+ * not on pay later, not while money clearing covers the balance). Once it's
+ * overdue no more go, so it says that instead.
+ */
+function payLinkNote(trip: TripPageVM, first: string, now: Date): string | null {
+  const due = trip.money.dueDate;
+  if (trip.payLaterReason !== null)
+    return "Optional: this trip pays later, so no reminders go out.";
+  if (trip.money.clearingCents > 0 && trip.money.clearingCents >= trip.money.balanceCents)
+    return "A payment is clearing, so no reminders go out.";
+  if (!due) return null;
+  const day = localDayWords(due, now);
+  if (trip.money.overdue) return `It was due ${day}. No more reminders go out on their own.`;
+  if (!trip.customer.email) return "No email on file, so no reminders go out.";
+  return `Optional: we email ${first} a reminder before the due date and again on the day (${day}).`;
+}
+
+/**
+ * Send to the guest. Requested and Quoted: the quote, by email and, with
+ * their consent, text, with how long it holds the date; the button is the
+ * header's own words (Send the quote, Send the quote again), so the two
+ * read as the same send. Booked with a balance: the pay link now, said to
+ * be optional, since the reminders go on their own. Their trip page's link
+ * is copied from the header's ⋯.
  */
 function SendToGuest({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();
   const quoting = trip.stage === "REQUESTED" || trip.stage === "QUOTED";
   const balance = BOOKED_STAGES.includes(trip.stage) && trip.money.balanceCents > 0;
+  const canEmail = Boolean(trip.customer.email);
   const canText = Boolean(trip.customer.phone) && trip.customer.smsConsent;
-  const [email, setEmail] = useState(Boolean(trip.customer.email));
+  const [email, setEmail] = useState(canEmail);
   const [sms, setSms] = useState(canText);
   const [holdHours, setHoldHours] = useState(String(trip.terms.quoteHoldHours));
   const [busy, setBusy] = useState(false);
+  const [now] = useState(() => new Date());
   const first = trip.customer.name.trim().split(/\s+/)[0] || "the guest";
   const priced = trip.money.totalCents > 0 && activeBoats(trip).length > 0;
+  const note = quoting ? null : payLinkNote(trip, first, now);
 
   async function send() {
     setBusy(true);
@@ -619,9 +657,16 @@ function SendToGuest({ trip }: { trip: TripPageVM }) {
   }
 
   const canSend = (quoting && priced) || balance;
+  const sendEmail = email && canEmail;
+  const sendSms = sms && canText;
   return (
     <section className="flex flex-col gap-3 border-t border-glass-border pt-4">
-      <h3 className="text-[13px] font-semibold text-foreground/85">Send to {first}</h3>
+      <div className="flex flex-col gap-1">
+        <h3 className="text-[13px] font-semibold text-foreground/85">
+          {quoting ? `Send to ${first}` : payLinkTitle(first, canEmail, canText)}
+        </h3>
+        {note ? <p className="text-xs text-muted-foreground">{note}</p> : null}
+      </div>
       {canSend ? (
         <div className="flex flex-col gap-4">
           <Field
@@ -635,14 +680,10 @@ function SendToGuest({ trip }: { trip: TripPageVM }) {
             }
           >
             <div role="group" aria-label={`Send to ${first} by`} className="flex flex-wrap gap-2">
-              <TogglePill
-                on={email && Boolean(trip.customer.email)}
-                disabled={!trip.customer.email}
-                onClick={() => setEmail((e) => !e)}
-              >
+              <TogglePill on={sendEmail} disabled={!canEmail} onClick={() => setEmail((e) => !e)}>
                 Email
               </TogglePill>
-              <TogglePill on={sms && canText} disabled={!canText} onClick={() => setSms((t) => !t)}>
+              <TogglePill on={sendSms} disabled={!canText} onClick={() => setSms((t) => !t)}>
                 Text
               </TogglePill>
             </div>
@@ -668,10 +709,14 @@ function SendToGuest({ trip }: { trip: TripPageVM }) {
           variant="glass"
           size="pill"
           onClick={() => void send()}
-          disabled={busy || (!email && !(sms && canText))}
+          disabled={busy || (!sendEmail && !sendSms)}
         >
           {busy ? <Loader2 className="animate-spin" /> : <Send />}
-          {trip.stage === "REQUESTED" ? "Send the quote" : "Send the link"}
+          {quoting
+            ? trip.stage === "REQUESTED"
+              ? "Send the quote"
+              : "Send the quote again"
+            : payLinkButton(sendEmail, sendSms)}
         </Button>
       ) : null}
     </section>

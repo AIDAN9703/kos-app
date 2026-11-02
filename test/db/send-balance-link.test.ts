@@ -64,7 +64,7 @@ describe("Send the balance link", () => {
     expect(outside.emails.filter((e) => e.subject.startsWith("Your balance is due"))).toHaveLength(2);
     const logged = await eventsOf(trip.tripId, EVENT_TYPES.BALANCE_LINK_SENT);
     expect(logged).toHaveLength(2);
-    expect(logged[0].summary).toMatch(/^Balance link sent to Test by email: \$/);
+    expect(logged[0].summary).toMatch(/^Pay link sent to Test by email: \$/);
   });
 
   it("says it's due today once the due date has come", async () => {

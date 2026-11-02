@@ -586,7 +586,7 @@ function tripFlagRows(t: TripFlagFacts, o: NeedsYouOptions): NeedsYouRow[] {
             canSend && c
               ? {
                   do: "send-balance-link",
-                  label: `Send ${firstName(t.customerName)} the balance link`,
+                  label: `Send ${firstName(t.customerName)} the pay link`,
                   tripId: t.tripId,
                   email: Boolean(c.email),
                   sms: c.canText,

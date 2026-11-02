@@ -1,12 +1,15 @@
 import type { AnswerForOwnerTarget } from "@/features/trips/components/AnswerForOwnerDialog";
 import type { NeedsYouAction } from "@/features/reports/today.types";
+import type { TripStage } from "@/shared/domain/values";
 import type { Lane } from "./domain/lanes";
 import type { Party } from "./domain/next-move";
+import type { RowEmblem } from "./domain/row-emblems";
 import type { PaidState } from "./domain/row-words";
 
 /**
- * Trips' one list over leads and trips (PORTALS 9.2), as the page shows it.
- * Client-safe: types only.
+ * Trips (PORTALS 9.2) as the page shows it: the Leads table over the trips
+ * table, each with its own columns (Aidan, 2026-11-02: "they have to display
+ * different things anyway"). Client-safe: types only.
  */
 
 /** The Next cell: one gold verb, or whose move it is. */
@@ -28,45 +31,95 @@ export type NextCell =
     }
   /** Nudge the guest in place: the quote link again (Needs you's dialog). */
   | { kind: "nudge"; label: string; action: Extract<NeedsYouAction, { do: "nudge" }> }
-  /** A countdown chip: "Owner · 18h left", "Guest · hold ends 9 PM". */
+  /** A countdown chip: "Owner · 18h left", "Guest · pay by 9 PM". */
   | { kind: "chip"; party: Party; label: string }
   | { kind: "ready"; label: string }
-  /** Nothing to do; a closed trip says why, muted ("Lost", "Cancelled"). */
+  /**
+   * Nothing to do; a closed one says why ("Lost", "Cancelled", a lead's
+   * "Closed"). The trips table shows its stage chip instead.
+   */
   | { kind: "none"; label?: string };
 
+/** One trip in the trips table. */
 export interface PipelineRow {
-  /** "lead:<id>" or "trip:<id>". */
+  /** "trip:<id>". */
   key: string;
-  kind: "lead" | "trip";
+  kind: "trip";
   id: string;
-  /** The trip page or the lead. */
+  /** The trip page. */
   href: string;
-  /** "KOS-1042", or "Lead". */
+  /** "KOS-1042". */
   ref: string;
-  /** Under the ref, muted: Request, Staff or Instant book; a lead's channel. */
+  /** The stage chip beside the ref, and the row's wash. */
+  stage: TripStage;
+  /** Under the ref, muted: Request, Staff or Instant book. */
   source: string;
+  /** Under the ref and chip: payment, captain, the owner's answer. */
+  emblems: RowEmblem[];
   guestName: string;
-  /** The boat ("Kismet", "+1 more") or what a lead asked ("Wants Sat Nov 21"). */
+  /** The boat ("Kismet", "Kismet + 1 more"), or "No boat yet". */
   title: string | null;
-  /** When ("Sat Nov 7 · 10 AM–2 PM"), or a lead's group and place. */
+  /** When ("Sat, Nov 7 · 10 AM–2 PM"). */
   detail: string | null;
   next: NextCell;
-  /** A trip's total; a lead's budget (with `budget`). Null when there's nothing to show. */
+  /** The trip's total. Null when there's nothing to show. */
   totalCents: number | null;
+  /** False: a trip's total is never a budget. Kept while the assistant's row summary reads it. */
   budget: boolean;
   paid: PaidState | null;
-  /** Admins only; null on a lead. */
+  /** Admins only. */
   kosKeepsCents: number | null;
   assigned: { userId: string; name: string } | null;
 }
 
+/** One lead in the Leads table. */
+export interface PipelineLeadRow {
+  /** "lead:<id>". */
+  key: string;
+  id: string;
+  /** The lead's page. */
+  href: string;
+  guestName: string;
+  /** To copy: a stand-in login address (…@kos.placeholder) reads as none. */
+  email: string | null;
+  /** As stored; the table shows it formatted. */
+  phone: string | null;
+  /** What they want: the day ("Sat, Nov 21", "No date yet")… */
+  wants: string;
+  /** …over the group, the boat, the place and the budget; null when they said no more. */
+  wantsDetail: string | null;
+  /** Came in from: Website, Phone, Text, … */
+  channel: string;
+  /** Received, on the team's clock: "Mon, Nov 2" over "9:40 AM". */
+  receivedDay: string;
+  receivedTime: string;
+  /** Reply or Build the trip; a closed lead's muted "Closed". */
+  next: NextCell;
+  closed: boolean;
+  assigned: { userId: string; name: string } | null;
+}
+
+/**
+ * Which leads the Leads table holds: the open ones (New, Replied) with any
+ * lane but Closed, the closed ones on the Closed lane, every one that
+ * matches while a search looks across every lane.
+ */
+export type LeadView = "open" | "closed" | "all";
+
 export interface PipelineVM {
+  /** The trips table's page. */
   rows: PipelineRow[];
-  /** Rows in the lane shown, after the filters. */
+  /** Trips in the lane shown, after the filters. */
   total: number;
   page: number;
   pageSize: number;
+  /** Trips per lane (leads have their own table). */
   counts: Record<Lane, number>;
+  /** The Leads table: the first 50, open ones first (the soonest reply due), then the newest closed. */
+  leads: PipelineLeadRow[];
+  /** Every lead that matches, past the first 50 too. */
+  leadTotal: number;
+  leadView: LeadView;
   /** The lane shown: "all" while a search looks across every lane. */
   lane: Lane | "all";
   search: string;
