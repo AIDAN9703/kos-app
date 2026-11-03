@@ -21,7 +21,8 @@ describe("portalCan", () => {
   it("gives an admin their own rights in the admin portal", () => {
     expect(portalCan(adminBroker, "admin", { trip: ["view-economics"] })).toBe(true);
     expect(portalCan(adminBroker, "admin", { trip: ["assign"] })).toBe(true);
-    expect(portalCan(adminBroker, "admin", { payment: ["refund"] })).toBe(true);
+    expect(portalCan(adminBroker, "admin", { payment: ["refund"] })).toBe(false);
+    expect(portalCan(viewer("admin", "superadmin"), "admin", { payment: ["refund"] })).toBe(true);
   });
 
   it("shows an admin in the broker portal only what a broker sees", () => {

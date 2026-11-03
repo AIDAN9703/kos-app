@@ -23,6 +23,9 @@ export interface TripViewer {
   canAssign: boolean;
   canSeeEconomics: boolean;
   canRecordPayments: boolean;
+  /** Take back a payment recorded by mistake (payment:correct). */
+  canCorrectPayments: boolean;
+  /** Refunds and their review: a super admin's (payment:refund). */
   canRefund: boolean;
   canCancelPaid: boolean;
   canPayLater: boolean;
@@ -40,10 +43,9 @@ const UNASSIGNED_ACTIONS: readonly TripAction[] = ["view", "claim"];
  * The signed-in staff member may do this to the trip: admins on any; a broker
  * on their own, and on unassigned ones to view and claim (section 9).
  *
- * The statement is checked through assertCan, so the admin two-factor step-up
- * applies here too (W3-9). A trip that doesn't exist, or a hidden Instant Book
- * trip still in checkout, is "not found" (404); so is a broker's view of
- * someone else's trip, which they can't know exists.
+ * A trip that doesn't exist, or a hidden Instant Book trip still in checkout,
+ * is "not found" (404); so is a broker's view of someone else's trip, which
+ * they can't know exists.
  *
  * `portal` is the portal the page is in (the trip page's route): the
  * viewer's links and what the page shows follow it (portalCan). Access
@@ -74,6 +76,7 @@ export async function assertTripAccess(
       canAssign: lens({ trip: ["assign"] }),
       canSeeEconomics: lens({ trip: ["view-economics"] }),
       canRecordPayments: lens({ payment: ["record-manual"] }),
+      canCorrectPayments: lens({ payment: ["correct"] }),
       canRefund: lens({ payment: ["refund"] }),
       canCancelPaid: lens({ trip: ["cancel-paid"] }),
       canPayLater: lens({ trip: ["pay-later"] }),

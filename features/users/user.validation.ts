@@ -10,8 +10,12 @@ import { ASSIGNABLE_ROLES } from "./user-roles.constants";
 
 const nameSchema = z.string().trim().min(1, "Required").max(60);
 
-/** Admin, broker, owner. Captain and crew are granted through their own flows. */
-export const assignableRolesSchema = z.array(z.enum(ASSIGNABLE_ROLES));
+/** Admin, super admin, broker. Captain and crew are granted through their own flows. */
+export const assignableRolesSchema = z
+  .array(z.enum(ASSIGNABLE_ROLES))
+  .refine((roles) => !roles.includes("superadmin") || roles.includes("admin"), {
+    message: "A super admin is an admin too: pick Admin as well.",
+  });
 
 export const createUserSchema = z.object({
   firstName: nameSchema,

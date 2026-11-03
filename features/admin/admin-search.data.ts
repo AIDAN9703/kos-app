@@ -58,7 +58,8 @@ const LEAD_STATUS: Record<InquiryStatus, string> = {
 
 /** The PORTALS 2.2 role words, for the roles a login carries. A guest is anyone else. */
 const ROLE_WORDS: Partial<Record<Role, string>> = {
-  admin: "Staff",
+  superadmin: "Super admin",
+  admin: "Admin",
   broker: "Broker",
   captain: "Captain",
   crew: "Crew",
@@ -169,7 +170,10 @@ function leadHit(lead: LeadRow, base = "/admin/trips"): AdminSearchHit {
 }
 
 function personRoles(p: PersonSearchRow): string | null {
-  const words = p.roles ? parseRoles(p.roles).flatMap((r) => (ROLE_WORDS[r] ? [ROLE_WORDS[r]] : [])) : [];
+  const roles = p.roles ? parseRoles(p.roles) : [];
+  // A super admin is an admin too: said once.
+  const shown = roles.includes("superadmin") ? roles.filter((r) => r !== "admin") : roles;
+  const words = shown.flatMap((r) => (ROLE_WORDS[r] ? [ROLE_WORDS[r]] : []));
   if (p.brokerId && !words.includes("Broker")) words.push("Broker");
   return words.length > 0 ? words.join(", ") : null;
 }

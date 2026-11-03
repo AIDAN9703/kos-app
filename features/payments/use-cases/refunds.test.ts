@@ -55,7 +55,8 @@ const { recordRefundResult } = await import("./record-refund-result");
 const { RuleError, AccessDenied } = await import("@/shared/lib/errors");
 
 const NOW = new Date("2026-10-22T15:00:00Z");
-const staff: Ctx["actor"] = { kind: "STAFF", userId: "staff1", roles: ["admin"] };
+const staff: Ctx["actor"] = { kind: "STAFF", userId: "staff1", roles: ["admin", "superadmin"] };
+const admin: Ctx["actor"] = { kind: "STAFF", userId: "admin1", roles: ["admin"] };
 const broker: Ctx["actor"] = { kind: "STAFF", userId: "broker1", roles: ["broker"] };
 
 function harness(actor: Ctx["actor"] = staff) {
@@ -154,9 +155,11 @@ const refundInput = {
 };
 
 describe("prepareRefund", () => {
-  it("needs payment:refund", async () => {
-    const { ctx } = harness(broker);
-    await expect(prepareRefund(ctx, refundInput)).rejects.toBeInstanceOf(AccessDenied);
+  it("needs payment:refund: a super admin's, not an admin's or a broker's", async () => {
+    for (const actor of [broker, admin]) {
+      const { ctx } = harness(actor);
+      await expect(prepareRefund(ctx, refundInput)).rejects.toBeInstanceOf(AccessDenied);
+    }
   });
 
   it("inserts a PENDING Stripe refund with its credit line, and leaves the email to Stripe's answer", async () => {

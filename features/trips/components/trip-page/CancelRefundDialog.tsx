@@ -34,6 +34,7 @@ import { useTripRunner } from "./TripRunner";
  * it once it's sent and it's recorded; otherwise the cancellation says it's
  * still to send. An admin decides each owner's pay here too, starting from
  * their share of what was kept (rule 9.3), so no Decide step follows.
+ * Refunds are a super admin's: anyone else cancels with nothing back.
  */
 export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClose: () => void }) {
   const run = useTripRunner();
@@ -225,7 +226,8 @@ export function CancelRefundDialog({ trip, onClose }: { trip: TripPageVM; onClos
             </div>
           ) : (
             <p className="rounded-xl bg-glass-inset px-3 py-2.5 text-sm text-muted-foreground">
-              Refunds need an admin. The trip is cancelled with everything kept.
+              Nothing goes back now: a super admin releases refunds, from this trip&apos;s Money
+              card once it&apos;s cancelled.
             </p>
           )}
 

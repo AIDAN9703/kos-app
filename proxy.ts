@@ -2,7 +2,6 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "@/shared/lib/auth/auth";
-import { stepUpStillValid } from "@/shared/lib/auth/step-up";
 
 /**
  * Route gate. Signed-in-only areas get a cheap "is there a session cookie"
@@ -48,38 +47,6 @@ function isPublicGuestBookingPath(pathname: string): boolean {
   );
 }
 
-/** Where an admin sets up two-factor, or enters a code (auth-utils TWO_FACTOR_PATH). */
-const TWO_FACTOR_PATH = "/admin/two-factor";
-
-/**
- * With REQUIRE_ADMIN_2FA=1, an admin page for an admin whose session hasn't
- * passed two-factor in the last ADMIN_STEP_UP_HOURS goes to
- * /admin/two-factor first, then back. requireAdmin does the same, but the
- * admin layout doesn't run again on a client-side navigation; this runs on
- * every request. The data layer still refuses what needs the admin role
- * (auth-utils assertCan).
- */
-function stepUpRedirect(
-  req: NextRequest,
-  session: {
-    user: { isAdmin: boolean; twoFactorEnabled?: boolean | null };
-    session: { twoFactorVerifiedAt?: Date | string | null };
-  }
-): NextResponse | null {
-  if (process.env.REQUIRE_ADMIN_2FA !== "1" || !session.user.isAdmin) return null;
-  if (session.user.twoFactorEnabled && stepUpStillValid(session.session.twoFactorVerifiedAt)) {
-    return null;
-  }
-  const { pathname } = req.nextUrl;
-  if (pathname.replace(/\/$/, "") === TWO_FACTOR_PATH) return null;
-  const search = new URLSearchParams(req.nextUrl.search);
-  search.delete("_rsc"); // the router's cache-busting parameter
-  const query = search.toString();
-  const target = new URL(TWO_FACTOR_PATH, req.url);
-  target.searchParams.set("callbackUrl", `${pathname}${query ? `?${query}` : ""}`);
-  return NextResponse.redirect(target);
-}
-
 export default async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const hasSessionCookie = Boolean(getSessionCookie(req));
@@ -104,7 +71,6 @@ export default async function proxy(req: NextRequest) {
         ? NextResponse.json({ error: "Admin access required" }, { status: 403 })
         : NextResponse.redirect(new URL("/403", req.url));
     }
-    if (isAdminPage) return stepUpRedirect(req, session) ?? NextResponse.next();
     return NextResponse.next();
   }
 

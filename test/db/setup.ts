@@ -37,6 +37,7 @@ import {
 import { startCheckoutFlow } from "@/features/payments/use-cases/start-checkout.flow";
 import { createTrip } from "@/features/trips/use-cases/create-trip";
 import type { GuestActor, StaffActor } from "@/shared/lib/auth/actor";
+import type { Role } from "@/shared/lib/auth/permissions";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 
 /**
@@ -431,17 +432,28 @@ export function tripWindow(days: number, hours = 4): { startsAt: Date; endsAt: D
   return { startsAt, endsAt: new Date(startsAt.getTime() + hours * HOUR_MS) };
 }
 
-/** An admin. Their email is where the trip's team alerts go (its staff owner). */
-export async function makeStaff(): Promise<{ actor: StaffActor; userId: string; email: string }> {
+/**
+ * An admin, or a super admin with `roles` ["admin", "superadmin"]. Their
+ * email is where the trip's team alerts go (its staff owner).
+ */
+export async function makeStaff(
+  roles: Role[] = ["admin"]
+): Promise<{ actor: StaffActor; userId: string; email: string }> {
   const name = unique("staff");
   const email = `${name}@kos.test`;
   const [row] = await inTransaction((tx) =>
     tx
       .insert(users)
-      .values({ email, username: name, name: `Staff ${name}`, role: "admin", emailVerified: true })
+      .values({
+        email,
+        username: name,
+        name: `Staff ${name}`,
+        role: roles.join(","),
+        emailVerified: true,
+      })
       .returning({ id: users.id })
   );
-  return { actor: { kind: "STAFF", userId: row.id, roles: ["admin"] }, userId: row.id, email };
+  return { actor: { kind: "STAFF", userId: row.id, roles }, userId: row.id, email };
 }
 
 /** A signed-in guest with a verified email (booking needs one). */

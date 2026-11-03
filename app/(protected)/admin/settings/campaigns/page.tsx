@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Campaigns · Settings · Admin" };
  * a list, are in People (?list=email): one home each.
  */
 export default async function CampaignsPage() {
-  const { summary, campaigns, mailingAddress, from } = await getMarketingOverview();
+  const { summary, campaigns, mailingAddress, canEditAddress, from } = await getMarketingOverview();
   return (
     <GlassPage>
       <GlassHeader title="Settings" />
@@ -25,7 +25,7 @@ export default async function CampaignsPage() {
         side={
           <>
             <MarketingNumbers summary={summary} />
-            <SenderCard from={from} mailingAddress={mailingAddress} />
+            <SenderCard from={from} mailingAddress={mailingAddress} canEdit={canEditAddress} />
           </>
         }
       >

@@ -19,8 +19,9 @@ import { makeBoat, makeQuotedTrip, makeStaff, unique } from "./setup";
 /**
  * People's union read (PORTALS 9.6) against real rows: one row per person,
  * the guest rule, an owner-only login listed with the Owner chip, a broker
- * record with no login, an owner member who is also a guest, and the owner
- * record only under Owners (with its team's names). Each row's chips are
+ * record with no login, an owner member who is also a guest, the owner
+ * record only under Owners (with its team's names), and Staff as the super
+ * admins and admins only. Each row's chips are
  * compared with rolesOfPerson (the person page's chips) for the same facts,
  * so the SQL and the TypeScript can't drift apart unnoticed. And
  * hasNoRecords, the person page's Delete.
@@ -82,8 +83,9 @@ describe("listPeople", () => {
       // A guest with a lead, and a customer with nothing yet: both guests.
       await lead(await customer("Guest with a lead"));
       await customer("Customer, nothing yet");
-      // Staff with a customer record and no dealings: staff only.
+      // Staff with a customer record and no dealings: staff only. A super admin: Super admin only.
       await customer("Staff member", await login("staff", "admin"));
+      await login("super-admin", "admin,superadmin");
       // Logins with no customer: a captain, and a sign-up with no role.
       await login("captain", "captain");
       await login("signup", "customer");
@@ -102,7 +104,8 @@ describe("listPeople", () => {
       const listed = [
         { name: named("Guest with a lead"), facts: { ...none, hasCustomer: true, dealings: true }, chips: ["guest"] },
         { name: named("Customer, nothing yet"), facts: { ...none, hasCustomer: true }, chips: ["guest"] },
-        { name: named("Staff member"), facts: { ...none, userRoles: ["admin"], hasCustomer: true }, chips: ["staff"] },
+        { name: named("Staff member"), facts: { ...none, userRoles: ["admin"], hasCustomer: true }, chips: ["admin"] },
+        { name: named("super-admin"), facts: { ...none, userRoles: ["admin", "superadmin"] }, chips: ["superadmin"] },
         { name: named("captain"), facts: { ...none, userRoles: ["captain"] }, chips: ["captain"] },
         { name: named("signup"), facts: { ...none, userRoles: ["customer"] }, chips: ["guest"] },
         {
@@ -142,6 +145,10 @@ describe("listPeople", () => {
     }
     expect(listed.find((r) => r.name === named("Outside broker"))).toMatchObject({ kind: "broker", noLogin: true });
     expect(listed.find((r) => r.name === named("owner-only"))).toMatchObject({ kind: "login", href: expect.stringMatching(/^\/admin\/people\/[^/]+$/) });
+
+    // The Staff pill: super admins and admins; a broker who signs in is under Brokers.
+    const staff = await listPeople(db, { text: tag, pill: "staff", only: [], page: 1, pageSize: 100 });
+    expect(staff.rows.map((r) => r.name).sort()).toEqual([named("Staff member"), named("super-admin")].sort());
 
     // The Owners pill: the owner records only, with their team by name, owners before managers.
     const owners = await listPeople(db, { text: tag, pill: "owner", only: [], page: 1, pageSize: 100 });

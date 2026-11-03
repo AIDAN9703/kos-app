@@ -48,7 +48,7 @@ old app until the cutover (SCHEMA §13)._
 | **Messages are rows** | A `message` row per email or text, with a dedupe key. Failed sends are retried by a job. | Rule 14.4. No job sends twice. |
 | **Every money action is an `event` row** | Written in the same transaction as the change | Rule 13.1 |
 | **Corrections are new rows** | Refund kind `CORRECTION`. A voided Zelle payout is a new negative payout row. | DATA-MODEL: never edit what succeeded |
-| **Admin two-factor is built now** | Better Auth `twoFactor` plus a step-up at the admin door | Rule 13.2 |
+| **No two-factor sign-in** | Removed 2026-11-02. Its table and columns wait for the cleanup migration. | Rule 13.2: not required for anyone (Luke) |
 
 ---
 
@@ -86,13 +86,13 @@ database/
   migrations/               0084…0089 + meta
   scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
            rebuild-fixtures-overlap.sql, rebuild-fixtures-expect.sql, rebuild-report.sql,
-           after-rebuild.ts, cutover-stripe.ts, reset-admin-2fa.ts}
+           after-rebuild.ts, cutover-stripe.ts, set-super-admin.ts}
 shared/
   domain/                   values.ts, policy.ts, local-time.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
   money/                    types, cents, lines, rates, paid, schedule, refunds, owner, revenue, receipt, trip-money, margin, money-card (+ *.test.ts)
   lib/use-case.ts           Ctx, UseCase, runUseCase, inTransaction, trySavepoint            (server)
   lib/errors.ts             + SlotTakenError, StageError, RuleError, ConflictError, pg helpers
-  lib/auth/                 auth.ts (+emailOTP, twoFactor), auth-client.ts, permissions.ts, actor.ts (new), session-user.ts
+  lib/auth/                 auth.ts (+emailOTP), auth-client.ts, permissions.ts, actor.ts (new), session-user.ts
   lib/services/             stripe.service.ts, twilio.service.ts, resend.client.ts (new), email-transport.ts (new), imagekit-server.ts
 features/
   customers/  inquiries/  trips/  payments/  availability/  owner-payouts/  history/
@@ -146,7 +146,7 @@ features/<area>/
 | app-settings | `app_setting` |
 | settings | `region.is_active`, only through `features/settings/queries/regions.writes.ts` (Settings > Regions) |
 | commissions | `broker`, `commission` |
-| shared/lib/auth (Better Auth) | `user`, `session`, `account`, `auth_verification`, `rate_limit`, `two_factor` |
+| shared/lib/auth (Better Auth) | `user`, `session`, `account`, `auth_verification`, `rate_limit` |
 
 ### 1.5 Lint (`eslint.config.mjs`)
 
@@ -542,7 +542,7 @@ A mistake is fixed with `correctPayment` (admin):
 - A `CORRECTION` doesn't count as "refunded" in the payment status or on receipts.
 
 ### 4.6 Refunds
-- **In the app** (`refundPaymentFlow`, admin, `payment:refund`):
+- **In the app** (`refundPaymentFlow`, super admin, `payment:refund`):
   1. tx1 `prepareRefund`:
      - Lock the trip.
      - Check the amount ≤ refundable (the amount − live refunds and corrections).
@@ -836,7 +836,7 @@ plus `ADMIN_ALERT_EMAIL`. With a `dedupeKey`, it sends once.
 | Audience | Keys |
 |---|---|
 | Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite` |
-| Auth | `auth.sign_in_code` (purpose: sign in, confirm email, approve or make an email change), `auth.reset_password`, `auth.two_factor_notice` (section 9) |
+| Auth | `auth.sign_in_code` (purpose: sign in, confirm email, approve or make an email change), `auth.reset_password` |
 | Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement` |
 | Team | `team.alert` (one layout: subject, heading, label/value lines, a note and a link) |
 
@@ -926,7 +926,8 @@ export const statement = {
   owner: ["view", "edit"],
   commission: ["view-own", "view-all", "manage"],
   boat: ["view", "edit", "delete", "block"],
-  blog: ["edit"], marketing: ["send"], settings: ["edit"],
+  blog: ["edit"], marketing: ["send"], settings: ["view", "edit"],
+  team: ["manage"],   // who holds admin, super admin or broker, and changes to those logins
   // The old `booking` statement was removed in wave 4.
 } as const;
 roles.broker = ac.newRole({
@@ -934,8 +935,43 @@ roles.broker = ac.newRole({
   trip: ["view", "create", "edit", "price", "send", "claim", "confirm", "mark-lost"],
   payment: ["record-manual"], boat: ["view"], commission: ["view-own"],
 });
-roles.admin = ac.newRole({ ...adminAc.statements, /* every statement above */ });
+roles.admin = ac.newRole({ ...adminAc.statements, /* every statement above except: */
+  payment: ["record-manual", "correct"], payout: ["view"], commission: ["view-own", "view-all"],
+  settings: ["view"] /* and no team */ });
+roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], payout: ["manage"],
+  commission: ["manage"], settings: ["edit"], team: ["manage"] });
 ```
+
+**Admin and super admin (2026-11-02)**
+- Super admins (Aidan and Luke for now) are stored with admin, `"admin,superadmin"`, so
+  every admin door lets them in. `SessionUser.isAdmin` is true for either role, and
+  `isSuperAdmin` for the second. Better Auth's `adminRoles` is both: it refuses a role
+  it doesn't know.
+- Only a super admin:
+  - refunds (`payment:refund`): Refund and its review on the trip page, Mark sent on a
+    guest's hand refund, and any refund in Cancel and refund. An admin cancels a paid
+    trip with nothing back, and a super admin refunds it afterwards from the payment's ⋯;
+  - pays owners (`payout:manage`): Mark sent and Void on a Zelle payout, and an owner's
+    Zelle on the admin owner page (`updateOwnerAccount`; a new owner's first Zelle is an
+    admin's to type);
+  - sets broker rates and marks commissions paid (`commission:manage`);
+  - changes settings (`settings:edit`): Business rules, Regions and the mailing address.
+    Admins read them (`settings:view`), and Automations is read-only for everyone;
+  - manages the team (`team:manage`): the Access row (`setUserAccess`), adding a login
+    with admin, super admin or broker (`createUser`), and someone else's staff or broker
+    login: its email, phone and name, a password email, deactivating and deleting
+    (`assertMayChangeLogin` in `features/users/user.data.ts`). Admins keep Better Auth's
+    `user:set-role`, so they still make guests captains and crew.
+- Nobody can take away their own super admin or deactivate their own login, so a super
+  admin is always left. The first ones come from
+  `database/scripts/set-super-admin.ts <email>` (`--remove` takes it away; it refuses the
+  prod host and the last super admin).
+- The screens follow the doors: Needs you's refund and owner payout rows read "Waiting
+  for a super admin" with no button (`waitingForSuperAdmin`); Money's To pay reads "A
+  super admin sends it" in place of Mark sent; Commissions has no Mark paid, Broker
+  rates and Settings say Read-only; a staff or broker person page has no Access pencil,
+  login pencils, password email, Deactivate or Delete; Trips' Next reads "Super admin ·
+  refund $120".
 
 **Which rows**
 - Admins see everything.
@@ -954,7 +990,8 @@ roles.admin = ac.newRole({ ...adminAc.statements, /* every statement above */ })
 | A discount above `broker_max_discount_bps` of the fee base before the discount | `trip:discount-over-limit` |
 | Pay later | `trip:pay-later` |
 | Owner pay on a trip | `trip:owner-pay`. Brokers price from rates, which set owner pay from the rate's net. |
-| Refunds and corrections | `payment:refund`, `payment:correct` |
+| Refunds (super admins) | `payment:refund` |
+| Corrections | `payment:correct` |
 
 Brokers never see economics or owner pay. Views drop those fields without
 `trip:view-economics`.
@@ -969,46 +1006,14 @@ Brokers never see economics or owner pay. Views drop those fields without
   passes when the customer has no user, `customer.email` = the user's email, and the
   user's email is verified. Then it links them on the spot (`linkCustomerToUser`).
 
-**Admin two-factor (rule 13.2)**
-- Better Auth's `twoFactor` plugin (TOTP plus backup codes). It adds the `two_factor`
-  table and `user.two_factor_enabled`.
-- `session.two_factor_verified_at` is a session field. A Better Auth `hooks.after` on
-  `/two-factor/verify-totp` and `/two-factor/verify-backup-code` stamps it on the
-  current session.
-- The step-up: `requireAdmin()` and `assertCan` for admin-only statements check it when
-  `REQUIRE_ADMIN_2FA=1` (on in production).
-  - Not enrolled → redirect to `/admin/two-factor` to enroll.
-  - Enrolled, but this session isn't stamped → `/admin/two-factor` asks for a code.
-  - This covers Google and texted-code sign-ins, which the plugin itself skips.
-- **A step-up lasts 12 hours** (since 2026-10-30). Sessions roll forward while they're
-  used, so a stamp with no age would cover a device for months. `stepUpStillValid` and
-  `ADMIN_STEP_UP_HOURS = 12` (`shared/lib/auth/step-up.ts`, pure) are the one rule for
-  `pendingAdminStepUp` (so `requireAdmin` and `assertCan`), `proxy.ts`'s
-  `stepUpRedirect` and the two-factor screen's "verified this session". After 12 hours
-  the admin sees the code screen again, and a right code stamps the session anew.
-  Showing, replacing or removing the second factor still needs a step-up within the
-  last 15 minutes. The admin plugin's own guard (`refuseAdminPluginWithoutStepUp`, below)
-  still checks only that a stamp exists, not its age.
-- **The lock** (`auth.ts`, `claimStepUpTry`). The step-up form is a server action calling
-  `auth.api.verifyTOTP`, which Better Auth's HTTP rate limit never counts, and the
-  plugin's own counter covers only sign-in challenges. So the app keeps its own count on
-  the plugin's `two_factor` columns:
-  - Each try is counted before its code is checked, in one `UPDATE … RETURNING`, and
-    refused while the codes are locked. Codes sent all at once can't slip past.
-  - The 10th try in a row without a right code locks the codes for 15 minutes. A right
-    code clears the count; an expired lock starts it over.
-  - Each lock is recorded (`recordStepUpLock`) as a row in `auth_verification`
-    (`two-factor-lock:<userId>`, kept 24 hours). The 3rd lock within 24 hours holds the
-    codes until `reset-admin-2fa.ts` deletes the row: "Your codes are locked until the
-    team resets your two-factor." Someone holding the admin's session can therefore
-    lock the real admin out until the script runs. That's accepted.
-- **Two-factor emails** (`auth.two_factor_notice`, to the account, never a code or a
-  secret): on a lock (15 minutes, or until reset), when two-factor is turned on (the
-  first right code at enrolment), turned off, and when new backup codes are made. The
-  after hook sends them; server-action `auth.api` calls run the hooks too. A password
-  sign-in's own two-factor challenge that locks sends nothing, because the hook can't
-  tell whose challenge it was.
-- Recovery: `database/scripts/reset-admin-2fa.ts <email>` (prod-guarded like the runner).
+**No two-factor sign-in (rule 13.2, since 2026-11-02)**
+- Luke: not required for anyone. Better Auth's `twoFactor` plugin, the admin step-up,
+  `/admin/two-factor`, the authenticator step after a password sign-in and the
+  two-factor emails are gone. `REQUIRE_ADMIN_2FA` is never set.
+- The `two_factor` table, `user.two_factor_enabled` and `session.two_factor_verified_at`
+  stay until the cleanup migration (SCHEMA-REVIEW section 7). Better Auth no longer
+  writes them, and each is nullable or has a default, so its schema check, which every
+  auth call waits on, still passes (`auth.test.ts`).
 
 **Sign-in safety (2026-10-30, from the night's auth review)**
 - **Better Auth's admin endpoints are off over HTTP.** All 15 of the admin plugin's paths
@@ -1023,8 +1028,6 @@ Brokers never see economics or owner pay. Views drop those fields without
     calls in `features/users` (`auth.api.createUser`, `setRole`, `banUser`, `unbanUser`,
     `removeUser`, behind `assertCan`) keep working.
   - The unused `adminClient` is gone from `auth-client.ts`.
-  - `refuseAdminPluginWithoutStepUp` stays as a second guard on those server calls, and
-    on any path a Better Auth upgrade adds before it's listed.
   - `shared/lib/auth/auth.test.ts` fails if an upgrade adds an `/admin/` endpoint that
     isn't listed, and checks that a POST to set-role, update-user or impersonate-user
     answers 404.
@@ -1072,8 +1075,8 @@ Brokers never see economics or owner pay. Views drop those fields without
     `emailVerification.sendVerificationEmail`, so Better Auth sends no link anywhere (it
     skips them without it) and its link-based email change refuses.
   - **`autoSignInAfterVerification` is off.** It only reached links (refused) and the
-    code, where it swapped the signed-in session for a new one (dropping an admin's
-    step-up stamp and leaving the old session).
+    code, where it swapped the signed-in session for a new one (leaving the old session
+    behind).
   - **An admin changing someone's email** (`user.service.ts` `updateDetails`) sends
     nothing; the email shows Unverified until the person confirms it by code.
   - **The code email says what it's for** (`auth.sign_in_code` with `purpose`): sign in,
@@ -1174,7 +1177,6 @@ Brokers never see economics or owner pay. Views drop those fields without
   no longer read. The trial sets `AUTH_SECRET`; check which name production sets in
   Vercel.
 - **Emails about the account.**
-  - Two-factor changes and locks, above.
   - A failed account email is logged by template and user id (`sendAuthEmail`), never by
     address.
   - An owner's payout details: `saveZelle` and `choosePayoutMethod` call
@@ -1808,7 +1810,8 @@ export const loseExpiredTrips: UseCase<Record<string, never>, { lost: number; fl
 
 // trip-access.ts
 export interface TripViewer { userId: string; basePath: "/admin/trips" | "/brokers/trips"; canAssign: boolean; canSeeEconomics: boolean;
-  canRecordPayments: boolean; canRefund: boolean; canCancelPaid: boolean; canPayLater: boolean; canSetOwnerPay: boolean; maxDiscountBps: number | null }
+  canRecordPayments: boolean; canCorrectPayments: boolean; canRefund: boolean; canCancelPaid: boolean; canPayLater: boolean; canSetOwnerPay: boolean;
+  maxDiscountBps: number | null }
 export function assertTripAccess(tripId: string, action: (typeof statement.trip)[number]): Promise<{ user: SessionUser; viewer: TripViewer }>;
 export function assertMyTrip(tripId: string): Promise<{ user: SessionUser; tripId: string; customerId: string }>;
 ```
@@ -2046,7 +2049,7 @@ export function hasCustomerEventWith(q: Queryable, f: { customerId: string; type
 export type TemplateName = "guest.inquiry_received" | "guest.request_received" | "guest.trip_link" | "guest.payment_receipt" | "guest.payment_clearing"
   | "guest.payment_failed" | "guest.trip_confirmed" | "guest.balance_changed" | "guest.balance_reminder" | "guest.balance_due" | "guest.trip_details"
   | "guest.thank_you" | "guest.trip_cancelled" | "guest.refund_issued" | "guest.account_invite" | "auth.sign_in_code"
-  | "auth.reset_password" | "auth.two_factor_notice" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement" | "team.alert";
+  | "auth.reset_password" | "owner.paid" | "owner.invite" | "owner.insurance_expiring" | "owner.monthly_statement" | "team.alert";
 export interface TemplateData {          // one payload per name; W2-0 writes them all. Examples:
   "guest.payment_receipt": { trip: TripEmailData; receipt: Receipt };
   "guest.trip_link": { trip: TripEmailData; holdExpiresAt: string | null /* ISO time */; tripUrl: string };
@@ -2172,7 +2175,6 @@ Each door has a matching `*.actions.ts`.
 | `features/inquiries/inbound-email.data.ts` (W3-7) | `receiveInboundEmail(payload, headers)` (replaces `features/bookings/inbound-email.data.ts`) |
 | `features/customers/sms-webhook.data.ts` (W3-7) | `receiveTwilioInbound(form, signature, url)` → TwiML. It checks the signature with `node:crypto` in the door file. |
 | `features/jobs/jobs.data.ts` (W3-7) | `runScheduledJob(name, authorization)` |
-| `features/auth/two-factor.data.ts` (W3-9) | `getMyTwoFactorState()`, `startEnrollment()`, `confirmEnrollment(raw)`, `verifyStepUp(raw)` |
 
 ### 11.16 View models (`*.types.ts`, client-safe; W2-0 writes them)
 
@@ -2285,7 +2287,7 @@ export function assertRegionTakesNew(q: Queryable, regionIds: RegionId | null | 
 // regions.data.ts
 export const REGIONS_CACHE_TAG = "regions";                                      // the switch expires it (updateTag)
 export function getRegionChoices(): Promise<RegionChoice[]>;                     // public, cached an hour
-export function listRegionsForAdmin(): Promise<RegionRow[]>;
+export function listRegionsForAdmin(): Promise<{ regions: RegionRow[]; canEdit: boolean }>;  // settings:view; canEdit = settings:edit
 export function setRegionActive(raw: unknown): Promise<{ changed: boolean }>;
 // automations.data.ts
 export function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: boolean }>; // each job's last run, read-only
@@ -2310,7 +2312,7 @@ export function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceExtras>;
 // queries/money.reads.ts: ownerPayFacts, failedPayoutFacts
 // money.data.ts
 export function getMoneyToCollect(): Promise<ToCollect>;
-export function getMoneyToPay(): Promise<ToPay>;
+export function getMoneyToPay(): Promise<ToPayVM>;   // ToPay plus canPayOwners (payout:manage), canRefund (payment:refund)
 
 // ── features/pipeline (wave 2): Trips, one list over leads and trips ─────────────────
 // domain/lanes.ts (pure)
@@ -2459,7 +2461,7 @@ The gate is green before fan-out. Then, in parallel:
 
 | Item | Owns | Notes |
 |---|---|---|
-| **W2-1 Customers, inquiries, auth** | <ul><li>`features/customers/{queries,use-cases}/**`</li><li>`features/inquiries/{queries,use-cases}/**`</li><li>`features/inquiries/{marketplace-email,inquiry-access}.ts`</li><li>`shared/lib/auth/{auth.ts,auth-client.ts,session-user.ts}`</li></ul> | <ul><li>Better Auth `emailOTP`: `sendVerificationOTP` → `sendNow("auth.sign_in_code")`, sign-up allowed, rate limit 3 per 10 minutes and 5 tries.</li><li>The `twoFactor` plugin and its `two_factor` table in the adapter map.</li><li>`session.additionalFields.twoFactorVerifiedAt`, and the `hooks.after` stamp.</li><li>Every `claimGuestBookingsForUser` call in `auth.ts` becomes `runUseCase(linkCustomerToUser, …, systemActor("auth"))`.</li><li>Account emails go through `sendNow`.</li></ul> |
+| **W2-1 Customers, inquiries, auth** | <ul><li>`features/customers/{queries,use-cases}/**`</li><li>`features/inquiries/{queries,use-cases}/**`</li><li>`features/inquiries/{marketplace-email,inquiry-access}.ts`</li><li>`shared/lib/auth/{auth.ts,auth-client.ts,session-user.ts}`</li></ul> | <ul><li>Better Auth `emailOTP`: `sendVerificationOTP` → `sendNow("auth.sign_in_code")`, sign-up allowed, rate limit 3 per 10 minutes and 5 tries.</li><li>Every `claimGuestBookingsForUser` call in `auth.ts` becomes `runUseCase(linkCustomerToUser, …, systemActor("auth"))`.</li><li>Account emails go through `sendNow`.</li></ul> |
 | **W2-2 Trips** | `features/trips/{queries,use-cases}/**`, `features/trips/{trip-access,trip.validation}.ts` | 11.7, including the captain checks (5.5) |
 | **W2-3 Availability** | `features/availability/{queries,use-cases}/**`, `features/availability/ical.ts` | 11.8. iCal parsing is copied from `services/external-calendar-sync.service.ts`. |
 | **W2-4 Payments** | `features/payments/{queries,stripe,use-cases}/**`, `features/payments/payment.types.ts` | 11.9 and section 4 |
@@ -2478,13 +2480,13 @@ is gone, and the gate and `test:db` are green.
 |---|---|---|
 | **W3-1 Boards, inbox, customers, nav** | <ul><li>`app/(protected)/admin/trips/{page,loading}.tsx`</li><li>`app/(protected)/admin/inquiries/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/customers/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/bookings/page.tsx` (→ redirect), delete `app/(protected)/admin/bookings/loading.tsx`</li><li>`app/(protected)/brokers/{page.tsx,layout.tsx,inquiries/page.tsx,inquiries/[id]/page.tsx}`</li><li>`features/trips/{trips-board.data,board.actions,board.types,board.searchParams}.ts`, `features/trips/components/board/**` (PORTALS wave 2 deleted `board.actions.ts`; wave 5 moved `attentionFlagsFor` to `domain/attention.ts` and deleted `board.searchParams.ts`)</li><li>`features/inquiries/{inquiries.data,inquiries.actions}.ts`, `features/inquiries/components/**`</li><li>`features/customers/{customers.data,customers.actions}.ts`, `features/customers/components/**`</li><li>`shared/lib/constants/navigation-data.ts`, `shared/admin/components/top-nav/**`</li></ul> | The trips board by stage, with claim and assign. The broker portal. The inquiry inbox, with claim, reply, close and convert, and a "log an inquiry" form. Customers. Nav gains Trips and Inquiries. Adapted copies of `AdminBookingsBoard`, `AdminBookingFilter`, `AdminBookingTablePagination` and `BookingsHeaderCta`. |
 | **W3-2 Trip page and composer** | <ul><li>`app/(protected)/admin/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/brokers/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/admin/bookings/{[id],create}/page.tsx` (→ redirect via `resolveLegacyAdminLink`)</li><li>`app/(protected)/brokers/deals/[id]/page.tsx` (→ redirect)</li><li>`features/trips/{trip.data,trip.actions,trip-page.types}.ts`, `features/trips/components/{trip-page,composer}/**`</li><li>`features/payments/{staff-payments.data,staff-payments.actions}.ts`, `features/payments/components/staff/**`</li><li>`features/profiles/**`</li></ul> | The trip page: header and status line with the next step, boats with per-boat confirmation, captain, crew, owner pay with the cancellation suggestion, lines editor, money rail, payments, refunds, disputes, hold and timeline. The composer: create or convert, several boats, rates, add-ons, the discount cap and warnings. Adapted copies of `view-booking/*` and `booking-forms/*` (booking-page design of 2026-09). |
-| **W3-3 Guest flows** | <ul><li>`app/(protected)/bookings/[boatId]/**`</li><li>`app/(root)/bookings/{payment-success,proposal/[token],draft/[token]}/page.tsx`</li><li>`app/(protected)/profile/**`</li><li>`app/(auth)/**`</li><li>`app/api/stripe/portal/route.ts`</li><li>`features/auth/**` (except `two-factor.data.ts`, `two-factor.actions.ts` and `components/two-factor/**`)</li><li>`features/listing/components/booking-form/**`</li><li>`features/trips/{my-trips.data,my-trips.actions,my-trips.types}.ts`, `features/trips/components/guest/**`, `features/trips/components/book/**` (moved from `features/bookings/components/*` booking-page and auth files)</li><li>`features/payments/{checkout.data,checkout.actions}.ts`, `features/payments/components/guest/**`</li><li>`features/inquiries/public-inquiry.{data,actions}.ts`</li><li>`features/profile/**`</li><li>`features/_marketing/landing/components/RequestToBook.tsx`, `app/home-preview/_components/PlanSentence.tsx`, `app/(root)/experiences/term-charters/RequestTermCharter.tsx`, `app/(root)/(misc)/contact/page.tsx`</li></ul> | <ul><li>The boat page price with the fee (4.1).</li><li>Instant Book and request to book.</li><li>Sign-in by emailed code (and the existing phone code).</li><li>`/profile/trips` and `/profile/trips/[id]`: Pay (deposit, full or balance), "gratuity not included", the `?paid=` return.</li><li>`/profile/bookings/**` redirects.</li><li>The legacy quote and draft links → trip (sign-in first).</li><li>The old success page → trip.</li><li>Public inquiry forms.</li><li>Notification preferences → customer marketing consent.</li></ul> |
+| **W3-3 Guest flows** | <ul><li>`app/(protected)/bookings/[boatId]/**`</li><li>`app/(root)/bookings/{payment-success,proposal/[token],draft/[token]}/page.tsx`</li><li>`app/(protected)/profile/**`</li><li>`app/(auth)/**`</li><li>`app/api/stripe/portal/route.ts`</li><li>`features/auth/**`</li><li>`features/listing/components/booking-form/**`</li><li>`features/trips/{my-trips.data,my-trips.actions,my-trips.types}.ts`, `features/trips/components/guest/**`, `features/trips/components/book/**` (moved from `features/bookings/components/*` booking-page and auth files)</li><li>`features/payments/{checkout.data,checkout.actions}.ts`, `features/payments/components/guest/**`</li><li>`features/inquiries/public-inquiry.{data,actions}.ts`</li><li>`features/profile/**`</li><li>`features/_marketing/landing/components/RequestToBook.tsx`, `app/home-preview/_components/PlanSentence.tsx`, `app/(root)/experiences/term-charters/RequestTermCharter.tsx`, `app/(root)/(misc)/contact/page.tsx`</li></ul> | <ul><li>The boat page price with the fee (4.1).</li><li>Instant Book and request to book.</li><li>Sign-in by emailed code (and the existing phone code).</li><li>`/profile/trips` and `/profile/trips/[id]`: Pay (deposit, full or balance), "gratuity not included", the `?paid=` return.</li><li>`/profile/bookings/**` redirects.</li><li>The legacy quote and draft links → trip (sign-in first).</li><li>The old success page → trip.</li><li>Public inquiry forms.</li><li>Notification preferences → customer marketing consent.</li></ul> |
 | **W3-4 Owners** | <ul><li>`app/(protected)/owner/**`</li><li>`app/(protected)/admin/owners/**`</li><li>`app/(listing)/**`</li><li>`features/owner-dashboard/**`</li><li>`features/owner-accounts/**` (except `use-cases/**`)</li><li>`features/owner-payouts/{owner-payouts.data,owner-payouts.actions}.ts`, `features/owner-payouts/components/**`</li><li>`features/owner-listing/**`</li></ul> | The owner portal: no guest contact or guest price (Luke #12), managers see no money. Earnings and payouts, with void instead of delete. Block dates and net rates. Admin owner pages with change owner and correct owner. Owner listing: "List your boat" writes `boat_rate`, and turning a listing on means "set the margin and turn it on" in the boat form. |
 | **W3-5 Dashboard, calendar, assistant, users** | <ul><li>`app/(protected)/admin/{page.tsx,assistant/page.tsx}`</li><li>`app/(protected)/admin/users/**`</li><li>`app/api/admin/{notifications,calendar-events,search,assistant,users}/**`</li><li>`features/admin/**`</li><li>`features/reports/reports.data.ts`</li><li>`features/trips/calendar.data.ts`, `features/trips/components/calendar/**`</li><li>`features/users/**`</li></ul> | <ul><li>The desk dashboard: Booked = `BOOKED_STAGES`, region filter, Needs attention.</li><li>The admin calendar: trips, holds, blocks, imports, completed trips included.</li><li>Assistant tools: `search_trips`, `get_trip`, `search_inquiries`, `monthly_summary`, `upcoming_departures`, `action_queue`, `fleet_leaders`. Since PORTALS wave 5 `search_trips` reads the Trips list (`getPipeline`: lanes and Next), `upcoming_departures` Today's Next 7 days and `action_queue` Needs you. All stay read-only.</li><li>Admin search. The user page's trips.</li><li>`ensureBrokerForUser` when the broker role is granted.</li><li>`claimGuestBookingsForUser` calls → `linkCustomerToUser`.</li></ul> |
 | **W3-6 Boats, rates, blocks, settings, search** | <ul><li>`app/(protected)/admin/boats/**` (delete `review/**`)</li><li>`app/(protected)/admin/settings/page.tsx`, `app/(protected)/admin/add-ons/page.tsx`</li><li>`app/api/admin/boats/**`, `app/api/boats/[id]/**`, `app/api/calendar/feed.ics/route.ts`</li><li>`app/(root)/boats/**`, `app/(root)/(misc)/server-sitemap-boats.xml/route.ts`</li><li>`features/boats/**` (except `queries/**`, `use-cases/**`)</li><li>`features/app-settings/**` (except `queries/**`, `use-cases/**`)</li><li>`features/availability/{availability.data.ts,actions/**,components/**}`</li><li>`features/search/**`, `features/listing/**` (except `components/booking-form/**`)</li><li>`features/add-ons/**`, `features/boat-catalog/**`</li></ul> | <ul><li>The boat form: region, markup, cleaning fee in cents, operating hours, advance notice, turnaround, insurance.</li><li>The rates editor (owner net and guest price).</li><li>Blocks UI.</li><li>Search and listing prices from `boat_rate` and `shared/money` (all-in "from").</li><li>Feed tokens with `feed_token_version`.</li><li>Add-on cost and vendor.</li><li>The settings screen with the policy numbers.</li><li>The review queue removed (3.4).</li></ul> |
 | **W3-7 Routes and webhooks** | <ul><li>`app/api/webhook/stripe/route.ts`</li><li>`app/api/stripe/verify/route.ts` (delete)</li><li>`app/api/cron/[job]/route.ts` (new); delete `app/api/cron/{calendar-sync,marketing-sync,owner-payouts}/route.ts`</li><li>`vercel.json`</li><li>`app/api/inbound-email/route.ts`</li><li>`app/api/webhook/twilio/route.ts` (new)</li><li>`features/payments/stripe-webhook.data.ts`, `features/inquiries/inbound-email.data.ts`, `features/customers/sms-webhook.data.ts`, `features/jobs/jobs.data.ts`</li><li>`proxy.ts` (public paths: `/bookings/proposal`, `/bookings/draft`, `/bookings/payment-success`; drop the old checkout exemptions that no longer exist)</li></ul> | Stripe → `receiveStripeWebhookFlow`. Cron → `runJob`. Marketplace email → `ingestMarketplaceEmailFlow`. Twilio → `recordSmsKeyword`. |
 | **W3-8 Email and text templates** | `features/messaging/templates/**` (except `index.ts` types) | Branded HTML for every template in section 7. The layout is copied from `email.service.ts`, with "Service fee" wording. |
-| **W3-9 Admin two-factor** | `app/(protected)/admin/two-factor/page.tsx`, `features/auth/two-factor.data.ts`, `features/auth/two-factor.actions.ts`, `features/auth/components/two-factor/**`, `shared/lib/utils/auth-utils.ts`, `database/scripts/reset-admin-2fa.ts` | Enroll (QR, backup codes) and verify. The step-up in `requireAdmin` and `assertCan` (section 9). |
+| **W3-9 Admin two-factor** (removed 2026-11-02, section 9) | `app/(protected)/admin/two-factor/page.tsx`, `features/auth/two-factor.data.ts`, `features/auth/two-factor.actions.ts`, `features/auth/components/two-factor/**`, `shared/lib/utils/auth-utils.ts`, `database/scripts/reset-admin-2fa.ts` | Enroll (QR, backup codes) and verify. The step-up in `requireAdmin` and `assertCan` (section 9). |
 | **W3-10 Marketing on customers** | `features/marketing/**`, `app/(protected)/admin/marketing/**`, `app/api/webhook/resend/route.ts` | Contacts read and write `customer`. `resend-sync.flow.ts`. The Resend unsubscribe webhook → `recordMarketingUnsubscribe`. Nothing is added automatically. Imports set `source = 'import:<name>'`, with consent "when and how". |
 
 **Smoke pass** (the lead, once, at the end of W3), in Stripe test mode on `redesign`:
@@ -2536,7 +2538,7 @@ Each row ends with the default the build uses.
 | 24 | Broker commission payments (DATA-MODEL choice 4) | Schema now: `commission` with `status`, `paid_at` and `reference`. When built, broker payments join the payout ledger (`owner_payout` gains a `broker_id` payee), per DATA-MODEL's recommendation. |
 | 25 | Sign-in by code creates an account for any email | Allowed, because booking needs an account. Rate limits as in W2-1. A customer links only through a verified email. |
 | 26 | Phone-only customers can't sign in by email code | Staff record their payments, or add their email. |
-| 27 | Admin two-factor locks someone out | It's enforced only with `REQUIRE_ADMIN_2FA=1` (production). Backup codes and `reset-admin-2fa.ts` are the way back. Since 2026-10-30 the third lock within 24 hours holds the codes until that script runs, and every lock emails the admin (section 9). Have every admin enroll the day the flag goes on: until then, whoever first reaches an un-enrolled admin's signed-in session sets up their own authenticator. |
+| 27 | Admin two-factor locks someone out | Gone: two-factor sign-in was removed on 2026-11-02 (section 9). |
 | 28 | Stripe's test-mode webhook endpoint points at prod (`www.kosyachts.com`) | The user repoints it to the redesign deployment before the smoke pass. |
 | 29 | Marketplace trips: fee and payment (Luke #11) | `service_fee_bps = 0`. The platform payout is a `MARKETPLACE` payment. No account needed. |
 | 30 | Affirm and Klarna (Luke #13) | Off, through the payment method configuration. Bank debit stays on for Instant Book: rule 8.3 lists it, and a clearing trip holds the date and shows as clearing. |

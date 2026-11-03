@@ -124,37 +124,6 @@ function codeWords(d: TemplateData["auth.sign_in_code"]): {
   }
 }
 
-/** What changed on the person's two-factor, in plain words: a subject and one sentence. */
-function twoFactorNotice(d: TemplateData["auth.two_factor_notice"]): {
-  subject: string;
-  lead: string;
-} {
-  switch (d.change) {
-    case "on":
-      return {
-        subject: "Two-factor is on",
-        lead: "Two-factor was turned on for your KOS Yachts account. The admin now asks for a code from your authenticator app.",
-      };
-    case "off":
-      return {
-        subject: "Two-factor was turned off",
-        lead: "Two-factor was turned off for your KOS Yachts account. The admin no longer asks for a code from your authenticator app.",
-      };
-    case "backup_codes":
-      return {
-        subject: "New backup codes",
-        lead: "New backup codes were made for your KOS Yachts account. The old ones no longer work.",
-      };
-    case "locked":
-      return {
-        subject: "Two-factor codes locked",
-        lead: d.lockedMinutes
-          ? `Too many wrong two-factor codes were entered on your KOS Yachts account, so codes are locked for ${minutes(d.lockedMinutes)}.`
-          : "Too many wrong two-factor codes were entered on your KOS Yachts account, so codes are locked until the team resets your two-factor.",
-      };
-  }
-}
-
 export const accountTemplates = {
   // An emailed code says what it's for: signing in, confirming the signed-in
   // account's email, or the profile's email change (approve it from the
@@ -196,22 +165,6 @@ export const accountTemplates = {
         }),
     sms: `KOS Yachts: choose a new password here: ${d.url}`,
   }),
-
-  // Tells the person their own two-factor changed, so a change by someone else signed in as them doesn't go unnoticed.
-  "auth.two_factor_notice": (d: TemplateData["auth.two_factor_notice"]): Built => {
-    const notice = twoFactorNotice(d);
-    return {
-      email: accountEmail({
-        name: d.name,
-        subject: `${notice.subject} — KOS Yachts`,
-        previewText: notice.lead,
-        lead: notice.lead,
-        button: null,
-        footnote: "Wasn't you? Someone may be signed in as you. Tell the team right away.",
-      }),
-      sms: `KOS Yachts: ${notice.lead} Wasn't you? Tell the team right away.`,
-    };
-  },
 
   "owner.paid": (d: TemplateData["owner.paid"]): Built => {
     const how = PAID_HOW[d.method];

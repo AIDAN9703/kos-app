@@ -10,22 +10,22 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { Role } from "@/shared/lib/auth/permissions";
 import { ReadOnlyRow } from "./PersonRows";
 
-/** "Admin and broker", "Admin", "Broker", or "No admin or broker access" with neither. */
+/** "Super admin and broker", "Admin", "Broker", or "No admin or broker access" with neither. */
 function accessWords(roles: readonly AssignableRole[]): string {
-  const admin = roles.includes("admin");
   const broker = roles.includes("broker");
-  if (admin && broker) return "Admin and broker";
-  if (admin) return "Admin";
-  if (broker) return "Broker";
-  return "No admin or broker access";
+  // A super admin is an admin too.
+  if (!roles.includes("admin")) return broker ? "Broker" : "No admin or broker access";
+  const admin = roles.includes("superadmin") ? "Super admin" : "Admin";
+  return broker ? `${admin} and broker` : admin;
 }
 
 /**
- * Login details' first row: their admin and broker access. Its pencil opens
- * the checklist in the row, with Save and Cancel, the way EditableField
- * opens; captain and crew come from the ⋯ menu, an owner's team from the
- * owner page. Without the set-role permission it only reads. The page
- * refreshes after a save (setUserAccess revalidates).
+ * Login details' first row: their admin, super admin and broker access. Its
+ * pencil opens the checklist in the row, with Save and Cancel, the way
+ * EditableField opens; captain and crew come from the ⋯ menu, an owner's
+ * team from the owner page. Only a super admin edits it (team:manage);
+ * anyone else reads it. The page refreshes after a save (setUserAccess
+ * revalidates).
  */
 export function PersonAccess({
   userId,

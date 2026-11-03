@@ -4,11 +4,13 @@ import { PERSON_ROLE_LABELS, type PersonRole } from "../domain/people";
 
 /**
  * Each role has its own color so a list of people reads at a glance
- * (PORTALS 9: Staff gold, Broker violet, Owner pink, Captain cyan, Crew
- * emerald, Guest sky, Deactivated red). Plain text chips, no icons.
+ * (PORTALS 9: Super admin gold, Admin indigo, Broker violet, Owner pink,
+ * Captain cyan, Crew emerald, Guest sky, Deactivated red). Plain text chips,
+ * no icons.
  */
 const ROLE_COLORS: Record<PersonRole, string> = {
-  staff: "bg-primary/15 text-primary-strong ring-primary/30",
+  superadmin: "bg-primary/15 text-primary-strong ring-primary/30",
+  admin: "bg-indigo-400/15 text-indigo-300 ring-indigo-400/30",
   broker: "bg-violet-400/15 text-violet-300 ring-violet-400/30",
   owner: "bg-pink-400/15 text-pink-300 ring-pink-400/30",
   captain: "bg-cyan-400/15 text-cyan-300 ring-cyan-400/30",

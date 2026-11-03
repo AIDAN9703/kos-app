@@ -76,7 +76,10 @@ function SendBalanceNow({
   );
 }
 
-/** The gold button: a page to open, a send, or a dialog for the job (Mark sent has its own). */
+/**
+ * The gold button: a page to open, a send, or a dialog for the job (Mark
+ * sent has its own). A job only a super admin does is muted words instead.
+ */
 function RowAction({
   row,
   onAct,
@@ -87,6 +90,7 @@ function RowAction({
   onDone: () => void;
 }) {
   const a = row.action;
+  if (a.do === "wait") return <span className="text-[13px] text-muted-foreground">{a.label}</span>;
   if (a.do === "send-balance-link") return <SendBalanceNow action={a} onDone={onDone} />;
   if (a.do === "open") {
     return (

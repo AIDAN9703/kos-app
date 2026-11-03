@@ -7,7 +7,8 @@ import { adminAc, defaultStatements } from "better-auth/plugins/admin/access";
  *
  * Roles live on `user.role`, comma-separated: one person can hold several
  * (booking is open to everyone). Boat owners aren't a role: they're members
- * of an owner account (features/owner-accounts).
+ * of an owner account (features/owner-accounts). A super admin is stored
+ * with admin ("admin,superadmin"), so every admin door lets them in.
  *
  * Statements answer "may this role do X at all". WHICH rows (a broker's own
  * deals, a customer's own trips) is decided in queries.
@@ -44,25 +45,42 @@ export const statement = {
   boat: ["view", "edit", "delete", "block"],
   blog: ["edit"], // write, publish and delete news posts
   marketing: ["send"], // marketing contacts and email campaigns
-  settings: ["edit"],
+  settings: ["view", "edit"], // business rules, regions, automations, the mailing address
+  team: ["manage"], // who holds admin, super admin or broker, and changes to those logins
 } as const;
 
 export const ac = createAccessControl(statement);
 
+/**
+ * An admin's statements: everything but money going out (refunds, owner
+ * payouts, broker rates and their pay), changing settings, and the team.
+ */
+const adminStatements = {
+  ...adminAc.statements,
+  inquiry: [...statement.inquiry],
+  customer: [...statement.customer],
+  trip: [...statement.trip],
+  payment: ["record-manual", "correct"],
+  payout: ["view"],
+  owner: [...statement.owner],
+  commission: ["view-own", "view-all"],
+  boat: [...statement.boat],
+  blog: ["edit"],
+  marketing: ["send"],
+  settings: ["view"],
+} as const;
+
 export const roles = {
-  admin: ac.newRole({
-    ...adminAc.statements,
-    inquiry: [...statement.inquiry],
-    customer: [...statement.customer],
-    trip: [...statement.trip],
+  admin: ac.newRole(adminStatements),
+  // The founders: everything an admin does, plus refunds, owner payouts,
+  // broker rates and their pay, changing settings, and the team.
+  superadmin: ac.newRole({
+    ...adminStatements,
     payment: [...statement.payment],
     payout: [...statement.payout],
-    owner: [...statement.owner],
     commission: [...statement.commission],
-    boat: [...statement.boat],
-    blog: ["edit"],
-    marketing: ["send"],
-    settings: ["edit"],
+    settings: [...statement.settings],
+    team: [...statement.team],
   }),
   // Works deals in the broker portal (/brokers): the deals assigned to them,
   // plus new ones they create. Sees boats to price trips and records off-card

@@ -80,9 +80,9 @@ function sessionOf(id: string, roles: SessionUser["roles"]): SessionUser {
     phoneNumber: null,
     phoneVerified: false,
     emailVerified: true,
-    twoFactorEnabled: false,
     roles,
     isAdmin: roles.includes("admin"),
+    isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),
     isOwner: false,
     isCaptain: false,
@@ -90,9 +90,10 @@ function sessionOf(id: string, roles: SessionUser["roles"]): SessionUser {
   };
 }
 
-async function asAdmin() {
-  const staff = await makeStaff();
-  session.user = sessionOf(staff.userId, ["admin"]);
+/** Signs in a new admin, or a super admin with `roles` ["admin", "superadmin"]. */
+async function asAdmin(roles: SessionUser["roles"] = ["admin"]) {
+  const staff = await makeStaff(roles);
+  session.user = sessionOf(staff.userId, roles);
   return staff;
 }
 
@@ -159,7 +160,7 @@ async function ownersTrip(staff: StaffActor, days: number) {
 
 describe("Money > To pay: Mark sent", () => {
   it("lists the owner's Zelle the day after the trip, and Mark sent records it and takes it off", async () => {
-    const staff = await asAdmin();
+    const staff = await asAdmin(["admin", "superadmin"]);
     const trip = await ownersTrip(staff.actor, 2);
     const [tb] = await tripBoatsOf(trip.tripId);
     const dayAfter = new Date(tb.endsAt.getTime() + 20 * HOUR_MS);
@@ -194,7 +195,7 @@ describe("Money > To pay: Mark sent", () => {
 
 describe("A guest's refund paid back by hand", () => {
   it("is pending from the cancel, never counted as kept, listed on To pay, and settled by Mark sent", async () => {
-    const staff = await asAdmin();
+    const staff = await asAdmin(["admin", "superadmin"]);
     const trip = await ownersTrip(staff.actor, 20);
 
     // Cancel with the deposit's worth back, by Zelle, not sent yet; owner pay left to decide.
@@ -249,12 +250,17 @@ describe("A guest's refund paid back by hand", () => {
     const decision = pay.groups.flatMap((g) => g.rows).find((r) => r.kind === "DECISION" && r.tripBoatId === trip.tripBoatId);
     expect(decision).toMatchObject({ why: "CANCELLED", suggestedCents: line.suggestedAfterCancelCents });
 
-    // A broker can't mark it sent.
+    // A broker can't mark it sent, nor an admin, who sees it on To pay without Mark sent.
     session.user = sessionOf(staff.userId, ["broker"]);
     await expect(
       markHandRefundSent({ refundId, sentOn: localDate(new Date(), NY), notifyGuest: true })
     ).rejects.toBeInstanceOf(AccessDenied);
     session.user = sessionOf(staff.userId, ["admin"]);
+    expect(await getMoneyToPay({ checkStripe: false })).toMatchObject({ canRefund: false, canPayOwners: false });
+    await expect(
+      markHandRefundSent({ refundId, sentOn: localDate(new Date(), NY), notifyGuest: true })
+    ).rejects.toBeInstanceOf(AccessDenied);
+    session.user = sessionOf(staff.userId, ["admin", "superadmin"]);
 
     // Mark sent: it went out today.
     expect(
@@ -285,7 +291,7 @@ describe("A guest's refund paid back by hand", () => {
   });
 
   it("records a part staff already sent as sent, with nothing left on To pay", async () => {
-    const staff = await asAdmin();
+    const staff = await asAdmin(["admin", "superadmin"]);
     const trip = await ownersTrip(staff.actor, 21);
     const done = await cancelAndRefundFlow(
       {

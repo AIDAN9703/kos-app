@@ -8,7 +8,7 @@ import { brokerIdSchema, brokerPatchSchema, createBrokerSchema } from "./broker.
 import { createBroker, updateBroker } from "./use-cases";
 
 /**
- * Broker records (commission:manage, admins). A broker can exist with no
+ * Broker records (commission:manage, super admins). A broker can exist with no
  * login (PORTALS 9.6): an outside agency that brings trips. Brokers who sign
  * in get their record from the broker role (ensureBrokerForUser).
  */

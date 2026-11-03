@@ -7,8 +7,7 @@ import { safeRedirectPath } from "@/features/auth/client/safe-redirect";
 type AuthAction<T> = (data: T) => Promise<{
   success: boolean;
   error?: string;
-  /** twoFactor: the password was right, and the account's second factor is asked next. */
-  data?: { redirectUrl?: string; message?: string; twoFactor?: boolean };
+  data?: { redirectUrl?: string; message?: string };
 }>;
 
 export function useAuth<T>() {
@@ -35,7 +34,7 @@ export function useAuth<T>() {
     callbackUrl: string = "/",
     successMessage?: string,
     options?: { stay?: boolean }
-  ): Promise<{ success: boolean; error?: string; twoFactor?: boolean }> => {
+  ): Promise<{ success: boolean; error?: string }> => {
     setIsSubmitting(true);
 
     try {
@@ -49,8 +48,6 @@ export function useAuth<T>() {
         );
         return { success: true };
       }
-      // No session yet: the form asks for the two-factor code (rule 13.2).
-      if (result.data?.twoFactor) return { success: false, twoFactor: true };
       // Handle different error scenarios
       if (result.data?.redirectUrl) {
         toast({

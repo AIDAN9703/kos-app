@@ -7,7 +7,9 @@ import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
  * person page's rows): the real save (userService.updateDetails) against a
  * stand-in database, and the Activity line it leaves. A line only when the
  * saved value really changed, compared the way the save stores it, and none
- * when the save fails.
+ * when the save fails. And the team's logins: only a super admin gives
+ * access, adds an admin or broker, or changes someone else's staff or
+ * broker login.
  */
 
 interface Row {
@@ -15,6 +17,7 @@ interface Row {
   lastName: string | null;
   email: string;
   phoneNumber: string | null;
+  role?: string;
 }
 
 const mocks = vi.hoisted(() => ({
@@ -59,10 +62,19 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
       if (!rolesCan(mocks.user.roles, request)) throw new AccessDenied("Not allowed.");
       return mocks.user;
     },
+    can: (user: SessionUser, request: Parameters<typeof rolesCan>[1]) =>
+      rolesCan(user.roles, request),
   };
 });
 
-const { updateUserDetails } = await import("./user.data");
+const {
+  createUser,
+  deleteUser,
+  sendUserPasswordEmail,
+  setUserAccess,
+  setUserDeactivated,
+  updateUserDetails,
+} = await import("./user.data");
 
 const MARIA = "5b0f3a2e-8f9c-4d1a-9a57-0c2d3e4f5a6b";
 
@@ -76,13 +88,20 @@ const admin: SessionUser = {
   phoneNumber: null,
   phoneVerified: false,
   emailVerified: true,
-  twoFactorEnabled: false,
   roles: ["admin"],
   isAdmin: true,
+  isSuperAdmin: false,
   isBroker: false,
   isOwner: false,
   isCaptain: false,
   isCrew: false,
+};
+
+const superAdmin: SessionUser = {
+  ...admin,
+  id: "super-1",
+  roles: ["admin", "superadmin"],
+  isSuperAdmin: true,
 };
 
 /** The Activity lines written, by summary. */
@@ -170,5 +189,64 @@ describe("updateUserDetails", () => {
     );
     expect(mocks.saved).toHaveLength(0);
     expect(mocks.logEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("the team's logins", () => {
+  const refusal = "Only a super admin can change a staff or broker login.";
+
+  it("refuses an admin someone else's staff or broker login: email, password email, deactivate, delete", async () => {
+    for (const role of ["admin,superadmin", "broker"]) {
+      mocks.current!.role = role;
+      await expect(updateUserDetails(MARIA, { email: "me@takeover.com" })).rejects.toThrow(refusal);
+      await expect(sendUserPasswordEmail(MARIA)).rejects.toThrow(refusal);
+      await expect(setUserDeactivated(MARIA, true)).rejects.toThrow(refusal);
+      await expect(deleteUser(MARIA)).rejects.toThrow(refusal);
+    }
+    expect(mocks.saved).toHaveLength(0);
+    expect(mocks.logEvent).not.toHaveBeenCalled();
+  });
+
+  it("lets a super admin change one, and an admin their own", async () => {
+    mocks.current!.role = "admin,superadmin";
+    mocks.user = superAdmin;
+    await updateUserDetails(MARIA, { phoneNumber: "305-555-0199" });
+    mocks.user = { ...admin, id: MARIA };
+    mocks.current!.role = "admin";
+    await updateUserDetails(MARIA, { phoneNumber: "305-555-0177" });
+    expect(mocks.saved).toHaveLength(2);
+  });
+
+  it("leaves an admin changing guests, captains and crew", async () => {
+    mocks.current!.role = "captain,crew";
+    await updateUserDetails(MARIA, { email: "maria@new.com" });
+    expect(mocks.saved).toHaveLength(1);
+  });
+
+  it("refuses an admin giving anyone access, or adding an admin or broker", async () => {
+    await expect(setUserAccess(MARIA, ["broker"])).rejects.toThrow(
+      "Only a super admin can change someone's access."
+    );
+    for (const roles of [["admin"], ["broker"], ["admin", "superadmin"]] as const) {
+      await expect(
+        createUser({
+          firstName: "Eve",
+          lastName: "Climb",
+          email: "eve@kos.test",
+          phoneNumber: null,
+          roles: [...roles],
+        })
+      ).rejects.toThrow("Only a super admin can add admins and brokers.");
+    }
+  });
+
+  it("never lets a super admin take away their own super admin, so one is always left", async () => {
+    mocks.user = { ...superAdmin, id: MARIA };
+    await expect(setUserAccess(MARIA, ["admin"])).rejects.toThrow(
+      "You can't remove your own super admin access."
+    );
+    await expect(setUserDeactivated(MARIA, true)).rejects.toThrow(
+      "You can't deactivate your own account."
+    );
   });
 });

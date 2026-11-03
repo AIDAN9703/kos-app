@@ -35,7 +35,7 @@ export const users = pgTable(
     // Verification (sign-in methods live in the `account` table)
     emailVerified: boolean("email_verified").default(false).notNull(),
     phoneVerified: boolean("phone_verified").default(false).notNull(),
-    // Better Auth twoFactor plugin: TOTP is set up (the secret lives in two_factor)
+    // Unused since two-factor sign-in was removed (2026-11-02); the cleanup migration drops it.
     twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
 
     // Notification Preferences

@@ -149,6 +149,14 @@ export interface ToPay {
   zelleCount: number;
 }
 
+/** To pay for the viewer: Mark sent only on what's theirs to send (a super admin's). */
+export interface ToPayVM extends ToPay {
+  /** Owner pay by Zelle (payout:manage). */
+  canPayOwners: boolean;
+  /** Guests' refunds paid back by hand (payment:refund). */
+  canRefund: boolean;
+}
+
 // ── Report ──────────────────────────────────────────────────────────────────
 
 /** One column of the month's lines (PORTALS 9.9 Report), from tripEconomics. */

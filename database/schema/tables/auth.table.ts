@@ -22,7 +22,7 @@ export const sessions = pgTable(
     userAgent: text("user_agent"),
     // Set while an admin is signed in as this user (admin plugin).
     impersonatedBy: uuid("impersonated_by"),
-    // When this session last passed the admin two-factor step-up.
+    // Unused since two-factor sign-in was removed (2026-11-02); the cleanup migration drops it.
     twoFactorVerifiedAt: ts("two_factor_verified_at"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),

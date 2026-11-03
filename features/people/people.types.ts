@@ -38,11 +38,8 @@ export interface PeopleListItem extends PersonListRow {
     paidThisYearCents: number;
   };
   staffInfo?: {
-    admin: boolean;
-    broker: boolean;
     openLeads: number;
     openTrips: number;
-    twoFactor: boolean;
   };
 }
 
@@ -183,7 +180,14 @@ export interface PersonPageVM {
   stripeHref: string | null;
   can: {
     editCustomer: boolean;
+    /**
+     * Their login's email, phone and name, a password email, deactivating and
+     * deleting: someone else's staff or broker login only for a super admin.
+     */
     editLogin: boolean;
+    /** A captain's details (user:update), a staff member's too: they don't change the login. */
+    editCaptain: boolean;
+    /** Their Access row (team:manage). */
     setRoles: boolean;
     editCommission: boolean;
     /** It's the viewer's own login: no deactivate or delete. */
@@ -193,6 +197,14 @@ export interface PersonPageVM {
 
 /** What a person page request comes to: a page, or the person's one home. */
 export type PersonPageResult = { redirect: string } | { page: PersonPageVM };
+
+/** Who Add person may add besides guests, owners, captains and crew: a super admin's. */
+export interface AddPersonChoices {
+  /** A login with admin, super admin or broker access (team:manage). */
+  staff: boolean;
+  /** A broker record with their rate (commission:manage). */
+  broker: boolean;
+}
 
 /** An owner's boat on an upcoming trip that waits for their OK (PORTALS 9.7, Waiting on them). */
 export interface OwnerWaitingRow {

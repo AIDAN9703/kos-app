@@ -96,7 +96,7 @@ export function tripNextFacts(
 export interface RowRights {
   /** Admins (trip:assign), or the trip is the viewer's own. */
   canEdit: boolean;
-  /** payment:refund: refunds and their review. */
+  /** payment:refund: refunds and their review (super admins). */
   canRefund: boolean;
   /** The trip's Stripe pages (a dispute): admins. */
   seesStripe: boolean;
@@ -132,24 +132,27 @@ const SENDS: Partial<Record<NextVerb, "quote" | "balance">> = {
   SEND_BALANCE_LINK: "balance",
 };
 
-/** Verbs only an admin does: refunds, their review, Stripe's dispute page. */
-const ADMIN_VERBS: Partial<Record<NextVerb, (r: RowRights) => boolean>> = {
-  REFUND: (r) => r.canRefund,
-  REVIEW_REFUND: (r) => r.canRefund,
-  SEE_DISPUTE: (r) => r.seesStripe,
+/** Verbs only some staff do, and whose they are: refunds and their review, Stripe's dispute page. */
+const LIMITED_VERBS: Partial<
+  Record<NextVerb, { who: "Super admin" | "Admin"; may: (r: RowRights) => boolean }>
+> = {
+  REFUND: { who: "Super admin", may: (r) => r.canRefund },
+  REVIEW_REFUND: { who: "Super admin", may: (r) => r.canRefund },
+  SEE_DISPUTE: { who: "Admin", may: (r) => r.seesStripe },
 };
 
-/** "Refund $120" → "Admin · refund $120". */
-const adminChip = (label: string): NextCell => ({
+/** "Refund $120" → "Super admin · refund $120". */
+const whoseChip = (who: string, label: string): NextCell => ({
   kind: "chip",
   party: "us",
-  label: `Admin · ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
+  label: `${who} · ${label.charAt(0).toLowerCase()}${label.slice(1)}`,
 });
 
 /**
  * The Next cell as the page draws it: which verbs open a dialog, which a
  * page. A verb the viewer can't do reads as whose it is instead, so the
- * cell matches the trip page's header: an admin's job, or claim it first.
+ * cell matches the trip page's header: a super admin's or an admin's job,
+ * or claim it first.
  */
 export function nextCell(next: Next, c: CellContext): NextCell {
   switch (next.kind) {
@@ -167,12 +170,12 @@ export function nextCell(next: Next, c: CellContext): NextCell {
     return { kind: "link", label: next.label, href: c.newTripHref ?? c.href };
   const t = c.trip;
   if (t) {
-    const allowed = ADMIN_VERBS[next.verb];
-    if (allowed && !allowed(t.rights)) return adminChip(next.label);
+    const limited = LIMITED_VERBS[next.verb];
+    if (limited && !limited.may(t.rights)) return whoseChip(limited.who, next.label);
     if (!t.rights.canEdit) {
       return t.unassigned
         ? { kind: "chip", party: "us", label: "Claim it first" }
-        : adminChip(next.label);
+        : whoseChip("Admin", next.label);
     }
   }
   // Offer another boat opens the trip page with Free boats for the same slot.

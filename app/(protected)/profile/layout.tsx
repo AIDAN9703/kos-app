@@ -26,6 +26,7 @@ export default async function ProfileLayout({ children }: { children: ReactNode 
         account={account}
         roles={{
           isAdmin: session.user.isAdmin,
+          isSuperAdmin: session.user.isSuperAdmin,
           isBroker: session.user.isBroker,
           isOwner: session.user.isOwner,
           isCaptain: session.user.isCaptain,

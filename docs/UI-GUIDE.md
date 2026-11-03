@@ -127,7 +127,7 @@ variants, never through exported class-string constants.
 - The bar's fill and shadow are tokens (`--bar`, `--bar-fade`, `--bar-shadow`): glass with a soft shadow on dark, solid white with a hairline for owners.
 - **The avatar opens `AccountMenu`, the same 256px menu in every portal.** From top to bottom:
   1. The name and email.
-  2. The portal's own items (`children`, `AccountMenuLink` for a link). Admin: Two-factor sign-in. Owner: Team, Switch owner, Your profile, or Back to admin in a read-only view.
+  2. The portal's own items (`children`, `AccountMenuLink` for a link). Admin and broker: none. Owner: Team, Switch owner, Your profile, or Back to admin in a read-only view.
   3. "Switch to …" for the person's other portals.
   4. View the website.
   5. Sign out, in red.
@@ -285,8 +285,9 @@ instead of repeating classes:
   the story by day, newest first. The old app's rows fold into "Earlier
   history (n)", collapsed; no raw enums or system strings; a failure goes
   once a later row shows that same thing went through.
-- **Read-only (Open as owner).** A panel that writes takes `readOnly`:
-  pencils hidden (`EditRow readOnly`, which also drops the pencil's room so
+- **Read-only (Open as owner, and an admin on what's a super admin's).** A panel
+  that writes takes `readOnly` (or `canEdit`): pencils hidden (`EditRow` and
+  `EditableField` take `readOnly`, which also drops the pencil's room so
   values reach the panel's edge), action buttons hidden or disabled, and a
   muted `text-[13px]` "Read-only" in the panel's aside or where the removed
   button was. The server refuses the write anyway; the page shouldn't offer

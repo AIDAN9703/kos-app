@@ -20,8 +20,6 @@ export interface AdminUserAccount {
   profileImage: string | null;
   roles: Role[];
   deactivated: boolean;
-  /** Two-factor sign-in is set up (TOTP). */
-  twoFactorEnabled: boolean;
   createdAt: Date;
   stripeCustomerId: string | null;
   /** "credential" (email + password), "google", … */

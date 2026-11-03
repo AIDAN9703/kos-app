@@ -32,7 +32,8 @@ import { MarkCommissionsPaidButton } from "./MarkCommissionsPaidButton";
  * list for team brokers, then one panel per broker with each trip's line
  * (Estimate, Owed or Paid). Outside brokers are paid by Zelle with Mark
  * paid on their panel; team brokers with Mark {month} paid on the payroll
- * list: one gold button per row or panel, its next step. Beside them (after
+ * list: one gold button per row or panel, its next step, for a super admin
+ * (`canPay`); anyone else reads what's payable. Beside them (after
  * them on a phone), Broker rates: every broker's usual rate, #broker-rates.
  * The Money page mounts it under ?tab=commissions; ?month=YYYY-MM picks the
  * payroll month.
@@ -49,8 +50,7 @@ const PAID_SHOWN = 8;
 
 /**
  * One block's data, or null when it failed: it shows Retry and the other
- * block still loads. Access errors and Next's redirects (the admin step-up)
- * aren't caught.
+ * block still loads. Access errors and Next's redirects aren't caught.
  */
 async function settle<T>(work: Promise<T>, what: string): Promise<T | null> {
   try {
@@ -94,9 +94,9 @@ export async function CommissionsTab({
         </EmptyState>
       ) : (
         <>
-          {board.payroll ? <PayrollPanel payroll={board.payroll} /> : null}
+          {board.payroll ? <PayrollPanel payroll={board.payroll} canPay={board.canPay} /> : null}
           {board.brokers.map((b) => (
-            <BrokerPanel key={b.brokerId} broker={b} />
+            <BrokerPanel key={b.brokerId} broker={b} canPay={board.canPay} />
           ))}
         </>
       )}
@@ -109,7 +109,13 @@ export async function CommissionsTab({
  * paid; the month steps sit on the title row, and a Total row closes a list
  * of more than one.
  */
-function PayrollPanel({ payroll }: { payroll: NonNullable<CommissionsBoardVM["payroll"]> }) {
+function PayrollPanel({
+  payroll,
+  canPay,
+}: {
+  payroll: NonNullable<CommissionsBoardVM["payroll"]>;
+  canPay: boolean;
+}) {
   const owing = payroll.rows.some((r) => r.payableIds.length > 0);
   return (
     <GlassPanel
@@ -138,7 +144,7 @@ function PayrollPanel({ payroll }: { payroll: NonNullable<CommissionsBoardVM["pa
       ) : (
         <MoneyList>
           {payroll.rows.map((r) => (
-            <PayrollLine key={r.brokerId} row={r} month={payroll.month} />
+            <PayrollLine key={r.brokerId} row={r} month={payroll.month} canPay={canPay} />
           ))}
           {payroll.rows.length > 1 ? (
             <MoneyRow title="Total" amountCents={payroll.totalCents} />
@@ -149,7 +155,7 @@ function PayrollPanel({ payroll }: { payroll: NonNullable<CommissionsBoardVM["pa
   );
 }
 
-function PayrollLine({ row, month }: { row: PayrollRow; month: string }) {
+function PayrollLine({ row, month, canPay }: { row: PayrollRow; month: string; canPay: boolean }) {
   const refs = row.lines.map((l) => l.tripRef);
   const payable = row.lines.filter((l) => row.payableIds.includes(l.id));
   const nextDay = row.lines
@@ -171,19 +177,23 @@ function PayrollLine({ row, month }: { row: PayrollRow; month: string }) {
       amountCents={row.totalCents}
       action={
         row.payableIds.length > 0 ? (
-          <MarkCommissionsPaidButton
-            target={{
-              brokerId: row.brokerId,
-              brokerName: row.name,
-              via: "PAYROLL",
-              commissionIds: row.payableIds,
-              amountCents: row.payableCents,
-              tripRefs: payable.map((l) => l.tripRef),
-              zelleContact: null,
-              label: `Mark ${monthName(month)} paid`,
-              defaultReference: payrollReference(month),
-            }}
-          />
+          canPay ? (
+            <MarkCommissionsPaidButton
+              target={{
+                brokerId: row.brokerId,
+                brokerName: row.name,
+                via: "PAYROLL",
+                commissionIds: row.payableIds,
+                amountCents: row.payableCents,
+                tripRefs: payable.map((l) => l.tripRef),
+                zelleContact: null,
+                label: `Mark ${monthName(month)} paid`,
+                defaultReference: payrollReference(month),
+              }}
+            />
+          ) : (
+            <span>Payable now</span>
+          )
         ) : row.paidOn ? (
           <MoneyChip tone="ok">Paid {dayLabel(row.paidOn)}</MoneyChip>
         ) : nextDay ? (
@@ -199,7 +209,7 @@ function PayrollLine({ row, month }: { row: PayrollRow; month: string }) {
  * something payable, then how they're paid and their totals, and a line per
  * trip, running to the panel's foot.
  */
-function BrokerPanel({ broker }: { broker: BrokerCommissions }) {
+function BrokerPanel({ broker, canPay }: { broker: BrokerCommissions; canPay: boolean }) {
   const unpaid = broker.lines.filter((l) => l.state !== "PAID");
   const paid = broker.lines.filter((l) => l.state === "PAID");
   const shownPaid = paid.slice(0, PAID_SHOWN);
@@ -214,7 +224,7 @@ function BrokerPanel({ broker }: { broker: BrokerCommissions }) {
         </Link>
       }
       aside={
-        !broker.isTeam && broker.payableIds.length > 0 ? (
+        canPay && !broker.isTeam && broker.payableIds.length > 0 ? (
           <MarkCommissionsPaidButton
             target={{
               brokerId: broker.brokerId,

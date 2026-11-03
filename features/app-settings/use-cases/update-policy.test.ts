@@ -15,7 +15,8 @@ const { updatePolicy } = await import("./update-policy");
 
 const tx = { name: "tx" } as unknown as Tx;
 const ctx = (actor: Actor): Ctx => ({ tx, actor, now: new Date(), after: () => {} });
-const admin: Actor = { kind: "STAFF", userId: "admin-1", roles: ["admin"] };
+const superAdmin: Actor = { kind: "STAFF", userId: "admin-1", roles: ["admin", "superadmin"] };
+const admin: Actor = { kind: "STAFF", userId: "admin-2", roles: ["admin"] };
 const broker: Actor = { kind: "STAFF", userId: "broker-1", roles: ["broker"] };
 const before: Policy = { ...DEFAULT_POLICY, updatedAt: new Date("2026-10-01T00:00:00Z") };
 
@@ -28,8 +29,8 @@ beforeEach(() => {
 });
 
 describe("updatePolicy", () => {
-  it("writes the patch as the admin and logs settings.changed with before and after", async () => {
-    const after = await updatePolicy(ctx(admin), {
+  it("writes the patch as the super admin and logs settings.changed with before and after", async () => {
+    const after = await updatePolicy(ctx(superAdmin), {
       serviceFeeBps: 450,
       depositBps: 3000,
       priceRoundingCents: 1000,
@@ -67,19 +68,21 @@ describe("updatePolicy", () => {
   });
 
   it("logs nothing when nothing changes", async () => {
-    await updatePolicy(ctx(admin), { serviceFeeBps: 399 });
+    await updatePolicy(ctx(superAdmin), { serviceFeeBps: 399 });
     expect(mocks.logEvent).not.toHaveBeenCalled();
   });
 
   it("clears the mailing address with a blank", async () => {
-    await updatePolicy(ctx(admin), { mailingAddress: "   " });
+    await updatePolicy(ctx(superAdmin), { mailingAddress: "   " });
     expect(mocks.updatePolicyRow).toHaveBeenCalledWith(tx, { mailingAddress: null }, "admin-1");
   });
 
-  it("is for admins only (settings:edit)", async () => {
-    await expect(updatePolicy(ctx(broker), { depositBps: 3000 })).rejects.toBeInstanceOf(
-      AccessDenied
-    );
+  it("is for super admins only (settings:edit): an admin reads them", async () => {
+    for (const actor of [broker, admin]) {
+      await expect(updatePolicy(ctx(actor), { depositBps: 3000 })).rejects.toBeInstanceOf(
+        AccessDenied
+      );
+    }
     expect(mocks.updatePolicyRow).not.toHaveBeenCalled();
   });
 
@@ -90,7 +93,7 @@ describe("updatePolicy", () => {
   });
 
   it("refuses numbers outside the table's ranges, naming each field", async () => {
-    const error = await updatePolicy(ctx(admin), {
+    const error = await updatePolicy(ctx(superAdmin), {
       serviceFeeBps: 2001,
       quoteHoldHours: 0,
       balanceDueDays: 1.5,

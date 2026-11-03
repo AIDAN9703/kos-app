@@ -40,7 +40,8 @@ import type {
  * its login), the logins with no customer, the broker records with no login
  * and the owner records. Each row's role facts are worked out here, once, so
  * the pills filter on the same facts the chips show:
- * - Staff: the admin role. Broker: the broker role, or a broker record.
+ * - Staff: super admins and admins, with a Super admin or an Admin chip.
+ *   Broker: the broker role, or a broker record.
  * - Owner: in an owner other than KOS fleet, or an owner record.
  * - Guest: a customer with trips or leads, or a login with no other role.
  * - Everyone is people only: the owner records (the businesses KOS pays) are
@@ -85,7 +86,7 @@ function pillCondition(pill: PeoplePill | null): SQL {
     case "broker":
       return sql`broker`;
     case "staff":
-      return sql`(has_login AND (staff OR broker) AND kind IN ('customer', 'login'))`;
+      return sql`(superadmin OR admin)`;
     default:
       // Everyone: people only. The owner records are the Owners pill's.
       return sql`kind <> 'owner'`;
@@ -104,6 +105,7 @@ const PEOPLE_UNION = sql`
   WITH u AS (
     SELECT u.id, u.name, u.first_name, u.last_name, u.email, u.phone_number, u.profile_image,
       coalesce(u.banned, false) AS banned,
+      'superadmin' = ANY(string_to_array(u.role, ',')) AS r_superadmin,
       'admin' = ANY(string_to_array(u.role, ',')) AS r_admin,
       'broker' = ANY(string_to_array(u.role, ',')) AS r_broker,
       'captain' = ANY(string_to_array(u.role, ',')) AS r_captain,
@@ -123,7 +125,8 @@ const PEOPLE_UNION = sql`
       c.company AS extra,
       u.id IS NOT NULL AS has_login,
       coalesce(u.banned, false) AS deactivated,
-      coalesce(u.r_admin, false) AS staff,
+      coalesce(u.r_superadmin, false) AS superadmin,
+      coalesce(u.r_admin AND NOT u.r_superadmin, false) AS admin,
       coalesce(u.r_broker, false) AS broker,
       coalesce(u.owner_member, false) AS owner,
       coalesce(u.r_captain, false) AS captain,
@@ -143,13 +146,14 @@ const PEOPLE_UNION = sql`
     SELECT 'login', u.id, NULL, u.id, u.broker_id,
       coalesce(nullif(btrim(u.name), ''), nullif(btrim(concat_ws(' ', u.first_name, u.last_name)), ''), ''),
       u.email, u.phone_number, u.profile_image, NULL,
-      true, u.banned, u.r_admin, u.r_broker, u.owner_member, u.r_captain, u.r_crew,
+      true, u.banned, u.r_superadmin, u.r_admin AND NOT u.r_superadmin, u.r_broker,
+      u.owner_member, u.r_captain, u.r_crew,
       false, false, false, false, u.active_at
     FROM u
     WHERE NOT EXISTS (SELECT 1 FROM customer c WHERE c.user_id = u.id)
     UNION ALL
     SELECT 'broker', b.id, NULL, NULL, b.id, b.name, b.email, b.phone, NULL, NULL,
-      false, NOT b.is_active, false, true, false, false, false,
+      false, NOT b.is_active, false, false, true, false, false, false,
       false, false, false, false,
       greatest(b.updated_at, (SELECT max(cm.updated_at) FROM commission cm WHERE cm.broker_id = b.id))
     FROM broker b
@@ -157,7 +161,7 @@ const PEOPLE_UNION = sql`
     UNION ALL
     SELECT 'owner', oa.id, NULL, NULL, NULL, oa.name, oa.contact_email, oa.contact_phone, NULL, NULL,
       EXISTS (SELECT 1 FROM owner_account_member m WHERE m.owner_account_id = oa.id), false,
-      false, false, true, false, false,
+      false, false, false, true, false, false,
       false, oa.is_house, false, false,
       greatest(oa.updated_at,
         (SELECT max(tb.updated_at) FROM trip_boat tb WHERE tb.owner_account_id = oa.id),
@@ -167,7 +171,8 @@ const PEOPLE_UNION = sql`
   listed AS (
     SELECT p.*,
       (p.kind IN ('customer', 'login')
-        AND (p.dealings OR NOT (p.staff OR p.broker OR p.owner OR p.captain OR p.crew))) AS guest
+        AND (p.dealings
+          OR NOT (p.superadmin OR p.admin OR p.broker OR p.owner OR p.captain OR p.crew))) AS guest
     FROM p
   )`;
 
@@ -183,7 +188,8 @@ interface PeopleRow extends Record<string, unknown> {
   image: string | null;
   has_login: boolean;
   deactivated: boolean;
-  staff: boolean;
+  superadmin: boolean;
+  admin: boolean;
   broker: boolean;
   owner: boolean;
   captain: boolean;
@@ -250,7 +256,8 @@ export async function listPeople(
         image: r.image,
         hasLogin: r.has_login,
         deactivated: r.deactivated,
-        staff: r.staff,
+        superadmin: r.superadmin,
+        admin: r.admin,
         broker: r.broker,
         owner: r.owner,
         captain: r.captain,
@@ -507,24 +514,17 @@ export async function brokerNumbers(
 }
 
 export interface StaffNumbers {
-  admin: boolean;
-  broker: boolean;
   openLeads: number;
   openTrips: number;
-  twoFactor: boolean;
 }
 
-/** For the Staff pill: admin or broker, the open leads and trips assigned to them, and 2FA. */
+/** For the Staff pill: the open leads and trips assigned to each of them. */
 export async function staffNumbers(
   q: Queryable,
   userIds: string[]
 ): Promise<Map<string, StaffNumbers>> {
   const out = new Map<string, StaffNumbers>();
   if (userIds.length === 0) return out;
-  const people = await q
-    .select({ id: users.id, role: users.role, twoFactor: users.twoFactorEnabled })
-    .from(users)
-    .where(inArray(users.id, userIds));
   const tripCounts = await q
     .select({ id: trips.staffUserId, n: sql<number>`count(*)`.mapWith(Number) })
     .from(trips)
@@ -545,15 +545,8 @@ export async function staffNumbers(
     .groupBy(inquiries.staffUserId);
   const tripsBy = new Map(tripCounts.map((r) => [r.id, r.n]));
   const leadsBy = new Map(leadCounts.map((r) => [r.id, r.n]));
-  for (const p of people) {
-    const roles = (p.role ?? "").split(",").map((r) => r.trim());
-    out.set(p.id, {
-      admin: roles.includes("admin"),
-      broker: roles.includes("broker"),
-      openTrips: tripsBy.get(p.id) ?? 0,
-      openLeads: leadsBy.get(p.id) ?? 0,
-      twoFactor: p.twoFactor,
-    });
+  for (const id of userIds) {
+    out.set(id, { openTrips: tripsBy.get(id) ?? 0, openLeads: leadsBy.get(id) ?? 0 });
   }
   return out;
 }

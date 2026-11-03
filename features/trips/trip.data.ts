@@ -1227,7 +1227,7 @@ export async function markTripLost(raw: unknown): Promise<void> {
 /**
  * Cancel and refund (PORTALS 6.1 j): one dialog cancels the trip and gives
  * back one amount, split across the payments. The flow checks
- * trip:cancel-paid and payment:refund.
+ * trip:cancel-paid, and payment:refund for any refund.
  */
 export async function cancelAndRefund(raw: unknown): Promise<{
   stripeCents: number;

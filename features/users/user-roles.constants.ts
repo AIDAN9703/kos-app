@@ -1,8 +1,49 @@
-/** Roles an admin assigns on the people pages (shared with the browser). */
-export const ASSIGNABLE_ROLES = ["admin", "broker"] as const;
+import type { Role } from "@/shared/lib/auth/permissions";
+
+/** Roles a super admin assigns on the people pages (shared with the browser). */
+export const ASSIGNABLE_ROLES = ["admin", "superadmin", "broker"] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
-export const ASSIGNABLE_ROLE_LABELS: Record<AssignableRole, { label: string; description: string }> = {
-  admin: { label: "Admin", description: "Full access to the admin area, settings and users." },
-  broker: { label: "Broker", description: "Works trips and inquiries in the broker portal: their own and the unassigned ones." },
+export const ASSIGNABLE_ROLE_LABELS: Record<
+  AssignableRole,
+  { label: string; description: string }
+> = {
+  admin: {
+    label: "Admin",
+    description:
+      "Runs bookings, leads, owners and boats. Can't change roles, broker rates, refunds, payouts or settings.",
+  },
+  superadmin: {
+    label: "Super admin",
+    description: "Everything, including roles, broker rates, refunds, owner payouts and settings.",
+  },
+  broker: {
+    label: "Broker",
+    description:
+      "Works trips and inquiries in the broker portal: their own and the unassigned ones.",
+  },
 };
+
+/**
+ * A staff or broker login: one holding an assignable role. Only a super
+ * admin changes it (team:manage), so an admin can't take one over.
+ */
+export function isTeamLogin(roles: readonly Role[]): boolean {
+  return roles.some((role) => (ASSIGNABLE_ROLES as readonly Role[]).includes(role));
+}
+
+/**
+ * The picked roles with one switched on or off. A super admin is always an
+ * admin too: Super admin brings Admin with it, and Admin takes it away.
+ */
+export function toggleAssignableRole(
+  picked: readonly AssignableRole[],
+  role: AssignableRole
+): AssignableRole[] {
+  if (picked.includes(role)) {
+    return picked.filter((r) => r !== role && !(role === "admin" && r === "superadmin"));
+  }
+  return role === "superadmin" && !picked.includes("admin")
+    ? [...picked, "admin", role]
+    : [...picked, role];
+}

@@ -9,11 +9,12 @@ import { staffActor } from "@/shared/lib/auth/actor";
 import { parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { cachedFetch } from "@/shared/lib/utils/general-utils";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 
 /**
  * Regions: the list every region picker offers from (public), and Settings >
- * Regions (admins, settings:edit), where KOS runs trips, each on or off.
+ * Regions, where KOS runs trips, each on or off: admins read it
+ * (settings:view), super admins switch them (settings:edit).
  */
 
 /** The cache tag of the region list: the Regions switch expires it (updateTag). */
@@ -30,9 +31,9 @@ export async function getRegionChoices(): Promise<RegionChoice[]> {
   return cachedFetch("region-choices", () => listRegionChoices(db), { tags: [REGIONS_CACHE_TAG] });
 }
 
-export async function listRegionsForAdmin(): Promise<RegionRow[]> {
-  await assertCan({ settings: ["edit"] });
-  return listRegions(db);
+export async function listRegionsForAdmin(): Promise<{ regions: RegionRow[]; canEdit: boolean }> {
+  const me = await assertCan({ settings: ["view"] });
+  return { regions: await listRegions(db), canEdit: can(me, { settings: ["edit"] }) };
 }
 
 /** Turns one region on or off. A region with live boats can't be turned off. */

@@ -5,20 +5,27 @@ import { AccessDenied, InvalidFields, UserFacingError } from "@/shared/lib/error
 
 /**
  * The Captain details door (updateCaptainDetails): admins only, a real user
- * id, and nothing reaches the profile that the schema didn't pass.
+ * id, and nothing reaches the profile that the schema didn't pass. And Make
+ * a captain stays an admin's, not only a super admin's (promoteToCaptain).
  */
 
 const mocks = vi.hoisted(() => ({
   user: null as SessionUser | null,
   updateDetails: vi.fn(),
+  promoteFromAdmin: vi.fn(),
+  runUseCase: vi.fn(),
 }));
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
 vi.mock("@/features/profiles/captain-profile.service", () => ({
-  captainProfileService: { updateDetails: mocks.updateDetails },
+  captainProfileService: {
+    updateDetails: mocks.updateDetails,
+    promoteFromAdmin: mocks.promoteFromAdmin,
+  },
 }));
 vi.mock("@/features/profiles/crew-profile.service", () => ({ crewProfileService: {} }));
-vi.mock("@/features/users/use-cases", () => ({ recordRoleChange: {} }));
+vi.mock("@/features/users/use-cases", () => ({ recordRoleChange: { name: "recordRoleChange" } }));
+vi.mock("@/shared/lib/use-case", () => ({ runUseCase: mocks.runUseCase }));
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
   return {
@@ -30,7 +37,7 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
   };
 });
 
-const { updateCaptainDetails } = await import("./profiles.data");
+const { promoteToCaptain, updateCaptainDetails } = await import("./profiles.data");
 
 const CAPTAIN = "5b0f3a2e-8f9c-4d1a-9a57-0c2d3e4f5a6b";
 
@@ -45,9 +52,9 @@ function person(roles: Role[]): SessionUser {
     phoneNumber: null,
     phoneVerified: false,
     emailVerified: true,
-    twoFactorEnabled: false,
     roles,
     isAdmin: roles.includes("admin"),
+    isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),
     isOwner: false,
     isCaptain: roles.includes("captain"),
@@ -58,6 +65,33 @@ function person(roles: Role[]): SessionUser {
 beforeEach(() => {
   mocks.user = person(["admin"]);
   mocks.updateDetails.mockReset();
+  mocks.promoteFromAdmin.mockReset();
+  mocks.runUseCase.mockReset();
+});
+
+describe("promoteToCaptain", () => {
+  it("lets an admin who isn't a super admin make someone a captain, and logs it", async () => {
+    mocks.promoteFromAdmin.mockResolvedValue({ before: ["customer"], after: ["captain"] });
+    await promoteToCaptain(CAPTAIN, { uscgLicensed: true });
+    expect(mocks.promoteFromAdmin).toHaveBeenCalledWith(
+      CAPTAIN,
+      expect.objectContaining({ uscgLicensed: true }),
+      mocks.user!.id
+    );
+    expect(mocks.runUseCase).toHaveBeenCalledWith(
+      { name: "recordRoleChange" },
+      { userId: CAPTAIN, before: ["customer"], after: ["captain"] },
+      expect.objectContaining({ kind: "STAFF", roles: ["admin"] })
+    );
+  });
+
+  it("isn't a broker's", async () => {
+    mocks.user = person(["broker"]);
+    await expect(promoteToCaptain(CAPTAIN, { uscgLicensed: true })).rejects.toBeInstanceOf(
+      AccessDenied
+    );
+    expect(mocks.promoteFromAdmin).not.toHaveBeenCalled();
+  });
 });
 
 describe("updateCaptainDetails", () => {

@@ -5,12 +5,15 @@ import { cn } from "@/shared/lib/utils/general-utils";
 import {
   ASSIGNABLE_ROLES,
   ASSIGNABLE_ROLE_LABELS,
+  toggleAssignableRole,
   type AssignableRole,
 } from "@/features/users/user-roles.constants";
 
 /**
- * The admin / broker checklist (Add person, the Access row): a soft card per
- * role with a round check, neutral when on (gold is the form's button).
+ * The admin / super admin / broker checklist (a super admin's Add person and
+ * Access row): a soft card per role with a round check, neutral when on (gold
+ * is the form's button). Super admin ticks Admin too, and unticking Admin
+ * unticks it (toggleAssignableRole).
  */
 export function RoleToggles({
   value,
@@ -33,7 +36,7 @@ export function RoleToggles({
             key={role}
             type="button"
             aria-pressed={on}
-            onClick={() => onChange(on ? value.filter((r) => r !== role) : [...value, role])}
+            onClick={() => onChange(toggleAssignableRole(value, role))}
             disabled={disabled}
             className={cn(
               "flex w-full items-start gap-3 rounded-2xl px-4 py-3 text-left ring-1 ring-inset transition-colors disabled:opacity-50",

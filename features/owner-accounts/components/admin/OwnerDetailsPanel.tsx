@@ -188,10 +188,17 @@ function stripeLine(a: OwnerAccountDetail): string {
  * Who the owner is and how KOS pays them (PORTALS 9.7, Details), each row
  * edited in place with its pencil (or its pills or switch). Every save sends
  * the whole owner, with the one row changed. KOS fleet has no type and no
- * payout rows: it's KOS, and it isn't paid out. Deleting an owner is in the
+ * payout rows: it's KOS, and it isn't paid out. Their Zelle is a super
+ * admin's to change (`canChangeZelle`). Deleting an owner is in the
  * header's ⋯.
  */
-export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) {
+export function OwnerDetailsPanel({
+  account,
+  canChangeZelle,
+}: {
+  account: OwnerAccountDetail;
+  canChangeZelle: boolean;
+}) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
@@ -304,6 +311,10 @@ export function OwnerDetailsPanel({ account }: { account: OwnerAccountDetail }) 
             values={{
               zelleContact: account.zelleContact ? zelleLabel(account.zelleContact) : null,
             }}
+            readOnly={!canChangeZelle}
+            description={
+              canChangeZelle ? undefined : "A super admin changes where owners are paid."
+            }
             onSave={save}
           />
           <PencilRow<boolean>

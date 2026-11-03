@@ -9,10 +9,10 @@ import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { groupToCollect, groupToPay, nextRunTopUpCents, stripeShortRow } from "./domain/money-groups";
 import { moneyReport, reportCsv, reportFileName } from "./domain/money-report";
-import type { MoneyReport, ReportFigures, ToCollect, ToPay } from "./money.types";
+import type { MoneyReport, ReportFigures, ToCollect, ToPayVM } from "./money.types";
 import { markRefundSentSchema, reportMonthSchema } from "./money.validation";
 import {
   activeRegions,
@@ -55,10 +55,10 @@ export async function getMoneyToCollect(): Promise<ToCollect> {
  * going out on its own, decisions, and problems (failed payouts, and KOS's
  * Stripe balance short of the next run's top-ups, asked of Stripe only when
  * the run tops anything up and `checkStripe` isn't false: the pill's total
- * doesn't need it).
+ * doesn't need it). Sending is a super admin's (payout:manage, payment:refund).
  */
-export async function getMoneyToPay(options: { checkStripe?: boolean } = {}): Promise<ToPay> {
-  await assertCan({ payout: ["view"] });
+export async function getMoneyToPay(options: { checkStripe?: boolean } = {}): Promise<ToPayVM> {
+  const me = await assertCan({ payout: ["view"] });
   const now = new Date();
   const [lines, failed, refunds] = await Promise.all([
     unsettledLines(db, {}, now),
@@ -71,14 +71,18 @@ export async function getMoneyToPay(options: { checkStripe?: boolean } = {}): Pr
   ]);
   const topUpCents = nextRunTopUpCents(lines, now);
   const available = topUpCents > 0 && options.checkStripe !== false ? await kosAvailableCentsFlow() : null;
-  return groupToPay({
-    lines,
-    owners,
-    failed,
-    refunds,
-    stripeShort: stripeShortRow(topUpCents, available, now, DEFAULT_TIMEZONE),
-    now,
-  });
+  return {
+    ...groupToPay({
+      lines,
+      owners,
+      failed,
+      refunds,
+      stripeShort: stripeShortRow(topUpCents, available, now, DEFAULT_TIMEZONE),
+      now,
+    }),
+    canPayOwners: can(me, { payout: ["manage"] }),
+    canRefund: can(me, { payment: ["refund"] }),
+  };
 }
 
 /** "YYYY-MM" this month, in the team's zone. */
@@ -131,7 +135,7 @@ export async function getKeptByKosThisMonth(): Promise<{ month: string; fleet: R
   return { month, fleet: (await loadReport(month)).fleet };
 }
 
-/** Mark sent: a guest's refund paid back by hand went out (payment:refund). */
+/** Mark sent: a guest's refund paid back by hand went out (payment:refund, a super admin's). */
 export async function markHandRefundSent(
   raw: unknown
 ): Promise<{ tripId: string; amountCents: number; alreadySent: boolean }> {

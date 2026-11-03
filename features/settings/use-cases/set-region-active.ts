@@ -14,8 +14,8 @@ export interface SetRegionActiveInput {
 }
 
 /**
- * Turns a region on or off (settings:edit, so admins only), logged as
- * settings.changed on the admin who did it. A region with live boats stays
+ * Turns a region on or off (settings:edit, so super admins only), logged as
+ * settings.changed on the super admin who did it. A region with live boats stays
  * on: they'd fall out of the lists that read active regions. Asking for what
  * the region already is changes nothing and logs nothing.
  */

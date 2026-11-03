@@ -2,7 +2,7 @@ import { boolean, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-cor
 import { ts } from "../columns";
 import { users } from "./users.table";
 
-/** Better Auth's twoFactor plugin table (the 1.7.7 schema), model name "twoFactor": TOTP secret and backup codes. */
+/** Unused since two-factor sign-in was removed (2026-11-02); the cleanup migration drops it (SCHEMA-REVIEW section 7). */
 export const twoFactors = pgTable("two_factor", {
   id: uuid("id").defaultRandom().primaryKey(),
   secret: text("secret").notNull(),

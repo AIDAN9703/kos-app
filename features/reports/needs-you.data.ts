@@ -8,7 +8,12 @@ import { cronsRunHere } from "@/features/jobs/schedule";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
-import { buildNeedsYouRows, forBroker, waitingOnOwners } from "./domain/needs-you";
+import {
+  buildNeedsYouRows,
+  forBroker,
+  waitingForSuperAdmin,
+  waitingOnOwners,
+} from "./domain/needs-you";
 import { needsYouFacts } from "./queries/needs-you.reads";
 import type { NeedsYouVM } from "./today.types";
 
@@ -23,6 +28,8 @@ import type { NeedsYouVM } from "./today.types";
  *   admin-only, and never an owner's phone (forBroker, whatever the reads
  *   gave). An outside broker reads "the owner" for every owner's name;
  *   a team broker, whose rows are all their own trips, sees names (5.1).
+ * - Refunds and owner payouts are a super admin's: anyone else sees those
+ *   rows waiting for one, with no button (waitingForSuperAdmin).
  * The portal is a lens, as on the trip page (portalCan): the broker portal's
  * bell gives an admin who is also a broker the broker's list, with links that
  * stay under /brokers. Today and the admin's bell read the admin portal.
@@ -52,7 +59,10 @@ export const getNeedsYou = cache(async (portal: StaffPortal = "admin"): Promise<
   return {
     viewerUserId: user.id,
     generatedAt: now,
-    rows: viewAll ? rows : forBroker(rows, user.id),
+    rows: waitingForSuperAdmin(viewAll ? rows : forBroker(rows, user.id), {
+      refund: can({ payment: ["refund"] }),
+      payOut: can({ payout: ["manage"] }),
+    }),
     waitingOnOwners: waitingOnOwners(
       viewAll ? facts.gaps : facts.gaps.filter((g) => g.assignee?.userId === user.id),
       { now, notConfirmedAlertHours: policy.notConfirmedAlertHours }

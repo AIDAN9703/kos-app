@@ -716,7 +716,7 @@ export const legacyQuoteLinks = pgTable("legacy_quote_link", {
   createdAt: createdAt(),
 });
 
-// twoFactors.table.ts — Better Auth twoFactor plugin (1.7.7 schema), model name "twoFactor"
+// twoFactors.table.ts — unused since two-factor sign-in was removed (2026-11-02); the cleanup migration drops it
 export const twoFactors = pgTable("two_factor", {
   id: uuid("id").defaultRandom().primaryKey(),
   secret: text("secret").notNull(),
@@ -771,8 +771,8 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `captain_profile` | kept, changed | Adds `default_trip_cost_cents bigint` (≥ 0). |
 | `review` | kept, changed | Adds `trip_id uuid` FK `trip` set null, with `review_trip_idx`. 0088 drops `booking_id`. |
 | `inbound_email` | kept, changed | Adds `inquiry_id uuid` FK `inquiry` set null, with `inbound_email_inquiry_idx`. 0088 drops `deal_id`. |
-| `user` | kept, changed | Adds `two_factor_enabled boolean NOT NULL DEFAULT false` (Better Auth). 0088 drops `marketing_emails_enabled` (moved to customer consent) and `stripe_customer_id` (moved to customer). |
-| `session` | kept, changed | Adds `two_factor_verified_at timestamptz` (the admin step-up). |
+| `user` | kept, changed | Adds `two_factor_enabled boolean NOT NULL DEFAULT false` (unused since 2026-11-02; the cleanup migration drops it). 0088 drops `marketing_emails_enabled` (moved to customer consent) and `stripe_customer_id` (moved to customer). |
+| `session` | kept, changed | Adds `two_factor_verified_at timestamptz` (unused since 2026-11-02; the cleanup migration drops it). |
 | `owner_account`, `owner_account_member`, `owner_account_invite`, `crew_profile`, `boat_make`, `boat_model`, `blog_post`, `marketing_campaign`, `stripe_event`, `boat_external_calendar`, `boat_external_calendar_event`, `account`, `auth_verification`, `rate_limit` | kept as is | 0087 rewrites `marketing_campaign.audience` to the new customer sources (§8.13). |
 | `payment` | replaced | Renamed `legacy_payment` (0084), copied into `payment`, `refund` and `dispute`, dropped in 0088 |
 | `owner_payout` | replaced (same ids) | Renamed `legacy_owner_payout` (0084), copied into the new `owner_payout`, dropped in 0088 |
@@ -1749,7 +1749,7 @@ W4-2 deleted the matching TS (tables, columns, enums, relations) and ran
    Klarna off), and put its id in `STRIPE_PAYMENT_METHOD_CONFIGURATION`.
 5. **Twilio and Resend.** Point the Twilio messaging webhook at `/api/webhook/twilio`.
    Check the Resend webhook.
-6. **Vercel production environment.** Set `REQUIRE_ADMIN_2FA=1`, `ADMIN_ALERT_EMAIL` and
+6. **Vercel production environment.** Set `ADMIN_ALERT_EMAIL` and
    `STRIPE_PAYMENT_METHOD_CONFIGURATION`.
 7. **Vercel builds.** Turn off auto-assigning production domains, so the merged build
    waits to be promoted.

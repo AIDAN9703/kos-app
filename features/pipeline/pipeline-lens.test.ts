@@ -5,7 +5,7 @@ import { pipelineLens } from "./pipeline-lens";
 const viewer = (...roles: Role[]) => ({ id: "u-1", roles });
 
 describe("pipelineLens", () => {
-  it("gives an admin every row and the company's numbers in /admin", () => {
+  it("gives an admin every row and the company's numbers in /admin, and a super admin refunds", () => {
     expect(pipelineLens(viewer("admin", "broker"), "admin")).toEqual({
       scope: {
         trips: { userId: "u-1", viewAll: true },
@@ -14,12 +14,17 @@ describe("pipelineLens", () => {
       seesEconomics: true,
       seesAllOwners: true,
       canAssign: true,
-      canRefund: true,
+      canRefund: false,
     });
+    expect(pipelineLens(viewer("admin", "superadmin"), "admin").canRefund).toBe(true);
   });
 
   it("gives an admin a broker's list in /brokers: their own rows and the unassigned ones", () => {
-    for (const user of [viewer("admin"), viewer("admin", "broker")]) {
+    for (const user of [
+      viewer("admin"),
+      viewer("admin", "broker"),
+      viewer("admin", "superadmin"),
+    ]) {
       expect(pipelineLens(user, "broker")).toEqual({
         scope: {
           trips: { userId: "u-1", viewAll: false },

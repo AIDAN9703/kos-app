@@ -212,7 +212,6 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
   },
   "auth.sign_in_code": { code: "482913", expiresInMinutes: 10, purpose: "sign-in" },
   "auth.reset_password": { name: "Maria", url: "https://kos.test/reset?token=abc" },
-  "auth.two_factor_notice": { name: "Sam", change: "locked", lockedMinutes: 15 },
   "owner.paid": {
     ownerName: "Sam Rivera",
     method: "STRIPE",
@@ -510,12 +509,6 @@ export const VARIANTS: TemplateSample[] = [
     code: "482913",
     expiresInMinutes: 10,
     purpose: "change-email",
-  }),
-  sample("auth.two_factor_notice", "turned on", { name: "Sam", change: "on" }),
-  sample("auth.two_factor_notice", "locked until reset", {
-    name: "Sam",
-    change: "locked",
-    lockedMinutes: null,
   }),
   sample("auth.reset_password", "an account an admin created", {
     name: null,

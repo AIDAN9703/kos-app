@@ -17,7 +17,7 @@ import type { MyPayoutsVM, OwnerPayoutRow } from "@/features/owner-dashboard/own
 import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { sumCents } from "@/shared/money";
 import type { OwnerPayoutSetup, PayoutRecord } from "./payout.types";
 import {
@@ -34,9 +34,9 @@ import * as payoutUseCases from "./use-cases";
  * Owner payouts (W3-4). In the owner portal, the Owner role sets up how
  * they're paid (direct deposit through Stripe, or Zelle) and sees what went
  * out; managers see no money (rule 11.5). Direct deposit goes out on its own
- * (the daily run). Staff record Zelle and paid-outside-the-app payouts per
- * trip boat, and take one back by voiding it: a new correcting row, never a
- * delete.
+ * (the daily run). Super admins record Zelle and paid-outside-the-app
+ * payouts per trip boat, and take one back by voiding it: a new correcting
+ * row, never a delete.
  */
 
 /** How far ahead the direct deposit outlook looks: trips ending in the next two weeks. */
@@ -148,7 +148,7 @@ export async function getMyPayouts(): Promise<MyPayoutsVM> {
 
 /** One owner's payout lines still in play and their payout history, for the admin owner page. */
 export async function getOwnerPayouts(accountId: string): Promise<AdminOwnerPayouts> {
-  await assertCan({ payout: ["view"] });
+  const me = await assertCan({ payout: ["view"] });
   const id = parseOrThrow(accountIdSchema, accountId);
   const now = new Date();
   const payouts = await payoutUseCases.listOwnerPayouts(db, id, now);
@@ -162,6 +162,7 @@ export async function getOwnerPayouts(accountId: string): Promise<AdminOwnerPayo
     tripBoats,
     upcomingUnpaidCents: sumCents(upcoming.map((l) => Math.max(0, l.position.unpaidCents))),
     upcomingHeldCents: sumCents(upcoming.map((l) => l.position.heldCents)),
+    canManage: can(me, { payout: ["manage"] }),
   };
 }
 

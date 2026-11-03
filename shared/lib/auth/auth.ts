@@ -1,6 +1,6 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import {
   admin,
@@ -8,43 +8,34 @@ import {
   emailOTP,
   haveIBeenPwned,
   lastLoginMethod,
-  twoFactor,
 } from "better-auth/plugins";
 import { waitUntil } from "@vercel/functions";
 import { compare, hash } from "bcryptjs";
-import { and, count, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 // zod's v4 email rule, as Better Auth's endpoints check an address (they check it again).
 import * as z from "zod/v4";
 
 import { db } from "@/database/client";
-import {
-  users,
-  sessions,
-  accounts,
-  authVerifications,
-  rateLimits,
-  twoFactors,
-} from "@/database/schema";
+import { users, sessions, accounts, authVerifications, rateLimits } from "@/database/schema";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { sendNow } from "@/features/messaging/send";
 import type { TemplateData, TemplateName } from "@/features/messaging/templates";
 import { hasMembership } from "@/features/owner-accounts/owner-accounts.service";
-import { inTransaction, runUseCase } from "@/shared/lib/use-case";
+import { runUseCase } from "@/shared/lib/use-case";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { systemActor } from "./actor";
 import { authSecret } from "./auth-secret";
-import { ac, roles, DEFAULT_ROLE, parseRoles } from "./permissions";
+import { ac, roles, DEFAULT_ROLE } from "./permissions";
 import { phoneBookingPlugin } from "./phone-booking-plugin";
 import { displayName, toSessionUser } from "./session-user";
-import { stepUpStillValid } from "./step-up";
 
 /**
  * The one authentication setup for the whole app: email + password, Google,
  * a code by email (sign-in and sign-up, confirming the signed-in account's
  * email, and changing it: never a link), texted codes in the booking flow,
- * admin two-factor (TOTP and backup codes), roles, and the signed-in session.
+ * roles, and the signed-in session.
  *
  * Server code reads the session through shared/lib/utils/auth-utils.ts;
  * browser code through shared/lib/auth/auth-client.ts.
@@ -504,246 +495,16 @@ async function approveEmailChangeFirst(ctx: HookContext & { body?: unknown }): P
   return true;
 }
 
-/** The step-up proof the admin door checks (section 9): this session passed a TOTP or backup code. */
-const TWO_FACTOR_VERIFY_PATHS = new Set([
-  "/two-factor/verify-totp",
-  "/two-factor/verify-backup-code",
-]);
-
-/**
- * Endpoints that show, replace or remove an enrolled account's second factor.
- * A bare session (which anyone with the inbox can get by email code) must not
- * read the TOTP secret, mint backup codes or turn two-factor off, or the
- * step-up protects nothing (rule 13.2). They need a step-up passed in the last
- * TWO_FACTOR_MANAGE_MINUTES. Recovery without a code is reset-admin-2fa.ts.
- */
-const TWO_FACTOR_MANAGE_PATHS = new Set([
-  "/two-factor/get-totp-uri",
-  "/two-factor/generate-backup-codes",
-  "/two-factor/disable",
-  "/two-factor/enable",
-]);
-const TWO_FACTOR_MANAGE_MINUTES = 15;
-
-/**
- * Step-up codes on a signed-in session, counted per account on the plugin's
- * own two_factor columns and with its sign-in budget: 10 tries in a row
- * without a right code lock the account's codes for 15 minutes, and the third
- * lock within 24 hours keeps them locked until reset-admin-2fa.ts (which
- * deletes the row, and the lock with it). The admin is emailed at each lock.
- *
- * This lock is the step-up's only brake. The plugin counts only sign-in
- * challenges, and the step-up runs as a server action calling auth.api, which
- * Better Auth's HTTP rate limit never sees. Each try is counted before its
- * code is checked (claimStepUpTry, one statement), so codes sent all at once
- * can't slip past the lock; a right code clears the count.
- */
-const STEP_UP_MAX_TRIES = 10;
-const STEP_UP_LOCK_MINUTES = 15;
-const STEP_UP_LOCKS_BEFORE_HOLD = 3;
-const STEP_UP_LOCK_WINDOW_HOURS = 24;
-/** "Locked until reset": a lock time no clock reaches. */
-const LOCKED_UNTIL_RESET = new Date("9999-12-31T00:00:00.000Z");
-
-type StepUpSession = {
-  session: { twoFactorVerifiedAt?: Date | string | null };
-  user: {
-    id: string;
-    email: string;
-    name: string;
-    firstName?: unknown;
-    twoFactorEnabled?: boolean | null;
-  };
-};
-
-/** The try count each step-up request claimed (beforeAuthHook), for its after hook. Keyed by the request's auth context. */
-const stepUpTries = new WeakMap<object, number>();
-
-/** The user behind a signed-in session that has two-factor on, else null. */
-function enrolledUserId(current: StepUpSession | null | undefined): string | null {
-  return current?.session && current.user.twoFactorEnabled ? current.user.id : null;
-}
-
-/** Whether this session passed the step-up within the last `minutes`. */
-function passedStepUpWithin(current: StepUpSession, now: Date, minutes: number): boolean {
-  const stamp = current.session.twoFactorVerifiedAt;
-  if (!stamp) return false;
-  const age = now.getTime() - new Date(stamp).getTime();
-  return Number.isFinite(age) && age <= minutes * 60_000;
-}
-
-/**
- * Counts one step-up try before its code is checked, in one statement: the
- * try number, or why the codes are locked. The STEP_UP_MAX_TRIES-th try in a
- * row sets the lock as it starts (a right code clears it again), and an
- * expired lock starts the count over, as the plugin does. With no two_factor
- * row there's nothing to count, and the plugin answers.
- */
-async function claimStepUpTry(
-  userId: string
-): Promise<{ ok: true; tries: number } | { ok: false; held: boolean }> {
-  const expired = sql`(${twoFactors.lockedUntil} IS NOT NULL AND ${twoFactors.lockedUntil} <= now())`;
-  const tries = sql`(CASE WHEN ${expired} THEN 1 ELSE ${twoFactors.failedVerificationCount} + 1 END)`;
-  const [claimed] = await db
-    .update(twoFactors)
-    .set({
-      failedVerificationCount: tries,
-      lockedUntil: sql`CASE WHEN ${tries} >= ${STEP_UP_MAX_TRIES}
-        THEN now() + make_interval(mins => ${STEP_UP_LOCK_MINUTES}::int)
-        WHEN ${expired} THEN NULL ELSE ${twoFactors.lockedUntil} END`,
-    })
-    .where(
-      and(
-        eq(twoFactors.userId, userId),
-        or(isNull(twoFactors.lockedUntil), lte(twoFactors.lockedUntil, sql`now()`))
-      )
-    )
-    .returning({ tries: twoFactors.failedVerificationCount });
-  if (claimed) return { ok: true, tries: claimed.tries };
-  const [row] = await db
-    .select({ lockedUntil: twoFactors.lockedUntil })
-    .from(twoFactors)
-    .where(eq(twoFactors.userId, userId))
-    .limit(1);
-  if (!row?.lockedUntil) return { ok: true, tries: 0 };
-  return { ok: false, held: row.lockedUntil >= LOCKED_UNTIL_RESET };
-}
-
-/** The answer to a step-up try while the codes are locked. */
-function stepUpLockedError(held: boolean): APIError {
-  return new APIError("TOO_MANY_REQUESTS", {
-    code: "ACCOUNT_TEMPORARILY_LOCKED",
-    message: held
-      ? "Too many wrong codes. Your codes are locked until the team resets your two-factor."
-      : `Too many wrong codes. Try again in ${STEP_UP_LOCK_MINUTES} minutes.`,
-  });
-}
-
-/**
- * A wrong code just locked the account's codes: note the lock (one row per
- * lock in Better Auth's verification table, kept STEP_UP_LOCK_WINDOW_HOURS),
- * and on the STEP_UP_LOCKS_BEFORE_HOLD-th in that window keep the codes
- * locked until reset-admin-2fa.ts. One small transaction. Whether the codes
- * are now held.
- */
-async function recordStepUpLock(userId: string): Promise<boolean> {
-  const identifier = `two-factor-lock:${userId}`;
-  const now = new Date();
-  try {
-    return await inTransaction(async (tx) => {
-      await tx.insert(authVerifications).values({
-        identifier,
-        value: "locked",
-        expiresAt: new Date(now.getTime() + STEP_UP_LOCK_WINDOW_HOURS * 3_600_000),
-      });
-      const [recent] = await tx
-        .select({ locks: count() })
-        .from(authVerifications)
-        .where(
-          and(eq(authVerifications.identifier, identifier), gt(authVerifications.expiresAt, now))
-        );
-      if ((recent?.locks ?? 0) < STEP_UP_LOCKS_BEFORE_HOLD) return false;
-      await tx
-        .update(twoFactors)
-        .set({ lockedUntil: LOCKED_UNTIL_RESET })
-        .where(eq(twoFactors.userId, userId));
-      // The hold outlasts these rows; clearing them lets a fresh setup start from zero.
-      await tx.delete(authVerifications).where(eq(authVerifications.identifier, identifier));
-      return true;
-    });
-  } catch (error) {
-    console.error("Recording a two-factor lock failed:", error);
-    return false;
-  }
-}
-
-/** Emails the person about a change to their own two-factor. Never a code or a secret. */
-function sendTwoFactorNotice(
-  user: StepUpSession["user"],
-  change: TemplateData["auth.two_factor_notice"]["change"],
-  lockedMinutes?: number | null
-): void {
-  sendAuthEmail(
-    "auth.two_factor_notice",
-    { address: user.email, name: user.name },
-    { name: firstNameOf(user), change, lockedMinutes: lockedMinutes ?? null },
-    user.id
-  );
-}
-
-/** What a successful call on this path changed about the signed-in account's two-factor, if anything. */
-function twoFactorChange(
-  path: string,
-  current: StepUpSession
-): "on" | "off" | "backup_codes" | null {
-  if (path === "/two-factor/disable") return "off";
-  if (path === "/two-factor/generate-backup-codes") return "backup_codes";
-  // The first right code from the app is what turns two-factor on.
-  if (path === "/two-factor/verify-totp" && !current.user.twoFactorEnabled) return "on";
-  return null;
-}
-
-/** A passed step-up starts the count again. */
-async function resetStepUpFailures(userId: string): Promise<void> {
-  try {
-    await db
-      .update(twoFactors)
-      .set({ failedVerificationCount: 0, lockedUntil: null })
-      .where(eq(twoFactors.userId, userId));
-  } catch (error) {
-    console.error("Clearing the two-factor failure count failed:", error);
-  }
-}
-
-/** The plugin's answer to a wrong TOTP or backup code (other errors aren't guesses). */
-function isWrongCode(error: APIError): boolean {
-  const code = (error.body as { code?: unknown } | undefined)?.code;
-  return code === "INVALID_CODE" || code === "INVALID_BACKUP_CODE";
-}
-
-/**
- * Admin-plugin endpoints a session whose admin step-up is pending may still
- * call: ending an impersonation, and asking what a role allows.
- */
-const ADMIN_PLUGIN_OPEN_PATHS = new Set(["/admin/stop-impersonating", "/admin/has-permission"]);
-
-/**
- * The admin plugin's own endpoints (/admin/create-user, set-role,
- * impersonate-user, set-user-password, update-user, ...) check only the
- * session's role. Over HTTP they're all off (disabledPaths), so only the
- * server's own auth.api calls reach them (features/users, behind assertCan,
- * so stamped). This stays as a second guard on those calls, and on any path
- * a Better Auth upgrade adds before disabledPaths lists it: with
- * REQUIRE_ADMIN_2FA=1 the session behind the call must have passed the
- * step-up in the last 12 hours, as the admin door requires (section 9).
- */
-async function refuseAdminPluginWithoutStepUp(
-  ctx: Parameters<typeof getSessionFromCtx>[0]
-): Promise<void> {
-  if (process.env.REQUIRE_ADMIN_2FA !== "1") return;
-  const current = await getSessionFromCtx<
-    StepUpSession["user"] & { role?: string | null },
-    StepUpSession["session"]
-  >(ctx);
-  if (!current || !parseRoles(current.user.role).includes("admin")) return;
-  if (current.user.twoFactorEnabled && stepUpStillValid(current.session.twoFactorVerifiedAt))
-    return;
-  throw new APIError("FORBIDDEN", {
-    code: "TWO_FACTOR_STEP_UP_REQUIRED",
-    message: "Enter a code from your authenticator app first.",
-  });
-}
-
 /** The KOS Yachts iPhone app's scheme (app.json `scheme`; docs/MOBILE.md). */
 const MOBILE_APP_SCHEME = "kosyachts";
 
 /**
  * The iPhone app's origin. The app sends it as its Origin header, which React
  * Native may set and a browser can't, so requests carrying its session cookie
- * (sign-out, the two-factor step) pass the origin check. Better Auth's
- * @better-auth/expo server plugin isn't used: its peers would move Better
- * Auth's own packages, its OAuth proxy endpoint redirects to any https
- * address, and the origin is all the app needs.
+ * (sign-out) pass the origin check. Better Auth's @better-auth/expo server
+ * plugin isn't used: its peers would move Better Auth's own packages, its
+ * OAuth proxy endpoint redirects to any https address, and the origin is all
+ * the app needs.
  */
 const MOBILE_APP_ORIGIN = `${MOBILE_APP_SCHEME}://`;
 
@@ -788,12 +549,6 @@ export function redirectsToMobileApp(request: { body?: unknown; query?: unknown 
  *   current address first (approveEmailChangeFirst): the first ask answers
  *   { success: true, currentEmailCodeSent: true } and sends nothing to the
  *   new address.
- * - The admin plugin's endpoints need a passed step-up (refuseAdminPluginWithoutStepUp).
- * - For an account with two-factor on, signed in (a sign-in challenge has no
- *   session yet, and the plugin guards that itself; an account still
- *   enrolling has nothing to protect): a step-up code counts as a try before
- *   it's checked and is refused while the account's codes are locked, and
- *   managing the second factor needs a recent step-up on this session.
  */
 export const beforeAuthHook = createAuthMiddleware(async (ctx) => {
   if (redirectsToMobileApp(ctx)) {
@@ -803,87 +558,21 @@ export const beforeAuthHook = createAuthMiddleware(async (ctx) => {
     });
   }
   if (await confirmByCodeOnly(ctx)) return;
-  if (ctx.path === EMAIL_CHANGE_REQUEST_PATH) {
-    if (await approveEmailChangeFirst(ctx)) {
-      return ctx.json({ success: true, currentEmailCodeSent: true });
-    }
-    return;
-  }
-  if (ctx.path?.startsWith("/admin/") && !ADMIN_PLUGIN_OPEN_PATHS.has(ctx.path)) {
-    await refuseAdminPluginWithoutStepUp(ctx);
-    return;
-  }
-  const verifying = TWO_FACTOR_VERIFY_PATHS.has(ctx.path ?? "");
-  const managing = TWO_FACTOR_MANAGE_PATHS.has(ctx.path ?? "");
-  if (!verifying && !managing) return;
-  const current = await getSessionFromCtx<StepUpSession["user"], StepUpSession["session"]>(ctx);
-  const userId = enrolledUserId(current);
-  if (!current || !userId) return;
-  const now = new Date();
-  if (verifying) {
-    const claim = await claimStepUpTry(userId);
-    if (!claim.ok) throw stepUpLockedError(claim.held);
-    stepUpTries.set(ctx.context, claim.tries);
-    return;
-  }
-  if (!passedStepUpWithin(current, now, TWO_FACTOR_MANAGE_MINUTES)) {
-    throw new APIError("FORBIDDEN", {
-      code: "TWO_FACTOR_STEP_UP_REQUIRED",
-      message: "Enter a code from your authenticator app first.",
-    });
+  if (ctx.path === EMAIL_CHANGE_REQUEST_PATH && (await approveEmailChangeFirst(ctx))) {
+    return ctx.json({ success: true, currentEmailCodeSent: true });
   }
 });
 
 /**
- * Runs after every auth endpoint, once its response is known:
- * - any new session for a verified email links the customer, which covers a
- *   code sign-in that just proved an existing account's email (its phone
- *   flag was settled in the same write, user.update.before);
- * - turning two-factor on or off and making new backup codes email the
- *   account (the server actions' auth.api calls run these hooks too);
- * - a step-up code on a signed-in, enrolled account: a right one clears the
- *   count; a wrong one that used the last try records the lock (which may
- *   hold the codes until reset) and emails the account;
- * - a passed two-factor check stamps session.two_factor_verified_at on the
- *   session it leaves signed in (a new one after a sign-in challenge or
- *   enrolment; the current one after a step-up).
+ * Runs after every auth endpoint: any new session for a verified email links
+ * the customer, which covers a code sign-in that just proved an existing
+ * account's email (its phone flag was settled in the same write,
+ * user.update.before).
  */
 const afterAuthHook = createAuthMiddleware(async (ctx) => {
   // A new session, even one that ends in a redirect (Google's callback), may link.
   const fresh = ctx.context.newSession;
   if (fresh?.user.emailVerified) await linkCustomer(fresh.user.id);
-
-  if (!ctx.path) return;
-  const returned = ctx.context.returned;
-  // The session the request came with (read by the hook above or the plugin).
-  const current = ctx.context.session as StepUpSession | null;
-  const succeeded = returned !== undefined && !isAPIError(returned);
-  const change = succeeded && current?.user ? twoFactorChange(ctx.path, current) : null;
-  if (current && change) sendTwoFactorNotice(current.user, change);
-
-  if (!TWO_FACTOR_VERIFY_PATHS.has(ctx.path)) return;
-  const stepUpUserId = enrolledUserId(current);
-  if (isAPIError(returned)) {
-    const usedLastTry = (stepUpTries.get(ctx.context) ?? 0) >= STEP_UP_MAX_TRIES;
-    if (current && stepUpUserId && isWrongCode(returned) && usedLastTry) {
-      const held = await recordStepUpLock(stepUpUserId);
-      sendTwoFactorNotice(current.user, "locked", held ? null : STEP_UP_LOCK_MINUTES);
-    }
-    return;
-  }
-  if (!returned || returned instanceof Response) return;
-  if (stepUpUserId) await resetStepUpFailures(stepUpUserId);
-  const token =
-    fresh?.session.token ??
-    (typeof (returned as { token?: unknown }).token === "string"
-      ? (returned as { token: string }).token
-      : null);
-  if (!token) return;
-  try {
-    await ctx.context.internalAdapter.updateSession(token, { twoFactorVerifiedAt: new Date() });
-  } catch (error) {
-    console.error("Stamping the two-factor check on the session failed:", error);
-  }
 });
 
 const options = {
@@ -951,7 +640,6 @@ const options = {
       account: accounts,
       verification: authVerifications,
       rateLimit: rateLimits,
-      twoFactor: twoFactors,
     },
   }),
 
@@ -978,10 +666,6 @@ const options = {
     updateAge: 60 * 60 * 24,
     // No cookie cache: every request reads the session row, so sign-outs,
     // bans and role changes apply immediately.
-    additionalFields: {
-      // When this session last passed the admin two-factor step-up (afterAuthHook).
-      twoFactorVerifiedAt: { type: "date", required: false, input: false },
-    },
   },
 
   account: {
@@ -1052,9 +736,9 @@ const options = {
     // shows the code step instead.
     sendOnSignUp: false,
     // Off. It only ever applied to a confirm link (refused now) and to the
-    // code, where it swapped the signed-in session for a new one, leaving the
-    // old one behind and dropping an admin's step-up stamp. The code is typed
-    // signed in as the account, so that session carries on.
+    // code, where it swapped the signed-in session for a new one and left the
+    // old one behind. The code is typed signed in as the account, so that
+    // session carries on.
     autoSignInAfterVerification: false,
     // No sendVerificationEmail: nothing sends a confirm link any more. Without
     // it Better Auth sends none (sign-up, a Google sign-in with an unconfirmed
@@ -1100,13 +784,6 @@ const options = {
       // tries), then sends the new address's; the change takes that one.
       "/email-otp/request-email-change": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
       "/email-otp/change-email": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
-      // Two-factor codes sent over HTTP, such as a password sign-in's challenge
-      // from the browser (the plugin's default is 3 per 10 seconds). The admin
-      // step-up form runs as a server action calling auth.api, which these
-      // limits never count; its brake is the per-account lock (claimStepUpTry),
-      // which a spread of addresses can't get round either.
-      "/two-factor/verify-totp": { window: 10 * 60, max: 5 },
-      "/two-factor/verify-backup-code": { window: 10 * 60, max: 5 },
     },
   },
 
@@ -1153,7 +830,8 @@ const options = {
   },
 
   plugins: [
-    admin({ ac, roles, defaultRole: DEFAULT_ROLE, adminRoles: ["admin"] }),
+    // Both are the plugin's admins (an admin can't be impersonated); each must be one of `roles`.
+    admin({ ac, roles, defaultRole: DEFAULT_ROLE, adminRoles: ["admin", "superadmin"] }),
     phoneBookingPlugin(),
     // Sign in (or sign up: booking needs an account) with a code sent by email.
     emailOTP({
@@ -1191,16 +869,6 @@ const options = {
           }
         );
       },
-    }),
-    // Admin two-factor (rule 13.2): TOTP plus backup codes. A password
-    // sign-in of an enrolled account is challenged by the plugin itself;
-    // every other sign-in meets the step-up at the admin door.
-    twoFactor({
-      issuer: "KOS Yachts",
-      // Admins who sign in with Google or a code have no password to confirm
-      // with. A password isn't the guard anyway: once enrolled, showing,
-      // replacing or removing the factor needs a recent step-up (beforeAuthHook).
-      allowPasswordless: true,
     }),
     haveIBeenPwned({
       customPasswordCompromisedMessage:

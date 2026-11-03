@@ -11,7 +11,7 @@ import { isPlaceholderEmail } from "@/shared/lib/utils/people-display";
 import { tripEmailLagWords } from "../domain/people";
 import type { PersonPageVM } from "../people.types";
 import { firstContactWords } from "./people-presentation";
-import { ReadOnlyRow, VerifiedChip } from "./PersonRows";
+import { ReadOnlyRow, VerifiedChip, VerifiedValue } from "./PersonRows";
 
 const phoneText = (p: string | null | undefined) => formatPhoneNumberForDisplay(p) || null;
 
@@ -57,10 +57,7 @@ function LoginEmailRow({ person }: { person: PersonPageVM }) {
   if (!person.can.editLogin) {
     return (
       <ReadOnlyRow label="Email">
-        <span className="flex flex-wrap items-center gap-2">
-          {a.email}
-          <VerifiedChip verified={a.emailVerified} />
-        </span>
+        <VerifiedValue value={a.email} verified={a.emailVerified} />
         {person.tripEmailLag ? <p className="mt-1 text-xs leading-5">{note}</p> : null}
       </ReadOnlyRow>
     );
@@ -209,12 +206,19 @@ function LoginRows({ person }: { person: PersonPageVM }) {
   // A stand-in login address (a captain's) isn't an email to show or to verify.
   const placeholder = isPlaceholderEmail(a.email);
   if (!person.can.editLogin) {
+    const phone = phoneText(a.phoneNumber);
     return (
       <>
         <ReadOnlyRow label="Email">
-          {placeholder ? <span className="text-muted-foreground">No email on file</span> : a.email}
+          {placeholder ? (
+            <span className="text-muted-foreground">No email on file</span>
+          ) : (
+            <VerifiedValue value={a.email} verified={a.emailVerified} />
+          )}
         </ReadOnlyRow>
-        <ReadOnlyRow label="Phone">{phoneText(a.phoneNumber) ?? "Not provided"}</ReadOnlyRow>
+        <ReadOnlyRow label="Phone">
+          {phone ? <VerifiedValue value={phone} verified={a.phoneVerified} /> : "Not provided"}
+        </ReadOnlyRow>
       </>
     );
   }

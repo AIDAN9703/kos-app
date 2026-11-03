@@ -8,6 +8,7 @@ import type { UseCase } from "@/shared/lib/use-case";
 
 const ROLE_LABELS: Record<Role, string> = {
   admin: "Admin",
+  superadmin: "Super admin",
   broker: "Broker",
   captain: "Captain",
   crew: "Crew",

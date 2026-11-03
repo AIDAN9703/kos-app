@@ -166,7 +166,8 @@ function fromInput(unit: Unit, raw: string | null): number | null {
   return unit === "percent" || unit === "dollars" ? Math.round(n * 100) : n;
 }
 
-export function AdminSettingsClient({ policy }: { policy: Policy }) {
+/** Settings > Business rules: each number on its row, read-only without `canEdit` (a super admin's). */
+export function AdminSettingsClient({ policy, canEdit }: { policy: Policy; canEdit: boolean }) {
   const router = useRouter();
 
   async function save(patch: Partial<Policy>): Promise<ActionResponse<null>> {
@@ -178,12 +179,18 @@ export function AdminSettingsClient({ policy }: { policy: Policy }) {
   }
 
   const panel = (group: Group) => (
-    <GlassPanel key={group.title} title={group.title} rows>
+    <GlassPanel
+      key={group.title}
+      title={group.title}
+      aside={canEdit ? null : <span className="text-[13px] text-muted-foreground">Read-only</span>}
+      rows
+    >
       {group.rows.map((row) => (
         <EditableField
           key={row.key}
           label={row.label}
           description={row.description}
+          readOnly={!canEdit}
           fields={[{ key: row.key, ...UNIT_FIELD[row.unit], compact: true, required: true }]}
           values={{ [row.key]: toInput(row.unit, policy[row.key]) }}
           displayValue={row.show(policy[row.key])}

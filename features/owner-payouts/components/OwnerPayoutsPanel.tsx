@@ -117,8 +117,9 @@ function nextPayout(rows: readonly Row[], now: Date): { on: LocalDate; cents: nu
  * what has left (paid, failed, reversed). A Zelle that's due has Mark sent
  * (the one Zelle dialog); pay waiting on a decision has Use $480 and Set.
  * Direct deposit goes out on its own. A payout recorded by mistake is voided
- * with a correcting row: the history keeps both. Every owner's list of
- * what's due lives in Money > To pay.
+ * with a correcting row: the history keeps both. Mark sent and Void are a
+ * super admin's (`payouts.canManage`). Every owner's list of what's due
+ * lives in Money > To pay.
  *
  * KOS fleet isn't paid out: its Money is "Kept by KOS", what KOS keeps on
  * fleet boats this month (Money > Report's KOS fleet column).
@@ -204,6 +205,7 @@ export function OwnerPayoutsPanel({
   }
 
   const voidable = (p: PayoutRecord) =>
+    payouts.canManage &&
     p.status === "PAID" &&
     (p.method === "ZELLE" || p.method === "OUTSIDE_APP") &&
     p.voidsPayoutId === null &&
@@ -255,7 +257,11 @@ export function OwnerPayoutsPanel({
               {shownRows.map(({ line, words }) => {
                 const ref = refs[line.tripBoatId];
                 const zelleDue =
-                  !line.autoPaid && ended(line) && line.hold === null && leftToPay(line) > 0;
+                  payouts.canManage &&
+                  !line.autoPaid &&
+                  ended(line) &&
+                  line.hold === null &&
+                  leftToPay(line) > 0;
                 const suggested = words?.key === "DECIDE" ? line.suggestedAfterCancelCents : null;
                 const hasActions = zelleDue || words?.key === "DECIDE";
                 return (

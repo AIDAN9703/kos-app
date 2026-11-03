@@ -18,8 +18,8 @@ import { membershipsForUser, ownerAccountAsOwner } from "./queries/members.reads
  *
  * "Open as owner" (PORTALS 9.7): an admin sees one owner's portal as its
  * Owner does, read-only. The admin door sets OWNER_VIEW_COOKIE; it counts
- * only for someone with owner:view (admins, once past their two-factor
- * step-up). In that view nothing can be written:
+ * only for someone with owner:view (admins). In that view nothing can be
+ * written:
  * - every portal write is a server action, and the context refuses inside
  *   one (or any request with a form body) with ReadOnlyView;
  * - the context's actor throws ReadOnlyView when read, so no use case can

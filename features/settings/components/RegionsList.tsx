@@ -20,10 +20,11 @@ function boatsLine(region: RegionRow): string {
 /**
  * Settings > Regions: one row per region with an On/Off switch, saved as
  * it's flipped. A region with live boats stays on (the server says so too),
- * so it shows "On" in words, not a switch that can't move. A short list,
- * so the panel keeps a reading width rather than the page's.
+ * so it shows "On" in words, not a switch that can't move; so does every
+ * region without `canEdit` (a super admin's). A short list, so the panel
+ * keeps a reading width rather than the page's.
  */
-export function RegionsList({ regions }: { regions: RegionRow[] }) {
+export function RegionsList({ regions, canEdit }: { regions: RegionRow[]; canEdit: boolean }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
@@ -49,7 +50,12 @@ export function RegionsList({ regions }: { regions: RegionRow[] }) {
   }
 
   return (
-    <GlassPanel title="Where KOS takes trips" rows className="w-full max-w-3xl">
+    <GlassPanel
+      title="Where KOS takes trips"
+      aside={canEdit ? null : <span className="text-[13px] text-muted-foreground">Read-only</span>}
+      rows
+      className="w-full max-w-3xl"
+    >
       <p className="pt-4 pb-1 text-[13px] leading-5 text-muted-foreground">
         A region that&apos;s off takes no new trips, leads or boats. Those already there keep it.
       </p>
@@ -69,8 +75,8 @@ export function RegionsList({ regions }: { regions: RegionRow[] }) {
                   {locked ? ", so it stays on" : null}
                 </p>
               </div>
-              {locked ? (
-                <span className="text-sm text-foreground">On</span>
+              {locked || !canEdit ? (
+                <span className="text-sm text-foreground">{on ? "On" : "Off"}</span>
               ) : (
                 <label className="flex items-center gap-3 text-sm text-muted-foreground">
                   <span className="w-7 text-right">{on ? "On" : "Off"}</span>

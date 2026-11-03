@@ -14,7 +14,7 @@ import { makeStaff, unique } from "./setup";
 
 let staff: StaffActor;
 beforeAll(async () => {
-  ({ actor: staff } = await makeStaff());
+  ({ actor: staff } = await makeStaff(["admin", "superadmin"]));
 });
 
 describe("broker edits in the history", () => {

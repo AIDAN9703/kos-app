@@ -9,6 +9,7 @@ import { NEEDS_YOU_TYPES } from "./domain/needs-you";
  * The Needs you door (GET /api/admin/notifications, Today): what a broker
  * gets back. The API is open to brokers (proxy.ts), so the door, not the
  * page, decides: only their own rows, nothing admin-only, no owner's phone.
+ * Owner pay to send waits for a super admin, with no button for anyone else.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -55,9 +56,9 @@ function staff(id: string, roles: Role[]): SessionUser {
     phoneNumber: null,
     phoneVerified: false,
     emailVerified: true,
-    twoFactorEnabled: false,
     roles,
     isAdmin: roles.includes("admin"),
+    isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),
     isOwner: false,
     isCaptain: false,
@@ -67,6 +68,7 @@ function staff(id: string, roles: Role[]): SessionUser {
 
 const BROKER = staff("u-broker", ["broker"]);
 const ADMIN = staff("u-admin", ["admin"]);
+const SUPER_ADMIN = staff("u-super", ["admin", "superadmin"]);
 const ADMIN_BROKER = staff("u-broker", ["admin", "broker"]);
 const theirs = { userId: BROKER.id, name: "Ana Broker" };
 
@@ -191,5 +193,14 @@ describe("getNeedsYou", () => {
     expect(vm.rows.map((r) => r.id)).toEqual(["OWNER_OK:tb1"]);
     expect(vm.rows[0].href).toBe("/brokers/trips/t1");
     expect(vm.rows.every((r) => r.call === null)).toBe(true);
+  });
+
+  it("shows an admin the Zelle to send waiting for a super admin, and a super admin Mark sent", async () => {
+    mocks.user = ADMIN;
+    const zelle = (await getNeedsYou()).rows.find((r) => r.type === "ZELLE_DUE");
+    expect(zelle?.action).toEqual({ do: "wait", label: "Waiting for a super admin" });
+    mocks.user = SUPER_ADMIN;
+    const theirs = (await getNeedsYou()).rows.find((r) => r.type === "ZELLE_DUE");
+    expect(theirs?.action).toMatchObject({ do: "mark-sent", amountCents: 185000 });
   });
 });

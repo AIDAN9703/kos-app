@@ -39,3 +39,13 @@ export function VerifiedChip({ verified }: { verified: boolean }) {
     </span>
   );
 }
+
+/** A read-only email or phone with its Verified chip, the way the editable row shows it. */
+export function VerifiedValue({ value, verified }: { value: ReactNode; verified: boolean }) {
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      {value}
+      <VerifiedChip verified={verified} />
+    </span>
+  );
+}

@@ -27,75 +27,16 @@ function authErrorMessage(error: AuthError, fallback: string): string {
   }
 }
 
-/**
- * A password sign-in. An account with two-factor on gets no session yet:
- * Better Auth answers `twoFactorRedirect` and the form asks for the code
- * (`twoFactor: true`, then verifySignInTwoFactor).
- */
+/** A password sign-in. */
 export async function signInWithEmail(
   data: SignInData
-): Promise<ActionResponse<{ message: string; twoFactor?: boolean }>> {
-  const { data: result, error } = await authClient.signIn.email({
+): Promise<ActionResponse<{ message: string }>> {
+  const { error } = await authClient.signIn.email({
     email: data.email.trim().toLowerCase(),
     password: data.password,
   });
   if (error) return { success: false, error: authErrorMessage(error, "Couldn't sign you in.") };
-  if ((result as { twoFactorRedirect?: boolean } | null)?.twoFactorRedirect) {
-    return {
-      success: false,
-      data: { message: "Enter the code from your authenticator app.", twoFactor: true },
-    };
-  }
   return { success: true, data: { message: "You're signed in." } };
-}
-
-/** What a failed two-factor code says, and whether the sign-in has to start again. */
-export type TwoFactorProblem = { message: string; restart: boolean };
-
-function twoFactorProblem(error: AuthError): TwoFactorProblem {
-  switch (error.code) {
-    case "INVALID_CODE":
-      return {
-        message: "That code isn't right. Check your authenticator app and try again.",
-        restart: false,
-      };
-    case "INVALID_BACKUP_CODE":
-      return { message: "That backup code isn't right.", restart: false };
-    case "ACCOUNT_TEMPORARILY_LOCKED":
-      return {
-        message:
-          "Too many wrong codes. Please wait 15 minutes, then sign in again. If it still says this, ask the team to reset your two-factor.",
-        restart: true,
-      };
-    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
-    case "INVALID_TWO_FACTOR_COOKIE":
-      return {
-        message: "This sign-in has expired. Enter your password again.",
-        restart: true,
-      };
-  }
-  if (error.status === 429) {
-    return { message: "Too many attempts. Please wait a minute and try again.", restart: false };
-  }
-  return {
-    message: error.message || "We couldn't check that code. Please try again.",
-    restart: false,
-  };
-}
-
-/**
- * The second step of a password sign-in with two-factor on (rule 13.2): a
- * code from the authenticator app, or one backup code. Null once signed in.
- */
-export async function verifySignInTwoFactor(
-  kind: "app" | "backup",
-  code: string
-): Promise<TwoFactorProblem | null> {
-  const { error } =
-    kind === "app"
-      ? await authClient.twoFactor.verifyTotp({ code: code.trim() })
-      : await authClient.twoFactor.verifyBackupCode({ code: code.trim() });
-  return error ? twoFactorProblem(error) : null;
 }
 
 /**

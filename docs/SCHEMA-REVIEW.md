@@ -15,7 +15,7 @@ The schema is sound. The core (trips, boats on trips, price lines, payments, pay
 3. **Some live boats are sold wrong:** Chicago is priced as 1-hour trips only, and 4 Dominican Republic boats are sold as Miami trips (4.4).
 4. **People data is copied and drifts,** and "is this person active?" is stored five ways. The server also doesn't check who gets put on a trip (4.5, 4.6).
 5. **Deleting a login can quietly erase history about them** (4.7).
-6. **About 40 columns, 1 table and a dozen indexes that nothing uses.** One cleanup migration on the trial DB clears them (section 5).
+6. **About 40 columns, 2 tables and a dozen indexes that nothing uses.** One cleanup migration on the trial DB clears them (section 5).
 
 ---
 
@@ -88,7 +88,7 @@ Two small fixes. The comment in `appSettings.table.ts` calls it a "Card processi
 - **KOS's costs live in three places.** Owner pay and captain cost are on the trip boat, an add-on's cost is on its price line, and fuel, dockage and crew are `trip_cost` rows. Each has its own life, and one function (`tripEconomics`) adds them up.
 - **`customer` and `user` are separate tables.** Many people KOS deals with never sign in (phone leads, marketplace guests, the mailing list). Many logins aren't customers (captains, crew, staff). Only the copying between them needs fixing (4.5).
 - **Roles as a comma list ("admin,broker"), and "owner" not being a role.** The comma list is Better Auth's required format. Owner access is per owner account: one login can manage two owners' boats, and one owner can have several logins.
-- **Better Auth's shapes.** `name` next to first and last name, a `two_factor_enabled` flag next to the `two_factor` table, the ban columns, `auth_verification`, and `rate_limit` storing milliseconds are all required by Better Auth. The table called `account` holds sign-in methods (password or Google), not a business account.
+- **Better Auth's shapes.** `name` next to first and last name, the ban columns, `auth_verification`, and `rate_limit` storing milliseconds are all required by Better Auth. The table called `account` holds sign-in methods (password or Google), not a business account.
 - **`owner_account`'s odd columns.**
   - `is_house` marks the single KOS fleet record, and a unique index allows only one.
   - `direct_deposit_since` stops a payout run paying again for charters paid before the owner switched to direct deposit.
@@ -229,6 +229,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - `broker.payout_method` and `stripe_account_id`: never written; `is_team` decides payroll or Zelle. Keep `zelle_contact` and add it to the outside-broker form. Make "How they're paid" read `is_team` (it says "Not set up" for everyone today).
 - `boat.showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required` and `crew_included`: empty, or true on every boat (every trip is crewed). Show "Captain and crew included" as fixed text. Keep `day_charter`, which week-only boats may need.
 - `inbound_email.received_at`: always the same as `created_at`. Drop it, or fill it from the email's Date header.
+- The `two_factor` table, `user.two_factor_enabled` and `session.two_factor_verified_at`: two-factor sign-in was removed on 2026-11-02 (Luke: not required for anyone), and nothing reads or writes them. **They leave the Drizzle schema in the same change** (see the safety rules in section 7, step 2).
 - `trip.confirmed_by_user_id`: 0 of 5 filled, never read. Optional.
 
 **Your call: you chose to keep these on 2026-10-06; they're still empty and unread**
@@ -242,7 +243,6 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - `message`: `sent_at` only when SENT, and `skipped_reason` only when SKIPPED.
 - Phones in E.164 format (+1...). 1 user phone and 1 owner contact phone fail today, so fix those first, by asking (see the safety rules in section 7, step 2).
 - `user.email` is lowercase: `CHECK (email = lower(btrim(email)))`, the rule `customer` already has. Better Auth always looks people up by the lowercased email, so one 'Jane@x.com' saved by a script would lock Jane out and allow a second account for 'jane@x.com'. All 288 trial emails pass; the rebuild fixture doesn't (step 2). Optionally the same on `owner_account_invite.email` and `broker.email`; their rows pass.
-- `two_factor.user_id` is unique: make `two_factor_user_idx` a unique index. Better Auth's setup checks for a row and then adds one, so two setups started at the same moment (two tabs) can leave two secrets, and codes from the scanned one may then be refused. Better Auth only asks for a plain index, so a unique one is compatible. The trial's 1 row passes.
 - Later: an open trip must have a region.
 
 **Indexes**
@@ -316,7 +316,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 | account | Sign-in methods (password or Google) | 288 | Good |
 | auth_verification | One-time email and reset tokens | 0 | Good |
 | rate_limit | Sign-in attempt counters | 2 | Good |
-| two_factor | Admin authenticator secrets | 1 | Good |
+| two_factor | Authenticator secrets, unused since two-factor sign-in was removed (2026-11-02) | 1 | Drop (section 5) |
 | customer | Everyone KOS deals with, login or not: contact, consent, Stripe customer | 111 | Small fixes (4.5) |
 | broker | Someone paid a commission, on the team or outside | 3 | Small fixes (dead payout columns, 4.5) |
 | owner_account | Who a boat belongs to and who KOS pays | 4 | Small fixes (4.2, 2 checks) |
@@ -348,14 +348,14 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 
 **Step 2: one cleanup migration on the trial DB (no decision needed).**
 - **Types:** `license_expiry` and `insurance_expiry` become dates. `license_type` becomes a list, backfilled, and `uscg_licensed` is dropped.
-- **Drops:** `user.status` and both profile statuses with their enums. The two currency columns, `trip_boat.rate_id`, the notification columns, `username`, the user address fields, the broker payout columns, the empty boat columns and `inbound_email.received_at`.
+- **Drops:** `user.status` and both profile statuses with their enums. The two currency columns, `trip_boat.rate_id`, the notification columns, `username`, the user address fields, the broker payout columns, the empty boat columns, `inbound_email.received_at`, and the two-factor table and columns (`two_factor`, `user.two_factor_enabled`, `session.two_factor_verified_at`).
 - **Indexes:** the duplicate and useless ones out, the five useful ones in.
-- **Checks:** all the ones in section 5 (including lowercase `user.email` and the unique `two_factor.user_id`), and RESTRICT on `trip_boat_crew.user_id`. `event.subject_user_id` stays CASCADE (4.7).
+- **Checks:** all the ones in section 5 (including lowercase `user.email`), and RESTRICT on `trip_boat_crew.user_id`. `event.subject_user_id` stays CASCADE (4.7).
 - **Data:** `display_title` nulls, '' labels to NULL, `featured_order`, the 521 ft typo and the inquiry durations. (The "missing broker row" was dropped from this list on 2026-10-30: the one broker-role login without a broker row is the throwaway test admin made for the night's browser checks, not a real broker. It was deleted after the checks, with its session and guest record.)
 
 **Safety rules for this migration** (from the night's auth and schema review, 2026-10-30):
 - **Lowercase `user.email`.** Every trial row passes, but the rebuild rehearsal (`db:rehearse --fixtures`) doesn't: `database/scripts/rebuild-fixtures.sql` deliberately adds a 'Dup.Guest@example.com' login next to 'dup.guest@example.com'. A plain lowercase UPDATE won't help, because the pair then collides on the unique email. Change that fixture row, or give the migration a rule for case-only duplicates, in the same change.
-- **Unique `two_factor.user_id`.** Safe as it stands: 1 row, and `reset-admin-2fa.ts` deletes by user.
+- **The two-factor table and columns can go with no code change in `auth.ts`.** Since 2026-11-02 Better Auth doesn't know them (no `twoFactor` plugin, no session field, not in the adapter's schema map), so its schema check doesn't look for them. Take `twoFactors.table.ts`, its export and the two column definitions out of the Drizzle schema in the same change, or `schema-sync check` fails.
 - **Dropping `username` must change the code in the same change.** Better Auth compares the code's table definitions with its own config before every auth call, page loads included. If the column leaves the Drizzle table while `auth.ts` still lists it, every sign-in fails; the other way round (out of `auth.ts`, still a NOT NULL column) fails too. TypeScript catches neither. In one change: take it out of `auth.ts` (`additionalFields`, the create hook, `makeUsername`), the readers (admin search, `profile.service.ts` and `profile.types.ts`, `ProfileIdentity.tsx`, which uses it as the fallback display name and needs a new one, `user.types.ts`, `user.service.ts`), the test fixtures (`test/db/setup.ts` and the other test files that insert it) and `rebuild-fixtures.sql`. Ship the code and the migration together; safest is to drop NOT NULL first and drop the column once the code is live. Write the rule into SCHEMA.md: a Better Auth table can't gain a required column without a default.
 - **The one bad user phone: fix it by asking, not by adding +1.** It's marked verified, but it's 10 digits starting with 0, so it isn't a US or Canadian number; it looks like a foreign number written the local way. Adding +1 would pass the CHECK and give a number no text can reach. Get the real number and country from the guest (or Luke), or set its `phone_verified` to false, and only then add the E.164 CHECK. Same for the 1 owner contact phone. The rebuild fixture's '305-555-0101' on a user also fails the CHECK, so change it too (or normalize phones in the migration). The cause is `formatPhoneNumberE164` turning any 10 digits into +1….
 

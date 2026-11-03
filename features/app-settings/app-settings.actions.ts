@@ -8,7 +8,7 @@ import type { Policy } from "@/shared/domain/policy";
 import { type ActionResponse } from "@/shared/lib/types/types";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 
-/** Save one row of the settings screen (admins). A thin wrapper over app-settings.data.ts. */
+/** Save one row of the settings screen (super admins). A thin wrapper over app-settings.data.ts. */
 export async function updatePolicyAction(raw: unknown): Promise<ActionResponse<Policy>> {
   try {
     const saved = await settings.updatePolicy(raw);

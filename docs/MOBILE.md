@@ -195,8 +195,7 @@ below still hold for how each piece works.
 **Built as a trial (2026-10-31):** sign in or join, the profile, and editing it.
 
 - **Sign-in in the app:** an email code (a new email makes the account, as on the site),
-  or a password, then the authenticator step for an account with two-step sign-in. Same
-  accounts as kosyachts.com.
+  or a password. Same accounts as kosyachts.com.
 - **The app's client:** Better Auth's `expoClient` (`@better-auth/expo/client`) with
   `expo-secure-store`, so the session lives in the iPhone's keychain. Every call carries
   `Origin: kosyachts://`.

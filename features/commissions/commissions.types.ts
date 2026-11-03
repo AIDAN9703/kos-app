@@ -15,6 +15,8 @@ export interface CommissionsBoardVM {
   payroll: (PayrollMonth & { prevMonth: string; nextMonth: string }) | null;
   /** Everything still owed, estimates included: the Commissions pill's total. */
   owedCents: number;
+  /** Mark paid: a super admin's (commission:manage). */
+  canPay: boolean;
 }
 
 /**

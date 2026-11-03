@@ -16,6 +16,7 @@ import { owedNowByOwner } from "@/features/owner-payouts/queries/payouts.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
+import { isTeamLogin } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import type { AdminUserAccount } from "@/features/users/user.types";
 import { isFollowableAddress, normalizeEmail } from "@/shared/domain/contact";
@@ -39,6 +40,7 @@ import {
   type TripEmailLag,
 } from "./domain/people";
 import type {
+  AddPersonChoices,
   PaidBy,
   PeopleListItem,
   PeopleListVM,
@@ -371,6 +373,13 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
   const tripEmailLag =
     customer && account && emailFollowsLogin ? await tripEmailLagOf(customer, account) : null;
 
+  // Someone else's staff or broker login is a super admin's to change (user.data.ts).
+  const teamLoginLocked =
+    account !== null &&
+    userId !== me.id &&
+    isTeamLogin(account.roles) &&
+    !can(me, { team: ["manage"] });
+
   const name =
     customer?.name.trim() ||
     account?.name.trim() ||
@@ -427,8 +436,9 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     stripeHref: stripeCustomerHref(customer?.stripeCustomerId ?? account?.stripeCustomerId ?? null),
     can: {
       editCustomer: can(me, { customer: ["edit"] }),
-      editLogin: can(me, { user: ["update"] }),
-      setRoles: can(me, { user: ["set-role"] }),
+      editLogin: can(me, { user: ["update"] }) && !teamLoginLocked,
+      editCaptain: can(me, { user: ["update"] }),
+      setRoles: can(me, { team: ["manage"] }),
       editCommission: can(me, { commission: ["manage"] }),
       isSelf: userId === me.id,
     },
@@ -438,6 +448,12 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
 
 /** One read per request: the page and its tab title share it. */
 export const getPersonPage = cache(readPersonPage);
+
+/** What Add person offers the viewer. */
+export async function getAddPersonChoices(): Promise<AddPersonChoices> {
+  const me = await assertCan({ customer: ["edit"] });
+  return { staff: can(me, { team: ["manage"] }), broker: can(me, { commission: ["manage"] }) };
+}
 
 /** Add person, guest: finds them by email or phone first, so nobody is added twice. */
 export async function addGuest(raw: unknown): Promise<{ customerId: string; created: boolean }> {

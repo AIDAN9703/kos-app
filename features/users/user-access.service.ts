@@ -51,8 +51,8 @@ export async function addUserRole(
 }
 
 /**
- * The roles to store after an admin edits the assignable ones: keeps captain
- * and crew (managed elsewhere) and replaces the rest.
+ * The roles to store after a super admin edits the assignable ones: keeps
+ * captain and crew (managed elsewhere) and replaces the rest.
  */
 export function mergeAssignableRoles(currentRole: string | null, picked: AssignableRole[]): Role[] {
   const kept = parseRoles(currentRole).filter((role) => role === "captain" || role === "crew");

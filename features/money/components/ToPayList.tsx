@@ -15,7 +15,7 @@ import type {
   ProblemRow,
   RefundRow,
   StripeShortRow,
-  ToPay,
+  ToPayVM,
   ZelleRow,
 } from "../money.types";
 import { dayLabel, money, MoneyChip, MoneyGroup, MoneyRow, RowLink } from "./MoneyRow";
@@ -43,6 +43,9 @@ const tripHref = (id: string) => `/admin/trips/${id}`;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** In place of Mark sent for someone who can't send it. */
+const SUPER_ADMIN_SENDS = "A super admin sends it";
+
 function TripLine({
   row,
   children,
@@ -65,7 +68,7 @@ function DueChip({ row }: { row: ZelleRow }) {
   return <MoneyChip tone="neutral">Due {dayLabel(row.dueOn)}</MoneyChip>;
 }
 
-function Zelle({ row }: { row: ZelleRow }) {
+function Zelle({ row, canSend }: { row: ZelleRow; canSend: boolean }) {
   return (
     <MoneyRow
       href={ownerHref(row.ownerAccountId)}
@@ -90,23 +93,27 @@ function Zelle({ row }: { row: ZelleRow }) {
       }
       amountCents={row.amountCents}
       action={
-        <MarkSentButton
-          target={{
-            ownerAccountId: row.ownerAccountId,
-            ownerName: row.ownerName,
-            tripBoatId: row.tripBoatId,
-            tripLabel: `${row.tripRef} · ${row.boatName}, ended ${dayLabel(row.endedOn)}`,
-            zelleContact: row.zelleContact,
-            amountCents: row.amountCents,
-          }}
-        />
+        canSend ? (
+          <MarkSentButton
+            target={{
+              ownerAccountId: row.ownerAccountId,
+              ownerName: row.ownerName,
+              tripBoatId: row.tripBoatId,
+              tripLabel: `${row.tripRef} · ${row.boatName}, ended ${dayLabel(row.endedOn)}`,
+              zelleContact: row.zelleContact,
+              amountCents: row.amountCents,
+            }}
+          />
+        ) : (
+          SUPER_ADMIN_SENDS
+        )
       }
     />
   );
 }
 
 /** A guest's refund paid back by hand: send it, then Mark sent. */
-function GuestRefund({ row }: { row: RefundRow }) {
+function GuestRefund({ row, canSend }: { row: RefundRow; canSend: boolean }) {
   return (
     <MoneyRow
       href={tripHref(row.tripId)}
@@ -130,16 +137,20 @@ function GuestRefund({ row }: { row: RefundRow }) {
       }
       amountCents={row.amountCents}
       action={
-        <MarkSentButton
-          target={{
-            kind: "refund",
-            refundId: row.refundId,
-            guestName: row.guestName,
-            tripLabel: `${row.tripRef}, refund promised ${dayLabel(row.sinceOn)}`,
-            method: row.method,
-            amountCents: row.amountCents,
-          }}
-        />
+        canSend ? (
+          <MarkSentButton
+            target={{
+              kind: "refund",
+              refundId: row.refundId,
+              guestName: row.guestName,
+              tripLabel: `${row.tripRef}, refund promised ${dayLabel(row.sinceOn)}`,
+              method: row.method,
+              amountCents: row.amountCents,
+            }}
+          />
+        ) : (
+          SUPER_ADMIN_SENDS
+        )
       }
     />
   );
@@ -256,14 +267,15 @@ function Problem({ row }: { row: ProblemRow }) {
 
 /**
  * To pay: money someone has to send or look at (PORTALS 9.9, 8.7). Send by
- * Zelle has Mark sent, for owners and for guests' refunds paid back by hand;
+ * Zelle has Mark sent, for owners and for guests' refunds paid back by hand
+ * (a super admin's; anyone else reads who sends it);
  * direct deposit goes out on its own and only says when; a decision takes
  * the suggested pay in place (Use $480) or opens the trip (Set); problems
  * open Stripe (the balance is short) or the owner (a failed payout). Each
  * row has at most one gold button, its next step. Only the groups with rows
  * show: no Send by Zelle panel means nothing to send by hand.
  */
-export function ToPayList({ data }: { data: ToPay }) {
+export function ToPayList({ data }: { data: ToPayVM }) {
   if (data.groups.length === 0) {
     return (
       <EmptyState title="Nothing to pay">
@@ -279,9 +291,9 @@ export function ToPayList({ data }: { data: ToPay }) {
           {group.rows.map((row) => {
             switch (row.kind) {
               case "ZELLE":
-                return <Zelle key={row.key} row={row} />;
+                return <Zelle key={row.key} row={row} canSend={data.canPayOwners} />;
               case "REFUND":
-                return <GuestRefund key={row.key} row={row} />;
+                return <GuestRefund key={row.key} row={row} canSend={data.canRefund} />;
               case "AUTO":
                 return <Auto key={row.key} row={row} />;
               case "DECISION":

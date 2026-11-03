@@ -274,6 +274,7 @@ export default async function PersonPage({
                     deactivated={person.account.deactivated}
                     canDelete={person.account.canDelete}
                     isSelf={person.can.isSelf}
+                    canChangeLogin={person.can.editLogin}
                     captainStatus={person.account.captainStatus}
                     crewStatus={person.account.crewStatus}
                     openPromote={promote}
@@ -288,7 +289,10 @@ export default async function PersonPage({
           ) : null}
           {person.deactivated && person.account ? (
             <p className="border-t border-glass-border px-5 py-3.5 text-sm text-muted-foreground">
-              They can&apos;t sign in. Reactivate them from the ⋯ menu.
+              They can&apos;t sign in.{" "}
+              {person.can.editLogin
+                ? "Reactivate them from the ⋯ menu."
+                : "A super admin can reactivate them."}
             </p>
           ) : null}
         </GlassHero>
@@ -307,7 +311,7 @@ export default async function PersonPage({
             <CaptainDetails
               userId={person.account.id}
               captain={person.captain}
-              canEdit={person.can.editLogin}
+              canEdit={person.can.editCaptain}
               now={now}
             />
           ) : null}

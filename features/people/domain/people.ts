@@ -8,12 +8,24 @@ import { formatBps as percentFromBps } from "@/shared/money/cents";
  * page show, and decide which id is a person's one home (PORTALS 3.4).
  */
 
-/** The chips a person can carry (PORTALS 2.2), in the order they show. */
-export const PERSON_ROLES = ["staff", "broker", "owner", "captain", "crew", "guest"] as const;
+/**
+ * The chips a person can carry (PORTALS 2.2), in the order they show. A
+ * super admin is an admin too, with the one chip: Super admin.
+ */
+export const PERSON_ROLES = [
+  "superadmin",
+  "admin",
+  "broker",
+  "owner",
+  "captain",
+  "crew",
+  "guest",
+] as const;
 export type PersonRole = (typeof PERSON_ROLES)[number];
 
 export const PERSON_ROLE_LABELS: Record<PersonRole, string> = {
-  staff: "Staff",
+  superadmin: "Super admin",
+  admin: "Admin",
   broker: "Broker",
   owner: "Owner",
   captain: "Captain",
@@ -86,7 +98,9 @@ export interface PersonFacts {
   image: string | null;
   hasLogin: boolean;
   deactivated: boolean;
-  staff: boolean;
+  superadmin: boolean;
+  /** The admin role, without super admin. */
+  admin: boolean;
   broker: boolean;
   /** In an owner (not KOS fleet), or the owner record itself. */
   owner: boolean;
@@ -142,20 +156,22 @@ export interface PersonRoleFacts {
 }
 
 /**
- * A person's chips: Staff for the admin role, Broker for the broker role or a
- * broker record, Owner for a place in an owner, Captain and Crew for theirs,
- * and Guest for a customer with trips or leads, or anyone with nothing else.
+ * A person's chips: Super admin or Admin for those roles, Broker for the
+ * broker role or a broker record, Owner for a place in an owner, Captain and
+ * Crew for theirs, and Guest for a customer with trips or leads, or anyone
+ * with nothing else.
  */
 export function rolesOfPerson(f: PersonRoleFacts): PersonRole[] {
   const has = (role: string) => f.userRoles.includes(role);
-  const staff = has("admin");
+  const superadmin = has("superadmin");
+  const admin = has("admin") && !superadmin;
   const broker = has("broker") || f.brokerRecordOnly;
   const captain = has("captain");
   const crew = has("crew");
   const owner = f.ownerMember;
-  const other = staff || broker || captain || crew || owner;
+  const other = superadmin || admin || broker || captain || crew || owner;
   const guest = !f.brokerRecordOnly && ((f.hasCustomer && f.dealings) || !other);
-  return personRoles({ staff, broker, owner, captain, crew, guest });
+  return personRoles({ superadmin, admin, broker, owner, captain, crew, guest });
 }
 
 /** Where a row opens: owner records on the owner face, everyone else on their person page. */

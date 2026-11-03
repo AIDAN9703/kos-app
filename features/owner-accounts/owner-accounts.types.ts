@@ -121,4 +121,6 @@ export interface AdminOwnerPayouts extends OwnerPayoutsOfAccount {
   /** Trips not over yet that nothing holds: owner pay not yet in their bank, and what's held for it. */
   upcomingUnpaidCents: number;
   upcomingHeldCents: number;
+  /** Mark sent, Void and their Zelle: a super admin's (payout:manage). */
+  canManage: boolean;
 }

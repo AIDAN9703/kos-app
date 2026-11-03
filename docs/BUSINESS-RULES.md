@@ -41,8 +41,9 @@ lists every one for Luke to confirm or change._
   - Most owners will never log in: KOS manages their boats. Any owner can be invited to
     the portal at any time.
   - KOS is the owner of record for its own 2 boats, which have no owner pay.
-- **2.4** **Staff.** Admins and brokers (sales). One person can hold several roles, and
-  can also be a customer or a captain.
+- **2.4** **Staff.** Super admins (Aidan and Luke), admins (the team) and brokers
+  (sales). One person can hold several roles, and can also be a customer or a captain.
+  What each may do is section 13.
 - **2.5** **Captains and crew** are KOS employees, paid through payroll outside the
   app. The app records who's on each trip and what they cost KOS.
 - **2.6** **Brokers** bring deals to KOS or work on them. Some are on the KOS team and
@@ -221,14 +222,15 @@ There are three ways, and all three make the same kind of record: a **trip**.
   left and when it's due.
 
 ## 9. Changes, cancellations and refunds
-- **9.1** **Refunds are decided by staff, case by case**, for now. The boat's
+- **9.1** **Refunds are decided by a super admin, case by case**, for now. The boat's
   cancellation policy is a guide, not a rule the app applies. The app records every
   refund: the amount, the reason, and who decided. When a refund lowers what the trip
   costs (a goodwill refund, or a refund on a cancellation), it also goes on the trip as
   a negative line, so the guest never shows as owing it. Refunding money paid twice
   doesn't.
 - **9.2** Staff cancel with a reason. Cancelling releases the date, and any open payment
-  link stops working. A refund never cancels a trip by itself, not even a full one.
+  link stops working. A refund never cancels a trip by itself, not even a full one. An
+  admin cancels a paid trip with nothing back; a super admin refunds it after.
 - **9.3** **The owner's pay on a cancelled trip.** The owner gets the same share of
   whatever money KOS keeps as they would have had of the full price ❓. Once staff have
   decided the refund, the app suggests the owner's amount, and staff can change it.
@@ -298,19 +300,24 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 ## 13. Who can do what (staff)
 
-| Action | Broker (sales) | Admin |
-|---|---|---|
-| Inquiries, customers, trips and quotes | ✓ | ✓ |
-| Record a Zelle, cash or check payment | ✓ | ✓ |
-| Confirm a trip, assign a captain | ✓ | ✓ |
-| Give a discount up to 10% ❓ | ✓ | ✓ |
-| A bigger discount, "pay later", cancelling a paid trip, refunds | | ✓ |
-| Owner payouts, owner records, settings, staff accounts | | ✓ |
-| See their own commissions (when built) | ✓ | ✓ |
-| Set commission rates, record commission payments (when built) | | ✓ |
+| Action | Broker (sales) | Admin | Super admin |
+|---|---|---|---|
+| Inquiries, customers, trips and quotes | ✓ | ✓ | ✓ |
+| Record a Zelle, cash or check payment | ✓ | ✓ | ✓ |
+| Confirm a trip, assign a captain | ✓ | ✓ | ✓ |
+| Give a discount up to 10% ❓ | ✓ | ✓ | ✓ |
+| A bigger discount, "pay later", cancelling a paid trip | | ✓ | ✓ |
+| Owner records, and making someone a captain or crew | | ✓ | ✓ |
+| Read the settings | | ✓ | ✓ |
+| Refunds | | | ✓ |
+| Owner payouts, and an owner's Zelle | | | ✓ |
+| Change the settings | | | ✓ |
+| Staff and broker logins: access, adding one, its email, a password link, deactivating | | | ✓ |
+| See their own commissions | ✓ | ✓ | ✓ |
+| Set commission rates, record commission payments | | | ✓ |
 
 - **13.1** Every money action is logged: who, when, and what changed.
-- **13.2** Admins sign in with two-factor authentication.
+- **13.2** No two-factor sign-in, for anyone (Luke, 2026-11-02).
 
 ## 14. Messages
 

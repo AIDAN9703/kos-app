@@ -42,6 +42,8 @@ interface EditableFieldProps {
   aside?: ReactNode;
   /** The muted words with no value ("Not provided" unless said). */
   empty?: string;
+  /** Shown without its pencil (UI-GUIDE, Read-only). */
+  readOnly?: boolean;
   onSave: (values: Record<string, string | null>) => Promise<ActionResponse<null>>;
 }
 
@@ -67,6 +69,7 @@ export function EditableField({
   editDescription,
   aside,
   empty = "Not provided",
+  readOnly = false,
   onSave,
 }: EditableFieldProps) {
   const { toast } = useToast();
@@ -144,14 +147,16 @@ export function EditableField({
             <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>
           ) : null}
         </div>
-        <button
-          type="button"
-          onClick={begin}
-          aria-label={`Edit ${label.toLowerCase()}`}
-          className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
-        >
-          <Pencil className="size-3.5" />
-        </button>
+        {readOnly ? null : (
+          <button
+            type="button"
+            onClick={begin}
+            aria-label={`Edit ${label.toLowerCase()}`}
+            className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground"
+          >
+            <Pencil className="size-3.5" />
+          </button>
+        )}
       </div>
     );
   }

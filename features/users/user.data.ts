@@ -4,7 +4,7 @@ import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { recordRoleChange } from "@/features/users/use-cases";
 import { recordDeactivation } from "@/features/users/use-cases/record-deactivation";
 import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
-import type { AssignableRole } from "@/features/users/user-roles.constants";
+import { isTeamLogin, type AssignableRole } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import {
   assignableRolesSchema,
@@ -16,15 +16,17 @@ import {
 import { staffActor } from "@/shared/lib/auth/actor";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
-import { invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
+import { AccessDenied, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /**
  * Logins (admins): a person's account on their People page, and changes to
  * it. Each function checks Better Auth's user permissions (get, create,
- * update, set-role, ban, delete). People manage their own accounts through
+ * update, set-role, ban, delete). The team's logins are a super admin's
+ * (team:manage): their access, adding one, and changing a staff or broker
+ * login (assertMayChangeLogin). People manage their own accounts through
  * profile.data.ts instead. The People list and the person page read through
  * features/people/people.data.ts.
  *
@@ -52,6 +54,20 @@ function requireUserId(id: string): void {
   if (!isUuid(id)) throw new UserFacingError("User not found", 404);
 }
 
+/**
+ * `me` may change this login: their own, or someone else's staff or broker
+ * one only with team:manage, so an admin can't take over a founder's
+ * account (a new email, then a password link to it).
+ */
+async function assertMayChangeLogin(me: SessionUser, id: string): Promise<void> {
+  requireUserId(id);
+  const roles = await userService.getRoles(id);
+  if (!roles) throw new UserFacingError("User not found", 404);
+  if (id !== me.id && isTeamLogin(roles) && !can(me, { team: ["manage"] })) {
+    throw new AccessDenied("Only a super admin can change a staff or broker login.");
+  }
+}
+
 // ============================================================================
 // WRITES
 // ============================================================================
@@ -69,7 +85,10 @@ export async function createUser(
   const me = await assertCan({ user: ["create"] });
   const parsed = createUserSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
-  if (parsed.data.roles.length > 0) await assertCan({ user: ["set-role"] });
+  // Every assignable role is the team's.
+  if (parsed.data.roles.length > 0 && !can(me, { team: ["manage"] })) {
+    throw new AccessDenied("Only a super admin can add admins and brokers.");
+  }
   const { id } = await userService.createUser(parsed.data);
 
   let accessIncomplete = false;
@@ -94,20 +113,27 @@ export async function createUser(
 /** Change a person's name, email or phone (one row of their page). */
 export async function updateUserDetails(id: string, input: UpdateUserDetailsInput): Promise<void> {
   const me = await assertCan({ user: ["update"] });
-  requireUserId(id);
+  await assertMayChangeLogin(me, id);
   const parsed = updateUserDetailsSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
   const { changes } = await userService.updateDetails(id, parsed.data);
   await runUseCase(recordLoginDetailsChange, { userId: id, changes }, staffActor(me));
 }
 
-/** Set someone's admin / broker / owner access. You can't take away your own admin. */
+/**
+ * Set someone's admin, super admin and broker access (super admins). You
+ * can't take away your own admin or super admin, so a super admin is always
+ * left: only a super admin can take it from someone else.
+ */
 export async function setUserAccess(id: string, roles: AssignableRole[]): Promise<void> {
   const me = await assertCan({ user: ["set-role"] });
+  if (!can(me, { team: ["manage"] })) {
+    throw new AccessDenied("Only a super admin can change someone's access.");
+  }
   requireUserId(id);
   const picked = assignableRolesSchema.parse(roles);
-  if (id === me.id && !picked.includes("admin")) {
-    throw new UserFacingError("You can't remove your own admin access.");
+  if (id === me.id && !picked.includes("superadmin")) {
+    throw new UserFacingError("You can't remove your own super admin access.");
   }
   const { before, after } = await userService.setAssignableRoles(id, picked);
   await recordRoles(me, id, before, after);
@@ -115,8 +141,8 @@ export async function setUserAccess(id: string, roles: AssignableRole[]): Promis
 
 /** Email them a link to choose a new password (or their first one). */
 export async function sendUserPasswordEmail(id: string): Promise<void> {
-  await assertCan({ user: ["update"] });
-  requireUserId(id);
+  const me = await assertCan({ user: ["update"] });
+  await assertMayChangeLogin(me, id);
   const profile = await userService.getUserOption(id);
   if (!profile) throw new UserFacingError("User not found", 404);
   await userService.sendPasswordEmail(profile.email);
@@ -125,10 +151,11 @@ export async function sendUserPasswordEmail(id: string): Promise<void> {
 /**
  * Deactivate (signed out everywhere, can't sign in; history kept) or
  * reactivate. Logged on the person with who did it (recordDeactivation).
+ * Never your own, so the last super admin stays.
  */
 export async function setUserDeactivated(id: string, deactivated: boolean): Promise<void> {
   const me = await assertCan({ user: ["ban"] });
-  requireUserId(id);
+  await assertMayChangeLogin(me, id);
   if (id === me.id) throw new UserFacingError("You can't deactivate your own account.");
   const { wasDeactivated } = await userService.setDeactivated(id, deactivated);
   await runUseCase(recordDeactivation, { userId: id, wasDeactivated, deactivated }, staffActor(me));
@@ -137,7 +164,7 @@ export async function setUserDeactivated(id: string, deactivated: boolean): Prom
 /** Delete an account outright — only one with no trips or history. */
 export async function deleteUser(id: string): Promise<void> {
   const me = await assertCan({ user: ["delete"] });
-  requireUserId(id);
+  await assertMayChangeLogin(me, id);
   if (id === me.id) throw new UserFacingError("You can't delete your own account here.");
   await userService.deleteUser(id);
 }

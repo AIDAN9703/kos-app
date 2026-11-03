@@ -34,7 +34,7 @@ const BALANCE_CENTS = TOTAL_CENTS - DEPOSIT_CENTS;
 
 /** KOS-1042's shape: the deposit by card, then the balance by Zelle. */
 async function paidByCardAndZelle() {
-  const staff = await makeStaff();
+  const staff = await makeStaff(["admin", "superadmin"]);
   const guest = await makeGuest();
   const boat = await makeBoat();
   const trip = await makeQuotedTrip(staff.actor, boat.boatId);
@@ -237,7 +237,7 @@ describe("Cancel and refund", () => {
   });
 
   it("decides the owner's pay with the cancel, so no decision is left waiting", async () => {
-    const staff = await makeStaff();
+    const staff = await makeStaff(["admin", "superadmin"]);
     const guest = await makeGuest();
     const { ownerAccountId } = await makeOwner();
     const boat = await makeBoat({ ownerAccountId });

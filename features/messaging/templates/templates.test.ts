@@ -441,11 +441,7 @@ describe("the account templates", () => {
 
   it("no account email carries a confirm link any more", () => {
     const names = TEMPLATE_NAMES.filter((name) => name.startsWith("auth."));
-    expect(names.sort()).toEqual([
-      "auth.reset_password",
-      "auth.sign_in_code",
-      "auth.two_factor_notice",
-    ]);
+    expect(names.sort()).toEqual(["auth.reset_password", "auth.sign_in_code"]);
   });
 
   it("the account setup variant of the reset email keeps today's invitation copy", () => {

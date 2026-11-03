@@ -33,7 +33,7 @@ import { payCommissions } from "./use-cases";
  * were paid, worked out from each trip's money now, and Mark paid.
  * - Money > Commissions and its Broker rates: commission:view-all (admins).
  * - A broker's own Earnings: commission:view-own, their broker record only.
- * - Mark paid, and editing a broker's rate: commission:manage.
+ * - Mark paid, and editing a broker's rate: commission:manage (super admins).
  */
 
 /** Paid lines this far back cover "paid this year" in any time zone. */
@@ -54,7 +54,7 @@ async function loadLines(
 
 /** Money > Commissions: every broker's lines, and the payroll list for `month` ("YYYY-MM"; a bad one is ignored). */
 export async function getCommissionsBoard(o: { month?: unknown } = {}): Promise<CommissionsBoardVM> {
-  await assertCan({ commission: ["view-all"] });
+  const me = await assertCan({ commission: ["view-all"] });
   const now = new Date();
   const today = localDate(now, DEFAULT_TIMEZONE);
   const { rows, lines } = await loadLines({}, now);
@@ -69,6 +69,7 @@ export async function getCommissionsBoard(o: { month?: unknown } = {}): Promise<
       nextMonth: shiftMonth(payroll.month, 1),
     },
     owedCents: owedCents(lines),
+    canPay: can(me, { commission: ["manage"] }),
   };
 }
 

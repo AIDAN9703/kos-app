@@ -7,7 +7,7 @@ import { EditableField } from "@/shared/components/EditableField";
 import type { PersonPageVM } from "../people.types";
 import { PersonAccess } from "./PersonAccess";
 import { sameLoginEmail } from "./PersonDetails";
-import { ReadOnlyRow, VerifiedChip } from "./PersonRows";
+import { ReadOnlyRow, VerifiedChip, VerifiedValue } from "./PersonRows";
 
 const SIGN_IN_LABELS: Record<string, string> = {
   credential: "Email and password",
@@ -15,12 +15,12 @@ const SIGN_IN_LABELS: Record<string, string> = {
 };
 
 /**
- * Their login details: their admin and broker access (its own pencil), the
- * email they sign in with (a guest whose email follows it has it on Details'
- * Email row, with the pencil, so this row only says so; a guest with a relay
- * or stand-in login address keeps this row's pencil), how they sign in, and
- * two-step sign-in for staff. When they joined is in the header; password
- * emails, captain and crew, and deactivating are in the ⋯ menu.
+ * Their login details: their admin, super admin and broker access (its own
+ * pencil, for a super admin), the email they sign in with (a guest whose
+ * email follows it has it on Details' Email row, with the pencil, so this row
+ * only says so; a guest with a relay or stand-in login address keeps this
+ * row's pencil), and how they sign in. When they joined is in the header;
+ * password emails, captain and crew, and deactivating are in the ⋯ menu.
  */
 export function PersonLogin({
   person,
@@ -30,7 +30,6 @@ export function PersonLogin({
   account: AdminUserAccount;
 }) {
   const save = (values: Record<string, string | null>) => updateUserDetails(account.id, values);
-  const isStaff = account.roles.includes("admin") || account.roles.includes("broker");
   const same = sameLoginEmail(person);
   const ownEmail = person.customer !== null && !same;
 
@@ -57,7 +56,9 @@ export function PersonLogin({
           onSave={save}
         />
       ) : ownEmail ? (
-        <ReadOnlyRow label="Signs in with">{account.email}</ReadOnlyRow>
+        <ReadOnlyRow label="Signs in with">
+          <VerifiedValue value={account.email} verified={account.emailVerified} />
+        </ReadOnlyRow>
       ) : null}
       <ReadOnlyRow label="How they sign in">
         {account.signInMethods.length > 0 ? (
@@ -66,11 +67,6 @@ export function PersonLogin({
           <span className="text-warning">Not set up yet: they haven&apos;t chosen a password</span>
         )}
       </ReadOnlyRow>
-      {isStaff ? (
-        <ReadOnlyRow label="Two-step sign-in">
-          {account.twoFactorEnabled ? "On" : <span className="font-medium text-warning">Off</span>}
-        </ReadOnlyRow>
-      ) : null}
     </GlassPanel>
   );
 }

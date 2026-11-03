@@ -7,6 +7,6 @@ export const metadata: Metadata = { title: "Settings · Admin" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminSettingsPage() {
-  const policy = await getPolicyForAdmin();
-  return <AdminSettingsClient policy={policy} />;
+  const { policy, canEdit } = await getPolicyForAdmin();
+  return <AdminSettingsClient policy={policy} canEdit={canEdit} />;
 }

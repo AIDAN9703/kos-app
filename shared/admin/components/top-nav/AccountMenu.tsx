@@ -46,9 +46,9 @@ export function AccountMenuLink({
 
 /**
  * The avatar, the same menu in every portal: who's signed in; the portal's
- * own items (`children`: the admin's two-factor sign-in, the owner's Team,
- * owner switch and way out); the person's other portals, under the names the
- * title's switcher uses (PORTAL_LINKS); the public website; and sign out.
+ * own items (`children`: the owner's Team, owner switch and way out); the
+ * person's other portals, under the names the title's switcher uses
+ * (PORTAL_LINKS); the public website; and sign out.
  */
 export function AccountMenu({
   user,

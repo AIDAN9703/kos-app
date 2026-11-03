@@ -384,7 +384,7 @@ the rest come with a suggested default you can just confirm.
 | J1 ★ | Which staff jobs exist? | Admin, broker, captain, crew | Admin, sales, operations, finance, captain, crew |
 | J2 ★ | Can one person hold several roles? | The login supports several, but staff can only be given admin or broker | Yes (a captain can also be a guest or an owner) |
 | J3 ◆ | Who can refund, waive fees, discount, book without payment, confirm? | Brokers can book unpaid and confirm | Tighten per job |
-| J4 ◆ | Two-factor sign-in for staff | None | Yes, for admin and finance |
+| J4 ◆ | Two-factor sign-in for staff | None | No one (Luke, 2026-11-02) |
 | J5 ◆ | A log of who did what with money | Partly (timeline events) | Every money action logged |
 
 ### K. Reporting and accounting

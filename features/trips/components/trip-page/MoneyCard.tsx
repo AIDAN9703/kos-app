@@ -282,7 +282,7 @@ function PaymentMenu({ trip, paymentId }: { trip: TripPageVM; paymentId: string 
   const canRefund =
     trip.viewer.canRefund && rights.canEdit && p.state === "SUCCEEDED" && p.refundableCents > 0;
   const canCorrect =
-    trip.viewer.canRefund &&
+    trip.viewer.canCorrectPayments &&
     rights.canEdit &&
     p.state === "SUCCEEDED" &&
     manual &&

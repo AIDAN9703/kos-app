@@ -12,7 +12,7 @@ import { PeoplePagination } from "@/features/people/components/PeoplePagination"
 import { PeopleTable } from "@/features/people/components/PeopleTable";
 import { PeopleToolbar } from "@/features/people/components/PeopleToolbar";
 import { peopleFiltersFor } from "@/features/people/domain/people";
-import { listPeoplePage } from "@/features/people/people.data";
+import { getAddPersonChoices, listPeoplePage } from "@/features/people/people.data";
 import { peopleSearchParamsCache } from "@/features/people/searchParams";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassPage } from "@/shared/admin/components/glass";
@@ -31,6 +31,7 @@ export default async function PeoplePage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await peopleSearchParamsCache.parse(searchParams);
+  const addable = await getAddPersonChoices();
 
   if (params.list === "email") {
     const contacts = await contactSearchParamsCache.parse(searchParams);
@@ -74,7 +75,7 @@ export default async function PeoplePage({
         >
           <ContactsTable contacts={result.contacts} />
         </AdminListShell>
-        <AddPersonSheet />
+        <AddPersonSheet can={addable} />
       </GlassPage>
     );
   }
@@ -111,7 +112,7 @@ export default async function PeoplePage({
           searching={Boolean(text) || only.length > 0}
         />
       </AdminListShell>
-      <AddPersonSheet />
+      <AddPersonSheet can={addable} />
     </GlassPage>
   );
 }

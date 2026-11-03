@@ -61,7 +61,6 @@ class UserService {
         profileImage: users.profileImage,
         role: users.role,
         banned: users.banned,
-        twoFactorEnabled: users.twoFactorEnabled,
         createdAt: users.createdAt,
         // The Stripe customer is the person's customer record's (one per account).
         stripeCustomerId: customers.stripeCustomerId,
@@ -91,7 +90,6 @@ class UserService {
       profileImage: row.profileImage,
       roles: parseRoles(row.role),
       deactivated: Boolean(row.banned),
-      twoFactorEnabled: row.twoFactorEnabled,
       createdAt: row.createdAt,
       stripeCustomerId: row.stripeCustomerId,
       signInMethods,
@@ -253,7 +251,7 @@ class UserService {
     return { changes };
   }
 
-  /** Replace the admin / broker roles (captain and crew are kept). Returns the roles before and after. */
+  /** Replace the admin, super admin and broker roles (captain and crew are kept). Returns the roles before and after. */
   async setAssignableRoles(
     id: string,
     picked: AssignableRole[]
@@ -329,6 +327,16 @@ class UserService {
       )
       .orderBy(desc(users.createdAt))
       .limit(50);
+  }
+
+  /** A login's roles, or null when there's no such login. */
+  async getRoles(id: string): Promise<Role[] | null> {
+    const [row] = await db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    return row ? parseRoles(row.role) : null;
   }
 
   /** One person's id, name, email and phone. */

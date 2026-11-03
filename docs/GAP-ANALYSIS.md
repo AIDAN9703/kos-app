@@ -115,7 +115,7 @@ migrations set the pace.
 | Brokers and commissions | Brokers can book a trip with $0 paid and cancel paid trips, but can't record a Zelle payment. One "assigned" field, overwritten when a deal is reassigned. | **Reshape:** claiming, plus "brought by" and "worked by" on every trip. Commissions are **new**, and later. | S–M now, M later |
 | Roles and permissions | Logins already hold a list of roles, and every check goes through one door (`assertCan`). "Record a payment" and "pay an owner" share one permission. | **Reshape** to the permission table in rule 13, with those two permissions split | M |
 | Money log | `booking_event` misses manual payments, owner-pay edits, payouts and role changes | **Reshape** into one event history | M |
-| Two-factor sign-in | None. Better Auth's plugin skips Google and texted-code sign-in, so it has to be enforced at the admin door. | **New** | M |
+| Two-factor sign-in | None. | **Dropped** (2026-11-02, Luke: not required for anyone) | — |
 
 ## 5. Calendar, messages and platform
 
@@ -197,7 +197,7 @@ are confirmed on prod.
 | **3. The trip** | See the list below | 4 weeks |
 | **4. Calendar and regions** | Busy times under one database rule, holds, blocking dates for staff and owners, flagging clashes with imported calendars, server checks, regions | 1.5 weeks |
 | **5. Paying on schedule, and messages** | Deposit % and due dates, reminders and overdue alerts, trips that complete themselves, the new emails, texting consent, marketing consent | 2 weeks |
-| **6. Owners and crew** | Owner portal changes, the owner's share on cancellations, captain checks, two-factor sign-in for admins | 1.5 weeks |
+| **6. Owners and crew** | Owner portal changes, the owner's share on cancellations, captain checks | 1.5 weeks |
 | **Later** | Broker commissions, refunds issued from the app, charging a saved card, trip credits, euros for Greece, the QuickBooks export, a captain view | — |
 
 Phase 3 covers:

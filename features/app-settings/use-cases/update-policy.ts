@@ -103,9 +103,9 @@ function describeChange(field: keyof PolicyPatch, before: Policy, after: Policy)
 }
 
 /**
- * Changes the policy numbers (settings:edit, so admins only). Writes the
- * settings.changed event with what changed, before and after, on the admin
- * who changed it. A patch that changes nothing writes nothing. New numbers
+ * Changes the policy numbers (settings:edit, so super admins only). Writes
+ * the settings.changed event with what changed, before and after, on the
+ * super admin who changed it. A patch that changes nothing writes nothing. New numbers
  * apply to new trips only: every trip keeps the ones it was priced with.
  */
 export const updatePolicy: UseCase<PolicyPatch, Policy> = async (ctx, input) => {

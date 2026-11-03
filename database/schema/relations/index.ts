@@ -27,7 +27,6 @@ export * from "./boatRates.relations";
 export * from "./events.relations";
 export * from "./messages.relations";
 export * from "./legacyQuoteLinks.relations";
-export * from "./twoFactors.relations";
 
 // Other relations
 export * from "./reviews.relations";

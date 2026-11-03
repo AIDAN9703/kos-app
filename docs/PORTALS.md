@@ -67,7 +67,7 @@ One word per idea, on every screen, in every email, in the assistant and in the 
 |---|---|---|
 | "Owner" for the staff member (board, inquiries, Log sheet) | **Assigned** | The staff member working the deal |
 | "Owner" for the boat's owner | **Owner** | Only ever the boat's owner (a person or a company) |
-| Customer, User | **Person** | Anyone KOS deals with. Their roles are chips: Guest, Owner, Captain, Crew, Broker, Staff. A login is a fact on their page. |
+| Customer, User | **Person** | Anyone KOS deals with. Their roles are chips: Guest, Owner, Captain, Crew, Broker, Admin, Super admin. A login is a fact on their page. |
 | Inquiry | **Lead** | A question with no boat or price yet |
 | House account, "KOS Yachts" | **KOS fleet** | The owner record for boats KOS itself owns |
 | Economics + Breakdown + Payments | **Money** (one card) | |
@@ -167,9 +167,17 @@ more often than that, Campaigns can come back as a seventh pill.
 | `/admin/marketing/contacts` | → `/admin/people?list=email` |
 | `/admin/assistant` | Kept, opened from search; no pill |
 | `/admin/settings` | `/admin/settings` (Business rules tab) |
-| `/admin/two-factor` | Unchanged |
 | *(new)* | `/admin/calendar`, `/admin/money?tab=collect\|pay\|commissions\|report`, `/admin/people/owners/[id]`, `/admin/trips/leads/[id]` |
 | `/admin/bookings/**`, `/brokers/deals/[id]` | Legacy redirects stay, for old email links |
+
+### 3.5 Admin and super admin
+The admin is one place for both. A super admin (Aidan and Luke) sees the same pages, with
+the buttons only they may press: refunds, owner payouts and an owner's Zelle, broker
+rates and Mark paid, Settings changes, and the team (the Access row, adding staff or a
+broker, and changing someone else's staff or broker login). An admin sees those as words
+instead: "Waiting for a super admin" on Needs you, "A super admin sends it" on To pay,
+"Read-only" on Broker rates and Settings, "Super admin · refund $120" in Trips' Next. Who
+holds which statement is ARCHITECTURE section 9.
 
 **`/admin/people/[id]`** takes a customer, user or broker id and redirects to one canonical
 person: the customer id when there is one, otherwise the user id, otherwise the broker
@@ -640,8 +648,8 @@ These are the 12 screens to mock up, plus notes for the rest.
   and `GlassStat`. Lists use `GlassPage fill`; every page shares one frame (see
   docs/UI-GUIDE.md, updated 2026-10-30).
 - **Controls:** round, fat pill controls. Glass secondary buttons, never outline.
-- **Chips:** coloured text chips with no icon circles. Role chips: Staff gold, Broker
-  violet, Owner pink, Captain cyan, Crew emerald, Guest sky, Deactivated red.
+- **Chips:** coloured text chips with no icon circles. Role chips: Super admin gold, Admin
+  indigo, Broker violet, Owner pink, Captain cyan, Crew emerald, Guest sky, Deactivated red.
 - **No eyebrows, no subtitles.**
 - **Mock dates:** "today" is Thu Nov 5, 2026 unless a screen says otherwise.
 
@@ -1000,6 +1008,8 @@ button; it expands into the full panel.
   login with no customer (staff, captains); a broker with no login. A person who only
   uses the owner portal gets a row too, with the pink Owner chip. The Owner chip means
   "on an owner account's team"; their page says which ("Owner of Test Owner").
+- **Staff lists the super admins and admins only,** each with a Super admin or an Admin
+  chip. A broker who signs in is under Brokers.
 - **Owners lists the owner accounts only,** the businesses KOS pays, one row per owner
   record named by the business ("Bayview Marine LLC"). They're never in Everyone, and a
   row opens the owner face.
@@ -1017,7 +1027,7 @@ button; it expands into the full panel.
 | Owners | Owner (+ "Kept by KOS") · Phone · Boats · Paid by (Direct deposit / Zelle / **Not set** in amber) · Owed now · **People** |
 | Crew | Person · Captain or Crew · Next trip · Trips this month · License expires |
 | Brokers | Broker · Team or Outside · Commission % · Owed · Paid this year |
-| Staff | Person · Admin or Broker · Open leads and trips · 2FA |
+| Staff | Person · Super admin or Admin · Open leads and trips |
 
 **The Owners pill's People column** (it replaced Portal on 2026-10-30) names the account's
 team: owners before managers, then by when they joined, two names then a muted "+N more"
@@ -1031,8 +1041,8 @@ ways.
 - Rob Hale · Owner · rob@bayview-marine.example · (305) 555-0172 · Nov 5
 - Dan Ortiz · Captain · Nov 4
 - Coastline Concierge · Broker · No login · Oct 18
-- Jane Park · Staff · Nov 5
-- Ana Ruiz · Staff · Broker · Nov 5
+- Jane Park · Admin · Nov 5
+- Ana Ruiz · Admin · Broker · Nov 5
 
 **Actions:** a row opens the person page (Everyone and the people pills) or the owner face
 (Owners). ⋯ in the header has "Import a list" (moved from Marketing).
@@ -1092,8 +1102,8 @@ month. No Team, no payout setup, no invite.
 - **Header** (glass, no photo)
   - Back arrow, the avatar (hidden on a phone) and the name. The role chips sit right of
     the name from 640px up and on their own line under it on a phone, in the order
-    Deactivated (red), Staff, Broker, Owner, Captain, Crew, Guest, then "No login". They're
-    display only, with no pencil.
+    Deactivated (red), Super admin or Admin, Broker, Owner, Captain, Crew, Guest, then "No
+    login". They're display only, with no pencil.
   - The line under the name: "Joined Thu, May 15, 2025 · Owner of Test Owner". Joined is
     the earliest of the guest record, the login and the broker record; "Owner of" and
     "Manages" link to the owner face. (The old "Booked online" is gone.)
@@ -1114,11 +1124,11 @@ month. No Team, no payout setup, no invite.
        email follows it once confirmed, SCHEMA-REVIEW 4.5): its pencil changes the
        email they sign in with, Login details' Signs in with says "Same as their
        email", and an amber line says where trip emails go while that's elsewhere.
-    2. **Login details:** first the **Access** row ("Admin and broker", "Admin",
-       "Broker" or "No admin or broker access"), whose pencil opens the admin and broker checklist
-       in the row with Save and Cancel (only with `user:set-role`); then Signs in
-       with, How they sign in, and Two-step sign-in (staff). No Joined row; the header
-       says it.
+    2. **Login details:** first the **Access** row ("Super admin and broker", "Admin",
+       "Broker" or "No admin or broker access"), whose pencil opens the admin, super admin
+       and broker checklist in the row with Save and Cancel (only for a super admin,
+       `team:manage`; Super admin ticks Admin too); then Signs in with, and How they
+       sign in. No Joined row; the header says it.
     3. **Consent** (read-only)
     4. **Captain details**
     5. **Crew notes**
@@ -1214,7 +1224,8 @@ pay $1,850 · Commissions $311.92 · Report**.
   payment**.
 - Sample: "KOS-1038 · Ben Carter · overdue 2 days · $1,804.22 · reminder sent Nov 3".
 
-**To pay** (admins), each group only when it has rows:
+**To pay** (admins; Mark sent is a super admin's, and an admin reads "A super admin sends
+it" in its place), each group only when it has rows:
 1. **Send by Zelle** (no API, so a person sends it): "Harbor Line Charters · KOS-1036
    ended Wed Nov 4 · $1,850.00 · Zelle (305) 555-0142 (copy)" → **Mark sent** (date and
    reference; it sends `owner.paid`). Zelle refunds to guests land here too.
@@ -1246,7 +1257,8 @@ pay $1,850 · Commissions $311.92 · Report**.
     trip") and Team / Outside pills, with the hint "A booked trip keeps the rate it was
     booked at." Save sends both in one `updateBrokerAction` call, which logs the change
     on the broker's timeline.
-  - Read-only (no pencils, "Read-only" in the aside) without `commission:manage`. With
+  - Read-only (no pencils, "Read-only" in the aside) without `commission:manage` (super
+    admins), and so is Mark paid: an admin reads "Payable now" instead. With
     no brokers: "No brokers yet. Add one from People."
   - The rates load on their own, with their own Retry, so a failure doesn't hide the
     board.
@@ -1800,6 +1812,8 @@ and BACKLOG section 1 lists it:
   Campaigns also has Import CSV.
   - **Regions:** an On/Off switch per region. It saves at once and is logged as a
     settings change.
+  - Business rules, Regions and the mailing address are a super admin's to change
+    (`settings:edit`); an admin reads them, with "Read-only" in each panel's aside.
   - **Automations:** each job's last run, in Eastern time: OK or failed, and what each
     step did. Read-only.
   - **The region pickers** offer the active regions, plus the one a record already has.

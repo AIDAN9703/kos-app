@@ -36,7 +36,8 @@ function facts(over: Partial<PersonFacts> = {}): PersonFacts {
     image: null,
     hasLogin: false,
     deactivated: false,
-    staff: false,
+    superadmin: false,
+    admin: false,
     broker: false,
     owner: false,
     captain: false,
@@ -57,9 +58,10 @@ describe("personRoles", () => {
         captain: true,
         owner: true,
         broker: true,
-        staff: true,
+        admin: false,
+        superadmin: true,
       })
-    ).toEqual(["staff", "broker", "owner", "captain", "guest"]);
+    ).toEqual(["superadmin", "broker", "owner", "captain", "guest"]);
   });
   it("is empty when nothing applies", () => {
     expect(
@@ -69,7 +71,8 @@ describe("personRoles", () => {
         captain: false,
         owner: false,
         broker: false,
-        staff: false,
+        admin: false,
+        superadmin: false,
       })
     ).toEqual([]);
   });
@@ -87,11 +90,15 @@ describe("rolesOfPerson", () => {
   it("calls a customer with trips or leads a guest, beside their other roles", () => {
     expect(
       rolesOfPerson({ ...base, userRoles: ["admin", "broker"], hasCustomer: true, dealings: true })
-    ).toEqual(["staff", "broker", "guest"]);
+    ).toEqual(["admin", "broker", "guest"]);
+  });
+
+  it("gives a super admin the Super admin chip alone, though they're an admin too", () => {
+    expect(rolesOfPerson({ ...base, userRoles: ["admin", "superadmin"] })).toEqual(["superadmin"]);
   });
 
   it("doesn't call staff a guest for a customer record with nothing on it", () => {
-    expect(rolesOfPerson({ ...base, userRoles: ["admin"], hasCustomer: true })).toEqual(["staff"]);
+    expect(rolesOfPerson({ ...base, userRoles: ["admin"], hasCustomer: true })).toEqual(["admin"]);
   });
 
   it("calls someone with nothing else a guest", () => {
@@ -127,13 +134,13 @@ describe("toPersonListRow (the union mapping)", () => {
         id: U,
         customerId: null,
         userId: U,
-        staff: true,
+        admin: true,
         guest: false,
         hasLogin: true,
       })
     );
     expect(row.href).toBe(`/admin/people/${U}`);
-    expect(row.roles).toEqual(["staff"]);
+    expect(row.roles).toEqual(["admin"]);
   });
 
   it("marks a broker record with no login", () => {

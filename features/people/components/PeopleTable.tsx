@@ -383,17 +383,6 @@ function columnsFor(
             );
           },
         }),
-        col.display({
-          id: "twoFactor",
-          header: "Two-step sign-in",
-          meta: WIDE,
-          cell: ({ row }) =>
-            row.original.staffInfo?.twoFactor ? (
-              <span className="text-sm text-foreground">On</span>
-            ) : (
-              <span className="text-sm font-medium text-warning">Off</span>
-            ),
-        }),
       ];
     default:
       return [

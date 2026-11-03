@@ -71,9 +71,9 @@ function sessionOf(id: string, roles: SessionUser["roles"]): SessionUser {
     phoneNumber: null,
     phoneVerified: false,
     emailVerified: true,
-    twoFactorEnabled: false,
     roles,
     isAdmin: roles.includes("admin"),
+    isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),
     isOwner: false,
     isCaptain: false,
@@ -186,7 +186,7 @@ describe("Commission locking", () => {
   });
 
   it("works a cancelled trip's commission out on what KOS kept after the refund", async () => {
-    const staff = await makeStaff();
+    const staff = await makeStaff(["admin", "superadmin"]);
     const broker = await makeBroker(2000);
     const trip = await bookedTrip(staff.actor, broker.brokerId);
 
@@ -246,7 +246,7 @@ describe("Commission locking", () => {
 
 describe("Commission payouts", () => {
   it("pays an outside broker's locked commission by Zelle once it's payable, and only once", async () => {
-    const staff = await makeStaff();
+    const staff = await makeStaff(["admin", "superadmin"]);
     const broker = await makeBroker(2000);
     const done = await bookedTrip(staff.actor, broker.brokerId);
     await complete(staff.actor, done.tripId);
@@ -287,7 +287,7 @@ describe("Commission payouts", () => {
   });
 
   it("puts a team broker on the month's payroll list and pays it through payroll", async () => {
-    const staff = await makeStaff();
+    const staff = await makeStaff(["admin", "superadmin"]);
     const broker = await makeBroker(1000, true);
     const trip = await bookedTrip(staff.actor, broker.brokerId);
     await complete(staff.actor, trip.tripId);
@@ -311,7 +311,7 @@ describe("Commission payouts", () => {
     expect((await commissionRows(trip.tripId))[0]).toMatchObject({ status: "PAID", paidVia: "PAYROLL" });
   });
 
-  it("shows a broker only their own earnings, and lets only admins mark paid", async () => {
+  it("shows a broker only their own earnings, and lets only super admins mark paid", async () => {
     const staff = await makeStaff();
     const mine = await makeBroker(2000);
     const theirs = await makeBroker(2000);
@@ -332,6 +332,12 @@ describe("Commission payouts", () => {
     expect(earnings?.totals.estimateCents).toBe(commissionAmountCents(await kosKeeps(upcoming.tripId), 2000));
 
     await expect(getCommissionsBoard()).rejects.toBeInstanceOf(AccessDenied);
+    await expect(
+      markCommissionsPaid({ brokerId: mine.brokerId, commissionIds: [locked.id], paidOn: "2026-01-02" })
+    ).rejects.toBeInstanceOf(AccessDenied);
+    // An admin reads the board, without Mark paid.
+    session.user = sessionOf(staff.userId, ["admin"]);
+    expect((await getCommissionsBoard()).canPay).toBe(false);
     await expect(
       markCommissionsPaid({ brokerId: mine.brokerId, commissionIds: [locked.id], paidOn: "2026-01-02" })
     ).rejects.toBeInstanceOf(AccessDenied);

@@ -17,7 +17,7 @@ type Loaded<T> = { ok: true; data: T } | { ok: false };
 
 /**
  * A tab's data, or a failure the tab shows with Retry (the other tab still
- * loads). Access errors and Next's redirects (the admin step-up) aren't caught.
+ * loads). Access errors and Next's redirects aren't caught.
  */
 async function load<T>(work: Promise<T>, what: string): Promise<Loaded<T>> {
   try {

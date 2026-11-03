@@ -15,6 +15,7 @@ import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { addGuestAction } from "../people.actions";
+import type { AddPersonChoices } from "../people.types";
 import { peopleSearchParams } from "../searchParams";
 
 type What = "guest" | "owner" | "captain" | "crew" | "broker" | "staff";
@@ -49,11 +50,13 @@ const needsLogin = (what: What) => what === "captain" || what === "crew" || what
  * - An owner opens the New owner sheet; on the Owners pill (?role=owner) the
  *   + (New owner) opens it straight away.
  * - Captains, crew and staff get a login and an email to choose a password;
- *   captains and crew then fill in their profile on their page.
+ *   captains and crew then fill in their profile on their page. Staff start
+ *   with no access ticked.
  * - A broker here is a record with no login, with their rate. A broker who
  *   signs in is added as staff with the Broker role.
+ * Staff and brokers show only to a super admin (`can`).
  */
-export function AddPersonSheet() {
+export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   const router = useRouter();
   const { toast } = useToast();
   const [open, setOpen] = useQueryState("new", peopleSearchParams.new);
@@ -61,17 +64,20 @@ export function AddPersonSheet() {
   const ownerStraight = open === 1 && role === "owner";
   const [what, setWhat] = useState<What>("guest");
   const [values, setValues] = useState(EMPTY);
-  const [roles, setRoles] = useState<AssignableRole[]>(["admin"]);
+  const [roles, setRoles] = useState<AssignableRole[]>([]);
   const [isTeam, setIsTeam] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [ownerOpen, setOwnerOpen] = useState(false);
+  const offered = WHAT.filter(({ value }) =>
+    value === "staff" || value === "broker" ? can[value] : true
+  );
 
   const reset = () => {
     setWhat("guest");
     setValues(EMPTY);
-    setRoles(["admin"]);
+    setRoles([]);
     setIsTeam(false);
     setError(null);
     setFieldErrors({});
@@ -104,7 +110,7 @@ export function AddPersonSheet() {
       return;
     }
     if (what === "staff" && roles.length === 0) {
-      setError("Pick Admin, Broker or both.");
+      setError("Pick Admin, Super admin or Broker.");
       return;
     }
     setSaving(true);
@@ -190,7 +196,7 @@ export function AddPersonSheet() {
           <SegmentedPills
             label="What are they?"
             size="sm"
-            options={WHAT}
+            options={offered}
             value={what}
             onChange={(next) => {
               setWhat(next);

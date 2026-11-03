@@ -38,7 +38,7 @@ async function creditLines(tripId: string) {
 
 /** A quoted trip the guest paid in full by card, fulfilled. */
 async function paidTrip() {
-  const staff = await makeStaff();
+  const staff = await makeStaff(["admin", "superadmin"]);
   const guest = await makeGuest();
   const boat = await makeBoat();
   const trip = await makeQuotedTrip(staff.actor, boat.boatId);

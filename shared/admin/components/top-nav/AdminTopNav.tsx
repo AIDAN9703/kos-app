@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { ShieldCheck } from "lucide-react";
 import {
   ADMIN_NAV_ITEMS,
   ADMIN_SETTINGS_HREF,
@@ -10,7 +9,7 @@ import {
   type AdminNavItem,
 } from "@/shared/lib/constants/navigation-data";
 import { useToday } from "@/shared/lib/hooks/use-today";
-import { AccountMenu, AccountMenuLink, type TopNavUser } from "./AccountMenu";
+import { AccountMenu, type TopNavUser } from "./AccountMenu";
 import { PortalNav } from "./PortalNav";
 
 const PORTALS: Record<
@@ -62,16 +61,7 @@ export function AdminTopNav({
       pages={pages.map((page) => ({ ...page, active: isCurrent(pathname, page, home) }))}
       settings={settings ? { href: settings, active: within(pathname, settings) } : null}
       actions={actions}
-      account={
-        <AccountMenu user={user} portal={portal}>
-          {/* Where an admin sets it up before it's required. */}
-          {portal === "admin" ? (
-            <AccountMenuLink href="/admin/two-factor" icon={ShieldCheck}>
-              Two-factor sign-in
-            </AccountMenuLink>
-          ) : null}
-        </AccountMenu>
-      }
+      account={<AccountMenu user={user} portal={portal} />}
     />
   );
 }

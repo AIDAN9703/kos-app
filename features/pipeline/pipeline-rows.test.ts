@@ -248,7 +248,7 @@ describe("nextCell", () => {
     ).toEqual({
       kind: "chip",
       party: "us",
-      label: "Admin · refund $120.00",
+      label: "Super admin · refund $120.00",
     });
     expect(
       nextCell(
@@ -257,7 +257,7 @@ describe("nextCell", () => {
       )
     ).toMatchObject({
       kind: "chip",
-      label: "Admin · review the refund",
+      label: "Super admin · review the refund",
     });
     expect(
       nextCell({ ...verb("SEE_DISPUTE"), label: "See the dispute" }, { href: "/h", trip: broker })
@@ -265,6 +265,11 @@ describe("nextCell", () => {
       kind: "chip",
       label: "Admin · see the dispute",
     });
+    // An admin who isn't a super admin: refunds are still someone else's.
+    const admin = { ...trip, rights: { canEdit: true, canRefund: false, seesStripe: true } };
+    expect(
+      nextCell({ ...verb("REFUND"), label: "Refund $120.00" }, { href: "/h", trip: admin })
+    ).toMatchObject({ kind: "chip", label: "Super admin · refund $120.00" });
     // Their own trip: the in-place sends and answers stay gold.
     expect(nextCell(verb("SEND_BALANCE_LINK"), { href: "/h", trip: broker })).toMatchObject({
       kind: "send",

@@ -29,7 +29,7 @@ async function regionIsActive(): Promise<boolean> {
 }
 
 beforeAll(async () => {
-  ({ actor: staff } = await makeStaff());
+  ({ actor: staff } = await makeStaff(["admin", "superadmin"]));
   const ownerAccountId = await houseOwnerAccountId();
   // A hidden boat already in Greece: it stays there when the region goes off.
   hiddenBoatId = await inTransaction(async (tx) => {

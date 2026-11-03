@@ -129,12 +129,12 @@ everything they can see.
   a broker preview shows, where a record's hero buttons go, one set of words across
   pages, and the data to clean with Luke. `docs/SCHEMA-REVIEW.md` answers whether the
   schema makes sense.
-- the sign-in review's calls (2026-10-30): two-factor for brokers, holding Zelle payouts
-  after an owner changes their Zelle, turning Neon Auth off, and the small cleanup
-  migration. (The "Confirm my email" link is gone: an email is confirmed by a code typed
-  while signed in. A password sign-up shows that step right away, with Later; profile's
-  Verify opens it too. Changing your email is by code as well: your current address's
-  code first when it's confirmed, then the new address's.)
+- the sign-in review's calls (2026-10-30): holding Zelle payouts after an owner changes
+  their Zelle, turning Neon Auth off, and the small cleanup migration. (The "Confirm my
+  email" link is gone: an email is confirmed by a code typed while signed in. A password
+  sign-up shows that step right away, with Later; profile's Verify opens it too.
+  Changing your email is by code as well: your current address's code first when it's
+  confirmed, then the new address's.)
 
 **Not built yet:**
 - on To collect: Last reminder, Bank payments clearing, and Paid but the dates were

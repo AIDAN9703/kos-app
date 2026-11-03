@@ -9,7 +9,7 @@ import * as payoutUseCases from "@/features/owner-payouts/use-cases";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan, assertSignedIn, type SessionUser } from "@/shared/lib/utils/auth-utils";
+import { assertCan, assertSignedIn, can, type SessionUser } from "@/shared/lib/utils/auth-utils";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { assertMyOwnerRole, getMyOwnerContext, isMyOwner } from "./owner-access";
@@ -103,18 +103,25 @@ async function sendInvite(params: {
   });
 }
 
-/** The Zelle staff typed on the owner form goes through the payout use case, only when it changed. */
-async function saveZelleIfChanged(
-  me: SessionUser,
+/** Whether the Zelle typed on the owner form differs from the saved one (false when the form leaves it out). */
+async function zelleChanged(
   accountId: string,
   zelleContact: string | null | undefined
-): Promise<void> {
-  if (zelleContact === undefined) return;
+): Promise<boolean> {
+  if (zelleContact === undefined) return false;
   const account = await getPayoutAccount(db, accountId);
-  if (!account || (account.zelleContact ?? null) === (zelleContact ?? null)) return;
+  return account !== null && (account.zelleContact ?? null) !== (zelleContact ?? null);
+}
+
+/** Saves the Zelle staff typed, through the payout use case. */
+async function saveZelle(
+  me: SessionUser,
+  accountId: string,
+  zelleContact: string | null
+): Promise<void> {
   await runUseCase(
     payoutUseCases.saveZelle,
-    { ownerAccountId: accountId, zelleContact: zelleContact ?? null },
+    { ownerAccountId: accountId, zelleContact },
     staffActor(me)
   );
 }
@@ -139,16 +146,23 @@ export async function createOwnerAccount(input: unknown): Promise<string> {
   const me = await assertCan({ owner: ["edit"] });
   const { zelleContact, ...details } = parseOrThrow(ownerAccountSchema, input);
   const accountId = await accountsService.createAccount(details);
-  await saveZelleIfChanged(me, accountId, zelleContact);
+  if (await zelleChanged(accountId, zelleContact)) {
+    await saveZelle(me, accountId, zelleContact ?? null);
+  }
   return accountId;
 }
 
+/** Changing an existing owner's Zelle is a super admin's (payout:manage); checked before anything saves. */
 export async function updateOwnerAccount(accountId: string, input: unknown): Promise<void> {
   const me = await assertCan({ owner: ["edit"] });
   const ownerId = id(accountId, "Owner");
   const { zelleContact, ...details } = parseOrThrow(ownerAccountSchema, input);
+  const newZelle = await zelleChanged(ownerId, zelleContact);
+  if (newZelle && !can(me, { payout: ["manage"] })) {
+    throw new AccessDenied("Only a super admin can change where an owner is paid.");
+  }
   await accountsService.updateAccount(ownerId, details);
-  await saveZelleIfChanged(me, ownerId, zelleContact);
+  if (newZelle) await saveZelle(me, ownerId, zelleContact ?? null);
 }
 
 export async function deleteOwnerAccount(accountId: string): Promise<void> {

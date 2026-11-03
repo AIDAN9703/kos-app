@@ -155,7 +155,7 @@ checked in the code, not assumed. Update the date when you check again._
 
 **On screen** (PORTALS 2.2, since wave 1), an inquiry is a **lead**. Customers, logins
 and brokers are **people**, each with role chips (Guest, Owner, Captain, Crew, Broker,
-Staff). The tables keep their names.
+Admin, Super admin). The tables keep their names.
 
 **Trip stages** (rule 6)
 
@@ -363,14 +363,14 @@ trips (PORTALS 9.2).
     pays none.
   - A new Brought by cancels the old broker's unpaid commission. A broker with no rate
     reads "No rate set". With no broker it reads "Brought by KOS".
-  - Admins pay it in Money > Commissions (section 11).
+  - Super admins pay it in Money > Commissions (section 11).
 - **A broker** sees Guest pays and their own commission, not where the rest goes.
 - **Send to the guest,** at the bottom: the quote, or the balance link, by email and,
   with consent, text.
 - **Send the balance link** sends the guest's trip link to pay what's left, now. It's
   also the button on Trips and on Needs you's overdue row.
 
-**Refunds** (rule 9.1, admins only)
+**Refunds** (rule 9.1, super admins only since 2026-11-02; an admin's Cancel and refund sends nothing back)
 - Issued from the trip page: through Stripe, or recorded for Zelle and the like, where
   staff send the money back themselves.
 - **Does it lower the price?** Each refund has a closed Why, and that decides its refund
@@ -437,7 +437,8 @@ what's held, the extra is pulled back at once.
   owners see (8.7), Mark sent, Use $X or Set for owner pay to decide, and the payout
   history. KOS fleet's reads "Kept by KOS", with this month's fleet figures.
 - **Mark sent** is one Zelle dialog, on the face, in Money > To pay and on Today. A record
-  made by mistake is voided on the face.
+  made by mistake is voided on the face. Both, and the owner's Zelle row, are a super
+  admin's (since 2026-11-02).
 - **Open as owner** (since wave 5, not for KOS fleet) shows the owner's portal as its
   Owner sees it, read-only, for 2 hours. A banner says Read-only, with Back to admin, and
   every save is refused.
@@ -697,24 +698,26 @@ were empty: nothing automatic had ever run on the new data.
 
 ## 10. Staff, permissions and sign-in
 
-**Roles:** admin, broker, captain, crew and customer. One person can hold several.
+**Roles:** super admin, admin, broker, captain, crew and customer. One person can hold
+several. A super admin (Aidan and Luke, since 2026-11-02) is stored with admin
+(`"admin,superadmin"`); the first ones come from `database/scripts/set-super-admin.ts`.
 Owners aren't a role: they're members of an owner account, as Owner or Manager.
 
-| Action | Broker | Admin |
-|---|---|---|
-| Leads, guests, trips and quotes | ✓ (their own, and unassigned ones they claim) | ✓ (all) |
-| Record a Zelle, cash or check payment | ✓ | ✓ |
-| Confirm a boat, assign a captain, mark lost | ✓ | ✓ |
-| A discount up to 10% | ✓ | ✓ |
-| A bigger discount, pay later, owner pay, cancelling a paid trip, refunds, corrections | | ✓ |
-| Assign to someone else, see costs and margins | | ✓ |
-| Owner payouts and records, settings, staff accounts | | ✓ |
-| Commissions (since wave 5) | ✓ (their own, in Earnings) | ✓ (all, and paying them, in Money) |
+| Action | Broker | Admin | Super admin |
+|---|---|---|---|
+| Leads, guests, trips and quotes | ✓ (their own, and unassigned ones they claim) | ✓ (all) | ✓ (all) |
+| Record a Zelle, cash or check payment | ✓ | ✓ | ✓ |
+| Confirm a boat, assign a captain, mark lost | ✓ | ✓ | ✓ |
+| A discount up to 10% | ✓ | ✓ | ✓ |
+| A bigger discount, pay later, owner pay, cancelling a paid trip, corrections | | ✓ | ✓ |
+| Assign to someone else, see costs and margins | | ✓ | ✓ |
+| Owner records, making someone a captain or crew, reading the settings | | ✓ | ✓ |
+| Refunds, owner payouts and an owner's Zelle | | | ✓ |
+| Changing the settings; staff and broker logins (access, adding one, changing one) | | | ✓ |
+| Commissions (since wave 5) | ✓ (their own, in Earnings) | ✓ (all, in Money) | ✓ (all, and paying them and the rates) |
 
-- **Admin two-factor** (13.2). An authenticator app with backup codes. It's enforced when
-  `REQUIRE_ADMIN_2FA=1`, which is meant for production. An admin who signs in any other
-  way (Google, a texted code) is asked for a code before admin pages or actions. A lost
-  phone is fixed with `database/scripts/reset-admin-2fa.ts`.
+- **No two-factor sign-in** (13.2). Removed on 2026-11-02 (Luke: not required for
+  anyone). `REQUIRE_ADMIN_2FA` is never set.
 - **Every money action is logged** with who, when, and what changed (13.1).
 - **People** (`/admin/people`, section 11): add, edit in place, make captain or crew,
   deactivate. Granting the broker role creates their broker record, for "brought by" and
@@ -820,7 +823,8 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
   - each owner record, with KOS fleet first ("Kept by KOS")
 - **Pills:** Everyone, Guests, Owners, Crew, Brokers, Staff and Mailing list. **Filters:**
   Email list OK, Texts OK, Has a login, Deactivated.
-- **Add person** asks whether they're a Guest, Owner, Captain, Crew, Broker or Staff.
+- **Add person** asks whether they're a Guest, Owner, Captain, Crew, Broker or Staff
+  (Broker and Staff for a super admin).
 - **A person's page** (`/admin/people/[id]`) opens whichever of their ids a link used:
   details edited in place, trips and leads, work, commission, the owners they belong to,
   consent and history.
@@ -865,7 +869,8 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 - **To pay** (admins):
   - **Send by Zelle,** with Mark sent: owners' Zelle pay (late ones first), then guests'
     hand refunds not sent yet. Mark sent takes the day and an optional confirmation
-    number, and emails the owner or the guest unless unticked.
+    number, and emails the owner or the guest unless unticked. It's a super admin's; an
+    admin reads "A super admin sends it".
   - **Going automatically:** direct deposit for trips ending in the next 14 days, with the
     day it's released.
   - **Waiting on a decision:** owner pay to set after a cancellation or a dropped boat,
@@ -878,6 +883,7 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
     {month} paid.
   - A panel per broker: Team or Outside, their rate, Owed and Paid this year, Mark paid
     for an outside broker (by Zelle), and a row per trip reading Estimate, Owed or Paid.
+    Mark paid and the rates are a super admin's.
   - Only a locked commission on or after its payable day can be paid. Each payment is
     on the trip's timeline. The broker gets no message.
 - **Report** (admins): a month, by when its trips sail, as three statements from Guest
@@ -889,6 +895,8 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 - **Add-ons, Campaigns and Blog:** the old pages, moved. Campaigns has Import CSV.
 - **Regions:** On or Off for each region (section 7).
 - **Automations:** each job's last run (section 9).
+- Business rules, Regions and the mailing address are a super admin's to change; an
+  admin reads them, with "Read-only" in each panel's aside.
 
 **Reports**
 - **Booked** means Reserved, Confirmed and Completed (6.8), counted by the month the
@@ -995,8 +1003,6 @@ Other things that aren't there yet:
 - The public inquiry forms and texted sign-in codes are rate-limited in each server's
   memory, so the limit doesn't hold across Vercel's servers. Emailed sign-in codes and
   passwords are limited in the database.
-- Two-factor is for admins only, and only once `REQUIRE_ADMIN_2FA=1` is set. Brokers
-  don't have it.
 - Captain double-booking is checked by the app, under a lock, not by the database.
 - The Trips list works out each row's Next in code, so the Waiting-on filter and the Open
   lanes' order load every candidate row. Fine at KOS's size.
@@ -1095,9 +1101,8 @@ How production moves to the new app. The full steps are in SCHEMA section 13.
    the live site, before trying payments on `redesign`.
 5. **Twilio and Resend.** Point Twilio's messaging webhook at `/api/webhook/twilio`.
    Check the Resend webhook.
-6. **Vercel production settings.** Set `REQUIRE_ADMIN_2FA=1`, `ADMIN_ALERT_EMAIL` and
-   `STRIPE_PAYMENT_METHOD_CONFIGURATION`. With two-factor on, each admin is sent to enroll
-   on their next admin visit.
+6. **Vercel production settings.** Set `ADMIN_ALERT_EMAIL` and
+   `STRIPE_PAYMENT_METHOD_CONFIGURATION`.
 7. **Vercel builds.** Turn off auto-assigning production domains, so the merged build
    waits to be promoted.
 8. **The maintenance switch.** Not built yet. A small commit on `clean-branch`:

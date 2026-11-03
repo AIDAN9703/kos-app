@@ -101,10 +101,12 @@ export interface Assignee {
 
 /**
  * The row's one gold button. `open` goes to a page; the others open a dialog
- * on Today (the bell's rows just open the record).
+ * on Today (the bell's rows just open the record). `wait` is no button: a
+ * job only a super admin can do, said in words (waitingForSuperAdmin).
  */
 export type NeedsYouAction =
   | { do: "open"; label: string; href: string; external?: boolean }
+  | { do: "wait"; label: string }
   | {
       do: "answer-for-owner";
       label: string;
@@ -1087,6 +1089,31 @@ export function forBroker(rows: readonly NeedsYouRow[], brokerUserId: string): N
     .map((r) => (r.call === null ? r : { ...r, call: null }));
 }
 
+/** The jobs only a super admin does: refunds (payment:refund) and owner payouts (payout:manage). */
+const SUPER_ADMIN_JOBS: Partial<Record<NeedsYouType, "refund" | "payOut">> = {
+  REFUND_DUE: "refund",
+  REFUND_NEEDS_REVIEW: "refund",
+  ZELLE_DUE: "payOut",
+  PAYOUT_FAILED: "payOut",
+};
+
+/**
+ * The rows the viewer can't settle (a refund, an owner payout) stay on the
+ * list, waiting for a super admin, with no button for a job that isn't
+ * theirs.
+ */
+export function waitingForSuperAdmin(
+  rows: readonly NeedsYouRow[],
+  may: { refund: boolean; payOut: boolean }
+): NeedsYouRow[] {
+  return rows.map((r) => {
+    const job = SUPER_ADMIN_JOBS[r.type];
+    return job && !may[job]
+      ? { ...r, action: { do: "wait", label: "Waiting for a super admin" } }
+      : r;
+  });
+}
+
 /**
  * Mine: the rows assigned to the viewer, and those gone to all admins
  * (`escalated`; a broker's rows were cut to their own by forBroker first).
@@ -1137,7 +1164,7 @@ export function waitingOnOwners(
   ).size;
 }
 
-/** The hero's "Zelle to send": what's owed by hand, and on how many trips. */
+/** The hero's "Zelle to send": what the viewer has to send by hand, and on how many trips. */
 export function zelleToSend(rows: readonly NeedsYouRow[]): { cents: number; trips: number } {
   let cents = 0;
   const trips = new Set<string>();

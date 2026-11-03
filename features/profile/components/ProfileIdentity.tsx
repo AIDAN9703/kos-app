@@ -5,6 +5,7 @@ import type { AccountUser } from "../profile.types";
 
 export interface ProfileRoles {
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;
@@ -25,7 +26,7 @@ export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
     roles.isOwner && "Owner",
     roles.isBroker && "Broker",
     roles.isCaptain && "Captain",
-    roles.isAdmin && "Admin",
+    roles.isAdmin && (roles.isSuperAdmin ? "Super admin" : "Admin"),
   ].filter((chip): chip is string => Boolean(chip));
 
   return (

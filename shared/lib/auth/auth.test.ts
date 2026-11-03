@@ -61,6 +61,22 @@ describe("Better Auth's admin endpoints", () => {
   });
 });
 
+describe("Better Auth's schema check, which every auth call waits on", () => {
+  it("passes against the Drizzle tables, with the unused two-factor columns still in them", async () => {
+    const context = await auth.$context;
+    expect(context.checkSchema).toBeTypeOf("function");
+    // Throws SchemaMismatchError when a table can't hold what Better Auth writes.
+    await context.checkSchema?.();
+  });
+
+  it("writes nothing two-factor any more", async () => {
+    const context = await auth.$context;
+    expect(Object.keys(context.tables)).not.toContain("twoFactor");
+    expect(context.tables.user.fields).not.toHaveProperty("twoFactorEnabled");
+    expect(context.tables.session.fields).not.toHaveProperty("twoFactorVerifiedAt");
+  });
+});
+
 describe("provenEmail", () => {
   it("reads an email code's address, lowercased", () => {
     expect(provenEmail({ path: "/sign-in/email-otp", body: { email: "Maria@Example.com" } })).toBe(

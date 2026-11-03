@@ -9,13 +9,13 @@ import type { AutomationJob } from "@/features/settings/settings.types";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
 
 /**
- * Settings > Automations (admins, settings:edit): each scheduled job's last
+ * Settings > Automations (admins, settings:view): each scheduled job's last
  * run, with its steps in the order they run (the registry's), and when it
  * runs next. `scheduled`: whether the schedule runs the jobs here at all
  * (production only). Read-only.
  */
 export async function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: boolean }> {
-  await assertCan({ settings: ["edit"] });
+  await assertCan({ settings: ["view"] });
   const runs = await latestJobRuns(db);
   const jobs = Object.entries(JOBS).map(([name, steps]) => ({
     name,

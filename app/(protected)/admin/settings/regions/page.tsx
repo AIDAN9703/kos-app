@@ -10,12 +10,12 @@ export const dynamic = "force-dynamic";
 
 /** Settings > Regions: where KOS runs trips, each turned on or off. */
 export default async function RegionsPage() {
-  const regions = await listRegionsForAdmin();
+  const { regions, canEdit } = await listRegionsForAdmin();
   return (
     <GlassPage>
       <GlassHeader title="Settings" />
       <SettingsTabs />
-      <RegionsList regions={regions} />
+      <RegionsList regions={regions} canEdit={canEdit} />
     </GlassPage>
   );
 }

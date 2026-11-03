@@ -9,7 +9,7 @@ import { greetingName } from "@/shared/domain/contact";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { InvalidFields, UserFacingError, invalidFieldsFrom } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import {
   cancelScheduledCampaignFlow,
   sendCampaignFlow,
@@ -90,15 +90,23 @@ export async function getMarketingOverview(): Promise<{
   summary: ContactSummary;
   campaigns: CampaignListItem[];
   mailingAddress: string | null;
+  /** The mailing address is a setting: a super admin's to change (settings:edit). */
+  canEditAddress: boolean;
   from: string;
 }> {
-  await assertMarketing();
+  const me = await assertMarketing();
   const [summary, campaigns, policy] = await Promise.all([
     summaryOf(),
     listCampaigns(db),
     getPolicy(db),
   ]);
-  return { summary, campaigns, mailingAddress: policy.mailingAddress, from: MARKETING_FROM };
+  return {
+    summary,
+    campaigns,
+    mailingAddress: policy.mailingAddress,
+    canEditAddress: can(me, { settings: ["edit"] }),
+    from: MARKETING_FROM,
+  };
 }
 
 export async function getContactSummary(): Promise<ContactSummary> {
@@ -224,7 +232,7 @@ export async function syncContactsNow(raw: unknown): Promise<SyncNowResult> {
 
 /* ── Mailing address ────────────────────────────────────────────────── */
 
-/** The postal address every campaign's footer carries. A settings change (settings:edit), logged. */
+/** The postal address every campaign's footer carries. A settings change (settings:edit, super admins), logged. */
 export async function updateMailingAddress(raw: unknown): Promise<void> {
   const user = await assertCan({ settings: ["edit"] });
   const mailingAddress = parse(mailingAddressSchema, raw);

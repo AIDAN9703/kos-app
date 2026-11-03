@@ -31,7 +31,6 @@ import { continueWithGoogle } from "@/features/auth/client/email-auth";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { authInputClass, authMenuButtonClass, authPrimaryButtonClass } from "./auth-ui";
-import { TwoFactorSignInStep } from "./TwoFactorSignInStep";
 import { VerifyEmailStep } from "./VerifyEmailStep";
 
 interface Props<T extends FieldValues> {
@@ -40,8 +39,7 @@ interface Props<T extends FieldValues> {
   onSubmit: (data: T) => Promise<{
     success: boolean;
     error?: string;
-    /** twoFactor: a password sign-in whose account asks for its second factor next. */
-    data?: { redirectUrl?: string; message: string; twoFactor?: boolean };
+    data?: { redirectUrl?: string; message: string };
   }>;
   type: "SIGN_IN" | "SIGN_UP";
   /** Used when the form is embedded (e.g. booking flow modal) so callback returns to this URL */
@@ -105,8 +103,6 @@ const AuthForm = <T extends FieldValues>({
   const searchParams = useSearchParams();
   const isSignIn = type === "SIGN_IN";
   const { isSubmitting, handleAuth, finish } = useAuth<T>();
-  // The password was right and the account has two-factor on: ask for the code.
-  const [twoFactor, setTwoFactor] = useState(false);
   // Signed up (and signed in) with this email, not confirmed yet: offer the code step.
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
 
@@ -134,7 +130,6 @@ const AuthForm = <T extends FieldValues>({
     const result = await handleAuth(data, onSubmit, callbackUrl, successMessage, {
       stay: askToConfirm,
     });
-    if (result.twoFactor) setTwoFactor(true);
     const email = (data as { email?: unknown }).email;
     if (askToConfirm && result.success) {
       if (typeof email === "string") setConfirmEmail(email.trim().toLowerCase());
@@ -166,17 +161,6 @@ const AuthForm = <T extends FieldValues>({
           onVerified={() => finish(callbackUrl, "Your email is confirmed.")}
           onLater={() => finish(callbackUrl, "Account created.")}
           className={isEmbedded ? undefined : "bg-transparent p-0"}
-        />
-      </div>
-    );
-  }
-
-  if (twoFactor) {
-    return (
-      <div className={frameClass}>
-        <TwoFactorSignInStep
-          onSuccess={() => finish(callbackUrl, "You're signed in.")}
-          onRestart={() => setTwoFactor(false)}
         />
       </div>
     );

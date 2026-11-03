@@ -14,6 +14,7 @@ import {
   ownerOkDue,
   stripeEventWords,
   timeLeft,
+  waitingForSuperAdmin,
   waitingOnOwners,
   zelleToSend,
   type NeedsYouFacts,
@@ -819,6 +820,29 @@ describe("forBroker", () => {
     expect(theirs.map((r) => r.id).sort()).toEqual(["DISPUTE_OPEN:t2", "OWNER_OK:tb1"]);
     expect(theirs.every((r) => r.call === null)).toBe(true);
     expect(theirs.some((r) => NEEDS_YOU_TYPES[r.type].adminOnly)).toBe(false);
+  });
+});
+
+describe("waitingForSuperAdmin", () => {
+  const rows = buildNeedsYouRows(
+    facts({
+      trips: [trip({ flags: ["REFUND_DUE", "REFUND_NEEDS_REVIEW", "OWNER_PAY_DECISION"] })],
+    }),
+    OPTS
+  );
+  const actions = (may: { refund: boolean; payOut: boolean }) =>
+    Object.fromEntries(waitingForSuperAdmin(rows, may).map((r) => [r.type, r.action.do]));
+
+  it("leaves refunds waiting for a super admin, with no button, for anyone who can't refund", () => {
+    expect(actions({ refund: false, payOut: false })).toEqual({
+      REFUND_DUE: "wait",
+      REFUND_NEEDS_REVIEW: "wait",
+      OWNER_PAY_DECISION: "open",
+    });
+  });
+
+  it("changes nothing for a super admin", () => {
+    expect(waitingForSuperAdmin(rows, { refund: true, payOut: true })).toEqual(rows);
   });
 });
 

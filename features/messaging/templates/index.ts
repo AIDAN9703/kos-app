@@ -35,7 +35,6 @@ export type TemplateName =
   | "guest.reply"
   | "auth.sign_in_code"
   | "auth.reset_password"
-  | "auth.two_factor_notice"
   | "owner.paid"
   | "owner.invite"
   | "owner.insurance_expiring"
@@ -138,17 +137,6 @@ export interface TemplateData {
     url: string;
     /** An account an admin created has no password yet: the email is its invitation. */
     accountSetup?: boolean;
-  };
-  /**
-   * A change to the person's own two-factor (rule 13.2), so someone signed in
-   * as them can't change it unnoticed. Never carries a code or a secret.
-   * `lockedMinutes`: how long codes are locked; null when they stay locked
-   * until the team resets two-factor.
-   */
-  "auth.two_factor_notice": {
-    name: string | null;
-    change: "on" | "off" | "backup_codes" | "locked";
-    lockedMinutes?: number | null;
   };
   "owner.paid": {
     ownerName: string;
