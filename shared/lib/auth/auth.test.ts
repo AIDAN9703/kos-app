@@ -7,9 +7,14 @@ const sendNow = vi.hoisted(() => vi.fn(async (_message: unknown) => true));
 vi.mock("@/features/messaging/send", () => ({ sendNow }));
 vi.mock("@vercel/functions", () => ({ waitUntil: (work: Promise<unknown>) => work }));
 
-const { auth, confirmedFromOutside, oldEmailLinkTarget, provenEmail, signedInAs } = await import(
-  "./auth"
-);
+const {
+  auth,
+  confirmedFromOutside,
+  oldEmailLinkTarget,
+  provenEmail,
+  redirectsToMobileApp,
+  signedInAs,
+} = await import("./auth");
 
 /** Every endpoint path Better Auth serves with this config, plugins included. */
 const endpointPaths = Object.values(auth.api as Record<string, { path?: unknown }>)
@@ -216,5 +221,62 @@ describe("the account emails sent for email proof", () => {
       to: { address: "maria.new@example.com" },
       data: { code: "482913", purpose: "change-email" },
     });
+  });
+});
+
+describe("the iPhone app's origin (docs/MOBILE.md)", () => {
+  it("trusts the app's scheme, which the app sends as its Origin", () => {
+    expect(auth.options.trustedOrigins).toContain("kosyachts://");
+  });
+
+  it("spots any request asking to be sent to the app afterwards", () => {
+    for (const url of [
+      "kosyachts://reset",
+      "KOSYACHTS://reset",
+      "kosyachts:reset",
+      "kosyachts://",
+    ]) {
+      expect(redirectsToMobileApp({ body: { redirectTo: url } })).toBe(true);
+    }
+    expect(redirectsToMobileApp({ body: { callbackURL: "kosyachts://x" } })).toBe(true);
+    expect(redirectsToMobileApp({ query: { callbackURL: "kosyachts://x" } })).toBe(true);
+    expect(redirectsToMobileApp({ body: { errorCallbackURL: "kosyachts://x" } })).toBe(true);
+    expect(redirectsToMobileApp({ body: { newUserCallbackURL: "kosyachts://x" } })).toBe(true);
+  });
+
+  it("leaves the website's own redirects alone", () => {
+    for (const url of [
+      "/reset-password",
+      "http://localhost:3000/reset-password",
+      "https://kosyachts.com/profile",
+      "https://kosyachts.com/?next=kosyachts://x",
+    ]) {
+      expect(redirectsToMobileApp({ body: { redirectTo: url, callbackURL: url } })).toBe(false);
+    }
+    expect(
+      redirectsToMobileApp({ body: { email: "maria@example.com", password: "kosyachts:1" } })
+    ).toBe(false);
+    expect(redirectsToMobileApp({})).toBe(false);
+  });
+
+  // Both are refused before the account is read: the database here is a stub that would throw.
+  // auth.api runs the same hooks as the browser's requests, minus the router's rate limiter.
+  it("refuses a password reset asked to land on the app", async () => {
+    sendNow.mockClear();
+    await expect(
+      auth.api.requestPasswordReset({
+        body: { email: "maria@example.com", redirectTo: "kosyachts://reset" },
+      })
+    ).rejects.toMatchObject({ statusCode: 403, body: { code: "INVALID_REDIRECT_URL" } });
+    expect(sendNow).not.toHaveBeenCalled();
+  });
+
+  it("refuses a reset link that would hand its token to the app", async () => {
+    await expect(
+      auth.api.requestPasswordResetCallback({
+        params: { token: "some-token" },
+        query: { callbackURL: "kosyachts://reset" },
+      })
+    ).rejects.toMatchObject({ statusCode: 403, body: { code: "INVALID_REDIRECT_URL" } });
   });
 });

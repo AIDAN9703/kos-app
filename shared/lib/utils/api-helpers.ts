@@ -7,7 +7,7 @@
 
 import { NextResponse } from 'next/server';
 import superjson from 'superjson';
-import { UserFacingError } from '@/shared/lib/errors';
+import { InvalidFields, UserFacingError } from '@/shared/lib/errors';
 
 /**
  * Success response with data (uses SuperJSON for Date serialization)
@@ -46,5 +46,24 @@ export function apiErrorFrom(error: unknown, fallback: string) {
   if (error instanceof UserFacingError) return apiError(error.message, error.status);
   console.error(fallback, error);
   return apiError(fallback);
+}
+
+/**
+ * apiErrorFrom for the app's API (/api/v1, docs/MOBILE.md): a bad field is a
+ * 400 whose message is the fields' own words ("Pick a region: …"), not the
+ * web form's "check the highlighted fields", with `fieldErrors` for the form.
+ */
+export function apiErrorWithFields(error: unknown, fallback: string) {
+  if (error instanceof InvalidFields) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: Object.values(error.fieldErrors).flat().join(" ") || error.message,
+        fieldErrors: error.fieldErrors,
+      },
+      { status: 400 }
+    );
+  }
+  return apiErrorFrom(error, fallback);
 }
 

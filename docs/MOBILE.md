@@ -1,14 +1,15 @@
 # The KOS Yachts iPhone app
 
-_Status: **phase 1 built (2026-10-30), a trial.** The app is in `~/kos-mobile` (its own
-git repo). It reads the public boats API on branch `redesign`, which isn't live yet, so
-the app only runs against a dev server for now. Nothing here touches production._
+_Status: **a trial.** Phase 1 (browse) was built 2026-10-30. Sign-in and the profile
+(the first part of phase 2) were built 2026-10-31 to see how they look and feel. The app is
+in `~/kos-mobile` (its own git repo). It reads the API on branch `redesign`, which isn't live
+yet, so the app only runs against a dev server for now. Nothing here touches production._
 
 **What phase 1 does:** browse the boats. A list of live boats with a region filter, and
 a page per boat with its photos, rates, what's included, specs and an availability
 month. Booking stays on the website: the boat page's **Book on kosyachts.com** button
-opens the boat's web page in an in-app browser. No sign-in, booking or payments in
-the app yet.
+opens the boat's web page in an in-app browser. Sign-in and the profile came next
+(section 4, phase 2). No booking or payments in the app yet.
 
 How to run the app is in `~/kos-mobile/README.md`.
 
@@ -27,7 +28,7 @@ How to run the app is in `~/kos-mobile/README.md`.
 | Prices | All in (charter, cleaning, service fee), integer cents | Rule 4.1, as the site shows them. The app formats them as the site does. |
 | Calendar | The existing `GET /api/boats/[id]/calendar` | It already gives day statuses on the boat's clock, with no names or reasons. |
 | Booking | On the website, for now | Phase 4 brings it into the app (section 4). |
-| Look | kosyachts.com's light theme | Sand canvas, white 16px cards, navy `#27445c`, gold `#b2a37a` accents, Montserrat. |
+| Look | Night navy, like the site's navy bands | Canvas `#0b1722`, cards a step lighter, warm-white text and main buttons, gold only for the Club, the white crest, Montserrat (`src/theme.ts`). |
 | App identity | "KOS Yachts", bundle id `com.kosyachts.app`, URL scheme `kosyachts://` | The brand name in all copy. The scheme is for sign-in and payment returns later. |
 
 ---
@@ -110,6 +111,25 @@ Already there for the booking form. Each day of the month from today on, on the
 boat's clock: `available`, `partial` or `busy`. Days before today aren't returned.
 Busy time only: no names, kinds or notes (ARCHITECTURE 5.6).
 
+### 2.3a Signed in: `GET` and `PATCH /api/v1/me`
+
+The person the session belongs to, as the website's `/profile` overview and settings show
+them. It's built from the same doors and helpers (`getMyAccount`, `listMyTrips`,
+`summarizeLoyalty`, `buildOverview`, `profileCompletion`), so the app and the site always
+agree. Signed out is a 401.
+
+- **`GET`** returns: name, email (and whether it's confirmed), phone, photo, home city,
+  about you, member since, KOS Points (balance, pending, credit ready, progress to the next
+  block), trip stats, the next booked trip, and the profile checklist. Never roles, staff
+  flags or anyone else's data.
+- **`PATCH`** takes any of `firstName`, `lastName`, `phoneNumber`, `city`, `bio`, through
+  `updateMyAccount` (the profile settings' own door, with its rules: a new phone is
+  unconfirmed until it's verified again). Anything else is refused with a 400, not ignored.
+  The email changes with codes and the photo is an upload, so both stay on the website.
+- **The session:** the app's Better Auth client keeps the session cookie in the iPhone's
+  keychain and sends it in the `Cookie` header. The doors read the person from it, as they
+  do for the website.
+
 ### 2.4 Rules for changing the API
 
 - **Never returned:** owner names or accounts, owner pay (nets, markup, payouts),
@@ -136,7 +156,10 @@ Busy time only: no names, kinds or notes (ARCHITECTURE 5.6).
 | `features/boats/boat-api.validation.ts` | The list's query (zod) |
 | `features/boats/domain/boat-api.ts` | The pure mapper: page reads in, API shapes out |
 | `features/boats/boat.service.ts` | Boat cards now carry `regionId` and `lengthFt` |
-| Tests | `features/boats/domain/boat-api.test.ts`, `features/boats/boat-api.validation.test.ts`, `features/search/search.data.test.ts`, `app/api/v1/boats/boats-api.test.ts` |
+| `app/api/v1/me/route.ts` | The signed-in routes: `GET` and `PATCH` over the profile doors |
+| `features/profile/me-api.ts`, `me-api.types.ts`, `me-api.validation.ts` | The person's JSON shape, made from the same helpers as `/profile`, and what `PATCH` accepts |
+| `shared/lib/auth/auth.ts` | `kosyachts://` in `trustedOrigins` (section 4, phase 2) |
+| Tests | `features/boats/domain/boat-api.test.ts`, `features/boats/boat-api.validation.test.ts`, `features/search/search.data.test.ts`, `app/api/v1/boats/boats-api.test.ts`, `features/profile/me-api.test.ts`, `features/profile/me-api.validation.test.ts`, `app/api/v1/me/me-api.test.ts`, `shared/lib/auth/auth.test.ts` |
 
 ---
 
@@ -162,24 +185,50 @@ Busy time only: no names, kinds or notes (ARCHITECTURE 5.6).
 Each phase ends in something Aidan and Luke can use in the simulator or on their own
 phones through TestFlight.
 
+**The order changed on 2026-10-31.** The app is the KOS Yacht Club (`docs/CLUB.md`):
+first Join the Club (sign-in, member card, points, invites), then booking and paying in the
+app, then guest invites and push, then the App Store. Messaging comes last. The sections
+below still hold for how each piece works.
+
 ### Phase 2: sign in (email code)
 
-- **Server:** add Better Auth's Expo plugin (`@better-auth/expo`, `expo()` in
-  `shared/lib/auth/auth.ts`) and the app's scheme to `trustedOrigins`
-  (`kosyachts://`).
-- **App:** Better Auth's `expoClient` with `expo-secure-store`, so the session lives in
-  the iPhone's keychain and goes with each request.
-- **Sign-in:** the email code the site already uses (`emailOTP`): type your email,
-  get a code, type it in. No password and no link to open (AUTH-2).
-- **Google:** leave it out of the app at first. If the app offers Google sign-in,
-  Apple requires Sign in with Apple too (Guideline 4.8).
-- **Staff:** guests only at first. Staff accounts have two-step sign-in (2FA) and
-  their own portals, which stay on the web.
-- **Deleting an account:** an app that lets people sign in must let them delete their
-  account from inside the app (Guideline 5.1.1(v)). That needs a decision on what
-  deleting does to trips and payment records (keep them, anonymize the person).
-- **API:** authenticated routes under `/api/v1/me/…`, through the same doors as the
-  web (`assertCan`, the guest's own trips only).
+**Built as a trial (2026-10-31):** sign in or join, the profile, and editing it.
+
+- **Sign-in in the app:** an email code (a new email makes the account, as on the site),
+  or a password, then the authenticator step for an account with two-step sign-in. Same
+  accounts as kosyachts.com.
+- **The app's client:** Better Auth's `expoClient` (`@better-auth/expo/client`) with
+  `expo-secure-store`, so the session lives in the iPhone's keychain. Every call carries
+  `Origin: kosyachts://`.
+- **The server:** `kosyachts://` is in `trustedOrigins`. React Native sends no Origin of
+  its own, and Better Auth refuses a signed-in request without one ("Missing or null
+  Origin"). The app can set Origin; a browser can't fake this one.
+- **No redirects to the app.** Better Auth checks redirect addresses (`callbackURL`,
+  `redirectTo`, `errorCallbackURL`, `newUserCallbackURL`) against the same list, so
+  trusting the app's origin would also let a password reset be asked to land on
+  `kosyachts://…` with its token attached. `beforeAuthHook` refuses any of them that
+  points at the app (`redirectsToMobileApp` in `auth.ts`). The app asks for none today
+  (it signs in by code or password). Google or Apple sign-in in the app would need a
+  `kosyachts://` callback: allow that one path then, never the password reset.
+- **Not used: `@better-auth/expo`'s server plugin.** Installing it would move Better
+  Auth's own packages (its peers want a newer core, and the site's zod 3), its OAuth proxy
+  endpoint redirects to any https address, and its only other job, copying an
+  `expo-origin` header into Origin, broke inside Next's request object (a 500). Add it,
+  pinned, only if the app gets Google or another OAuth sign-in, with the proxy path in
+  `disabledPaths`.
+- **The profile:** `GET` and `PATCH /api/v1/me` (section 2.3a).
+- **In development**, a code email goes to Resend's test inbox, not to the person. The code
+  is printed in the web server's terminal and in `.next/dev/logs/next-development.log`.
+
+Still to do in this phase:
+
+- **Sign in with Apple** (needs the Apple Developer account). Leave Google out of the app at
+  first: offering it means offering Sign in with Apple too (Guideline 4.8).
+- **Deleting an account** from inside the app (Guideline 5.1.1(v)). Deleting the login
+  keeps the customer record and its trips (`customer.user_id` is cleared), which the books
+  need.
+- **The photo:** an upload from the camera roll (the website's upload flow).
+- **Staff** can sign in, but the app is for guests. Their portals stay on the web.
 
 ### Phase 3: My trips
 

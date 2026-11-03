@@ -734,8 +734,54 @@ async function refuseAdminPluginWithoutStepUp(
   });
 }
 
+/** The KOS Yachts iPhone app's scheme (app.json `scheme`; docs/MOBILE.md). */
+const MOBILE_APP_SCHEME = "kosyachts";
+
+/**
+ * The iPhone app's origin. The app sends it as its Origin header, which React
+ * Native may set and a browser can't, so requests carrying its session cookie
+ * (sign-out, the two-factor step) pass the origin check. Better Auth's
+ * @better-auth/expo server plugin isn't used: its peers would move Better
+ * Auth's own packages, its OAuth proxy endpoint redirects to any https
+ * address, and the origin is all the app needs.
+ */
+const MOBILE_APP_ORIGIN = `${MOBILE_APP_SCHEME}://`;
+
+/** Where a request asks to be sent afterwards: the addresses Better Auth checks against trustedOrigins. */
+const REDIRECT_FIELDS = [
+  "callbackURL",
+  "redirectTo",
+  "errorCallbackURL",
+  "newUserCallbackURL",
+] as const;
+
+/**
+ * Whether a request asks to be sent to the iPhone app afterwards. Better Auth
+ * checks redirects against the same trustedOrigins as the Origin header, so
+ * trusting the app's origin would also let a password reset asked for with
+ * redirectTo "kosyachts://…" put its token on an app address, for whatever app
+ * answers it on the phone that opens the email. The app never asks for a
+ * redirect (it signs in by code or password), so none may point there. The
+ * scheme is read as Better Auth reads it: up to the first colon, any case.
+ */
+export function redirectsToMobileApp(request: { body?: unknown; query?: unknown }): boolean {
+  const sources = [request.body, request.query].filter(
+    (source): source is Record<string, unknown> => typeof source === "object" && source !== null
+  );
+  return sources.some((source) =>
+    REDIRECT_FIELDS.some((field) => {
+      const url = source[field];
+      if (typeof url !== "string") return false;
+      const colon = url.indexOf(":");
+      return colon > 0 && url.slice(0, colon).toLowerCase() === MOBILE_APP_SCHEME;
+    })
+  );
+}
+
 /**
  * Runs before every auth endpoint.
+ * - No request may ask to be sent to the iPhone app's address afterwards
+ *   (redirectsToMobileApp).
  * - An email is confirmed only by a code typed while signed in as that
  *   account; every email link is refused (confirmByCodeOnly).
  * - A confirmed account approves an email change with a code from its
@@ -750,6 +796,12 @@ async function refuseAdminPluginWithoutStepUp(
  *   managing the second factor needs a recent step-up on this session.
  */
 export const beforeAuthHook = createAuthMiddleware(async (ctx) => {
+  if (redirectsToMobileApp(ctx)) {
+    throw new APIError("FORBIDDEN", {
+      code: "INVALID_REDIRECT_URL",
+      message: "Invalid redirect URL",
+    });
+  }
   if (await confirmByCodeOnly(ctx)) return;
   if (ctx.path === EMAIL_CHANGE_REQUEST_PATH) {
     if (await approveEmailChangeFirst(ctx)) {
@@ -838,7 +890,12 @@ const options = {
   appName: "KOS Yachts",
   baseURL,
   secret: authSecret(),
-  trustedOrigins: [baseURL, "https://kosyachts.com", "https://www.kosyachts.com"],
+  trustedOrigins: [
+    baseURL,
+    "https://kosyachts.com",
+    "https://www.kosyachts.com",
+    MOBILE_APP_ORIGIN,
+  ],
   disabledPaths: [
     // Every endpoint of Better Auth's admin plugin (its 15 in 1.7.7). Over HTTP
     // they'd skip the app's rules and history: the delete guard, role history
