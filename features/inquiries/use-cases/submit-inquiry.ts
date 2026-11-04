@@ -5,6 +5,7 @@ import {
   type FindOrCreateCustomerInput,
 } from "@/features/customers/use-cases/find-or-create-customer";
 import { getCustomer } from "@/features/customers/queries/customers.reads";
+import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
 import { logEvent } from "@/features/history/log";
 import { alertTeam } from "@/features/messaging/alerts";
 import { sendMessage } from "@/features/messaging/send";
@@ -105,7 +106,8 @@ function newInquiryAlert(i: InquiryRow, input: SubmitInquiryInput) {
  * A new inquiry (rule 5.1), from any actor: a public form (SYSTEM), a
  * marketplace email (SYSTEM), or staff logging a call or a DM (STAFF, needs
  * inquiry:create; the inquiry is theirs unless they give someone else, which
- * needs inquiry:assign). `alreadyReplied` logs one that staff have answered.
+ * needs inquiry:assign). A broker picks or matches only their own clients
+ * (broker-clients.ts). `alreadyReplied` logs one that staff have answered.
  *
  * After commit: the guest's "we got your question" (not for marketplace leads,
  * whom KOS answers through the platform, nor when staff already replied) and
@@ -150,7 +152,9 @@ export const submitInquiry: UseCase<
     // Only staff pick a person; a form or an email always gives a contact.
     if (ctx.actor.kind !== "STAFF") throw new AccessDenied("Only staff can pick the guest.", 403);
     const picked = await getCustomer(ctx.tx, input.customerId);
-    if (!picked) throw new InvalidFields({ customer: ["That person doesn't exist."] });
+    if (!picked || !(await reachesCustomer(ctx.tx, ctx.actor, picked.id))) {
+      throw new InvalidFields({ customer: ["That person doesn't exist."] });
+    }
     customerId = picked.id;
   } else if (input.contact) {
     ({ customerId } = await findOrCreateCustomer(ctx, {

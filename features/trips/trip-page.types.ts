@@ -100,7 +100,8 @@ export interface TripPageVM {
     /** "Azimut 55", when the boat's make is on file. */
     model: string | null;
     image: string | null;
-    ownerAccountId: string;
+    /** The owner record, for admins' link to it; null for brokers. */
+    ownerAccountId: string | null;
     ownerName: string;
     /** The owner as staff say it: "Bayview", "KOS fleet" (ownerShortName). */
     ownerLabel: string;
@@ -114,7 +115,6 @@ export interface TripPageVM {
     captain: { userId: string; name: string } | null;
     crew: { userId: string; name: string; role: string | null }[];
     ownerConfirmedAt: Date | null;
-    ownerConfirmedBy: string | null;
     /** How the owner answered (0091): link, portal, phone, text, or AUTO for KOS fleet and pre-approved boats. */
     ownerAnsweredVia: OwnerAnswerVia | null;
     ownerConfirmationNote: string | null;
@@ -263,6 +263,8 @@ export interface ComposerVM {
     guestCount: number | null;
     occasion: string | null;
     channel: Channel;
+    /** The broker who logged the lead: the team's Brought by starts at them (rule 13.4). */
+    broughtByBrokerId: string | null;
   };
   /** The add-on catalog: a picked one is priced for its boat when the trip is saved. */
   addOns: { id: string; name: string; defaultPriceCents: number | null }[];
@@ -271,10 +273,16 @@ export interface ComposerVM {
     userId: string;
     basePath: "/admin/trips" | "/brokers/trips";
     canAssign: boolean;
+    /** Brought by is the team's to pick (trip:edit); a broker's trip is theirs. */
+    canSetBroughtBy: boolean;
+    /** "I already have the owner's OK" (trip:confirm). */
+    canConfirm: boolean;
+    /** A discount, or a price under the rate card (trip:discount). */
+    canDiscount: boolean;
     canSeeEconomics: boolean;
     canSetOwnerPay: boolean;
-    /** Null when the viewer may discount over the limit. */
-    maxDiscountBps: number | null;
+    /** The guest box finds only their own clients (no customer:view-all): a broker. */
+    ownClientsOnly: boolean;
   };
   policy: { serviceFeeBps: number; depositBps: number; quoteHoldHours: number };
 }
@@ -289,7 +297,7 @@ export interface PricePreview {
     ownerIsHouse: boolean;
     /** The owner says yes before the quote goes (an Ask boat, PORTALS 7.1). */
     asksOwner: boolean;
-    /** The owner as this viewer says it: "Bayview", "KOS fleet", or "the owner" for outside brokers. */
+    /** The owner as this viewer says it: "Bayview", "KOS fleet", or "the owner" for brokers. */
     ownerLabel: string;
     /** What the boat's rates give for this length, or null (price it by hand). */
     rate: RateCharter | null;
@@ -314,10 +322,6 @@ export interface PricePreview {
   totalCents: number;
   depositBps: number;
   depositCents: number;
-  /** The discount goes over the brokers' limit (rule 13); `canDiscountOverLimit` says who may. */
-  discountOverLimit: boolean;
-  maxDiscountBps: number;
-  canDiscountOverLimit: boolean;
   /** Rule checks (5.4) and pricing problems. Hard ones stop the save; warnings are acknowledged. */
   warnings: RuleViolation[];
 }

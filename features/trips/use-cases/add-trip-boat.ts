@@ -14,6 +14,7 @@ import { getLines } from "../queries/trip-lines.reads";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
 import type { TripBoatInput } from "../trip.types";
 import {
+  assertMayChangeTrip,
   assertOpenTrip,
   cancelCheckouts,
   moneyNow,
@@ -35,7 +36,8 @@ import { askAfterChange } from "./owner-answer-steps";
 /**
  * Adds a boat to the trip, holding its dates like the others.
  *
- * Needs trip:edit, on an open trip. The boat's rules are checked (5.4, staff
+ * Needs trip:draft on a trip not booked yet, or trip:edit (assertMayChangeTrip),
+ * on an open trip. The boat's rules are checked (5.4, staff
  * warnings) and an imported clash warns (5.3; an accepted one is logged); all
  * the trip's boats are in one region (7.2). Open checkouts are cancelled:
  * they were for the trip without this boat. The new boat then takes the
@@ -43,15 +45,16 @@ import { askAfterChange } from "./owner-answer-steps";
  * clearing payment's) on a Quoted one (a taken slot is refused). A Confirmed
  * trip goes back to Reserved until the new boat is confirmed (6.4). On a
  * priced trip the boat is priced from its rates when it has one (charter,
- * cleaning, owner pay from the net), within the discount limit (rule 13);
+ * cleaning, owner pay from the net), within the discount rule (rule 13);
  * otherwise staff price it.
  */
 export const addTripBoat: UseCase<
   { tripId: string; boat: TripBoatInput; acknowledgeWarnings?: boolean },
   { tripBoatId: string }
 > = async (ctx, input) => {
-  requireStaff(ctx, { trip: ["edit"] });
+  requireStaff(ctx, { trip: ["draft"] });
   const trip = await lockTrip(ctx.tx, input.tripId);
+  assertMayChangeTrip(ctx, trip);
   assertOpenTrip(trip);
   const locked = await lockTripBoats(ctx.tx, trip.id);
   const facts = (await getBoatRuleFacts(ctx.tx, [input.boat.boatId])).get(input.boat.boatId);

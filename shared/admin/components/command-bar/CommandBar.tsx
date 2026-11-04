@@ -104,8 +104,8 @@ export type CommandBarPortal = "admin" | "broker";
 
 /**
  * What each portal's bar searches and offers. The broker's (PORTALS 5.1):
- * their own and the unassigned trips and leads, their three pages and New
- * trip or lead; no Ask KOS (the Assistant reads the whole company).
+ * their own trips and leads, their three pages and New trip or lead; no Ask
+ * KOS (the Assistant reads the whole company).
  */
 const BARS: Record<
   CommandBarPortal,

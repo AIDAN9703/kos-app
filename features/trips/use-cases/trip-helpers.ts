@@ -15,14 +15,14 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { localDate, type LocalDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { TripStage } from "@/shared/domain/values";
-import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
+import { actorCan, actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import type { PermissionRequest } from "@/shared/lib/auth/permissions";
 import { AccessDenied, StageError, type RuleViolation } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
 import { confirmationGaps, readyToConfirm } from "../domain/confirmation";
-import { assertMove } from "../domain/stages";
+import { assertMove, isDraftStage } from "../domain/stages";
 import { loadOneTripMoneyFacts } from "../queries/trip-money.reads";
 import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
 import { getTripBoat, getTripBoats } from "../queries/trip-boats.reads";
@@ -58,6 +58,17 @@ export function requireStaffOrSystem(ctx: Ctx, request: PermissionRequest): void
     throw new AccessDenied("Only staff can do that.", 403);
   }
   requireActorCan(ctx.actor, request);
+}
+
+/**
+ * A change to the trip itself (its details, boats, price or notes) by
+ * someone who may make it at this stage: the team (trip:edit) and the system
+ * any time, a broker (trip:draft) only until it's booked. Whose trip it is,
+ * the door checked.
+ */
+export function assertMayChangeTrip(ctx: Ctx, trip: Pick<TripRow, "stage">): void {
+  if (isDraftStage(trip.stage) || actorCan(ctx.actor, { trip: ["edit"] })) return;
+  throw new AccessDenied("Only the KOS team can change a trip once it's booked.", 403);
 }
 
 export function tripRef(trip: Pick<TripRow, "number">): string {

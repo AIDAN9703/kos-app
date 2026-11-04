@@ -132,10 +132,11 @@ function withAmounts(text: string): ReactNode {
 
 /**
  * The timeline (PORTALS 9.3), under Trip details: the reply box on top
- * (Email · Text · Log a call · Note, the pipeline's ReplyBox), then the
- * story, newest first, with the old app's rows folded into "Earlier
- * history" (TimelineStory). On a phone the reply box docks at the bottom of
- * the screen while the timeline is in view.
+ * (Email · Text · Log a call · Note, the pipeline's ReplyBox; a broker's
+ * booked trip takes Email and Text only), then the story, newest first,
+ * with the old app's rows folded into "Earlier history" (TimelineStory). On
+ * a phone the reply box docks at the bottom of the screen while the
+ * timeline is in view.
  */
 export function TripTimeline({ trip, className }: { trip: TripPageVM; className?: string }) {
   const rights = pageRights(trip);
@@ -144,7 +145,7 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
 
   return (
     <GlassPanel title="Timeline" className={cn("[--glass-fade:var(--glass)]", className)}>
-      {rights.canEdit ? (
+      {rights.canSend ? (
         // On a phone the dock is opaque: the timeline scrolls under it.
         <div className="sticky bottom-0 z-30 order-last -mx-5 -mb-5 rounded-b-[inherit] border-t border-glass-border bg-glass-surface px-4 pb-4 pt-3 md:static md:order-none md:mx-0 md:mb-0 md:border-t-0 md:bg-transparent md:p-0">
           <ReplyBox
@@ -153,6 +154,7 @@ export function TripTimeline({ trip, className }: { trip: TripPageVM; className?
             email={trip.customer.email}
             phone={trip.customer.phone}
             canText={trip.customer.smsConsent}
+            canNote={rights.canChange}
           />
         </div>
       ) : null}

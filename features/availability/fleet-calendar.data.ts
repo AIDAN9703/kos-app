@@ -2,7 +2,6 @@ import "server-only";
 
 import { z } from "zod";
 import { db } from "@/database/client";
-import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import type { CalendarItem } from "@/features/trips/board.types";
 import { openableTrips } from "@/features/trips/domain/staff-scope";
 import { portalCan, tripsBaseFor, type StaffPortal } from "@/features/trips/staff-portal";
@@ -34,11 +33,11 @@ import { findImportClashes } from "./queries/imported-events.reads";
  * passes the free boats' ids, in fit order, and the rows are just those.
  *
  * Admins see everything. A broker (5.1) gets the same grid, read-only:
- * - guests' names and links only on their own and the unassigned trips;
- *   anyone else's read "Booked" or "Held" (scopeGridItem)
+ * - guests' names and links only on their own trips; every other trip,
+ *   unassigned ones included, reads "Booked" or "Held" (scopeGridItem)
  * - no block notes or imported summaries
- * - owners' names (the owner filter) only for a team broker; an outside
- *   broker's ?owner is ignored, as in Find a free boat
+ * - no owners' names: the owner filter is the admin's, and a broker's
+ *   ?owner is ignored, as in Find a free boat
  * - trips open, and new ones start, under /brokers/trips; boats don't open.
  * The portal is the page's (its route), not the viewer's roles: an admin
  * who opens the broker portal's Calendar gets the broker's (staff-portal.ts).
@@ -84,13 +83,12 @@ export async function getFleetCalendar(
   if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
   const input = parseOrThrow(inputSchema, raw);
   const viewer = { userId: user.id, viewAll: portalCan(user, portal, { trip: ["view-all"] }) };
-  const seesOwners = viewer.viewAll || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const today = localDate(new Date(), DEFAULT_TIMEZONE);
   const range = input.range ?? "14";
   const days = gridDays(input.from ?? today, range);
   const read = gridReadRange(days);
   const regionId = input.regionId ?? null;
-  const ownerAccountId = seesOwners ? (input.ownerAccountId ?? null) : null;
+  const ownerAccountId = viewer.viewAll ? (input.ownerAccountId ?? null) : null;
   const size = input.size ?? null;
 
   const items = await listCalendar(db, read, {
@@ -175,7 +173,7 @@ export async function getFleetCalendar(
     days,
     today,
     rows,
-    owners: seesOwners ? await listBoatOwners(db) : [],
+    owners: viewer.viewAll ? await listBoatOwners(db) : [],
     canBlock: portalCan(user, portal, { boat: ["block"] }),
     tripsBase: tripsBaseFor(user, portal),
     // Boat pages are the admin's.

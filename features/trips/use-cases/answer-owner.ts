@@ -122,8 +122,8 @@ export const answerInPortal: UseCase<{ tripBoatId: string } & OwnerAnswer, Answe
 };
 
 /**
- * PHONE or TEXT: Answer for the owner (2.2). Staff with trip:confirm (brokers
- * keep it) record the yes or the no the owner gave them; the owner gets an
+ * PHONE or TEXT: Answer for the owner (2.2). The team (trip:confirm)
+ * records the yes or the no the owner gave them; the owner gets an
  * email saying what was recorded. On a closed trip it's refused, as before.
  * A yes recorded again updates it.
  */

@@ -12,7 +12,6 @@ export interface Policy {
   notConfirmedAlertHours: number;
   /** How long an owner has to answer an ask for a trip more than 7 days out (PORTALS 7.4). */
   ownerAnswerHours: number;
-  brokerMaxDiscountBps: number;
   priceRoundingCents: number;
   mailingAddress: string | null;
   updatedAt: Date | null;
@@ -27,7 +26,6 @@ export const DEFAULT_POLICY: Policy = Object.freeze({
   balanceReminderDays: 3,
   notConfirmedAlertHours: 48,
   ownerAnswerHours: 24,
-  brokerMaxDiscountBps: 1000,
   priceRoundingCents: 500,
   mailingAddress: null,
   updatedAt: null,

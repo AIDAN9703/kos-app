@@ -34,12 +34,7 @@ import {
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
-import {
-  assignInquiryAction,
-  claimInquiryAction,
-  closeInquiryAction,
-  reopenInquiryAction,
-} from "../inquiries.actions";
+import { assignInquiryAction, closeInquiryAction, reopenInquiryAction } from "../inquiries.actions";
 import { CLOSE_REASON_LABELS } from "./inquiry-presentation";
 import { InquiryStatusChip } from "./InquiryStatusChip";
 
@@ -87,7 +82,6 @@ export interface LeadHeaderProps {
   staff: { userId: string; name: string }[];
   canAssign: boolean;
   canEdit: boolean;
-  canReply: boolean;
   /** The composer, started from this lead. */
   buildHref: string;
   /** The page above: the trips board. */
@@ -111,7 +105,7 @@ export function LeadHeader(p: LeadHeaderProps) {
   const [note, setNote] = useState("");
   const open = p.status === "NEW" || p.status === "REPLIED";
   const phone = formatPhoneNumberForDisplay(p.phone);
-  const replyFirst = open && !p.replied && p.canReply;
+  const replyFirst = open && !p.replied && p.canEdit;
   const canBuild = open && p.canEdit;
 
   return (
@@ -227,7 +221,6 @@ export function LeadHeader(p: LeadHeaderProps) {
             canAssign={p.canAssign}
             busy={pending}
             onAssign={(userId) => run(() => assignInquiryAction(p.inquiryId, userId))}
-            onClaim={() => run(() => claimInquiryAction(p.inquiryId))}
           />
         }
       />

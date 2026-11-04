@@ -40,40 +40,39 @@ export type NeedsYouKind = "guest" | "owner" | "crew" | "money" | "system";
 export type NeedsYouGroup = "now" | "today" | "week";
 
 /**
- * Every kind of row: its chip, whether it's always Now, and whether only an
- * admin sees it (owner pay and the system's health; a broker never does).
- * The chip names who the job is about. "Not confirmed" is Owner: by the time
- * it shows, a missing captain has its own Crew row (buildNeedsYouRows drops
- * the trip's), so what's left is the owner's OK still to come.
+ * Every kind of row: its chip, and whether it's always Now. The chip names
+ * who the job is about. "Not confirmed" is Owner: by the time it shows, a
+ * missing captain has its own Crew row (buildNeedsYouRows drops the trip's),
+ * so what's left is the owner's OK still to come.
  */
-export const NEEDS_YOU_TYPES = {
-  LEAD_REPLY: { kind: "guest", alwaysNow: false, adminOnly: false },
-  REQUEST_REPLY: { kind: "guest", alwaysNow: false, adminOnly: false },
-  HOLD_EXPIRING: { kind: "guest", alwaysNow: false, adminOnly: false },
-  OWNER_OK: { kind: "owner", alwaysNow: false, adminOnly: false },
-  OWNER_NO_ANSWER: { kind: "owner", alwaysNow: true, adminOnly: false },
-  OWNER_DECLINED: { kind: "owner", alwaysNow: true, adminOnly: false },
-  OWNER_DATE_TAKEN: { kind: "owner", alwaysNow: true, adminOnly: false },
-  OWNER_CALL: { kind: "owner", alwaysNow: true, adminOnly: false },
-  IMPORT_CLASH: { kind: "owner", alwaysNow: true, adminOnly: false },
-  INSURANCE_EXPIRING: { kind: "owner", alwaysNow: false, adminOnly: true },
-  NO_CAPTAIN: { kind: "crew", alwaysNow: false, adminOnly: false },
-  NOT_CONFIRMED_SOON: { kind: "owner", alwaysNow: false, adminOnly: false },
-  BALANCE_OVERDUE: { kind: "money", alwaysNow: true, adminOnly: false },
-  PAID_NOT_RESERVED: { kind: "money", alwaysNow: true, adminOnly: false },
-  REFUND_DUE: { kind: "money", alwaysNow: true, adminOnly: false },
-  REFUND_NEEDS_REVIEW: { kind: "money", alwaysNow: false, adminOnly: false },
-  DISPUTE_OPEN: { kind: "money", alwaysNow: true, adminOnly: false },
-  PAYMENT_ON_CLOSED_TRIP: { kind: "money", alwaysNow: true, adminOnly: false },
-  OWNER_PAY_MISSING: { kind: "money", alwaysNow: false, adminOnly: true },
-  OWNER_PAY_DECISION: { kind: "money", alwaysNow: false, adminOnly: true },
-  ZELLE_DUE: { kind: "money", alwaysNow: false, adminOnly: true },
-  PAYOUT_FAILED: { kind: "money", alwaysNow: true, adminOnly: true },
-  MESSAGE_FAILED: { kind: "system", alwaysNow: true, adminOnly: true },
-  STRIPE_EVENT_FAILED: { kind: "system", alwaysNow: true, adminOnly: true },
-  JOB_FAILED: { kind: "system", alwaysNow: true, adminOnly: true },
-  JOB_LATE: { kind: "system", alwaysNow: true, adminOnly: true },
-} as const satisfies Record<string, { kind: NeedsYouKind; alwaysNow: boolean; adminOnly: boolean }>;
+const NEEDS_YOU_TYPES = {
+  LEAD_REPLY: { kind: "guest", alwaysNow: false },
+  REQUEST_REPLY: { kind: "guest", alwaysNow: false },
+  HOLD_EXPIRING: { kind: "guest", alwaysNow: false },
+  OWNER_OK: { kind: "owner", alwaysNow: false },
+  OWNER_NO_ANSWER: { kind: "owner", alwaysNow: true },
+  OWNER_DECLINED: { kind: "owner", alwaysNow: true },
+  OWNER_DATE_TAKEN: { kind: "owner", alwaysNow: true },
+  OWNER_CALL: { kind: "owner", alwaysNow: true },
+  IMPORT_CLASH: { kind: "owner", alwaysNow: true },
+  INSURANCE_EXPIRING: { kind: "owner", alwaysNow: false },
+  NO_CAPTAIN: { kind: "crew", alwaysNow: false },
+  NOT_CONFIRMED_SOON: { kind: "owner", alwaysNow: false },
+  BALANCE_OVERDUE: { kind: "money", alwaysNow: true },
+  PAID_NOT_RESERVED: { kind: "money", alwaysNow: true },
+  REFUND_DUE: { kind: "money", alwaysNow: true },
+  REFUND_NEEDS_REVIEW: { kind: "money", alwaysNow: false },
+  DISPUTE_OPEN: { kind: "money", alwaysNow: true },
+  PAYMENT_ON_CLOSED_TRIP: { kind: "money", alwaysNow: true },
+  OWNER_PAY_MISSING: { kind: "money", alwaysNow: false },
+  OWNER_PAY_DECISION: { kind: "money", alwaysNow: false },
+  ZELLE_DUE: { kind: "money", alwaysNow: false },
+  PAYOUT_FAILED: { kind: "money", alwaysNow: true },
+  MESSAGE_FAILED: { kind: "system", alwaysNow: true },
+  STRIPE_EVENT_FAILED: { kind: "system", alwaysNow: true },
+  JOB_FAILED: { kind: "system", alwaysNow: true },
+  JOB_LATE: { kind: "system", alwaysNow: true },
+} as const satisfies Record<string, { kind: NeedsYouKind; alwaysNow: boolean }>;
 
 export type NeedsYouType = keyof typeof NEEDS_YOU_TYPES;
 
@@ -351,10 +350,7 @@ export interface NeedsYouOptions {
   quoteHoldHours: number;
   /** For rows with no trip (leads, system): the home zone. */
   timezone: string;
-  /**
-   * Owners by name (admins, and team brokers on their own rows); otherwise
-   * "the owner" (PORTALS 5.1). Defaults to true.
-   */
+  /** Owners by name (admins); otherwise "the owner" (PORTALS 5.1). Defaults to true. */
   seesOwners?: boolean;
 }
 
@@ -1079,13 +1075,26 @@ export function groupNeedsYou(
 export type NeedsYouScope = "mine" | "everyone";
 
 /**
- * A broker's rows: only those assigned to them, never an admin-only kind,
- * and never an owner's phone (brokers don't get owner contacts; PORTALS 9).
- * The door's last word, whatever the reads gave it.
+ * The rows a broker gets: jobs on their own trips and leads whose one button
+ * they can press themselves (a reply, a nudge before the quote ends, the pay
+ * link for a balance that's late). Owners, captains, payments and the
+ * system are the team's.
+ */
+export const BROKER_TYPES: readonly NeedsYouType[] = [
+  "LEAD_REPLY",
+  "REQUEST_REPLY",
+  "HOLD_EXPIRING",
+  "BALANCE_OVERDUE",
+];
+
+/**
+ * A broker's rows: only those assigned to them, of a BROKER_TYPES kind, and
+ * never an owner's phone (brokers don't get owner contacts; PORTALS 9). The
+ * door's last word, whatever the reads gave it.
  */
 export function forBroker(rows: readonly NeedsYouRow[], brokerUserId: string): NeedsYouRow[] {
   return rows
-    .filter((r) => r.assignee?.userId === brokerUserId && !NEEDS_YOU_TYPES[r.type].adminOnly)
+    .filter((r) => r.assignee?.userId === brokerUserId && BROKER_TYPES.includes(r.type))
     .map((r) => (r.call === null ? r : { ...r, call: null }));
 }
 

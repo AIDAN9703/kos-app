@@ -214,6 +214,32 @@ describe("priceBoats", () => {
     }
   });
 
+  it("holds a broker to the rate card, and leaves a length with no rate to the team", () => {
+    const typed = (b: PricingBoat, charterUnitCents?: number, rateCardFloor = true) =>
+      priceBoats(
+        [b],
+        [],
+        {
+          boats: charterUnitCents === undefined ? [] : [{ tripBoatId: "tb1", charterUnitCents }],
+          addOns: [],
+        },
+        FEE,
+        { rateCardFloor }
+      );
+    // Four hours: the rate is $1,000.
+    expect(() => typed(boat("tb1"), 90_000)).toThrow(
+      "The charter for Sea Ray can't go under $1,000.00: only the KOS team can price it lower."
+    );
+    expect(kinds(typed(boat("tb1"), 120_000).lines)[0]).toEqual(["CHARTER", 120_000]);
+    // Five hours has no rate: no price at all from a broker, typed or not.
+    const noRate = boat("tb1", { ends: 5 });
+    const teamOnly = "Sea Ray has no rate for a trip this long: only the KOS team can price it.";
+    expect(() => typed(noRate, 1_000_000)).toThrow(teamOnly);
+    expect(() => typed(noRate)).toThrow(teamOnly);
+    // The team types what they like.
+    expect(kinds(typed(noRate, 100, false).lines)[0]).toEqual(["CHARTER", 100]);
+  });
+
   it("never gives a house boat owner pay, and keeps owner pay staff set by hand", () => {
     const house = boat("tb1", { house: true });
     expect(priceBoats([house], [], { boats: [], addOns: [] }, FEE).boats[0].ownerPay).toBeNull();

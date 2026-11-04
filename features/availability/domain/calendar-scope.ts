@@ -3,8 +3,8 @@ import type { GridItem } from "./fleet-calendar";
 
 /**
  * The Calendar as a broker sees it (PORTALS 5.1, 13.4): the same grid, but
- * only their own and the unassigned trips carry a guest and open. Anyone
- * else's trip or hold reads "Booked" or "Held". A block's note and an
+ * only their own trips carry a guest and open. Every other trip or hold,
+ * unassigned ones included, reads "Booked" or "Held". A block's note and an
  * imported event's summary are for staff who see every trip; others read
  * the kind of block, or "Imported". Admins see it all.
  */

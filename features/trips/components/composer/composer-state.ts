@@ -131,7 +131,7 @@ export function newBoat(boat: PickedBoat, prefill?: Partial<BoatDraft>): BoatDra
  * The first draft: the guest (the lead's, or ?customerId=), the slot (the
  * prefilled start and length on the boat's clock, else 10 AM for 4 hours on
  * the lead's day), the prefilled boat, and the lead's region, channel,
- * occasion and message.
+ * occasion, message and the broker who logged it.
  */
 export function initialDraft(data: ComposerVM): ComposerDraft {
   const p = data.prefill;
@@ -171,7 +171,7 @@ export function initialDraft(data: ComposerVM): ComposerDraft {
     guestNotes: data.inquiry?.message ?? "",
     staffNotes: "",
     staffUserId: null,
-    broughtByBrokerId: null,
+    broughtByBrokerId: p.broughtByBrokerId,
   };
 }
 

@@ -34,7 +34,6 @@ export async function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceEx
       ownerApproval: w.ownerApproval,
       ownerConfirmedAt: null,
       ownerAnsweredVia: null,
-      confirmedBy: null,
       askedAt: w.askedAt,
       holdExpiresAt: null,
       open: true,

@@ -119,7 +119,11 @@ function PickedBoat({
             className="sm:col-span-2"
             hint={
               draft.priceMode === "rate" && preview && !rate ? (
-                <span className="text-warning">No rate fits a trip this long: enter a price.</span>
+                <span className="text-warning">
+                  {viewer.canDiscount
+                    ? "No rate fits a trip this long: enter a price."
+                    : "No rate fits a trip this long: only the KOS team can price it."}
+                </span>
               ) : rate ? (
                 `The rate: ${rate.label} · ${formatCents(rate.unitCents * rate.quantity)}`
               ) : undefined
@@ -181,7 +185,8 @@ function PickedBoat({
                 ? `Boat's fee, ${formatCents(preview.cleaningCents)}`
                 : "Boat's fee"
             }
-            hint="Type 0 for none."
+            // A broker can't go under the boat's fee (rule 13).
+            hint={viewer.canDiscount ? "Type 0 for none." : undefined}
           />
           {showOwnerPay ? (
             <DollarField

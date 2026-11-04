@@ -159,8 +159,6 @@ export interface OwnerLineFacts {
   ownerApproval: OwnerApproval;
   ownerConfirmedAt: Date | null;
   ownerAnsweredVia: OwnerAnswerVia | null;
-  /** Who recorded a phone or text answer: "Ana". The line leaves it to the timeline. */
-  confirmedBy: string | null;
   /** When a pre-approved owner was told (owner_asked_at is set when they are). */
   askedAt: Date | null;
   /** The date's hold on a Requested trip: "date held until 8:00 PM". */

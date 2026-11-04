@@ -11,10 +11,14 @@ import type { UserContact } from "../queries/customers.reads";
  * The customer use cases against an in-memory customer table: the queries are
  * replaced by a fake with the same matching rules (email exact, phone by
  * digits with or without a US 1), so the tests read as rules, not mock calls.
+ * A broker's clients are listed as such (the trips and leads behind them are
+ * customers.reads' job, tested against the database).
  */
 const store = vi.hoisted(() => ({
   customers: [] as CustomerRow[],
   users: [] as UserContact[],
+  /** A broker's clients; `only` when every trip and lead on the customer is theirs. */
+  clients: [] as { userId: string; customerId: string; only: boolean }[],
   events: [] as Record<string, unknown>[],
   locks: [] as string[],
   /** Runs when a contact lock is taken: a concurrent request that committed while we waited. */
@@ -43,6 +47,12 @@ vi.mock("@/features/customers/queries/customers.reads", () => ({
     store.customers.find((c) => c.userId === userId) ?? null,
   getUserContact: async (_q: unknown, userId: string) =>
     store.users.find((u) => u.id === userId) ?? null,
+  clientIdsOf: async (_q: unknown, userId: string, ids: string[]) =>
+    new Set(
+      ids.filter((id) => store.clients.some((c) => c.userId === userId && c.customerId === id))
+    ),
+  isOnlyClientOf: async (_q: unknown, userId: string, customerId: string) =>
+    store.clients.some((c) => c.userId === userId && c.customerId === customerId && c.only),
 }));
 
 vi.mock("@/features/customers/queries/customers.writes", () => ({
@@ -172,6 +182,7 @@ const user = (u: Partial<UserContact> & Pick<UserContact, "id" | "email">): User
 beforeEach(() => {
   store.customers = [];
   store.users = [];
+  store.clients = [];
   store.events = [];
   store.locks = [];
   store.onLock = null;
@@ -188,7 +199,7 @@ describe("findOrCreateCustomer", () => {
       email: "maria@example.com",
       company: "Acme",
     });
-    const out = await findOrCreateCustomer(ctx(broker), {
+    const out = await findOrCreateCustomer(ctx(admin), {
       name: "Maria Lopez",
       email: "  Maria@Example.COM ",
       phone: "(305) 555-1234",
@@ -332,6 +343,38 @@ describe("findOrCreateCustomer", () => {
       source: "booking",
     });
     expect(linkedByEmail.userId).toBeNull();
+  });
+
+  it("refuses a broker another customer's email or phone, and makes or fills nothing", async () => {
+    const maria = seed({ id: "c-maria", email: "maria@example.com", phone: "+13055551234" });
+    const already = "Already a KOS guest. Ask the team to add this trip for you.";
+    for (const contact of [
+      { email: "maria@example.com" },
+      { email: "new@example.com", phone: "(305) 555-1234" },
+    ]) {
+      await expect(
+        findOrCreateCustomer(ctx(broker), { name: "Maria", ...contact, source: "staff" })
+      ).rejects.toThrow(already);
+    }
+    expect(store.customers).toEqual([maria]);
+    expect(maria.name).toBe("Guest");
+    expect(store.events).toEqual([]);
+  });
+
+  it("reuses a broker's own client, and makes a new one for a new guest", async () => {
+    seed({ id: "c-mine", email: "mine@example.com" });
+    store.clients.push({ userId: "broker-1", customerId: "c-mine", only: true });
+    const contact = { name: "Mine", email: "mine@example.com", source: "staff" };
+    expect(await findOrCreateCustomer(ctx(broker), contact)).toEqual({
+      customerId: "c-mine",
+      created: false,
+    });
+    const fresh = await findOrCreateCustomer(ctx(broker), {
+      name: "Sam",
+      email: "sam@example.com",
+      source: "staff",
+    });
+    expect(fresh.created).toBe(true);
   });
 
   it("records consent given on the form, and withdraws nothing when it isn't", async () => {
@@ -724,7 +767,7 @@ describe("recordConsent", () => {
 describe("updateCustomerDetails", () => {
   it("cleans and logs only what changed", async () => {
     seed({ id: "c-1", name: "Maria", email: "old@example.com" });
-    await updateCustomerDetails(ctx(broker), {
+    await updateCustomerDetails(ctx(admin), {
       customerId: "c-1",
       patch: { name: "Maria", email: " New@Example.com ", phone: "305 555 1234", notes: "  " },
     });
@@ -755,6 +798,33 @@ describe("updateCustomerDetails", () => {
     await expect(update({ name: "B" }, { kind: "GUEST", userId: "u-1" })).rejects.toBeInstanceOf(
       AccessDenied
     );
+  });
+});
+
+describe("updateCustomerDetails by a broker", () => {
+  const rename = (customerId: string) =>
+    updateCustomerDetails(ctx(broker), { customerId, patch: { name: "Renamed" } });
+  const team = "Only the KOS team can change this guest.";
+
+  it("changes a client who is theirs alone", async () => {
+    const mine = seed({ id: "c-mine" });
+    store.clients.push({ userId: "broker-1", customerId: "c-mine", only: true });
+    await rename("c-mine");
+    expect(mine.name).toBe("Renamed");
+  });
+
+  it("leaves anyone else's guest, a shared client and a client with a login to the team", async () => {
+    seed({ id: "c-kos" });
+    seed({ id: "c-shared" });
+    seed({ id: "c-login", userId: "u-1" });
+    store.clients.push(
+      { userId: "broker-1", customerId: "c-shared", only: false },
+      { userId: "broker-1", customerId: "c-login", only: true }
+    );
+    for (const id of ["c-kos", "c-shared", "c-login"]) {
+      await expect(rename(id)).rejects.toThrow(team);
+    }
+    expect(store.customers.every((c) => c.name === "Guest")).toBe(true);
   });
 });
 

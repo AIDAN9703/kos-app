@@ -96,7 +96,6 @@ export interface TripPageData {
     ownerIsHouse: boolean;
     captainName: string | null;
     crew: { userId: string; name: string; role: string | null }[];
-    ownerConfirmedByName: string | null;
     rates: RateFact[];
     importClash: boolean;
   })[];
@@ -445,7 +444,7 @@ export async function getTripPageData(q: Queryable, id: string): Promise<TripPag
   const names = await userNames(q, [
     trip.staffUserId,
     trip.closedByUserId,
-    ...boatRows.flatMap((b) => [b.captainUserId, b.ownerConfirmedByUserId]),
+    ...boatRows.map((b) => b.captainUserId),
     ...crewRows.map((c) => c.userId),
     ...paymentRows.map((p) => p.recordedByUserId),
     ...refundRows.map((r) => r.decidedByUserId),
@@ -479,7 +478,6 @@ export async function getTripPageData(q: Queryable, id: string): Promise<TripPag
       crew: crewRows
         .filter((c) => c.tripBoatId === b.id)
         .map((c) => ({ userId: c.userId, name: name(c.userId) ?? "", role: c.role })),
-      ownerConfirmedByName: name(b.ownerConfirmedByUserId),
       rates: rateRows.filter((r) => r.boatId === b.boatId).map(({ boatId: _b, ...r }) => r),
       importClash: clashes.has(b.id),
     })),

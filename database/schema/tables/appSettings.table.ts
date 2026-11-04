@@ -37,7 +37,7 @@ export const appSettings = pgTable(
     balanceReminderDays: integer("balance_reminder_days").default(3).notNull(),
     /** Staff are alerted when a trip starting within this many hours isn't confirmed yet. */
     notConfirmedAlertHours: integer("not_confirmed_alert_hours").default(48).notNull(),
-    /** The largest discount a broker may give, as a share of the price (1000 = 10%). */
+    /** Unused since brokers may not discount at all (2026-11-03); the cleanup migration drops it (SCHEMA-REVIEW section 7). */
     brokerMaxDiscountBps: integer("broker_max_discount_bps").default(1000).notNull(),
     /** Guest prices are rounded up to a multiple of this (500 = $5). */
     priceRoundingCents: integer("price_rounding_cents").default(500).notNull(),

@@ -155,7 +155,6 @@ export async function LeadFaceScreen({
           staff={staff}
           canAssign={canAssign}
           canEdit={lead.canEdit}
-          canReply={lead.canReply}
           buildHref={`${tripsBase}/new?leadId=${lead.id}`}
           backHref={portal === "admin" ? "/admin/trips" : "/brokers"}
         />
@@ -213,21 +212,16 @@ export async function LeadFaceScreen({
           items={lead.timeline}
           now={now}
           composer={
-            lead.canReply ? (
+            lead.canEdit ? (
               <ReplyBox
                 target={{ kind: "lead", inquiryId: lead.id }}
                 guestName={lead.customerName}
                 email={lead.customerEmail}
                 phone={lead.customerPhone}
                 canText={lead.customerCanText}
-                canNote={lead.canEdit}
                 autoFocus={reply}
               />
-            ) : (
-              <p className="border-b border-glass-border pb-4 text-sm text-muted-foreground">
-                Someone else has this lead.
-              </p>
-            )
+            ) : null
           }
         />
       </div>

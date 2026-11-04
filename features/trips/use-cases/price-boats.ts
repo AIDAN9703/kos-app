@@ -7,7 +7,14 @@ import {
   type Cents,
 } from "@/shared/money";
 import type { BoatRuleFacts } from "../domain/boat-rules";
-import { draftLines, type DraftLine, type PriceInput } from "../domain/pricing";
+import {
+  charterUnderRate,
+  draftLines,
+  noPrice,
+  underListPrice,
+  type DraftLine,
+  type PriceInput,
+} from "../domain/pricing";
 import type { PriceTripInput, TripBoatRow, TripLineRow } from "../trip.types";
 
 /**
@@ -137,7 +144,9 @@ export interface PricedBoat {
  *   pay with no set-by, and owner pay moves held money. A house boat never
  *   has owner pay.
  * Add-ons are given in full; the discount and other lines are kept unless
- * given. Tax lines are kept.
+ * given. Tax lines are kept. With `rateCardFloor` (a broker, rule 13), a
+ * charter or cleaning typed under the boat's rate or fee is refused, and so
+ * is a charter on a boat with no rate for the length: only the team prices it.
  */
 export function priceBoats(
   boats: readonly PricingBoat[],
@@ -148,7 +157,8 @@ export function priceBoats(
     discountCents?: number;
     other?: PriceTripInput["other"];
   },
-  serviceFeeBps: number
+  serviceFeeBps: number,
+  o: { rateCardFloor?: boolean } = {}
 ): { lines: DraftLine[]; boats: PricedBoat[] } {
   const keep = priceInputFromLines(
     current,
@@ -187,11 +197,7 @@ export function priceBoats(
       charter = fromRates;
     }
     if (charter === null) {
-      violations.push({
-        code: "NO_PRICE",
-        message: `${b.boatName} has no rate for a trip this long: enter its price.`,
-        hard: true,
-      });
+      violations.push(noPrice(b.boatName, o.rateCardFloor ?? false));
       continue;
     }
     const cleaningCents =
@@ -200,6 +206,17 @@ export function priceBoats(
         : now
           ? now.cleaningCents
           : b.facts.cleaningFeeCents;
+    if (o.rateCardFloor && s.charterUnitCents !== undefined) {
+      const rateCents = fromRates && fromRates.unitCents * fromRates.quantity;
+      violations.push(
+        ...charterUnderRate(b.boatName, charter.unitCents * charter.quantity, rateCents)
+      );
+    }
+    if (o.rateCardFloor && s.cleaningCents !== undefined) {
+      violations.push(
+        ...underListPrice(`Cleaning for ${b.boatName}`, s.cleaningCents, b.facts.cleaningFeeCents)
+      );
+    }
     input.boats.push({ tripBoatId: b.row.id, boatName: b.boatName, charter, cleaningCents });
 
     let ownerPay: PricedBoat["ownerPay"] = null;

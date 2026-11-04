@@ -3,7 +3,6 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
-import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import { cronsRunHere } from "@/features/jobs/schedule";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
@@ -24,10 +23,10 @@ import type { NeedsYouVM } from "./today.types";
  * - An admin sees every row, including owner pay to send, failed payouts,
  *   insurance and what failed (messages, Stripe events, job runs), and, where
  *   the schedule runs the jobs (cronsRunHere), a job that didn't run.
- * - A broker sees only the rows assigned to them: no owner pay, nothing
- *   admin-only, and never an owner's phone (forBroker, whatever the reads
- *   gave). An outside broker reads "the owner" for every owner's name;
- *   a team broker, whose rows are all their own trips, sees names (5.1).
+ * - A broker sees only the rows about their own trips and leads that they
+ *   can act on themselves (forBroker's BROKER_TYPES, whatever the reads
+ *   gave): no owners, captains, payments or the system, never an owner's
+ *   phone, and "the owner" for every owner's name (5.1).
  * - Refunds and owner payouts are a super admin's: anyone else sees those
  *   rows waiting for one, with no button (waitingForSuperAdmin).
  * The portal is a lens, as on the trip page (portalCan): the broker portal's
@@ -47,14 +46,13 @@ export const getNeedsYou = cache(async (portal: StaffPortal = "admin"): Promise<
     admin,
     cronsScheduled: cronsRunHere(),
   });
-  const seesOwners = viewAll || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const rows = buildNeedsYouRows(facts, {
     now,
     base: viewAll ? "/admin" : "/brokers",
     notConfirmedAlertHours: policy.notConfirmedAlertHours,
     quoteHoldHours: policy.quoteHoldHours,
     timezone: DEFAULT_TIMEZONE,
-    seesOwners,
+    seesOwners: viewAll,
   });
   return {
     viewerUserId: user.id,

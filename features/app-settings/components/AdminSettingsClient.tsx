@@ -120,14 +120,6 @@ const GROUPS: Group[] = [
     stack: 1,
     rows: [
       {
-        key: "brokerMaxDiscountBps",
-        label: "Broker discount limit",
-        unit: "percent",
-        description:
-          "The most a broker can take off a trip, as a share of its price before the discount. Admins have no limit.",
-        show: percent,
-      },
-      {
         key: "priceRoundingCents",
         label: "Guest price rounding",
         unit: "dollars",

@@ -194,8 +194,8 @@ Each opens on its lead face, `/admin/trips/leads/<id>` (brokers:
   on the timeline, and off production it goes to the test inbox. Staff can log a call or
   a note instead. Replies are outbound only: the guest's answer arrives in the team's
   inbox.
-- The first answer claims an unassigned lead, makes it Replied, records when it was
-  answered and stops the reply-due alert.
+- The first answer makes it Replied, records when it was answered and stops the
+  reply-due alert. An admin's first answer on an unassigned lead claims it.
 - Staff can also assign it, close it with a reason, reopen it, or convert it to a trip.
   Converting marks it Converted, so conversion can be reported. A converted lead's page
   opens its trip.
@@ -215,23 +215,24 @@ trips (PORTALS 9.2).
     Confirmed. Closed is closed leads, and Lost and Cancelled trips.
   - A search looks across every lane.
 - **Columns:** Trip, Guest, Boat and when, Next, Total, Paid, KOS keeps (admins, and it
-  can be hidden) and Assigned.
+  can be hidden) and Assigned (admins, with Claim and Assign).
 - **Next** says who has the ball. It's a gold button when it's us ("Send the quote",
   "Answer for Harbor Line", "Send Ben the balance link"), a countdown when it's someone
   else ("Owner · 18h left", "Guest · hold ends 9 PM"), or "Ready". Money and calendar
   trouble come first. The trip page's gold button uses the same rule.
-- **Filters:** Waiting on (Us, Owner or Guest); Mine, Unassigned or Everyone; and region,
-  channel, boat, owner (admins), staff member, and upcoming or past.
-- **A broker** sees their own leads and trips and the unassigned ones, never owner pay
-  and never KOS keeps. Owners' names show only to admins, and to team brokers on their own
-  trips.
+- **Filters:** Waiting on (Us, Owner or Guest); Mine, Unassigned or Everyone (admins);
+  and region, channel, boat, owner (admins), staff member, and upcoming or past.
+- **A broker** sees only their own leads and trips (since 2026-11-03): no pool, no scope
+  pills, no Assigned column and no Claim. Never owner pay, KOS keeps or owners' names. A
+  Next that's the team's (the owner's answer, a captain, changing a booked trip) reads
+  "KOS team · {verb}".
 - An Instant Book trip whose checkout isn't finished appears in no list.
 - Old `/admin/bookings` links redirect to the trip or the lead.
 
 **The composer** (`/admin/trips/new`, the + menu's New trip or lead)
 - It creates a trip, saves a lead, or converts a lead: when and who, Free boats for that
   slot (one or several boats), prices from each boat's rates or typed by hand, add-ons,
-  and a discount.
+  and a discount (the team's; a broker's composer has none).
 - With no boat picked, its gold button is Save lead. With one, it's Send the quote, and
   Save draft saves it as Requested.
 - Admins see where the money goes, and an amber "KOS keeps is under 8%" when KOS keeps is
@@ -254,7 +255,8 @@ trips (PORTALS 9.2).
   cost. **The owner line:** the owner (linked to their page), their phone for admins, and
   their OK ("Said yes · Oct 18, 4:10 PM", or the time left and Answer for {owner}).
   Since wave 4 it also offers Ask again, and after a no, Offer another boat and (admins,
-  "Not at this price") Change pay and ask again.
+  "Not at this price") Change pay and ask again. Ask again and Answer for {owner} are the
+  team's: a broker reads "The KOS team confirms with the owner." (2026-11-03).
 - **The money card** (section 5): Guest pays, each payment, what's left, and for admins
   where the money goes.
 - **The timeline:** events and messages together, with the reply box on top (Email,
@@ -301,8 +303,9 @@ trips (PORTALS 9.2).
 - **One service fee line on every trip:** 3.99% of the charter, cleaning, add-ons and
   other lines, after the discount. There's no $0.99 and no Zelle waiver. Marketplace
   trips have no fee. It's called a "Service fee" everywhere (4.2).
-- **Discounts.** Brokers can give up to 10% of what the fee is charged on. More needs an
-  admin.
+- **Discounts.** The KOS team's only (`trip:discount`). A broker prices at the rate card
+  or above: a charter, cleaning or catalog add-on under its listed price is refused
+  (2026-11-03).
 - **Rates.** Each boat has rates by hours, days or weeks. Each rate has the owner's net
   and the guest price. The guest price follows the net plus the boat's margin, rounded up
   to $5, unless staff set it by hand (3.2, 3.4). KOS's own boats have no net.
@@ -318,7 +321,7 @@ trips (PORTALS 9.2).
   is told the day after if it's still unpaid.
 - The deposit, the days before the due date and the reminder days are settings
   (`/admin/settings`), with the fee, the quote hold, the "not confirmed" alert, the
-  broker discount limit and the price rounding.
+  owner's answer window and the price rounding.
 - Migrated trips keep the old 24-hour terms, so no reminder fires early for them.
 
 **Paying**
@@ -326,8 +329,8 @@ trips (PORTALS 9.2).
   Klarna are off once `STRIPE_PAYMENT_METHOD_CONFIGURATION` is set. A trip has one open
   checkout at a time.
 - **Recorded by staff:** Zelle, cash, check, wire, a marketplace payout, or other, with a
-  reference and the date it arrived. A double click records it once. Brokers can record
-  payments too.
+  reference and the date it arrived. A double click records it once. The team records
+  them; brokers don't (2026-11-03).
 - **One path records every Stripe payment**, whether it arrives by webhook, on the
   guest's return, or through the sweeper. It records once and announces once.
 - **A payment can confirm the trip.** When it reserves a trip whose boats all have the
@@ -705,11 +708,12 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 
 | Action | Broker | Admin | Super admin |
 |---|---|---|---|
-| Leads, guests, trips and quotes | ✓ (their own, and unassigned ones they claim) | ✓ (all) | ✓ (all) |
-| Record a Zelle, cash or check payment | ✓ | ✓ | ✓ |
-| Confirm a boat, assign a captain, mark lost | ✓ | ✓ | ✓ |
-| A discount up to 10% | ✓ | ✓ | ✓ |
-| A bigger discount, pay later, owner pay, cancelling a paid trip, corrections | | ✓ | ✓ |
+| Leads, guests, trips and quotes | ✓ (their own clients only: priced from the rate card, changed until booked, sent) | ✓ (all) | ✓ (all) |
+| Claim or assign a lead or trip, Brought by | | ✓ | ✓ |
+| Record a Zelle, cash or check payment | | ✓ | ✓ |
+| Confirm a boat, assign a captain or crew, mark lost, no-show, reopen | | ✓ | ✓ |
+| A discount, or a price under the rate card | | ✓ | ✓ |
+| Pay later, owner pay, cancelling a paid trip, corrections | | ✓ | ✓ |
 | Assign to someone else, see costs and margins | | ✓ | ✓ |
 | Owner records, making someone a captain or crew, reading the settings | | ✓ | ✓ |
 | Refunds, owner payouts and an owner's Zelle | | | ✓ |
@@ -749,17 +753,26 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
   in Now.
 - **The broker portal** (`/brokers`, since wave 5) has three pills, then search, + and the
   bell:
-  - **Trips:** the same list as the admin's, with their own and the unassigned leads and
-    trips. The scope pills read Mine · Unassigned · All.
+  - **Trips:** the same list as the admin's, with only their own leads and trips: no
+    scope pills, no Assigned column and no Claim (since 2026-11-03).
   - **Calendar:** the admin's grid. Someone else's trip or hold reads "Booked" or
     "Held", with no guest, number or link; block notes and imported summaries are hidden,
-    and drag-to-block is off. Outside brokers don't get the owner filter.
+    and drag-to-block is off. No owner filter.
   - **Earnings:** Owed to you, Paid this year and Your rate (through payroll or by
     Zelle), then a row per trip: Estimate, Owed or Paid, with the day. A trip they
     brought that someone else is assigned to is listed but doesn't open.
-  - **Search** finds only their own and the unassigned trips and leads, with no Ask KOS.
-    **+** is a round link to New trip or lead. **The bell** lists every row they can
-    see, with no Mine or Everyone.
+  - **Search** finds only their own trips and leads, with no Ask KOS. **+** is a round
+    link to New trip or lead. **The bell** lists only the rows they can act on (a lead or
+    request to answer, a quote about to lapse, a late balance), with no Mine or
+    Everyone.
+  - **A trip** changes (details, boats, price at the rate card or above, notes) only
+    until it's booked; the quote, the pay link and Email or Text go any time. Record
+    payment, Captain and Crew, Discount, Brought by, Answer for the owner, Ask again,
+    Mark lost, No-show, Reopen, Pay later and Cancel aren't shown: they're the team's.
+  - **New trip or lead** has no Discount, Brought by, Assigned to or "I already have the
+    owner's OK". The guest box finds only their own clients, and another guest's email
+    or phone is refused at the guest box: "Already a KOS guest. Ask the team to add this
+    trip for you."
 
 **Where things are.** Old links redirect, keeping their search and filters.
 
@@ -1033,7 +1046,7 @@ without new code.
 | 5 | Fuel | Included in the price | — |
 | 6 | The captain | Included in the charter, not a line | — |
 | 7 | Owner pay on a cancelled trip | Their share of the money KOS kept, suggested, and staff confirm it | Code |
-| 8 | Discounts | Brokers up to 10%; more needs an admin | Settings |
+| 8 | Discounts | The KOS team only; brokers price at the rate card or above | Code |
 | 9 | Greece | US dollars everywhere | Code |
 | 10 | Big yachts with their own crew | A KOS captain is still required | Code |
 | 11 | Boatsetter and GetMyBoat bookings | A KOS trip with no service fee, paid by the platform | Code |

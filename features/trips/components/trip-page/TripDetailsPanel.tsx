@@ -23,12 +23,12 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { CHANNELS, type Channel } from "@/shared/domain/values";
+import type { Channel } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { lengthWords } from "../../domain/money-card-facts";
 import { priceTripAction, updateTripDetailsAction } from "../../trip.actions";
-import { CHANNEL_LABELS } from "../../trip-presentation";
+import { CHANNEL_LABELS, channelChoices } from "../../trip-presentation";
 import type { CrewOption, TripPageVM } from "../../trip-page.types";
 import { dayWords, timeWords } from "../shared/when-words";
 import { AddBoatDialog, DropBoatDialog, SwapBoatDialog } from "./BoatDialogs";
@@ -84,7 +84,8 @@ function useSaveDetails(tripId: string) {
  * where it came in, and the guest's and staff's notes. A new length
  * reprices a boat on its rate (as Done did); one priced by hand, or on a
  * booked trip (so staff can choose to tell the guest), opens the price
- * editor. A second boat makes one group per boat.
+ * editor. A second boat makes one group per boat. A broker's pencils go
+ * once the trip is booked, and the captain and crew are the team's.
  */
 export function TripDetailsPanel({ trip, crew }: { trip: TripPageVM; crew: CrewOption[] }) {
   const rights = pageRights(trip);
@@ -157,6 +158,8 @@ function BoatRows({
   const { openPrice } = useTripEditing();
   const save = useSaveDetails(trip.tripId);
   const isAdmin = trip.viewer.basePath === "/admin/trips";
+  // Who sails it is the team's (trip:confirm), at any stage the trip is open.
+  const crewEditable = editable && trip.viewer.canConfirm;
   const canDrop = activeBoats(trip).length > 1;
   const canPrice = pageRights(trip).canPrice;
   const priced = trip.lines.some((l) => l.kind === "CHARTER" && l.tripBoatId === boat.tripBoatId);
@@ -281,12 +284,14 @@ function BoatRows({
         />
         <InfoRow
           label="Captain"
-          value={<CaptainControl tripId={trip.tripId} boat={boat} editable={editable} />}
+          value={<CaptainControl tripId={trip.tripId} boat={boat} editable={crewEditable} />}
           slot={editable}
         />
         <InfoRow
           label="Crew"
-          value={<CrewControl tripId={trip.tripId} boat={boat} crew={crew} editable={editable} />}
+          value={
+            <CrewControl tripId={trip.tripId} boat={boat} crew={crew} editable={crewEditable} />
+          }
           slot={editable}
         />
         <OwnerLine trip={trip} boat={boat} editable={editable} />
@@ -339,10 +344,11 @@ function BoatRows({
             // A new length changes what the rate charges: a boat on its rate is
             // repriced now; one priced by hand, or any boat on a booked trip, opens
             // the price so staff check it (and choose whether to tell the guest).
+            // A broker's move was already priced from the rate (rule 13).
             const next = Date.parse(d.endsAt) - Date.parse(d.startsAt);
             if (!canPrice || !priced || !Number.isFinite(next) || next === lengthMs) return;
-            if (onRate && !booked) void repriceFromRate();
-            else openPrice([boat.tripBoatId]);
+            if (!onRate || booked) openPrice([boat.tripBoatId]);
+            else if (trip.viewer.canDiscount) void repriceFromRate();
           }}
         />
         <EditRow
@@ -447,7 +453,7 @@ function AboutRows({ trip, editable }: { trip: TripPageVM; editable: boolean }) 
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {CHANNELS.map((c) => (
+                {channelChoices(trip.viewer.canDiscount, trip.channel).map((c) => (
                   <SelectItem key={c} value={c}>
                     {CHANNEL_LABELS[c]}
                   </SelectItem>

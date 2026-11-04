@@ -5,10 +5,12 @@ import {
   phoneDigits,
 } from "@/shared/domain/contact";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
-import type { UseCase } from "@/shared/lib/use-case";
+import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { ContactInput, CustomerRow, NewCustomer } from "../customer.types";
+import { ALREADY_A_GUEST } from "../domain/guest-box";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
+import { brokerOf } from "./broker-clients";
 import { applyConsent } from "./record-consent";
 
 export interface FindOrCreateCustomerInput extends ContactInput {
@@ -71,18 +73,35 @@ function samePhone(stored: string | null, digits: string | null): boolean {
 }
 
 /**
+ * A broker reaches only their own clients: an email or a phone that is any
+ * other customer's is refused before anything is made, filled in or shown,
+ * and the team adds that trip.
+ */
+async function refuseOthersGuests(ctx: Ctx, brokerUserId: string, c: CleanContact): Promise<void> {
+  const byEmail = c.email ? await customerReads.findCustomerByEmail(ctx.tx, c.email) : null;
+  const byPhone = c.digits ? await customerReads.findCustomersByPhone(ctx.tx, c.digits) : [];
+  const matches = [...(byEmail ? [byEmail] : []), ...byPhone].map((m) => m.id);
+  const theirs = await customerReads.clientIdsOf(ctx.tx, brokerUserId, matches);
+  if (matches.some((id) => !theirs.has(id))) {
+    throw new AccessDenied(ALREADY_A_GUEST);
+  }
+}
+
+/**
  * The customer for these contact details (rule 2.1): the user's own customer
  * when a userId is given; else the one with this (non-relay) email; else the
  * only one with these phone digits; else a new one.
  *
- * Who may change an existing customer here: staff, and the customer's own
- * user (matched by userId). They fill its blanks, never overwrite, and record
- * the consent given. Anyone else, such as a public form (SYSTEM) whose sender
- * proved nothing, only finds the customer: typing someone's email must not
- * set their phone, nor consent to texts on a phone the sender didn't give.
- * Their consent counts only for the address they gave: SMS when the customer's
- * phone is the one on the form, marketing when its email is. What they typed
- * stays on the inquiry's event for staff to review.
+ * Who may change an existing customer here: staff (a broker only their own
+ * clients: anyone else's email or phone is refused, refuseOthersGuests), and
+ * the customer's own user (matched by userId). They fill its blanks, never
+ * overwrite, and record the consent given. Anyone else, such as a public
+ * form (SYSTEM) whose sender proved nothing, only finds the customer: typing
+ * someone's email must not set their phone, nor consent to texts on a phone
+ * the sender didn't give. Their consent counts only for the address they
+ * gave: SMS when the customer's phone is the one on the form, marketing when
+ * its email is. What they typed stays on the inquiry's event for staff to
+ * review.
  *
  * A user is linked only on a new customer: an existing customer joins a user
  * through a verified email (linkCustomerToUser). Consent not given withdraws
@@ -105,6 +124,8 @@ export const findOrCreateCustomer: UseCase<
   // on each other in opposite order.
   if (c.email) await customerWrites.lockContactKey(ctx.tx, `email:${c.email}`);
   if (c.digits) await customerWrites.lockContactKey(ctx.tx, `phone:${c.digits}`);
+  const broker = brokerOf(ctx.actor);
+  if (broker) await refuseOthersGuests(ctx, broker, c);
 
   let found: CustomerRow | null = null;
   let matchedByUser = false;

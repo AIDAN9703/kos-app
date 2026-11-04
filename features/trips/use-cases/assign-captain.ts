@@ -22,8 +22,8 @@ import {
 /**
  * Under the captain's advisory lock, with the checks in 5.5. It can complete the confirmation.
  *
- * Needs trip:confirm (rule 13: brokers assign captains). The captain must be
- * a login with the captain role that isn't deactivated (SCHEMA-REVIEW 4.6),
+ * Needs trip:confirm (the team). The captain must be a login with the
+ * captain role that isn't deactivated (SCHEMA-REVIEW 4.6),
  * ACTIVE, licensed through the trip's last local day (an expiry on file), and
  * on no other Quoted, Reserved or Confirmed trip at the same time: those are
  * hard. A captain whose max_passengers is below the guest count is a warning

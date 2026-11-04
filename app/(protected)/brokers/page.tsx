@@ -8,8 +8,8 @@ export const metadata: Metadata = { title: "Trips · Broker portal" };
 
 /**
  * The broker portal's Trips (PORTALS 5.1): the same list as the admin's,
- * leads included, scoped to their own and the unassigned ones to claim. The
- * doors return only those, without the company's economics.
+ * leads included, only their own. The doors return only those, without the
+ * company's economics or owners' names.
  */
 export default async function BrokerTripsPage({
   searchParams,

@@ -67,7 +67,7 @@ Loose ends:
 
 - `app_setting.service_fee_bps` is today's rate.
 - Each trip copies the rate when it's priced, so changing it in Settings never re-prices a quote already sent. The trial shows this working: KOS-1001 to 1003 carry 350 (the old 3.5%), and 1004 and 1005 carry 399.
-- The same unit is used by `deposit_bps`, `broker_max_discount_bps`, `commission.rate_bps` and `broker.default_commission_bps`.
+- The same unit is used by `deposit_bps`, `commission.rate_bps` and `broker.default_commission_bps`.
 - The suffix always tells you the unit: `_cents` is US cents, `_bps` is 1/100 of a percent, `_percent` is a whole percent (only `boat.markup_percent`, on purpose), and `_minutes`, `_hours` and `_days` mean what they say.
 
 Two small fixes. The comment in `appSettings.table.ts` calls it a "Card processing fee", which BUSINESS-RULES 4.2 says it must never be called. Add "(399 = 3.99%)" to each `_bps` column comment.
@@ -230,6 +230,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - `boat.showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required` and `crew_included`: empty, or true on every boat (every trip is crewed). Show "Captain and crew included" as fixed text. Keep `day_charter`, which week-only boats may need.
 - `inbound_email.received_at`: always the same as `created_at`. Drop it, or fill it from the email's Date header.
 - The `two_factor` table, `user.two_factor_enabled` and `session.two_factor_verified_at`: two-factor sign-in was removed on 2026-11-02 (Luke: not required for anyone), and nothing reads or writes them. **They leave the Drizzle schema in the same change** (see the safety rules in section 7, step 2).
+- `app_setting.broker_max_discount_bps` and its CHECK `app_setting_broker_max_discount_range`: brokers may not discount at all since 2026-11-03 (a discount is the team's, `trip:discount`), so nothing reads or writes it and Business rules no longer shows it. **It leaves the Drizzle schema in the same change** (see the safety rules in section 7, step 2).
 - `trip.confirmed_by_user_id`: 0 of 5 filled, never read. Optional.
 
 **Your call: you chose to keep these on 2026-10-06; they're still empty and unread**

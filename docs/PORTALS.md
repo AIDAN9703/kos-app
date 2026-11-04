@@ -116,7 +116,7 @@ more often than that, Campaigns can come back as a seventh pill.
   - **Business rules:**
     - service fee, deposit, balance due, quote hold
     - **owner answer window** (new)
-    - reminders, alerts, broker discount limit, rounding, mailing address
+    - reminders, alerts, rounding, mailing address
   - **Add-ons:** the catalog.
   - **Campaigns:** email broadcasts and the list import.
   - **Blog.**
@@ -252,9 +252,10 @@ Three pills: **Trips · Calendar · Earnings**, plus search (their own trips and
 
 | Item | What it is |
 |---|---|
-| **Trips** `/brokers` | <ul><li>The same list as admin Trips, leads included</li><li>Scope: Mine and Unassigned, with Claim on the row</li><li>No KOS keeps column</li></ul> |
+| **Trips** `/brokers` | <ul><li>The same list as admin Trips, leads included</li><li>Only their own leads and trips: no pool, no Claim, no Mine · Unassigned · All pills and no Assigned column (2026-11-03)</li><li>No KOS keeps column</li><li>The Next column's steps that are the team's read "KOS team · {verb}"</li></ul> |
 | **Calendar** `/brokers/calendar` | The same grid and Find a free boat, read-only (no blocking) |
-| **Trip page** | <ul><li>The same page. The money card shows the guest half and payments, then one line: **"Your commission $97.62 · estimate until the trip is done"**</li><li>No owner pay, no margin, no costs</li><li>The owner line shows the answer state ("Asked 40 min ago · answer by 6:00 PM") with **Ask again** and **Answer for the owner** (brokers keep `trip:confirm`)</li><li>**Owner contacts:** team brokers (`broker.is_team`) see the owner's name and phone on their own trips. Outside brokers see neither, so they can't go around KOS.</li></ul> |
+| **Trip page** | <ul><li>The same page. The money card shows the guest half and payments, then one line: **"Your commission $97.62 · estimate until the trip is done"**</li><li>No owner pay, no margin, no costs</li><li>Until it's booked (Requested or Quoted), the broker changes its details, boats and price (at the rate card or above; a new length is priced from its rate as it's saved) and adds notes; once booked, no pencils. The quote, the pay link and Email or Text to the guest go at any stage.</li><li>The team's, so not shown (2026-11-03): Record payment, Captain and Crew, Discount, Brought by, and in ⋯ Mark lost, No-show, Reopen, Pay later and Cancel</li><li>The owner line shows the answer state ("Asked 40 min ago · answer by 6:00 PM") and "The KOS team confirms with the owner."; **Ask again** and **Answer for the owner** are the team's (`trip:confirm`)</li><li>**Owner contacts:** brokers see no owner's name or phone, team broker or not, so they can't go around KOS (2026-11-03).</li></ul> |
+| **New trip or lead** | <ul><li>The admin's composer, without Discount, Brought by (the server sets it to them), Assigned to or "I already have the owner's OK"; an Ask boat reads "The owner is asked first."</li><li>The guest box finds only their own clients ("Pick a client"). Another guest's email or phone is refused at save, shown at the guest box: "Already a KOS guest. Ask the team to add this trip for you."</li><li>A charter typed under the boat's rate, or for a length with no rate, is a hard warning in the price panel</li><li>The channel list has no Boatsetter or GetMyBoat (no service fee: the team's), unless the lead came in by it</li></ul> |
 | **Earnings** `/brokers/earnings` | <ul><li>Owed to you, Paid this year</li><li>One row per trip: Estimate → Owed → Paid</li><li>Your rate, and how you're paid: team brokers "through payroll", outside brokers by Zelle</li><li>The first screen behind `commission:view-own`</li></ul> |
 
 ### 5.2 Broker URL map
@@ -314,8 +315,8 @@ traced in the admin audit.
 
 | Job | Before | After |
 |---|---|---|
-| Claim a lead | Inquiries → row → Claim (3) | Trips → **Claim** on the row (1) |
-| Get the owner's OK | Find the owner's phone outside the app | 0: the app asks. Stuck: **Ask again** (1) |
+| Build and send a quote | Claim a lead first, then the composer | Trips → **+** → guest → day → pick a boat → **Send the quote** (the team assigns them leads; there's nothing to claim, 2026-11-03) |
+| Get the owner's OK | Find the owner's phone outside the app | 0: the app asks, and the KOS team follows up when it's stuck |
 | See their commission | Not possible | Earnings (1), or the one line on the trip's money card (0) |
 
 ---
@@ -458,7 +459,7 @@ The window shrinks as the trip gets closer. The base is a setting Luke can chang
 1. The reminder goes at the halfway point.
 2. At the deadline the timeline logs "No answer from Bayview". The assigned person and
    the admins get a red row: **"Bayview didn't answer · KOS-1055 · Sat Nov 28"**, with:
-   - **Call** (the phone, for admins and team brokers)
+   - **Call** (the phone, for admins)
    - **Answer for Bayview**
    - **Ask again**
    - **Offer another boat**
@@ -748,7 +749,7 @@ Then the table.
 - Search looks across every lane, so there's no All pill.
 - "Waiting on owner" is not a stage. It's the **Waiting on** filter (Us · Owner ·
   Guest) and the Next column's chip.
-- **Scope:** Mine · Unassigned · Everyone.
+- **Scope:** Mine · Unassigned · Everyone (admins; a broker's list is only their own).
 - **Filters:** region, channel, boat, owner (only ever the boat's owner), assigned,
   dates, waiting on.
 
@@ -762,7 +763,7 @@ Then the table.
 5. **Total**
 6. **Paid:** Unpaid · Deposit · Paid · Overdue
 7. **KOS keeps** (admins, can be hidden)
-8. **Assigned:** avatar, or **Claim**
+8. **Assigned** (admins): avatar, or **Claim**
 
 **Sample rows**
 
@@ -779,7 +780,7 @@ Then the table.
 **Actions**
 - A row opens the trip page or the lead face.
 - The Next button works in place, opening its own dialog.
-- Claim and Assign work from the row.
+- Admins claim and assign from the row.
 
 **States**
 - Empty lane: one sentence per lane ("Nothing quoted.").
@@ -839,7 +840,7 @@ row, as in the September round 3 layout)
 - **Row 1:** Boat **Kismet** (link; ⋯ Change or Drop) | Captain **Dan Ortiz** (Change) |
   Crew (Add).
 - **The owner line,** under the boat: **Bayview Marine LLC** (link to the owner face) ·
-  (305) 555-0172 (tap to call; admins and team brokers) · "Said yes by link · Oct 18,
+  (305) 555-0172 (tap to call; admins) · "Said yes by link · Oct 18,
   4:10 PM". The other states it can show:
   - "Asked by text and email 40 min ago · answer by 6:00 PM" [Ask again] [Answer for
     Bayview]
@@ -928,8 +929,9 @@ right.
    - "Show busy boats" at the bottom greys them in with the reason ("Wavelength · busy
      9 AM–3 PM").
    - "Add a boat" adds a second picker.
-4. **Add-ons and discount.**
-5. **About:** channel, occasion, assigned to (you by default), **brought by**.
+4. **Add-ons and discount** (a broker's is Add-ons and other lines: no discount).
+5. **About:** channel, occasion, assigned to (you by default), **brought by**. A broker's
+   has neither assigned to nor brought by: it's theirs, brought by them (2026-11-03).
 
 **Right: Price and money**
 - The guest lines and total, then the deposit and when the balance is due.
@@ -1854,8 +1856,9 @@ and BACKLOG section 1 lists it:
   - **The kinds are a registry** (`NEEDS_YOU_TYPES`). Wave 4's "didn't answer" and wave
     5's "Stripe balance short" each need one entry, their facts and a row builder.
   - **The bell** shows Now and Today. Its badge is red when Now has rows.
-  - **Brokers** see only their own rows. They never see owner pay, System rows or an
-    owner's phone.
+  - **Brokers** see only their own rows of the `BROKER_TYPES` kinds (since 2026-11-03):
+    lead and request replies, a quote about to lapse, a late balance. They never see
+    owner pay, System rows or an owner's phone.
 - **People (9.6)** at `/admin/people`.
   - **The rows:** one per person (a customer with its login, a login with no customer,
     a broker with no login), and one per owner record. KOS fleet comes first, with "Kept
@@ -1935,8 +1938,9 @@ and BACKLOG section 1 lists it:
 - **The KOS revenue chip doesn't link** until Money > Report (wave 5). "Booked in" stays
   short ($41.3K).
 - **No Undo** after a row's action. None exists yet.
-- **Brokers' Needs you** has only the rows assigned to them. The old list also gave them
-  the unassigned ones.
+- **Brokers' Needs you** has only the rows assigned to them, and since 2026-11-03 only
+  the kinds they can act on (`BROKER_TYPES`). The old list also gave them the unassigned
+  ones.
 - **Regions:** a region with live boats can't be turned off. The switch says why.
 - **The lead page** has the switch above its header and keeps its back arrow.
   - The admin leads list is titled Trips.
@@ -2033,7 +2037,7 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
       dispute, a payment on a closed trip, an overdue balance, a calendar clash.
   - **Filters:**
     - Waiting on: Us, Owner or Guest
-    - Mine, Unassigned or Everyone
+    - Mine, Unassigned or Everyone (admins)
     - In the Filters popover: region, channel, boat, owner (admins only), staff
       member, and upcoming or past
   - **Old links:** `/admin/trips/leads` goes to `/admin/trips?lane=new` with its other
@@ -2146,9 +2150,10 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
     - `captain.trip_tomorrow`, from the daily job, the day before
     - Each goes by email, and by text when the captain has a phone and hasn't turned
       texts off. Off production they go to the test inbox.
-- **The broker portal:** `/brokers` is the same list, with their own and the unassigned
-  leads and trips, and one Trips pill. `/brokers/inquiries` goes to `/brokers?lane=new`.
-  Links in team alerts become broker paths (`brokerLink`).
+- **The broker portal:** `/brokers` is the same list, with their own leads and trips
+  (the unassigned ones went on 2026-11-03), and one Trips pill. `/brokers/inquiries`
+  goes to `/brokers?lane=new`. Links in team alerts become broker paths (`brokerLink`),
+  and a broker gets only the alerts about a job they can do (`BROKER_ALERTS`).
 - **Today:** Waiting on owners counts one per trip and opens `/admin/trips?waiting=owner`,
   which lists those trips.
 - **Words:** team alerts say "lead" and "Guest", and "That lead doesn't exist".
@@ -2179,20 +2184,20 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
 | Reply threading | Outbound only | Later (10.5) |
 
 **Where it differs from the spec**
-- **A Next the viewer can't do is a chip.** Refunds, refund review and disputes read
-  "Admin · {verb}" for a broker. On an unassigned trip a broker reads "Claim it first",
-  and Assigned's Claim is the one Claim button.
+- **A Next the viewer can't do is a chip.** Refunds and refund review read "Super admin ·
+  {verb}". For a broker, the team's steps on their own trips read "KOS team · {verb}"
+  (2026-11-03): a dispute, the owner's answer, a captain, and changing a booked trip (Offer
+  another boat, Fix the calendar clash). Assigned's Claim is the admins' one Claim
+  button; "Claim it first" went with the pool.
 - **Waiting on: Owner** lists every trip with an owner's boat still waiting on its OK
   (`awaitsOwnerOk`), whatever its Next says. So the hero's number equals the rows.
   Owner and Guest skip Done and Closed. Us reads every lane: a refund due or owner pay to
   decide can wait on us after a trip.
 - **Who sees owner names:**
   - Admins see them everywhere.
-  - Team brokers see them in Free boats, and on their own trips in Trips and on the trip
-    page.
-  - Everyone else reads "the owner"; KOS fleet always shows.
-  - An outside broker's owner filter in Free boats is ignored. The owner's phone stays
-    admin-only.
+  - Brokers, team brokers included, read "the owner" everywhere (2026-11-03); KOS fleet
+    always shows. A broker's owner filter in Free boats is ignored. The owner's phone
+    stays admin-only.
 - **Block notes and imported summaries** show only to staff who see every trip. Others
   read "Busy" or the kind of block.
 - **The money card**
@@ -2494,8 +2499,8 @@ lists them:
 - **Cancel and refund** has a "Tell {owner}" tick, on by default.
 - **The owner face** has Agreed to texts (a switch on the Details row) and Ask again on
   Waiting on them.
-- **Outside brokers** see "the owner" in place of owner names on the timeline, in Needs
-  you, and in Ask and send's message.
+- **Outside brokers** (every broker since 2026-11-03) see "the owner" in place of owner
+  names on the timeline, in Needs you, and in Ask and send's message.
 - **Move boats** on the owner face now asks for Ask or Pre-approved, unless the boats move
   to KOS fleet, which saves Pre-approved.
 
@@ -2673,15 +2678,16 @@ The walk-through for Aidan and Luke is `docs/TRIAL-GUIDE.md`.
 
 **What was done: the broker portal (section 5)**
 - **Pills:** Trips, Calendar and Earnings, then search, + and the bell.
-- **Trips:** the scope pills read Mine · Unassigned · All.
+- **Trips:** their own leads and trips only, with no scope pills and no Assigned
+  column (2026-11-03; it had Mine · Unassigned · All and Claim).
 - **Calendar** (`/brokers/calendar`) is the admin's grid. Someone else's trip or hold
   reads "Booked" or "Held", with no guest, number or link. Block notes and imported
   summaries are hidden, boat names don't link, and drag-to-block is off.
 - **Earnings** (`/brokers/earnings`): Owed to you, Paid this year, and Your rate (Paid
   through payroll, or Paid by Zelle), then a row per trip.
-- **Search** finds their own and the unassigned trips (by number, guest or boat) and
-  leads. **+** is a round link to New trip or lead. **The bell** lists every row in Now,
-  Today and This week.
+- **Search** finds their own trips (by number, guest or boat) and leads. **+** is a
+  round link to New trip or lead. **The bell** lists their rows in Now, Today and This
+  week (only `BROKER_TYPES` since 2026-11-03).
 - The money, commission and owner-payout doors refuse a broker (database tests).
 
 **What was done: automation (section 10)**
@@ -2789,7 +2795,7 @@ The walk-through for Aidan and Luke is `docs/TRIAL-GUIDE.md`.
     company.
   - + is one link, since a broker has one action. The bell has no Mine or Everyone and no
     "Open Today".
-  - Team brokers keep Calendar's owner filter. For outside brokers it's hidden.
+  - Brokers have no Calendar owner filter, team brokers included (2026-11-03).
   - On Earnings, a trip the broker brought that someone else is assigned to is listed
     but doesn't open.
   - Earnings has no mockup. Its layout is the item's own.

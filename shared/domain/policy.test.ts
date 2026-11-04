@@ -11,7 +11,6 @@ describe("DEFAULT_POLICY", () => {
       balanceReminderDays: 3,
       notConfirmedAlertHours: 48,
       ownerAnswerHours: 24,
-      brokerMaxDiscountBps: 1000,
       priceRoundingCents: 500,
       mailingAddress: null,
       updatedAt: null,

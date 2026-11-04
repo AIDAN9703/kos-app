@@ -4,7 +4,6 @@ import type { DraftLine } from "../domain/pricing";
 import type { TripLineRow } from "../trip.types";
 
 const m = vi.hoisted(() => ({
-  getPolicy: vi.fn(),
   logEvent: vi.fn(),
   settleTripBoatPayoutFlow: vi.fn(),
   updateTripBoat: vi.fn(),
@@ -12,9 +11,9 @@ const m = vi.hoisted(() => ({
   replacePricedLines: vi.fn(),
   loadPayoutHoldFacts: vi.fn(),
   cancelCheckouts: vi.fn(),
+  getAddOnPrices: vi.fn(),
 }));
 
-vi.mock("@/features/app-settings/queries/policy.reads", () => ({ getPolicy: m.getPolicy }));
 vi.mock("@/features/history/log", () => ({ logEvent: m.logEvent }));
 vi.mock("@/features/owner-payouts/use-cases/settle-trip-boat-payout.flow", () => ({
   settleTripBoatPayoutFlow: m.settleTripBoatPayoutFlow,
@@ -24,7 +23,10 @@ vi.mock("../queries/trip-boats.reads", () => ({
   getTripBoats: vi.fn(),
 }));
 vi.mock("../queries/trip-boats.writes", () => ({ updateTripBoat: m.updateTripBoat }));
-vi.mock("../queries/trip-lines.reads", () => ({ getAddOnPrices: vi.fn(), getLines: m.getLines }));
+vi.mock("../queries/trip-lines.reads", () => ({
+  getAddOnPrices: m.getAddOnPrices,
+  getLines: m.getLines,
+}));
 vi.mock("../queries/trip-lines.writes", () => ({ replacePricedLines: m.replacePricedLines }));
 vi.mock("../queries/trip-money.reads", () => ({ loadPayoutHoldFacts: m.loadPayoutHoldFacts }));
 vi.mock("./trip-helpers", () => ({
@@ -32,8 +34,10 @@ vi.mock("./trip-helpers", () => ({
   cancelCheckouts: m.cancelCheckouts,
 }));
 
-const { checkDiscountLimit, writeOwnerPay, writePricedLines } = await import("./trip-pricing");
-const { AccessDenied } = await import("@/shared/lib/errors");
+const { checkDiscount, resolveAddOns, writeOwnerPay, writePricedLines } = await import(
+  "./trip-pricing"
+);
+const { AccessDenied, RuleError } = await import("@/shared/lib/errors");
 
 const NOW = new Date("2026-10-22T15:00:00Z");
 const BROKER = { kind: "STAFF", userId: "broker-1", roles: ["broker"] } as const;
@@ -80,65 +84,132 @@ function row(kind: TripLineRow["kind"], amountCents: number): TripLineRow {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  m.getPolicy.mockResolvedValue({ brokerMaxDiscountBps: 1000 });
   m.logEvent.mockResolvedValue("event-1");
   m.getLines.mockResolvedValue([]);
   m.replacePricedLines.mockResolvedValue({ before: [], after: [] });
   m.loadPayoutHoldFacts.mockResolvedValue(new Map());
 });
 
-describe("checkDiscountLimit", () => {
-  // An admin allowed 15% off a 200k charter: 30k.
-  const allowed = [row("CHARTER", 200_000), row("DISCOUNT", -30_000)];
+describe("checkDiscount", () => {
+  // The team gave 15% off a 200k charter: 30k.
+  const given = [row("CHARTER", 200_000), row("DISCOUNT", -30_000)];
 
-  it("is nothing to check within the limit", async () => {
-    const { ctx } = harness(BROKER);
-    expect(
-      await checkDiscountLimit(ctx, [], [draft("CHARTER", 100_000), draft("DISCOUNT", -10_000)])
-    ).toBeNull();
+  it("is nothing to check without a discount", () => {
+    expect(checkDiscount(harness(BROKER).ctx, [], [draft("CHARTER", 100_000)])).toBeNull();
   });
 
-  it("needs an admin to go over the limit", async () => {
-    const next = [draft("CHARTER", 100_000), draft("DISCOUNT", -10_001)];
-    await expect(checkDiscountLimit(harness(BROKER).ctx, [], next)).rejects.toThrow(AccessDenied);
-    expect(await checkDiscountLimit(harness(ADMIN).ctx, [], next)).toEqual({
-      discountOverLimit: true,
-      discountBps: 1000,
-      maxDiscountBps: 1000,
+  it("leaves any discount to the team", () => {
+    const next = [draft("CHARTER", 100_000), draft("DISCOUNT", -1)];
+    expect(() => checkDiscount(harness(BROKER).ctx, [], next)).toThrow(
+      "Only the KOS team can give a discount."
+    );
+    expect(checkDiscount(harness(ADMIN).ctx, [], next)).toEqual({
+      discountBps: 0,
       allowedBy: "admin",
     });
   });
 
-  it("lets a broker reprice around an allowed discount while its share doesn't grow", async () => {
+  it("lets a broker reprice around the team's discount while its share doesn't grow", () => {
     const next = [draft("CHARTER", 200_000), draft("ADD_ON", 20_000), draft("DISCOUNT", -30_000)];
-    expect(await checkDiscountLimit(harness(BROKER).ctx, allowed, next)).toMatchObject({
+    expect(checkDiscount(harness(BROKER).ctx, given, next)).toEqual({
       allowedBy: "kept",
       discountBps: 1364,
     });
   });
 
-  it("refuses a broker the same amount off a smaller base (a cheaper boat, a dropped boat)", async () => {
+  it("refuses a broker the same amount off a smaller base (a cheaper boat, a dropped boat)", () => {
     const cheaper = [draft("CHARTER", 100_000), draft("DISCOUNT", -30_000)];
-    await expect(checkDiscountLimit(harness(BROKER).ctx, allowed, cheaper)).rejects.toThrow(
-      /needs an admin/
-    );
-    expect(await checkDiscountLimit(harness(ADMIN).ctx, allowed, cheaper)).toMatchObject({
+    expect(() => checkDiscount(harness(BROKER).ctx, given, cheaper)).toThrow(AccessDenied);
+    expect(checkDiscount(harness(ADMIN).ctx, given, cheaper)).toMatchObject({
       allowedBy: "admin",
       discountBps: 3000,
     });
   });
 
-  it("ignores refund credits in the share it started from", async () => {
-    const was = [...allowed, row("REFUND_CREDIT", -50_000)];
+  it("ignores refund credits in the share it started from", () => {
+    const was = [...given, row("REFUND_CREDIT", -50_000)];
     const next = [draft("CHARTER", 200_000), draft("DISCOUNT", -30_000)];
-    expect(await checkDiscountLimit(harness(BROKER).ctx, was, next)).toMatchObject({
-      allowedBy: "kept",
-    });
+    expect(checkDiscount(harness(BROKER).ctx, was, next)).toMatchObject({ allowedBy: "kept" });
+  });
+});
+
+describe("resolveAddOns", () => {
+  // resolveAddOns reads only each boat's ids.
+  const boats = [{ row: { id: "tb1", boatId: "boat-1" } }] as unknown as Parameters<
+    typeof resolveAddOns
+  >[2];
+  const champagne = {
+    addOnId: "addon-1",
+    name: "Champagne",
+    priceCents: 15_000,
+    costCents: 9_000,
+    complimentary: false,
+    offered: true,
+    active: true,
+    vendor: null,
+  };
+  const pick = (unitCents?: number) => ({
+    tripBoatId: "tb1",
+    addOnId: "addon-1",
+    quantity: 1,
+    ...(unitCents === undefined ? {} : { unitCents }),
+  });
+
+  beforeEach(() => {
+    m.getAddOnPrices.mockResolvedValue(new Map([["boat-1:addon-1", champagne]]));
+  });
+
+  it("prices a broker's add-on from the catalog, or higher", async () => {
+    const { ctx } = harness(BROKER);
+    const [listed] = await resolveAddOns(ctx, [pick()], boats, "staff");
+    expect(listed).toMatchObject({ label: "Champagne", unitCents: 15_000, kosCostCents: 9_000 });
+    const [higher] = await resolveAddOns(ctx, [pick(20_000)], boats, "staff");
+    expect(higher.unitCents).toBe(20_000);
+  });
+
+  it("refuses a broker an add-on under its price, and lets the team go lower", async () => {
+    await expect(
+      resolveAddOns(harness(BROKER).ctx, [pick(10_000)], boats, "staff")
+    ).rejects.toThrow(RuleError);
+    const [lower] = await resolveAddOns(harness(ADMIN).ctx, [pick(10_000)], boats, "staff");
+    expect(lower.unitCents).toBe(10_000);
+  });
+
+  it("lets a broker keep an add-on the trip has at its price, but no more of it", async () => {
+    // The team gave it at $100, under the catalog's $150.
+    const current = [
+      {
+        kind: "ADD_ON",
+        addOnId: "addon-1",
+        tripBoatId: "tb1",
+        unitCents: 10_000,
+        quantity: 2,
+      },
+    ] as unknown as Parameters<typeof resolveAddOns>[4];
+    const { ctx } = harness(BROKER);
+    const [kept] = await resolveAddOns(ctx, [pick(10_000)], boats, "staff", current);
+    expect(kept.unitCents).toBe(10_000);
+    await expect(
+      resolveAddOns(ctx, [{ ...pick(10_000), quantity: 3 }], boats, "staff", current)
+    ).rejects.toThrow(RuleError);
+    await expect(resolveAddOns(ctx, [pick(9_000)], boats, "staff", current)).rejects.toThrow(
+      RuleError
+    );
+  });
+
+  it("lets a broker price a one-off as they like", async () => {
+    const [oneOff] = await resolveAddOns(
+      harness(BROKER).ctx,
+      [{ tripBoatId: null, addOnId: null, label: "Balloons", quantity: 1, unitCents: 0 }],
+      boats,
+      "staff"
+    );
+    expect(oneOff).toMatchObject({ label: "Balloons", unitCents: 0 });
   });
 });
 
 describe("writePricedLines", () => {
-  it("checks the limit against the lines it started from, and logs an allowed discount", async () => {
+  it("checks the discount against the lines it started from, and logs it", async () => {
     const { ctx } = harness(ADMIN);
     m.getLines.mockResolvedValue([row("CHARTER", 100_000)]);
     await writePricedLines(ctx, { id: "trip-1", stage: "QUOTED" }, [
@@ -148,11 +219,7 @@ describe("writePricedLines", () => {
     expect(m.logEvent).toHaveBeenCalledWith(
       ctx,
       expect.objectContaining({
-        data: expect.objectContaining({
-          discountOverLimit: true,
-          discountBps: 2000,
-          allowedBy: "admin",
-        }),
+        data: expect.objectContaining({ discountBps: 2000, allowedBy: "admin" }),
       })
     );
   });

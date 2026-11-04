@@ -3,7 +3,6 @@ import "server-only";
 import { z } from "zod";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
-import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import { ownerNameFor } from "@/features/owner-accounts/domain/owner-name";
 import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
 import { REGION_IDS } from "@/shared/domain/values";
@@ -107,17 +106,15 @@ export async function findFreeBoats(
   const input = parseOrThrow(querySchema, raw);
   const economics = portalCan(user, portal, { trip: ["view-economics"] });
   // Owners' names, a block's note and an imported summary are for staff who
-  // see every trip, and team brokers' names (PORTALS 5.1); an outside broker
-  // can't filter by owner either.
+  // see every trip (PORTALS 5.1); a broker can't filter by owner either.
   const viewAll = portalCan(user, portal, { trip: ["view-all"] });
-  const seesOwners = viewAll || (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const size = input.size ?? null;
 
   const { boats, busy, imports } = await loadFindFacts(
     db,
     {
       regionId: input.regionId ?? null,
-      ownerAccountId: seesOwners ? (input.ownerAccountId ?? null) : null,
+      ownerAccountId: viewAll ? (input.ownerAccountId ?? null) : null,
       size,
       minSeats: input.guests,
     },
@@ -141,11 +138,11 @@ export async function findFreeBoats(
   };
   const result = findFree(find);
   const free: FreeBoatCard[] = result.free.map((f) => ({
-    ...card(f, seesOwners),
+    ...card(f, viewAll),
     quote: economics ? f.quote : guestSideQuote(f.quote),
   }));
   const notFree: BusyBoatCard[] = result.busy.map((b) => ({
-    ...card(b, seesOwners),
+    ...card(b, viewAll),
     reason: b.reason,
   }));
 
@@ -156,7 +153,7 @@ export async function findFreeBoats(
       length: input.length,
       guests: input.guests,
       regionId: input.regionId ?? null,
-      ownerAccountId: seesOwners ? (input.ownerAccountId ?? null) : null,
+      ownerAccountId: viewAll ? (input.ownerAccountId ?? null) : null,
       size,
     },
     free,

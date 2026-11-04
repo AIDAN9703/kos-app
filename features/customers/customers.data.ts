@@ -9,12 +9,14 @@ import { assertCan } from "@/shared/lib/utils/auth-utils";
 import type { CustomerOption } from "./customer.types";
 import { searchCustomers } from "./queries/customers.reads";
 import { updateCustomerDetails } from "./use-cases";
+import { brokerOf } from "./use-cases/broker-clients";
 
 /**
  * Customers (rule 2.1): everyone KOS deals with, account or not. Editing
  * their details (a row of their person page, features/people) and the trip
- * composer's picker. Staff (customer:view, customer:edit). The People list
- * and the person page read through features/people/people.data.ts.
+ * composer's picker. Staff (customer:view, customer:edit); a broker reaches
+ * only their own clients (broker-clients.ts). The People list and the person
+ * page read through features/people/people.data.ts.
  */
 
 const id = z.string().uuid("That customer id isn't valid.");
@@ -51,9 +53,9 @@ export async function updateCustomer(raw: unknown): Promise<void> {
   await runUseCase(updateCustomerDetails, input, staffActor(user));
 }
 
-/** The trip composer's customer picker. */
+/** The trip composer's customer picker: a broker finds only their own clients. */
 export async function searchCustomersForComposer(text: string): Promise<CustomerOption[]> {
-  await assertCan({ customer: ["view"] });
+  const user = await assertCan({ customer: ["view"] });
   const query = parseOrThrow(z.string().trim().max(200), text);
-  return query ? searchCustomers(db, query, 10) : [];
+  return query ? searchCustomers(db, query, brokerOf(staffActor(user))) : [];
 }

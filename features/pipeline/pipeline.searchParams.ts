@@ -18,7 +18,7 @@ import { WAITING_ON } from "./domain/next-move";
 export const pipelineSearchParams = {
   lane: parseAsStringLiteral(LANES),
   search: parseAsString.withDefault(""),
-  /** Whose: null = everyone the viewer sees. */
+  /** Whose (admins; a broker's list is only ever their own): null = everyone. */
   scope: parseAsStringLiteral(["mine", "unassigned"] as const),
   waiting: parseAsStringLiteral(WAITING_ON),
   /** One staff member's (admins; a person page links here). */

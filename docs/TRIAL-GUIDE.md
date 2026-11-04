@@ -36,12 +36,17 @@ light look, for 2 hours. A banner
 says Read-only, and every save is refused. **Back to admin** in the banner brings you
 back.
 
-**As a broker.**
+**As a broker.** A broker quotes for their own clients only (BUSINESS-RULES 13), and
+every new broker login is an outside broker. Sign in as the test broker
+(`testbroker@gmail.com`, the code is in the terminal), or make one:
 1. **+ → New person** → Staff, with the Broker role, using a second email of yours.
 2. In **Money > Commissions**, find them under **Broker rates** and set a commission %
    with the pencil on their row.
 3. Open a private window, sign in with that email (the code is in the terminal again),
    and go to `http://localhost:3000/brokers`.
+
+A new broker starts with an empty list: their trips are the ones they make, and the
+leads and trips the team assigns to them. Section 5 has what to try.
 
 ---
 
@@ -103,12 +108,14 @@ trip page.
 
 | Page | Worth trying |
 |---|---|
-| **Trips** | <ul><li>Mine · Unassigned · All. Claim an unassigned lead, if there is one.</li><li>New trip or lead from the round +.</li></ul> |
-| **Calendar** | <ul><li>Someone else's trips read "Booked" or "Held", with no guest.</li><li>Find a free boat.</li></ul> |
+| **Trips** | <ul><li>One list of their own trips and leads: no Mine · Unassigned · All pills, no Claim and no Assigned column.</li><li>New trip or lead from the round +: pick a boat, see the price from its rate, add an add-on, and **Send the quote**. There's no Discount, Brought by, Assigned to or "I already have the owner's OK", and a charter typed under the boat's rate can't be saved.</li><li>The guest box finds only their own clients. Type the email of a guest who isn't theirs and save: it says "Already a KOS guest. Ask the team to add this trip for you." and makes nothing.</li></ul> |
+| **A trip** | <ul><li>Until it's booked (Requested or Quoted): change the details, the boats and the price, add a note, send the quote again.</li><li>No Record payment, Answer for the owner, Ask again, Captain or Crew, Discount, Mark lost, No-show, Reopen or Cancel. The owner line reads "the owner", and "The KOS team confirms with the owner." while an answer is out.</li><li>Once it's booked: no pencils. Email or Text to the guest, and the pay link, still go.</li></ul> |
+| **Calendar** | <ul><li>Every trip but their own reads "Booked" or "Held", with no guest. No owner filter.</li><li>Find a free boat.</li></ul> |
 | **Earnings** | <ul><li>Owed to you, Paid this year and Your rate.</li><li>A row per trip: Estimate, Owed or Paid.</li></ul> |
 
-Search finds only the broker's own and the unassigned trips and leads. The bell lists
-everything they can see.
+No owner's name shows anywhere in the broker portal. Search finds only the broker's own
+trips and leads. The bell lists only what they can do themselves on their own: a lead or
+a trip request to answer, a quote about to lapse, a balance that's overdue.
 
 ---
 

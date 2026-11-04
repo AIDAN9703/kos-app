@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { RuleError } from "@/shared/lib/errors";
 import { tripTotalCents } from "@/shared/money/lines";
-import { discountOverLimit, draftLines, type PriceInput } from "./pricing";
+import { charterUnderRate, draftLines, noPrice, underListPrice, type PriceInput } from "./pricing";
 
 const input = (i: Partial<PriceInput> = {}): PriceInput => ({
   boats: [
@@ -254,45 +254,50 @@ describe("draftLines", () => {
   });
 });
 
-describe("discountOverLimit", () => {
-  const priced = (discount: number) =>
-    draftLines(
-      input({
-        boats: [
-          {
-            tripBoatId: "tb1",
-            boatName: "Azimut 55",
-            charter: { unitCents: 180_000, quantity: 1, rateId: null },
-            cleaningCents: 20_000,
-          },
-        ],
-        discountCents: discount,
-      })
+describe("underListPrice", () => {
+  it("refuses a price under the listed one, by a single cent", () => {
+    expect(underListPrice("Cleaning for Azimut 55", 19_999, 20_000)).toEqual([
+      {
+        code: "UNDER_LIST_PRICE",
+        message:
+          "Cleaning for Azimut 55 can't go under $200.00: only the KOS team can price it lower.",
+        hard: true,
+      },
+    ]);
+  });
+
+  it("allows the listed price, anything above it, and anything when nothing is listed", () => {
+    expect(underListPrice("Cleaning", 20_000, 20_000)).toEqual([]);
+    expect(underListPrice("Cleaning", 25_000, 20_000)).toEqual([]);
+    expect(underListPrice("A one-off", 0, null)).toEqual([]);
+  });
+
+  it("reads no price (cleaning taken off) as nothing", () => {
+    expect(underListPrice("Cleaning", null, 20_000)).toHaveLength(1);
+    expect(underListPrice("Champagne", null, 0)).toEqual([]);
+  });
+});
+
+describe("charterUnderRate", () => {
+  it("holds a typed charter to the rate, in words that fit any boat's name", () => {
+    expect(charterUnderRate("“Annie’s Toy”", 82_499, 82_500)).toEqual([
+      {
+        code: "UNDER_LIST_PRICE",
+        message:
+          "The charter for “Annie’s Toy” can't go under $825.00: only the KOS team can price it lower.",
+        hard: true,
+      },
+    ]);
+    expect(charterUnderRate("Azimut 55", 82_500, 82_500)).toEqual([]);
+  });
+
+  it("leaves a length with no rate to the team", () => {
+    expect(charterUnderRate("Azimut 55", 1_000_000, null)).toEqual([noPrice("Azimut 55", true)]);
+    expect(noPrice("Azimut 55", true).message).toBe(
+      "Azimut 55 has no rate for a trip this long: only the KOS team can price it."
     );
-
-  it("allows a discount up to the limit of the base before the discount", () => {
-    expect(discountOverLimit(priced(0), 1000)).toBe(false);
-    expect(discountOverLimit(priced(20_000), 1000)).toBe(false); // exactly 10% of 200_000
-  });
-
-  it("flags a discount over it, by a single cent", () => {
-    expect(discountOverLimit(priced(20_001), 1000)).toBe(true);
-    expect(discountOverLimit(priced(20_001), 2000)).toBe(false);
-  });
-
-  it("ignores the fee and tax in the base", () => {
-    const lines = [
-      { kind: "CHARTER" as const, unitCents: 100_000, quantity: 1 },
-      { kind: "SERVICE_FEE" as const, unitCents: 50_000, quantity: 1 },
-      { kind: "TAX" as const, unitCents: 50_000, quantity: 1 },
-      { kind: "DISCOUNT" as const, unitCents: -10_001, quantity: 1 },
-    ];
-    expect(discountOverLimit(lines, 1000)).toBe(true);
-  });
-
-  it("flags any discount on nothing", () => {
-    expect(discountOverLimit([{ kind: "DISCOUNT", unitCents: -1, quantity: 1 }], 10_000)).toBe(
-      true
+    expect(noPrice("Azimut 55", false).message).toBe(
+      "Azimut 55 has no rate for a trip this long: enter its price."
     );
   });
 });

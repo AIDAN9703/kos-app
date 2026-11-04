@@ -4,7 +4,6 @@ import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import type { InquiryRow } from "@/features/inquiries/inquiry.types";
 import { listInquiriesByIds } from "@/features/inquiries/queries/inquiries.reads";
-import { getBrokerOfUser } from "@/features/commissions/queries/brokers.reads";
 import { attentionFlagsFor } from "@/features/trips/domain/attention";
 import type { BoardRow } from "@/features/trips/board.types";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
@@ -29,7 +28,7 @@ import { tripEmblems } from "./domain/row-emblems";
 import { pipelineLens } from "./pipeline-lens";
 import { leadRow, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
 import type { LeadView, PipelineChoices, PipelineVM } from "./pipeline.types";
-import { pipelineQuerySchema } from "./pipeline.validation";
+import { pipelineQuerySchema, type PipelineQuery } from "./pipeline.validation";
 import {
   listPipelineChoices,
   listPipelineItems,
@@ -43,9 +42,9 @@ import {
  * (/brokers): the Leads table over the trips table, with the trips' lanes,
  * the Next column and the Waiting-on filter. Any staff member may ask
  * (trip:view):
- * - a broker sees their own leads and trips and the unassigned ones, never
- *   owner pay and never the KOS keeps column (section 9); so does an admin
- *   in the broker portal (pipelineLens), so it matches the broker Calendar
+ * - a broker sees only their own leads and trips, never owners' names,
+ *   owner pay or the KOS keeps column (section 9); so does an admin in the
+ *   broker portal (pipelineLens), so it matches the broker Calendar
  * - the SQL finds what matches; the pure rules work out each row's Next,
  *   which the Waiting-on filter and the Open lanes' order read, so only
  *   the rows those need are loaded in full (risk 17: fine at KOS volume)
@@ -101,6 +100,16 @@ class RowLoader {
 const keyOf = (i: { kind: string; id: string }) => `${i.kind}:${i.id}`;
 
 /**
+ * Whose rows an admin's list of everyone's narrows to: Mine, Unassigned, or
+ * one staff member's (a person page's link). A broker's list is only ever
+ * their own, so it has none.
+ */
+function whoseFilter(query: PipelineQuery): string | undefined {
+  if (query.scope === "mine") return "me";
+  return query.scope ?? query.staff ?? undefined;
+}
+
+/**
  * One page of the list, with the lane counts. `raw` is the page's URL state
  * (pipelineQuerySchema); `portal` is the route's, and what the list shows
  * follows it (pipelineLens).
@@ -120,12 +129,7 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
     db,
     {
       text: query.search || undefined,
-      staff:
-        query.scope === "mine"
-          ? "me"
-          : query.scope === "unassigned"
-            ? "unassigned"
-            : (query.staff ?? undefined),
+      staff: scope.trips.viewAll ? whoseFilter(query) : undefined,
       regionId: query.region ?? undefined,
       channel: query.channel ?? undefined,
       boatId: query.boat ?? undefined,
@@ -138,8 +142,6 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
   );
 
   const policy = await getPolicy(db);
-  // Team brokers see owners by name on their own trips; outside brokers never (5.1).
-  const teamBroker = !lens.seesAllOwners && (await getBrokerOfUser(db, user.id))?.isTeam === true;
   const options: NextOptions = {
     now,
     notConfirmedAlertHours: policy.notConfirmedAlertHours,
@@ -169,8 +171,7 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
       } else {
         const t = loader.trips.get(item.id);
         if (!t) continue;
-        const seesOwners = lens.seesAllOwners || (teamBroker && t.board.staffUserId === user.id);
-        const facts = tripNextFacts(t.board, t.money, t.extras, allowedFlags, seesOwners);
+        const facts = tripNextFacts(t.board, t.money, t.extras, allowedFlags, lens.seesAllOwners);
         tripFacts.set(key, facts);
         nexts.set(key, nextFor(facts, options));
         if (awaitsOwnerOk(facts, options)) ownerOkOpen.add(key);
@@ -227,7 +228,8 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
 
   const rowViewer = {
     userId: user.id,
-    canAssign: lens.canAssign,
+    canEdit: lens.canEdit,
+    canConfirm: lens.canConfirm,
     canRefund: lens.canRefund,
     seesStripe: seesEconomics,
     holdHours: policy.quoteHoldHours,
@@ -274,15 +276,15 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
     search: query.search,
     viewerId: user.id,
     showKosKeeps: seesEconomics,
-    canAssign: rowViewer.canAssign,
+    canAssign: lens.canAssign,
     tripsBase: paths.tripsBase,
   };
 }
 
 /**
  * The boats and owners the Filters popover offers. Owners only for admins,
- * and only in /admin (pipelineLens): an outside broker never learns who owns
- * a boat (5.1).
+ * and only in /admin (pipelineLens): a broker never learns who owns a boat
+ * (5.1).
  */
 export async function getPipelineChoices(portal: StaffPortal = "admin"): Promise<PipelineChoices> {
   const user = await assertCan({ trip: ["view"] });

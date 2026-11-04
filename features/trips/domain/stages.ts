@@ -80,3 +80,8 @@ export function isOpen(stage: TripStage): boolean {
 export function holdsDates(stage: TripStage): boolean {
   return DATE_HOLDING_STAGES.includes(stage);
 }
+
+/** Requested or Quoted: open, not booked yet. A broker may still change their own (trip:draft). */
+export function isDraftStage(stage: TripStage): boolean {
+  return stage === "REQUESTED" || stage === "QUOTED";
+}

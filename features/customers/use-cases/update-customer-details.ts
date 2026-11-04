@@ -8,11 +8,12 @@ import {
 } from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
-import { ConflictError, InvalidFields } from "@/shared/lib/errors";
+import { AccessDenied, ConflictError, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { CustomerRow, NewCustomer } from "../customer.types";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
+import { brokerOf } from "./broker-clients";
 
 type DetailsPatch = Partial<
   Pick<CustomerRow, "name" | "email" | "phone" | "company" | "notes" | "socialHandle">
@@ -76,7 +77,12 @@ async function refuseUnfollowedEmail(
   });
 }
 
-/** Staff edit a customer's details (customer:edit). Logged with before and after. */
+/**
+ * Staff edit a customer's details (customer:edit). Logged with before and
+ * after. A broker edits only a client who is theirs alone (every trip and
+ * lead on them is theirs) and has no login of their own: anyone else's is
+ * the team's.
+ */
 export const updateCustomerDetails: UseCase<
   { customerId: string; patch: DetailsPatch },
   void
@@ -87,6 +93,13 @@ export const updateCustomerDetails: UseCase<
   // linkCustomerToUser take them in, so an edit and a form can't deadlock.
   if (clean.email) await customerWrites.lockContactKey(ctx.tx, `email:${clean.email}`);
   const customer = await customerWrites.lockCustomer(ctx.tx, input.customerId);
+  const broker = brokerOf(ctx.actor);
+  if (
+    broker &&
+    (customer.userId !== null || !(await customerReads.isOnlyClientOf(ctx.tx, broker, customer.id)))
+  ) {
+    throw new AccessDenied("Only the KOS team can change this guest.");
+  }
 
   const changed = (Object.keys(clean) as (keyof typeof clean)[]).filter(
     (key) => (customer[key as keyof CustomerRow] ?? null) !== (clean[key] ?? null)

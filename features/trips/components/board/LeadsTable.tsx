@@ -18,11 +18,12 @@ import { useRowRun } from "./use-row-run";
  * Trips' Leads table, over the trips table (Aidan, 2026-11-02: "separate the
  * inquiry/lead and make that a table above the trips table"): Guest (name,
  * the email and phone to copy) · What they want · Came in from · Received ·
- * Next (Reply, Build the trip) · Assigned. The open leads, or the closed ones
- * on the Closed lane, or every one that matches a search. A row opens the
- * lead. On a phone each lead is a block: name and who has it, the contact,
- * what they want, where and when it came in, then Next full width. The page
- * hides the panel when it has no leads.
+ * Next (Reply, Build the trip) · Assigned (admins: a broker's leads are all
+ * their own). The open leads, or the closed ones on the Closed lane, or
+ * every one that matches a search. A row opens the lead. On a phone each
+ * lead is a block: name and who has it, the contact, what they want, where
+ * and when it came in, then Next full width. The page hides the panel when
+ * it has no leads.
  */
 
 /** Rows before "Show all": the leads are few, and the trips table under them needs the room. */
@@ -76,6 +77,7 @@ export function LeadsTable({
   view: LeadView;
   viewerId: string;
   staff: StaffOption[];
+  /** The Assigned column, with Claim and Assign (admins). */
   canAssign: boolean;
 }) {
   const router = useRouter();
@@ -89,7 +91,6 @@ export function LeadsTable({
       assigned={lead.assigned}
       viewerId={viewerId}
       staff={staff}
-      canAssign={canAssign}
       // A closed lead has nothing left to claim.
       claimable={!lead.closed}
       busy={busy === lead.key}
@@ -142,7 +143,7 @@ export function LeadsTable({
               >
                 {lead.guestName}
               </Link>
-              {lead.assigned || !lead.closed ? assignedCell(lead) : null}
+              {canAssign && (lead.assigned || !lead.closed) ? assignedCell(lead) : null}
             </div>
             <Contact lead={lead} />
             <div className="min-w-0">
@@ -173,7 +174,7 @@ export function LeadsTable({
             <col className={COLS.channel} />
             <col className={COLS.received} />
             <col className={COLS.next} />
-            <col className={COLS.assigned} />
+            {canAssign ? <col className={COLS.assigned} /> : null}
           </colgroup>
           {/* Opaque and above the rows' buttons. */}
           <thead className="sticky top-0 z-20 bg-glass-solid">
@@ -193,9 +194,11 @@ export function LeadsTable({
               <th scope="col" className={HEAD}>
                 Next
               </th>
-              <th scope="col" className={HEAD}>
-                Assigned
-              </th>
+              {canAssign ? (
+                <th scope="col" className={HEAD}>
+                  Assigned
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -240,7 +243,7 @@ export function LeadsTable({
                 <td className={CELL}>
                   <NextView next={lead.next} />
                 </td>
-                <td className={CELL}>{assignedCell(lead)}</td>
+                {canAssign ? <td className={CELL}>{assignedCell(lead)}</td> : null}
               </tr>
             ))}
           </tbody>

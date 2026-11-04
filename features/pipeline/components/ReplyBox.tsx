@@ -11,7 +11,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { replyToTripGuestAction } from "../reply.actions";
 
-/** What the reply is on: a lead (answering it claims it) or a trip. */
+/** What the reply is on: a lead (answering an unassigned one claims it) or a trip. */
 export type ReplyTarget = { kind: "lead"; inquiryId: string } | { kind: "trip"; tripId: string };
 
 type Mode = "EMAIL" | "SMS" | "CALL" | "NOTE";
@@ -22,6 +22,8 @@ const MODES: SegmentedOption<Mode>[] = [
   { value: "CALL", label: "Log a call" },
   { value: "NOTE", label: "Note" },
 ];
+/** Email and Text only: a call or a note isn't the viewer's to add (a broker's booked trip). */
+const SENDS = MODES.filter((m) => m.value === "EMAIL" || m.value === "SMS");
 
 /** The longest text: a few segments (the server checks it too). */
 const SMS_MAX = 600;
@@ -33,7 +35,8 @@ type Result = { success: boolean; error?: string; message?: string };
  * · Log a call · Note, a box, and Send. Email and Text go to the guest from
  * the app through the messaging module (a text only if they agreed to
  * texts); Log a call and Note stay on the timeline. On a lead, answering
- * claims it, marks it Replied and stops the reply-due alert.
+ * marks it Replied, stops the reply-due alert, and claims it when it's
+ * unassigned (an admin's).
  *
  * Mount it on the lead face and the trip page with the guest's contact;
  * `autoFocus` opens it ready to type (Reply from Today or Trips).
@@ -53,14 +56,16 @@ export function ReplyBox({
   phone: string | null;
   /** Agreed to texts, and no STOP since. */
   canText: boolean;
-  /** A note needs edit rights: a broker's own lead, once claimed. */
+  /** Log a call and Note change the record: a broker's trip takes them until it's booked. */
   canNote?: boolean;
   autoFocus?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const box = useRef<HTMLTextAreaElement>(null);
-  const [mode, setMode] = useState<Mode>(email ? "EMAIL" : canText ? "SMS" : "CALL");
+  const [mode, setMode] = useState<Mode>(
+    email ? "EMAIL" : canText ? "SMS" : canNote ? "CALL" : "EMAIL"
+  );
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   // One key per reply: a double submit or a retried action sends it once.
@@ -80,9 +85,7 @@ export function ReplyBox({
         ? `${first} has no phone number.`
         : mode === "SMS" && !canText
           ? `${first} hasn't agreed to texts. Send an email instead.`
-          : mode === "NOTE" && !canNote
-            ? "Claim the lead to add notes."
-            : null;
+          : null;
   const placeholder =
     mode === "EMAIL"
       ? `Write to ${first}…`
@@ -129,7 +132,13 @@ export function ReplyBox({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
-      <SegmentedPills label="Reply as" size="sm" options={MODES} value={mode} onChange={setMode} />
+      <SegmentedPills
+        label="Reply as"
+        size="sm"
+        options={canNote ? MODES : SENDS}
+        value={mode}
+        onChange={setMode}
+      />
       <label htmlFor="reply-box" className="sr-only">
         {placeholder}
       </label>

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ago,
   bellBadge,
+  BROKER_TYPES,
   buildNeedsYouRows,
   failedJobFacts,
   failedStepNames,
@@ -9,7 +10,6 @@ import {
   forBroker,
   forViewer,
   groupNeedsYou,
-  NEEDS_YOU_TYPES,
   needsYouGroup,
   ownerOkDue,
   stripeEventWords,
@@ -805,21 +805,61 @@ describe("forBroker", () => {
   const BROKER = "u-broker";
   const mine = { userId: BROKER, name: "Ana Broker" };
 
-  it("keeps only the broker's own rows, nothing admin-only, and no owner phone", () => {
+  const lead = {
+    inquiryId: "i1",
+    customerName: "Priya Shah",
+    createdAt: at(-3 * H),
+    replyDueAt: at(21 * H),
+    guestCount: null,
+    preferredDate: null,
+    destination: null,
+  };
+
+  it("keeps only the broker's own rows they can act on: replies, nudges, the pay link", () => {
     const rows = buildNeedsYouRows(
       facts({
-        gaps: [gap({ assignee: mine }), gap({ tripBoatId: "tb9", assignee: LUKE })],
-        trips: [trip({ assignee: mine, flags: ["OWNER_PAY_DECISION", "DISPUTE_OPEN"] })],
+        leads: [
+          { ...lead, assignee: mine },
+          { ...lead, inquiryId: "i9", assignee: LUKE },
+        ],
+        gaps: [gap({ assignee: mine })],
+        trips: [
+          trip({
+            assignee: mine,
+            flags: ["HOLD_EXPIRING", "BALANCE_OVERDUE", "OWNER_PAY_DECISION", "DISPUTE_OPEN"],
+            holdExpiresAt: at(6 * H),
+          }),
+        ],
         jobs: [{ runId: "r1", job: "tick", startedAt: at(-H), failedSteps: [] }],
       }),
       OPTS
     );
-    // The admin's view has the phone; the broker's never does.
-    expect(rows.find((r) => r.id === "OWNER_OK:tb1")?.call).toBe("+13055550142");
     const theirs = forBroker(rows, BROKER);
-    expect(theirs.map((r) => r.id).sort()).toEqual(["DISPUTE_OPEN:t2", "OWNER_OK:tb1"]);
-    expect(theirs.every((r) => r.call === null)).toBe(true);
-    expect(theirs.some((r) => NEEDS_YOU_TYPES[r.type].adminOnly)).toBe(false);
+    expect(theirs.map((r) => r.id).sort()).toEqual([
+      "BALANCE_OVERDUE:t2",
+      "HOLD_EXPIRING:t2",
+      "LEAD_REPLY:i1",
+    ]);
+    expect(theirs.every((r) => BROKER_TYPES.includes(r.type))).toBe(true);
+  });
+
+  it("never gives a broker an owner's answer, a captain, a payment or the system", () => {
+    const rows = buildNeedsYouRows(
+      facts({
+        gaps: [
+          gap({ assignee: mine }),
+          gap({ tripBoatId: "tb2", hasCaptain: false, assignee: mine }),
+        ],
+        trips: [
+          trip({ assignee: mine, flags: ["REFUND_DUE", "PAID_NOT_RESERVED", "IMPORT_CLASH"] }),
+        ],
+      }),
+      OPTS
+    );
+    // The admin's view has the owner's phone to call.
+    expect(rows.find((r) => r.id === "OWNER_OK:tb1")?.call).toBe("+13055550142");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(forBroker(rows, BROKER)).toEqual([]);
   });
 });
 
@@ -899,7 +939,7 @@ describe("lateJobFacts and the late row (PORTALS 10.1 row 42)", () => {
       action: { do: "open", label: "Open Automations" },
     });
     expect(needsYouGroup(r, NOW)).toBe("now");
-    expect(NEEDS_YOU_TYPES.JOB_LATE.adminOnly).toBe(true);
+    expect(BROKER_TYPES).not.toContain("JOB_LATE");
   });
 });
 

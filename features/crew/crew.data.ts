@@ -15,10 +15,9 @@ import { captainChoices, nearWindow } from "./domain/captain-fit";
 import { listAssignableCaptains, listCaptainTripsBetween } from "./queries/captains.reads";
 
 /**
- * The captain picker's door (PORTALS 6.1 i). Staff who assign captains
- * (trip:confirm): admins on any trip, a broker on their own. Read-only:
- * assigning stays trip.data.ts's assignCaptain, which checks it all again
- * under the captain's lock.
+ * The captain picker's door (PORTALS 6.1 i). The team, who assign captains
+ * (trip:confirm). Read-only: assigning stays trip.data.ts's assignCaptain,
+ * which checks it all again under the captain's lock.
  */
 
 /** Who can captain this trip boat, as of now: free ones first, busy ones with the clash named. */

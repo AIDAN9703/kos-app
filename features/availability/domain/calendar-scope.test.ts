@@ -24,12 +24,12 @@ function item(over: Partial<GridItem>): GridItem {
 }
 
 describe("scopeGridItem", () => {
-  it("leaves a broker's own or unassigned trip as it is", () => {
+  it("leaves a broker's own trip as it is", () => {
     const own = item({});
     expect(scopeGridItem(own, broker, new Set(["trip-1"]))).toBe(own);
   });
 
-  it("shows someone else's trip as Booked, with no guest, number or link", () => {
+  it("shows anyone else's trip, or nobody's yet, as Booked, with no guest, number or link", () => {
     const scoped = scopeGridItem(item({}), broker, new Set());
     expect(scoped).toMatchObject({ tripId: null, tripRef: null, guestName: null, notYours: true });
     expect(itemText(scoped, TZ)).toEqual({ title: "10a–2p", sub: "Booked", label: "Booked, 10a–2p" });

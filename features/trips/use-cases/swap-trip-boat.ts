@@ -21,6 +21,7 @@ import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getLines } from "../queries/trip-lines.reads";
 import { retryReserve } from "./retry-reserve";
 import {
+  assertMayChangeTrip,
   assertOnTrip,
   assertOpenTrip,
   lockTripOfBoat,
@@ -35,6 +36,7 @@ import {
   loadPricingBoats,
   priceBoats,
   priceInputFromLines,
+  rateCardFloor,
   writeOwnerPay,
   writePricedBoats,
   writePricedLines,
@@ -46,7 +48,8 @@ import { askAfterChange, tellOwnerOff } from "./owner-answer-steps";
  * Moves a trip boat to another boat. The owner snapshot changes; after commit, money held by the
  * old owner is reclaimed.
  *
- * Needs trip:edit, on an open trip. The new boat's rules are checked (5.4)
+ * Needs trip:draft on a trip not booked yet, or trip:edit (assertMayChangeTrip),
+ * on an open trip. The new boat's rules are checked (5.4)
  * and an imported clash warns (5.3). On a trip that holds its dates a taken
  * slot is refused first; the busy row then moves through the composite FK and
  * is rewritten for the new boat's turnaround. A new owner's pay is the new
@@ -54,15 +57,17 @@ import { askAfterChange, tellOwnerOff } from "./owner-answer-steps";
  * a sibling boat of the same owner keeps the owner pay staff set. The owner
  * must OK the trip again. With reprice the boat's charter and cleaning come
  * from the new boat; without, the amounts stay and only the labels follow
- * the new name. The discount limit applies to the new lines (rule 13). A
+ * the new name. Rule 13 applies to the new lines: the discount rule, and
+ * for a broker the new boat's rate as the floor (rateCardFloor). A
  * Confirmed trip goes back to Reserved (6.4).
  */
 export const swapTripBoat: UseCase<
   { tripBoatId: string; boatId: string; reprice: boolean; acknowledgeWarnings?: boolean },
   void
 > = async (ctx, input) => {
-  requireStaff(ctx, { trip: ["edit"] });
+  requireStaff(ctx, { trip: ["draft"] });
   const { trip, boats: locked, boat } = await lockTripOfBoat(ctx, input.tripBoatId);
+  assertMayChangeTrip(ctx, trip);
   assertOpenTrip(trip);
   assertOnTrip(trip, boat);
   if (boat.boatId === input.boatId) return;
@@ -180,7 +185,9 @@ export const swapTripBoat: UseCase<
         ],
         addOns: keep.addOns,
       },
-      trip.serviceFeeBps
+      trip.serviceFeeBps,
+      // Kept amounts are a price by hand: a broker can't keep one under the new boat's rate.
+      { rateCardFloor: rateCardFloor(ctx) }
     );
     await writePricedLines(ctx, trip, result.lines, {
       was: current,

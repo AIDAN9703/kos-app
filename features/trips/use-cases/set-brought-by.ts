@@ -6,7 +6,10 @@ import { getBrokerName } from "../queries/trips.reads";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
 import { assertVisible, requireStaff, tripEvent } from "./trip-helpers";
 
-/** The broker who brought the trip in; null is KOS itself. Needs trip:edit. */
+/**
+ * The broker who brought the trip in; null is KOS itself. Needs trip:edit:
+ * the team's call (a broker's own trips are brought in by them, createTrip).
+ */
 export const setBroughtBy: UseCase<{ tripId: string; brokerId: string | null }, void> = async (
   ctx,
   input

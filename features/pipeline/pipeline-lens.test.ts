@@ -14,12 +14,14 @@ describe("pipelineLens", () => {
       seesEconomics: true,
       seesAllOwners: true,
       canAssign: true,
+      canEdit: true,
+      canConfirm: true,
       canRefund: false,
     });
     expect(pipelineLens(viewer("admin", "superadmin"), "admin").canRefund).toBe(true);
   });
 
-  it("gives an admin a broker's list in /brokers: their own rows and the unassigned ones", () => {
+  it("gives an admin a broker's list in /brokers: only their own rows", () => {
     for (const user of [
       viewer("admin"),
       viewer("admin", "broker"),
@@ -33,6 +35,8 @@ describe("pipelineLens", () => {
         seesEconomics: false,
         seesAllOwners: false,
         canAssign: false,
+        canEdit: false,
+        canConfirm: false,
         canRefund: false,
       });
     }
@@ -44,6 +48,8 @@ describe("pipelineLens", () => {
     expect(broker.scope.trips.viewAll).toBe(false);
     expect(broker.seesEconomics).toBe(false);
     expect(broker.canAssign).toBe(false);
+    expect(broker.canEdit).toBe(false);
+    expect(broker.canConfirm).toBe(false);
   });
 
   it("reads no leads for someone who can't see them", () => {

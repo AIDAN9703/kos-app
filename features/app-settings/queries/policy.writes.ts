@@ -14,7 +14,6 @@ const PATCHABLE = [
   "balanceReminderDays",
   "notConfirmedAlertHours",
   "ownerAnswerHours",
-  "brokerMaxDiscountBps",
   "priceRoundingCents",
   "mailingAddress",
 ] as const satisfies readonly (keyof PolicyPatch)[];

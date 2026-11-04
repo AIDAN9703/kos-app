@@ -82,7 +82,7 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
       case "SEND_QUOTE_AGAIN":
       // The send asks the owner first; the quote goes to the guest on their yes (PORTALS 7.2.2).
       case "ASK_AND_SEND":
-        if (!rights.editOpen || (!channels.email && !channels.sms)) return null;
+        if (!rights.canSend || (!channels.email && !channels.sms)) return null;
         return async () => {
           setBusy(true);
           await run((ack) =>
@@ -91,9 +91,9 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
           setBusy(false);
         };
       case "NUDGE":
-        return rights.editOpen && (channels.email || channels.sms) ? () => setNudging(true) : null;
+        return rights.canSend && (channels.email || channels.sms) ? () => setNudging(true) : null;
       case "SEND_BALANCE_LINK":
-        if (!rights.canEdit || (!channels.email && !channels.sms)) return null;
+        if (!rights.canSend || (!channels.email && !channels.sms)) return null;
         return async () => {
           setBusy(true);
           await run(() => sendBalanceLinkAction({ tripId: trip.tripId, ...channels }));
@@ -101,7 +101,7 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
         };
       case "ANSWER_FOR_OWNER": {
         const id = next.boat?.tripBoatId;
-        return rights.editOpen && id
+        return v.canConfirm && rights.open && id
           ? () => open({ kind: "answer-for-owner", tripBoatId: id })
           : null;
       }
@@ -111,7 +111,9 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
       }
       case "ASSIGN_CAPTAIN": {
         const id = next.boat?.tripBoatId;
-        return rights.editOpen && id ? () => open({ kind: "captain", tripBoatId: id }) : null;
+        return v.canConfirm && rights.open && id
+          ? () => open({ kind: "captain", tripBoatId: id })
+          : null;
       }
       case "MOVE_OR_REFUND":
         return rights.editOpen ? () => open({ kind: "move-or-refund" }) : null;
@@ -119,13 +121,11 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
         const dialog = refundFirst(
           trip.money.refundDueCents > 0 ? trip.money.refundDueCents : trip.money.paidCents
         );
-        return v.canRefund && rights.canEdit && dialog ? () => open(dialog) : null;
+        return v.canRefund && dialog ? () => open(dialog) : null;
       }
       case "REVIEW_REFUND": {
         const refund = trip.payments.flatMap((p) => p.refunds).find((r) => r.needsReview);
-        return v.canRefund && rights.canEdit && refund
-          ? () => open({ kind: "classify", refundId: refund.id })
-          : null;
+        return v.canRefund && refund ? () => open({ kind: "classify", refundId: refund.id }) : null;
       }
       case "SEE_DISPUTE":
         return trip.payments.some((p) => p.stripeUrl && p.disputes.some((d) => d.status === "OPEN"))

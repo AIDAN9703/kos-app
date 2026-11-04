@@ -209,7 +209,11 @@ export const sendQuote: UseCase<
     await lockTripBoats(ctx.tx, trip.id);
     const waiting = (await getTripOwnerAskFacts(ctx.tx, trip.id)).filter(needsOwnerYes);
     if (waiting.length > 0 && input.ownerOk) {
-      requireActorCan(ctx.actor, { trip: ["confirm"] });
+      requireActorCan(
+        ctx.actor,
+        { trip: ["confirm"] },
+        "Only the KOS team can record the owner's OK."
+      );
       for (const f of waiting) {
         await recordStaffYes(ctx, f, { userId, via: input.ownerOk.via, note: input.ownerOk.note });
       }

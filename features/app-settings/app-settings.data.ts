@@ -14,7 +14,7 @@ import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 
 /**
  * The policy numbers: service fee, deposit, when the balance is due, quote
- * hold, reminders, the broker discount limit and the guest price rounding.
+ * hold, reminders, the owner's answer window and the guest price rounding.
  * Admins read them (settings:view); super admins change them (settings:edit).
  * New numbers apply to new trips: every trip keeps the ones it was priced
  * with.

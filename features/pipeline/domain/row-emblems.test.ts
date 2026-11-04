@@ -228,7 +228,7 @@ describe("ownerEmblem (ask-first boats)", () => {
     expect(ownerEmblem("COMPLETED", [boat()], now, 48)).toBeNull();
   });
 
-  it("an outside broker reads the owner, unnamed", () => {
+  it("a broker reads the owner, unnamed", () => {
     expect(ownerEmblem("QUOTED", [boat({ ownerName: "the owner" })], now, 48)).toMatchObject({
       label: "The owner said yes",
     });

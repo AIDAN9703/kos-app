@@ -9,8 +9,8 @@ import { replyToTripGuest as replyToTripGuestUseCase } from "./use-cases";
 
 /**
  * Reply on the trip page (PORTALS 6.1 b, 9.3): email or text the trip's
- * guest. Needs trip:edit on the trip (a broker: their own). A lead's reply is
- * inquiries.data.ts' replyToLead.
+ * guest. Needs trip:send on the trip, as the quote and the pay link do (a
+ * broker: their own). A lead's reply is inquiries.data.ts' replyToLead.
  */
 
 const replySchema = z.object({
@@ -23,6 +23,6 @@ const replySchema = z.object({
 
 export async function replyToTripGuest(raw: unknown): Promise<void> {
   const input = parseOrThrow(replySchema, raw);
-  const { user } = await assertTripAccess(input.tripId, "edit");
+  const { user } = await assertTripAccess(input.tripId, "send");
   await runUseCase(replyToTripGuestUseCase, input, staffActor(user));
 }

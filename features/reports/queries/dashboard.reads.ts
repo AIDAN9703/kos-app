@@ -6,7 +6,6 @@ import {
   isNotNull,
   isNull,
   lt,
-  or,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -21,12 +20,14 @@ import {
 } from "@/database/schema";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
+import { leadsInScope } from "@/features/inquiries/queries/inquiries.reads";
 import { failedOwnerPayouts } from "@/features/owner-payouts/queries/payouts.reads";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "@/features/trips/queries/trip-money.reads";
 import { DEFAULT_TIMEZONE, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
+import { tripsInScope } from "@/features/trips/queries/trips.reads";
 import { localDate, type LocalDate } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
@@ -97,12 +98,6 @@ const firstStart = sql`(
   select coalesce(min(tb.starts_at) filter (where tb.removed_at is null), min(tb.starts_at))
   from trip_boat tb where tb.trip_id = ${trips.id})`;
 
-/** A broker's rows: their own and the unassigned ones (section 9). An admin's: all. */
-function tripScope(scope: StaffScope | undefined): SQL | undefined {
-  if (!scope || scope.viewAll) return undefined;
-  return or(eq(trips.staffUserId, scope.userId), isNull(trips.staffUserId));
-}
-
 export interface ReportTrip {
   id: string;
   number: number;
@@ -148,7 +143,7 @@ async function reportTrips(
         f.startsFrom ? sql`${firstStart} >= ${f.startsFrom}` : undefined,
         f.startsBefore ? sql`${firstStart} < ${f.startsBefore}` : undefined,
         f.regionId ? eq(trips.regionId, f.regionId) : undefined,
-        tripScope(f.scope),
+        f.scope ? tripsInScope(f.scope) : undefined,
         f.where
       )
     )
@@ -431,7 +426,7 @@ export async function flaggedTrips(
   const candidates = await q
     .select({ id: trips.id })
     .from(trips)
-    .where(and(eq(trips.hiddenUntilPaid, false), tripScope(scope), flaggable));
+    .where(and(eq(trips.hiddenUntilPaid, false), tripsInScope(scope), flaggable));
   if (candidates.length === 0) return [];
   const rows = await getBoardRows(
     q,
@@ -476,7 +471,7 @@ export async function insuranceExpiring(
  * - Admins only (scope.viewAll): INSURANCE_EXPIRING (live boats, within 30
  *   days or expired, 3.7) and PAYOUT_PROBLEM (an owner payout that failed in
  *   the last 30 days with nothing sent since, 14.5).
- * A broker sees their own trips and inquiries and the unassigned ones.
+ * A broker sees only their own trips and inquiries.
  */
 export async function needsAttention(
   q: Queryable,
@@ -505,9 +500,7 @@ export async function needsAttention(
       and(
         eq(inquiries.status, "NEW"),
         isNull(inquiries.firstRepliedAt),
-        scope.viewAll
-          ? undefined
-          : or(eq(inquiries.staffUserId, scope.userId), isNull(inquiries.staffUserId))
+        leadsInScope(scope)
       )
     );
   for (const i of newInquiries) {

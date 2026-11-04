@@ -13,7 +13,7 @@ export async function generateMetadata({
   return { title: lead ? `Lead · ${lead.customerName} · Broker portal` : "Lead · Broker portal" };
 }
 
-/** The broker's lead (PORTALS 5.2): their own, or an unassigned one to answer; anyone else's is "not found". */
+/** The broker's own lead (PORTALS 5.2); anyone else's is "not found". */
 export default async function BrokerLeadPage({
   params,
   searchParams,

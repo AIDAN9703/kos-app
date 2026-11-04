@@ -21,6 +21,19 @@ export interface TeamAlert {
 }
 
 /**
+ * The alerts a broker who isn't an admin gets about their own trip or lead:
+ * a job they can do themselves (a lead or a request to answer, a balance
+ * that's late), as Needs you's BROKER_TYPES. Owners, captains, payments,
+ * refunds, disputes and payouts are the team's (BUSINESS-RULES 13.4).
+ */
+const BROKER_ALERTS: ReadonlySet<string> = new Set([
+  "new_inquiry",
+  "reply_due",
+  "request_to_book",
+  "overdue",
+]);
+
+/**
  * The alert's link, absolute: the one given (a path gets the site's base URL),
  * else the trip's or inquiry's admin page, else the admin home.
  */
@@ -64,10 +77,11 @@ export function brokerLink(link: string): string {
 
 /**
  * One email to the trip's or inquiry's staff owner plus ADMIN_ALERT_EMAIL
- * (rule 14.5). Each recipient gets their own message row, keyed
- * `<dedupeKey>:to:<address>`, so with a dedupeKey every recipient is alerted
- * once, even when the recipients change between runs. Without one, every call
- * sends. Never throws: an alert must never break the flow that fired it.
+ * (rule 14.5); a staff owner who is a broker only for BROKER_ALERTS. Each
+ * recipient gets their own message row, keyed `<dedupeKey>:to:<address>`, so
+ * with a dedupeKey every recipient is alerted once, even when the recipients
+ * change between runs. Without one, every call sends. Never throws: an alert
+ * must never break the flow that fired it.
  *
  * Returns what sendMessage did for each recipient, in order, so a job counts
  * what went out (a repeat run is all "duplicate"). Empty when there's nobody
@@ -76,7 +90,11 @@ export function brokerLink(link: string): string {
 export async function alertTeam(a: TeamAlert): Promise<SendResult[]> {
   const results: SendResult[] = [];
   try {
-    const recipients = await teamRecipients(db, { tripId: a.tripId, inquiryId: a.inquiryId });
+    const recipients = await teamRecipients(
+      db,
+      { tripId: a.tripId, inquiryId: a.inquiryId },
+      { brokers: BROKER_ALERTS.has(a.kind) }
+    );
     if (recipients.length === 0) {
       console.warn(
         `[alert] Nobody to alert (no staff owner, ADMIN_ALERT_EMAIL unset): ${a.subject}`

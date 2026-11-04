@@ -262,7 +262,7 @@ export const ADMIN_SETTINGS_TABS: { label: string; href: string; keywords?: stri
   {
     label: "Business rules",
     href: ADMIN_SETTINGS_HREF,
-    keywords: "settings service fee deposit balance quote hold reminders broker discount rounding",
+    keywords: "settings service fee deposit balance quote hold reminders owner answer rounding",
   },
   { label: "Add-ons", href: "/admin/settings/add-ons", keywords: "extras catalog" },
   {

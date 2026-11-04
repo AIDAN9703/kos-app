@@ -56,6 +56,6 @@ export interface BrokerEarningsVM {
   totals: CommissionTotals;
   /** Unpaid first (soonest payable first), then this year's paid ones (newest first). */
   lines: CommissionLine[];
-  /** The lines' trips the broker may open: their own and the unassigned (a trip they brought that someone else works isn't). */
+  /** The lines' trips the broker may open: their own (a trip they brought that someone else works isn't). */
   opensTripIds: string[];
 }

@@ -45,6 +45,8 @@ export interface InquiryRow {
   overdue: boolean;
   convertedTripId: string | null;
   closeReason: InquiryCloseReason | null;
+  /** Who logged it: staff, or null for a form or a marketplace email. A broker's own lead is brought by them. */
+  createdByUserId: string | null;
   createdAt: Date;
 }
 
@@ -58,10 +60,7 @@ export interface InquiryFilters {
   pageSize: number;
 }
 
-/**
- * Which rows a staff member sees: a broker their own and the unassigned ones; an admin all (section
- * 9).
- */
+/** Which rows a staff member sees: a broker only their own; an admin all (section 9). */
 export interface StaffScope {
   userId: string;
   viewAll: boolean;
@@ -70,10 +69,8 @@ export interface StaffScope {
 /** The lead face (PORTALS 9.3). */
 export interface InquiryPageVM extends InquiryRow {
   timeline: TimelineItem[];
-  /** Close, reopen, notes, Build the trip: theirs, or any for an admin. */
+  /** Reply, close, reopen, notes, Build the trip (inquiry:edit). */
   canEdit: boolean;
-  /** Reply: theirs or an unassigned one (replying claims it), or any for an admin. */
-  canReply: boolean;
   canAssign: boolean;
   viewerId: string;
   /** Where the viewer works: admins in /admin, brokers in /brokers. */

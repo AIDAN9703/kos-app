@@ -20,7 +20,7 @@ export const ASSIGNABLE_ROLE_LABELS: Record<
   broker: {
     label: "Broker",
     description:
-      "Works trips and inquiries in the broker portal: their own and the unassigned ones.",
+      "Quotes for their own clients: adds a client, prices from the rate card, sends the quote, sees whether they paid and their own commission.",
   },
 };
 

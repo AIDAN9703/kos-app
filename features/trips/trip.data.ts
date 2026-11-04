@@ -8,8 +8,9 @@ import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { busyWindow } from "@/features/availability/domain/busy-window";
 import { findBusyConflicts } from "@/features/availability/queries/busy-time.reads";
 import { broughtCommission } from "@/features/commissions/domain/brought";
-import { getBrokerOfUser, listBrokers } from "@/features/commissions/queries/brokers.reads";
+import { findBrokerByUser, listBrokers } from "@/features/commissions/queries/brokers.reads";
 import { getCustomer } from "@/features/customers/queries/customers.reads";
+import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import { assertInquiryAccess } from "@/features/inquiries/inquiry-access";
 import {
@@ -62,13 +63,20 @@ import { hideOwnerNames } from "./domain/hide-owners";
 import { ownerAskMode } from "./domain/owner-ask";
 import { ownerJob, ownerLineWords } from "./domain/owner-job";
 import { moneyCardFacts } from "./domain/money-card-facts";
-import { discountOverLimit, draftLines, type PriceInput } from "./domain/pricing";
+import {
+  charterUnderRate,
+  DISCOUNT_REFUSED,
+  draftLines,
+  noPrice,
+  underListPrice,
+  type PriceInput,
+} from "./domain/pricing";
 import { getBoatAskFacts, getBoatRuleFacts, getTripBoat } from "./queries/trip-boats.reads";
 import { getAddOnPrices } from "./queries/trip-lines.reads";
 import { DEFAULT_TIMEZONE } from "./queries/trip-sql";
 import { getTripPageExtras, type TripPageExtras } from "./queries/trip-page-extras.reads";
 import { getTripPageData, type TripPageData } from "./queries/trip-views.reads";
-import { findTripIdByInquiry, resolveLegacyId } from "./queries/trips.reads";
+import { findTripIdByInquiry, getStaffUser, resolveLegacyId } from "./queries/trips.reads";
 import { portalCan, tripsBaseFor, type StaffPortal } from "./staff-portal";
 import { assertTripAccess, type TripViewer } from "./trip-access";
 import type { ComposerVM, PricePreview, RateCharter, TripPageVM } from "./trip-page.types";
@@ -105,6 +113,12 @@ import {
  * (assertTripAccess: admins on any trip, brokers on their own), validates
  * with the trip schemas, then runs one use case, or reads and builds a view
  * model. Money a broker may not see (trip:view-economics) never leaves here.
+ *
+ * What a broker may do on their own trip (section 9): price it, send the
+ * quote and the pay link, and change it until it's booked ("draft": details,
+ * boats, notes). The rest is the team's: "edit" (Brought by, no-show,
+ * reopen, cancel, costs and payments), "confirm" (the owner's yes, Ask
+ * again, captain and crew) and marking it lost.
  */
 
 type TripAction = Parameters<typeof assertTripAccess>[1];
@@ -190,14 +204,14 @@ function buildTripPage(
   policy: Policy,
   pickers: TripPageVM["pickers"],
   now: Date,
-  /** Admins, and team brokers on their own trips: owners by name. Outside brokers read "the owner" (5.1). */
+  /** Admins: owners by name. Brokers read "the owner" (5.1). */
   seesOwners: boolean
 ): TripPageVM {
   const { trip, moneyFacts: facts } = data;
   const econ = viewer.canSeeEconomics;
   const ownerOf = (b: { ownerName: string; ownerIsHouse: boolean }) =>
     ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
-  // Outside brokers read "the owner" on the timeline too (its summaries carry names).
+  // Brokers read "the owner" on the timeline too (its summaries carry names).
   const forViewer = (items: TimelineItem[]) =>
     seesOwners
       ? items
@@ -428,7 +442,7 @@ function buildTripPage(
         boatName: b.boatName,
         model: extras.boats.get(b.id)?.model ?? null,
         image: b.image,
-        ownerAccountId: b.ownerAccountId,
+        ownerAccountId: seesOwners ? b.ownerAccountId : null,
         ownerName: ownerOf(b),
         ownerLabel: ownerShortName(ownerOf(b), b.ownerIsHouse),
         ownerPhone:
@@ -441,7 +455,6 @@ function buildTripPage(
         captain: b.captainUserId ? { userId: b.captainUserId, name: b.captainName ?? "" } : null,
         crew: b.crew,
         ownerConfirmedAt: b.ownerConfirmedAt,
-        ownerConfirmedBy: b.ownerConfirmedByName,
         ownerAnsweredVia: b.ownerAnsweredVia,
         ownerConfirmationNote: b.ownerConfirmationNote,
         ownerApproval: answerFacts.ownerApproval,
@@ -453,7 +466,6 @@ function buildTripPage(
           ownerApproval: answerFacts.ownerApproval,
           ownerConfirmedAt: b.ownerConfirmedAt,
           ownerAnsweredVia: b.ownerAnsweredVia,
-          confirmedBy: b.ownerConfirmedByName?.trim().split(/\s+/)[0] || null,
           askedAt: b.ownerAskedAt,
           holdExpiresAt: trip.stage === "REQUESTED" ? holdExpiresAt : null,
           open:
@@ -586,15 +598,18 @@ function timelineWithoutEconomics(items: readonly TimelineItem[]): TimelineItem[
     }));
 }
 
-/** The add-on catalog and the brokers, for the pickers of the trip page and the composer. */
 /**
- * The add-ons and brokers the page's pickers offer. A broker's rate is
- * economics: only viewers who see what KOS keeps get the rates, so a broker
- * never learns another broker's.
+ * The add-ons and brokers the trip page's and the composer's pickers offer.
+ * The brokers only to those who pick Brought by (trip:edit): a broker's own
+ * trips are brought in by them. A broker's rate is economics: only viewers
+ * who see what KOS keeps get the rates.
  */
-async function loadPickers(viewer: { canSeeEconomics: boolean }): Promise<TripPageVM["pickers"]> {
+async function loadPickers(o: {
+  broughtBy: boolean;
+  economics: boolean;
+}): Promise<TripPageVM["pickers"]> {
   const catalog = await addOnService.getActiveAddOns();
-  const brokers = await listBrokers(db);
+  const brokers = o.broughtBy ? await listBrokers(db) : [];
   return {
     addOns: catalog.map((a) => ({
       id: a.id,
@@ -605,7 +620,7 @@ async function loadPickers(viewer: { canSeeEconomics: boolean }): Promise<TripPa
       id: b.id,
       name: b.name,
       isTeam: b.isTeam,
-      defaultCommissionBps: viewer.canSeeEconomics ? b.defaultCommissionBps : null,
+      defaultCommissionBps: o.economics ? b.defaultCommissionBps : null,
     })),
   };
 }
@@ -622,17 +637,14 @@ async function readTripPage(id: string, portal: StaffPortal = "admin"): Promise<
   if (!data) throw new AccessDenied("That trip doesn't exist.", 404);
   const extras = await getTripPageExtras(db, id, data.trip.broughtByBrokerId);
   const policy = await getPolicy(db);
-  const seesOwners =
-    portalCan(user, portal, { trip: ["view-all"] }) ||
-    (data.trip.staffUserId === user.id && (await getBrokerOfUser(db, user.id))?.isTeam === true);
   return buildTripPage(
     data,
     extras,
     viewer,
     policy,
-    await loadPickers(viewer),
+    await loadPickers({ broughtBy: viewer.canEdit, economics: viewer.canSeeEconomics }),
     new Date(),
-    seesOwners
+    portalCan(user, portal, { trip: ["view-all"] })
   );
 }
 
@@ -700,25 +712,39 @@ async function composerViewer(
       userId: user.id,
       basePath: tripsBaseFor(user, portal),
       canAssign: lens({ trip: ["assign"] }),
+      canSetBroughtBy: lens({ trip: ["edit"] }),
+      canConfirm: lens({ trip: ["confirm"] }),
+      canDiscount: lens({ trip: ["discount"] }),
       canSeeEconomics: lens({ trip: ["view-economics"] }),
       canSetOwnerPay: lens({ trip: ["owner-pay"] }),
-      maxDiscountBps: lens({ trip: ["discount-over-limit"] }) ? null : policy.brokerMaxDiscountBps,
+      // Their own, not the portal's: the guest search answers for who they are.
+      ownClientsOnly: !can(user, { customer: ["view-all"] }),
     },
   };
+}
+
+/** The broker record of a broker (not an admin) who logged a lead, while it's in the pickers. */
+async function brokerWhoLogged(userId: string): Promise<string | null> {
+  const logger = await getStaffUser(db, userId);
+  if (!logger || logger.roles.includes("admin")) return null;
+  const record = await findBrokerByUser(db, userId);
+  return record?.isActive ? record.id : null;
 }
 
 /**
  * What the composer needs: raw is { inquiryId?, customerId?, boatId?, date? }
  * from the page's search params; `portal` is the route's (its back arrow,
  * where it saves to, and what it shows). Converting an inquiry needs edit
- * access to it, and starts from what the guest asked for.
+ * access to it, and starts from what the guest asked for, brought by the
+ * broker who logged it (the team can change that). A broker starts from
+ * their own clients only: anyone else's customerId is as if unknown.
  */
 export async function getComposerData(
   raw: unknown,
   portal: StaffPortal = "admin"
 ): Promise<ComposerVM> {
   const input = parseOrThrow(composerQuerySchema, raw);
-  const { viewer, policy } = await composerViewer(portal);
+  const { user, viewer, policy } = await composerViewer(portal);
 
   let inquiry: ComposerVM["inquiry"] = null;
   let customer: ComposerVM["customer"] = null;
@@ -727,9 +753,13 @@ export async function getComposerData(
   let occasion: string | null = null;
   let channel: Channel = "PHONE";
   let date: LocalDate | null = input.date ?? null;
+  let broughtByBrokerId: string | null = null;
 
   if (input.inquiryId) {
     const { inquiry: row } = await assertInquiryAccess(input.inquiryId, "edit");
+    if (viewer.canSetBroughtBy && row.createdByUserId) {
+      broughtByBrokerId = await brokerWhoLogged(row.createdByUserId);
+    }
     inquiry = {
       id: row.id,
       customerId: row.customerId,
@@ -759,7 +789,9 @@ export async function getComposerData(
     date = date ?? row.preferredDate;
   } else if (input.customerId) {
     const row = await getCustomer(db, input.customerId);
-    if (row) customer = { id: row.id, name: row.name, email: row.email, phone: row.phone };
+    if (row && (await reachesCustomer(db, staffActor(user), row.id))) {
+      customer = { id: row.id, name: row.name, email: row.email, phone: row.phone };
+    }
   }
 
   const boatId = input.boatId ?? inquiryBoatId;
@@ -767,7 +799,10 @@ export async function getComposerData(
   const timezone = facts?.timezone ?? DEFAULT_TIMEZONE;
   const startsAt = date ? atLocalMinutes(date, DEFAULT_START_MINUTES, timezone) : null;
 
-  const pickers = await loadPickers(viewer);
+  const pickers = await loadPickers({
+    broughtBy: viewer.canSetBroughtBy,
+    economics: viewer.canSeeEconomics,
+  });
   return {
     inquiry,
     customer,
@@ -780,6 +815,7 @@ export async function getComposerData(
       guestCount,
       occasion,
       channel,
+      broughtByBrokerId,
     },
     addOns: pickers.addOns,
     brokers: pickers.brokers,
@@ -832,9 +868,9 @@ const previewSchema = z.object({
 /**
  * The composer's live price, saving nothing: the lines createTrip would
  * write (draftLines), the fee and the deposit, with the rule checks (5.4,
- * staff mode), boats already busy then, the discount limit (rule 13) and
- * owner pay above the charter as warnings. Hard ones mean the trip can't be
- * saved as it is.
+ * staff mode), boats already busy then, rule 13 for a broker (no discount,
+ * nothing typed under the rate card) and owner pay above the charter as
+ * warnings. Hard ones mean the trip can't be saved as it is.
  */
 export async function previewPrice(
   raw: unknown,
@@ -851,10 +887,8 @@ export async function previewPrice(
     db,
     input.boats.map((b) => b.boatId)
   );
-  // Outside brokers read "the owner" (5.1); a team broker composes their own trip.
-  const seesOwners =
-    portalCan(user, portal, { trip: ["view-all"] }) ||
-    (await getBrokerOfUser(db, user.id))?.isTeam === true;
+  // Brokers read "the owner" (5.1), and no number of a trip that isn't theirs.
+  const viewAll = portalCan(user, portal, { trip: ["view-all"] });
   const warnings: RuleViolation[] = [];
   const boats = input.boats.map((b) => facts.get(b.boatId));
   const known = boats.filter((f): f is NonNullable<typeof f> => f !== undefined);
@@ -905,15 +939,21 @@ export async function previewPrice(
             }
           : null;
     const cleaningCents = b.cleaningCents !== undefined ? b.cleaningCents : f.cleaningFeeCents;
+    // Rule 13 by the portal's lens (composerViewer): a broker's, in /brokers, even for an admin.
+    if (!viewer.canDiscount && b.charterUnitCents !== undefined) {
+      const rateCents = fromRates && fromRates.unitCents * fromRates.quantity;
+      warnings.push(...charterUnderRate(f.name, b.charterUnitCents, rateCents));
+    }
+    if (!viewer.canDiscount && b.cleaningCents !== undefined) {
+      warnings.push(
+        ...underListPrice(`Cleaning for ${f.name}`, b.cleaningCents, f.cleaningFeeCents)
+      );
+    }
     const rateOwnerPay = viewer.canSeeEconomics
       ? suggestedOwnerPayCents({ isHouse: f.ownerIsHouse, charter: fromRates })
       : null;
     if (!charter) {
-      warnings.push({
-        code: "NO_PRICE",
-        message: `${f.name} has no rate for a trip this long: enter its price.`,
-        hard: true,
-      });
+      warnings.push(noPrice(f.name, !viewer.canDiscount));
     } else {
       priced.push({
         tripBoatId: `b${index}`,
@@ -961,7 +1001,7 @@ export async function previewPrice(
       ownerIsHouse: f.ownerIsHouse,
       asksOwner: ask ? ownerAskMode(ask) === "ASK" : false,
       ownerLabel: ownerShortName(
-        ownerNameFor(ask?.ownerName ?? "", f.ownerIsHouse, seesOwners),
+        ownerNameFor(ask?.ownerName ?? "", f.ownerIsHouse, viewAll),
         f.ownerIsHouse
       ),
       rate: rateCharter,
@@ -985,7 +1025,7 @@ export async function previewPrice(
     const name = w ? (boats[w.index]?.name ?? "The boat") : "The boat";
     warnings.push({
       code: "BUSY",
-      message: `${name} is already busy then${c.tripRef ? ` (${c.tripRef})` : ""}.`,
+      message: `${name} is already busy then${viewAll && c.tripRef ? ` (${c.tripRef})` : ""}.`,
       hard: false,
     });
   }
@@ -1025,8 +1065,8 @@ export async function previewPrice(
       warnings.push({ code: "ADD_ON", message: "That add-on isn't in the catalog.", hard: true });
       continue;
     }
-    const unitCents =
-      a.unitCents !== undefined ? a.unitCents : price.complimentary ? 0 : price.priceCents;
+    const listCents = price.complimentary ? 0 : price.priceCents;
+    const unitCents = a.unitCents !== undefined ? a.unitCents : listCents;
     if (unitCents === null) {
       warnings.push({
         code: "ADD_ON",
@@ -1035,6 +1075,7 @@ export async function previewPrice(
       });
       continue;
     }
+    if (!viewer.canDiscount) warnings.push(...underListPrice(price.name, unitCents, listCents));
     addOns.push({
       tripBoatId,
       addOnId: price.addOnId,
@@ -1066,15 +1107,8 @@ export async function previewPrice(
       warnings.push({ code: "BAD_LINE", message: "A line's amount isn't valid.", hard: true });
     } else throw error;
   }
-  const over = discountOverLimit(lines, policy.brokerMaxDiscountBps);
-  // The portal's lens (composerViewer): a broker's limit in the broker portal, even for an admin.
-  const canOver = viewer.maxDiscountBps === null;
-  if (over && !canOver) {
-    warnings.push({
-      code: "DISCOUNT_OVER_LIMIT",
-      message: `A discount over ${policy.brokerMaxDiscountBps / 100}% needs an admin.`,
-      hard: true,
-    });
+  if (!viewer.canDiscount && (input.discountCents ?? 0) > 0) {
+    warnings.push({ code: "DISCOUNT", message: DISCOUNT_REFUSED, hard: true });
   }
 
   const amount = (l: { unitCents: number; quantity: number }) => l.unitCents * l.quantity;
@@ -1095,9 +1129,6 @@ export async function previewPrice(
     totalCents,
     depositBps: policy.depositBps,
     depositCents: depositCents(totalCents, policy.depositBps),
-    discountOverLimit: over,
-    maxDiscountBps: policy.brokerMaxDiscountBps,
-    canDiscountOverLimit: canOver,
     warnings,
   };
 }
@@ -1127,25 +1158,25 @@ export async function priceTrip(raw: unknown): Promise<{
 
 export async function updateTripDetails(raw: unknown): Promise<{ backToReserved: boolean }> {
   const input = parseOrThrow(updateTripDetailsSchema, raw);
-  const { user } = await assertTripAccess(input.tripId, "edit");
+  const { user } = await assertTripAccess(input.tripId, "draft");
   return runUseCase(tripUseCases.updateTripDetails, input, staffActor(user));
 }
 
 export async function addTripBoat(raw: unknown): Promise<{ tripBoatId: string }> {
   const input = parseOrThrow(addTripBoatSchema, raw);
-  const { user } = await assertTripAccess(input.tripId, "edit");
+  const { user } = await assertTripAccess(input.tripId, "draft");
   return runUseCase(tripUseCases.addTripBoat, input, staffActor(user));
 }
 
 export async function swapTripBoat(raw: unknown): Promise<void> {
   const input = parseOrThrow(swapTripBoatSchema, raw);
-  const { user } = await assertTripBoatAccess(input.tripBoatId, "edit");
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "draft");
   await runUseCase(tripUseCases.swapTripBoat, input, staffActor(user));
 }
 
 export async function dropTripBoat(raw: unknown): Promise<void> {
   const input = parseOrThrow(dropTripBoatSchema, raw);
-  const { user } = await assertTripBoatAccess(input.tripBoatId, "edit");
+  const { user } = await assertTripBoatAccess(input.tripBoatId, "draft");
   await runUseCase(tripUseCases.dropTripBoat, input, staffActor(user));
 }
 
@@ -1173,11 +1204,9 @@ export async function sendQuote(
   const input = parseOrThrow(sendQuoteSchema, raw);
   const { user } = await assertTripAccess(input.tripId, "send");
   const sent = await runUseCase(tripUseCases.sendQuote, input, staffActor(user));
-  if (sent.askedOwners.length === 0) return sent;
-  // Outside brokers read "the owner" (5.1): the toast names who was asked.
-  const seesOwners =
-    can(user, { trip: ["view-all"] }) || (await getBrokerOfUser(db, user.id))?.isTeam === true;
-  return seesOwners ? sent : { ...sent, askedOwners: [HIDDEN_OWNER] };
+  // Brokers read "the owner" (5.1): the toast names who was asked.
+  if (sent.askedOwners.length === 0 || can(user, { trip: ["view-all"] })) return sent;
+  return { ...sent, askedOwners: [HIDDEN_OWNER] };
 }
 
 export async function extendQuoteHold(raw: unknown): Promise<{ expiresAt: Date }> {
@@ -1273,12 +1302,12 @@ export async function setBroughtBy(raw: unknown): Promise<void> {
 
 export async function addTripNote(raw: unknown): Promise<void> {
   const input = parseOrThrow(addTripNoteSchema, raw);
-  const { user } = await assertTripAccess(input.tripId, "edit");
+  const { user } = await assertTripAccess(input.tripId, "draft");
   await runUseCase(tripUseCases.addTripNote, input, staffActor(user));
 }
 
 export async function logTripContact(raw: unknown): Promise<void> {
   const input = parseOrThrow(logTripContactSchema, raw);
-  const { user } = await assertTripAccess(input.tripId, "edit");
+  const { user } = await assertTripAccess(input.tripId, "draft");
   await runUseCase(tripUseCases.logTripContact, input, staffActor(user));
 }

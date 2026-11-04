@@ -27,8 +27,7 @@ import type { SubmitInquiryInput } from "./use-cases";
  * Leads (rule 5; PORTALS 9.2, 9.3): the lead face (admin
  * /admin/trips/leads/[id], broker /brokers/trips/leads/[id]), Save lead, and
  * what staff do on a lead. The list is Trips' (features/pipeline). A broker
- * sees their own leads and the unassigned ones, and edits only their own
- * (assertInquiryAccess, section 9).
+ * sees and works only their own leads (assertInquiryAccess, section 9).
  */
 
 const id = z.string().uuid("That lead id isn't valid.");
@@ -133,26 +132,18 @@ export async function listInquiries(raw: unknown): Promise<{ rows: InquiryRow[];
 
 /**
  * The lead face (PORTALS 9.3): the lead, its timeline, and what the viewer
- * may do. A broker answers their own or an unassigned one (answering claims
- * it) and changes only their own.
+ * may do. Only an admin or the lead's own broker gets this far.
  */
 async function readInquiryPage(inquiryId: string): Promise<InquiryPageVM> {
   const { user, inquiry } = await assertInquiryAccess(pageId(inquiryId), "view");
   const timeline = await listTimeline(db, { inquiryId: inquiry.id });
-  const viewAll = inquiryScope(user).viewAll;
-  const mine = inquiry.staffUserId === user.id;
-  const edit = can(user, { inquiry: ["edit"] });
   return {
     ...inquiry,
     timeline,
-    canEdit: edit && (viewAll || mine),
-    canReply:
-      edit &&
-      can(user, { inquiry: ["claim"] }) &&
-      (viewAll || mine || inquiry.staffUserId === null),
+    canEdit: can(user, { inquiry: ["edit"] }),
     canAssign: can(user, { inquiry: ["assign"] }),
     viewerId: user.id,
-    portal: viewAll ? "admin" : "broker",
+    portal: inquiryScope(user).viewAll ? "admin" : "broker",
   };
 }
 
@@ -225,12 +216,12 @@ export async function assignInquiry(inquiryId: string, userId: string | null): P
 
 /**
  * Reply (PORTALS 6.1 b): email or text the guest from the lead, or log a
- * call. Replying claims an unassigned lead, so a broker may answer their own
- * or an unassigned one ("claim" access); an admin any.
+ * call. A broker answers their own; an admin any, and answering an
+ * unassigned one claims it.
  */
 export async function replyToLead(raw: unknown): Promise<void> {
   const input = parseOrThrow(replySchema, raw);
-  const { user } = await assertInquiryAccess(input.inquiryId, "claim");
+  const { user } = await assertInquiryAccess(input.inquiryId, "edit");
   await runUseCase(inquiryUseCases.replyToLead, input, staffActor(user));
 }
 

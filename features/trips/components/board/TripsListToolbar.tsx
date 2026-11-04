@@ -23,31 +23,22 @@ import { CHANNELS } from "@/shared/domain/values";
 import { CHANNEL_LABELS } from "../../trip-presentation";
 import type { StaffOption } from "./AssignedCell";
 
-type Scope = "mine" | "unassigned" | null;
-
-/** A broker's list is only ever theirs and the unassigned (PORTALS 5.1), so both together are "All", not "Everyone". */
-const SCOPES: Record<"admin" | "broker", SegmentedOption<Scope>[]> = {
-  admin: [
-    { value: "mine", label: "Mine" },
-    { value: "unassigned", label: "Unassigned" },
-    { value: null, label: "Everyone" },
-  ],
-  broker: [
-    { value: "mine", label: "Mine" },
-    { value: "unassigned", label: "Unassigned" },
-    { value: null, label: "All" },
-  ],
-};
+/** Whose, in /admin. A broker's list is only ever their own (PORTALS 5.1): no pills. */
+const SCOPES: SegmentedOption<"mine" | "unassigned" | null>[] = [
+  { value: "mine", label: "Mine" },
+  { value: "unassigned", label: "Unassigned" },
+  { value: null, label: "Everyone" },
+];
 
 const TIME_LABELS = { upcoming: "Upcoming", past: "Past" } as const;
 
 /**
  * Trips' one toolbar row (PORTALS 9.2): the title and a round gold + (New
- * trip or lead), the search, the lane pills with their counts, whose, and
- * Filters (waiting on, region, channel, boat, owner, assigned, dates). The
- * active filters sit under it as chips. On a phone: the title and search,
- * then the lanes beside Filters (they scroll sideways, fading at the cut
- * edge), then whose across the width.
+ * trip or lead), the search, the lane pills with their counts, whose
+ * (admins), and Filters (waiting on, region, channel, boat, owner, assigned,
+ * dates). The active filters sit under it as chips. On a phone: the title
+ * and search, then the lanes beside Filters (they scroll sideways, fading at
+ * the cut edge), then whose across the width.
  */
 export function TripsListToolbar({
   portal = "admin",
@@ -64,7 +55,7 @@ export function TripsListToolbar({
   lane: Lane | "all";
   /** The New trip or lead door. */
   newHref: string;
-  /** Admins can filter by staff member; brokers see their own and the unassigned. */
+  /** Who the Assigned filter offers (admins); empty in the broker portal. */
   staff: StaffOption[];
   regions: RegionChoice[];
   /** Owners only for admins. */
@@ -243,13 +234,15 @@ export function TripsListToolbar({
         </div>
 
         {/* Whose: a row of its own on a phone, the three sharing it. */}
-        <SegmentedPills
-          label="Assigned to"
-          options={SCOPES[portal]}
-          value={filters.scope}
-          onChange={(scope) => update({ scope, staff: null })}
-          fill
-        />
+        {portal === "admin" ? (
+          <SegmentedPills
+            label="Assigned to"
+            options={SCOPES}
+            value={filters.scope}
+            onChange={(scope) => update({ scope, staff: null })}
+            fill
+          />
+        ) : null}
       </div>
 
       <FilterChips chips={chips} onClearAll={clearAll} />

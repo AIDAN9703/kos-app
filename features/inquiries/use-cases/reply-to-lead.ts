@@ -26,7 +26,8 @@ const HOW: Record<LeadReplyHow, { method: ContactMethod; words: string }> = {
 /**
  * Staff answer a lead (PORTALS 6.1 b, 10.1 row 4; rule 5.3): by email or by
  * text from the app (a text only with SMS consent), or a call they log.
- * - An unassigned lead becomes theirs (inquiry:claim).
+ * - A broker answers only their own; an unassigned lead an admin answers
+ *   becomes theirs (inquiry:claim).
  * - The first answer stamps first_replied_at, which stops the reply-due
  *   alert, and a New lead becomes Replied.
  * - It's on the timeline with their words; an email or text goes after
@@ -53,8 +54,8 @@ export const replyToLead: UseCase<
   const text = replyText(input.text, input.how);
 
   const inquiry = await inquiryWrites.lockInquiry(ctx.tx, input.inquiryId);
-  // Checked again under the lock: someone may have claimed it since the door looked.
-  if (inquiry.staffUserId !== null && inquiry.staffUserId !== userId && !actorCan(ctx.actor, { inquiry: ["view-all"] })) {
+  // Checked again under the lock: it may have changed hands since the door looked.
+  if (inquiry.staffUserId !== userId && !actorCan(ctx.actor, { inquiry: ["view-all"] })) {
     throw new AccessDenied("That lead doesn't exist.", 404);
   }
   if (input.replyKey && (await hasReplyWithKey(ctx.tx, { inquiryId: inquiry.id }, input.replyKey))) return;

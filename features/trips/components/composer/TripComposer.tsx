@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { FreeBoats, useFreeBoats } from "@/features/availability/components/FreeBoats";
 import type { FindBoat, SlotQuery } from "@/features/availability/fleet.types";
+import { ALREADY_A_GUEST } from "@/features/customers/domain/guest-box";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import { saveLeadAction } from "@/features/inquiries/inquiries.actions";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
@@ -23,12 +24,12 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
-import { CHANNELS, type Channel, type StaffAnswerVia } from "@/shared/domain/values";
+import type { Channel, StaffAnswerVia } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatBps, formatCents } from "@/shared/money/cents";
 import { createTripAction, convertInquiryAction, previewPriceAction } from "../../trip.actions";
-import { CHANNEL_LABELS } from "../../trip-presentation";
+import { CHANNEL_LABELS, channelChoices } from "../../trip-presentation";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { TogglePill } from "../shared/TogglePill";
 import { DollarField } from "../trip-page/fields";
@@ -69,7 +70,8 @@ const HOLD_CHOICES = [24, 48, 72, 168];
  * price and, for admins, where the money goes, with the amber line when KOS
  * keeps is under 8%. With no boat it saves a lead; with one, it sends the
  * quote or saves a draft. The portal is the viewer's basePath (the route's):
- * the broker portal prices, finds boats and saves as a broker.
+ * the broker portal prices, finds boats and saves as a broker, with no
+ * discount, Brought by, Assigned to or owner's OK (the team's).
  */
 const OWNER_OK_VIAS: { value: StaffAnswerVia; label: string }[] = [
   { value: "PHONE", label: "By phone" },
@@ -136,6 +138,8 @@ function ComposerForm({
     note: "",
   });
   const [busy, setBusy] = useState<"lead" | "send" | "save" | null>(null);
+  // A broker's save refused for a guest who isn't their client: said at the guest box.
+  const [guestError, setGuestError] = useState<string | null>(null);
   const holdChoices = [...new Set([data.policy.quoteHoldHours, ...HOLD_CHOICES])].sort(
     (a, b) => a - b
   );
@@ -266,6 +270,9 @@ function ComposerForm({
   const firstName = draft.customer.name.trim().split(/\s+/)[0] || "the guest";
   /** The owners asked before the quote goes (Ask boats). */
   const asks = ownersToAsk(shown);
+  // "Bayview", or a broker's "the owner", to start a sentence.
+  const asksWho =
+    asks.length === 1 ? `${asks[0].charAt(0).toUpperCase()}${asks[0].slice(1)}` : "The owners";
 
   // "Assigned to: Me" means the viewer: converting, a null would go to the lead's assignee.
   const assignPicker = v.canAssign && staff.length > 0;
@@ -283,15 +290,20 @@ function ComposerForm({
         ownerOk: ownerOk.on && asks.length > 0 ? { via: ownerOk.via, note: ownerOk.note } : null,
         acknowledgeWarnings: ack,
       });
+    // "Already a KOS guest" shows at the guest box, not as a toast too.
+    const opts = { refresh: false, inlineError: (e: string) => e === ALREADY_A_GUEST };
     const r = data.inquiry
-      ? await run((ack) => convertInquiryAction({ inquiryId: data.inquiry!.id, trip: trip(ack) }), {
-          refresh: false,
-        })
-      : await run((ack) => createTripAction({ customer: customerInput(draft), ...trip(ack) }), {
-          refresh: false,
-        });
+      ? await run(
+          (ack) => convertInquiryAction({ inquiryId: data.inquiry!.id, trip: trip(ack) }),
+          opts
+        )
+      : await run(
+          (ack) => createTripAction({ customer: customerInput(draft), ...trip(ack) }),
+          opts
+        );
     setBusy(null);
     if (r.ok) router.replace(`${v.basePath}/${r.data.tripId}`);
+    else if (r.error === ALREADY_A_GUEST) setGuestError(r.error);
   }
 
   async function saveLead() {
@@ -304,11 +316,14 @@ function ComposerForm({
       router.replace(`${leadPath}/${r.data.inquiryId}`);
       return;
     }
-    toast({
-      title: "That didn't go through",
-      description: r?.error ?? "Couldn't save the lead.",
-      variant: "destructive",
-    });
+    if (r?.error === ALREADY_A_GUEST) setGuestError(r.error);
+    else {
+      toast({
+        title: "That didn't go through",
+        description: r?.error ?? "Couldn't save the lead.",
+        variant: "destructive",
+      });
+    }
   }
 
   function pick(card: Parameters<typeof pickedFromCard>[0]) {
@@ -343,7 +358,9 @@ function ComposerForm({
 
   /** Why the gold button can't go yet, under it (the rule checks and "No price yet" say so above). */
   const notReady = !customerOk
-    ? "Add the guest's name and an email or phone, or pick them from the people on file."
+    ? `Add the guest's name and an email or phone, or pick ${
+        v.ownClientsOnly ? "one of your clients" : "them from the people on file"
+      }.`
     : kind === "none"
       ? "Pick a boat to send the quote."
       : kind === "quote" && canSave && !((send.email && hasEmail) || send.sms)
@@ -405,13 +422,16 @@ function ComposerForm({
           </Field>
           {asks.length > 0 ? (
             <div className="flex flex-col gap-3">
-              <label className="flex items-center gap-2.5 text-sm font-medium text-foreground">
-                <Checkbox
-                  checked={ownerOk.on}
-                  onCheckedChange={(c) => setOwnerOk((o) => ({ ...o, on: c === true }))}
-                />
-                I already have the owner&apos;s OK
-              </label>
+              {/* Recording the owner's yes is the team's (trip:confirm). */}
+              {v.canConfirm ? (
+                <label className="flex items-center gap-2.5 text-sm font-medium text-foreground">
+                  <Checkbox
+                    checked={ownerOk.on}
+                    onCheckedChange={(c) => setOwnerOk((o) => ({ ...o, on: c === true }))}
+                  />
+                  I already have the owner&apos;s OK
+                </label>
+              ) : null}
               {ownerOk.on ? (
                 <>
                   <SegmentedPills
@@ -434,8 +454,8 @@ function ComposerForm({
                 </>
               ) : (
                 <p className="text-[13px] leading-relaxed text-muted-foreground">
-                  {asks.length === 1 ? asks[0] : "The owners"} {asks.length === 1 ? "is" : "are"}{" "}
-                  asked first. On a yes, {firstName} gets the quote and the hold starts.
+                  {asksWho} {asks.length === 1 ? "is" : "are"} asked first. On a yes, {firstName}{" "}
+                  gets the quote and the hold starts.
                 </p>
               )}
             </div>
@@ -495,8 +515,13 @@ function ComposerForm({
       >
         <ComposerCustomer
           customer={draft.customer}
-          onChange={(customer) => set({ customer })}
+          onChange={(customer) => {
+            setGuestError(null);
+            set({ customer });
+          }}
           locked={converting}
+          ownClientsOnly={v.ownClientsOnly}
+          error={guestError}
         />
         <WhenAndWho
           slot={draft.slot}
@@ -543,7 +568,7 @@ function ComposerForm({
           ) : null}
         </GlassPanel>
 
-        <GlassPanel title="Add-ons and discount">
+        <GlassPanel title={v.canDiscount ? "Add-ons and discount" : "Add-ons and other lines"}>
           {data.addOns.length > 0 ? (
             <Field label="Add-ons">
               <div role="group" aria-label="Add-ons" className="flex flex-wrap gap-2">
@@ -639,25 +664,22 @@ function ComposerForm({
               Add a line
             </Button>
           </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <DollarField
-              id="composer-discount"
-              label="Discount"
-              value={draft.discount}
-              onChange={(discount) => set({ discount })}
-              hint={
-                v.maxDiscountBps !== null
-                  ? `Up to ${formatBps(v.maxDiscountBps)}. More needs an admin.`
-                  : undefined
-              }
-            />
-          </div>
+          {/* A discount is the team's (rule 13). */}
+          {v.canDiscount ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <DollarField
+                id="composer-discount"
+                label="Discount"
+                value={draft.discount}
+                onChange={(discount) => set({ discount })}
+              />
+            </div>
+          ) : null}
         </GlassPanel>
 
         <GlassPanel title="About">
-          {/* With Assigned to, the six fields pair up as written. Without it (the broker portal),
-              Brought by moves up beside Channel, Occasion takes a row, and the two notes share
-              the last, so no field sits beside a hole. */}
+          {/* The fields pair up as written. Assigned to and Brought by are the team's, a pair
+              of their own: the broker portal has neither. */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
               label="Channel"
@@ -673,7 +695,8 @@ function ComposerForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {CHANNELS.map((c) => (
+                  {/* A broker's: the lead's own channel, or one that isn't a marketplace. */}
+                  {channelChoices(v.canDiscount, data.prefill.channel).map((c) => (
                     <SelectItem key={c} value={c}>
                       {CHANNEL_LABELS[c]}
                     </SelectItem>
@@ -681,12 +704,7 @@ function ComposerForm({
                 </SelectContent>
               </Select>
             </Field>
-            <Field
-              label="Occasion"
-              htmlFor="composer-occasion"
-              optional
-              className={assignPicker ? undefined : "order-1 sm:col-span-2"}
-            >
+            <Field label="Occasion" htmlFor="composer-occasion" optional>
               <Input
                 id="composer-occasion"
                 value={draft.occasion}
@@ -716,42 +734,39 @@ function ComposerForm({
                 </Select>
               </Field>
             ) : null}
-            <Field
-              label="Brought by"
-              htmlFor="composer-brought-by"
-              hint={
-                broker && v.canSeeEconomics
-                  ? `${broker.isTeam ? "Team broker" : "Outside broker"} · ${
-                      broker.defaultCommissionBps === null
-                        ? "no rate set"
-                        : `${formatBps(broker.defaultCommissionBps)} of KOS keeps`
-                    }`
-                  : undefined
-              }
-            >
-              <Select
-                value={draft.broughtByBrokerId ?? NOBODY}
-                onValueChange={(id) => set({ broughtByBrokerId: id === NOBODY ? null : id })}
+            {v.canSetBroughtBy ? (
+              <Field
+                label="Brought by"
+                htmlFor="composer-brought-by"
+                hint={
+                  broker && v.canSeeEconomics
+                    ? `${broker.isTeam ? "Team broker" : "Outside broker"} · ${
+                        broker.defaultCommissionBps === null
+                          ? "no rate set"
+                          : `${formatBps(broker.defaultCommissionBps)} of KOS keeps`
+                      }`
+                    : undefined
+                }
               >
-                <SelectTrigger id="composer-brought-by">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NOBODY}>KOS</SelectItem>
-                  {data.brokers.map((b) => (
-                    <SelectItem key={b.id} value={b.id}>
-                      {b.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field
-              label="From the guest"
-              htmlFor="composer-guest-notes"
-              optional
-              className={assignPicker ? undefined : "order-2"}
-            >
+                <Select
+                  value={draft.broughtByBrokerId ?? NOBODY}
+                  onValueChange={(id) => set({ broughtByBrokerId: id === NOBODY ? null : id })}
+                >
+                  <SelectTrigger id="composer-brought-by">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NOBODY}>KOS</SelectItem>
+                    {data.brokers.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </Field>
+            ) : null}
+            <Field label="From the guest" htmlFor="composer-guest-notes" optional>
               <Textarea
                 id="composer-guest-notes"
                 value={draft.guestNotes}
@@ -766,7 +781,6 @@ function ComposerForm({
               htmlFor="composer-staff-notes"
               optional
               hint="Only staff see these."
-              className={assignPicker ? undefined : "order-2"}
             >
               <Textarea
                 id="composer-staff-notes"

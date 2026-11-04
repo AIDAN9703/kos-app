@@ -2,6 +2,7 @@ import type { InquiryRow } from "@/features/inquiries/inquiry.types";
 import { ownerNameFor, ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import { dayLabel, firstName } from "@/features/reports/domain/needs-you";
 import type { BoardRow } from "@/features/trips/board.types";
+import { mayChangeTrip } from "@/features/trips/domain/staff-scope";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import type { TripStage } from "@/shared/domain/values";
 import { mailableEmail } from "@/shared/lib/utils/people-display";
@@ -48,7 +49,7 @@ export function tripNextFacts(
   extras: TripNextExtras,
   /** attentionFlagsFor(the viewer): a broker never sees owner pay. */
   allowedFlags: readonly string[],
-  /** Admins, and team brokers on their own trips: owners by name; others read "the owner" (5.1). */
+  /** Admins: owners by name; brokers read "the owner" (5.1). */
   seesOwners = true
 ): TripNextFacts {
   const active = extras.boats.filter((b) => b.removedAt === null);
@@ -92,10 +93,16 @@ export function tripNextFacts(
   };
 }
 
-/** What the viewer may do on a trip, as the trip page's header checks it (NextButton). */
+/**
+ * What the viewer may do on a trip, as the trip page's header checks it
+ * (NextButton). Every row is one they may send on: the team's any, a
+ * broker's their own.
+ */
 export interface RowRights {
-  /** Admins (trip:assign), or the trip is the viewer's own. */
-  canEdit: boolean;
+  /** Change the trip (its price, boats, times): the team any time, its broker until it's booked. */
+  canChange: boolean;
+  /** The owner's answer and the captain (trip:confirm): the team. */
+  canConfirm: boolean;
   /** payment:refund: refunds and their review (super admins). */
   canRefund: boolean;
   /** The trip's Stripe pages (a dispute): admins. */
@@ -113,8 +120,6 @@ interface CellContext {
     stage: TripStage;
     timezone: string;
     startsAt: Date | null;
-    /** Nobody has the trip yet: a broker claims it before acting. */
-    unassigned: boolean;
     guestFirstName: string;
     /** How a Send reaches the guest. */
     guest: TripNextExtras["guest"];
@@ -132,13 +137,24 @@ const SENDS: Partial<Record<NextVerb, "quote" | "balance">> = {
   SEND_BALANCE_LINK: "balance",
 };
 
-/** Verbs only some staff do, and whose they are: refunds and their review, Stripe's dispute page. */
+/**
+ * Verbs only some staff do, and whose they are: changing a booked trip, the
+ * owner's answer, captains and Stripe's dispute page (the KOS team: only a
+ * broker lacks them), refunds and their review (super admins). The sends are
+ * anyone's who has the row.
+ */
 const LIMITED_VERBS: Partial<
-  Record<NextVerb, { who: "Super admin" | "Admin"; may: (r: RowRights) => boolean }>
+  Record<NextVerb, { who: "Super admin" | "KOS team"; may: (r: RowRights) => boolean }>
 > = {
+  PRICE: { who: "KOS team", may: (r) => r.canChange },
+  FIX_CLASH: { who: "KOS team", may: (r) => r.canChange },
+  OFFER_ANOTHER_BOAT: { who: "KOS team", may: (r) => r.canChange },
+  MOVE_OR_REFUND: { who: "KOS team", may: (r) => r.canChange },
+  ANSWER_FOR_OWNER: { who: "KOS team", may: (r) => r.canConfirm },
+  ASSIGN_CAPTAIN: { who: "KOS team", may: (r) => r.canConfirm },
   REFUND: { who: "Super admin", may: (r) => r.canRefund },
   REVIEW_REFUND: { who: "Super admin", may: (r) => r.canRefund },
-  SEE_DISPUTE: { who: "Admin", may: (r) => r.seesStripe },
+  SEE_DISPUTE: { who: "KOS team", may: (r) => r.seesStripe },
 };
 
 /** "Refund $120" → "Super admin · refund $120". */
@@ -150,9 +166,8 @@ const whoseChip = (who: string, label: string): NextCell => ({
 
 /**
  * The Next cell as the page draws it: which verbs open a dialog, which a
- * page. A verb the viewer can't do reads as whose it is instead, so the
- * cell matches the trip page's header: a super admin's or an admin's job,
- * or claim it first.
+ * page. A verb the viewer can't do reads as whose it is instead (a super
+ * admin's or the KOS team's job), where the trip page's header shows no button.
  */
 export function nextCell(next: Next, c: CellContext): NextCell {
   switch (next.kind) {
@@ -169,15 +184,8 @@ export function nextCell(next: Next, c: CellContext): NextCell {
   if (next.verb === "BUILD_TRIP")
     return { kind: "link", label: next.label, href: c.newTripHref ?? c.href };
   const t = c.trip;
-  if (t) {
-    const limited = LIMITED_VERBS[next.verb];
-    if (limited && !limited.may(t.rights)) return whoseChip(limited.who, next.label);
-    if (!t.rights.canEdit) {
-      return t.unassigned
-        ? { kind: "chip", party: "us", label: "Claim it first" }
-        : whoseChip("Admin", next.label);
-    }
-  }
+  const limited = LIMITED_VERBS[next.verb];
+  if (t && limited && !limited.may(t.rights)) return whoseChip(limited.who, next.label);
   // Offer another boat opens the trip page with Free boats for the same slot.
   if (next.boat && next.verb === "OFFER_ANOTHER_BOAT") {
     return { kind: "link", label: next.label, href: `${c.href}?offer=${next.boat.tripBoatId}` };
@@ -284,7 +292,9 @@ export function tripRow(
   kosKeepsCents: number | null,
   viewer: {
     userId: string;
-    canAssign: boolean;
+    /** trip:edit: change any trip at any stage. */
+    canEdit: boolean;
+    canConfirm: boolean;
     canRefund: boolean;
     seesStripe: boolean;
     holdHours: number;
@@ -321,12 +331,15 @@ export function tripRow(
               stage: board.stage,
               timezone: board.timezone,
               startsAt: first?.startsAt ?? null,
-              unassigned: board.staffUserId === null,
               guestFirstName: firstName(board.customerName),
               guest: t.extras.guest,
               holdHours: viewer.holdHours,
               rights: {
-                canEdit: viewer.canAssign || board.staffUserId === viewer.userId,
+                canChange: mayChangeTrip(board.stage, {
+                  canEdit: viewer.canEdit,
+                  mine: board.staffUserId === viewer.userId,
+                }),
+                canConfirm: viewer.canConfirm,
                 canRefund: viewer.canRefund,
                 seesStripe: viewer.seesStripe,
               },

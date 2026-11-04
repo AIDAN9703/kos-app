@@ -44,20 +44,28 @@ function sameContact(c: CustomerOption, email: string, phone: string): "email" |
 }
 
 /**
- * The guest (PORTALS 9.4): someone on file, found by name, email or phone,
- * or a new guest's name, email and phone. When a new guest's email or phone
- * is already on someone, it says so, with Use that person. A lead's guest
- * can't change here.
+ * The guest (PORTALS 9.4): someone on file (a broker: one of their own
+ * clients), found by name, email or phone, or a new guest's name, email and
+ * phone. When a new guest's email or phone is already on someone the viewer
+ * may pick, it says so, with Use that person. A broker who types anyone
+ * else's is refused when it saves ("Already a KOS guest"), and that shows
+ * here. A lead's guest can't change here.
  */
 export function ComposerCustomer({
   customer,
   onChange,
   locked,
+  ownClientsOnly,
+  error,
 }: {
   customer: Customer;
   onChange: (c: Customer) => void;
   /** The lead's guest: it can't change here. */
   locked: boolean;
+  /** The search finds only the viewer's own clients (a broker). */
+  ownClientsOnly: boolean;
+  /** Why the save refused this guest. */
+  error: string | null;
 }) {
   const [mode, setMode] = useState<"new" | "find">("new");
   const [text, setText] = useState("");
@@ -117,7 +125,11 @@ export function ComposerCustomer({
           size="pill-sm"
           onClick={() => setMode(mode === "new" ? "find" : "new")}
         >
-          {mode === "new" ? "Pick someone on file" : "New guest"}
+          {mode === "find"
+            ? "New guest"
+            : ownClientsOnly
+              ? "Pick a client"
+              : "Pick someone on file"}
         </Button>
       }
     >
@@ -168,11 +180,20 @@ export function ComposerCustomer({
               </Button>
             </div>
           ) : null}
+          {error ? (
+            <p
+              role="alert"
+              className="flex items-start gap-3 rounded-2xl bg-destructive-soft px-4 py-3 text-[13px] text-foreground ring-1 ring-inset ring-destructive/40"
+            >
+              <AlertTriangle className="mt-px size-4 shrink-0 text-destructive" aria-hidden />
+              {error}
+            </p>
+          ) : null}
         </>
       ) : (
         <div className="flex flex-col gap-2">
           <Field
-            label="Find someone on file"
+            label={ownClientsOnly ? "Find one of your clients" : "Find someone on file"}
             htmlFor="guest-find"
             hint={find.searching ? "Searching…" : undefined}
           >
@@ -186,7 +207,10 @@ export function ComposerCustomer({
             />
           </Field>
           {text.trim().length >= 2 ? (
-            <ul aria-label="People on file" className="flex max-h-64 flex-col overflow-y-auto">
+            <ul
+              aria-label={ownClientsOnly ? "Your clients" : "People on file"}
+              className="flex max-h-64 flex-col overflow-y-auto"
+            >
               {find.results.map((c) => (
                 <li key={c.id} className="border-b border-glass-border last:border-b-0">
                   <button
@@ -203,7 +227,8 @@ export function ComposerCustomer({
               ))}
               {!find.searching && find.results.length === 0 ? (
                 <li className="px-3 py-2 text-sm text-muted-foreground">
-                  No one on file matches. Add them as a new guest.
+                  {ownClientsOnly ? "None of your clients match." : "No one on file matches."} Add
+                  them as a new guest.
                 </li>
               ) : null}
             </ul>

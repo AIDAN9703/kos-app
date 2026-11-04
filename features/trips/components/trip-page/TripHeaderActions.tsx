@@ -20,10 +20,10 @@ import { useTripRunner } from "./TripRunner";
 /**
  * The header's ⋯ (PORTALS 9.3), for what doesn't deserve its own button
  * (facts are edited in place in Trip details, the price from the money
- * card): Copy the guest's link (their trip page), Mark lost (nothing was
- * received), Reserve with pay later (admins), No-show, Reopen, and Cancel
- * and refund (money was received). Who it's assigned to is changed on the
- * contact line, and who brought it on the money card.
+ * card): Copy the guest's link (their trip page), then the team's: Mark
+ * lost (nothing was received), Reserve with pay later, No-show, Reopen, and
+ * Cancel and refund (money was received). Who it's assigned to is changed
+ * on the contact line, and who brought it on the money card.
  */
 export function TripHeaderActions({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();
@@ -39,7 +39,7 @@ export function TripHeaderActions({ trip }: { trip: TripPageVM }) {
   const notBooked = trip.stage === "REQUESTED" || trip.stage === "QUOTED";
 
   const items = {
-    copyLink: rights.canEdit,
+    copyLink: rights.canSend,
     // Booked trips too: their balance then stops being overdue (rule 6.2).
     payLater:
       v.canPayLater &&
@@ -47,12 +47,12 @@ export function TripHeaderActions({ trip }: { trip: TripPageVM }) {
       trip.payLaterReason === null &&
       (notBooked || trip.money.balanceCents > 0),
     noShow:
-      rights.canEdit &&
+      v.canEdit &&
       !trip.noShow &&
       (trip.stage === "COMPLETED" ||
         ((trip.stage === "RESERVED" || trip.stage === "CONFIRMED") && ended)),
-    reopen: rights.canEdit && trip.stage === "LOST",
-    lost: rights.editOpen && !received,
+    reopen: v.canEdit && trip.stage === "LOST",
+    lost: v.canMarkLost && rights.open && !received,
     cancel: v.canCancelPaid && rights.editOpen && received,
   };
   const anyItem = Object.values(items).some(Boolean);

@@ -23,7 +23,7 @@ import { tellOwnerOff } from "./owner-answer-steps";
  * Closes a trip that received nothing: its dates are released and open checkouts expire.
  * Pay later, if it was set, is cleared (it was a decision to reserve this trip).
  *
- * Needs trip:mark-lost (brokers may), or the lose-expired job. A trip that
+ * Needs trip:mark-lost (the team), or the lose-expired job. A trip that
  * received money is cancelled instead (the stage rules refuse it), and one
  * with a bank payment still clearing waits until it clears or fails.
  */

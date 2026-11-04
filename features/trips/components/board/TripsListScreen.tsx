@@ -14,10 +14,10 @@ import { TripsListToolbar } from "./TripsListToolbar";
  * Trips (PORTALS 9.2), the one place leads and trips live, each in its own
  * table: the leads over the trips, which have the lanes and the pages. The
  * admin's /admin/trips and the broker portal's /brokers both read the same
- * door; a broker gets their own leads and trips plus the unassigned ones,
- * claims but doesn't assign, never sees KOS keeps, and opens rows under
- * /brokers. The broker portal shows a broker's list to an admin too: no KOS
- * keeps and no assigning from the row (staff-portal.ts).
+ * door. A broker gets only their own leads and trips, so no whose pills and
+ * no Assigned column (nothing to claim or assign), never sees KOS keeps, and
+ * opens rows under /brokers. The broker portal shows a broker's list to an
+ * admin too (staff-portal.ts).
  */
 export async function TripsListScreen({
   portal,
@@ -35,7 +35,7 @@ export async function TripsListScreen({
     getPipelineChoices(portal),
     getRegionChoices(),
   ]);
-  // What narrows the list, so an empty one says why: the Filters (their chips) and whose.
+  // What narrows the list, so an empty one says why: the Filters (their chips) and whose (admins).
   const narrowed = {
     filters: Boolean(
       params.waiting ||
@@ -46,7 +46,7 @@ export async function TripsListScreen({
         params.owner ||
         params.time
     ),
-    scope: params.scope,
+    scope: asAdmin ? params.scope : null,
   };
 
   return (

@@ -1,5 +1,5 @@
 import type { LineKind } from "@/shared/domain/values";
-import { RuleError } from "@/shared/lib/errors";
+import { RuleError, type RuleViolation } from "@/shared/lib/errors";
 import { assertCents, formatCents, sumCents } from "@/shared/money/cents";
 import { feeBaseCents, lineSignOk, serviceFeeCents } from "@/shared/money/lines";
 import type { Bps, Cents } from "@/shared/money/types";
@@ -155,18 +155,55 @@ export function draftLines(i: PriceInput): DraftLine[] {
   return lines.map((l, sortOrder) => ({ ...l, sortOrder }));
 }
 
+/** Rule 13: a discount is the team's to give (trip:discount). */
+export const DISCOUNT_REFUSED = "Only the KOS team can give a discount.";
+
+/** A marketplace trip has no service fee, so it's the team's to log too (trip:discount). */
+export const MARKETPLACE_REFUSED = "Only the KOS team can log a marketplace trip.";
+
 /**
- * The discount is above maxBps of the fee base before the discount (rule
- * 13: brokers up to 10%, more needs an admin). Compared exactly, in integers.
+ * A price typed under its listed one (rule 13): cleaning under the boat's
+ * fee, a catalog add-on under its price (a charter: charterUnderRate). Only
+ * the team (trip:discount) goes lower; anyone may go higher. Empty when it
+ * isn't under, or nothing is listed. Null cents is none.
  */
-export function discountOverLimit(
-  lines: readonly Pick<DraftLine, "kind" | "unitCents" | "quantity">[],
-  maxBps: Bps
-): boolean {
-  const amount = (kinds: readonly LineKind[]) =>
-    sumCents(lines.filter((l) => kinds.includes(l.kind)).map((l) => l.unitCents * l.quantity));
-  const discount = -amount(["DISCOUNT"]);
-  if (discount <= 0) return false;
-  const base = Math.max(0, amount(BASE_BEFORE_DISCOUNT));
-  return BigInt(discount) * BigInt(10_000) > BigInt(maxBps) * BigInt(base);
+export function underListPrice(
+  what: string,
+  cents: Cents | null,
+  listCents: Cents | null
+): RuleViolation[] {
+  if (listCents === null || (cents ?? 0) >= listCents) return [];
+  return [
+    {
+      code: "UNDER_LIST_PRICE",
+      message: `${what} can't go under ${formatCents(listCents)}: only the KOS team can price it lower.`,
+      hard: true,
+    },
+  ];
+}
+
+/**
+ * A boat with no charter: no rate fits the trip's length and no price was
+ * typed. Staff type one; a broker can't (`rateCardFloor`), so it's the team's.
+ */
+export function noPrice(boatName: string, rateCardFloor: boolean): RuleViolation {
+  return {
+    code: "NO_PRICE",
+    message: `${boatName} has no rate for a trip this long: ${rateCardFloor ? "only the KOS team can price it" : "enter its price"}.`,
+    hard: true,
+  };
+}
+
+/**
+ * Rule 13 for a charter a broker types: the boat's rate for the length or
+ * more. With no rate for the length there's nothing to price from, so only
+ * the team prices it.
+ */
+export function charterUnderRate(
+  boatName: string,
+  cents: Cents,
+  rateCents: Cents | null
+): RuleViolation[] {
+  if (rateCents === null) return [noPrice(boatName, true)];
+  return underListPrice(`The charter for ${boatName}`, cents, rateCents);
 }

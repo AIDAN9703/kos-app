@@ -38,7 +38,8 @@ describe("alertTeam", () => {
 
     expect(mocks.teamRecipients).toHaveBeenCalledWith(
       { name: "db" },
-      { tripId: "trip-1", inquiryId: undefined }
+      { tripId: "trip-1", inquiryId: undefined },
+      { brokers: false }
     );
     expect(mocks.sendMessage).toHaveBeenCalledTimes(2);
     expect(mocks.sendMessage.mock.calls.map(([m]) => m.dedupeKey)).toEqual([
@@ -53,6 +54,18 @@ describe("alertTeam", () => {
       links: { tripId: "trip-1" },
       data: { ...alert, link: "https://kos.test/admin/trips/trip-1" },
     });
+  });
+
+  it("reaches a broker only about a job they can do (BUSINESS-RULES 13.4)", async () => {
+    mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
+    const team = ["owner_no_answer", "owner_call", "payment_received", "refund_failed", "payout_overpaid", "dispute"];
+    const theirs = ["new_inquiry", "reply_due", "request_to_book", "overdue"];
+    for (const kind of [...team, ...theirs]) await alertTeam({ ...alert, kind });
+    // teamRecipients leaves out a staff owner who is only a broker unless `brokers`.
+    expect(mocks.teamRecipients.mock.calls.map(([, , o]) => o.brokers)).toEqual([
+      ...team.map(() => false),
+      ...theirs.map(() => true),
+    ]);
   });
 
   it("makes a path absolute and keeps a full link", async () => {

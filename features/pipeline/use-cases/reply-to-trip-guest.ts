@@ -10,7 +10,7 @@ import { assertReachable, queueReply, replyText, type ReplyChannel } from "./que
 
 /**
  * Staff write to a trip's guest from the trip page (PORTALS 6.1 b, 9.3's
- * reply box): an email, or a text with SMS consent. Needs trip:edit. It's on
+ * reply box): an email, or a text with SMS consent. Needs trip:send. It's on
  * the timeline with their words (Emailed the guest, Texted the guest), and
  * the message goes after commit through the messaging module, keyed on this
  * event. Logging a call or a note stays the trip's own (logTripContact,
@@ -29,7 +29,7 @@ export const replyToTripGuest: UseCase<
   ctx,
   input
 ) => {
-  requireStaff(ctx, { trip: ["edit"] });
+  requireStaff(ctx, { trip: ["send"] });
   const text = replyText(input.text, input.channel);
   const trip = await lockTrip(ctx.tx, input.tripId);
   assertVisible(trip);

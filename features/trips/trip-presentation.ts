@@ -1,16 +1,18 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { addDays } from "@/shared/domain/local-time";
-import type {
-  BusyKind,
-  CancelReason,
-  Channel,
-  LineKind,
-  LostReason,
-  PaymentMethod,
-  PaymentStatus,
-  RefundReason,
-  TripCostKind,
-  TripStage,
+import {
+  CHANNELS,
+  MARKETPLACE_CHANNELS,
+  type BusyKind,
+  type CancelReason,
+  type Channel,
+  type LineKind,
+  type LostReason,
+  type PaymentMethod,
+  type PaymentStatus,
+  type RefundReason,
+  type TripCostKind,
+  type TripStage,
 } from "@/shared/domain/values";
 import type { AttentionFlag } from "./domain/attention";
 
@@ -115,6 +117,16 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
   WALK_IN: "Walk-in",
   OTHER: "Other",
 };
+
+/**
+ * The channels a trip can be given. A marketplace trip has no service fee, so
+ * only the team (trip:discount) picks one; the trip's own channel always stays.
+ */
+export function channelChoices(canDiscount: boolean, current: Channel): Channel[] {
+  return CHANNELS.filter(
+    (c) => canDiscount || c === current || !(MARKETPLACE_CHANNELS as readonly Channel[]).includes(c)
+  );
+}
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   CARD: "Card",

@@ -6,8 +6,8 @@ export const dynamic = "force-dynamic";
 
 /**
  * GET /api/brokers/search?q=...
- * The broker portal's search bar: their own and the unassigned trips and
- * leads matching the query (PORTALS 5.1). The door checks who's asking.
+ * The broker portal's search bar: their own trips and leads matching the
+ * query (PORTALS 5.1). The door checks who's asking.
  */
 export async function GET(request: NextRequest) {
   try {

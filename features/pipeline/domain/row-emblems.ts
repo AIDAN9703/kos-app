@@ -150,7 +150,7 @@ type OwnerState = "waiting" | "yes" | "no" | "taken";
  * of an open trip, as ownerJob reads it: pink while the owner is waited on,
  * green once they said yes, red after a no (or a late yes that found the date
  * taken). Not asked yet shows nothing: the Next says "Ask {owner} and send".
- * Owners read as the viewer may see them ("the owner" for an outside broker).
+ * Owners read as the viewer may see them ("the owner" for a broker).
  */
 export function ownerEmblem(
   stage: TripStage,

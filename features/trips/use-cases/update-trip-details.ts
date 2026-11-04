@@ -6,6 +6,7 @@ import { busyWindow } from "@/features/availability/domain/busy-window";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { RULES } from "@/shared/domain/policy";
 import { MARKETPLACE_CHANNELS, type Channel, type RegionId } from "@/shared/domain/values";
+import { requireActorCan } from "@/shared/lib/auth/actor";
 import {
   assertNoHardViolations,
   RuleError,
@@ -15,7 +16,7 @@ import {
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { checkBoatWindow } from "../domain/boat-rules";
 import { NO_OWNER_ANSWER } from "../domain/confirmation";
-import { draftLines } from "../domain/pricing";
+import { draftLines, MARKETPLACE_REFUSED } from "../domain/pricing";
 import { holdsDates } from "../domain/stages";
 import { getBoatRuleFacts } from "../queries/trip-boats.reads";
 import { lockTripBoats, updateTripBoat } from "../queries/trip-boats.writes";
@@ -28,6 +29,7 @@ import type { TripBoatRow, TripRow } from "../trip.types";
 import { captainViolations, lockCaptains } from "./captain-checks";
 import { retryReserve } from "./retry-reserve";
 import {
+  assertMayChangeTrip,
   assertOpenTrip,
   assertVisible,
   cancelCheckouts,
@@ -40,7 +42,15 @@ import {
   tripEvent,
   type AcceptedImportClashes,
 } from "./trip-helpers";
-import { loadPricingBoats, priceInputFromLines, writePricedLines } from "./trip-pricing";
+import {
+  boatsToRedraft,
+  loadPricingBoats,
+  priceBoats,
+  priceInputFromLines,
+  rateCardFloor,
+  writePricedBoats,
+  writePricedLines,
+} from "./trip-pricing";
 import { captainAssignedKey } from "@/features/crew/domain/captain-sheet";
 import { sendCaptainAssignedFlow } from "@/features/crew/use-cases/captain-notices.flow";
 import { changedWords } from "../domain/owner-ask";
@@ -63,16 +73,19 @@ const text = (v: string | null | undefined) => (v === undefined ? undefined : v?
  * Times, guests and notes. A boat or time change on a CONFIRMED trip goes back to RESERVED (rule
  * 6.4).
  *
- * Needs trip:edit. Each changed boat's rules are checked again (5.4, staff
+ * Needs trip:draft on a trip not booked yet, or trip:edit (assertMayChangeTrip).
+ * Each changed boat's rules are checked again (5.4, staff
  * warnings). Its captain is checked again under their lock (5.5): a new time
  * in full (active, licensed through the new end, free), a new guest count
  * against their max passengers. An imported calendar clash warns (5.3); once
  * staff accept it, it is logged so the hourly check doesn't alert it again.
  * On a trip that holds its dates, a new time that's taken is refused before
  * anything is written, then the busy row moves with it (moveTripBoatBusy). A boat whose time moved needs its owner's OK again.
+ * A broker's moved boat is priced from its rate for the new length (repriceMoved).
  * Moving into or out of a marketplace channel changes the service fee
- * (marketplace trips carry none), so the lines are redrafted. A paid trip
- * whose dates were taken may reserve once it moves to free ones.
+ * (marketplace trips carry none), so the lines are redrafted; only the team
+ * (trip:discount) moves a trip into one. A paid trip whose dates were taken
+ * may reserve once it moves to free ones.
  */
 export const updateTripDetails: UseCase<
   {
@@ -86,8 +99,12 @@ export const updateTripDetails: UseCase<
   },
   { backToReserved: boolean }
 > = async (ctx, input) => {
-  requireStaff(ctx, { trip: ["edit"] });
+  requireStaff(ctx, { trip: ["draft"] });
   const trip: TripRow = await lockTrip(ctx.tx, input.tripId);
+  assertMayChangeTrip(ctx, trip);
+  if (input.channel !== undefined && input.channel !== trip.channel && isMarketplace(input.channel)) {
+    requireActorCan(ctx.actor, { trip: ["discount"] }, MARKETPLACE_REFUSED);
+  }
   const changes = input.boats ?? [];
   if (changes.length > 0 || input.channel !== undefined) assertOpenTrip(trip);
   else assertVisible(trip);
@@ -285,6 +302,14 @@ export const updateTripDetails: UseCase<
 
   let backToReserved = false;
   if (anyMoved) {
+    if (rateCardFloor(ctx)) {
+      await repriceMoved(
+        ctx,
+        trip,
+        planned.filter((p) => p.moved).map((p) => p.boat.id),
+        tripPatch.serviceFeeBps ?? trip.serviceFeeBps
+      );
+    }
     if (trip.stage === "CONFIRMED") {
       const { money } = await moneyNow(ctx, trip.id);
       await moveStage(ctx, trip, "RESERVED", {
@@ -300,6 +325,42 @@ export const updateTripDetails: UseCase<
   }
   return { backToReserved };
 };
+
+/**
+ * Rule 13 for a broker: each moved boat that has a price is priced again from
+ * its rate for the new length, in the same transaction, so a longer trip
+ * never keeps a shorter one's charter. A boat with no rate for the new length
+ * can't move: only the team prices it (noPrice). The page opens the price
+ * for a boat priced by hand, so the broker can price it higher again.
+ */
+async function repriceMoved(
+  ctx: Ctx,
+  trip: TripRow,
+  tripBoatIds: string[],
+  serviceFeeBps: number
+): Promise<void> {
+  const current = await getLines(ctx.tx, trip.id);
+  const boats = boatsToRedraft(await loadPricingBoats(ctx, trip.id), current);
+  const moved = boats.filter((b) => tripBoatIds.includes(b.row.id));
+  if (moved.length === 0) return;
+  const keep = priceInputFromLines(
+    current,
+    new Map(boats.map((b) => [b.row.id, b.boatName])),
+    serviceFeeBps
+  );
+  const result = priceBoats(
+    boats,
+    current,
+    { boats: moved.map((b) => ({ tripBoatId: b.row.id, useRate: true })), addOns: keep.addOns },
+    serviceFeeBps,
+    { rateCardFloor: true }
+  );
+  await writePricedLines(ctx, trip, result.lines, {
+    was: current,
+    data: { why: "new length, from the rate" },
+  });
+  await writePricedBoats(ctx, boats, result.boats, "trip moved");
+}
 
 /**
  * A new time (PORTALS 7.2.3, 10.1 row 16): each moved boat's owner is asked

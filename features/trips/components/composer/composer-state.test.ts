@@ -43,16 +43,19 @@ function data(over: Partial<ComposerVM> = {}): ComposerVM {
   return {
     inquiry: null,
     customer: null,
-    prefill: { boat: null, startsAt: null, endsAt: null, guestCount: null, occasion: null, channel: "PHONE" },
+    prefill: { boat: null, startsAt: null, endsAt: null, guestCount: null, occasion: null, channel: "PHONE", broughtByBrokerId: null },
     addOns: [],
     brokers: [],
     viewer: {
       userId: "u1",
       basePath: "/admin/trips",
       canAssign: true,
+      canSetBroughtBy: true,
+      canConfirm: true,
+      canDiscount: true,
       canSeeEconomics: true,
       canSetOwnerPay: true,
-      maxDiscountBps: null,
+      ownClientsOnly: false,
     },
     policy: { serviceFeeBps: 399, depositBps: 5000, quoteHoldHours: 48 },
     ...over,
@@ -98,6 +101,7 @@ describe("initialDraft", () => {
           guestCount: 8,
           occasion: "Birthday",
           channel: "EMAIL",
+          broughtByBrokerId: null,
         },
       })
     );
@@ -114,6 +118,13 @@ describe("initialDraft", () => {
     expect(d.slot).toMatchObject({ date: "2026-11-21", startMinute: 600, length: 4, regionId: "miami" });
     expect(d.guestNotes).toBe("A birthday on the sandbar");
     expect(d.boats).toEqual([]);
+  });
+
+  it("starts a lead a broker logged as brought by them", () => {
+    const base = data({ inquiry: lead });
+    expect(initialDraft(base).broughtByBrokerId).toBeNull();
+    const logged = { ...base, prefill: { ...base.prefill, broughtByBrokerId: "broker-1" } };
+    expect(initialDraft(logged).broughtByBrokerId).toBe("broker-1");
   });
 
   it("starts blank for a new guest", () => {
@@ -133,6 +144,7 @@ describe("withSlotParams", () => {
       guestCount: null,
       occasion: null,
       channel: "PHONE",
+      broughtByBrokerId: null,
     },
   });
 
@@ -348,9 +360,6 @@ describe("whereItGoes", () => {
     totalCents: 333_808,
     depositBps: 5000,
     depositCents: 166_904,
-    discountOverLimit: false,
-    maxDiscountBps: 1000,
-    canDiscountOverLimit: true,
     warnings: [],
   };
 

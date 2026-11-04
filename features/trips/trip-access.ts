@@ -1,7 +1,6 @@
 import "server-only";
 
 import { db } from "@/database/client";
-import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { normalizeEmail } from "@/shared/domain/contact";
 import { systemActor } from "@/shared/lib/auth/actor";
@@ -21,6 +20,13 @@ export interface TripViewer {
   userId: string;
   basePath: "/admin/trips" | "/brokers/trips";
   canAssign: boolean;
+  /** The team's changes (trip:edit): any stage, Brought by, no-show, reopen, cancel. */
+  canEdit: boolean;
+  /** The owner's yes, Ask again, captain and crew (trip:confirm). */
+  canConfirm: boolean;
+  canMarkLost: boolean;
+  /** A discount, or a price under the rate card (trip:discount). */
+  canDiscount: boolean;
   canSeeEconomics: boolean;
   canRecordPayments: boolean;
   /** Take back a payment recorded by mistake (payment:correct). */
@@ -30,22 +36,18 @@ export interface TripViewer {
   canCancelPaid: boolean;
   canPayLater: boolean;
   canSetOwnerPay: boolean;
-  /** Null when the viewer may discount over the limit. */
-  maxDiscountBps: number | null;
 }
 
 type TripAction = (typeof statement.trip)[number];
 
-/** What a broker may do on a trip nobody has taken yet (section 9). */
-const UNASSIGNED_ACTIONS: readonly TripAction[] = ["view", "claim"];
-
 /**
- * The signed-in staff member may do this to the trip: admins on any; a broker
- * on their own, and on unassigned ones to view and claim (section 9).
+ * The signed-in staff member may do this to the trip: admins on any, a
+ * broker only on their own (section 9). An action their roles don't hold is
+ * the team's, and said so.
  *
  * A trip that doesn't exist, or a hidden Instant Book trip still in checkout,
- * is "not found" (404); so is a broker's view of someone else's trip, which
- * they can't know exists.
+ * is "not found" (404); so is any trip that isn't a broker's own (someone
+ * else's, or nobody's yet), which they can't know exists.
  *
  * `portal` is the portal the page is in (the trip page's route): the
  * viewer's links and what the page shows follow it (portalCan). Access
@@ -56,24 +58,25 @@ export async function assertTripAccess(
   action: TripAction,
   portal: StaffPortal = "admin"
 ): Promise<{ user: SessionUser; viewer: TripViewer }> {
-  const user = await assertCan({ trip: [action] });
+  const user = await assertCan({ trip: ["view"] });
   if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
+  if (!can(user, { trip: [action] })) throw new AccessDenied("Only the KOS team can do that.");
   const trip = await getTripAccess(db, tripId);
-  if (!trip || trip.hiddenUntilPaid) throw new AccessDenied("That trip doesn't exist.", 404);
-  if (!can(user, { trip: ["view-all"] }) && trip.staffUserId !== user.id) {
-    if (trip.staffUserId !== null) throw new AccessDenied("That trip doesn't exist.", 404);
-    if (!UNASSIGNED_ACTIONS.includes(action)) {
-      throw new AccessDenied("Claim this trip first.", 403);
-    }
+  const mayOpen = can(user, { trip: ["view-all"] }) || trip?.staffUserId === user.id;
+  if (!trip || trip.hiddenUntilPaid || !mayOpen) {
+    throw new AccessDenied("That trip doesn't exist.", 404);
   }
   const lens = (request: Parameters<typeof portalCan>[2]) => portalCan(user, portal, request);
-  const overLimit = lens({ trip: ["discount-over-limit"] });
   return {
     user,
     viewer: {
       userId: user.id,
       basePath: tripsBaseFor(user, portal),
       canAssign: lens({ trip: ["assign"] }),
+      canEdit: lens({ trip: ["edit"] }),
+      canConfirm: lens({ trip: ["confirm"] }),
+      canMarkLost: lens({ trip: ["mark-lost"] }),
+      canDiscount: lens({ trip: ["discount"] }),
       canSeeEconomics: lens({ trip: ["view-economics"] }),
       canRecordPayments: lens({ payment: ["record-manual"] }),
       canCorrectPayments: lens({ payment: ["correct"] }),
@@ -81,7 +84,6 @@ export async function assertTripAccess(
       canCancelPaid: lens({ trip: ["cancel-paid"] }),
       canPayLater: lens({ trip: ["pay-later"] }),
       canSetOwnerPay: lens({ trip: ["owner-pay"] }),
-      maxDiscountBps: overLimit ? null : (await getPolicy(db)).brokerMaxDiscountBps,
     },
   };
 }

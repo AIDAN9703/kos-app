@@ -16,6 +16,7 @@ import { CancelRefundDialog } from "./CancelRefundDialog";
 import { LostDialog, MoveOrRefundDialog, PayLaterDialog } from "./close-dialogs";
 import { CommissionDialog, CostsDialog, OwnerPayDialog, ScheduleDialog } from "./money-dialogs";
 import { OfferBoatDialog } from "./OfferBoatDialog";
+import { pageRights } from "./trip-page-rules";
 import { useTripRunner } from "./TripRunner";
 
 /**
@@ -64,20 +65,22 @@ export function TripDialogsProvider({ trip, children }: { trip: TripPageVM; chil
 
 /**
  * ?offer=<tripBoatId> (Needs you's and Trips' Offer another boat) opens that
- * dialog once, and leaves the address clean.
+ * dialog once, for a viewer who may change the boats, and leaves the
+ * address clean.
  */
 function OpenFromLink({ trip, open }: { trip: TripPageVM; open: (d: TripDialog) => void }) {
   const params = useSearchParams();
   const router = useRouter();
   const path = usePathname();
   const offer = params.get("offer");
+  const canSwap = pageRights(trip).editOpen;
   useEffect(() => {
     if (!offer) return;
-    if (trip.boats.some((b) => b.tripBoatId === offer && b.removedAt === null)) {
+    if (canSwap && trip.boats.some((b) => b.tripBoatId === offer && b.removedAt === null)) {
       open({ kind: "offer-boat", tripBoatId: offer });
     }
     router.replace(path, { scroll: false });
-  }, [offer, trip.boats, open, router, path]);
+  }, [offer, canSwap, trip.boats, open, router, path]);
   return null;
 }
 

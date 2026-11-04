@@ -7,7 +7,8 @@ import { TripPage } from "./TripPage";
 
 /**
  * The trip page for /admin/trips/[id] and /brokers/trips/[id]: the trip, the
- * crew who can be put on it, and who it can be assigned to.
+ * crew who can be put on it (for those who assign them), and who it can be
+ * assigned to.
  * A trip the viewer can't see is "not found". The portal is the route's, so
  * an admin who is also a broker sees a broker's page under /brokers (its
  * links, no KOS keeps or owner pay; staff-portal.ts).
@@ -15,7 +16,7 @@ import { TripPage } from "./TripPage";
 export async function TripPageScreen({ id, path }: { id: string; path: string }) {
   const portal: StaffPortal = path.startsWith("/brokers/") ? "broker" : "admin";
   const trip = await getTripPage(id, portal).catch(pageError(path));
-  const crew = await getCrewOptions();
+  const crew = trip.viewer.canConfirm ? await getCrewOptions() : [];
   const staff = trip.viewer.canAssign ? await getAssignableStaff() : [];
   return <TripPage trip={trip} crew={crew} staff={staff} />;
 }

@@ -172,9 +172,9 @@ describe("Reply and the Trips list", () => {
     const money = tripMoney(facts, localDate(now, board.timezone));
     const tripNext = nextFor(tripNextFacts(board, money, extras, attentionFlagsFor(true)), options);
     expect(tripNext).toMatchObject({ kind: "wait", party: "guest" });
-    expect(tripNext.kind === "wait" && tripNext.label).toMatch(/^Guest · hold ends /);
+    expect(tripNext.kind === "wait" && tripNext.label).toMatch(/^Guest · pay by /);
 
-    // A broker sees their own and the unassigned ones: the lead is the staff member's now, so not theirs.
+    // A broker sees only their own: the lead is the staff member's now, so not theirs.
     const broker = { userId: (await makeStaff()).userId, viewAll: false };
     expect(await listPipelineItems(db, { text: tag, now }, { trips: broker, leads: broker })).toEqual([]);
   });

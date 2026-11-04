@@ -249,7 +249,7 @@ the rest come with a suggested default you can just confirm.
 |---|---|---|---|
 | A1 ★ | Is every inquiry tied to a customer, deduped by email/phone? | New record every time | Yes (F13) |
 | A2 ◆ | Do staff log phone, Instagram and WhatsApp leads in the app? | Those sources exist, but nothing records them | Yes: a 30-second "log a lead" |
-| A3 ◆ | Who owns a lead? | Admin assigns; whoever prices it takes it | Brokers can claim unassigned leads; admins reassign |
+| A3 ◆ | Who owns a lead? | Admin assigns; whoever prices it takes it | Decided 2026-11-02: admins claim and assign; a broker works only the leads assigned to them |
 | A4 ◆ | Response-time target (the site promises 24 hours) | Promised, not tracked | Track first reply; alert after X hours |
 | A5 ◆ | Why we lost a deal | Free text; "lost" looks the same as "cancelled" | A short list of reasons; a LOST state separate from CANCELLED |
 | A6 ◆ | A signed-in guest's inquiry stays on their account | The link is dropped when priced (bug) | Always keep it |
@@ -268,7 +268,7 @@ the rest come with a suggested default you can just confirm.
 | B5 ◆ | Guest can accept, decline or ask for changes | Pay, or "request changes" | Add decline with a reason, to close the loop |
 | B6 ★ | What a proposal includes | Price, boat, date | Plus inclusions (fuel, captain, drinks), the policy, and an e-signed charter agreement (replacing DocuSign/PandaDoc) |
 | B7 ◆ | Staff can cancel a sent link | No | Yes |
-| B8 ◆ | Who can discount, and how much? | Brokers re-price freely | Brokers up to X%; more needs an admin |
+| B8 ◆ | Who can discount, and how much? | Brokers re-price freely | Decided 2026-11-03: discounts are the KOS team's; brokers price at the rate card or above |
 | B9 ◆ | Sending a changed proposal | Nothing re-sends automatically | A "send update" that shows the guest what changed |
 
 ### C. Pricing

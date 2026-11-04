@@ -131,7 +131,6 @@ describe("the owner line's words (PORTALS 9.3)", () => {
       ownerApproval: "ASK",
       ownerConfirmedAt: null,
       ownerAnsweredVia: null,
-      confirmedBy: null,
       askedAt: null,
       holdExpiresAt: null,
       open: true,
@@ -145,9 +144,9 @@ describe("the owner line's words (PORTALS 9.3)", () => {
       "Said yes by link · Wed, Nov 18"
     );
     // Who recorded it is on the timeline, not repeated in the line.
-    expect(
-      line({ ownerConfirmedAt: at(18, 16, 10), ownerAnsweredVia: "PHONE", confirmedBy: "Ana" }).text
-    ).toBe("Said yes by phone · Wed, Nov 18");
+    expect(line({ ownerConfirmedAt: at(18, 16, 10), ownerAnsweredVia: "PHONE" }).text).toBe(
+      "Said yes by phone · Wed, Nov 18"
+    );
     expect(
       line({ ownerConfirmedAt: at(19, 9), ownerAnsweredVia: "AUTO", ownerIsHouse: true }).text
     ).toBe("KOS fleet · no OK needed");

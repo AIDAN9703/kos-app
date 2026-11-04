@@ -761,7 +761,7 @@ it can safely re-run.
   - disputes
   - payouts: split, made up, released, recorded, voided, reversed, failed
   - pay later and its reason
-  - a discount over the limit
+  - a discount, and whether the team gave it or it was kept
   - settings changes and role changes
 - **Also logged:** stage changes, edits, notes, contact logs, holds and alerts.
 - **Type names.** They live in `shared/domain/event-types.ts`. Migrated `booking.*`
@@ -822,7 +822,9 @@ and never throws.
   through, since they never go through `sendMessage`.
 
 **Team alerts.** `alertTeam(a)` sends one email to the trip's or inquiry's staff owner
-plus `ADMIN_ALERT_EMAIL`. With a `dedupeKey`, it sends once.
+plus `ADMIN_ALERT_EMAIL`. A staff owner who is a broker and not an admin gets only the
+kinds in `BROKER_ALERTS` (a lead or request to answer, a late balance). With a
+`dedupeKey`, it sends once.
 
 **Inbound texts.** `/api/webhook/twilio` checks the `X-Twilio-Signature` HMAC with
 `TWILIO_AUTH_TOKEN`.
@@ -918,9 +920,9 @@ Hobby doesn't allow, so it's on Pro. W3-7 deleted the three old cron routes and 
 export const statement = {
   ...defaultStatements,
   inquiry: ["view", "view-all", "create", "edit", "claim", "assign"],
-  customer: ["view", "edit"],
-  trip: ["view", "view-all", "create", "edit", "price", "send", "claim", "assign", "confirm", "mark-lost",
-         "cancel-paid", "discount-over-limit", "pay-later", "set-schedule", "owner-pay", "view-economics"],
+  customer: ["view", "view-all", "edit"],
+  trip: ["view", "view-all", "create", "draft", "edit", "price", "send", "claim", "assign", "confirm",
+         "mark-lost", "cancel-paid", "discount", "pay-later", "set-schedule", "owner-pay", "view-economics"],
   payment: ["record-manual", "refund", "correct"],
   payout: ["view", "manage"],
   owner: ["view", "edit"],
@@ -931,9 +933,8 @@ export const statement = {
   // The old `booking` statement was removed in wave 4.
 } as const;
 roles.broker = ac.newRole({
-  inquiry: ["view", "create", "edit", "claim"], customer: ["view", "edit"],
-  trip: ["view", "create", "edit", "price", "send", "claim", "confirm", "mark-lost"],
-  payment: ["record-manual"], boat: ["view"], commission: ["view-own"],
+  inquiry: ["view", "create", "edit"], customer: ["view", "edit"],
+  trip: ["view", "create", "draft", "price", "send"], boat: ["view"], commission: ["view-own"],
 });
 roles.admin = ac.newRole({ ...adminAc.statements, /* every statement above except: */
   payment: ["record-manual", "correct"], payout: ["view"], commission: ["view-own", "view-all"],
@@ -973,21 +974,74 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
   login pencils, password email, Deactivate or Delete; Trips' Next reads "Super admin ·
   refund $120".
 
+**Outside brokers (2026-11-03)**
+- A broker quotes for their own clients. They add a lead or a trip, price it from the
+  rate card plus add-ons, change it until it's booked, send the quote and the pay link,
+  reply to the guest, and see their own commission and the boats.
+- `trip:draft` is a broker's change to their own trip while it's Requested or Quoted:
+  details, boats, notes (`assertMayChangeTrip` in the use case, which also lets
+  `trip:edit` and the system through). Pricing follows the same stage rule.
+- Everything else is the team's. `trip:edit` covers Brought by, no-show, reopen, cancel,
+  costs and the payment doors. `trip:confirm` covers the owner's yes, Ask again,
+  captain and crew. `trip:claim`, `trip:mark-lost`, `inquiry:claim` and
+  `payment:record-manual` are the team's too. A refused door says "Only the KOS team
+  can do that."
+- A broker's new trip, or one from a lead they logged (`inquiry.created_by_user_id`), is
+  brought in by them: their broker record, made as an outside broker if they have none,
+  and used as it is if the team took it out of the pickers (`brokerRecordFor`). A lead
+  the team gave them stays KOS's. When the team builds the trip from a broker's lead,
+  the composer starts Brought by at that broker. New broker logins are outside brokers.
+- Brokers never see owners' names: they read "the owner", team broker or not. `is_team`
+  only decides payroll or Zelle.
+- Needs you and the bell give a broker only `BROKER_TYPES`: lead and request replies, a
+  quote about to lapse, a late balance. Team alert emails reach a broker who is the
+  trip's or lead's staff owner only for the same jobs (`BROKER_ALERTS` in
+  `features/messaging/alerts.ts`); the rest go to `ADMIN_ALERT_EMAIL` alone.
+- The screens follow the doors, and show nothing (not a disabled button) for what the
+  viewer can't do:
+  - Trips in `/brokers` has no whose pills, no Assigned column and no Claim: every row is
+    their own. A broker's stale `?scope=` or `?staff=` is ignored (`getPipeline`).
+  - The trip page reads `TripViewer`'s flags (`canEdit`, `canConfirm`, `canMarkLost`,
+    `canDiscount`, the payment ones) through `pageRights`
+    (`features/trips/components/trip-page/trip-page-rules.ts`): `canSend` for the team or
+    the trip's broker, `canChange` for the team or the trip's broker until it's booked
+    (`mayChangeTrip` in `features/trips/domain/staff-scope.ts`).
+    A broker's booked trip keeps Email and Text in the reply box, without Log a call or
+    Note. Trips' Next cell reads the same rights (`RowRights` in
+    `features/pipeline/pipeline-rows.ts`): a step that isn't theirs reads
+    "KOS team · {verb}".
+  - The composer hides Discount, Brought by, Assigned to and "I already have the owner's
+    OK" behind its viewer flags. Its guest box says "pick one of your clients"
+    (`ownClientsOnly`, the user's own `customer:view-all`), and shows the guest refusal
+    in place: the words are `ALREADY_A_GUEST` in `features/customers/domain/guest-box.ts`,
+    which `findOrCreateCustomer` throws.
+
 **Which rows**
 - Admins see everything.
-- A broker sees what they own (`staff_user_id` = them) plus the unassigned ones, which
-  they can view and claim.
-- Editing needs ownership, or admin.
-- This is enforced in `assertTripAccess` and `assertInquiryAccess`, and in the list
-  filters.
+- A broker sees only what they own (`staff_user_id` = them): trips, leads, search, the
+  Calendar's guests, Needs you. A trip or lead nobody has yet is "not found" to them,
+  like anyone else's.
+- Customers: a broker reaches only their own clients, the customers on trips or leads
+  assigned to them or on trips they brought (`features/customers/use-cases/broker-clients.ts`,
+  `customer:view-all` for everyone else). The composer's guest search finds only them.
+  An email or phone that is anyone else's is refused ("Already a KOS guest. Ask the team
+  to add this trip for you.") before anything is made or filled in. A broker changes a
+  guest's details only when every trip and lead on them is theirs and the guest has no
+  login.
+- This is enforced in `assertTripAccess` and `assertInquiryAccess`, the customer use
+  cases, and every list and report's WHERE (`tripsInScope` in
+  `features/trips/queries/trips.reads.ts`, `leadsInScope` in
+  `features/inquiries/queries/inquiries.reads.ts`).
 
 **Rules that depend on the data** are checked inside the use case with
 `requireActorCan`:
 
 | Rule | Needs |
 |---|---|
-| Cancelling a trip that received money. Closing with nothing received is `markTripLost`, which brokers may do. | `trip:cancel-paid` |
-| A discount above `broker_max_discount_bps` of the fee base before the discount | `trip:discount-over-limit` |
+| Cancelling a trip that received money. Closing with nothing received is `markTripLost` (`trip:mark-lost`). | `trip:cancel-paid` |
+| Any discount, or a charter, cleaning or catalog add-on typed under its listed price. A discount the team gave may stay while a broker reprices the rest, as long as its share doesn't grow; so may an add-on already on the trip, at its price. A charter for a length the boat has no rate for (`charterUnderRate`). A trip a broker moves is priced from the rate for its new length (`updateTripDetails`). | `trip:discount` |
+| A marketplace channel (Boatsetter, GetMyBoat: no service fee), unless the lead came in by it | `trip:discount` |
+| Changing a trip once it's booked | `trip:edit` (a broker's `trip:draft` stops at booking) |
 | Pay later | `trip:pay-later` |
 | Owner pay on a trip | `trip:owner-pay`. Brokers price from rates, which set owner pay from the rate's net. |
 | Refunds (super admins) | `payment:refund` |
@@ -1300,10 +1354,10 @@ export const DATE_HOLDING_STAGES: readonly TripStage[];  // QUOTED, RESERVED, CO
 // shared/domain/policy.ts
 export interface Policy {
   serviceFeeBps: number; depositBps: number; balanceDueDays: number; quoteHoldHours: number;
-  balanceReminderDays: number; notConfirmedAlertHours: number; brokerMaxDiscountBps: number;
+  balanceReminderDays: number; notConfirmedAlertHours: number; ownerAnswerHours: number;
   priceRoundingCents: number; mailingAddress: string | null; updatedAt: Date | null;
 }
-export const DEFAULT_POLICY: Policy;   // 399, 5000, 7, 48, 3, 48, 1000, 500, null, null
+export const DEFAULT_POLICY: Policy;   // 399, 5000, 7, 48, 3, 48, 24, 500, null, null
 export const RULES: {                   // code constants, not settings
   readonly checkoutHoldMinutes: 30; readonly checkoutGraceMinutes: 5; readonly checkoutReuseMinMinutes: 5;
   readonly tripDetailsHoursBefore: 48; readonly reminderLocalHour: 9; readonly thankYouLocalHour: 10;
@@ -1543,6 +1597,7 @@ export function closeStageFor(receivedCents: Cents): "LOST" | "CANCELLED";
 export function isBooked(stage: TripStage): boolean;
 export function isOpen(stage: TripStage): boolean;
 export function holdsDates(stage: TripStage): boolean;
+export function isDraftStage(stage: TripStage): boolean;   // Requested or Quoted: a broker may still change it (trip:draft)
 
 // features/trips/domain/boat-rules.ts
 export interface BoatRuleFacts { boatId: string; name: string; active: boolean; regionId: RegionId | null; timezone: string;
@@ -1572,7 +1627,11 @@ export interface PriceInput {
   serviceFeeBps: Bps;
 }
 export function draftLines(i: PriceInput): DraftLine[];   // every priced line + exactly one SERVICE_FEE (none at 0)
-export function discountOverLimit(lines: readonly Pick<DraftLine, "kind" | "unitCents" | "quantity">[], maxBps: Bps): boolean;
+export const DISCOUNT_REFUSED: string;                   // "Only the KOS team can give a discount."
+export const MARKETPLACE_REFUSED: string;                // "Only the KOS team can log a marketplace trip."
+export function underListPrice(what: string, cents: Cents | null, listCents: Cents | null): RuleViolation[];   // UNDER_LIST_PRICE
+export function noPrice(boatName: string, rateCardFloor: boolean): RuleViolation;                              // NO_PRICE
+export function charterUnderRate(boatName: string, cents: Cents, rateCents: Cents | null): RuleViolation[];    // no rate: noPrice
 
 // features/trips/domain/next-step.ts
 export type NextStepCode = "PRICE" | "SEND_QUOTE" | "WAIT_FOR_PAYMENT" | "EXTEND_HOLD" | "RESOLVE_SLOT" | "CONFIRM_BOATS"
@@ -1809,10 +1868,10 @@ export const completeEndedTrips: UseCase<Record<string, never>, { completed: num
 export const loseExpiredTrips: UseCase<Record<string, never>, { lost: number; flagged: number; failed: number }>;    // job lose-expired; a savepoint per trip
 
 // trip-access.ts
-export interface TripViewer { userId: string; basePath: "/admin/trips" | "/brokers/trips"; canAssign: boolean; canSeeEconomics: boolean;
-  canRecordPayments: boolean; canCorrectPayments: boolean; canRefund: boolean; canCancelPaid: boolean; canPayLater: boolean; canSetOwnerPay: boolean;
-  maxDiscountBps: number | null }
-export function assertTripAccess(tripId: string, action: (typeof statement.trip)[number]): Promise<{ user: SessionUser; viewer: TripViewer }>;
+export interface TripViewer { userId: string; basePath: "/admin/trips" | "/brokers/trips"; canAssign: boolean; canEdit: boolean;
+  canConfirm: boolean; canMarkLost: boolean; canDiscount: boolean; canSeeEconomics: boolean; canRecordPayments: boolean;
+  canCorrectPayments: boolean; canRefund: boolean; canCancelPaid: boolean; canPayLater: boolean; canSetOwnerPay: boolean }
+export function assertTripAccess(tripId: string, action: (typeof statement.trip)[number], portal?: StaffPortal): Promise<{ user: SessionUser; viewer: TripViewer }>;
 export function assertMyTrip(tripId: string): Promise<{ user: SessionUser; tripId: string; customerId: string }>;
 ```
 
@@ -2075,7 +2134,7 @@ export function alertTeam(a: TeamAlert): Promise<SendResult[]>;             // n
 export function resolveDelivery(address: string, channel: MessageChannel, audience: OutgoingMessage["audience"], env: { production: boolean;
   allowRealEmail: boolean; allowRealSms: boolean; adminAlertEmail: string | null }): { deliverTo: string | null; redirected: boolean; skippedReason: string | null };
 // recipients.ts
-export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }): Promise<string[]>;
+export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }, o?: { brokers?: boolean }): Promise<string[]>;   // a broker-only staff owner only with brokers
 // queries/messages.writes.ts
 export function claimMessage(tx: Tx, m: { dedupeKey: string; channel: MessageChannel; template: string; toAddress: string; subject: string | null;
   data: unknown; links: OutgoingMessage["links"] }): Promise<{ id: string } | null>;
@@ -2194,7 +2253,7 @@ export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage;
   hold: { kind: BusyKind; expiresAt: Date | null } | null;
   boats: { tripBoatId: string; boatId: string; boatName: string; image: string | null; ownerName: string; ownerIsHouse: boolean; startsAt: Date; endsAt: Date;
     guestCount: number; pickupLocation: string | null; captain: { userId: string; name: string } | null; crew: { userId: string; name: string; role: string | null }[];
-    ownerConfirmedAt: Date | null; ownerConfirmedBy: string | null; ownerConfirmationNote: string | null; ownerAnsweredVia: OwnerAnswerVia | null;
+    ownerConfirmedAt: Date | null; ownerConfirmationNote: string | null; ownerAnsweredVia: OwnerAnswerVia | null;
     removedAt: Date | null; removedReason: string | null;
     ownerPayCents: number | null /* null without trip:view-economics */; captainCostCents: number | null; payoutHold: PayoutHold | null;
     suggestedOwnerPayCents: number | null; importClash: boolean }[];
@@ -2479,7 +2538,7 @@ is gone, and the gate and `test:db` are green.
 | Item | Owns (exact) | What |
 |---|---|---|
 | **W3-1 Boards, inbox, customers, nav** | <ul><li>`app/(protected)/admin/trips/{page,loading}.tsx`</li><li>`app/(protected)/admin/inquiries/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/customers/{page.tsx,[id]/page.tsx}`</li><li>`app/(protected)/admin/bookings/page.tsx` (→ redirect), delete `app/(protected)/admin/bookings/loading.tsx`</li><li>`app/(protected)/brokers/{page.tsx,layout.tsx,inquiries/page.tsx,inquiries/[id]/page.tsx}`</li><li>`features/trips/{trips-board.data,board.actions,board.types,board.searchParams}.ts`, `features/trips/components/board/**` (PORTALS wave 2 deleted `board.actions.ts`; wave 5 moved `attentionFlagsFor` to `domain/attention.ts` and deleted `board.searchParams.ts`)</li><li>`features/inquiries/{inquiries.data,inquiries.actions}.ts`, `features/inquiries/components/**`</li><li>`features/customers/{customers.data,customers.actions}.ts`, `features/customers/components/**`</li><li>`shared/lib/constants/navigation-data.ts`, `shared/admin/components/top-nav/**`</li></ul> | The trips board by stage, with claim and assign. The broker portal. The inquiry inbox, with claim, reply, close and convert, and a "log an inquiry" form. Customers. Nav gains Trips and Inquiries. Adapted copies of `AdminBookingsBoard`, `AdminBookingFilter`, `AdminBookingTablePagination` and `BookingsHeaderCta`. |
-| **W3-2 Trip page and composer** | <ul><li>`app/(protected)/admin/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/brokers/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/admin/bookings/{[id],create}/page.tsx` (→ redirect via `resolveLegacyAdminLink`)</li><li>`app/(protected)/brokers/deals/[id]/page.tsx` (→ redirect)</li><li>`features/trips/{trip.data,trip.actions,trip-page.types}.ts`, `features/trips/components/{trip-page,composer}/**`</li><li>`features/payments/{staff-payments.data,staff-payments.actions}.ts`, `features/payments/components/staff/**`</li><li>`features/profiles/**`</li></ul> | The trip page: header and status line with the next step, boats with per-boat confirmation, captain, crew, owner pay with the cancellation suggestion, lines editor, money rail, payments, refunds, disputes, hold and timeline. The composer: create or convert, several boats, rates, add-ons, the discount cap and warnings. Adapted copies of `view-booking/*` and `booking-forms/*` (booking-page design of 2026-09). |
+| **W3-2 Trip page and composer** | <ul><li>`app/(protected)/admin/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/brokers/trips/{[id],new}/page.tsx`</li><li>`app/(protected)/admin/bookings/{[id],create}/page.tsx` (→ redirect via `resolveLegacyAdminLink`)</li><li>`app/(protected)/brokers/deals/[id]/page.tsx` (→ redirect)</li><li>`features/trips/{trip.data,trip.actions,trip-page.types}.ts`, `features/trips/components/{trip-page,composer}/**`</li><li>`features/payments/{staff-payments.data,staff-payments.actions}.ts`, `features/payments/components/staff/**`</li><li>`features/profiles/**`</li></ul> | The trip page: header and status line with the next step, boats with per-boat confirmation, captain, crew, owner pay with the cancellation suggestion, lines editor, money rail, payments, refunds, disputes, hold and timeline. The composer: create or convert, several boats, rates, add-ons, the discount cap (removed 2026-11-03: discounts are the team's) and warnings. Adapted copies of `view-booking/*` and `booking-forms/*` (booking-page design of 2026-09). |
 | **W3-3 Guest flows** | <ul><li>`app/(protected)/bookings/[boatId]/**`</li><li>`app/(root)/bookings/{payment-success,proposal/[token],draft/[token]}/page.tsx`</li><li>`app/(protected)/profile/**`</li><li>`app/(auth)/**`</li><li>`app/api/stripe/portal/route.ts`</li><li>`features/auth/**`</li><li>`features/listing/components/booking-form/**`</li><li>`features/trips/{my-trips.data,my-trips.actions,my-trips.types}.ts`, `features/trips/components/guest/**`, `features/trips/components/book/**` (moved from `features/bookings/components/*` booking-page and auth files)</li><li>`features/payments/{checkout.data,checkout.actions}.ts`, `features/payments/components/guest/**`</li><li>`features/inquiries/public-inquiry.{data,actions}.ts`</li><li>`features/profile/**`</li><li>`features/_marketing/landing/components/RequestToBook.tsx`, `app/home-preview/_components/PlanSentence.tsx`, `app/(root)/experiences/term-charters/RequestTermCharter.tsx`, `app/(root)/(misc)/contact/page.tsx`</li></ul> | <ul><li>The boat page price with the fee (4.1).</li><li>Instant Book and request to book.</li><li>Sign-in by emailed code (and the existing phone code).</li><li>`/profile/trips` and `/profile/trips/[id]`: Pay (deposit, full or balance), "gratuity not included", the `?paid=` return.</li><li>`/profile/bookings/**` redirects.</li><li>The legacy quote and draft links → trip (sign-in first).</li><li>The old success page → trip.</li><li>Public inquiry forms.</li><li>Notification preferences → customer marketing consent.</li></ul> |
 | **W3-4 Owners** | <ul><li>`app/(protected)/owner/**`</li><li>`app/(protected)/admin/owners/**`</li><li>`app/(listing)/**`</li><li>`features/owner-dashboard/**`</li><li>`features/owner-accounts/**` (except `use-cases/**`)</li><li>`features/owner-payouts/{owner-payouts.data,owner-payouts.actions}.ts`, `features/owner-payouts/components/**`</li><li>`features/owner-listing/**`</li></ul> | The owner portal: no guest contact or guest price (Luke #12), managers see no money. Earnings and payouts, with void instead of delete. Block dates and net rates. Admin owner pages with change owner and correct owner. Owner listing: "List your boat" writes `boat_rate`, and turning a listing on means "set the margin and turn it on" in the boat form. |
 | **W3-5 Dashboard, calendar, assistant, users** | <ul><li>`app/(protected)/admin/{page.tsx,assistant/page.tsx}`</li><li>`app/(protected)/admin/users/**`</li><li>`app/api/admin/{notifications,calendar-events,search,assistant,users}/**`</li><li>`features/admin/**`</li><li>`features/reports/reports.data.ts`</li><li>`features/trips/calendar.data.ts`, `features/trips/components/calendar/**`</li><li>`features/users/**`</li></ul> | <ul><li>The desk dashboard: Booked = `BOOKED_STAGES`, region filter, Needs attention.</li><li>The admin calendar: trips, holds, blocks, imports, completed trips included.</li><li>Assistant tools: `search_trips`, `get_trip`, `search_inquiries`, `monthly_summary`, `upcoming_departures`, `action_queue`, `fleet_leaders`. Since PORTALS wave 5 `search_trips` reads the Trips list (`getPipeline`: lanes and Next), `upcoming_departures` Today's Next 7 days and `action_queue` Needs you. All stay read-only.</li><li>Admin search. The user page's trips.</li><li>`ensureBrokerForUser` when the broker role is granted.</li><li>`claimGuestBookingsForUser` calls → `linkCustomerToUser`.</li></ul> |

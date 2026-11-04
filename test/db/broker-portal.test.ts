@@ -13,12 +13,12 @@ import { makeBoat, makeOwner, makeStaff, tripWindow, unique } from "./setup";
 /**
  * The broker portal (PORTALS 5.1): what a broker can and can't see.
  * - Calendar: the whole fleet, but guests' names and links only on their own
- *   and the unassigned trips; no block notes; owners' names (and the owner
- *   filter) only for team brokers.
- * - Search: their own and the unassigned trips, under /brokers.
+ *   trips (an unassigned one is "Booked" too); no block notes; no owners'
+ *   names or owner filter, team broker or not.
+ * - Search: their own trips, under /brokers.
  * - Earnings: every trip they brought, opening only the ones they may open.
- * - Trips: no KOS keeps; and the admin's money, commissions and owner pay
- *   doors refuse them.
+ * - Trips: only their own rows, no KOS keeps; and the admin's money,
+ *   commissions and owner pay doors refuse them.
  * - An admin who is also a broker, in /brokers: a broker's Trips, trip page
  *   and Free boats (staff-portal.ts), while /admin keeps what their roles allow.
  */
@@ -141,7 +141,7 @@ async function fleetWeek() {
 }
 
 describe("The broker's Calendar", () => {
-  it("shows an outside broker the whole boat, but only their own and the unassigned trips' guests", async () => {
+  it("shows a broker the whole boat, but only their own trips' guests", async () => {
     const w = await fleetWeek();
     session.user = sessionOf(w.outsider.userId, ["broker"]);
     const vm = await getFleetCalendar({ from: w.from, range: "14", boatIds: [w.boat.boatId] });
@@ -149,38 +149,36 @@ describe("The broker's Calendar", () => {
     expect(vm.tripsBase).toBe("/brokers/trips");
     expect(vm.opensBoats).toBe(false);
     expect(vm.canBlock).toBe(false);
-    expect(vm.owners).toEqual([]); // no owners' names for an outside broker
+    expect(vm.owners).toEqual([]); // no owners' names for a broker
     const items = vm.rows.find((r) => r.boatId === w.boat.boatId)?.items ?? [];
     const byTrip = (id: string) => items.find((i) => i.tripId === id);
 
     expect(byTrip(w.mine.tripId)?.guestName).toBe(w.mine.guest);
-    expect(byTrip(w.free.tripId)?.guestName).toBe(w.free.guest);
+    expect(byTrip(w.free.tripId)).toBeUndefined();
     expect(byTrip(w.theirs.tripId)).toBeUndefined();
     const hidden = items.filter((i) => i.notYours);
-    expect(hidden).toHaveLength(1);
-    expect(hidden[0]).toMatchObject({ tripId: null, tripRef: null, guestName: null });
+    expect(hidden).toHaveLength(2);
+    expect(hidden.every((i) => i.tripId === null && i.tripRef === null && i.guestName === null)).toBe(true);
     expect(JSON.stringify(vm)).not.toContain(w.theirs.guest);
+    expect(JSON.stringify(vm)).not.toContain(w.free.guest);
 
     const block = items.find((i) => i.kind === "block");
     expect(block?.busyKind).toBe("OWNER_USE");
     expect(block?.note).toBeNull();
   });
 
-  it("ignores an outside broker's owner filter, and applies a team broker's, with names", async () => {
+  it("ignores any broker's owner filter and names no owners, a team broker's too", async () => {
     const w = await fleetWeek();
     const { ownerAccountId: elsewhere } = await makeOwner();
     const input = { from: w.from, range: "14", boatIds: [w.boat.boatId], ownerAccountId: elsewhere };
 
-    session.user = sessionOf(w.outsider.userId, ["broker"]);
-    expect((await getFleetCalendar(input)).rows.map((r) => r.boatId)).toEqual([w.boat.boatId]);
-
-    session.user = sessionOf(w.team.userId, ["broker"]);
-    const team = await getFleetCalendar(input);
-    expect(team.rows.map((r) => r.boatId)).not.toContain(w.boat.boatId);
-    expect(team.owners.some((o) => o.id === w.ownerAccountId)).toBe(true);
-    // A team broker still sees only their own and the unassigned trips' guests.
-    const all = await getFleetCalendar({ from: w.from, range: "14", boatIds: [w.boat.boatId] });
-    expect(JSON.stringify(all)).not.toContain(w.theirs.guest);
+    for (const broker of [w.outsider, w.team]) {
+      session.user = sessionOf(broker.userId, ["broker"]);
+      const vm = await getFleetCalendar(input);
+      expect(vm.rows.map((r) => r.boatId)).toEqual([w.boat.boatId]);
+      expect(vm.owners).toEqual([]);
+      expect(JSON.stringify(vm)).not.toContain(w.theirs.guest);
+    }
   });
 
   it("shows an admin everything, opening under /admin", async () => {
@@ -203,14 +201,14 @@ describe("The broker's Calendar", () => {
 });
 
 describe("The broker's search", () => {
-  it("finds their own and the unassigned trips, under /brokers, and nobody else's", async () => {
+  it("finds their own trips, under /brokers, and nobody else's or nobody's yet", async () => {
     const w = await fleetWeek();
     session.user = sessionOf(w.outsider.userId, ["broker"]);
 
     expect(await searchBroker(w.mine.guest)).toEqual([
       expect.objectContaining({ kind: "trip", id: w.mine.tripId, url: `/brokers/trips/${w.mine.tripId}` }),
     ]);
-    expect((await searchBroker(w.free.guest)).map((h) => h.id)).toEqual([w.free.tripId]);
+    expect(await searchBroker(w.free.guest)).toEqual([]);
     expect(await searchBroker(w.theirs.guest)).toEqual([]);
     expect(await searchBroker(String(w.theirs.number))).not.toContainEqual(
       expect.objectContaining({ id: w.theirs.tripId })
@@ -239,7 +237,7 @@ describe("The broker's Earnings", () => {
 });
 
 describe("What a broker can't reach", () => {
-  it("has no KOS keeps on Trips, and only their own and the unassigned rows", async () => {
+  it("has no KOS keeps on Trips, and only their own rows", async () => {
     const w = await fleetWeek();
     session.user = sessionOf(w.outsider.userId, ["broker"]);
     const mine = await getPipeline({ search: w.mine.guest }, "broker");
@@ -247,6 +245,7 @@ describe("What a broker can't reach", () => {
     expect(mine.rows.map((r) => r.id)).toEqual([w.mine.tripId]);
     expect(mine.rows.every((r) => r.kosKeepsCents === null && r.href.startsWith("/brokers/"))).toBe(true);
     expect((await getPipeline({ search: w.theirs.guest }, "broker")).rows).toEqual([]);
+    expect((await getPipeline({ search: w.free.guest }, "broker")).rows).toEqual([]);
   });
 
   it("is refused the admin's money, commissions and owner pay", async () => {
@@ -262,7 +261,7 @@ describe("What a broker can't reach", () => {
 });
 
 describe("An admin in the broker portal", () => {
-  it("gets a broker's Trips: their own and the unassigned rows, no KOS keeps, no assigning, no owner filter", async () => {
+  it("gets a broker's Trips: only their own rows, no KOS keeps, no assigning, no owner filter", async () => {
     const w = await fleetWeek();
     const { ownerAccountId: elsewhere } = await makeOwner();
     session.user = sessionOf(w.admin.userId, ["admin", "broker"]);
@@ -274,7 +273,8 @@ describe("An admin in the broker portal", () => {
     expect(own.showKosKeeps).toBe(false);
     expect(own.canAssign).toBe(false);
     expect(own.rows.every((r) => r.kosKeepsCents === null && r.href.startsWith("/brokers/"))).toBe(true);
-    expect(await ids({ search: w.free.guest }, "broker")).toEqual([w.free.tripId]);
+    expect(await ids({ search: w.free.guest }, "broker")).toEqual([]);
+    expect(await ids({ search: w.free.guest }, "admin")).toEqual([w.free.tripId]);
     // The outside broker's trip isn't theirs, though their roles open it in /admin.
     expect(await ids({ search: w.mine.guest }, "broker")).toEqual([]);
     expect(await ids({ search: w.mine.guest }, "admin")).toEqual([w.mine.tripId]);

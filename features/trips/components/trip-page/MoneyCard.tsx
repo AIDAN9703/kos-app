@@ -162,7 +162,7 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
   const summary = left
     ? `${left.label} ${signedCents(left.amountCents)}${left.detail ? ` · ${left.detail}` : ""}`
     : "Not priced yet";
-  const canRecord = v.canRecordPayments && rights.canEdit && trip.stage !== "LOST";
+  const canRecord = v.canRecordPayments && trip.stage !== "LOST";
   const quoting = trip.stage === "REQUESTED" || trip.stage === "QUOTED";
   const balanceDue = BOOKED_STAGES.includes(trip.stage) && trip.money.balanceCents > 0;
   // The rows' action column (a payment's ⋯, the pencils) only for viewers who get any:
@@ -244,7 +244,7 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
         ) : null}
 
         {/* Only with something to send: the guest's link is copied from the header's ⋯. */}
-        {rights.canEdit && (quoting || balanceDue) ? <SendToGuest trip={trip} /> : null}
+        {rights.canSend && (quoting || balanceDue) ? <SendToGuest trip={trip} /> : null}
       </div>
     </GlassPanel>
   );
@@ -276,17 +276,11 @@ function PaymentMenu({ trip, paymentId }: { trip: TripPageVM; paymentId: string 
   const open = useTripDialogs();
   const p = trip.payments.find((x) => x.id === paymentId);
   if (!p) return null;
-  const rights = pageRights(trip);
   const manual =
     p.method !== null && (MANUAL_PAYMENT_METHODS as readonly string[]).includes(p.method);
-  const canRefund =
-    trip.viewer.canRefund && rights.canEdit && p.state === "SUCCEEDED" && p.refundableCents > 0;
+  const canRefund = trip.viewer.canRefund && p.state === "SUCCEEDED" && p.refundableCents > 0;
   const canCorrect =
-    trip.viewer.canCorrectPayments &&
-    rights.canEdit &&
-    p.state === "SUCCEEDED" &&
-    manual &&
-    p.refunds.length === 0;
+    trip.viewer.canCorrectPayments && p.state === "SUCCEEDED" && manual && p.refunds.length === 0;
   if (!canRefund && !canCorrect && !p.stripeUrl) return null;
   return (
     <DropdownMenu>
@@ -326,7 +320,6 @@ function PaymentMenu({ trip, paymentId }: { trip: TripPageVM; paymentId: string 
 /** What the guest section can't say in a line: refunds made in Stripe to decide, and open disputes. */
 function ToReview({ trip, reserve }: { trip: TripPageVM; reserve: boolean }) {
   const open = useTripDialogs();
-  const rights = pageRights(trip);
   const review = trip.payments.flatMap((p) => p.refunds.filter((r) => r.needsReview));
   const disputes = trip.payments.flatMap((p) =>
     p.disputes.filter((d) => d.status === "OPEN").map((d) => ({ ...d, stripeUrl: p.stripeUrl }))
@@ -344,7 +337,7 @@ function ToReview({ trip, reserve }: { trip: TripPageVM; reserve: boolean }) {
             strong: false,
           }}
           action={
-            trip.viewer.canRefund && rights.canEdit ? (
+            trip.viewer.canRefund ? (
               <MiniButton
                 label="Decide this refund"
                 onClick={() => open({ kind: "classify", refundId: r.id })}
@@ -458,7 +451,7 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
   const hold = trip.hold!;
   const expired = hold.expiresAt !== null && hold.expiresAt.getTime() <= now.getTime();
   const canExtend =
-    rights.editOpen &&
+    rights.canSend &&
     trip.stage === "QUOTED" &&
     (hold.kind === "QUOTE_HOLD" || hold.kind === "CHECKOUT_HOLD");
 
@@ -502,7 +495,6 @@ function HoldLine({ trip }: { trip: TripPageVM }) {
 /** Where it goes (admins): owner gets, captain and costs, KOS keeps, commission, Stripe fees, KOS net. */
 function WhereItGoes({ trip }: { trip: TripPageVM }) {
   const open = useTripDialogs();
-  const rights = pageRights(trip);
   const v = trip.viewer;
   // Where it goes starts from what the guest pays: when that's the Total just above, it isn't said twice.
   const total = trip.card.guest.find((l) => l.kind === "TOTAL")?.amountCents;
@@ -510,7 +502,7 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
     (l) => !(l.kind === "GUEST_PAYS" && !l.detail && l.amountCents === total)
   );
   const hasCosts = lines.some((l) => l.kind === "COSTS");
-  const canCost = v.canSeeEconomics && rights.canEdit;
+  const canCost = v.canSeeEconomics && v.canEdit;
 
   const actionFor = (l: MoneyCardLine): ReactNode => {
     if (l.kind === "OWNER" && l.tripBoatId && v.canSetOwnerPay) {
@@ -532,7 +524,7 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
         </MiniButton>
       );
     }
-    if (l.kind === "COMMISSION" && rights.canEdit) {
+    if (l.kind === "COMMISSION" && v.canEdit) {
       return (
         <MiniButton label="Edit the commission" onClick={() => open({ kind: "commission" })}>
           <Pencil className="size-3.5" />
@@ -551,7 +543,7 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
             {l.kind === "COMMISSION" && trip.broughtBy === null && l.amountCents === 0 ? null : (
               <Row line={l} action={actionFor(l)} big={l.kind === "KOS_NET"} />
             )}
-            {l.kind === "COMMISSION" && trip.broughtBy === null && rights.canEdit ? (
+            {l.kind === "COMMISSION" && trip.broughtBy === null && v.canEdit ? (
               <li className="py-1">
                 <button
                   type="button"

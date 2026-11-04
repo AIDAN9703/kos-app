@@ -15,8 +15,8 @@ import { adminInitials } from "@/shared/lib/utils/people-display";
 
 /**
  * Who a lead or trip is assigned to, drawn the same on the Trips list, the
- * trip page and the lead page: the staff avatar, Claim, and the assignee
- * pill that reassigns from a menu.
+ * trip page and the lead page: the staff avatar, Claim (the admin's Trips
+ * rows), and the assignee pill that reassigns from a menu.
  */
 
 /** A staff member's initials in a round chip. */
@@ -104,7 +104,7 @@ export function AssignMenuItems({
 
 /**
  * "Assigned to" on a record's contact line: the pill that reassigns (staff
- * who can assign), the assignee, or "No one" and Claim.
+ * who can assign, themselves among the people), else the assignee or "No one".
  */
 export function AssigneeControl({
   assigned,
@@ -113,7 +113,6 @@ export function AssigneeControl({
   canAssign,
   busy,
   onAssign,
-  onClaim,
 }: {
   assigned: { userId: string; name: string } | null;
   /** Who it can be assigned to; empty for someone who can't assign. */
@@ -122,8 +121,6 @@ export function AssigneeControl({
   canAssign: boolean;
   busy?: boolean;
   onAssign: (userId: string | null) => void;
-  /** Claim, for an unassigned one (null when the viewer can't claim it). */
-  onClaim: (() => void) | null;
 }) {
   let control: ReactNode;
   if (canAssign && staff.length > 0) {
@@ -161,12 +158,7 @@ export function AssigneeControl({
       </span>
     );
   } else {
-    control = (
-      <>
-        <span className="text-muted-foreground">No one</span>
-        {onClaim ? <ClaimButton busy={busy} onClick={onClaim} /> : null}
-      </>
-    );
+    control = <span className="text-muted-foreground">No one</span>;
   }
   return (
     <span className="flex min-w-0 items-center gap-2">

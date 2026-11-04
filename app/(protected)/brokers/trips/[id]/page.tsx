@@ -13,7 +13,7 @@ export async function generateMetadata({
   return { title: trip ? `${trip.tripRef} · Broker portal` : "Trip · Broker portal" };
 }
 
-/** One of the broker's trips (or an unassigned one, to view and claim). */
+/** One of the broker's own trips; anyone else's is "not found". */
 export default async function BrokerTripPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   return <TripPageScreen id={id} path={`/brokers/trips/${id}`} />;

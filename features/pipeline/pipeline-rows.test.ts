@@ -108,7 +108,7 @@ describe("tripNextFacts", () => {
     });
   });
 
-  it('an outside broker reads "the owner" in place of the owner\'s name (5.1)', () => {
+  it('a broker reads "the owner" in place of the owner\'s name (5.1)', () => {
     const hidden = tripNextFacts(board, money, { ...extras, boats: [extras.boats[0]] }, [], false);
     expect(hidden.boats[0].ownerName).toBe("the owner");
     expect(hidden.decisionOwner).toBe("the owner");
@@ -135,11 +135,10 @@ describe("nextCell", () => {
     stage: "QUOTED" as const,
     timezone: TZ,
     startsAt: new Date("2026-11-14T15:00:00Z"),
-    unassigned: false,
     guestFirstName: "Maria",
     guest: { email: "maria@example.com", phone: null, canText: false },
     holdHours: 48,
-    rights: { canEdit: true, canRefund: true, seesStripe: true },
+    rights: { canChange: true, canConfirm: true, canRefund: true, seesStripe: true },
   };
 
   it("Reply opens the lead with its box ready; Build the trip opens the composer", () => {
@@ -242,7 +241,10 @@ describe("nextCell", () => {
   });
 
   it("a verb the viewer can't do reads as whose it is, as the trip page's header shows it", () => {
-    const broker = { ...trip, rights: { canEdit: true, canRefund: false, seesStripe: false } };
+    const broker = {
+      ...trip,
+      rights: { canChange: true, canConfirm: false, canRefund: false, seesStripe: false },
+    };
     expect(
       nextCell({ ...verb("REFUND"), label: "Refund $120.00" }, { href: "/h", trip: broker })
     ).toEqual({
@@ -263,29 +265,47 @@ describe("nextCell", () => {
       nextCell({ ...verb("SEE_DISPUTE"), label: "See the dispute" }, { href: "/h", trip: broker })
     ).toMatchObject({
       kind: "chip",
-      label: "Admin · see the dispute",
+      label: "KOS team · see the dispute",
     });
     // An admin who isn't a super admin: refunds are still someone else's.
-    const admin = { ...trip, rights: { canEdit: true, canRefund: false, seesStripe: true } };
+    const admin = { ...trip, rights: { ...trip.rights, canRefund: false } };
     expect(
       nextCell({ ...verb("REFUND"), label: "Refund $120.00" }, { href: "/h", trip: admin })
     ).toMatchObject({ kind: "chip", label: "Super admin · refund $120.00" });
-    // Their own trip: the in-place sends and answers stay gold.
+    // A broker's own trip: the sends stay gold, and so does a change while it's a quote.
     expect(nextCell(verb("SEND_BALANCE_LINK"), { href: "/h", trip: broker })).toMatchObject({
       kind: "send",
     });
-    // Unassigned: claim it first (the Assigned column's Claim).
-    const unclaimed = { ...broker, unassigned: true, rights: { ...broker.rights, canEdit: false } };
-    expect(nextCell(verb("SEND_BALANCE_LINK"), { href: "/h", trip: unclaimed })).toEqual({
-      kind: "chip",
-      party: "us",
-      label: "Claim it first",
+    expect(nextCell(verb("OFFER_ANOTHER_BOAT", true), { href: "/h", trip: broker })).toMatchObject({
+      kind: "link",
+      href: "/h?offer=tb-1",
     });
-    expect(nextCell(verb("ANSWER_FOR_OWNER", true), { href: "/h", trip: unclaimed })).toMatchObject(
-      {
-        label: "Claim it first",
-      }
-    );
+    // The owner's answer and the captain are the team's; so is changing a booked trip.
+    expect(
+      nextCell(
+        { ...verb("ANSWER_FOR_OWNER", true), label: "Answer for the owner" },
+        {
+          href: "/h",
+          trip: broker,
+        }
+      )
+    ).toEqual({ kind: "chip", party: "us", label: "KOS team · answer for the owner" });
+    expect(
+      nextCell(
+        { ...verb("ASSIGN_CAPTAIN", true), label: "Assign a captain" },
+        {
+          href: "/h",
+          trip: broker,
+        }
+      )
+    ).toMatchObject({ kind: "chip", label: "KOS team · assign a captain" });
+    const booked = { ...broker, rights: { ...broker.rights, canChange: false } };
+    for (const v of ["OFFER_ANOTHER_BOAT", "FIX_CLASH", "PRICE", "MOVE_OR_REFUND"] as const) {
+      expect(nextCell(verb(v, true), { href: "/h", trip: booked })).toMatchObject({
+        kind: "chip",
+        label: "KOS team · label",
+      });
+    }
   });
 
   it("chips, Ready and nothing", () => {
@@ -328,7 +348,7 @@ describe("rows", () => {
   } as InquiryRow;
   const now = new Date("2026-11-02T18:00:00Z");
 
-  it("a lead: who, what they want, where and when it came in, its Next, Claim", () => {
+  it("a lead: who, what they want, where and when it came in, its Next, who has it", () => {
     const reply: Next = {
       kind: "do",
       verb: "REPLY",
@@ -383,7 +403,8 @@ describe("rows", () => {
     const ready: Next = { kind: "ready", label: "Ready" };
     const v = {
       userId: "u-admin",
-      canAssign: true,
+      canEdit: true,
+      canConfirm: true,
       canRefund: true,
       seesStripe: true,
       holdHours: 48,
@@ -447,45 +468,35 @@ describe("rows", () => {
       paid: null,
       assigned: null,
     });
-    // A broker who isn't on the trip: the send waits for their claim.
-    const send: Next = {
+    // A broker's own trip: they send the pay link, and change it only until it's booked.
+    const step = (verb: "SEND_BALANCE_LINK" | "OFFER_ANOTHER_BOAT"): Next => ({
       kind: "do",
-      verb: "SEND_BALANCE_LINK",
-      label: "Send Maria the pay link",
+      verb,
+      label: "Label",
       dueAt: null,
       urgent: false,
-      boat: null,
-    };
+      boat: { tripBoatId: "tb-1", boatName: "Kismet", ownerName: "the owner", fleet: false },
+    });
     const outside = {
       userId: "u-b",
-      canAssign: false,
+      canEdit: false,
+      canConfirm: false,
       canRefund: false,
       seesStripe: false,
       holdHours: 48,
     };
-    expect(
-      tripRow(
-        { board: { ...board, staffUserId: null }, money, extras },
-        send,
-        broker,
-        null,
-        outside
-      ).next
-    ).toEqual({
+    const theirs = { ...board, staffUserId: "u-b" };
+    const row = (b: BoardRow, next: Next) =>
+      tripRow({ board: b, money, extras }, next, broker, null, outside).next;
+    expect(row(theirs, step("SEND_BALANCE_LINK"))).toMatchObject({ kind: "send" });
+    expect(row(theirs, step("OFFER_ANOTHER_BOAT"))).toEqual({
       kind: "chip",
       party: "us",
-      label: "Claim it first",
+      label: "KOS team · label",
     });
-    expect(
-      tripRow(
-        { board: { ...board, staffUserId: "u-b" }, money, extras },
-        send,
-        broker,
-        null,
-        outside
-      ).next
-    ).toMatchObject({
-      kind: "send",
+    expect(row({ ...theirs, stage: "QUOTED" }, step("OFFER_ANOTHER_BOAT"))).toMatchObject({
+      kind: "link",
+      href: "/brokers/trips/t-1?offer=tb-1",
     });
   });
 });

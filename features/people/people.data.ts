@@ -449,15 +449,15 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
 /** One read per request: the page and its tab title share it. */
 export const getPersonPage = cache(readPersonPage);
 
-/** What Add person offers the viewer. */
+/** What Add person offers the viewer: the team's (a broker adds a client with a trip or lead). */
 export async function getAddPersonChoices(): Promise<AddPersonChoices> {
-  const me = await assertCan({ customer: ["edit"] });
+  const me = await assertCan({ customer: ["edit", "view-all"] });
   return { staff: can(me, { team: ["manage"] }), broker: can(me, { commission: ["manage"] }) };
 }
 
 /** Add person, guest: finds them by email or phone first, so nobody is added twice. */
 export async function addGuest(raw: unknown): Promise<{ customerId: string; created: boolean }> {
-  const me = await assertCan({ customer: ["edit"] });
+  const me = await assertCan({ customer: ["edit", "view-all"] });
   const input = parseOrThrow(newGuestSchema, raw);
   return runUseCase(
     findOrCreateCustomer,

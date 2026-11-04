@@ -126,7 +126,7 @@ export interface PipelineVM {
   viewerId: string;
   /** Admins: the KOS keeps column. */
   showKosKeeps: boolean;
-  /** Admins assign from the row; everyone claims. */
+  /** Admins assign from the row (trip:assign). */
   canAssign: boolean;
   /** "/admin/trips" or "/brokers/trips": where a trip opens, and the new door. */
   tripsBase: string;

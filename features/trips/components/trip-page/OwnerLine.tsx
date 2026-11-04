@@ -40,14 +40,13 @@ const ONLY_HOW =
  * where the pencils sit. Under it, one line says where their OK stands, in
  * ownerLineWords' words: "Said yes by phone · Tue, Oct 27", "Asked 40 min
  * ago · answer by 6:00 PM", "Said no: not at this price", "KOS fleet · no OK
- * needed". An outside broker, who reads "the owner" (5.1), gets that line as
- * the row's value. Its buttons follow ownerJob: Ask again and Answer for
- * {owner} while an answer is out; after a no, Change pay and ask again
- * (admins, for "Not at this price") and Offer another boat. A step the
- * header's gold button already does for this boat is left to the header.
- * Brokers get the same row on their trips (they keep trip:confirm), without
- * the phone. The note staff typed with a yes shows only when it says more
- * than how they said it.
+ * needed". A broker, who reads "the owner" (5.1), gets that line as the
+ * row's value. Its buttons follow ownerJob: Ask again and Answer for
+ * {owner} while an answer is out (the team's, trip:confirm: a broker reads
+ * that the team confirms it); after a no, Change pay and ask again (admins,
+ * for "Not at this price") and Offer another boat. A step the header's gold
+ * button already does for this boat is left to the header. The note staff
+ * typed with a yes shows only when it says more than how they said it.
  */
 export function OwnerLine({
   trip,
@@ -61,7 +60,6 @@ export function OwnerLine({
   const open = useTripDialogs();
   const run = useTripRunner();
   const [asking, setAsking] = useState(false);
-  const isAdmin = trip.viewer.basePath === "/admin/trips";
   const name = boat.ownerIsHouse ? boat.ownerLabel : boat.ownerName;
   const phone = boat.ownerPhone;
   const next = trip.next;
@@ -69,9 +67,10 @@ export function OwnerLine({
   const inHeader = (verb: NextVerb) =>
     next.kind === "do" && next.verb === verb && next.boat?.tripBoatId === boat.tripBoatId;
   const live = editable && boat.removedAt === null;
+  const confirms = live && trip.viewer.canConfirm;
 
   const answer =
-    live && answersForOwner(job) && !inHeader("ANSWER_FOR_OWNER") ? (
+    confirms && answersForOwner(job) && !inHeader("ANSWER_FOR_OWNER") ? (
       <Button
         key="answer"
         variant="glass"
@@ -82,7 +81,7 @@ export function OwnerLine({
       </Button>
     ) : null;
   const askAgain =
-    live && canAskAgain(job, boat.ownerIsHouse) ? (
+    confirms && canAskAgain(job, boat.ownerIsHouse) ? (
       <Button
         key="ask"
         variant="glass"
@@ -132,7 +131,9 @@ export function OwnerLine({
   const note =
     boat.ownerConfirmationNote && !ONLY_HOW.test(boat.ownerConfirmationNote.trim())
       ? boat.ownerConfirmationNote
-      : null;
+      : !trip.viewer.canConfirm && boat.removedAt === null && answersForOwner(job)
+        ? "The KOS team confirms with the owner."
+        : null;
   const status = (
     <span className={cn("inline-flex min-w-0 items-start gap-1.5", TONE[boat.ownerStatus.tone])}>
       {boat.ownerStatus.tone === "ok" ? <Check className="mt-0.5 size-4 shrink-0" /> : null}
@@ -162,7 +163,7 @@ export function OwnerLine({
         <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 text-right text-sm font-semibold text-foreground">
           {hidden ? (
             <span className="text-[13px]">{status}</span>
-          ) : isAdmin ? (
+          ) : boat.ownerAccountId ? (
             <Link
               href={`/admin/people/owners/${boat.ownerAccountId}`}
               className="underline-offset-4 hover:underline"

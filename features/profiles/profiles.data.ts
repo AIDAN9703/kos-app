@@ -65,7 +65,7 @@ function toOption(p: {
 /**
  * Active crew (an active profile and an active account), for the trip page's
  * crew picker. Captains come from the Captain picker's own door
- * (features/crew). Staff who assign them (trip:confirm) only.
+ * (features/crew). The team, who assign them (trip:confirm), only.
  */
 export async function getCrewOptions(): Promise<CrewOption[]> {
   await assertCan({ trip: ["confirm"] });

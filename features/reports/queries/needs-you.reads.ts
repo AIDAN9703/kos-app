@@ -10,7 +10,6 @@ import {
   lt,
   or,
   sql,
-  type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Queryable } from "@/database/client";
@@ -27,11 +26,13 @@ import {
 } from "@/database/schema";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
+import { leadsInScope } from "@/features/inquiries/queries/inquiries.reads";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { latestJobRuns } from "@/features/jobs/queries/job-runs.reads";
 import { zelleToSendCents } from "@/features/owner-payouts/domain/zelle";
 import { failedOwnerPayouts, unsettledLines } from "@/features/owner-payouts/queries/payouts.reads";
 import { ownerDateTakenAtSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
+import { tripsInScope } from "@/features/trips/queries/trips.reads";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
@@ -59,7 +60,7 @@ import { flaggedTrips, insuranceExpiring } from "./dashboard.reads";
  * read finds one kind of job; domain/needs-you.ts turns them into rows.
  * Nothing here checks access: the door passes the scope, and says whether
  * the viewer sees the company's money and the system's health.
- * - Trips in scope: a broker's own and the unassigned ones (section 9).
+ * - Trips in scope: a broker's own (section 9).
  * - Admin-only parts (`admin`): owner pay to send by hand, failed payouts,
  *   insurance, what failed (messages, Stripe events, job runs), and owners'
  *   phones for the Call button. A broker never gets an owner's contact.
@@ -87,12 +88,6 @@ function assigneeOf(r: {
 }): Assignee | null {
   if (!r.staffUserId) return null;
   return { userId: r.staffUserId, name: r.staffName?.trim() || r.staffEmail || "Staff" };
-}
-
-/** A broker's trips: their own and the unassigned ones. An admin's: all. */
-function tripScope(scope: StaffScope): SQL | undefined {
-  if (scope.viewAll) return undefined;
-  return or(eq(trips.staffUserId, scope.userId), isNull(trips.staffUserId));
 }
 
 /** Trips with board flags (owner pay flags only with `economics`), and how to reach the guest on a quote that's ending or a balance that's overdue. */
@@ -171,9 +166,7 @@ async function leadsToAnswer(q: Queryable, scope: StaffScope): Promise<LeadFacts
       and(
         eq(inquiries.status, "NEW"),
         isNull(inquiries.firstRepliedAt),
-        scope.viewAll
-          ? undefined
-          : or(eq(inquiries.staffUserId, scope.userId), isNull(inquiries.staffUserId))
+        leadsInScope(scope)
       )
     );
   return rows.map((r) => ({
@@ -214,7 +207,7 @@ async function requestsToAnswer(q: Queryable, scope: StaffScope): Promise<Reques
         eq(trips.stage, "REQUESTED"),
         eq(trips.bookedVia, "REQUEST"),
         eq(trips.hiddenUntilPaid, false),
-        tripScope(scope)
+        tripsInScope(scope)
       )
     );
   return rows.map((r) => ({
@@ -278,7 +271,7 @@ async function tripBoatGaps(
         isNull(tripBoats.removedAt),
         gt(tripBoats.startsAt, now),
         or(isNull(tripBoats.ownerConfirmedAt), isNull(tripBoats.captainUserId)),
-        tripScope(scope)
+        tripsInScope(scope)
       )
     );
   return rows.map((r) => ({

@@ -22,11 +22,16 @@ import type { TripActionResult } from "../../trip-page.types";
  * a captain over their passenger limit, a calendar clash), it asks
  * "continue anyway?" and calls fn(true), which sends acknowledgeWarnings.
  * Then it toasts the result and refreshes the page. `inlineError` skips the
- * error toast for a caller that shows the error itself (a row being edited).
+ * error toast for a caller that shows the error itself (a row being edited),
+ * or for the errors it picks.
  */
 export type RunTripAction = <T>(
   fn: (acknowledgeWarnings: boolean) => Promise<TripActionResult<T>>,
-  opts?: { quiet?: boolean; refresh?: boolean; inlineError?: boolean }
+  opts?: {
+    quiet?: boolean;
+    refresh?: boolean;
+    inlineError?: boolean | ((error: string) => boolean);
+  }
 ) => Promise<{ ok: true; data: T } | { ok: false; error: string }>;
 
 const RunnerContext = createContext<RunTripAction | null>(null);
@@ -64,7 +69,9 @@ export function TripRunnerProvider({ children }: { children: ReactNode }) {
         if (opts.refresh !== false) router.refresh();
         return { ok: true, data: result.data };
       }
-      if (!opts.inlineError) {
+      const inline =
+        typeof opts.inlineError === "function" ? opts.inlineError(result.error) : opts.inlineError;
+      if (!inline) {
         toast({
           title: "That didn't go through",
           description: result.error,

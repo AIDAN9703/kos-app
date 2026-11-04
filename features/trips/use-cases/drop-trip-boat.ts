@@ -10,6 +10,7 @@ import { getLines } from "../queries/trip-lines.reads";
 import { deleteLinesForTripBoat } from "../queries/trip-lines.writes";
 import {
   actorUserId,
+  assertMayChangeTrip,
   assertOnTrip,
   assertOpenTrip,
   cancelCheckouts,
@@ -25,19 +26,20 @@ import { tellCaptainOff, tellOwnerOff } from "./owner-answer-steps";
 /**
  * Rule 7.5: the boat's lines go, and its owner pay waits on a decision.
  *
- * Needs trip:edit, on an open trip, and the trip keeps at least one boat (to
- * close it, mark it lost or cancel it). The boat's dates are released and the
- * service fee is rebuilt on what's left; a discount larger than what's left is
- * cut to it, and a discount whose share of what's left goes over the brokers'
- * limit needs an admin (rule 13). Any refund is staff's call (9.1). The owner pay stays as it was,
- * and its payout waits (DROPPED_AWAITING_DECISION) until staff set it again
- * (9.3). If the boat was the last one unconfirmed, the trip is Confirmed.
+ * Needs trip:draft on a trip not booked yet, or trip:edit (assertMayChangeTrip),
+ * on an open trip, and the trip keeps at least one boat (to close it, mark it
+ * lost or cancel it). The boat's dates are released and the service fee is
+ * rebuilt on what's left; a discount larger than what's left is cut to it,
+ * and a discount whose share of what's left grows needs the team (rule 13).
+ * Any refund is staff's call (9.1). The owner pay stays as it was, and its
+ * payout waits (DROPPED_AWAITING_DECISION) until staff set it again (9.3).
+ * If the boat was the last one unconfirmed, the trip is Confirmed.
  */
 export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void> = async (
   ctx,
   input
 ) => {
-  requireStaff(ctx, { trip: ["edit"] });
+  requireStaff(ctx, { trip: ["draft"] });
   const reason = input.reason.trim();
   if (!reason) {
     throw new RuleError([
@@ -45,6 +47,7 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
     ]);
   }
   const { trip, boats: locked, boat } = await lockTripOfBoat(ctx, input.tripBoatId);
+  assertMayChangeTrip(ctx, trip);
   assertOpenTrip(trip);
   assertOnTrip(trip, boat);
   if (!locked.some((b) => b.removedAt === null && b.id !== boat.id)) {
@@ -90,7 +93,7 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
     ctx,
     trip,
     draftLines({ ...redraft, discountCents: Math.min(redraft.discountCents, Math.max(0, base)) }),
-    // The discount limit compares with the lines before the drop: a smaller base can't stretch it.
+    // The discount rule compares with the lines before the drop: a smaller base can't stretch it.
     { was, data: { why: `${name} dropped`, discountCut }, keepCheckouts: true }
   );
   // Open checkouts were for the total before the boat's lines went.

@@ -39,7 +39,7 @@ build, so nothing is blocked.
     (SCHEMA-REVIEW 4.7). Role changes on its own row that name nothing else don't count
     as history, so a login made by mistake can still be deleted. OK?
   - **What a broker preview shows.** An admin who is also a broker sees, under
-    `/brokers`, only their own and unassigned trips in the list, but can still open any
+    `/brokers`, only their own trips in the list, but can still open any
     trip by its address, because trip access goes by the person's roles, not the
     portal. A real broker gets Not found. Should `/brokers` refuse someone else's trip
     for an admin too, so the preview is exact?

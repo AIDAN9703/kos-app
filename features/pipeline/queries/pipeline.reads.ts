@@ -37,7 +37,7 @@ export interface PipelineFilters {
   now: Date;
 }
 
-/** Which leads and trips the viewer sees: a broker their own and the unassigned ones (section 9). */
+/** Which leads and trips the viewer sees: a broker only their own (section 9). */
 export interface PipelineScope {
   leads: StaffScope | null;
   trips: StaffScope;

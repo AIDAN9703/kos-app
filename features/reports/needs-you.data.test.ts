@@ -3,19 +3,19 @@ import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import type { Policy } from "@/shared/domain/policy";
 import type { NeedsYouFacts } from "./domain/needs-you";
-import { NEEDS_YOU_TYPES } from "./domain/needs-you";
+import { BROKER_TYPES } from "./domain/needs-you";
 
 /**
  * The Needs you door (GET /api/admin/notifications, Today): what a broker
  * gets back. The API is open to brokers (proxy.ts), so the door, not the
- * page, decides: only their own rows, nothing admin-only, no owner's phone.
- * Owner pay to send waits for a super admin, with no button for anyone else.
+ * page, decides: only the rows about their own trips and leads they can act
+ * on, no owner's name or phone. Owner pay to send waits for a super admin,
+ * with no button for anyone else.
  */
 
 const mocks = vi.hoisted(() => ({
   user: null as SessionUser | null,
   needsYouFacts: vi.fn(),
-  teamBroker: false,
 }));
 
 vi.mock("@/database/client", () => ({ db: { name: "db" } }));
@@ -24,9 +24,6 @@ vi.mock("@/features/app-settings/queries/policy.reads", () => ({
 }));
 vi.mock("@/features/reports/queries/needs-you.reads", () => ({
   needsYouFacts: mocks.needsYouFacts,
-}));
-vi.mock("@/features/commissions/queries/brokers.reads", () => ({
-  getBrokerOfUser: async () => ({ isTeam: mocks.teamBroker }),
 }));
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
@@ -72,7 +69,7 @@ const SUPER_ADMIN = staff("u-super", ["admin", "superadmin"]);
 const ADMIN_BROKER = staff("u-broker", ["admin", "broker"]);
 const theirs = { userId: BROKER.id, name: "Ana Broker" };
 
-/** What reads that leaked would give: the broker's boats with the owner's phone, and admin-only facts. */
+/** What reads that leaked would give: the broker's boats with the owner's phone, other people's leads, and admin-only facts. */
 function leakyFacts(): NeedsYouFacts {
   const gap = {
     tripId: "t1",
@@ -91,9 +88,21 @@ function leakyFacts(): NeedsYouFacts {
     declineReason: null,
     dateTakenAt: null,
   };
+  const lead = {
+    inquiryId: "i1",
+    customerName: "Priya Shah",
+    createdAt: soon(-0.1),
+    replyDueAt: soon(0.9),
+    guestCount: 8,
+    preferredDate: null,
+    destination: null,
+  };
   return {
     trips: [],
-    leads: [],
+    leads: [
+      { ...lead, assignee: theirs },
+      { ...lead, inquiryId: "i9", assignee: { userId: "u-luke", name: "Luke" } },
+    ],
     requests: [],
     gaps: [
       { ...gap, tripBoatId: "tb1", assignee: theirs },
@@ -121,7 +130,6 @@ function leakyFacts(): NeedsYouFacts {
 }
 
 beforeEach(() => {
-  mocks.teamBroker = false;
   mocks.needsYouFacts.mockReset();
   mocks.needsYouFacts.mockResolvedValue(leakyFacts());
 });
@@ -139,28 +147,16 @@ describe("getNeedsYou", () => {
     );
   });
 
-  it("gives a broker only their own rows, nothing admin-only, and no owner's phone", async () => {
+  it("gives a broker only their own rows they can act on, and no owner's name or phone", async () => {
     mocks.user = BROKER;
     const vm = await getNeedsYou();
-    expect(vm.rows.map((r) => r.id)).toEqual(["OWNER_OK:tb1"]);
-    expect(vm.rows.every((r) => r.call === null)).toBe(true);
-    expect(vm.rows.some((r) => NEEDS_YOU_TYPES[r.type].adminOnly)).toBe(false);
-    expect(vm.rows[0].href).toBe("/brokers/trips/t1");
+    expect(vm.rows.map((r) => r.id)).toEqual(["LEAD_REPLY:i1"]);
+    expect(vm.rows.every((r) => BROKER_TYPES.includes(r.type))).toBe(true);
+    expect(vm.rows[0].href).toBe("/brokers/trips/leads/i1");
+    expect(JSON.stringify(vm.rows)).not.toContain("Harbor Line");
+    expect(JSON.stringify(vm.rows)).not.toContain("+13055550142");
     // Only their own trip counts toward Waiting on owners.
     expect(vm.waitingOnOwners).toBe(1);
-  });
-
-  it("names the owner to a team broker, and reads 'the owner' to an outside one (PORTALS 5.1)", async () => {
-    mocks.user = BROKER;
-    expect((await getNeedsYou()).rows[0]).toMatchObject({
-      title: "Waiting on the owner's OK",
-      action: { label: "Answer for the owner", ownerName: "the owner" },
-    });
-    mocks.teamBroker = true;
-    expect((await getNeedsYou()).rows[0]).toMatchObject({
-      title: "Waiting on Harbor Line's OK",
-      action: { label: "Answer for Harbor Line" },
-    });
   });
 
   it("gives an admin every row, with the owner's phone to call", async () => {
@@ -190,9 +186,8 @@ describe("getNeedsYou", () => {
       expect.anything(),
       { economics: false, admin: false, cronsScheduled: false }
     );
-    expect(vm.rows.map((r) => r.id)).toEqual(["OWNER_OK:tb1"]);
-    expect(vm.rows[0].href).toBe("/brokers/trips/t1");
-    expect(vm.rows.every((r) => r.call === null)).toBe(true);
+    expect(vm.rows.map((r) => r.id)).toEqual(["LEAD_REPLY:i1"]);
+    expect(vm.rows[0].href).toBe("/brokers/trips/leads/i1");
   });
 
   it("shows an admin the Zelle to send waiting for a super admin, and a super admin Mark sent", async () => {

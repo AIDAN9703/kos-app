@@ -60,6 +60,7 @@ const rowColumns = {
   firstRepliedAt: inquiries.firstRepliedAt,
   convertedTripId: trips.id,
   closeReason: inquiries.closeReason,
+  createdByUserId: inquiries.createdByUserId,
   createdAt: inquiries.createdAt,
   dbNow: sql<Date>`now()`.mapWith((v: string | Date) => new Date(v)),
 };
@@ -118,15 +119,19 @@ function likeContains(text: string): string {
 }
 
 /**
+ * The leads a staff member sees (section 9): a broker only their own, an
+ * admin all (no condition). Every lead list and report reads it.
+ */
+export function leadsInScope(scope: StaffScope): SQL | undefined {
+  return scope.viewAll ? undefined : eq(inquiries.staffUserId, scope.userId);
+}
+
+/**
  * The WHERE of a lead list (over inquiry, joined to customer and a left-joined
- * boat): what the scope may see, then the filters. A broker sees their own and
- * the unassigned ones; an admin all (section 9).
+ * boat): what the scope may see (leadsInScope), then the filters.
  */
 export function leadListConditions(f: Omit<InquiryFilters, "page" | "pageSize">, scope: StaffScope): SQL[] {
-  const where: (SQL | undefined)[] = [];
-  if (!scope.viewAll) {
-    where.push(or(eq(inquiries.staffUserId, scope.userId), isNull(inquiries.staffUserId)));
-  }
+  const where: (SQL | undefined)[] = [leadsInScope(scope)];
   if (f.status && f.status.length > 0) where.push(inArray(inquiries.status, f.status));
   if (f.staff === "me") where.push(eq(inquiries.staffUserId, scope.userId));
   else if (f.staff === "unassigned") where.push(isNull(inquiries.staffUserId));

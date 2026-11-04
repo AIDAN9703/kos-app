@@ -42,8 +42,8 @@ lists every one for Luke to confirm or change._
     the portal at any time.
   - KOS is the owner of record for its own 2 boats, which have no owner pay.
 - **2.4** **Staff.** Super admins (Aidan and Luke), admins (the team) and brokers
-  (sales). One person can hold several roles, and can also be a customer or a captain.
-  What each may do is section 13.
+  (sales, for their own clients). One person can hold several roles, and can also be a
+  customer or a captain. What each may do is section 13.
 - **2.5** **Captains and crew** are KOS employees, paid through payroll outside the
   app. The app records who's on each trip and what they cost KOS.
 - **2.6** **Brokers** bring deals to KOS or work on them. Some are on the KOS team and
@@ -99,7 +99,7 @@ Every trip's price is a list of lines:
 | Cleaning | The boat's cleaning fee, if it has one. |
 | Add-ons | Catering, decorations and so on. Each has a guest price and what it costs KOS. Vendors are paid outside the app. Owners get no share. |
 | Service fee | **One fee on every trip, however the guest pays: a flat 3.99%**, on the charter, cleaning and add-ons ❓. |
-| Discount | Staff can add one. Brokers can give up to 10% ❓; more needs an admin. Promo codes later. |
+| Discount | The KOS team can add one; brokers can't, and price at the rate card or above (2026-11-03). Promo codes later. |
 | Sales tax | None, until the accountant says otherwise ⚖️. |
 
 - **4.1** The guest sees the **full price**, service fee included, from the first price
@@ -135,8 +135,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
   No account is needed. Staff reply. If it leads to a booking, staff start a trip from
   the inquiry, and the inquiry is marked Converted, so conversion can be reported.
   Otherwise it's Closed, with a reason.
-- **5.2** Each inquiry and trip has one staff owner. Brokers can take unassigned ones, and
-  admins can reassign.
+- **5.2** Each inquiry and trip has one staff owner. Admins take unassigned ones and
+  reassign; a broker works only the ones assigned to them (13.3).
 - **5.3** The site promises a reply within 24 hours. Staff are alerted before that time
   runs out.
 - **5.4** A booking a guest makes on Boatsetter or GetMyBoat for one of KOS's listings
@@ -302,11 +302,12 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 | Action | Broker (sales) | Admin | Super admin |
 |---|---|---|---|
-| Inquiries, customers, trips and quotes | ✓ | ✓ | ✓ |
-| Record a Zelle, cash or check payment | ✓ | ✓ | ✓ |
-| Confirm a trip, assign a captain | ✓ | ✓ | ✓ |
-| Give a discount up to 10% ❓ | ✓ | ✓ | ✓ |
-| A bigger discount, "pay later", cancelling a paid trip | | ✓ | ✓ |
+| Leads and quotes for their own clients: price from the rate card plus add-ons, change it until it's booked, send it | ✓ | ✓ | ✓ |
+| Every lead, trip and guest; claim or assign one; Brought by | | ✓ | ✓ |
+| Record a Zelle, cash or check payment | | ✓ | ✓ |
+| The owner's yes, assign a captain or crew, confirm a trip | | ✓ | ✓ |
+| A discount, or a price under the rate card | | ✓ | ✓ |
+| Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ | ✓ |
 | Owner records, and making someone a captain or crew | | ✓ | ✓ |
 | Read the settings | | ✓ | ✓ |
 | Refunds | | | ✓ |
@@ -318,6 +319,24 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 - **13.1** Every money action is logged: who, when, and what changed.
 - **13.2** No two-factor sign-in, for anyone (Luke, 2026-11-02).
+- **13.3** **A broker's own clients** (Aidan and Luke, 2026-11-02). A broker sees and
+  works only the leads and trips assigned to them: there's no shared pool to claim
+  from. Their guest search finds only their own clients (a guest on their own trips or
+  leads, or on a trip they brought). An email or phone that's anyone else's is refused,
+  "Already a KOS guest. Ask the team to add this trip for you.", and nothing about that
+  guest is shown. A broker changes a guest's record only when the guest is theirs alone
+  and has no login of their own.
+- **13.4** **What a broker never sees or sets:** owners' names and contacts, KOS's
+  margin, owner pay, other brokers' rates, and Brought by (a trip a broker makes, or a
+  lead they logged turned into a trip, is always brought by them; a lead the team gave
+  them stays KOS's). Their bell, and the team emails they get, hold only steps on their
+  own leads and trips that they can take themselves: an answer, a quote about to lapse,
+  a late balance.
+- **13.5** **A broker prices from the rate card** (2026-11-03). A charter, cleaning or
+  add-on at its listed price or above; an amount the trip already has may stay. A length
+  the boat has no rate for is the team's to price, and a trip a broker moves is priced
+  from the rate for its new length. A marketplace channel (Boatsetter, GetMyBoat) has no
+  service fee, so only the team logs one, unless the lead came in by it.
 
 ## 14. Messages
 
@@ -373,7 +392,7 @@ Nothing here blocks the data model, and each item has a default.
 | 5 | Fuel | Included in the price |
 | 6 | The captain | Included in the charter price, not a separate line |
 | 7 | Owner pay when a trip is cancelled | Their share of whatever KOS keeps |
-| 8 | Discounts | Brokers up to 10%; more needs an admin |
+| 8 | Discounts | The KOS team only; brokers price at the rate card or above (decided 2026-11-03) |
 | 9 | Greece | Sold in euros? Are Greek owners paid in euros? |
 | 10 | Big yachts and charter companies with their own crew | Does a KOS captain still go? |
 | 11 | Bookings made on Boatsetter or GetMyBoat | Entered as a KOS trip, paid by the platform |

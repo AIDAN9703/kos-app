@@ -17,14 +17,15 @@ export const statement = {
   // user + session management for the admin plugin (list, ban, impersonate…)
   ...defaultStatements,
   // The rebuild's statements (ARCHITECTURE section 9). WHICH rows stays a
-  // query's job: a broker sees their own and the unassigned ones.
+  // query's job: a broker sees only their own.
   inquiry: ["view", "view-all", "create", "edit", "claim", "assign"],
-  customer: ["view", "edit"],
+  customer: ["view", "view-all", "edit"],
   trip: [
     "view",
     "view-all",
     "create",
-    "edit",
+    "draft", // change a trip until it's booked: its details, boats and notes
+    "edit", // change a trip at any stage, and the team's changes: Brought by, no-show, reopen, cancel
     "price",
     "send",
     "claim",
@@ -32,7 +33,7 @@ export const statement = {
     "confirm",
     "mark-lost",
     "cancel-paid", // cancel a trip that received money (with nothing received, it's mark-lost)
-    "discount-over-limit", // a discount above broker_max_discount_bps
+    "discount", // a discount, or a price under the rate card
     "pay-later",
     "set-schedule",
     "owner-pay",
@@ -82,15 +83,15 @@ export const roles = {
     settings: [...statement.settings],
     team: [...statement.team],
   }),
-  // Works deals in the broker portal (/brokers): the deals assigned to them,
-  // plus new ones they create. Sees boats to price trips and records off-card
-  // payments; never the company's margins, refunds, settings or other people's
-  // deals.
+  // An outside broker, in the broker portal (/brokers): quotes for their own
+  // clients. Adds a lead or a trip, prices it from the rate card plus add-ons,
+  // changes it until it's booked (draft), sends the quote and the pay link,
+  // and sees their own commission and the boats. The KOS team does the rest:
+  // claiming, the owner's yes, captains, payments, discounts, closing a trip.
   broker: ac.newRole({
-    inquiry: ["view", "create", "edit", "claim"],
+    inquiry: ["view", "create", "edit"],
     customer: ["view", "edit"],
-    trip: ["view", "create", "edit", "price", "send", "claim", "confirm", "mark-lost"],
-    payment: ["record-manual"],
+    trip: ["view", "create", "draft", "price", "send"],
     commission: ["view-own"],
     boat: ["view"],
   }),

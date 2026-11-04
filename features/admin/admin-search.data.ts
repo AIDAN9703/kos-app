@@ -246,10 +246,10 @@ export async function searchAdmin(rawQuery: string): Promise<AdminSearchHit[]> {
 }
 
 /**
- * The broker portal's search (PORTALS 5.1, 3.3): their own and the
- * unassigned trips (by number, guest or boat) and leads, the same scope as
- * their Trips list, opening under /brokers. No people, owners, boats or
- * amounts: those reach the company's records.
+ * The broker portal's search (PORTALS 5.1, 3.3): their own trips (by
+ * number, guest or boat) and leads, the same scope as their Trips list,
+ * opening under /brokers. No people, owners, boats or amounts: those reach
+ * the company's records.
  */
 export async function searchBroker(rawQuery: string): Promise<AdminSearchHit[]> {
   const user = await assertCan({ trip: ["view"], inquiry: ["view"] });

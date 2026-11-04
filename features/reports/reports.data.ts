@@ -24,8 +24,8 @@ import {
  * The desk's doors (rules 6.8 and 15): headline numbers, the monthly trend, Needs attention (the
  * assistant's list), outstanding balances and the fleet's leaders. Company-wide figures and money
  * need every trip and the company's economics (trip:view-all + trip:view-economics), so they're
- * admins'. Needs attention works for any staff member: a broker gets their own trips and
- * inquiries plus the unassigned ones, without owner pay (section 9). Today's Needs you, Next 7
+ * admins'. Needs attention works for any staff member: a broker gets only their own trips and
+ * inquiries, without owner pay (section 9). Today's Needs you, Next 7
  * days and Recent money, and the bell, are in needs-you.data.ts and today.data.ts.
  */
 

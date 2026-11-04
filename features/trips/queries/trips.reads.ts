@@ -186,12 +186,19 @@ export function hasActiveBoat(q: Queryable, where: SQL | undefined): SQL {
   );
 }
 
+/**
+ * The trips a staff member sees (section 9): a broker only their own, an
+ * admin all (no condition). Every trip list and report reads it.
+ */
+export function tripsInScope(scope: StaffScope): SQL | undefined {
+  return scope.viewAll ? undefined : eq(trips.staffUserId, scope.userId);
+}
+
 /** The WHERE of a trip list: never a hidden Instant Book trip (risk 16), and only what the scope may see. */
 export function listConditions(q: Queryable, f: TripListFilters, scope: StaffScope): SQL[] {
   const conds: SQL[] = [eq(trips.hiddenUntilPaid, false)];
-  if (!scope.viewAll) {
-    conds.push(or(eq(trips.staffUserId, scope.userId), isNull(trips.staffUserId))!);
-  }
+  const inScope = tripsInScope(scope);
+  if (inScope) conds.push(inScope);
   if (f.stages && f.stages.length > 0) conds.push(inArray(trips.stage, f.stages));
   if (f.staff === "me") conds.push(eq(trips.staffUserId, scope.userId));
   else if (f.staff === "unassigned") conds.push(isNull(trips.staffUserId));
@@ -254,8 +261,7 @@ export function listConditions(q: Queryable, f: TripListFilters, scope: StaffSco
 
 /**
  * The trip ids for a list, in its sort, one page of them. Always
- * hidden_until_paid = false. A broker's scope is their own trips plus the
- * unassigned ones.
+ * hidden_until_paid = false. A broker's scope is their own trips.
  *
  * Filtering by an attention flag works the flags out in TypeScript for every
  * candidate, then pages (risk 17: fine at KOS volume). It reads the policy and

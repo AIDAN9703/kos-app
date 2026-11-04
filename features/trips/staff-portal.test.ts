@@ -33,9 +33,10 @@ describe("portalCan", () => {
       expect(portalCan(user, "broker", { trip: ["owner-pay"] })).toBe(false);
       expect(portalCan(user, "broker", { payment: ["refund"] })).toBe(false);
       expect(portalCan(user, "broker", { boat: ["block"] })).toBe(false);
+      expect(portalCan(user, "broker", { payment: ["record-manual"] })).toBe(false);
       // What a broker may do stays.
       expect(portalCan(user, "broker", { trip: ["create"] })).toBe(true);
-      expect(portalCan(user, "broker", { payment: ["record-manual"] })).toBe(true);
+      expect(portalCan(user, "broker", { trip: ["draft"] })).toBe(true);
     }
   });
 
@@ -43,7 +44,8 @@ describe("portalCan", () => {
     for (const portal of ["admin", "broker"] as const) {
       expect(portalCan(broker, portal, { trip: ["view-economics"] })).toBe(false);
       expect(portalCan(broker, portal, { trip: ["assign"] })).toBe(false);
-      expect(portalCan(broker, portal, { trip: ["claim"] })).toBe(true);
+      expect(portalCan(broker, portal, { trip: ["claim"] })).toBe(false);
+      expect(portalCan(broker, portal, { trip: ["send"] })).toBe(true);
     }
   });
 

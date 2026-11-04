@@ -1,8 +1,7 @@
-import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { logEvent } from "@/features/history/log";
 import { settleTripBoatPayoutFlow } from "@/features/owner-payouts/use-cases/settle-trip-boat-payout.flow";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { requireActorCan } from "@/shared/lib/auth/actor";
+import { actorCan, requireActorCan } from "@/shared/lib/auth/actor";
 import { RuleError } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
 import {
@@ -12,7 +11,12 @@ import {
   tripTotalCents,
   type PayoutHold,
 } from "@/shared/money";
-import { discountOverLimit, type DraftLine, type PriceInput } from "../domain/pricing";
+import {
+  DISCOUNT_REFUSED,
+  underListPrice,
+  type DraftLine,
+  type PriceInput,
+} from "../domain/pricing";
 import { getBoatRuleFacts, getTripBoats } from "../queries/trip-boats.reads";
 import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getAddOnPrices, getLines } from "../queries/trip-lines.reads";
@@ -38,6 +42,15 @@ export {
   type PricingBoat,
 } from "./price-boats";
 
+/**
+ * The rate card is the floor for staff who can't discount (rule 13: a
+ * broker): a charter, cleaning or catalog add-on typed under its listed
+ * price is refused. The team (trip:discount) and the system go lower.
+ */
+export function rateCardFloor(ctx: Ctx): boolean {
+  return !actorCan(ctx.actor, { trip: ["discount"] });
+}
+
 /** The trip's active boats, in order, with their rule facts and rates. */
 export async function loadPricingBoats(ctx: Ctx, tripId: string): Promise<PricingBoat[]> {
   const rows = await getTripBoats(ctx.tx, tripId);
@@ -56,14 +69,17 @@ export async function loadPricingBoats(ctx: Ctx, tripId: string): Promise<Pricin
  * The add-on lines for these picks. A catalog add-on is priced for the boat
  * it's on (the boat's price, else the catalog's; nothing for a complimentary
  * one), and its cost to KOS is the unit cost × quantity. Staff may override
- * the price, or add a one-off with a label and a price. A guest may only pick
- * add-ons the boat offers, at the boat's price.
+ * the price (a broker only upward: rateCardFloor), or add a one-off with a
+ * label and a price. A broker may keep an add-on the trip already has
+ * (`current`) at its price, no more of it. A guest may only pick add-ons the
+ * boat offers, at the boat's price.
  */
 export async function resolveAddOns(
   ctx: Ctx,
   picks: readonly AddOnSelection[],
   boats: readonly PricingBoat[],
-  mode: "staff" | "guest"
+  mode: "staff" | "guest",
+  current: readonly TripLineRow[] = []
 ): Promise<PriceInput["addOns"]> {
   const boatOf = new Map(boats.map((b) => [b.row.id, b.row.boatId]));
   const prices = await getAddOnPrices(
@@ -74,6 +90,7 @@ export async function resolveAddOns(
   const bad = (message: string): never => {
     throw new RuleError([{ code: "ADD_ON", message, hard: true }]);
   };
+  const floor = mode === "staff" && rateCardFloor(ctx);
   return picks.map((p) => {
     if (!Number.isSafeInteger(p.quantity) || p.quantity < 1) {
       bad("An add-on's quantity must be a whole number, 1 or more.");
@@ -99,13 +116,19 @@ export async function resolveAddOns(
     if (!price) return bad("That add-on isn't in the catalog.");
     if (mode === "guest" && (!price.offered || !price.active))
       bad(`${price.name} isn't offered on this boat.`);
-    const unitCents =
-      mode === "staff" && p.unitCents !== undefined
-        ? p.unitCents
-        : price.complimentary
-          ? 0
-          : price.priceCents;
+    const listCents = price.complimentary ? 0 : price.priceCents;
+    const unitCents = mode === "staff" && p.unitCents !== undefined ? p.unitCents : listCents;
     if (unitCents === null) return bad(`${price.name} has no price yet: enter one.`);
+    const kept = current.some(
+      (l) =>
+        l.kind === "ADD_ON" &&
+        l.addOnId === price.addOnId &&
+        l.tripBoatId === p.tripBoatId &&
+        l.unitCents === unitCents &&
+        l.quantity >= p.quantity
+    );
+    const under = floor && !kept ? underListPrice(price.name, unitCents, listCents) : [];
+    if (under.length > 0) throw new RuleError(under);
     return {
       tripBoatId: p.tripBoatId,
       addOnId: price.addOnId,
@@ -118,58 +141,41 @@ export async function resolveAddOns(
   });
 }
 
-/** What trip.priced records about a discount over the brokers' limit. */
+/** What trip.priced records about a discount on the new lines. */
 export interface DiscountCheck {
-  discountOverLimit: true;
   discountBps: number;
-  maxDiscountBps: number;
-  /** "admin": this rewrite needed trip:discount-over-limit; "kept": an allowed discount's share didn't grow. */
+  /** "admin": this rewrite needed trip:discount; "kept": a discount already given didn't grow. */
   allowedBy: "admin" | "kept";
 }
 
+const isDiscount = (l: { kind: string }) => l.kind === "DISCOUNT";
+
 /**
- * Rule 13's discount limit, on every rewrite of the lines: a discount above
- * broker_max_discount_bps of what it comes off needs trip:discount-over-limit
- * when the new lines put it over the limit, or raise its share of that base.
- * A discount an admin already allowed doesn't stop a broker repricing the
- * rest, but a cheaper boat, fewer add-ons or a dropped boat can't stretch it:
- * the share is compared, not the amount. Null when the discount is within
- * the limit.
+ * Rule 13, on every rewrite of the lines: a discount is the team's
+ * (trip:discount). A broker may reprice the rest of a trip the team has
+ * discounted, but a cheaper boat, fewer add-ons or a dropped boat can't
+ * stretch the discount: its share of what it comes off is compared, not the
+ * amount. Null when the new lines have no discount.
  */
-export async function checkDiscountLimit(
+export function checkDiscount(
   ctx: Ctx,
   was: readonly TripLineRow[],
   next: readonly DraftLine[]
-): Promise<DiscountCheck | null> {
-  const { brokerMaxDiscountBps: maxBps } = await getPolicy(ctx.tx);
-  if (!discountOverLimit(next, maxBps)) return null;
-  const priced = was.filter(
-    (l): l is TripLineRow & { kind: DraftLine["kind"] } => l.kind !== "REFUND_CREDIT"
-  );
+): DiscountCheck | null {
+  if (!next.some(isDiscount)) return null;
   const discountBps = discountBpsOfBase(
     next.map((l) => ({ kind: l.kind, amountCents: l.unitCents * l.quantity }))
   );
-  const grew = !discountOverLimit(priced, maxBps) || discountBps > discountBpsOfBase(priced);
-  if (grew) {
-    requireActorCan(
-      ctx.actor,
-      { trip: ["discount-over-limit"] },
-      `A discount over ${maxBps / 100}% needs an admin.`
-    );
-  }
-  return {
-    discountOverLimit: true,
-    discountBps,
-    maxDiscountBps: maxBps,
-    allowedBy: grew ? "admin" : "kept",
-  };
+  const grew = !was.some(isDiscount) || discountBps > discountBpsOfBase(was);
+  if (grew) requireActorCan(ctx.actor, { trip: ["discount"] }, DISCOUNT_REFUSED);
+  return { discountBps, allowedBy: grew ? "admin" : "kept" };
 }
 
 /**
  * Writes the lines and logs trip.priced with the lines and totals before and
- * after. Every rewrite goes through the discount limit first (`was`: the
- * lines it started from, default the trip's lines now); a discount over the
- * limit is recorded in the event. When the total moved, open checkouts are
+ * after. Every rewrite goes through the discount rule first (`was`: the
+ * lines it started from, default the trip's lines now); a discount is
+ * recorded in the event. When the total moved, open checkouts are
  * cancelled (their amount is stale) unless `keepCheckouts`.
  */
 export async function writePricedLines(
@@ -183,7 +189,7 @@ export async function writePricedLines(
     was?: readonly TripLineRow[];
   } = {}
 ): Promise<{ eventId: string; totalBeforeCents: number; totalAfterCents: number }> {
-  const discount = await checkDiscountLimit(ctx, o.was ?? (await getLines(ctx.tx, trip.id)), lines);
+  const discount = checkDiscount(ctx, o.was ?? (await getLines(ctx.tx, trip.id)), lines);
   const { before, after } = await replacePricedLines(ctx.tx, trip.id, lines, actorUserId(ctx));
   const totalBeforeCents = tripTotalCents(before);
   const totalAfterCents = tripTotalCents(after);

@@ -28,13 +28,14 @@ import { useRowRun } from "./use-row-run";
  * Trips' tables (PORTALS 9.2): the Leads table (LeadsTable) over the trips
  * table, each with its own columns. The trips table is Trip · Guest · Boat
  * and when · Next · Total · Paid · KOS keeps (admins, can be hidden) ·
- * Assigned, at fixed widths so the columns stay put from lane to lane. Each
- * row is washed in its stage's color, and its Trip cell carries the ref, the
- * stage chip and the emblems (payment, captain, the owner's answer). A row
- * opens the trip; the Next button does its job in place (a dialog) or opens
- * where the job is; Claim and Assign work from the row. On a phone each trip
- * is a block: guest, ref, chip and emblems, boat and when, then Next full
- * width; the Leads panel and the trips scroll together.
+ * Assigned (admins), at fixed widths so the columns stay put from lane to
+ * lane. Each row is washed in its stage's color, and its Trip cell carries
+ * the ref, the stage chip and the emblems (payment, captain, the owner's
+ * answer). A row opens the trip; the Next button does its job in place (a
+ * dialog) or opens where the job is; admins claim and assign from the row.
+ * A broker's rows are all their own, so they get no Assigned column. On a
+ * phone each trip is a block: guest, ref, chip and emblems, boat and when,
+ * then Next full width; the Leads panel and the trips scroll together.
  */
 
 const PAID_DOT: Record<PaidState, string> = {
@@ -198,6 +199,7 @@ export function TripsList({
   viewerId: string;
   /** Who a row can go to (admins); empty for brokers. */
   staff: StaffOption[];
+  /** The Assigned column, with Claim and Assign (admins). */
   canAssign: boolean;
   showKosKeeps: boolean;
 }) {
@@ -214,7 +216,6 @@ export function TripsList({
       assigned={row.assigned}
       viewerId={viewerId}
       staff={staff}
-      canAssign={canAssign}
       claimable={claimable(row)}
       busy={busy === row.key}
       onClaim={() => run(row.key, () => claimTripAction(row.id))}
@@ -309,7 +310,7 @@ export function TripsList({
                           </div>
                         </div>
                         {/* No column headers on a phone: a bare "—" would read as a stray mark. */}
-                        {row.assigned || claimable(row) ? assignedCell(row) : null}
+                        {canAssign && (row.assigned || claimable(row)) ? assignedCell(row) : null}
                       </div>
                       <div className="flex items-end justify-between gap-3">
                         <div className="min-w-0">
@@ -353,7 +354,7 @@ export function TripsList({
                       <col className={COLS.total} />
                       <col className={COLS.paid} />
                       {showKosKeeps ? <col className={COLS.keeps} /> : null}
-                      <col className={COLS.assigned} />
+                      {canAssign ? <col className={COLS.assigned} /> : null}
                     </colgroup>
                     {/* Opaque and above the rows' buttons. */}
                     <thead className="sticky top-0 z-20 bg-glass-solid">
@@ -394,9 +395,11 @@ export function TripsList({
                             </span>
                           </th>
                         ) : null}
-                        <th scope="col" className={HEAD}>
-                          Assigned
-                        </th>
+                        {canAssign ? (
+                          <th scope="col" className={HEAD}>
+                            Assigned
+                          </th>
+                        ) : null}
                       </tr>
                     </thead>
                     <tbody className={ROW_MUTED_SOURCE}>
@@ -473,7 +476,7 @@ export function TripsList({
                               ) : null}
                             </td>
                           ) : null}
-                          <td className={CELL}>{assignedCell(row)}</td>
+                          {canAssign ? <td className={CELL}>{assignedCell(row)}</td> : null}
                         </tr>
                       ))}
                     </tbody>
