@@ -21,10 +21,8 @@ import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { sumCents } from "@/shared/money";
 import type { OwnerPayoutSetup, PayoutRecord } from "./payout.types";
 import {
-  directDepositOutlook,
   getPayoutAccount,
   getPayoutSetup,
-  owedNowByOwner,
   payoutLines,
   tripBoatLabels,
 } from "./queries/payouts.reads";
@@ -38,9 +36,6 @@ import * as payoutUseCases from "./use-cases";
  * payouts per trip boat, and take one back by voiding it: a new correcting
  * row, never a delete.
  */
-
-/** How far ahead the direct deposit outlook looks: trips ending in the next two weeks. */
-const OUTLOOK_DAYS = 14;
 
 const accountIdSchema = z.string().uuid("Owner not found");
 
@@ -164,21 +159,6 @@ export async function getOwnerPayouts(accountId: string): Promise<AdminOwnerPayo
     upcomingHeldCents: sumCents(upcoming.map((l) => l.position.heldCents)),
     canManage: can(me, { payout: ["manage"] }),
   };
-}
-
-/** What direct deposit owners will be paid from KOS's Stripe balance soon (keep it there). */
-export async function getDirectDepositOutlook(): Promise<{
-  dueNowCents: number;
-  comingCents: number;
-}> {
-  await assertCan({ payout: ["view"] });
-  return directDepositOutlook(db, OUTLOOK_DAYS, new Date());
-}
-
-/** Owed now per owner (trip over, nothing holding it, not yet paid), for the owners list. */
-export async function getOwedNowByOwner(): Promise<Map<string, number>> {
-  await assertCan({ payout: ["view"] });
-  return owedNowByOwner(db, new Date());
 }
 
 /**

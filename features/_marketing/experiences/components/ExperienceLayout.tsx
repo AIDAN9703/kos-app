@@ -13,7 +13,6 @@ interface ExperienceLayoutProps {
   buttonText: string;
   buttonLink: string;
   heroAlt?: string;
-  imageOverlayColor?: string;
   faqs?: Array<{
     question: string;
     answer: string;

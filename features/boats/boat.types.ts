@@ -29,27 +29,20 @@ export const PUBLIC_BOAT_FIELDS = [
   "yearBuilt",
   "lengthFt",
   "bathrooms",
-  "showers",
   "sleeps",
-  "range",
   "features",
   "safetyEquipment",
   "mainImage",
   "galleryImages",
   "cleaningFeeCents",
   "locationLabel",
-  "availableDestinations",
   "dockInfo",
   "parkingInfo",
-  "crewRequired",
-  "crewIncluded",
   "dayCharter",
   "termCharter",
-  "minimumCharterDays",
   "instantBook",
   "fuelIncluded",
   "rules",
-  "specialInstructions",
   "cancellationPolicy",
   "minRentalHours",
   "advanceNoticeHours",
@@ -129,7 +122,6 @@ export interface BoatForAdminSelect {
   mainImage: string | null;
   capacity: number;
   locationLabel: string | null;
-  crewRequired: boolean | null;
   /** The boat's region's zone: trip times are entered and shown in the boat's local time. */
   timezone: string | null;
 }

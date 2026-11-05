@@ -3,7 +3,6 @@ import {
   answerByWords,
   answerWindowHours,
   askSchedule,
-  askShowsPay,
   blocksByDefault,
   changedWords,
   declineBlockKind,
@@ -183,14 +182,6 @@ describe("a no (7.7)", () => {
     expect(declineBlockKind("PRICE")).toBeNull();
     expect(blocksByDefault("BOOKED_ELSEWHERE")).toBe(true);
     expect(blocksByDefault("OTHER")).toBe(false);
-  });
-});
-
-describe("what a viewer sees (4.3)", () => {
-  it("shows the pay to the Owner role and the contact, never a manager", () => {
-    expect(askShowsPay("OWNER")).toBe(true);
-    expect(askShowsPay("CONTACT")).toBe(true);
-    expect(askShowsPay("MANAGER")).toBe(false);
   });
 });
 

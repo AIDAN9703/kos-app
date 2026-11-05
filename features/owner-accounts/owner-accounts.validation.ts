@@ -154,7 +154,5 @@ export const setBoatOwnerSchema = z
     if (v.invite && !v.contactEmail) add("contactEmail", "The invite goes to this email");
   });
 
-export type SetBoatOwnerValues = z.infer<typeof setBoatOwnerSchema>;
-
 /** "Agreed to texts" on the owner face (PORTALS 7.3): ticked after a call, or unticked. */
 export const textsAgreedSchema = z.object({ agreed: z.boolean() });

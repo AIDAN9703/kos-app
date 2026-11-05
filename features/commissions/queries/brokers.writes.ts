@@ -3,7 +3,7 @@ import type { Tx } from "@/database/client";
 import { brokers } from "@/database/schema";
 import { ConflictError, isUniqueViolation } from "@/shared/lib/errors";
 
-/** A new broker. A user (or a Stripe account) can be one broker only: ConflictError. */
+/** A new broker. A user can be one broker only: ConflictError. */
 export async function insertBroker(
   tx: Tx,
   r: typeof brokers.$inferInsert
@@ -14,9 +14,6 @@ export async function insertBroker(
   } catch (error) {
     if (isUniqueViolation(error, "broker_user_id_unique")) {
       throw new ConflictError("That person is already a broker.");
-    }
-    if (isUniqueViolation(error, "broker_stripe_account_id_unique")) {
-      throw new ConflictError("That Stripe account belongs to another broker.");
     }
     throw error;
   }

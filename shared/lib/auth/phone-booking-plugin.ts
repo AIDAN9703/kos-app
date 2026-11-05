@@ -55,7 +55,7 @@ export const phoneBookingPlugin = () =>
        * Create a phone-only account (no password: they sign in with a texted
        * code, or set a password later) for a number that was just verified,
        * then sign it in. Goes through Better Auth's adapter, so the usual
-       * sign-up hooks run (lowercased email, names, E.164 phone, username).
+       * sign-up hooks run (lowercased email, names, E.164 phone).
        * The email isn't verified yet, so it adopts nothing by email.
        */
       signUpPhoneBooking: createAuthEndpoint.serverOnly(

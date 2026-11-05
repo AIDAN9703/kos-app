@@ -1,8 +1,8 @@
 import { addDays, differenceInCalendarDays, format } from "date-fns";
+import { rateLength } from "@/features/boats/boat-presentation";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import type { RateUnit } from "@/shared/domain/values";
 import { charterDayKeys } from "./owner-analytics";
-import { rateLength } from "./owner-presentation";
 import type { OwnerBoat } from "./owner.types";
 
 /**
@@ -111,10 +111,11 @@ export function attentionItems(
       });
     }
     if (found && found.ratesWithoutNet.length > 0) {
+      const lengths = found.ratesWithoutNet.map((r) => rateLength(r.unit, r.quantity));
       items.push({
         id: `${boat.id}:nets`,
         tone: "action",
-        title: `Set what you earn for ${boat.name}'s ${listWords(found.ratesWithoutNet.map(rateLength))}`,
+        title: `Set what you earn for ${boat.name}'s ${listWords(lengths)}`,
         href: `/owner/boats/${boat.id}?tab=rates`,
         cta: "Set your rates",
       });

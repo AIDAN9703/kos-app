@@ -1,5 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
-import type { BlockKind, RateUnit, TripStage } from "@/shared/domain/values";
+import type { BlockKind, TripStage } from "@/shared/domain/values";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import type { PayoutHold, PayoutPosition } from "@/shared/money";
 import type { OwnerBoat, OwnerCharter, OwnerCharterStatus, OwnerPayState } from "./owner.types";
@@ -96,12 +96,6 @@ export function payoutAmount(c: Pick<OwnerCharter, "payoutCents" | "payState">):
   return formatCentsAsWholeDollars(c.payoutCents);
 }
 
-/** "yacht" → "Yacht", "JET_SKI" → "Jet ski". */
-export function categoryLabel(category: string): string {
-  const words = category.toLowerCase().replace(/_/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 type ListingState = Pick<OwnerBoat, "id" | "active" | "managedBy" | "listingStatus">;
 
 /** True while a self-listed boat is still being built or waits for KOS to turn it on. */
@@ -162,12 +156,6 @@ export function tripLength(t: { startsAt: Date; endsAt: Date }): string {
 
 export function guestsLabel(guests: number): string {
   return `${guests} ${guests === 1 ? "guest" : "guests"}`;
-}
-
-/** "4 hours", "1 day", "2 weeks". */
-export function rateLength(r: { unit: RateUnit; quantity: number }): string {
-  const word = r.unit === "HOUR" ? "hour" : r.unit === "DAY" ? "day" : "week";
-  return `${r.quantity} ${word}${r.quantity === 1 ? "" : "s"}`;
 }
 
 /** What an owner blocks dates for, in the block sheet (PORTALS 4.2). */

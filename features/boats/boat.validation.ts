@@ -57,9 +57,7 @@ const boatBaseSchema = z.object({
   /** The legal passenger limit (rule 3.5). Set here for a new boat; after that, in the booking settings. */
   capacity: z.number().int().min(1, "Capacity must be at least 1"),
   bathrooms: z.number().int().nonnegative().optional().nullable(),
-  showers: z.number().int().nonnegative().optional().nullable(),
   sleeps: z.number().int().nonnegative().optional().nullable(),
-  range: z.number().int().nonnegative().optional().nullable(),
 
   // Features
   features: z.array(z.string()).min(1, "At least one feature is required"),
@@ -74,21 +72,16 @@ const boatBaseSchema = z.object({
   // Location
   locationLabel: z.string().optional().nullable(),
   locationCoordinates: z.object({ lat: z.number(), lng: z.number() }).optional().nullable(),
-  availableDestinations: z.array(z.string()).optional().nullable(),
   dockInfo: z.string().optional().nullable(),
   parkingInfo: z.string().optional().nullable(),
 
   // Charter options
-  crewRequired: z.boolean().default(true),
-  crewIncluded: z.boolean().default(true),
   dayCharter: z.boolean().default(true),
   termCharter: z.boolean().default(false),
-  minimumCharterDays: z.number().int().nonnegative().optional().nullable(),
   fuelIncluded: z.boolean().default(false),
 
   // Rules
   rules: z.string().optional().nullable(),
-  specialInstructions: z.string().optional().nullable(),
   cancellationPolicy: z.string().optional().nullable(),
 
   // Documents

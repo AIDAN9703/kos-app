@@ -7,7 +7,7 @@ import { apiSuccess, apiError, apiErrorFrom } from "@/shared/lib/utils/api-helpe
  * One boat in the staff picker shape (shows the current selection).
  */
 export async function GET(
-  request: NextRequest,
+  _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {

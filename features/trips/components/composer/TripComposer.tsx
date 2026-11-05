@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
-import type { Channel, StaffAnswerVia } from "@/shared/domain/values";
+import { isMarketplace, type Channel, type StaffAnswerVia } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatBps, formatCents } from "@/shared/money/cents";
@@ -685,9 +685,7 @@ function ComposerForm({
               label="Channel"
               htmlFor="composer-channel"
               hint={
-                draft.channel === "BOATSETTER" || draft.channel === "GETMYBOAT"
-                  ? "Marketplace trips have no service fee."
-                  : undefined
+                isMarketplace(draft.channel) ? "Marketplace trips have no service fee." : undefined
               }
             >
               <Select value={draft.channel} onValueChange={(c) => set({ channel: c as Channel })}>

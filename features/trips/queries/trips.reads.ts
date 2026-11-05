@@ -33,10 +33,11 @@ import { RULES, type Policy } from "@/shared/domain/policy";
 import { parseTripRef } from "@/shared/domain/trip-ref";
 import type { TripStage } from "@/shared/domain/values";
 import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 import { reminderDates, tripMoney } from "@/shared/money";
 import type { TripListFilters, TripRow } from "../trip.types";
 import { loadTripMoneyFacts } from "./trip-money.reads";
-import { firstStartSql, isUuid, likePattern, tripTimezoneSql } from "./trip-sql";
+import { firstStartSql, likePattern, tripTimezoneSql } from "./trip-sql";
 import { getBoardRows } from "./trip-views.reads";
 
 const HOUR_MS = 3_600_000;

@@ -7,9 +7,6 @@ import type { CaptainSheetFacts } from "../domain/captain-sheet";
 
 /** What the captain's notices read: one trip boat with its trip, guest and captain. */
 
-const SMS_PREFERENCES = ["ALL", "IMPORTANT_ONLY", "NONE"] as const;
-type SmsPreference = (typeof SMS_PREFERENCES)[number];
-
 async function sheetRows(q: Queryable, where: SQL | undefined): Promise<CaptainSheetFacts[]> {
   const rows = await q
     .select({
@@ -34,7 +31,6 @@ async function sheetRows(q: Queryable, where: SQL | undefined): Promise<CaptainS
       captainLastName: users.lastName,
       captainEmail: users.email,
       captainPhone: users.phoneNumber,
-      captainSms: users.smsNotifications,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
@@ -70,9 +66,6 @@ async function sheetRows(q: Queryable, where: SQL | undefined): Promise<CaptainS
               r.captainEmail,
             email: r.captainEmail,
             phone: r.captainPhone,
-            smsNotifications: SMS_PREFERENCES.includes(r.captainSms as SmsPreference)
-              ? (r.captainSms as SmsPreference)
-              : null,
           },
   }));
 }

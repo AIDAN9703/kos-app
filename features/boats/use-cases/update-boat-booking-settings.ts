@@ -220,8 +220,8 @@ async function lockTripsToRepad(
 /**
  * Re-pads the boat's trip busy rows to the new turnaround, in trip boat id
  * order (moveTripBoatBusy keeps each row's kind and expiry). Returns the trip
- * boats whose rows moved. Blocks keep their old padding: availability has no
- * write that re-pads one yet.
+ * boats whose rows moved. The blocks are re-padded right after, in the same
+ * transaction (availability's updateBoatBookingSettingsWithBlocks).
  */
 async function repadTripBusy(
   ctx: Ctx,

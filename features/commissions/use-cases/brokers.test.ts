@@ -35,7 +35,6 @@ const record = (over: Record<string, unknown> = {}) => ({
   phone: null,
   isTeam: false,
   defaultCommissionBps: null,
-  payoutMethod: null,
   zelleContact: null,
   isActive: true,
   notes: null,

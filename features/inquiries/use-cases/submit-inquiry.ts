@@ -15,7 +15,7 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { RULES } from "@/shared/domain/policy";
 import {
-  MARKETPLACE_CHANNELS,
+  isMarketplace,
   type Channel,
   type PreferredTimeOfDay,
   type RegionId,
@@ -74,9 +74,6 @@ function positiveOrNull(
 function isLocalDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 }
-
-const isMarketplace = (channel: Channel) =>
-  (MARKETPLACE_CHANNELS as readonly Channel[]).includes(channel);
 
 /** The team email for a new inquiry (rule 14.5). */
 function newInquiryAlert(i: InquiryRow, input: SubmitInquiryInput) {

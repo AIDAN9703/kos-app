@@ -14,8 +14,6 @@ export function BoatSpecs({ boat }: BoatSpecsProps) {
     { label: "Capacity", value: boat.capacity ? `${boat.capacity} guests` : null },
     { label: "Sleeps", value: boat.sleeps ? `${boat.sleeps} guests` : null },
     { label: "Bathrooms", value: boat.bathrooms },
-    { label: "Showers", value: boat.showers },
-    { label: "Cruising range", value: boat.range ? `${boat.range} nm` : null },
   ].filter((s) => s.value !== null && s.value !== undefined && s.value !== "");
 
   if (specs.length === 0) return null;

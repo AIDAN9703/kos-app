@@ -63,8 +63,6 @@ export interface BoatListingValues {
   addOnNames: string[];
   locationLabel: string | null;
   locationCoordinates: { lat: number; lng: number } | null;
-  crewRequired: boolean;
-  crewIncluded: boolean;
   dayCharter: boolean;
   termCharter: boolean;
   fuelIncluded: boolean;
@@ -79,12 +77,13 @@ const wholeOrNull = (text: string): number | null => (text.trim() === "" ? null 
 const textOrNull = (text: string): string | null => text.trim() || null;
 const join = (parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(" · ");
 
+/** Every boat comes with its captain and crew, so Includes always says so. */
+const CREW_INCLUDED = "Captain and crew included";
+
 const CHARTER: {
-  key: "crewRequired" | "crewIncluded" | "dayCharter" | "termCharter" | "fuelIncluded";
+  key: "dayCharter" | "termCharter" | "fuelIncluded";
   label: string;
 }[] = [
-  { key: "crewIncluded", label: "Crew included" },
-  { key: "crewRequired", label: "Needs a crew" },
   { key: "fuelIncluded", label: "Fuel included" },
   { key: "dayCharter", label: "Day trips" },
   { key: "termCharter", label: "Term charters" },
@@ -407,7 +406,7 @@ export function BoatListingPanel({
             readOnly={readOnly}
             label="Includes"
             stacked
-            value={join(CHARTER.filter((c) => v[c.key]).map((c) => c.label)) || "Nothing yet"}
+            value={join([CREW_INCLUDED, ...CHARTER.filter((c) => v[c.key]).map((c) => c.label)])}
             initial={
               Object.fromEntries(CHARTER.map((c) => [c.key, v[c.key]])) as Record<
                 (typeof CHARTER)[number]["key"],
@@ -416,16 +415,19 @@ export function BoatListingPanel({
             }
             onSave={(d) => save(d)}
             edit={(d, set) => (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {CHARTER.map((c) => (
-                  <label key={c.key} className="flex items-center gap-2 text-sm text-foreground">
-                    <Switch
-                      checked={d[c.key]}
-                      onCheckedChange={(on) => set({ ...d, [c.key]: on })}
-                    />
-                    {c.label}
-                  </label>
-                ))}
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">{CREW_INCLUDED}, on every boat.</p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {CHARTER.map((c) => (
+                    <label key={c.key} className="flex items-center gap-2 text-sm text-foreground">
+                      <Switch
+                        checked={d[c.key]}
+                        onCheckedChange={(on) => set({ ...d, [c.key]: on })}
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+                </div>
               </div>
             )}
           />

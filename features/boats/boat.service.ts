@@ -71,7 +71,6 @@ const adminSelectColumns = {
   mainImage: boats.mainImage,
   capacity: boats.capacity,
   locationLabel: boats.locationLabel,
-  crewRequired: boats.crewRequired,
   timezone: regions.timezone,
 };
 
@@ -617,7 +616,6 @@ function toPickerRow(row: {
   mainImage: string | null;
   capacity: number;
   locationLabel: string | null;
-  crewRequired: boolean;
   timezone: string | null;
 }): BoatForAdminSelect {
   return { ...row, timezone: timezoneOf(row.timezone) };

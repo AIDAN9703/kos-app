@@ -20,7 +20,6 @@ export async function insertInboundEmail(
     subject: string | null;
     rawHtml: string | null;
     rawText: string | null;
-    receivedAt: Date;
   }
 ): Promise<{ id: string } | null> {
   const [stored] = await tx

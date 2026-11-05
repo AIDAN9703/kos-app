@@ -48,6 +48,7 @@ import {
 } from "@/shared/domain/values";
 import { AccessDenied } from "@/shared/lib/errors";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 import {
   payoutHold,
   payoutPosition,
@@ -66,7 +67,7 @@ import type { TripEmailData } from "../trip-email.types";
 import { BUSY_KIND_LABELS, formatBoatWhen } from "../trip-presentation";
 import type { TripBoatRow, TripCostRow, TripLineRow, TripRow } from "../trip.types";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "./trip-money.reads";
-import { isUuid, tripTimezoneSql, uniqueIds } from "./trip-sql";
+import { tripTimezoneSql, uniqueIds } from "./trip-sql";
 
 /**
  * Everything getTripPage needs, read in one place. The door turns it into a

@@ -9,7 +9,7 @@ import { handleStripeEventFlow } from "@/features/payments/use-cases/handle-stri
 import { startInstantBookFlow } from "@/features/payments/use-cases/start-instant-book.flow";
 import {
   deskNumbers,
-  needsAttention,
+  flaggedTrips,
   outstandingBalances,
 } from "@/features/reports/queries/dashboard.reads";
 import {
@@ -150,9 +150,9 @@ describe("Instant Book expiry", () => {
     expect((await getBoardRows(db, [started.tripId], now, policy))[0]?.attention).toContain(
       "HOLD_EXPIRING"
     );
-    expect((await needsAttention(db, scope, now, policy)).map((i) => i.tripId)).not.toContain(
-      started.tripId
-    );
+    expect(
+      (await flaggedTrips(db, scope, now, policy, true)).map((f) => f.row.tripId)
+    ).not.toContain(started.tripId);
     // "lose" takes every Quoted trip whose start has passed, as this one's has an hour after it ends.
     for (const at of [now, new Date(window.endsAt.getTime() + HOUR_MS)]) {
       for (const kind of WORK_KINDS) {

@@ -418,14 +418,6 @@ async function failingStripeEvents(q: Queryable, now: Date): Promise<FailedStrip
 }
 
 /**
- * Each job's latest run (latestJobRuns, as Settings > Automations reads it:
- * a skipped run is passed over), when it finished and failed in the last week.
- */
-export async function failedJobRuns(q: Queryable, now: Date): Promise<FailedJobFacts[]> {
-  return failedJobFacts(await latestJobRuns(q), new Date(now.getTime() - SYSTEM_LOOKBACK_DAYS * DAY_MS));
-}
-
-/**
  * What the jobs' latest runs say (one read of latestJobRuns): those that
  * failed in the last week, and, where the schedule runs them (`scheduled`),
  * those with no run in twice their interval.

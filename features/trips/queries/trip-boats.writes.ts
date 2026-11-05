@@ -2,8 +2,8 @@ import { asc, eq, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { tripBoatCrew, tripBoats } from "@/database/schema";
 import { AccessDenied, isExclusionViolation, SlotTakenError } from "@/shared/lib/errors";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { TripBoatRow } from "../trip.types";
-import { isUuid } from "./trip-sql";
 
 export async function insertTripBoat(
   tx: Tx,

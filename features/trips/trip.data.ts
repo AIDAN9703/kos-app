@@ -25,7 +25,7 @@ import { RULES, type Policy } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import {
   CHANNELS,
-  MARKETPLACE_CHANNELS,
+  isMarketplace,
   OPEN_STAGES,
   type CancelReason,
   type Channel,
@@ -896,7 +896,7 @@ export async function previewPrice(
     warnings.push({ code: "NO_BOAT", message: "That boat doesn't exist.", hard: true });
   }
   const tripRegionId = known.find((f) => f.regionId !== null)?.regionId ?? null;
-  const serviceFeeBps = (MARKETPLACE_CHANNELS as readonly Channel[]).includes(input.channel)
+  const serviceFeeBps = isMarketplace(input.channel)
     ? RULES.marketplaceServiceFeeBps
     : policy.serviceFeeBps;
 

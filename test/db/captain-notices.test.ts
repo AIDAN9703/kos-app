@@ -45,7 +45,6 @@ async function makeCaptain(): Promise<{ userId: string; email: string; phone: st
       .insert(users)
       .values({
         email,
-        username: name,
         name: `Captain ${name}`,
         role: "captain",
         emailVerified: true,

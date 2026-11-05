@@ -195,7 +195,7 @@ describe("a captain replaced in the picker (wave 2's leftover)", () => {
     const userId = await inTransaction(async (tx) => {
       const [user] = await tx
         .insert(users)
-        .values({ email, username: name, name: `Captain ${name}`, role: "captain", emailVerified: true })
+        .values({ email, name: `Captain ${name}`, role: "captain", emailVerified: true })
         .returning({ id: users.id });
       await tx.insert(captainProfiles).values({
         userId: user.id,

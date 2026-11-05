@@ -46,15 +46,6 @@ export function mulRatio(cents: Cents, num: Cents, den: Cents): Cents {
   return assertCents(Number(divRoundHalfUp(BigInt(cents) * BigInt(num), BigInt(den))), "result");
 }
 
-/** The smallest multiple of step that is ≥ cents. step must be ≥ 1. */
-export function ceilToStep(cents: Cents, step: Cents): Cents {
-  assertCents(cents, "cents");
-  assertCents(step, "step");
-  if (step < 1) throw new RangeError(`step must be at least 1, got ${step}`);
-  const over = ((cents % step) + step) % step;
-  return over === 0 ? cents : assertCents(cents + (step - over), "result");
-}
-
 export function sumCents(values: readonly Cents[]): Cents {
   let total = 0;
   for (const v of values) total += assertCents(v);
@@ -114,10 +105,7 @@ export function percentOf(part: Cents, whole: Cents): string | null {
 }
 
 /** "$1,234.50", "-$12.00". With showZeroCents: false, whole dollars drop the ".00". USD only. */
-export function formatCents(
-  cents: Cents,
-  opts: { currency?: "USD"; showZeroCents?: boolean } = {}
-): string {
+export function formatCents(cents: Cents, opts: { showZeroCents?: boolean } = {}): string {
   assertCents(cents, "cents");
   const abs = Math.abs(cents);
   const rest = abs % 100;

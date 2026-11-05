@@ -27,39 +27,11 @@
      used across the site; prefer semantic colors in new code. */
   --color-red-400: #f46f70;
   --color-red-500: #e27233;
-  --color-blue-100: #0089f1;
-  --color-light-200: #eed1ac;
   --color-gray-100: #cbd5e1;
-
-  --breakpoint-xs: 480px;
-  --breakpoint-3xl: 112.5rem; /* 1800px */
 
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
-
-  --animate-accordion-down: accordion-down 0.2s ease-out;
-  --animate-accordion-up: accordion-up 0.2s ease-out;
-
-  @keyframes accordion-down {
-    from {
-      height: 0;
-    }
-
-    to {
-      height: var(--radix-accordion-content-height);
-    }
-  }
-
-  @keyframes accordion-up {
-    from {
-      height: var(--radix-accordion-content-height);
-    }
-
-    to {
-      height: 0;
-    }
-  }
 }
 
 /* ── Semantic colors. Each maps to a theme variable (below), so utilities
@@ -388,13 +360,6 @@ html:has([data-owner-theme]) {
   border: 1px solid var(--glass-border);
   border-radius: 1rem;
   background-color: var(--glass-strong);
-}
-
-@utility line-clamp-1 {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
 }
 
 @layer base {

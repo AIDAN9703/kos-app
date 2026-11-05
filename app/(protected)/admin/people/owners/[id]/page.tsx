@@ -110,7 +110,6 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
             owners={owners}
           />
           <OwnerPayoutsPanel
-            accountId={account.id}
             ownerName={account.name}
             isHouse={account.isHouse}
             setup={account}

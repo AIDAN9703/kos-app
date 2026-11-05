@@ -28,5 +28,3 @@ export const inboundEmailParseStatusEnum = pgEnum("InboundEmailParseStatus", [
   "FAILED",
   "IGNORED",
 ]);
-
-export type PreferredTimeOfDay = (typeof preferredTimeOfDayEnum.enumValues)[number];

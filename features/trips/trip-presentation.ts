@@ -2,7 +2,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { addDays } from "@/shared/domain/local-time";
 import {
   CHANNELS,
-  MARKETPLACE_CHANNELS,
+  isMarketplace,
   type BusyKind,
   type CancelReason,
   type Channel,
@@ -88,7 +88,7 @@ export const TRIP_COST_KIND_LABELS: Record<TripCostKind, string> = {
   OTHER: "Other",
 };
 
-/** What needs a person on a trip (attentionFlags), for the board and Needs attention. */
+/** What needs a person on a trip (attentionFlags), for the assistant's trip summary. */
 export const ATTENTION_FLAG_LABELS: Record<AttentionFlag, string> = {
   PAID_NOT_RESERVED: "Paid, not reserved",
   REFUND_DUE: "Refund due",
@@ -123,9 +123,7 @@ export const CHANNEL_LABELS: Record<Channel, string> = {
  * only the team (trip:discount) picks one; the trip's own channel always stays.
  */
 export function channelChoices(canDiscount: boolean, current: Channel): Channel[] {
-  return CHANNELS.filter(
-    (c) => canDiscount || c === current || !(MARKETPLACE_CHANNELS as readonly Channel[]).includes(c)
-  );
+  return CHANNELS.filter((c) => canDiscount || c === current || !isMarketplace(c));
 }
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {

@@ -100,7 +100,6 @@ export async function searchPeople(q: Queryable, text: string, limit: number): P
         ilike(users.firstName, pattern),
         ilike(users.lastName, pattern),
         ilike(users.email, pattern),
-        ilike(users.username, pattern),
         digits ? phoneDigitsLike(users.phoneNumber, digits) : undefined
       )
     )

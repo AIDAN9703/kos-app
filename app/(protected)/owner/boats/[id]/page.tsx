@@ -5,6 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExternalLink, Pencil } from "lucide-react";
 import type { boatCategoryEnum } from "@/database/schema/enums";
+import { categoryLabel } from "@/features/boats/boat-presentation";
 import { BoatInsurancePanel } from "@/features/boats/components/boat-page/BoatInsurancePanel";
 import { BoatListingPanel } from "@/features/boats/components/boat-page/BoatListingPanel";
 import { boatPageMonth } from "@/features/boats/domain/boat-page";
@@ -18,7 +19,6 @@ import { updateMyBoatListingAction } from "@/features/owner-dashboard/owner.acti
 import { attentionItems } from "@/features/owner-dashboard/owner-insights";
 import {
   BOAT_FALLBACK_IMAGE,
-  categoryLabel,
   isListingInProgress,
   listingChip,
   ownerBoatTab,
@@ -287,8 +287,6 @@ export default async function OwnerBoatPage({
                 addOnNames: [],
                 locationLabel: boat.locationLabel,
                 locationCoordinates: null,
-                crewRequired: false,
-                crewIncluded: false,
                 dayCharter: false,
                 termCharter: false,
                 fuelIncluded: false,

@@ -83,7 +83,6 @@ export interface PersonBroker {
   phone: string | null;
   isTeam: boolean;
   commissionBps: number | null;
-  payoutMethod: "STRIPE" | "ZELLE" | null;
   zelleContact: string | null;
   isActive: boolean;
   notes: string | null;

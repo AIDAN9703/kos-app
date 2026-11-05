@@ -4,7 +4,6 @@ import {
   eq,
   inArray,
   isNotNull,
-  isNull,
   lt,
   sql,
   type SQL,
@@ -13,17 +12,12 @@ import type { Queryable } from "@/database/client";
 import {
   boats,
   customers,
-  inquiries,
   regions,
   tripBoats,
   trips,
 } from "@/database/schema";
-import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
-import { leadsInScope } from "@/features/inquiries/queries/inquiries.reads";
-import { failedOwnerPayouts } from "@/features/owner-payouts/queries/payouts.reads";
 import type { BoardRow } from "@/features/trips/board.types";
-import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "@/features/trips/queries/trip-money.reads";
 import { DEFAULT_TIMEZONE, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
@@ -49,7 +43,6 @@ import {
   outstanding,
   kosKeepsByBoat,
   sailFigures,
-  tripAttention,
   suggestedPayWords,
 } from "./report-figures";
 
@@ -74,17 +67,6 @@ export interface DeskNumbers {
   bookedTrips: number;
   kosKeepsCents: number;
   owed: { trips: number; dueCents: number };
-}
-
-/** One line of Needs attention. */
-export interface AttentionItem {
-  flag: AttentionFlag | "INQUIRY_REPLY_DUE" | "INSURANCE_EXPIRING" | "PAYOUT_PROBLEM";
-  label: string;
-  href: string;
-  at: Date;
-  tripId?: string;
-  inquiryId?: string;
-  boatId?: string;
 }
 
 const DAY_MS = 86_400_000;
@@ -363,8 +345,8 @@ export async function outstandingBalances(
 }
 
 /**
- * The suggested owner pay on each cancelled trip whose Needs attention line
- * asks for an owner pay decision (risk 15), with the boats' names. Admins
+ * The suggested owner pay on each cancelled trip whose Needs you line asks
+ * for an owner pay decision (risk 15), with the boats' names. Admins
  * only: brokers never see owner pay.
  */
 async function suggestedOwnerPay(
@@ -401,7 +383,7 @@ async function suggestedOwnerPay(
   return out;
 }
 
-/** Trips that can carry a board flag, at any age (see needsAttention). */
+/** Trips that can carry a board flag, at any age (see flaggedTrips). */
 const flaggable = sql`(${inArray(trips.stage, [...OPEN_STAGES, "COMPLETED", "CANCELLED"])}
   or exists (select 1 from payment p where p.trip_id = ${trips.id} and p.state = 'SUCCEEDED')
   or exists (select 1 from trip_boat tb where tb.trip_id = ${trips.id} and tb.removed_at is not null)
@@ -458,103 +440,6 @@ export async function insuranceExpiring(
       )
     );
   return rows.map((b) => ({ boatId: b.id, boatName: b.name, expiresAt: b.expiry as Date }));
-}
-
-/**
- * Everything that needs a person, soonest first (`at` is the moment each is
- * about: a deadline, a start, an expiry). The assistant's list; Today and
- * the bell read Needs you (needs-you.reads.ts), built from the same pieces.
- * - Trip flags: flaggedTrips. For admins, an owner pay decision after a
- *   cancellation shows the suggested owner pay.
- * - INQUIRY_REPLY_DUE: new inquiries nobody has replied to, and guest
- *   requests to book still Requested (the reply promised in 24 hours, 5.3).
- * - Admins only (scope.viewAll): INSURANCE_EXPIRING (live boats, within 30
- *   days or expired, 3.7) and PAYOUT_PROBLEM (an owner payout that failed in
- *   the last 30 days with nothing sent since, 14.5).
- * A broker sees only their own trips and inquiries.
- */
-export async function needsAttention(
-  q: Queryable,
-  scope: StaffScope,
-  now: Date,
-  policy: Policy
-): Promise<AttentionItem[]> {
-  const base = scope.viewAll ? "/admin" : "/brokers";
-  const items: AttentionItem[] = [];
-
-  for (const { row, ownerPaySuggestion } of await flaggedTrips(q, scope, now, policy, scope.viewAll)) {
-    for (const item of tripAttention(row, base)) {
-      const label =
-        item.flag === "OWNER_PAY_DECISION" && ownerPaySuggestion
-          ? `${item.label} (${ownerPaySuggestion})`
-          : item.label;
-      items.push({ ...item, label });
-    }
-  }
-
-  const newInquiries = await q
-    .select({ id: inquiries.id, createdAt: inquiries.createdAt, customerName: customers.name })
-    .from(inquiries)
-    .innerJoin(customers, eq(customers.id, inquiries.customerId))
-    .where(
-      and(
-        eq(inquiries.status, "NEW"),
-        isNull(inquiries.firstRepliedAt),
-        leadsInScope(scope)
-      )
-    );
-  for (const i of newInquiries) {
-    const due = replyDueAt(i.createdAt);
-    items.push({
-      flag: "INQUIRY_REPLY_DUE",
-      label: `${due.getTime() <= now.getTime() ? "Reply overdue" : "Reply due"}: ${i.customerName}`,
-      href: scope.viewAll ? `/admin/trips/leads/${i.id}` : `/brokers/trips/leads/${i.id}`,
-      at: due,
-      inquiryId: i.id,
-    });
-  }
-
-  const requests = await reportTrips(q, {
-    stages: ["REQUESTED"],
-    scope,
-    where: eq(trips.bookedVia, "REQUEST"),
-  });
-  for (const t of requests) {
-    const due = replyDueAt(t.createdAt);
-    items.push({
-      flag: "INQUIRY_REPLY_DUE",
-      label: `${due.getTime() <= now.getTime() ? "Reply overdue" : "Reply due"}: ${t.customerName}'s request, ${formatTripRef(t.number)}`,
-      href: `${base}/trips/${t.id}`,
-      at: due,
-      tripId: t.id,
-    });
-  }
-
-  if (scope.viewAll) {
-    for (const b of await insuranceExpiring(q, now)) {
-      items.push({
-        flag: "INSURANCE_EXPIRING",
-        label: `${b.expiresAt.getTime() <= now.getTime() ? "Insurance expired" : "Insurance expiring"}: ${b.boatName}`,
-        href: `/admin/boats/${b.boatId}`,
-        at: b.expiresAt,
-        boatId: b.boatId,
-      });
-    }
-
-    for (const p of await failedOwnerPayouts(q, now)) {
-      const why = p.failureReason ? ` (${p.failureReason})` : "";
-      items.push({
-        flag: "PAYOUT_PROBLEM",
-        label: `Owner payout failed: ${p.boatName}, ${formatTripRef(p.number)}${why}`,
-        href: `/admin/people/owners/${p.ownerAccountId}`,
-        at: p.at,
-        tripId: p.tripId,
-        boatId: p.boatId,
-      });
-    }
-  }
-
-  return items.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 /**

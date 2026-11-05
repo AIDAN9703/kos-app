@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { isRelayAddress, normalizeEmail } from "@/shared/domain/contact";
 import type { LocalDate } from "@/shared/domain/local-time";
 
@@ -28,11 +29,6 @@ type MarketplaceChannel = ParsedMarketplaceLead["channel"];
 export const MARKETPLACE_SENDER_DOMAINS: Record<string, MarketplaceChannel> = {
   "boatsetter.com": "BOATSETTER",
   "getmyboat.com": "GETMYBOAT",
-};
-
-const CHANNEL_DISPLAY: Record<MarketplaceChannel, string> = {
-  BOATSETTER: "Boatsetter",
-  GETMYBOAT: "GetMyBoat",
 };
 
 /** The marketplace that sent this email, from its From address; null for anyone else. */
@@ -213,7 +209,7 @@ async function llmExtract(
           {
             role: "user",
             content:
-              `This is a ${CHANNEL_DISPLAY[channel]} boat-charter inquiry notification email. ` +
+              `This is a ${CHANNEL_LABELS[channel]} boat-charter inquiry notification email. ` +
               `Extract the lead fields. Use null for anything not present.\n\n` +
               `Subject: ${subject}\n\n${text.slice(0, 8000)}`,
           },

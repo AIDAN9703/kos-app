@@ -18,7 +18,6 @@ export default defineConfig({
     },
   },
   test: {
-    // Until the first tests land (W1-C), an empty run is a pass.
     coverage: {
       provider: "v8",
       include: ["shared/domain/**/*.ts", "shared/money/**/*.ts", "features/*/domain/**/*.ts"],

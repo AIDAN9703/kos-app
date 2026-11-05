@@ -121,11 +121,7 @@ export async function updateMyAccount(input: Partial<ProfileFormValues>): Promis
     email: current.email,
     phoneNumber: current.phoneNumber,
     bio: current.bio,
-    address: current.address,
     city: current.city,
-    state: current.state,
-    country: current.country,
-    postalCode: current.postalCode,
     profileImage: current.profileImage,
     ...changes,
   });

@@ -8,7 +8,7 @@ import { Check, Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { categoryLabel } from "@/features/owner-dashboard/owner-presentation";
+import { categoryLabel } from "@/features/boats/boat-presentation";
 import { missingForReview } from "../../listing-progress";
 import { deleteListingAction, submitListingAction } from "../../listing.actions";
 import {

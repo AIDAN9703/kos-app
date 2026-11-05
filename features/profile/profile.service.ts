@@ -33,13 +33,8 @@ const accountColumns = {
   phoneNumber: users.phoneNumber,
   phoneVerified: users.phoneVerified,
   profileImage: users.profileImage,
-  username: users.username,
   bio: users.bio,
-  address: users.address,
   city: users.city,
-  state: users.state,
-  postalCode: users.postalCode,
-  country: users.country,
   createdAt: users.createdAt,
 } satisfies { [K in keyof AccountUser]: unknown };
 

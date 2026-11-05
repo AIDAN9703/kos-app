@@ -446,7 +446,6 @@ export async function makeStaff(
       .insert(users)
       .values({
         email,
-        username: name,
         name: `Staff ${name}`,
         role: roles.join(","),
         emailVerified: true,
@@ -465,7 +464,6 @@ export async function makeGuest(): Promise<{ actor: GuestActor; userId: string; 
       .insert(users)
       .values({
         email,
-        username: name,
         name: `Guest ${name}`,
         role: "customer",
         emailVerified: true,

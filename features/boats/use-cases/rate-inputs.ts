@@ -37,12 +37,6 @@ export function rateUnit(value: string, field: string): RateUnit {
   return value as RateUnit;
 }
 
-/** "4 hours", "1 day", "2 weeks". */
-export function rateLengthLabel(unit: RateUnit, quantity: number): string {
-  const word = unit === "HOUR" ? "hour" : unit === "DAY" ? "day" : "week";
-  return `${quantity} ${word}${quantity === 1 ? "" : "s"}`;
-}
-
 /**
  * The guest price that follows the owner's net (rule 3.2): the net plus the
  * boat's markup, rounded up to the policy's step. Null without a net.

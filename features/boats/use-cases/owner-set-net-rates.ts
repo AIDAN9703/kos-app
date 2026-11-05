@@ -7,9 +7,10 @@ import { actorFields } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents, guestPriceFromNet } from "@/shared/money";
+import { rateLength } from "../boat-presentation";
 import { getRates } from "../queries/boat-rates.reads";
 import { lockBoat, replaceRates } from "../queries/boat-rates.writes";
-import { centsInput, rateLengthLabel, rateUnit, wholeNumber } from "./rate-inputs";
+import { centsInput, rateUnit, wholeNumber } from "./rate-inputs";
 
 /** A rate as it will be saved. No id = a new rate. */
 interface RateRow {
@@ -156,7 +157,7 @@ export const ownerSetNetRates: UseCase<
       subject: `${boat.name}: the owner changed their net rates`,
       heading: `The owner of ${boat.name} changed their net rates`,
       lines: changes.map((c) => ({
-        label: rateLengthLabel(c.unit, c.quantity),
+        label: rateLength(c.unit, c.quantity),
         value: describeChange(c),
       })),
       note: kept

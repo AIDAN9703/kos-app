@@ -131,7 +131,6 @@ export function OwnerPayoutsPanel({
   payouts,
   keptByKos,
 }: {
-  accountId: string;
   ownerName: string;
   isHouse: boolean;
   setup: OwnerPayoutSetup;

@@ -87,7 +87,7 @@ async function makeBroker(rateBps: number, isTeam = false): Promise<{ userId: st
   return inTransaction(async (tx) => {
     const [user] = await tx
       .insert(users)
-      .values({ email: `${name}@kos.test`, username: name, name: `Broker ${name}`, role: "broker", emailVerified: true })
+      .values({ email: `${name}@kos.test`, name: `Broker ${name}`, role: "broker", emailVerified: true })
       .returning({ id: users.id });
     const [broker] = await tx
       .insert(brokers)

@@ -32,7 +32,11 @@ import {
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { atLocalMinutes } from "@/shared/domain/local-time";
-import { MANUAL_PAYMENT_METHODS, type ManualPaymentMethod } from "@/shared/domain/values";
+import {
+  MANUAL_PAYMENT_METHODS,
+  isMarketplace,
+  type ManualPaymentMethod,
+} from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
 import { recordManualPaymentAction } from "../../staff-payments.actions";
 
@@ -70,7 +74,7 @@ export function RecordPaymentDialog({
   const m = trip.money;
   const [key] = useState(() => crypto.randomUUID());
   const [method, setMethod] = useState<ManualPaymentMethod>(
-    trip.channel === "BOATSETTER" || trip.channel === "GETMYBOAT" ? "MARKETPLACE" : "ZELLE"
+    isMarketplace(trip.channel) ? "MARKETPLACE" : "ZELLE"
   );
   const [amount, setAmount] = useState("");
   const [day, setDay] = useState(() => formatInTimeZone(new Date(), trip.timezone, "yyyy-MM-dd"));

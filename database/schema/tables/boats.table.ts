@@ -17,7 +17,7 @@ export const boats = pgTable("boat",{
     displayTitle: text("display_title"),
     description: text("description"),
     category: boatCategoryEnum("category").notNull(),
-    capacity: integer("capacity").notNull(), // Renamed from numOfPassengers
+    capacity: integer("capacity").notNull(),
     active: boolean("active").default(false).notNull(),
     featured: boolean("featured").default(false),
     featuredOrder: integer("featured_order"), // Order for featured fleet display (lower = higher priority)
@@ -27,7 +27,7 @@ export const boats = pgTable("boat",{
     ownerAccountId: uuid("owner_account_id")
       .notNull()
       .references(() => ownerAccounts.id, { onDelete: "restrict" }),
-    ownerNotes: text("owner_notes"), // Added owner notes for internal use
+    ownerNotes: text("owner_notes"), // internal use only
 
     // Listing (self-serve "List your boat"; admin-made boats are KOS + APPROVED)
     managedBy: boatManagedByEnum("managed_by").default("KOS").notNull(),
@@ -52,20 +52,18 @@ export const boats = pgTable("boat",{
     modelId: uuid("model_id"),
     yearBuilt: integer("year_built"),
     lengthFt: integer("length_ft").notNull(),
-    bathrooms: integer("bathrooms"),         // Renamed from numOfBathrooms
-    showers: integer("showers"),             // Renamed from numOfShowers
-    sleeps: integer("sleeps"),               // Renamed from sleepsNum
-    range: integer("range"),                 // Nautical miles at cruising speed
+    bathrooms: integer("bathrooms"),
+    sleeps: integer("sleeps"),
     
     // Features
     features: text("features").array().notNull(),
-    safetyEquipment: text("safety_equipment").array(), // Added safety equipment
+    safetyEquipment: text("safety_equipment").array(),
     
     // Media
-    mainImage: text("main_image"),           // Renamed from primaryPhoto
-    galleryImages: text("gallery_images").array(), // Renamed from galleryPhotos
+    mainImage: text("main_image"),
+    galleryImages: text("gallery_images").array(),
     
-    // Pricing (the rates live in boat_rate; the region says the currency)
+    // Pricing (the rates live in boat_rate; money is USD everywhere)
     /** The cleaning fee in cents (USD), a line on every trip on this boat. */
     cleaningFeeCents: cents("cleaning_fee_cents"),
     
@@ -74,16 +72,12 @@ export const boats = pgTable("boat",{
     regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),
     locationLabel: text("location_label"), // Human-readable label for the geo point
     location: geometry('location', { type: 'point', srid: 4326 }),
-    availableDestinations: text("available_destinations").array(),
     dockInfo: text("dock_info"),
-    parkingInfo: text("parking_info"),        // Renamed from parkingNotes
+    parkingInfo: text("parking_info"),
     
-    // Charter Options
-    crewRequired: boolean("crew_required").default(true).notNull(),
-    crewIncluded: boolean("crew_included").default(true).notNull(),
+    // Charter Options (every boat comes with its captain and crew)
     dayCharter: boolean("day_charter").default(true).notNull(),
     termCharter: boolean("term_charter").default(false).notNull(),
-    minimumCharterDays: integer("minimum_charter_days"),
     
     // Booking Options
     instantBook: boolean("instant_book").default(false).notNull(),
@@ -94,8 +88,10 @@ export const boats = pgTable("boat",{
     ownerApproval: text("owner_approval").$type<(typeof OWNER_APPROVALS)[number]>().default("ASK").notNull(),
     /**
      * Turnaround time between charters (cleaning, refuel, crew change) in
-     * minutes. Availability treats a trip as occupying [start − turnaround,
-     * end + turnaround] — back-to-back bookings must clear this gap.
+     * minutes. Only the end is padded: whatever holds the boat (a trip, a
+     * hold, a block, an imported event) keeps it busy until its end plus the
+     * turnaround (busy_time.busy_until), and the next booking starts then at
+     * the earliest.
      * 30 by team decision (2026-10-07); 60 blocked normal back-to-back days.
      */
     turnaroundMinutes: integer("turnaround_minutes").default(30).notNull(),
@@ -104,20 +100,19 @@ export const boats = pgTable("boat",{
     fuelIncluded: boolean("fuel_included").default(false).notNull(),
     
     // Rules & Instructions
-    rules: text("rules"),                     // Renamed from instructionsAndRules
-    specialInstructions: text("special_instructions"),
-    cancellationPolicy: text("cancellation_policy"), // Added cancellation policy
+    rules: text("rules"),
+    cancellationPolicy: text("cancellation_policy"),
     
     // Documentation
     registrationNumber: text("registration_number"),
     hullId: text("hull_id"),
-    insuranceInfo: text("insurance_info"),    // Simplified insurance fields
+    insuranceInfo: text("insurance_info"),
     insuranceExpiry: timestamp("insurance_expiry", { mode: "date", withTimezone: true }),
     /** The current policy document (PDF or photo), in the app's upload storage (PORTALS 4.2). */
     insuranceDocumentUrl: text("insurance_document_url"),
 
     // Availability
-    minRentalHours: integer("min_rental_hours"), // Added minimum rental hours
+    minRentalHours: integer("min_rental_hours"),
     /** Operating hours, in minutes after local midnight. Both empty means no limit. */
     operatingStartMinute: smallint("operating_start_minute"),
     operatingEndMinute: smallint("operating_end_minute"),

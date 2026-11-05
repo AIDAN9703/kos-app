@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { InvalidFields } from "@/shared/lib/errors";
-import {
-  centsInput,
-  priceFromNet,
-  rateLengthLabel,
-  rateUnit,
-  setByStaff,
-  wholeNumber,
-} from "./rate-inputs";
+import { centsInput, priceFromNet, rateUnit, setByStaff, wholeNumber } from "./rate-inputs";
 
 describe("rate inputs", () => {
   it("works the guest price out from the net at the boat's markup, rounded up to $5", () => {
@@ -26,12 +19,6 @@ describe("rate inputs", () => {
     expect(setByStaff(null, 40_000)).toBe(false);
     // No net (a house boat): the price is staff's
     expect(setByStaff(45_000, null)).toBe(true);
-  });
-
-  it("names a length", () => {
-    expect(rateLengthLabel("HOUR", 4)).toBe("4 hours");
-    expect(rateLengthLabel("DAY", 1)).toBe("1 day");
-    expect(rateLengthLabel("WEEK", 2)).toBe("2 weeks");
   });
 
   it("refuses what isn't a whole number in range, on the field", () => {

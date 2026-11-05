@@ -15,18 +15,13 @@ function account(patch: Partial<AccountUser> = {}): AccountUser {
     phoneNumber: "+13055550100",
     phoneVerified: false,
     profileImage: null,
-    username: "PRIVATE-username",
     bio: null,
-    address: "PRIVATE 1 Ocean Dr",
     city: "Miami",
-    state: "FL",
-    postalCode: "33139",
-    country: "US",
     createdAt: new Date("2026-09-14T15:00:00Z"),
     ...patch,
   };
   // What a careless read might add: none of it may reach the app.
-  return { ...row, role: "admin", banned: false, twoFactorEnabled: true } as AccountUser;
+  return { ...row, role: "admin", banned: false, banReason: "PRIVATE" } as AccountUser;
 }
 
 function trip(patch: Partial<MyTripCard> = {}): MyTripCard {
@@ -77,8 +72,7 @@ describe("toApiMe", () => {
       ].sort()
     );
     const json = JSON.stringify(result);
-    for (const value of ["PRIVATE", "admin", "twoFactor", "banned"])
-      expect(json).not.toContain(value);
+    for (const value of ["PRIVATE", "admin", "banned"]) expect(json).not.toContain(value);
   });
 
   it("counts KOS Points as /profile does: completed trips earn, booked ones are pending", () => {

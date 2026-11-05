@@ -58,7 +58,7 @@ export const DECISION_HOLDS: readonly PayoutHold[] = [
 const OWNER_PAY_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"];
 
 /**
- * What needs a person on this trip (Needs attention, the board), in the
+ * What needs a person on this trip (the board, Needs you), in the
  * order of AttentionFlag:
  * - PAID_NOT_RESERVED: Requested or Quoted, with at least the deposit paid.
  *   The deposit, not what's needed to reserve today: that becomes the whole

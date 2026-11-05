@@ -4,7 +4,7 @@ import type { Role } from "@/shared/lib/auth/permissions";
 /** A person in short: id, name, contact and photo. */
 export type UserOption = Pick<
   User,
-  "id" | "firstName" | "lastName" | "email" | "phoneNumber" | "profileImage" | "username"
+  "id" | "firstName" | "lastName" | "email" | "phoneNumber" | "profileImage"
 >;
 
 /** The account part of the person page (user.service.ts). */

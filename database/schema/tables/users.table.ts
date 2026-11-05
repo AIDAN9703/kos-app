@@ -1,5 +1,5 @@
 import { pgTable, text, boolean, uuid, timestamp, index } from "drizzle-orm/pg-core";
-import { userStatusEnum, notificationPreferenceEnum } from "@/database/schema/enums";
+import { userStatusEnum } from "@/database/schema/enums";
 
 
 
@@ -9,10 +9,9 @@ export const users = pgTable(
     // Core Identity
     id: uuid("id").defaultRandom().notNull().primaryKey(),
     email: text("email").notNull().unique(),
-    username: text("username").notNull().unique(),
     status: userStatusEnum("status").default("ACTIVE").notNull(),
 
-    // Access: comma-separated roles (admin, broker, captain, crew, customer).
+    // Access: comma-separated roles (superadmin, admin, broker, captain, crew, customer).
     // Owners aren't a role: they're members of an owner account. See
     // shared/lib/auth/permissions.ts.
     role: text("role").default("customer").notNull(),
@@ -35,19 +34,9 @@ export const users = pgTable(
     // Verification (sign-in methods live in the `account` table)
     emailVerified: boolean("email_verified").default(false).notNull(),
     phoneVerified: boolean("phone_verified").default(false).notNull(),
-    // Unused since two-factor sign-in was removed (2026-11-02); the cleanup migration drops it.
-    twoFactorEnabled: boolean("two_factor_enabled").default(false).notNull(),
 
-    // Notification Preferences
-    emailNotifications: notificationPreferenceEnum("email_notifications").default("ALL"),
-    smsNotifications: notificationPreferenceEnum("sms_notifications").default("IMPORTANT_ONLY"),
-
-    // Location Information
-    country: text("country"),
-    state: text("state"),
+    // Home city (the profile checklist asks for it)
     city: text("city"),
-    address: text("address"),
-    postalCode: text("postal_code"),
 
     // Terms & Agreements
     termsAcceptedAt: timestamp("terms_accepted_at", { mode: "date", withTimezone: true }),
@@ -58,11 +47,5 @@ export const users = pgTable(
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
-  (table) => [
-    index("email_idx").on(table.email),
-    index("status_idx").on(table.status),
-    // Search-specific indexes
-    index("user_search_name_idx").on(table.firstName, table.lastName),
-    index("user_search_username_idx").on(table.username),
-  ]
+  (table) => [index("status_idx").on(table.status)]
 );

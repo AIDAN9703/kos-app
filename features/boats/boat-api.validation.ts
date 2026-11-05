@@ -41,5 +41,3 @@ export const liveBoatsQuerySchema = z.object({
       .default(20)
   ),
 });
-
-export type LiveBoatsQuery = z.infer<typeof liveBoatsQuerySchema>;

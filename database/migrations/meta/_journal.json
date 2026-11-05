@@ -631,6 +631,13 @@
       "when": 1793148827601,
       "tag": "0093_commission_lock",
       "breakpoints": true
+    },
+    {
+      "idx": 94,
+      "version": "7",
+      "when": 1793842642863,
+      "tag": "0094_schema_cleanup",
+      "breakpoints": true
     }
   ]
 }

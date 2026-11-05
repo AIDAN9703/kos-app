@@ -35,24 +35,9 @@ export function StaffAvatar({ name, className }: { name: string; className?: str
 }
 
 /** Claim an unassigned lead or trip for yourself. */
-export function ClaimButton({
-  busy,
-  onClick,
-  className,
-}: {
-  busy?: boolean;
-  onClick: () => void;
-  className?: string;
-}) {
+export function ClaimButton({ busy, onClick }: { busy?: boolean; onClick: () => void }) {
   return (
-    <Button
-      type="button"
-      variant="glass"
-      size="pill-sm"
-      className={className}
-      disabled={busy}
-      onClick={onClick}
-    >
+    <Button type="button" variant="glass" size="pill-sm" disabled={busy} onClick={onClick}>
       {busy ? "Claiming…" : "Claim"}
     </Button>
   );

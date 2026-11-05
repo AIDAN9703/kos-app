@@ -10,7 +10,6 @@ import { SearchButton } from "@/shared/admin/components/top-nav/SearchButton";
 import { QuickActions } from "@/shared/admin/components/top-nav/QuickActions";
 import { NotificationsBell } from "@/features/admin/dashboard/NotificationsBell";
 import { ADMIN_SETTINGS_HREF, portalsFor } from "@/shared/lib/constants/navigation-data";
-import "@/shared/admin/admin-fullcalendar.css";
 
 // The template repeats the root layout's: a plain-string title here would
 // reset it, and pages below the first level would lose "| KOS Yachts".

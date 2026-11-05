@@ -23,13 +23,8 @@ export type AccountUser = Pick<
   | "phoneNumber"
   | "phoneVerified"
   | "profileImage"
-  | "username"
   | "bio"
-  | "address"
   | "city"
-  | "state"
-  | "postalCode"
-  | "country"
   | "createdAt"
 >;
 

@@ -39,10 +39,6 @@ export const BLOCK_KIND_OPTIONS: readonly { kind: BlockKind; label: string }[] =
   { kind: "BLOCK", label: "Blocked" },
 ];
 
-export function blockKindLabel(kind: string): string {
-  return BLOCK_KIND_OPTIONS.find((o) => o.kind === kind)?.label ?? "Blocked";
-}
-
 /** Minutes after local midnight → "09:30" (for a time input). */
 export function minuteToTime(minute: number | null): string {
   if (minute === null) return "";

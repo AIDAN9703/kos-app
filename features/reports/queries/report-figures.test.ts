@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { BoardRow } from "@/features/trips/board.types";
 import type { BoatMoneyFact, LineFact, PaymentFact, TripMoneyFacts } from "@/shared/money";
 import {
   byUrgency,
@@ -13,7 +12,6 @@ import {
   boatFigures,
   sailFigures,
   suggestedPayWords,
-  tripAttention,
 } from "./report-figures";
 
 const NY = "America/New_York";
@@ -320,71 +318,6 @@ describe("owner pay suggestions", () => {
         { boatName: "Sea Ray", cents: 0 },
       ])
     ).toBe("suggested $450.00 for Azimut 55, $0.00 for Sea Ray");
-  });
-});
-
-describe("tripAttention", () => {
-  const row: BoardRow = {
-    tripId: "t1",
-    tripRef: "KOS-1042",
-    stage: "QUOTED",
-    customerName: "Maria Lopez",
-    boats: [
-      {
-        name: "Azimut 55",
-        startsAt: new Date("2026-07-11T14:00:00Z"),
-        endsAt: new Date("2026-07-11T18:00:00Z"),
-      },
-      {
-        name: "Sea Ray",
-        startsAt: new Date("2026-07-10T14:00:00Z"),
-        endsAt: new Date("2026-07-10T18:00:00Z"),
-      },
-    ],
-    regionId: "miami",
-    timezone: NY,
-    staffUserId: null,
-    staffName: null,
-    totalCents: 103_990,
-    paidCents: 0,
-    balanceCents: 103_990,
-    paymentStatus: "UNPAID",
-    holdExpiresAt: new Date("2026-06-21T12:00:00Z"),
-    dueDate: "2026-07-03",
-    attention: ["HOLD_EXPIRING", "BALANCE_OVERDUE", "IMPORT_CLASH"],
-    updatedAt: new Date("2026-06-01T12:00:00Z"),
-  };
-
-  it("makes a line per flag, timed by what it's about", () => {
-    expect(tripAttention(row, "/brokers")).toEqual([
-      {
-        flag: "HOLD_EXPIRING",
-        label: "Hold expiring: Maria Lopez, KOS-1042",
-        href: "/brokers/trips/t1",
-        at: new Date("2026-06-21T12:00:00Z"),
-        tripId: "t1",
-      },
-      {
-        flag: "BALANCE_OVERDUE",
-        label: "Balance overdue: Maria Lopez, KOS-1042",
-        href: "/brokers/trips/t1",
-        at: new Date("2026-07-03T04:00:00Z"),
-        tripId: "t1",
-      },
-      {
-        flag: "IMPORT_CLASH",
-        label: "Calendar clash: Maria Lopez, KOS-1042",
-        href: "/brokers/trips/t1",
-        at: new Date("2026-07-10T14:00:00Z"),
-        tripId: "t1",
-      },
-    ]);
-  });
-
-  it("falls back to the last change for a trip with no boat", () => {
-    const [item] = tripAttention({ ...row, boats: [], attention: ["REFUND_DUE"] }, "/admin");
-    expect(item.at).toEqual(row.updatedAt);
-    expect(item.href).toBe("/admin/trips/t1");
   });
 });
 

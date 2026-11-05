@@ -105,7 +105,6 @@ async function brokerLogin(): Promise<{ userId: string }> {
       .insert(users)
       .values({
         email: `${name}@kos.test`,
-        username: name,
         name: `Broker ${name}`,
         role: "broker",
         emailVerified: true,

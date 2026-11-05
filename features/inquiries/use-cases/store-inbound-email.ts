@@ -26,7 +26,7 @@ export const storeInboundEmail: UseCase<
   StoreInboundEmailInput,
   { inboundEmailId: string; created: boolean; needsIngest: boolean }
 > = async (ctx, input) => {
-  const stored = await inboundWrites.insertInboundEmail(ctx.tx, { ...input, receivedAt: ctx.now });
+  const stored = await inboundWrites.insertInboundEmail(ctx.tx, input);
   if (stored) return { inboundEmailId: stored.id, created: true, needsIngest: true };
 
   const existing = await getInboundEmailByMessageId(ctx.tx, input.messageId);

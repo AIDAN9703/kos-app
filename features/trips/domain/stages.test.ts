@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TRIP_STAGES, type TripStage } from "@/shared/domain/values";
 import { StageError } from "@/shared/lib/errors";
-import {
-  STAGE_MOVES,
-  assertMove,
-  canMove,
-  closeStageFor,
-  holdsDates,
-  isBooked,
-  isOpen,
-} from "./stages";
+import { STAGE_MOVES, assertMove, holdsDates, isBooked } from "./stages";
 
 /** Every allowed move: "any" money, "none" received, or "some" received. */
 const ALLOWED: Record<TripStage, Partial<Record<TripStage, "any" | "none" | "some">>> = {
@@ -32,7 +24,6 @@ describe("every stage move", () => {
           (rule === "none" && receivedCents === 0) ||
           (rule === "some" && receivedCents > 0);
         it(`${from} → ${to} with ${receivedCents} received is ${allowed ? "allowed" : "refused"}`, () => {
-          expect(canMove(from, to, { receivedCents })).toBe(allowed);
           if (allowed) expect(() => assertMove(from, to, { receivedCents })).not.toThrow();
           else expect(() => assertMove(from, to, { receivedCents })).toThrow(StageError);
         });
@@ -75,21 +66,11 @@ describe("assertMove", () => {
   });
 });
 
-describe("closeStageFor", () => {
-  it("is CANCELLED with money received and LOST without", () => {
-    expect(closeStageFor(1)).toBe("CANCELLED");
-    expect(closeStageFor(0)).toBe("LOST");
-    expect(closeStageFor(-100)).toBe("LOST");
-  });
-});
-
-describe("isBooked, isOpen and holdsDates", () => {
+describe("isBooked and holdsDates", () => {
   it("follow the stage lists", () => {
     const booked = TRIP_STAGES.filter(isBooked);
-    const open = TRIP_STAGES.filter(isOpen);
     const holding = TRIP_STAGES.filter(holdsDates);
     expect(booked).toEqual(["RESERVED", "CONFIRMED", "COMPLETED"]);
-    expect(open).toEqual(["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"]);
     expect(holding).toEqual(["QUOTED", "RESERVED", "CONFIRMED"]);
   });
 });

@@ -57,11 +57,6 @@ const AUTH_ACTOR = systemActor("auth");
 const SIGN_IN_CODE_MINUTES = 10;
 const SIGN_IN_CODE_TRIES = 5;
 
-/** Same scheme the old sign-up used, so usernames stay recognisable. */
-function makeUsername(email: string): string {
-  return `${email.split("@")[0]}_${Math.floor(Math.random() * 10000)}`;
-}
-
 /**
  * Google's id token carries the person's photo. Save it to their KOS profile
  * when they have none, so it shows however they sign in afterwards.
@@ -655,7 +650,6 @@ const options = {
       lastName: { type: "string", required: false },
       phoneNumber: { type: "string", required: false },
       phoneVerified: { type: "boolean", required: false, defaultValue: false, input: false },
-      username: { type: "string", required: false, input: false, returned: false },
     },
     // No changeEmail here: Better Auth's link-based change is off. The profile
     // changes the email by code (emailOTP's changeEmail, EMAIL_CHANGE_REQUEST_PATH).
@@ -809,7 +803,6 @@ const options = {
               lastName,
               name: displayName(firstName, lastName, record.email),
               phoneNumber: record.phoneNumber ? formatPhoneNumberE164(record.phoneNumber) : null,
-              username: makeUsername(record.email),
             },
           };
         },

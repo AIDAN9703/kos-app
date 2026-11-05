@@ -6,7 +6,6 @@ import { z } from "zod";
 import { db } from "@/database/client";
 import {
   getBlock,
-  listBusy,
   listBusyWindows,
   monthAvailability,
   type DayStatus,
@@ -17,13 +16,9 @@ import {
 } from "@/features/availability/queries/imported-events.reads";
 import * as availabilityUseCases from "@/features/availability/use-cases";
 import { boatService } from "@/features/boats/boat.service";
-import type {
-  BoatBlockRow,
-  BoatFeedLink,
-  ExternalCalendarRow,
-} from "@/features/boats/boat-calendar.types";
+import type { BoatFeedLink, ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
 import type { LocalDate } from "@/shared/domain/local-time";
-import { BLOCK_KINDS, type BlockKind } from "@/shared/domain/values";
+import { BLOCK_KINDS } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { verifyFeedToken } from "@/shared/lib/calendar/feed-tokens";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
@@ -123,28 +118,6 @@ export async function removeBoatBlock(id: string): Promise<{ boatId: string }> {
   if (!block) throw new AccessDenied("That block isn't there.", 404);
   await runUseCase(availabilityUseCases.removeBlock, { blockId: id }, staffActor(user));
   return { boatId: block.boatId };
-}
-
-/** The boat's blocks from today on (the admin boat calendar's list). */
-export async function listBoatBlocks(boatId: string): Promise<BoatBlockRow[]> {
-  await assertCan({ boat: ["block"] });
-  if (!isUuid(boatId)) return [];
-  const now = new Date();
-  const rows = await listBusy(db, [boatId], {
-    from: now,
-    to: new Date(now.getTime() + 730 * DAY_MS),
-  });
-  return rows
-    .filter((r) => (BLOCK_KINDS as readonly string[]).includes(r.kind))
-    .map((r) => ({
-      id: r.id,
-      kind: r.kind as BlockKind,
-      startsAt: r.startsAt,
-      endsAt: r.endsAt,
-      busyUntil: r.busyUntil,
-      note: r.note,
-      createdByOwnerSide: r.createdByOwnerSide,
-    }));
 }
 
 // ============================================================================

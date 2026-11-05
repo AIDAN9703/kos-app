@@ -100,6 +100,12 @@ export default async function AccountSettingsPage({
             onSave={updateAccountDetails}
           />
           <EditableField
+            label="Home city"
+            fields={[{ key: "city", label: "City" }]}
+            values={{ city: account.city }}
+            onSave={updateAccountDetails}
+          />
+          <EditableField
             label="About you"
             fields={[
               {
@@ -111,27 +117,6 @@ export default async function AccountSettingsPage({
               },
             ]}
             values={{ bio: account.bio }}
-            onSave={updateAccountDetails}
-          />
-        </SettingsSection>
-
-        <SettingsSection id="address" title="Address" description="Used on invoices and receipts.">
-          <EditableField
-            label="Home address"
-            fields={[
-              { key: "address", label: "Street address" },
-              { key: "city", label: "City", half: true },
-              { key: "state", label: "State / region", half: true },
-              { key: "postalCode", label: "Postal code", half: true },
-              { key: "country", label: "Country", half: true },
-            ]}
-            values={{
-              address: account.address,
-              city: account.city,
-              state: account.state,
-              postalCode: account.postalCode,
-              country: account.country,
-            }}
             onSave={updateAccountDetails}
           />
         </SettingsSection>

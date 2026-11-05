@@ -9,6 +9,7 @@ export const BOOKED_VIA = ["INSTANT_BOOK", "REQUEST", "STAFF"] as const;
 export const CHANNELS = ["WEBSITE", "PHONE", "TEXT", "EMAIL", "INSTAGRAM", "WHATSAPP", "REFERRAL", "BROKER",
   "BOATSETTER", "GETMYBOAT", "WALK_IN", "OTHER"] as const;
 export const MARKETPLACE_CHANNELS = ["BOATSETTER", "GETMYBOAT"] as const;
+export const isMarketplace = (c: Channel): boolean => (MARKETPLACE_CHANNELS as readonly Channel[]).includes(c);
 export const WEBSITE_FORMS = ["HOME", "CONTACT", "TERM_CHARTER", "BOAT_PAGE"] as const;
 export const LOST_REASONS = ["PRICE", "WENT_ELSEWHERE", "DATE_NOT_AVAILABLE", "NO_ANSWER", "OTHER"] as const;   // rule 6.7
 export const CANCEL_REASONS = ["GUEST", "WEATHER", "BOAT", "KOS", "OTHER"] as const;                           // rule 6.7
@@ -43,7 +44,6 @@ export const REFUND_REASONS = ["CANCELLATION", "GOODWILL", "PRICE_CHANGE", "DUPL
 export const DISPUTE_STATUSES = ["OPEN", "WON", "LOST"] as const;
 export const PAYOUT_METHODS = ["STRIPE", "ZELLE", "OUTSIDE_APP"] as const;
 export const PAYOUT_STATUSES = ["PENDING", "HELD", "PAID", "FAILED", "REVERSED"] as const;
-export const BROKER_PAYOUT_METHODS = ["STRIPE", "ZELLE"] as const;
 export const RATE_UNITS = ["HOUR", "DAY", "WEEK"] as const;
 export const ACTOR_KINDS = ["STAFF", "GUEST", "OWNER", "STRIPE", "CRON", "SYSTEM"] as const;
 export const MESSAGE_CHANNELS = ["EMAIL", "SMS"] as const;

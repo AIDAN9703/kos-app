@@ -60,7 +60,7 @@ describe("listPeople", () => {
       const login = async (who: string, role: string) => {
         const [u] = await tx
           .insert(users)
-          .values({ email: email(who), username: `${tag}-${who}`, name: named(who), role, emailVerified: true })
+          .values({ email: email(who), name: named(who), role, emailVerified: true })
           .returning({ id: users.id });
         return u.id;
       };
@@ -169,7 +169,7 @@ describe("hasNoRecords", () => {
       const [u] = await inTransaction((tx) =>
         tx
           .insert(users)
-          .values({ email, username: name, name, role: "customer", emailVerified: true })
+          .values({ email, name, role: "customer", emailVerified: true })
           .returning({ id: users.id })
       );
       return u.id;

@@ -1,15 +1,10 @@
 import { StageError } from "@/shared/lib/errors";
-import {
-  BOOKED_STAGES,
-  DATE_HOLDING_STAGES,
-  OPEN_STAGES,
-  type TripStage,
-} from "@/shared/domain/values";
+import { BOOKED_STAGES, DATE_HOLDING_STAGES, type TripStage } from "@/shared/domain/values";
 import type { Cents } from "@/shared/money/types";
 
 /**
  * Where each stage can go. Closing a trip goes to LOST when nothing was
- * received and to CANCELLED when money was (canMove checks which).
+ * received and to CANCELLED when money was (assertMove checks which).
  * QUOTED → QUOTED is re-sending the quote; CONFIRMED → RESERVED is a boat or
  * time change (rule 6.4); LOST → REQUESTED reopens. COMPLETED and CANCELLED
  * are final.
@@ -51,29 +46,15 @@ function refusal(from: TripStage, to: TripStage, ctx: { receivedCents: Cents }):
   return null;
 }
 
-export function canMove(from: TripStage, to: TripStage, ctx: { receivedCents: Cents }): boolean {
-  return refusal(from, to, ctx) === null;
-}
-
 /** Throws StageError (409) with a plain reason when the move isn't allowed. */
 export function assertMove(from: TripStage, to: TripStage, ctx: { receivedCents: Cents }): void {
   const reason = refusal(from, to, ctx);
   if (reason !== null) throw new StageError(from, to, reason);
 }
 
-/** "Paid, then called off" is CANCELLED; never paid is LOST (rule 6.7). */
-export function closeStageFor(receivedCents: Cents): "LOST" | "CANCELLED" {
-  return receivedCents > 0 ? "CANCELLED" : "LOST";
-}
-
 /** Reserved, Confirmed or Completed: "Booked" in reports (rule 6.8). */
 export function isBooked(stage: TripStage): boolean {
   return BOOKED_STAGES.includes(stage);
-}
-
-/** Still in play: Requested, Quoted, Reserved or Confirmed. */
-export function isOpen(stage: TripStage): boolean {
-  return OPEN_STAGES.includes(stage);
 }
 
 /** Quoted, Reserved or Confirmed hold the boat's dates. */

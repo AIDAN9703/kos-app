@@ -1,11 +1,10 @@
-import { Info, Sparkles, Navigation, Ship, ClipboardCheck, BadgeInfo } from "lucide-react";
+import { Info, Sparkles, Ship, ClipboardCheck, BadgeInfo } from "lucide-react";
 import type { PublicBoat } from "@/features/boats/boat.types";
 import { BasicInfo } from "./sub-components/BasicInfo";
 import { Description } from "./sub-components/Description";
 import { BoatSpecs } from "./sub-components/BoatSpecs";
 import { BookingDetails } from "./sub-components/BookingDetails";
 import { FeaturesAmenities } from "./sub-components/FeaturesAmenities";
-import { Destinations } from "./sub-components/Destinations";
 import { GoodToKnow } from "./sub-components/GoodToKnow";
 import { Section } from "./sub-components/detail-ui";
 
@@ -16,7 +15,6 @@ interface BoatDetailsProps {
 export default function BoatDetails({ boat }: BoatDetailsProps) {
   const hasFeatures =
     (boat.features?.length || 0) > 0 || (boat.safetyEquipment?.length || 0) > 0;
-  const hasDestinations = (boat.availableDestinations?.length || 0) > 0;
   const hasSpecs = !!(
     boat.make ||
     boat.model ||
@@ -24,13 +22,10 @@ export default function BoatDetails({ boat }: BoatDetailsProps) {
     boat.lengthFt ||
     boat.capacity ||
     boat.sleeps ||
-    boat.bathrooms ||
-    boat.showers ||
-    boat.range
+    boat.bathrooms
   );
   const hasGoodToKnow = !!(
     boat.rules?.trim() ||
-    boat.specialInstructions?.trim() ||
     boat.dockInfo?.trim() ||
     boat.parkingInfo?.trim()
   );
@@ -42,11 +37,6 @@ export default function BoatDetails({ boat }: BoatDetailsProps) {
     hasFeatures && (
       <Section key="offers" title="What this charter offers" icon={<Sparkles className="size-4" />}>
         <FeaturesAmenities boat={boat} />
-      </Section>
-    ),
-    hasDestinations && (
-      <Section key="destinations" title="Where you can cruise" icon={<Navigation className="size-4" />}>
-        <Destinations boat={boat} />
       </Section>
     ),
     hasSpecs && (

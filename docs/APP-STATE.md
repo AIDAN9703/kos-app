@@ -600,8 +600,8 @@ review queue (3.4).
   in Resend turns it off.
 - **Team alerts** go to the trip's or lead's assigned staff member, plus
   `ADMIN_ALERT_EMAIL`. A broker's copy links to the broker portal's pages.
-- **Captain notices** go by email, and by text when the captain has a phone and hasn't
-  turned texts off. They don't need a guest's text consent. Assigning again sends again,
+- **Captain notices** go by email, and by text when the captain has a phone. They
+  don't need a guest's text consent. Assigning again sends again,
   and a new time is reminded again. Since wave 4 a captain is told when the trip is
   cancelled or their boat is dropped, and since wave 5 when they're replaced or removed
   in the picker.

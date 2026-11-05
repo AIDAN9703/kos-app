@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { Avatar, AvatarImage } from "@/shared/components/ui/avatar";
+import { displayName } from "@/shared/lib/auth/session-user";
 import { DefaultUserAvatarFallback } from "@/shared/lib/utils/user-utils";
 import type { AccountUser } from "../profile.types";
 
@@ -21,7 +22,7 @@ interface ProfileIdentityProps {
  * the left rail on desktop; a compact row above the tab strip on phones.
  */
 export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
-  const name = [account.firstName, account.lastName].filter(Boolean).join(" ") || account.username;
+  const name = displayName(account.firstName, account.lastName, account.email);
   const roleChips = [
     roles.isOwner && "Owner",
     roles.isBroker && "Broker",

@@ -82,13 +82,14 @@ build, so nothing is blocked.
       branch's name).
     - Don't delete the `neon_auth` schema by hand with SQL. The project is in your
       boss's Neon org, so this is your click (SCHEMA-REVIEW section 5).
-  - **The small cleanup migration** (SCHEMA-REVIEW section 7, step 2). One migration on
-    the trial DB: the dead columns and indexes out (the two-factor ones too), the useful
-    indexes in, the database checks (now also lowercase emails), the captain and
-    insurance dates. It has safety rules written down there: the rebuild fixture's
-    duplicate-case email, `username` leaving the code in the same change, and the one
-    foreign phone fixed by asking the guest, not by adding +1. Say go and it gets
-    written; you run it on the trial DB the usual way. Nothing changes until then.
+  - **The small cleanup migration** (SCHEMA-REVIEW section 7, step 2). The dead columns,
+    the two-factor table and the unused indexes are out in 0094 (2026-11-04, the tidy-up
+    before Batch 3), with `username` leaving the code in the same change. Still to come:
+    the useful indexes in, the database checks (now also lowercase emails), the statuses
+    (4.6), and the captain and insurance dates. Its safety rules are written down there:
+    the rebuild fixture's duplicate-case email, and the one foreign phone fixed by asking
+    the guest, not by adding +1. Say go and it gets written; you run it on the trial DB
+    the usual way.
 
 - **The owner contact.** Should `owner_account.contact_email` and `contact_phone` follow
   the main owner once they sign in? Until you decide:
@@ -333,8 +334,6 @@ section 13.
     at once. That's intended.
   - A policy uploaded before wave 5 is still a public ImageKit file.
 - **Small leftovers:**
-  - `getNeedsAttention` and `getOutstandingBalances` in `features/reports/reports.data.ts`
-    have no callers. Delete them.
   - Mark paid's date picker has no maximum. The server refuses a future day with a
     message.
   - In Open as owner, a policy upload reaches ImageKit before the save is refused,
@@ -619,10 +618,10 @@ variables.
 - **Startup check** that every required environment variable is set.
 
 ## 9. Cleanup
-- **Palette overrides:** `gray-100`, `red-500`, `red-400`, `blue-100` and `light-200`
-  in `globals.css` replace Tailwind's default shades with different colours. For example,
-  `gray-100` is really a slate-300 tone and `red-500` is an orange. About 70 uses across
-  the site; move them to semantic colours page by page as screens are redone.
+- **Palette overrides:** `gray-100`, `red-500` and `red-400` in `globals.css` replace
+  Tailwind's default shades with different colours. For example, `gray-100` is really a
+  slate-300 tone and `red-500` is an orange. About 70 uses across the site; move them to
+  semantic colours page by page as screens are redone.
 - **Closing a stale checkout leaves no trace on the trip.** The `tick` sweep cancels the
   payment but writes no event, so the trip's history doesn't show it (PORTALS 10.2 wants
   every automatic step there). Seen in wave 0's proof on trip 1002.
@@ -639,7 +638,7 @@ Left out on purpose (APP-STATE section 14).
 - **Charging a saved card** on the due date, if the guest agreed at checkout (8.1).
 - **Trip credits** after weather (9.4).
 - **A captain view:** upcoming trips and check-in (12.4).
-- **Euros for Greece** (Luke #9). The data is ready (`region.currency`).
+- **Euros for Greece** (Luke #9). Needs a currency on every money row (the unused `trip.currency` and `region.currency` were dropped in 0094).
 - **Big yachts with their own crew** (Luke #10): a boat flag, so no KOS captain is needed.
 - **Owner payouts, next steps:**
   - a manual hold on a payout (a damage claim), so the daily run skips it

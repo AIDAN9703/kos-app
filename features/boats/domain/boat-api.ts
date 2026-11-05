@@ -104,8 +104,8 @@ export function toApiBoat(
     make: boat.make,
     model: boat.model,
     included: {
-      // The page's "Captain & crew included" pill.
-      crew: !!(boat.crewIncluded || boat.crewRequired),
+      // Every boat comes with its captain and crew (the page's "Captain & crew included" pill).
+      crew: true,
       fuel: !!boat.fuelIncluded,
       features: boat.features ?? [],
     },

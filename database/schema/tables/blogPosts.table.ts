@@ -40,11 +40,6 @@ export const blogPosts = pgTable("blog_post", {
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   }, (table) => [
     index("blog_post_status_idx").on(table.status),
-    index("blog_post_category_idx").on(table.category),
-    index("blog_post_featured_idx").on(table.isFeatured),
     index("blog_post_published_idx").on(table.publishedAt),
-    index("blog_post_author_idx").on(table.author),
-    index("blog_post_slug_idx").on(table.slug),
-    index("blog_post_created_idx").on(table.createdAt),
   ]);
   

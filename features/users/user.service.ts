@@ -38,7 +38,6 @@ const userOptionColumns = {
   email: users.email,
   phoneNumber: users.phoneNumber,
   profileImage: users.profileImage,
-  username: users.username,
 };
 
 class UserService {
@@ -314,7 +313,6 @@ class UserService {
         firstName: users.firstName,
         lastName: users.lastName,
         email: users.email,
-        username: users.username,
         profileImage: users.profileImage,
       })
       .from(users)

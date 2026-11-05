@@ -12,10 +12,10 @@ import { getCaptainSheet } from "../queries/captain-sheet.reads";
 
 /**
  * The captain's notices (PORTALS 10.1 row 25), sent after the event commits.
- * Each goes by email and, when the captain has a number and hasn't turned
- * texts off, by text. Off production the email goes to the test inbox and
- * the text is skipped, as for every message (resolveDelivery). Linked to the
- * trip, so they show on its timeline.
+ * Each goes by email and, when the captain has a number, by text. Off
+ * production the email goes to the test inbox and the text is skipped, as for
+ * every message (resolveDelivery). Linked to the trip, so they show on its
+ * timeline.
  */
 
 type CaptainTemplate = "captain.trip_assigned" | "captain.trip_tomorrow" | "captain.trip_cancelled";

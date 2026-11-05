@@ -16,7 +16,6 @@ const dan: CaptainContact = {
   name: "Dan Ortiz",
   email: "dan@kos.test",
   phone: "+13055550111",
-  smsNotifications: "IMPORTANT_ONLY",
 };
 
 function facts(over: Partial<CaptainSheetFacts> = {}): CaptainSheetFacts {
@@ -107,11 +106,9 @@ describe("startsTomorrow", () => {
 });
 
 describe("captainTextTo and captainAssignedKey", () => {
-  it("texts a captain with a number unless they turned texts off", () => {
+  it("texts a captain who has a number", () => {
     expect(captainTextTo(dan)).toBe("+13055550111");
-    expect(captainTextTo({ ...dan, smsNotifications: "ALL" })).toBe("+13055550111");
-    expect(captainTextTo({ ...dan, smsNotifications: null })).toBe("+13055550111");
-    expect(captainTextTo({ ...dan, smsNotifications: "NONE" })).toBe(null);
+    expect(captainTextTo({ ...dan, phone: " +13055550111 " })).toBe("+13055550111");
     expect(captainTextTo({ ...dan, phone: null })).toBe(null);
     expect(captainTextTo({ ...dan, phone: "  " })).toBe(null);
   });

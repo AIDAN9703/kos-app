@@ -125,8 +125,6 @@ type BoatSpec = Omit<PriceTripInput["boats"][number], "tripBoatId">;
 
 export interface PricedBoat {
   tripBoatId: string;
-  /** The rate the charter came from, or null when it was priced by hand. */
-  rateId: string | null;
   /** A new owner pay, or null to leave it as it is. */
   ownerPay: { cents: number | null; byHand: boolean } | null;
 }
@@ -233,7 +231,7 @@ export function priceBoats(
       const suggested = suggestedOwnerPayCents({ isHouse: false, charter: fromRates });
       if (suggested !== null) ownerPay = { cents: suggested, byHand: false };
     }
-    priced.push({ tripBoatId: b.row.id, rateId: charter.rateId, ownerPay });
+    priced.push({ tripBoatId: b.row.id, ownerPay });
   }
   if (violations.length > 0) throw new RuleError(violations);
   return { lines: draftLines(input), boats: priced };

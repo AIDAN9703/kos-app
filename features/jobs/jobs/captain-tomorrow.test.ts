@@ -42,7 +42,6 @@ function boat(over: Partial<CaptainSheetFacts> = {}): CaptainSheetFacts {
       name: "Dan Ortiz",
       email: "dan@kos.test",
       phone: "+13055550111",
-      smsNotifications: "IMPORTANT_ONLY",
     },
     ...over,
   };
@@ -84,13 +83,13 @@ describe("captainTomorrowNotices", () => {
     });
   });
 
-  it("skips boats that aren't tomorrow in their zone, and texts nobody who turned texts off", async () => {
+  it("skips boats that aren't tomorrow in their zone, and texts nobody with no number", async () => {
     m.listBookedCaptainedBoatsStarting.mockResolvedValue([
       boat({ tripBoatId: "tb-today", startsAt: new Date("2026-11-07T20:00:00Z") }),
       boat({ tripBoatId: "tb-later", startsAt: new Date("2026-11-09T14:00:00Z") }),
       boat({
         tripBoatId: "tb-2",
-        captain: { ...boat().captain!, smsNotifications: "NONE" },
+        captain: { ...boat().captain!, phone: null },
       }),
     ]);
     const out = await captainTomorrowNotices(NOW);

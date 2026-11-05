@@ -10,7 +10,8 @@ import {
   tripBoats,
 } from "@/database/schema";
 import type { OwnerApproval, PayoutStatus } from "@/shared/domain/values";
-import { isUuid, ownerDateTakenAtSql } from "./trip-sql";
+import { isUuid } from "@/shared/lib/utils/general-utils";
+import { ownerDateTakenAtSql } from "./trip-sql";
 
 /**
  * What the trip page shows beyond getTripPageData (PORTALS 9.3, 8.1): each

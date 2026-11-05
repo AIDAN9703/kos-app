@@ -1,9 +1,10 @@
 import { and, asc, eq, gte, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { brokers, commissions, trips } from "@/database/schema";
-import { firstStartSql, isUuid, tripTimezoneSql, uniqueIds } from "@/features/trips/queries/trip-sql";
+import { firstStartSql, tripTimezoneSql, uniqueIds } from "@/features/trips/queries/trip-sql";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { CommissionPaidVia, CommissionStatus, TripStage } from "@/shared/domain/values";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /** The trip as its commission sees it: the stage, and who brought it at what rate. */
 export async function getCommissionTrip(

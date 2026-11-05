@@ -25,16 +25,6 @@ export const LANE_LABELS: Record<Lane, string> = {
   closed: "Closed",
 };
 
-/** One sentence when a lane has nothing in it (9.2, States). */
-export const LANE_EMPTY: Record<Lane, string> = {
-  open: "Nothing open.",
-  new: "No new trip requests.",
-  quoted: "Nothing quoted.",
-  booked: "Nothing booked.",
-  done: "Nothing done yet.",
-  closed: "Nothing closed.",
-};
-
 /**
  * A lead's lane: New and Replied are New, Closed is Closed. A converted lead
  * isn't in the list (its trip is), so it has none.

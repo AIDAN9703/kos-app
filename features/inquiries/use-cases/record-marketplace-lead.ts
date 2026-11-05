@@ -1,4 +1,5 @@
 import { logEvent } from "@/features/history/log";
+import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { ParsedMarketplaceLead } from "../marketplace-email";
@@ -67,7 +68,7 @@ export const recordMarketplaceLead: UseCase<
   if (email.inquiryId) return { inquiryId: email.inquiryId, created: false };
 
   const { lead, method } = input;
-  const label = lead.channel === "BOATSETTER" ? "Boatsetter" : "GetMyBoat";
+  const label = CHANNEL_LABELS[lead.channel];
   const { inquiryId, customerId } = await submitInquiry(ctx, {
     contact: {
       name: lead.name ?? `${label} lead (needs review)`,

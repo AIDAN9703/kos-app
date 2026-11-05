@@ -232,14 +232,6 @@ export const ANSWER_VIA_WORDS: Record<OwnerAnswerVia, string> = {
   AUTO: "pre-approved",
 };
 
-/**
- * Who sees the owner's pay on an ask (4.3): the Owner role and the account's
- * contact; a manager never does, request cards and texts included.
- */
-export function askShowsPay(role: "OWNER" | "MANAGER" | "CONTACT"): boolean {
-  return role !== "MANAGER";
-}
-
 /** "11 AM", "11:30 AM". */
 function clock(at: Date, timezone: string): string {
   return formatInTimeZone(at, timezone, formatInTimeZone(at, timezone, "mm") === "00" ? "h a" : "h:mm a");

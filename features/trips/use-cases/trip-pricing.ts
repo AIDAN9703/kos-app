@@ -259,7 +259,7 @@ export async function writeOwnerPay(
   return true;
 }
 
-/** Stores each boat's rate and owner pay after pricing. */
+/** Stores each boat's owner pay after pricing (the charter line keeps its rate). */
 export async function writePricedBoats(
   ctx: Ctx,
   boats: readonly PricingBoat[],
@@ -269,7 +269,6 @@ export async function writePricedBoats(
   const ownerPayChanged: string[] = [];
   for (const p of priced) {
     const b = boats.find((x) => x.row.id === p.tripBoatId)!;
-    if (b.row.rateId !== p.rateId) await updateTripBoat(ctx.tx, b.row.id, { rateId: p.rateId });
     if (
       p.ownerPay &&
       (await writeOwnerPay(ctx, b.row, p.ownerPay.cents, {

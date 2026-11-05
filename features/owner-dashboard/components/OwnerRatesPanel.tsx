@@ -3,6 +3,7 @@
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
+import { rateLength } from "@/features/boats/boat-presentation";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { MoneyInput } from "@/shared/components/ui/money-input";
@@ -21,7 +22,6 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { setMyNetRatesAction } from "../owner.actions";
-import { rateLength } from "../owner-presentation";
 import type { OwnerRate } from "../owner.types";
 
 /** Lengths an owner can add a rate for. */
@@ -107,7 +107,7 @@ export function OwnerRatesPanel({
             ) : (
               <div className="flex flex-col">
                 {rates.map((r) => {
-                  const length = rateLength(r);
+                  const length = rateLength(r.unit, r.quantity);
                   const label =
                     r.label && r.label !== length ? `${r.label} (${length})` : r.label || length;
                   if (!r.isActive || !canEdit) {
@@ -244,7 +244,7 @@ function AddLength({
             <SelectContent>
               {addable.map((r) => (
                 <SelectItem key={lengthKey(r)} value={lengthKey(r)}>
-                  {rateLength(r)}
+                  {rateLength(r.unit, r.quantity)}
                 </SelectItem>
               ))}
             </SelectContent>

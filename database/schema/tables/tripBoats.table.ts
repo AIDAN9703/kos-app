@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import { check, index, integer, pgTable, smallint, text, unique, uuid } from "drizzle-orm/pg-core";
 import { OWNER_ANSWER_VIAS, OWNER_DECLINE_REASONS } from "@/shared/domain/values";
 import { cents, createdAt, oneOf, pk, ts, updatedAt } from "../columns";
-import { boatRates } from "./boatRates.table";
 import { boats } from "./boats.table";
 import { ownerAccounts } from "./ownerAccounts.table";
 import { trips } from "./trips.table";
@@ -18,8 +17,7 @@ export const tripBoats = pgTable("trip_boat", {
   endsAt: ts("ends_at").notNull(),
   guestCount: integer("guest_count").notNull(),
   pickupLocation: text("pickup_location"),
-  rateId: uuid("rate_id").references(() => boatRates.id, { onDelete: "set null" }),
-  ownerPayCents: cents("owner_pay_cents"),                    // null = not set (house boats: always null)
+  ownerPayCents: cents("owner_pay_cents"),                    // null = not set; the app never sets it on a house boat, and a house boat's counts as 0
   ownerPaySetAt: ts("owner_pay_set_at"),                      // last decision on owner pay; gates payouts (phase 0 semantics)
   ownerPaySetByUserId: uuid("owner_pay_set_by_user_id").references(() => users.id, { onDelete: "set null" }),
   captainUserId: uuid("captain_user_id").references(() => users.id, { onDelete: "set null" }),

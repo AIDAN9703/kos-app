@@ -7,7 +7,7 @@ import { assertInquiryMove } from "@/features/inquiries/domain/inquiry-status";
 import { lockInquiry } from "@/features/inquiries/queries/inquiries.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { RULES } from "@/shared/domain/policy";
-import { MARKETPLACE_CHANNELS, type Channel } from "@/shared/domain/values";
+import { isMarketplace } from "@/shared/domain/values";
 import { actorCan, requireActorCan } from "@/shared/lib/auth/actor";
 import {
   assertNoHardViolations,
@@ -27,8 +27,6 @@ import { priceTrip } from "./price-trip";
 import { sendQuote } from "./send-quote";
 import { boatsForNewTrip } from "./new-trip";
 import { requireStaff, tripEvent } from "./trip-helpers";
-
-const isMarketplace = (c: Channel) => (MARKETPLACE_CHANNELS as readonly Channel[]).includes(c);
 
 /**
  * STAFF. A new trip, REQUESTED, or quoted straight away when send is given.

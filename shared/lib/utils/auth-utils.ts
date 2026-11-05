@@ -18,10 +18,10 @@ import type { SessionUser } from "@/shared/lib/auth/session-user";
  * - Data layer (*.data.ts): assertSignedIn / assertCan throw AccessDenied.
  *   Every read and write that pages, routes and actions use goes through one.
  * - Pages and layouts: requireAuth / requireAdmin / requireBrokerPortal /
- *   requireOwner / requireCaptain (redirect when not allowed).
+ *   requireCaptain (redirect when not allowed).
  *
- * proxy.ts only does a quick "is there a session cookie" redirect; the real
- * check is always one of these.
+ * proxy.ts only saves a round trip (a session cookie check, and the admin
+ * role on /admin); the real check is always one of these.
  */
 
 export type { SessionUser };
@@ -135,13 +135,6 @@ export async function requireAdmin(): Promise<AppSession> {
 export async function requireBrokerPortal(): Promise<AppSession> {
   const session = await requireAuth();
   if (!session.user.isBroker && !session.user.isAdmin) redirect("/profile");
-  return session;
-}
-
-/** The /owner portal. */
-export async function requireOwner(): Promise<AppSession> {
-  const session = await requireAuth();
-  if (!session.user.isOwner) redirect("/profile");
   return session;
 }
 

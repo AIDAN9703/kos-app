@@ -47,7 +47,6 @@ function boat(
     endsAt: hours(o.ends ?? 4),
     guestCount: 6,
     pickupLocation: null,
-    rateId: null,
     ownerPayCents: o.ownerPayCents ?? null,
     ownerPaySetAt:
       o.ownerPaySetAt !== undefined ? o.ownerPaySetAt : o.ownerPayCents == null ? null : START,
@@ -132,9 +131,7 @@ describe("priceBoats", () => {
       rateId: "rate-4h",
       tripBoatId: "tb1",
     });
-    expect(r.boats).toEqual([
-      { tripBoatId: "tb1", rateId: "rate-4h", ownerPay: { cents: 80_000, byHand: false } },
-    ]);
+    expect(r.boats).toEqual([{ tripBoatId: "tb1", ownerPay: { cents: 80_000, byHand: false } }]);
   });
 
   it("takes a hand price, with no rate behind it", () => {
@@ -155,11 +152,7 @@ describe("priceBoats", () => {
     ]);
     expect(r.lines[0]).toMatchObject({ quantity: 2, unitCents: 50_000, rateId: null });
     // Owner pay still follows the rate's net for the length (rule 11.1).
-    expect(r.boats[0]).toEqual({
-      tripBoatId: "tb1",
-      rateId: null,
-      ownerPay: { cents: 80_000, byHand: false },
-    });
+    expect(r.boats[0]).toEqual({ tripBoatId: "tb1", ownerPay: { cents: 80_000, byHand: false } });
   });
 
   it("keeps the current charter and cleaning when nothing is asked", () => {
@@ -176,7 +169,7 @@ describe("priceBoats", () => {
       ["DISCOUNT", -5_000],
       ["SERVICE_FEE", 3_791],
     ]);
-    expect(r.boats[0].rateId).toBe("old-rate");
+    expect(r.lines[0]).toMatchObject({ kind: "CHARTER", rateId: "old-rate" });
   });
 
   it("goes back to the rate with useRate, and a given discount replaces the current one", () => {

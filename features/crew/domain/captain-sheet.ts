@@ -15,8 +15,6 @@ export interface CaptainContact {
   name: string;
   email: string;
   phone: string | null;
-  /** user.sms_notifications: NONE turns their texts off. */
-  smsNotifications: "ALL" | "IMPORTANT_ONLY" | "NONE" | null;
 }
 
 /** One trip boat and its captain, as captain-sheet.reads.ts reads them. */
@@ -81,10 +79,9 @@ export function startsTomorrow(startsAt: Date, now: Date, timezone: string): boo
   return localDate(startsAt, timezone) === addDays(localDate(now, timezone), 1);
 }
 
-/** The number to text, or null: none on file, or they turned texts off. */
+/** The number to text, or null when there's none on file. */
 export function captainTextTo(c: CaptainContact): string | null {
-  const phone = c.phone?.trim();
-  return phone && c.smsNotifications !== "NONE" ? phone : null;
+  return c.phone?.trim() || null;
 }
 
 /** captain.trip_assigned: each assignment is deliberate, so each sends (the time keeps it apart). */

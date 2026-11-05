@@ -62,18 +62,12 @@ describe("Better Auth's admin endpoints", () => {
 });
 
 describe("Better Auth's schema check, which every auth call waits on", () => {
-  it("passes against the Drizzle tables, with the unused two-factor columns still in them", async () => {
+  it("passes against the Drizzle tables", async () => {
     const context = await auth.$context;
     expect(context.checkSchema).toBeTypeOf("function");
-    // Throws SchemaMismatchError when a table can't hold what Better Auth writes.
+    // Throws SchemaMismatchError when a table can't hold what Better Auth writes:
+    // a field or plugin whose column or table isn't in the Drizzle schema fails here.
     await context.checkSchema?.();
-  });
-
-  it("writes nothing two-factor any more", async () => {
-    const context = await auth.$context;
-    expect(Object.keys(context.tables)).not.toContain("twoFactor");
-    expect(context.tables.user.fields).not.toHaveProperty("twoFactorEnabled");
-    expect(context.tables.session.fields).not.toHaveProperty("twoFactorVerifiedAt");
   });
 });
 

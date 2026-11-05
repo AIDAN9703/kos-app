@@ -1,5 +1,4 @@
 import { relations } from "drizzle-orm";
-import { boatRates } from "../tables/boatRates.table";
 import { boats } from "../tables/boats.table";
 import { busyTimes } from "../tables/busyTimes.table";
 import { events } from "../tables/events.table";
@@ -24,10 +23,6 @@ export const tripBoatsRelations = relations(tripBoats, ({ one, many }) => ({
   ownerAccount: one(ownerAccounts, {
     fields: [tripBoats.ownerAccountId],
     references: [ownerAccounts.id],
-  }),
-  rate: one(boatRates, {
-    fields: [tripBoats.rateId],
-    references: [boatRates.id],
   }),
   captain: one(users, {
     fields: [tripBoats.captainUserId],

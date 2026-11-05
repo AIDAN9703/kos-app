@@ -27,7 +27,6 @@ export const inboundEmails = pgTable(
     inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }),
     error: text("error"),
 
-    receivedAt: timestamp("received_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true })
       .defaultNow()
       .notNull(),

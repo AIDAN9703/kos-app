@@ -6,13 +6,13 @@ import { leadListConditions } from "@/features/inquiries/queries/inquiries.reads
 import {
   DEFAULT_TIMEZONE,
   firstStartSql,
-  isUuid,
   ownerDateTakenAtSql,
   uniqueIds,
 } from "@/features/trips/queries/trip-sql";
 import { hasActiveBoat, listConditions } from "@/features/trips/queries/trips.reads";
 import { localDate } from "@/shared/domain/local-time";
 import type { BookedVia, Channel, OwnerApproval, OwnerDeclineReason, RegionId } from "@/shared/domain/values";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 import { leadLane, tripLane, type ItemLane } from "../domain/lanes";
 
 /**

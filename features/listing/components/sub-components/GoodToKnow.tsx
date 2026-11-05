@@ -7,7 +7,6 @@ interface GoodToKnowProps {
 export function GoodToKnow({ boat }: GoodToKnowProps) {
   const blocks: { title: string; body?: string | null }[] = [
     { title: "House rules", body: boat.rules },
-    { title: "Special instructions", body: boat.specialInstructions },
     { title: "Departure & dock", body: boat.dockInfo },
     { title: "Parking", body: boat.parkingInfo },
   ].filter((b) => b.body && b.body.trim());

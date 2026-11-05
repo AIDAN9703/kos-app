@@ -474,35 +474,6 @@ export async function owedNowByOwner(q: Queryable, now: Date): Promise<Map<strin
   return owed;
 }
 
-/**
- * What the daily run would have to send from KOS's own Stripe balance: direct
- * deposit owed that guests' card payments didn't cover (paid another way, or
- * owner pay went up after booking), for trips that ended (now) and that end
- * in the next `days`. Held lines aren't counted: they wait for staff.
- */
-export async function directDepositOutlook(
-  q: Queryable,
-  days: number,
-  now: Date
-): Promise<{ dueNowCents: number; comingCents: number }> {
-  const owners = (await stripeReadyOwners(q)).filter((a) => a.payoutMethod === "STRIPE");
-  const horizon = new Date(now.getTime() + days * 86_400_000);
-  let dueNowCents = 0;
-  let comingCents = 0;
-  const lines = await unsettledLines(
-    q,
-    { ownerAccountIds: owners.map((a) => a.id), endedBy: horizon },
-    now
-  );
-  for (const line of lines) {
-    const gap = line.position.uncoveredCents;
-    if (gap <= 0 || !line.autoPaid || line.hold !== null) continue;
-    if (line.endsAt.getTime() <= now.getTime()) dueNowCents += gap;
-    else comingCents += gap;
-  }
-  return { dueNowCents, comingCents };
-}
-
 // ── Problems ────────────────────────────────────────────────────────────────
 
 /** A failed owner payout stays a problem this long, unless a later one went through (rule 14.5). */
@@ -534,7 +505,7 @@ export interface FailedPayoutRow {
 /**
  * Owner payouts that failed in the last PAYOUT_PROBLEM_DAYS days with
  * nothing sent, held or paid for that trip boat since. The one read behind
- * Money's Problems, Needs you's PAYOUT_FAILED and the assistant's list.
+ * Money's Problems and Needs you's PAYOUT_FAILED.
  */
 export async function failedOwnerPayouts(q: Queryable, now: Date): Promise<FailedPayoutRow[]> {
   return q

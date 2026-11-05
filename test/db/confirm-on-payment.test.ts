@@ -4,7 +4,7 @@ import { fulfillCheckoutFlow } from "@/features/payments/use-cases/fulfill-check
 import { handleStripeEventFlow } from "@/features/payments/use-cases/handle-stripe-event.flow";
 import { recordManualPayment } from "@/features/payments/use-cases/record-manual-payment";
 import { assignCaptain } from "@/features/trips/use-cases/assign-captain";
-import { confirmTripBoat } from "@/features/trips/use-cases/confirm-trip-boat";
+import { answerForOwner } from "@/features/trips/use-cases/answer-owner";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { StaffActor } from "@/shared/lib/auth/actor";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
@@ -36,7 +36,6 @@ async function makeCaptain(): Promise<string> {
       .insert(users)
       .values({
         email: `${name}@kos.test`,
-        username: name,
         name: `Captain ${name}`,
         role: "captain",
         emailVerified: true,
@@ -64,11 +63,11 @@ async function readyQuotedTrip(staff: StaffActor) {
   const captainUserId = await makeCaptain();
 
   const ok = await runUseCase(
-    confirmTripBoat,
-    { tripBoatId: trip.tripBoatId, note: "Owner said yes by phone" },
+    answerForOwner,
+    { tripBoatId: trip.tripBoatId, via: "PHONE", note: "Owner said yes by phone", answer: "YES" },
     staff
   );
-  expect(ok).toEqual({ tripConfirmed: false });
+  expect(ok).toMatchObject({ outcome: "YES", tripConfirmed: false });
   const captain = await runUseCase(
     assignCaptain,
     { tripBoatId: trip.tripBoatId, captainUserId },

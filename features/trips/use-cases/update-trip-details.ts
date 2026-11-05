@@ -5,7 +5,7 @@ import { moveTripBoatBusy } from "@/features/availability/use-cases/move-trip-bo
 import { busyWindow } from "@/features/availability/domain/busy-window";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { RULES } from "@/shared/domain/policy";
-import { MARKETPLACE_CHANNELS, type Channel, type RegionId } from "@/shared/domain/values";
+import { isMarketplace, type Channel, type RegionId } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import {
   assertNoHardViolations,
@@ -63,8 +63,6 @@ type BoatChange = {
   guestCount?: number;
   pickupLocation?: string | null;
 };
-
-const isMarketplace = (c: Channel) => (MARKETPLACE_CHANNELS as readonly Channel[]).includes(c);
 
 /** A text field as given: undefined keeps it, blank clears it. */
 const text = (v: string | null | undefined) => (v === undefined ? undefined : v?.trim() || null);

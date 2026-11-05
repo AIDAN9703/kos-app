@@ -3,15 +3,9 @@ import { MobileBookingDrawerClient } from "./MobileBookingDrawerClient";
 
 /**
  * Mobile booking entry point (server): the "from" price and the booking card
- * in a drawer. `serviceFee` is accepted for the boat page's old props and
- * ignored, as in BookingForm.
+ * in a drawer.
  */
-export async function MobileBookingDrawer({
-  boat,
-}: {
-  boat: { id: string; name: string };
-  serviceFee?: unknown;
-}) {
+export async function MobileBookingDrawer({ boat }: { boat: { id: string; name: string } }) {
   const options = await getBoatBookingOptions(boat.id);
   return (
     <MobileBookingDrawerClient

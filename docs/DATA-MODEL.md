@@ -1,7 +1,12 @@
 # KOS Yachts data model (target)
 
-_Status: **DRAFT for sign-off** (2026-10-21). It follows `docs/BUSINESS-RULES.md`: what
-the database stores, and why. How the code is organized comes next, in
+_Status: **Superseded by `docs/SCHEMA.md`** (2026-11-04). This was the draft for sign-off
+(2026-10-21) that the rebuild was built from. The schema as built, with every column, list
+and check, is `docs/SCHEMA.md` and the files in `database/schema/`; where this file and
+those disagree, they're right. It's kept for the reasoning behind the records._
+
+_Original status: **DRAFT for sign-off** (2026-10-21). It follows `docs/BUSINESS-RULES.md`:
+what the database stores, and why. How the code is organized comes next, in
 `docs/ARCHITECTURE.md`. The names here are working names._
 
 ## The short version

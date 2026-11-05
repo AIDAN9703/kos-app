@@ -3,6 +3,11 @@ User-agent: *
 Allow: /
 Disallow: /admin/
 Disallow: /profile/
+Disallow: /owner
+Disallow: /brokers
+Disallow: /list-your-boat/
+Disallow: /home-preview
+Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/
 Disallow: /auth/
@@ -21,6 +26,11 @@ User-agent: Googlebot
 Allow: /
 Disallow: /admin/
 Disallow: /profile/
+Disallow: /owner
+Disallow: /brokers
+Disallow: /list-your-boat/
+Disallow: /home-preview
+Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/
 Disallow: /auth/
@@ -30,6 +40,11 @@ User-agent: Bingbot
 Allow: /
 Disallow: /admin/
 Disallow: /profile/
+Disallow: /owner
+Disallow: /brokers
+Disallow: /list-your-boat/
+Disallow: /home-preview
+Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/
 Disallow: /auth/

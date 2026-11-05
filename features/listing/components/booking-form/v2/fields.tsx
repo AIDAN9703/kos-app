@@ -368,7 +368,7 @@ export interface BookingAddOn {
   isComplimentary: boolean;
 }
 
-/** The guest's add-on picker on the booking page. Amounts are in USD (`currency` is ignored). */
+/** The guest's add-on picker on the booking page. Amounts are in USD. */
 export function AddOnsPicker({
   addOns,
   quantities,
@@ -377,7 +377,6 @@ export function AddOnsPicker({
   addOns: BookingAddOn[];
   quantities: Record<string, number>;
   onChange: (addOnId: string, quantity: number) => void;
-  currency?: string;
 }) {
   const paid = addOns.filter((a) => !a.isComplimentary);
   const complimentary = addOns.filter((a) => a.isComplimentary);

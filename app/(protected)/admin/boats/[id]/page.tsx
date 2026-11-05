@@ -161,8 +161,6 @@ export default async function BoatPage({
                     addOnNames: boat.boatAddOns.filter((a) => a.isActive).map((a) => a.name),
                     locationLabel: boat.locationLabel,
                     locationCoordinates: boat.locationCoordinates,
-                    crewRequired: boat.crewRequired ?? true,
-                    crewIncluded: boat.crewIncluded ?? true,
                     dayCharter: boat.dayCharter ?? true,
                     termCharter: boat.termCharter ?? false,
                     fuelIncluded: boat.fuelIncluded ?? false,

@@ -27,7 +27,7 @@ yet). Read `BUSINESS-RULES.md` first; this file explains the thinking behind it.
 
 **The 11 quick answers (Aidan, 2026-10-21):**
 1. **KOS owns 2 boats.** No special complexity: they sit under KOS's own owner account, with no owner pay.
-2. **Greece:** unknown. Ask Luke. The model supports a currency per region; build USD first.
+2. **Greece:** unknown. Ask Luke. The model supports a currency per region; build USD first. (Since 2026-11-04 it doesn't: 0094 dropped `trip.currency` and `region.currency`, and money is USD only.)
 3. **Multi-day and week-long term charters happen** (the bigger boats).
 4. **Keep Instant Book.** It's used, especially on boats with connected calendars.
 5. **An inquiry is just someone asking** (the homepage form and the like). It's not a stage of a booking. No account is needed to ask; an account is needed to book.

@@ -15,7 +15,6 @@ export * from "./send-balance-link";
 export * from "./extend-quote-hold";
 export * from "./reserve-if-paid";
 export * from "./reserve-without-payment";
-export * from "./confirm-trip-boat";
 export * from "./answer-owner";
 export * from "./assign-captain";
 export * from "./set-crew";

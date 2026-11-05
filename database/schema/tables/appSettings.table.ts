@@ -25,7 +25,7 @@ export const appSettings = pgTable(
   "app_setting",
   {
     id: integer("id").primaryKey().default(1),
-    /** Card processing fee: a percentage of every charge, in basis points (399 = 3.99%). */
+    /** The service fee (rule 4.2), in basis points (399 = 3.99%): on the charter, cleaning, add-on and other lines, after any discount (FEE_BASE_KINDS). */
     serviceFeeBps: integer("service_fee_bps").default(399).notNull(),
     /** The deposit, as a share of the trip total (5000 = 50%). */
     depositBps: integer("deposit_bps").default(5000).notNull(),
@@ -37,8 +37,6 @@ export const appSettings = pgTable(
     balanceReminderDays: integer("balance_reminder_days").default(3).notNull(),
     /** Staff are alerted when a trip starting within this many hours isn't confirmed yet. */
     notConfirmedAlertHours: integer("not_confirmed_alert_hours").default(48).notNull(),
-    /** Unused since brokers may not discount at all (2026-11-03); the cleanup migration drops it (SCHEMA-REVIEW section 7). */
-    brokerMaxDiscountBps: integer("broker_max_discount_bps").default(1000).notNull(),
     /** Guest prices are rounded up to a multiple of this (500 = $5). */
     priceRoundingCents: integer("price_rounding_cents").default(500).notNull(),
     /** How long an owner has to answer an ask, in hours (PORTALS 7.4, Luke's knob). */
@@ -60,7 +58,6 @@ export const appSettings = pgTable(
     check("app_setting_quote_hold_range", sql`${table.quoteHoldHours} BETWEEN 1 AND 336`),
     check("app_setting_balance_reminder_range", sql`${table.balanceReminderDays} BETWEEN 0 AND 30`),
     check("app_setting_not_confirmed_alert_range", sql`${table.notConfirmedAlertHours} BETWEEN 1 AND 336`),
-    check("app_setting_broker_max_discount_range", sql`${table.brokerMaxDiscountBps} BETWEEN 0 AND 10000`),
     check("app_setting_price_rounding_range", sql`${table.priceRoundingCents} BETWEEN 1 AND 10000`),
     check("app_setting_owner_answer_hours_range", sql`${table.ownerAnswerHours} BETWEEN 2 AND 72`),
   ]

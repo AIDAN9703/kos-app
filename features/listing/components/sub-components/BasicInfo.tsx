@@ -54,9 +54,7 @@ export function BasicInfo({ boat }: BasicInfoProps) {
         ) : (
           <Pill>Request to book</Pill>
         )}
-        {(boat.crewIncluded || boat.crewRequired) && (
-          <Pill icon={<Anchor className="size-3.5" />}>Captain &amp; crew included</Pill>
-        )}
+        <Pill icon={<Anchor className="size-3.5" />}>Captain &amp; crew included</Pill>
         {boat.fuelIncluded && <Pill icon={<Fuel className="size-3.5" />}>Fuel included</Pill>}
         {boat.dayCharter && <Pill>Day charters</Pill>}
         {boat.termCharter && <Pill>Multi-day charters</Pill>}

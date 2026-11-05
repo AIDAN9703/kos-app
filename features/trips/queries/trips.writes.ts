@@ -2,8 +2,8 @@ import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { payments, trips } from "@/database/schema";
 import { AccessDenied } from "@/shared/lib/errors";
+import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { TripRow } from "../trip.types";
-import { isUuid } from "./trip-sql";
 
 export async function insertTrip(
   tx: Tx,

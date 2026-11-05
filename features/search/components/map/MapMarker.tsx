@@ -24,7 +24,7 @@ export default function BoatMapMarker({
   onToggleInfoWindow,
 }: BoatMapMarkerProps) {
   // Format the price for display
-  const displayPrice = formatCurrency(location.price).replace(/\.00$/, "");
+  const displayPrice = formatCurrency(location.price);
 
   // Use ref to track marker clicks vs InfoWindow clicks
   const markerRef = useRef<HTMLDivElement>(null);
@@ -102,7 +102,7 @@ export default function BoatMapMarker({
                       {boat.name}
                     </Link>
                     <p className="text-[10px] text-gray-500 mt-0.5">
-                      From {formatCurrency(boat.price).replace(/\.00$/, "")}
+                      From {formatCurrency(boat.price)}
                     </p>
                   </div>
                 ))}

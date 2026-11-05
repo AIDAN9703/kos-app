@@ -49,13 +49,6 @@ export const firstStartSql: SQL<Date | null> = sql<Date | null>`(
   v === null ? null : new Date(v)
 );
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Ids from links and forms are checked first: Postgres refuses a malformed uuid with an error. */
-export function isUuid(value: string): boolean {
-  return UUID.test(value);
-}
-
 /** `%text%` for ILIKE, with the wildcards in it taken literally. */
 export function likePattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;

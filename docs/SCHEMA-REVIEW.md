@@ -220,24 +220,28 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 
 ## 5. Small clean-ups
 
+_Status 2026-11-04: the drops, the duplicate and unused indexes, the stale comments and the SCHEMA.md and DATA-MODEL.md items are done (migration 0094 and the tidy-up before Batch 3). Each item says what was done, or why it wasn't._
+
 **Drop: nothing uses them, no decision needed**
-- `trip.currency` and `region.currency` with their CHECKs: always USD, never read. Real euros would need a currency on every money row anyway.
-- `trip_boat.rate_id`: the CHARTER line's `rate_id` is the copy re-pricing reads. Keep that one.
-- `user.email_notifications`, `user.sms_notifications` and the NotificationPreference enum: nothing writes them. Decide whether captains can opt out of trip-sheet texts through the same consent toggle guests use.
-- `user.username`, its unique key and its duplicate index: hidden from everyone, and its random 0 to 9999 suffix can make a sign-up fail (230 of 288 have it). **It must leave the code in the same change** (see the safety rules in section 7, step 2).
-- `user.address`, `postal_code`, `state` and `country`: filled on 1 to 5 of 288 logins, and nothing uses them. Keep `city` and `bio` for the profile checklist.
-- `broker.payout_method` and `stripe_account_id`: never written; `is_team` decides payroll or Zelle. Keep `zelle_contact` and add it to the outside-broker form. Make "How they're paid" read `is_team` (it says "Not set up" for everyone today).
-- `boat.showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required` and `crew_included`: empty, or true on every boat (every trip is crewed). Show "Captain and crew included" as fixed text. Keep `day_charter`, which week-only boats may need.
-- `inbound_email.received_at`: always the same as `created_at`. Drop it, or fill it from the email's Date header.
-- The `two_factor` table, `user.two_factor_enabled` and `session.two_factor_verified_at`: two-factor sign-in was removed on 2026-11-02 (Luke: not required for anyone), and nothing reads or writes them. **They leave the Drizzle schema in the same change** (see the safety rules in section 7, step 2).
-- `app_setting.broker_max_discount_bps` and its CHECK `app_setting_broker_max_discount_range`: brokers may not discount at all since 2026-11-03 (a discount is the team's, `trip:discount`), so nothing reads or writes it and Business rules no longer shows it. **It leaves the Drizzle schema in the same change** (see the safety rules in section 7, step 2).
-- `trip.confirmed_by_user_id`: 0 of 5 filled, never read. Optional.
+- `trip.currency` and `region.currency` with their CHECKs: always USD, never read. Real euros would need a currency on every money row anyway. **Done 2026-11-04 (0094).**
+- `trip_boat.rate_id`: the CHARTER line's `rate_id` is the copy re-pricing reads. Keep that one. **Done 2026-11-04 (0094).** Pricing wrote it and the rate-delete check read it; both now use the CHARTER line only. On the trial it was set on 5 of 7 trip boats, each the same as its CHARTER line's but one on a LOST request with no lines.
+- `user.email_notifications`, `user.sms_notifications` and the NotificationPreference enum: nothing writes them. Decide whether captains can opt out of trip-sheet texts through the same consent toggle guests use. **Done 2026-11-04 (0094).** The captain's texts read `sms_notifications` (NONE stopped them), but every trial row held the default, so a captain with a number is texted, as before. Whether captains can opt out is still Luke's question 12.
+- `user.username`, its unique key and its duplicate index: hidden from everyone, and its random 0 to 9999 suffix can make a sign-up fail (230 of 288 have it). **It must leave the code in the same change** (see the safety rules in section 7, step 2). **Done 2026-11-04 (0094).** It left `auth.ts` (`additionalFields`, the create hook, `makeUsername`), admin search, the profile and user reads and the DB test fixtures in the same change; the profile's name falls back to the email's first part, as sign-up does. `rebuild-fixtures.sql` keeps it: it loads legacy rows at 0083, where the column is still required. The rule is in SCHEMA §6, rule 8.
+- `user.address`, `postal_code`, `state` and `country`: filled on 1 to 5 of 288 logins, and nothing uses them. Keep `city` and `bio` for the profile checklist. **Done 2026-11-04 (0094).** On the trial: address 1, postal code 2, state 5, country 1 of 289. Account settings asked for them ("Used on invoices and receipts", which nothing did); it now asks for the home city under Personal information.
+- `broker.payout_method` and `stripe_account_id`: never written; `is_team` decides payroll or Zelle. Keep `zelle_contact` and add it to the outside-broker form. Make "How they're paid" read `is_team` (it says "Not set up" for everyone today). **Done 2026-11-04 (0094).** 0 of 3 brokers held either. Every screen that says how a broker is paid already read `is_team` (Commissions, Broker rates, the broker's Earnings). Adding `zelle_contact` to the outside-broker form wasn't in this change.
+- `boat.showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required` and `crew_included`: empty, or true on every boat (every trip is crewed). Show "Captain and crew included" as fixed text. Keep `day_charter`, which week-only boats may need. **Done 2026-11-04 (0094).** On the trial all 225 boats were empty or true (176 had an empty destinations list). The boat page's pill, the admin Listing's Includes row and the app's `included.crew` now say it always.
+- `inbound_email.received_at`: always the same as `created_at`. Drop it, or fill it from the email's Date header. **Done 2026-11-04 (0094).** The trial had no inbound emails.
+- The `two_factor` table, `user.two_factor_enabled` and `session.two_factor_verified_at`: two-factor sign-in was removed on 2026-11-02 (Luke: not required for anyone), and nothing reads or writes them. **They leave the Drizzle schema in the same change** (see the safety rules in section 7, step 2). **Done 2026-11-04 (0094).** The trial had 1 `two_factor` row, no user with it on and no session with a time.
+- `app_setting.broker_max_discount_bps` and its CHECK `app_setting_broker_max_discount_range`: brokers may not discount at all since 2026-11-03 (a discount is the team's, `trip:discount`), so nothing reads or writes it and Business rules no longer shows it. **It leaves the Drizzle schema in the same change** (see the safety rules in section 7, step 2). **Done 2026-11-04 (0094).**
+- `trip.confirmed_by_user_id`: 0 of 5 filled, never read. Optional. **Kept (2026-11-04):** confirming a trip writes it (who confirmed: staff, or none for Stripe), and the confirm tests check it. 2 of 7 trial trips have it now.
 
 **Your call: you chose to keep these on 2026-10-06; they're still empty and unread**
+_Not in the 2026-11-04 cleanup: still your call (section 7, questions for Aidan 1 and 2)._
 - The `review` table (0 rows, no code). The site uses Google reviews, the table needs reviewers to have a login, and its RESTRICT key would block deleting a reviewer. Plus `boat.average_rating` and `total_reviews`. Recommendation: drop them, and build a small trip-based review table if KOS ever collects its own.
 - `captain_profile` wish-list fields: city/state/zip, license image, certifications, specialties, languages, bio, preferred boat types, availability, the agreement fields, `total_trips_completed` (always 0; the dashboard counts real trips) and the location index. Recommendation: drop them. Each can come back in one migration.
 
 **Add database checks: all current data passes, except where noted**
+_Not in the 2026-11-04 cleanup: it dropped only. The checks go with the rest of step 2._
 - `owner_account`: the payout method can never be OUTSIDE_APP, and "payouts enabled" needs a Stripe account.
 - `boat`: capacity > 0, length > 0, turnaround 0 to 1440, minimum hours > 0, and `captain_arrangement` from its list. Add-on prices >= 0. Remove the dead `IS NULL OR` in `boat_markup_range`.
 - `inquiry`: closed means both a reason and a time; `website_form` only on WEBSITE leads; at most one of hours or days. Clear hours where days are set first, because 0087 can write both.
@@ -247,16 +251,18 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - Later: an open trip must have a region.
 
 **Indexes**
-- Drop the duplicates: `email_idx`, `user_search_username_idx` and `blog_post_slug_idx`. Drop the ones no search can use: `user_search_name_idx`, and blog author, featured, category and created. Drop the status indexes along with 4.6.
-- Add: `message (customer_id, created_at)` and `message (owner_account_id, created_at)` (customer and owner timelines filter on these), plus `trip.brought_by_broker_id`, `trip_boat_crew.user_id` and `boat.region_id`. None of this matters at today's row counts.
+- Drop the duplicates: `email_idx`, `user_search_username_idx` and `blog_post_slug_idx`. Drop the ones no search can use: `user_search_name_idx`, and blog author, featured, category and created. Drop the status indexes along with 4.6. **Done 2026-11-04 (0094).** The status indexes stay for 4.6.
+- Add: `message (customer_id, created_at)` and `message (owner_account_id, created_at)` (customer and owner timelines filter on these), plus `trip.brought_by_broker_id`, `trip_boat_crew.user_id` and `boat.region_id`. None of this matters at today's row counts. _Not in the 2026-11-04 cleanup (drops only)._
 
 **Data tidy (trial)**
+_Not in the 2026-11-04 cleanup: no data was changed._
 - Store empty rate labels as NULL instead of '' (544 rows). Clear the 11 old rate descriptions that mention "gratuity" or "7% tax".
 - Clear `featured_order` on the 5 boats that aren't featured.
 - Fix `length_ft` 521 to 52.
 - Fill `app_setting.mailing_address`; campaigns can't send without it.
 
 **Names, comments and docs**
+_2026-11-04: the stale comments, SCHEMA.md §2 and §3 and DATA-MODEL.md are done. The rest (event.channel, event.broker_id, managed_by, the comment on guest_price_set_by_staff, crew position, the glossary, the naming rule, job_run retention, neon_auth) wasn't in the cleanup._
 - `event.channel` holds three different things: the lead's channel, which Stripe event or job acted, and old values like "admin_portal". Stop writing the lead channel there; it's already in the event data. Document the column as "which automatic thing acted", and add `lead.*` to the EventType list.
 - Add `event.broker_id`, and let `settings.*` events have no subject. Then `subject_user_id` stops sometimes meaning "the admin who did it".
 - `boat.managed_by = 'OWNER'` means "listed by the owner", not "the owner runs bookings". Fix the hero text "Listing run by the owner" and add a comment. Nothing sets CHANGES_REQUESTED or `listing_review_note`; drop them when that enum next changes.
@@ -269,7 +275,8 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
   - brokers "commissions are built later"
   - `update-boat-booking-settings.ts` saying blocks aren't re-padded (they are)
   - the "Renamed from..." history comments
-- SCHEMA.md §2 and §3 are missing the 0091 owner-answer columns, the 0093 commission-lock columns and 5 value lists. Regenerate them. Mark DATA-MODEL.md, still "DRAFT for sign-off", as superseded.
+  - **Done 2026-11-04**, comments only.
+- SCHEMA.md §2 and §3 are missing the 0091 owner-answer columns, the 0093 commission-lock columns and 5 value lists. Regenerate them. Mark DATA-MODEL.md, still "DRAFT for sign-off", as superseded. **Done 2026-11-04:** §2 is `values.ts` and §3 the table files, word for word, after 0094; DATA-MODEL.md says it's superseded.
 - Add a glossary to SCHEMA.md:
   - user = a login
   - account (table) = a sign-in method
@@ -290,7 +297,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 | Table | What it holds | Rows | Verdict |
 |---|---|---|---|
 | trip | One outing for one customer: stage, channel, region, who works and brought it, the fee/deposit/due-day terms frozen at pricing | 5 | Small fixes |
-| trip_boat | One boat on a trip: times, guests, owner at the time, owner pay, captain, the owner's answer, soft removal | 5 | Small fixes (4.2, rate_id) |
+| trip_boat | One boat on a trip: times, guests, owner at the time, owner pay, captain, the owner's answer, soft removal | 5 | Small fixes (4.2; rate_id dropped in 0094) |
 | trip_line | The price the guest sees, one row per line; the total is the sum | 10 | Good |
 | trip_cost | KOS's other costs: fuel, dockage, crew, other | 0 | Good |
 | trip_boat_crew | Crew on a boat besides the captain | 0 | Small fixes (4.6, 4.7) |
@@ -310,16 +317,16 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 | boat_external_calendar_event | Events imported from those feeds | 1 | Good |
 | boat_make | Boat makes | 181 | Good |
 | boat_model | Models under each make | 144 | Good |
-| region | The 4 areas: time zone and on/off switch | 4 | Good (drop currency) |
+| region | The 4 areas: time zone and on/off switch | 4 | Good (currency dropped in 0094) |
 | review | Meant for KOS's own reviews; nothing uses it | 0 | Questionable (your call) |
 | user | A login: Better Auth fields plus profile | 288 | Small fixes (4.6, section 5) |
 | session | Signed-in devices | 6 | Good |
 | account | Sign-in methods (password or Google) | 288 | Good |
 | auth_verification | One-time email and reset tokens | 0 | Good |
 | rate_limit | Sign-in attempt counters | 2 | Good |
-| two_factor | Authenticator secrets, unused since two-factor sign-in was removed (2026-11-02) | 1 | Drop (section 5) |
+| two_factor | Authenticator secrets, unused since two-factor sign-in was removed (2026-11-02) | 1 | Dropped in 0094 (2026-11-04) |
 | customer | Everyone KOS deals with, login or not: contact, consent, Stripe customer | 111 | Small fixes (4.5) |
-| broker | Someone paid a commission, on the team or outside | 3 | Small fixes (dead payout columns, 4.5) |
+| broker | Someone paid a commission, on the team or outside | 3 | Small fixes (4.5; the dead payout columns dropped in 0094) |
 | owner_account | Who a boat belongs to and who KOS pays | 4 | Small fixes (4.2, 2 checks) |
 | owner_account_member | A login's place (owner or manager) in an owner account | 2 | Good |
 | owner_account_invite | An emailed invite; only the token's hash is stored | 1 | Good |
@@ -328,7 +335,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 | inquiry | A lead, before there is a trip | 2 | Small fixes (4.9, checks) |
 | event | The single history table | 61 | Small fixes (4.7, channel) |
 | message | Every email and text, deduplicated | 2 | Good (add 2 indexes) |
-| inbound_email | Raw marketplace emails, stored before parsing | 0 | Good (drop received_at) |
+| inbound_email | Raw marketplace emails, stored before parsing | 0 | Good (received_at dropped in 0094) |
 | marketing_campaign | One marketing email, sent through Resend | 1 | Small fixes (4.9) |
 | blog_post | News posts | 98 | Small fixes (4.9, indexes) |
 | app_setting | One row of Luke's knobs | 1 | Good (fill the mailing address) |
@@ -349,15 +356,15 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 
 **Step 2: one cleanup migration on the trial DB (no decision needed).**
 - **Types:** `license_expiry` and `insurance_expiry` become dates. `license_type` becomes a list, backfilled, and `uscg_licensed` is dropped.
-- **Drops:** `user.status` and both profile statuses with their enums. The two currency columns, `trip_boat.rate_id`, the notification columns, `username`, the user address fields, the broker payout columns, the empty boat columns, `inbound_email.received_at`, and the two-factor table and columns (`two_factor`, `user.two_factor_enabled`, `session.two_factor_verified_at`).
-- **Indexes:** the duplicate and useless ones out, the five useful ones in.
+- **Drops:** `user.status` and both profile statuses with their enums. The two currency columns, `trip_boat.rate_id`, the notification columns, `username`, the user address fields, the broker payout columns, the empty boat columns, `inbound_email.received_at`, and the two-factor table and columns (`two_factor`, `user.two_factor_enabled`, `session.two_factor_verified_at`). (0094, 2026-11-04, made every drop here but the statuses, which wait for 4.6, and also dropped `app_setting.broker_max_discount_bps`.)
+- **Indexes:** the duplicate and useless ones out (0094), the five useful ones in.
 - **Checks:** all the ones in section 5 (including lowercase `user.email`), and RESTRICT on `trip_boat_crew.user_id`. `event.subject_user_id` stays CASCADE (4.7).
 - **Data:** `display_title` nulls, '' labels to NULL, `featured_order`, the 521 ft typo and the inquiry durations. (The "missing broker row" was dropped from this list on 2026-10-30: the one broker-role login without a broker row is the throwaway test admin made for the night's browser checks, not a real broker. It was deleted after the checks, with its session and guest record.)
 
 **Safety rules for this migration** (from the night's auth and schema review, 2026-10-30):
 - **Lowercase `user.email`.** Every trial row passes, but the rebuild rehearsal (`db:rehearse --fixtures`) doesn't: `database/scripts/rebuild-fixtures.sql` deliberately adds a 'Dup.Guest@example.com' login next to 'dup.guest@example.com'. A plain lowercase UPDATE won't help, because the pair then collides on the unique email. Change that fixture row, or give the migration a rule for case-only duplicates, in the same change.
 - **The two-factor table and columns can go with no code change in `auth.ts`.** Since 2026-11-02 Better Auth doesn't know them (no `twoFactor` plugin, no session field, not in the adapter's schema map), so its schema check doesn't look for them. Take `twoFactors.table.ts`, its export and the two column definitions out of the Drizzle schema in the same change, or `schema-sync check` fails.
-- **Dropping `username` must change the code in the same change.** Better Auth compares the code's table definitions with its own config before every auth call, page loads included. If the column leaves the Drizzle table while `auth.ts` still lists it, every sign-in fails; the other way round (out of `auth.ts`, still a NOT NULL column) fails too. TypeScript catches neither. In one change: take it out of `auth.ts` (`additionalFields`, the create hook, `makeUsername`), the readers (admin search, `profile.service.ts` and `profile.types.ts`, `ProfileIdentity.tsx`, which uses it as the fallback display name and needs a new one, `user.types.ts`, `user.service.ts`), the test fixtures (`test/db/setup.ts` and the other test files that insert it) and `rebuild-fixtures.sql`. Ship the code and the migration together; safest is to drop NOT NULL first and drop the column once the code is live. Write the rule into SCHEMA.md: a Better Auth table can't gain a required column without a default.
+- **Dropping `username` must change the code in the same change.** Better Auth compares the code's table definitions with its own config before every auth call, page loads included. If the column leaves the Drizzle table while `auth.ts` still lists it, every sign-in fails; the other way round (out of `auth.ts`, still a NOT NULL column) fails too. TypeScript catches neither. In one change: take it out of `auth.ts` (`additionalFields`, the create hook, `makeUsername`), the readers (admin search, `profile.service.ts` and `profile.types.ts`, `ProfileIdentity.tsx`, which uses it as the fallback display name and needs a new one, `user.types.ts`, `user.service.ts`), the test fixtures (`test/db/setup.ts` and the other test files that insert it), but not `rebuild-fixtures.sql` (it loads legacy rows at 0083, where `username` is required; 0094 drops it later in the rehearsal). Ship the code and the migration together; safest is to drop NOT NULL first and drop the column once the code is live. Write the rule into SCHEMA.md: a Better Auth table can't gain a required column without a default.
 - **The one bad user phone: fix it by asking, not by adding +1.** It's marked verified, but it's 10 digits starting with 0, so it isn't a US or Canadian number; it looks like a foreign number written the local way. Adding +1 would pass the CHECK and give a number no text can reach. Get the real number and country from the guest (or Luke), or set its `phone_verified` to false, and only then add the E.164 CHECK. Same for the 1 owner contact phone. The rebuild fixture's '305-555-0101' on a user also fails the CHECK, so change it too (or normalize phones in the migration). The cause is `formatPhoneNumberE164` turning any 10 digits into +1….
 
 That's one migration file plus the matching code edits. You run it on the trial DB the usual way.

@@ -2148,8 +2148,9 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
     - `captain.trip_assigned`, with the trip sheet and an .ics invite, when a captain is
       put on a boat
     - `captain.trip_tomorrow`, from the daily job, the day before
-    - Each goes by email, and by text when the captain has a phone and hasn't turned
-      texts off. Off production they go to the test inbox.
+    - Each goes by email, and by text when the captain has a phone (whether captains can
+      opt out is Luke's question 12 in SCHEMA-REVIEW). Off production they go to the test
+      inbox.
 - **The broker portal:** `/brokers` is the same list, with their own leads and trips
   (the unassigned ones went on 2026-11-03), and one Trips pill. `/brokers/inquiries`
   goes to `/brokers?lane=new`. Links in team alerts become broker paths (`brokerLink`),
@@ -2523,8 +2524,8 @@ lists them:
 - **Migration `0092_boat_insurance_document`** adds `boat.insurance_document_url`.
 
 **Gone**
-- The staff `confirmTripBoat` door, action and schema. Answer for is the only path, and
-  the `confirmTripBoat` use case now calls it.
+- The staff `confirmTripBoat` door, action and schema. Answer for is the only path. (The
+  `confirmTripBoat` use case, which called it, went in the 2026-11-04 tidy-up.)
 - The Team tab; `FleetRows` and the money on Overview; `PayoutsList`, `BlocksPanel`,
   `BookedCalendar` and `OwnerSwitcher`; `PAY_NOTES`, `PAY_STATE_HELP`, `payStateHelp`,
   `PAY_STATE_TONES`, `payoutSummary`, `CHIP_TONE_CLASSES` and `countdown`.

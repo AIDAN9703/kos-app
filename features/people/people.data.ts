@@ -230,7 +230,6 @@ function brokerVM(
     phone: b.phone,
     isTeam: b.isTeam,
     commissionBps: b.defaultCommissionBps,
-    payoutMethod: b.payoutMethod,
     zelleContact: b.zelleContact,
     isActive: b.isActive,
     notes: b.notes,

@@ -20,5 +20,3 @@ export const markCommissionsPaidSchema = z.object({
     .nullish()
     .transform((v) => v || null),
 });
-
-export type MarkCommissionsPaidInput = z.input<typeof markCommissionsPaidSchema>;

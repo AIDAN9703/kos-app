@@ -30,7 +30,6 @@ export * from "./events.table";
 export * from "./messages.table";
 export * from "./jobRuns.table";
 export * from "./legacyQuoteLinks.table";
-export * from "./twoFactors.table";
 
 // Other tables
 export * from "./reviews.table";

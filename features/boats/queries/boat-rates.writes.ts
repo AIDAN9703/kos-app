@@ -1,6 +1,6 @@
-import { and, asc, eq, exists, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
-import { boatRates, boats, ownerAccounts, tripBoats, tripLines } from "@/database/schema";
+import { boatRates, boats, ownerAccounts, tripLines } from "@/database/schema";
 import type { OwnerApproval, RateUnit, RegionId } from "@/shared/domain/values";
 import { AccessDenied, ConflictError, InvalidFields, isUniqueViolation } from "@/shared/lib/errors";
 
@@ -154,9 +154,9 @@ async function rateSnapshots(tx: Tx, boatId: string, lock: boolean): Promise<Rat
 }
 
 /**
- * The rates a trip boat or a trip line was priced from. They're turned off
- * rather than deleted: deleting one would null those links on past trips
- * (ON DELETE SET NULL), and lock trip rows out of the lock order.
+ * The rates a trip line was priced from. They're turned off rather than
+ * deleted: deleting one would null those links on past trips (ON DELETE SET
+ * NULL), and lock trip rows out of the lock order.
  */
 async function ratesInUse(tx: Tx, rateIds: string[]): Promise<Set<string>> {
   if (rateIds.length === 0) return new Set();
@@ -166,19 +166,11 @@ async function ratesInUse(tx: Tx, rateIds: string[]): Promise<Set<string>> {
     .where(
       and(
         inArray(boatRates.id, rateIds),
-        or(
-          exists(
-            tx
-              .select({ one: sql`1` })
-              .from(tripBoats)
-              .where(eq(tripBoats.rateId, boatRates.id))
-          ),
-          exists(
-            tx
-              .select({ one: sql`1` })
-              .from(tripLines)
-              .where(eq(tripLines.rateId, boatRates.id))
-          )
+        exists(
+          tx
+            .select({ one: sql`1` })
+            .from(tripLines)
+            .where(eq(tripLines.rateId, boatRates.id))
         )
       )
     );

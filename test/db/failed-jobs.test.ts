@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { jobRuns } from "@/database/schema";
 import { latestJobRuns } from "@/features/jobs/queries/job-runs.reads";
-import { failedJobRuns } from "@/features/reports/queries/needs-you.reads";
+import { jobHealth } from "@/features/reports/queries/needs-you.reads";
 import { db } from "@/database/client";
 import { inTransaction } from "@/shared/lib/use-case";
 import { unique } from "./setup";
@@ -13,7 +13,7 @@ const MINUTE_MS = 60_000;
  * (claimJobRun records a skipped run, finished at once, while the real one
  * is still going), and Settings > Automations agrees: both read latestJobRuns.
  */
-describe("failedJobRuns", () => {
+describe("jobHealth's failed runs", () => {
   it("passes over a skipped run newer than a failed one, and clears once a later run is good", async () => {
     const job = unique("job");
     const now = new Date();
@@ -45,7 +45,7 @@ describe("failedJobRuns", () => {
 
     const latest = (await latestJobRuns(db)).find((r) => r.job === job);
     expect(latest?.id).toBe(failed.id);
-    const ours = (await failedJobRuns(db, now)).filter((r) => r.job === job);
+    const ours = (await jobHealth(db, now, false)).failed.filter((r) => r.job === job);
     expect(ours).toEqual([
       { runId: failed.id, job, startedAt: ago(120), failedSteps: ["stripe-reconcile"] },
     ]);
@@ -60,6 +60,6 @@ describe("failedJobRuns", () => {
         result: { steps: { "stripe-reconcile": { ok: true, counts: {} } } },
       })
     );
-    expect((await failedJobRuns(db, now)).filter((r) => r.job === job)).toEqual([]);
+    expect((await jobHealth(db, now, false)).failed.filter((r) => r.job === job)).toEqual([]);
   });
 });

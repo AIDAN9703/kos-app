@@ -183,7 +183,7 @@ export function profileCompletion(
       key: "city",
       label: "Add your home city",
       done: Boolean(account.city),
-      href: "/profile/settings#address",
+      href: "/profile/settings#personal",
     },
     {
       key: "bio",

@@ -1,6 +1,3 @@
-import type { BoardRow } from "@/features/trips/board.types";
-import type { AttentionFlag } from "@/features/trips/domain/attention";
-import { ATTENTION_FLAG_LABELS } from "@/features/trips/trip-presentation";
 import { localDate, startOfLocalDay, type LocalDate } from "@/shared/domain/local-time";
 import { BOOKED_STAGES } from "@/shared/domain/values";
 import {
@@ -222,36 +219,4 @@ export function suggestedPayWords(
       ? formatCents(suggestions[0].cents)
       : suggestions.map((s) => `${formatCents(s.cents)} for ${s.boatName}`).join(", ");
   return `suggested ${amounts}`;
-}
-
-/** One line of Needs attention, built from a board row's flags. */
-export interface TripAttention {
-  flag: AttentionFlag;
-  label: string;
-  href: string;
-  at: Date;
-  tripId: string;
-}
-
-/**
- * Each of a board row's attention flags as a Needs attention line. Its time
- * is the moment it's about: the hold's end, the due date, else the first
- * boat's start (the trip's last change when it has no boat).
- */
-export function tripAttention(row: BoardRow, basePath: "/admin" | "/brokers"): TripAttention[] {
-  const starts = row.boats.map((b) => b.startsAt.getTime());
-  const firstStart = starts.length > 0 ? new Date(Math.min(...starts)) : null;
-  const fallback = firstStart ?? row.updatedAt;
-  return row.attention.map((flag) => {
-    let at = fallback;
-    if (flag === "HOLD_EXPIRING" && row.holdExpiresAt) at = row.holdExpiresAt;
-    if (flag === "BALANCE_OVERDUE" && row.dueDate) at = startOfLocalDay(row.dueDate, row.timezone);
-    return {
-      flag,
-      label: `${ATTENTION_FLAG_LABELS[flag]}: ${row.customerName}, ${row.tripRef}`,
-      href: `${basePath}/trips/${row.tripId}`,
-      at,
-      tripId: row.tripId,
-    };
-  });
 }

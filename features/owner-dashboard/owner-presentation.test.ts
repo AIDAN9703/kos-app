@@ -8,7 +8,6 @@ import {
   ownerBoatTabs,
   ownerPayState,
   payoutAmount,
-  rateLength,
   tripLength,
   ownerDay,
   tripTimeRange,
@@ -219,8 +218,6 @@ describe("formats", () => {
     expect(ownerDay(new Date("2027-01-09T14:00:00Z"), "America/New_York", NOW)).toBe(
       "Sat, Jan 9, 2027"
     );
-    expect(rateLength({ unit: "DAY", quantity: 1 })).toBe("1 day");
-    expect(rateLength({ unit: "HOUR", quantity: 6 })).toBe("6 hours");
   });
 });
 

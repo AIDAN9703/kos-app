@@ -134,6 +134,6 @@ describe("the page guards", () => {
       `REDIRECT /sign-in?callbackUrl=${encodeURIComponent("/admin/trips/abc?tab=money")}`
     );
     state.store = null;
-    await expect(utils.requireOwner()).rejects.toThrow(/^REDIRECT \/sign-in$/);
+    await expect(utils.requireAuth()).rejects.toThrow(/^REDIRECT \/sign-in$/);
   });
 });

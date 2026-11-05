@@ -34,11 +34,7 @@ export const profileUpdateSchema = z.object({
   email: emailSchema,
   phoneNumber: phoneSchema,
   bio: z.string().max(500, "Bio must be less than 500 characters").optional().nullable(),
-  address: z.string().max(200).optional().nullable(),
   city: z.string().max(100).optional().nullable(),
-  state: z.string().max(100).optional().nullable(),
-  country: z.string().max(100).optional().nullable(),
-  postalCode: z.string().max(20).optional().nullable(),
   profileImage: z
     .union([
       z.string().url("Invalid URL format"),

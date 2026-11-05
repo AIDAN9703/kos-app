@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { categoryLabel } from "@/features/boats/boat-presentation";
 import { cn } from "@/shared/lib/utils/general-utils";
 import {
   BOAT_FALLBACK_IMAGE,
-  categoryLabel,
   listingChip,
   ownerBoatHref,
   ownerDay,

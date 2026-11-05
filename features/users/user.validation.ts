@@ -3,7 +3,7 @@ import { emailSchema, phoneSchema } from "@/shared/lib/validation/common";
 import { ASSIGNABLE_ROLES } from "./user-roles.constants";
 
 /**
- * What an admin sets on a person. Their bio, address and photo are theirs to
+ * What an admin sets on a person. Their bio, city and photo are theirs to
  * edit (profile settings); captain and crew come from the promote flows;
  * verification comes from the person proving their email or phone.
  */

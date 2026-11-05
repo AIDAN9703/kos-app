@@ -35,7 +35,7 @@ export function centsToDollars(cents: number): number {
 // ============================================================================
 
 /**
- * Format cents as currency string for display
+ * Format cents as US dollars for display
  * 1050 → "$10.50"
  *
  * @param cents - Amount in cents
@@ -45,25 +45,19 @@ export function formatCentsAsCurrency(
   cents: number,
   options: {
     showCents?: boolean;
-    currency?: string;
   } = {}
 ): string {
-  const { showCents = true, currency = "USD" } = options;
+  const { showCents = true } = options;
   const dollars = centsToDollars(cents);
 
   return new Intl.NumberFormat("en-US", {
     style: "currency",
-    currency,
+    currency: "USD",
     minimumFractionDigits: showCents ? 2 : 0,
     maximumFractionDigits: showCents ? 2 : 0,
   }).format(dollars);
 }
 
-/**
- * Format cents as whole dollars (no cents shown)
- * 1050 → "$11" (rounded)
- * 10000 → "$100"
- */
 /**
  * Compact money for dense surfaces (stat tiles, chips, chart labels):
  * $9,800 → "$9,800", $16,030 → "$16K", $1,650,000 → "$1.65M".
@@ -75,6 +69,11 @@ export function formatCentsCompact(cents: number): string {
   return formatCentsAsWholeDollars(cents);
 }
 
+/**
+ * Format cents as whole dollars (no cents shown)
+ * 1050 → "$11" (rounded)
+ * 10000 → "$100"
+ */
 export function formatCentsAsWholeDollars(cents: number): string {
   return formatCentsAsCurrency(cents, { showCents: false });
 }

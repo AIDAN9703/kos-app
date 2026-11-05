@@ -25,7 +25,6 @@ export function BookingDetails({ boat }: BookingDetailsProps) {
   if (boat.advanceNoticeHours) facts.push({ label: "Book ahead", value: noticeLabel(boat.advanceNoticeHours) });
   facts.push({ label: "Payment", value: "Card or bank account" });
   if (boat.cleaningFeeCents) facts.push({ label: "Cleaning fee", value: formatCents(boat.cleaningFeeCents, { showZeroCents: false }) });
-  if (boat.minimumCharterDays) facts.push({ label: "Min. charter length", value: `${boat.minimumCharterDays} days` });
   facts.push({ label: "Confirmation", value: boat.instantBook ? "Instant" : "We confirm, then you pay" });
   facts.push({ label: "Gratuity", value: "Not included" });
 

@@ -69,7 +69,6 @@ export interface BrokerRecord {
   phone: string | null;
   isTeam: boolean;
   defaultCommissionBps: number | null;
-  payoutMethod: "STRIPE" | "ZELLE" | null;
   zelleContact: string | null;
   isActive: boolean;
   notes: string | null;
@@ -84,7 +83,6 @@ const brokerColumns = {
   phone: brokers.phone,
   isTeam: brokers.isTeam,
   defaultCommissionBps: brokers.defaultCommissionBps,
-  payoutMethod: brokers.payoutMethod,
   zelleContact: brokers.zelleContact,
   isActive: brokers.isActive,
   notes: brokers.notes,

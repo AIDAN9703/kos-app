@@ -38,27 +38,20 @@ function boat(patch: Partial<PublicBoat> = {}): PublicBoat {
     yearBuilt: 2019,
     lengthFt: 70,
     bathrooms: 3,
-    showers: 2,
     sleeps: 6,
-    range: 300,
     features: ["Flybridge", "Sound system"],
     safetyEquipment: ["Life jackets"],
     mainImage: "https://img/main.jpg",
     galleryImages: ["https://img/main.jpg", "https://img/2.jpg", "", "https://img/3.jpg"],
     cleaningFeeCents: 25_000,
     locationLabel: "Miami Beach Marina",
-    availableDestinations: ["Sandbar"],
     dockInfo: "Dock B",
     parkingInfo: "Garage",
-    crewRequired: true,
-    crewIncluded: false,
     dayCharter: true,
     termCharter: false,
-    minimumCharterDays: null,
     instantBook: false,
     fuelIncluded: true,
     rules: "No shoes",
-    specialInstructions: null,
     cancellationPolicy: null,
     minRentalHours: 4,
     advanceNoticeHours: 48,
@@ -183,7 +176,6 @@ describe("toApiBoat", () => {
       region: { id: "miami", name: "Miami" },
       guests: 13,
       lengthFt: 70,
-      // crewRequired alone shows the "Captain & crew included" pill.
       included: { crew: true, fuel: true, features: ["Flybridge", "Sound system"] },
       fromCents: 363_965,
       webUrl: "https://www.kosyachts.com/boats/5d2a3c1e-7b9f-4e6a-8c1d-2f3e4a5b6c7d",
@@ -215,7 +207,6 @@ describe("toApiBoat", () => {
         displayTitle: "   ",
         description: null,
         regionId: null,
-        crewRequired: false,
         features: [],
       }),
       options(),
@@ -223,7 +214,7 @@ describe("toApiBoat", () => {
       `${SITE}/`
     );
     expect(result).toMatchObject({ title: null, description: null, region: null });
-    expect(result.included).toEqual({ crew: false, fuel: true, features: [] });
+    expect(result.included).toEqual({ crew: true, fuel: true, features: [] });
     expect(result.webUrl).toBe(`${SITE}/boats/5d2a3c1e-7b9f-4e6a-8c1d-2f3e4a5b6c7d`);
   });
 });

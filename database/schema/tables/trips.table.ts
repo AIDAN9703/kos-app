@@ -18,7 +18,6 @@ export const trips = pgTable("trip", {
   channel: text("channel", { enum: CHANNELS }).notNull().default("OTHER"),
   inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }).unique(),
   regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),   // set by the app for every new trip (7.2)
-  currency: text("currency").notNull().default("USD"),
   staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // the staff owner, "worked by"
   broughtByBrokerId: uuid("brought_by_broker_id").references(() => brokers.id, { onDelete: "set null" }),  // null = KOS itself
   serviceFeeBps: integer("service_fee_bps").notNull(),       // snapshots: each trip keeps the numbers it was priced with
@@ -66,5 +65,4 @@ export const trips = pgTable("trip", {
   check("trip_pay_later_pair", sql`(${t.payLaterReason} IS NULL) = (${t.payLaterSetAt} IS NULL)`),
   check("trip_policy_ranges", sql`${t.serviceFeeBps} BETWEEN 0 AND 2000 AND ${t.depositBps} BETWEEN 0 AND 10000
     AND ${t.balanceDueDays} BETWEEN 0 AND 365`),
-  check("trip_currency_usd", sql`${t.currency} = 'USD'`),
 ]);

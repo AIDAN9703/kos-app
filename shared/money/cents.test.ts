@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   assertCents,
-  ceilToStep,
   formatBps,
   formatCents,
   mulBps,
@@ -78,23 +77,6 @@ describe("mulRatio", () => {
   });
 });
 
-describe("ceilToStep", () => {
-  it("rounds up to the next step", () => {
-    expect(ceilToStep(12_301, 500)).toBe(12_500);
-    expect(ceilToStep(12_500, 500)).toBe(12_500);
-    expect(ceilToStep(0, 500)).toBe(0);
-    expect(ceilToStep(1, 500)).toBe(500);
-    expect(ceilToStep(-1, 500)).toBe(0);
-    expect(ceilToStep(-501, 500)).toBe(-500);
-    expect(ceilToStep(777, 1)).toBe(777);
-  });
-
-  it("needs a step of at least 1", () => {
-    expect(() => ceilToStep(100, 0)).toThrow(/step must be at least 1/);
-    expect(() => ceilToStep(100, 2.5)).toThrow(RangeError);
-  });
-});
-
 describe("sumCents", () => {
   it("adds whole cents", () => {
     expect(sumCents([])).toBe(0);
@@ -167,7 +149,7 @@ describe("formatCents", () => {
   it("drops .00 from whole dollars on request", () => {
     expect(formatCents(50_000, { showZeroCents: false })).toBe("$500");
     expect(formatCents(50_050, { showZeroCents: false })).toBe("$500.50");
-    expect(formatCents(50_000, { showZeroCents: true, currency: "USD" })).toBe("$500.00");
+    expect(formatCents(50_000, { showZeroCents: true })).toBe("$500.00");
   });
 
   it("is exact at the largest safe amount", () => {
