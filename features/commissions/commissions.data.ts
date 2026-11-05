@@ -22,9 +22,9 @@ import {
   tripKeeps,
   type CommissionLine,
 } from "./domain/commission-lines";
+import { notEarning } from "./domain/broker-rates";
 import { parseMonth, shiftMonth } from "./domain/commission-words";
-import { paidViaFor } from "./domain/pay";
-import { getBrokerOfUser, listBrokers } from "./queries/brokers.reads";
+import { getBrokerOfUser, listBrokers, loginIsAdmin } from "./queries/brokers.reads";
 import { listCommissionLines, type CommissionLineRow } from "./queries/commissions.reads";
 import { payCommissions } from "./use-cases";
 
@@ -74,8 +74,9 @@ export async function getCommissionsBoard(o: { month?: unknown } = {}): Promise<
 }
 
 /**
- * Broker rates: every active broker's usual rate and team or outside, the
- * brokers with no commission yet too. Editable with commission:manage.
+ * Broker rates: every active broker record's usual rate and team or outside,
+ * the brokers with no commission yet too, and which can't earn. Editable
+ * with commission:manage.
  */
 export async function getBrokerRates(): Promise<BrokerRatesVM> {
   const me = await assertCan({ commission: ["view-all"] });
@@ -86,7 +87,7 @@ export async function getBrokerRates(): Promise<BrokerRatesVM> {
       name: b.name,
       isTeam: b.isTeam,
       rateBps: b.defaultCommissionBps,
-      paidVia: paidViaFor(b.isTeam),
+      notEarning: notEarning(b),
     })),
     canEdit: can(me, { commission: ["manage"] }),
   };
@@ -101,12 +102,14 @@ export async function getCommissionsOwedCents(): Promise<number> {
 
 /**
  * The signed-in broker's own Earnings. Null when their login has no broker
- * record (there's nothing to earn on yet).
+ * record (there's nothing to earn on yet). A team record, or an admin's,
+ * earns nothing new (notEarning): its older lines still list.
  */
 export async function getMyEarnings(): Promise<BrokerEarningsVM | null> {
   const me = await assertCan({ commission: ["view-own"] });
   const broker = await getBrokerOfUser(db, me.id);
   if (!broker) return null;
+  const why = notEarning({ ...broker, loginIsAdmin: await loginIsAdmin(db, me.id) });
   const now = new Date();
   const today = localDate(now, DEFAULT_TIMEZONE);
   const { lines } = await loadLines({ brokerId: broker.id }, now);
@@ -114,13 +117,7 @@ export async function getMyEarnings(): Promise<BrokerEarningsVM | null> {
   const tripIds = shown.map((l) => l.tripId);
   const opens = openableTrips(tripIds, await tripStaffOf(db, tripIds), { userId: me.id, viewAll: false });
   return {
-    broker: {
-      brokerId: broker.id,
-      name: broker.name,
-      isTeam: broker.isTeam,
-      rateBps: broker.defaultCommissionBps,
-      paidVia: paidViaFor(broker.isTeam),
-    },
+    broker: { rateBps: broker.defaultCommissionBps, notEarning: why },
     today,
     totals: commissionTotals(shown, today),
     lines: shown,

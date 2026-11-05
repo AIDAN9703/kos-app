@@ -54,7 +54,6 @@ export interface CreateTripInput {
   channel: Channel;
   inquiryId?: string | null;
   staffUserId?: string | null;
-  broughtByBrokerId?: string | null;
   occasion?: string | null;
   guestNotes?: string | null;
   staffNotes?: string | null;

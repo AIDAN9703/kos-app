@@ -2,14 +2,17 @@ import {
   cleanContact,
   findOrCreateCustomer,
   type CleanContact,
+  type CustomerMatch,
   type FindOrCreateCustomerInput,
 } from "@/features/customers/use-cases/find-or-create-customer";
 import { getCustomer } from "@/features/customers/queries/customers.reads";
-import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
+import { brokerOf, reachesCustomer } from "@/features/customers/use-cases/broker-clients";
 import { logEvent } from "@/features/history/log";
-import { alertTeam } from "@/features/messaging/alerts";
+import { alertTeam, type TeamAlert } from "@/features/messaging/alerts";
 import { sendMessage } from "@/features/messaging/send";
+import { assigneeForNew } from "@/features/pipeline/use-cases/assignee";
 import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
+import { MARKETPLACE_REFUSED } from "@/features/trips/domain/pricing";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { LocalDate } from "@/shared/domain/local-time";
@@ -26,7 +29,7 @@ import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents } from "@/shared/money";
 import type { InquiryRow } from "../inquiry.types";
-import { findStaffMember, getInquiry } from "../queries/inquiries.reads";
+import { getInquiry } from "../queries/inquiries.reads";
 import * as inquiryWrites from "../queries/inquiries.writes";
 
 export interface SubmitInquiryInput {
@@ -75,8 +78,15 @@ function isLocalDate(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`));
 }
 
-/** The team email for a new inquiry (rule 14.5). */
-function newInquiryAlert(i: InquiryRow, input: SubmitInquiryInput) {
+/**
+ * The team email for a new inquiry (rule 14.5). One a broker added names
+ * them (`broker`), and never goes back to whoever added it (`madeBy`).
+ */
+function newInquiryAlert(
+  i: InquiryRow,
+  input: SubmitInquiryInput,
+  by: { madeBy: string | null; broker: string | null }
+): TeamAlert {
   const source = input.websiteForm
     ? `${CHANNEL_LABELS[i.channel]} (${input.websiteForm.toLowerCase().replaceAll("_", " ")} form)`
     : CHANNEL_LABELS[i.channel];
@@ -85,6 +95,7 @@ function newInquiryAlert(i: InquiryRow, input: SubmitInquiryInput) {
     subject: `New lead: ${i.customerName}`,
     heading: `New lead from ${source}`,
     lines: [
+      { label: "Added by", value: by.broker },
       { label: "Guest", value: i.customerName },
       { label: "Email", value: i.customerEmail },
       { label: "Phone", value: i.customerPhone },
@@ -96,40 +107,42 @@ function newInquiryAlert(i: InquiryRow, input: SubmitInquiryInput) {
     ],
     inquiryId: i.id,
     dedupeKey: `team:new_inquiry:${i.id}`,
+    madeBy: by.madeBy,
   };
 }
 
 /**
  * A new inquiry (rule 5.1), from any actor: a public form (SYSTEM), a
  * marketplace email (SYSTEM), or staff logging a call or a DM (STAFF, needs
- * inquiry:create; the inquiry is theirs unless they give someone else, which
- * needs inquiry:assign). A broker picks or matches only their own clients
- * (broker-clients.ts). `alreadyReplied` logs one that staff have answered.
+ * inquiry:create, inquiry:assign to give it to someone else, and the team's
+ * trip:discount for a marketplace's channel, as createTrip). Who it's
+ * assigned to is assigneeForNew's: a broker's client's lead goes to that
+ * broker, any other staff-logged one to its logger or the admin they give it
+ * to, and a form's or an email's stays Unassigned. A broker picks or matches
+ * only their own clients (broker-clients.ts). `alreadyReplied` logs one that
+ * staff have answered.
  *
  * After commit: the guest's "we got your question" (not for marketplace leads,
  * whom KOS answers through the platform, nor when staff already replied) and
- * the team alert.
+ * the team alert, which never goes to the staff member who added it.
  */
 export const submitInquiry: UseCase<
   SubmitInquiryInput,
   { inquiryId: string; customerId: string }
 > = async (ctx, input) => {
-  let staffUserId = input.staffUserId ?? null;
   if (ctx.actor.kind === "STAFF") {
     requireActorCan(ctx.actor, { inquiry: ["create"] });
-    if (staffUserId === null) staffUserId = ctx.actor.userId;
-    else if (staffUserId !== ctx.actor.userId) {
+    if (input.staffUserId && input.staffUserId !== ctx.actor.userId) {
       requireActorCan(
         ctx.actor,
         { inquiry: ["assign"] },
         "Only an admin can give an inquiry to someone else."
       );
-      // The assignee gets the team alert and the inquiry: an admin or a broker, as assignInquiry checks.
-      if (!(await findStaffMember(ctx.tx, staffUserId))) {
-        throw new InvalidFields({ staffUserId: ["Pick an admin or a broker."] });
-      }
     }
-  } else if (staffUserId !== null) {
+    if (isMarketplace(input.channel)) {
+      requireActorCan(ctx.actor, { trip: ["discount"] }, MARKETPLACE_REFUSED);
+    }
+  } else if (input.staffUserId) {
     // A form or an email arrives unassigned; only staff assign it.
     throw new AccessDenied("Only staff can assign a lead.", 403);
   }
@@ -145,6 +158,7 @@ export const submitInquiry: UseCase<
   await assertRegionTakesNew(ctx.tx, input.regionId, "leads", ctx.actor.kind === "STAFF" ? "staff" : "public");
 
   let customerId: string;
+  let matchedBy: CustomerMatch | null = null;
   if (input.customerId) {
     // Only staff pick a person; a form or an email always gives a contact.
     if (ctx.actor.kind !== "STAFF") throw new AccessDenied("Only staff can pick the guest.", 403);
@@ -154,7 +168,7 @@ export const submitInquiry: UseCase<
     }
     customerId = picked.id;
   } else if (input.contact) {
-    ({ customerId } = await findOrCreateCustomer(ctx, {
+    ({ customerId, matchedBy } = await findOrCreateCustomer(ctx, {
       ...input.contact,
       source: input.contact.source || "inquiry",
     }));
@@ -162,6 +176,14 @@ export const submitInquiry: UseCase<
     throw new InvalidFields({ customer: ["Pick the guest, or add their name and how to reach them."] });
   }
 
+  // The assignee gets the team alert and the inquiry.
+  const assignee = await assigneeForNew(ctx, {
+    customerId,
+    channel: input.channel,
+    requested: input.staffUserId,
+    matchedBy,
+  });
+  const staffUserId = assignee?.userId ?? null;
   const alreadyReplied = input.alreadyReplied === true;
   const { id: inquiryId } = await inquiryWrites.insertInquiry(ctx.tx, {
     customerId,
@@ -236,7 +258,10 @@ export const submitInquiry: UseCase<
       })
     );
   }
-  const alert = newInquiryAlert(inquiry, input);
+  const alert = newInquiryAlert(inquiry, input, {
+    madeBy: ctx.actor.kind === "STAFF" ? ctx.actor.userId : null,
+    broker: brokerOf(ctx.actor) === null ? null : (assignee?.name ?? null),
+  });
   ctx.after(() => alertTeam(alert));
 
   return { inquiryId, customerId };

@@ -9,8 +9,9 @@ import { createBroker, updateBroker } from "./use-cases";
 
 /**
  * Broker records (commission:manage, super admins). A broker can exist with no
- * login (PORTALS 9.6): an outside agency that brings trips. Brokers who sign
- * in get their record from the broker role (ensureBrokerForUser).
+ * login (PORTALS 9.6): a referrer on file, with no clients and no commission.
+ * Brokers who sign in get their record from the broker role
+ * (ensureBrokerForUser); only they have clients and earn.
  */
 
 /** A broker with no login. Returns its id: their person page. */

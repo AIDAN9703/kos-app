@@ -38,7 +38,7 @@ export async function updateBroker(
   return rows.length > 0;
 }
 
-/** A broker who left the pickers comes back (their role was granted again); one still in them is left alone. */
+/** A retired broker takes new clients and work again (their role was granted again); an active one is left alone. */
 export async function reactivateBroker(tx: Tx, id: string): Promise<void> {
   await tx
     .update(brokers)
@@ -46,7 +46,7 @@ export async function reactivateBroker(tx: Tx, id: string): Promise<void> {
     .where(and(eq(brokers.id, id), eq(brokers.isActive, false)));
 }
 
-/** The user's broker row leaves the pickers (the broker role was taken away). Its commissions stay. */
+/** The user's broker row takes no new clients or work (the broker role was taken away). Its commissions stay. */
 export async function deactivateBrokerForUser(tx: Tx, userId: string): Promise<void> {
   await tx
     .update(brokers)

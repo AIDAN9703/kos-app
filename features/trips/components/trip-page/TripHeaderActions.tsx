@@ -23,7 +23,7 @@ import { useTripRunner } from "./TripRunner";
  * card): Copy the guest's link (their trip page), then the team's: Mark
  * lost (nothing was received), Reserve with pay later, No-show, Reopen, and
  * Cancel and refund (money was received). Who it's assigned to is changed
- * on the contact line, and who brought it on the money card.
+ * on the contact line.
  */
 export function TripHeaderActions({ trip }: { trip: TripPageVM }) {
   const run = useTripRunner();

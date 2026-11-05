@@ -11,14 +11,18 @@ import type { UserContact } from "../queries/customers.reads";
  * The customer use cases against an in-memory customer table: the queries are
  * replaced by a fake with the same matching rules (email exact, phone by
  * digits with or without a US 1), so the tests read as rules, not mock calls.
- * A broker's clients are listed as such (the trips and leads behind them are
- * customers.reads' job, tested against the database).
+ * A broker's clients are the customers linked to their broker record
+ * (customer.broker_id).
  */
 const store = vi.hoisted(() => ({
   customers: [] as CustomerRow[],
   users: [] as UserContact[],
-  /** A broker's clients; `only` when every trip and lead on the customer is theirs. */
-  clients: [] as { userId: string; customerId: string; only: boolean }[],
+  /** Broker records by login: broker-1's clients carry brokerId "brk-1". */
+  brokers: [
+    { id: "brk-1", userId: "broker-1", name: "Bo Broker", working: true },
+    { id: "brk-2", userId: "broker-2", name: "Cy Broker", working: true },
+    { id: "brk-3", userId: "broker-3", name: "Di Broker", working: false },
+  ],
   events: [] as Record<string, unknown>[],
   locks: [] as string[],
   /** Runs when a contact lock is taken: a concurrent request that committed while we waited. */
@@ -47,12 +51,35 @@ vi.mock("@/features/customers/queries/customers.reads", () => ({
     store.customers.find((c) => c.userId === userId) ?? null,
   getUserContact: async (_q: unknown, userId: string) =>
     store.users.find((u) => u.id === userId) ?? null,
-  clientIdsOf: async (_q: unknown, userId: string, ids: string[]) =>
-    new Set(
-      ids.filter((id) => store.clients.some((c) => c.userId === userId && c.customerId === id))
-    ),
-  isOnlyClientOf: async (_q: unknown, userId: string, customerId: string) =>
-    store.clients.some((c) => c.userId === userId && c.customerId === customerId && c.only),
+  findLoginsByContact: async (_q: unknown, c: { email: string | null; digits: string | null }) =>
+    store.users
+      .filter(
+        (u) =>
+          (c.email !== null && u.email.toLowerCase() === c.email) ||
+          (c.digits !== null && sameDigits(u.phoneNumber, c.digits))
+      )
+      .map((u) => ({
+        userId: u.id,
+        customerId: store.customers.find((x) => x.userId === u.id)?.id ?? null,
+      })),
+  clientIdsOf: async (_q: unknown, userId: string, ids: string[]) => {
+    const record = store.brokers.find((b) => b.userId === userId);
+    return new Set(
+      ids.filter((id) => store.customers.some((c) => c.id === id && c.brokerId === record?.id))
+    );
+  },
+  getOwnBrokerRecord: async (_q: unknown, userId: string) => {
+    const record = store.brokers.find((b) => b.userId === userId);
+    return record ? { id: record.id, name: record.name, isActive: record.working } : null;
+  },
+  getWorkingBroker: async (_q: unknown, brokerId: string) => {
+    const record = store.brokers.find((b) => b.id === brokerId && b.working);
+    return record ? { brokerId: record.id, userId: record.userId, name: record.name } : null;
+  },
+}));
+vi.mock("@/features/commissions/queries/commissions.reads", () => ({
+  getBrokerNames: async (_q: unknown, ids: string[]) =>
+    new Map(store.brokers.filter((b) => ids.includes(b.id)).map((b) => [b.id, b.name])),
 }));
 
 vi.mock("@/features/customers/queries/customers.writes", () => ({
@@ -110,12 +137,14 @@ vi.mock("@/features/payments/use-cases/update-stripe-customer-email.flow", () =>
 }));
 
 const {
+  addClient,
   customerForGuest,
   findOrCreateCustomer,
   linkCustomerToUser,
   recordConsent,
   recordMarketingUnsubscribe,
   recordSmsKeyword,
+  setClientBroker,
   setStripeCustomerId,
   updateCustomerDetails,
 } = await import("./index");
@@ -147,6 +176,7 @@ function blankCustomer(c: Partial<CustomerRow>): CustomerRow {
     company: null,
     notes: null,
     userId: null,
+    brokerId: null,
     source: "booking",
     stripeCustomerId: null,
     marketingConsentAt: null,
@@ -182,7 +212,6 @@ const user = (u: Partial<UserContact> & Pick<UserContact, "id" | "email">): User
 beforeEach(() => {
   store.customers = [];
   store.users = [];
-  store.clients = [];
   store.events = [];
   store.locks = [];
   store.onLock = null;
@@ -206,7 +235,7 @@ describe("findOrCreateCustomer", () => {
       company: "Other Co",
       source: "staff",
     });
-    expect(out).toEqual({ customerId: "c-maria", created: false });
+    expect(out).toEqual({ customerId: "c-maria", created: false, matchedBy: "EMAIL" });
     expect(maria.name).toBe("Maria");
     expect(maria.company).toBe("Acme");
     expect(maria.phone).toBe("+13055551234");
@@ -227,6 +256,7 @@ describe("findOrCreateCustomer", () => {
     expect(await findOrCreateCustomer(ctx(), form)).toEqual({
       customerId: "c-maria",
       created: false,
+      matchedBy: "EMAIL",
     });
     expect(maria.phone).toBeNull();
     expect(maria.smsConsentAt).toBeNull();
@@ -260,7 +290,7 @@ describe("findOrCreateCustomer", () => {
       phone: "305.555.1234",
       source: "staff",
     });
-    expect(out).toEqual({ customerId: "c-phone", created: false });
+    expect(out).toEqual({ customerId: "c-phone", created: false, matchedBy: "PHONE" });
     expect(phoneDigits("305.555.1234")).toBe("3055551234");
   });
 
@@ -324,7 +354,7 @@ describe("findOrCreateCustomer", () => {
       userId: "u-1",
       source: "booking",
     });
-    expect(out).toEqual({ customerId: "c-mine", created: false });
+    expect(out).toEqual({ customerId: "c-mine", created: false, matchedBy: "USER" });
     // The email belongs to another customer, so it isn't copied over.
     expect(store.customers.find((c) => c.id === "c-mine")!.email).toBeNull();
 
@@ -347,7 +377,7 @@ describe("findOrCreateCustomer", () => {
 
   it("refuses a broker another customer's email or phone, and makes or fills nothing", async () => {
     const maria = seed({ id: "c-maria", email: "maria@example.com", phone: "+13055551234" });
-    const already = "Already a KOS guest. Ask the team to add this trip for you.";
+    const already = "Already a KOS guest. Ask the team.";
     for (const contact of [
       { email: "maria@example.com" },
       { email: "new@example.com", phone: "(305) 555-1234" },
@@ -361,20 +391,56 @@ describe("findOrCreateCustomer", () => {
     expect(store.events).toEqual([]);
   });
 
-  it("reuses a broker's own client, and makes a new one for a new guest", async () => {
-    seed({ id: "c-mine", email: "mine@example.com" });
-    store.clients.push({ userId: "broker-1", customerId: "c-mine", only: true });
+  it("refuses a broker any login's email or phone, unless that login's guest is already their client", async () => {
+    const already = "Already a KOS guest. Ask the team.";
+    // Before their first verified sign-in a login has no guest record: still not the broker's to take.
+    user({ id: "u-staff", email: "jo@kos.example", emailVerified: false });
+    user({ id: "broker-1", email: "bo@broker.example", phoneNumber: "+13055550111" });
+    for (const contact of [
+      { email: "Jo@KOS.example" },
+      { email: "bo@broker.example" },
+      { phone: "(305) 555-0111" },
+    ]) {
+      await expect(
+        findOrCreateCustomer(ctx(broker), { name: "Someone", ...contact, source: "staff" })
+      ).rejects.toThrow(already);
+    }
+    expect(store.customers).toEqual([]);
+    // A client of theirs who has since signed in is still theirs to find.
+    user({ id: "u-client", email: "client@example.com" });
+    seed({ id: "c-client", email: "client@example.com", userId: "u-client", brokerId: "brk-1" });
+    expect(
+      await findOrCreateCustomer(ctx(broker), {
+        name: "Client",
+        email: "client@example.com",
+        source: "staff",
+      })
+    ).toMatchObject({ customerId: "c-client", created: false });
+  });
+
+  it("reuses a broker's own client, and makes a new guest their client", async () => {
+    seed({ id: "c-mine", email: "mine@example.com", brokerId: "brk-1" });
     const contact = { name: "Mine", email: "mine@example.com", source: "staff" };
     expect(await findOrCreateCustomer(ctx(broker), contact)).toEqual({
       customerId: "c-mine",
       created: false,
+      matchedBy: "EMAIL",
     });
     const fresh = await findOrCreateCustomer(ctx(broker), {
       name: "Sam",
       email: "sam@example.com",
       source: "staff",
     });
-    expect(fresh.created).toBe(true);
+    expect(fresh).toMatchObject({ created: true, matchedBy: null });
+    expect(store.customers.find((c) => c.id === fresh.customerId)?.brokerId).toBe("brk-1");
+    expect(store.events.at(-1)).toMatchObject({
+      type: "customer.broker_set",
+      customerId: fresh.customerId,
+      summary: "Client of Bo Broker",
+      after: { brokerId: "brk-1" },
+    });
+    const kos = await findOrCreateCustomer(ctx(admin), { name: "Kai", source: "staff" });
+    expect(store.customers.find((c) => c.id === kos.customerId)?.brokerId).toBeNull();
   });
 
   it("records consent given on the form, and withdraws nothing when it isn't", async () => {
@@ -455,6 +521,27 @@ describe("linkCustomerToUser", () => {
       source: "account",
       name: "New Person",
     });
+  });
+
+  it("never makes a broker their own client: their guest record goes back to KOS", async () => {
+    user({ id: "broker-1", email: "bo@broker.example" });
+    const own = seed({ id: "c-own", email: "bo@broker.example", brokerId: "brk-1" });
+    expect(await linkCustomerToUser(ctx(), { userId: "broker-1" })).toEqual({
+      customerId: "c-own",
+      linked: true,
+    });
+    expect(own).toMatchObject({ userId: "broker-1", brokerId: null });
+    expect(store.events.at(-1)).toMatchObject({
+      type: "customer.broker_set",
+      customerId: "c-own",
+      before: { brokerId: "brk-1" },
+      after: { brokerId: null },
+    });
+    // Another broker's client who signs in stays that broker's.
+    user({ id: "u-2", email: "guest@example.com" });
+    const client = seed({ id: "c-client", email: "guest@example.com", brokerId: "brk-1" });
+    await linkCustomerToUser(ctx(), { userId: "u-2" });
+    expect(client).toMatchObject({ userId: "u-2", brokerId: "brk-1" });
   });
 
   it("lets a guest link only themselves", async () => {
@@ -806,25 +893,133 @@ describe("updateCustomerDetails by a broker", () => {
     updateCustomerDetails(ctx(broker), { customerId, patch: { name: "Renamed" } });
   const team = "Only the KOS team can change this guest.";
 
-  it("changes a client who is theirs alone", async () => {
-    const mine = seed({ id: "c-mine" });
-    store.clients.push({ userId: "broker-1", customerId: "c-mine", only: true });
+  it("changes their own client", async () => {
+    const mine = seed({ id: "c-mine", brokerId: "brk-1" });
     await rename("c-mine");
     expect(mine.name).toBe("Renamed");
   });
 
-  it("leaves anyone else's guest, a shared client and a client with a login to the team", async () => {
-    seed({ id: "c-kos" });
-    seed({ id: "c-shared" });
-    seed({ id: "c-login", userId: "u-1" });
-    store.clients.push(
-      { userId: "broker-1", customerId: "c-shared", only: false },
-      { userId: "broker-1", customerId: "c-login", only: true }
-    );
-    for (const id of ["c-kos", "c-shared", "c-login"]) {
-      await expect(rename(id)).rejects.toThrow(team);
+  it("refuses a phone that is anyone's but their own clients'", async () => {
+    const mine = seed({ id: "c-mine", brokerId: "brk-1" });
+    seed({ id: "c-kos", phone: "+13055550100" });
+    seed({ id: "c-sibling", brokerId: "brk-1", phone: "+13055550199" });
+    const phone = (p: string) =>
+      updateCustomerDetails(ctx(broker), { customerId: "c-mine", patch: { phone: p } });
+    await expect(phone("(305) 555-0100")).rejects.toThrow("Already a KOS guest. Ask the team.");
+    expect(mine.phone).toBeNull();
+    await phone("(305) 555-0199");
+    expect(mine.phone).toBe("+13055550199");
+  });
+
+  it("refuses an email that is another guest's or a login's", async () => {
+    const mine = seed({ id: "c-mine", brokerId: "brk-1" });
+    seed({ id: "c-kos", email: "kos@example.com" });
+    user({ id: "u-staff", email: "jo@kos.example", emailVerified: false });
+    const email = (e: string) =>
+      updateCustomerDetails(ctx(broker), { customerId: "c-mine", patch: { email: e } });
+    for (const taken of ["kos@example.com", "jo@kos.example"]) {
+      await expect(email(taken)).rejects.toThrow("Already a KOS guest. Ask the team.");
     }
+    expect(mine.email).toBeNull();
+    await email("fresh@example.com");
+    expect(mine.email).toBe("fresh@example.com");
+  });
+
+  it("finds no KOS guest or other broker's client, and leaves a client with a login to the team", async () => {
+    seed({ id: "c-kos" });
+    seed({ id: "c-other", brokerId: "brk-2" });
+    seed({ id: "c-login", userId: "u-1", brokerId: "brk-1" });
+    for (const id of ["c-kos", "c-other", "c-missing"]) {
+      await expect(rename(id)).rejects.toMatchObject({
+        message: "That customer doesn't exist.",
+        status: 404,
+      });
+    }
+    await expect(rename("c-login")).rejects.toThrow(team);
     expect(store.customers.every((c) => c.name === "Guest")).toBe(true);
+  });
+});
+
+describe("addClient", () => {
+  it("makes a guest of the broker's own, logged as their client", async () => {
+    const made = await addClient(ctx(broker), {
+      name: "Maria Lopez",
+      email: "Maria@Example.com",
+      phone: "(305) 555-1234",
+    });
+    expect(made.created).toBe(true);
+    expect(store.customers.find((c) => c.id === made.customerId)).toMatchObject({
+      email: "maria@example.com",
+      phone: "+13055551234",
+      brokerId: "brk-1",
+      source: "staff",
+    });
+    expect(store.events).toEqual([
+      expect.objectContaining({ type: "customer.broker_set", summary: "Client of Bo Broker" }),
+    ]);
+  });
+
+  it("refuses anyone else's email or phone, and makes nothing", async () => {
+    seed({ id: "c-kos", email: "kos@example.com" });
+    seed({ id: "c-other", phone: "+13055550000", brokerId: "brk-2" });
+    for (const contact of [{ email: "kos@example.com" }, { phone: "305-555-0000" }]) {
+      await expect(
+        addClient(ctx(broker), { name: "Someone", email: null, phone: null, ...contact })
+      ).rejects.toThrow("Already a KOS guest");
+    }
+    expect(store.customers).toHaveLength(2);
+  });
+
+  it("is a working broker's: not a retired one's or a login with no record, nor an admin's", async () => {
+    const retired: Actor = { kind: "STAFF", userId: "broker-3", roles: ["broker"] };
+    const noRecord: Actor = { kind: "STAFF", userId: "broker-9", roles: ["broker"] };
+    for (const who of [retired, noRecord]) {
+      await expect(
+        addClient(ctx(who), { name: "Someone", email: null, phone: null })
+      ).rejects.toThrow("Only the KOS team can do that.");
+    }
+    await expect(
+      addClient(ctx(admin), { name: "Someone", email: null, phone: null })
+    ).rejects.toBeInstanceOf(AccessDenied);
+    expect(store.customers).toEqual([]);
+  });
+});
+
+describe("setClientBroker", () => {
+  const founder: Actor = { kind: "STAFF", userId: "founder-1", roles: ["admin", "superadmin"] };
+
+  it("moves a client to a working broker, or unlinks them, logged before and after", async () => {
+    const client = seed({ id: "c-1", brokerId: "brk-1" });
+    expect(await setClientBroker(ctx(founder), { customerId: "c-1", brokerId: "brk-2" })).toEqual({
+      changed: true,
+    });
+    expect(client.brokerId).toBe("brk-2");
+    await setClientBroker(ctx(founder), { customerId: "c-1", brokerId: null });
+    expect(client.brokerId).toBeNull();
+    expect(store.events.map((e) => [e.summary, e.before, e.after])).toEqual([
+      ["Client of Cy Broker, moved from Bo Broker", { brokerId: "brk-1" }, { brokerId: "brk-2" }],
+      ["KOS's guest, no longer Cy Broker's client", { brokerId: "brk-2" }, { brokerId: null }],
+    ]);
+    expect(await setClientBroker(ctx(founder), { customerId: "c-1", brokerId: null })).toEqual({
+      changed: false,
+    });
+    expect(store.events).toHaveLength(2);
+  });
+
+  it("is a super admin's, to a broker who takes clients and isn't the guest", async () => {
+    seed({ id: "c-1" });
+    seed({ id: "c-self", userId: "broker-2" });
+    await expect(
+      setClientBroker(ctx(admin), { customerId: "c-1", brokerId: "brk-1" })
+    ).rejects.toThrow("Only a super admin can move a client to another broker.");
+    await expect(
+      setClientBroker(ctx(founder), { customerId: "c-1", brokerId: "brk-3" })
+    ).rejects.toBeInstanceOf(InvalidFields);
+    await expect(
+      setClientBroker(ctx(founder), { customerId: "c-self", brokerId: "brk-2" })
+    ).rejects.toThrow("A broker can't be their own client.");
+    expect(store.customers.every((c) => c.brokerId === null)).toBe(true);
+    expect(store.events).toEqual([]);
   });
 });
 

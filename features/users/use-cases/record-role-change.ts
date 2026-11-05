@@ -22,8 +22,8 @@ const named = (roles: Role[]) => roles.map((r) => ROLE_LABELS[r]).join(", ");
 
 /**
  * After someone's roles were saved (Better Auth's admin API, outside this
- * transaction): the broker row when they now hold the broker role (out of
- * the pickers when the role was taken away), and the
+ * transaction): the broker row when they now hold the broker role (retired
+ * when the role was taken away), and the
  * change in the log (section 6, rule 13.1) with who did it, when, and the
  * roles before and after, on the person whose access changed. A save that
  * changed nothing logs nothing.

@@ -3,6 +3,7 @@ import { formatDistanceToNowStrict } from "date-fns";
 import Image from "next/image";
 import Link from "next/link";
 import { Image as IKImage } from "@imagekit/next";
+import type { AssignChoices } from "@/features/pipeline/domain/assign-picker";
 import { getImageKitProps } from "@/shared/lib/utils/imagekit";
 import { GLASS_HERO_SIZES, GlassHero, RecordTitle } from "@/shared/admin/components/glass";
 import type { TripPageVM } from "../../trip-page.types";
@@ -60,13 +61,7 @@ function summary(trip: TripPageVM, now: Date): { boat: string; when: string[] } 
  * verbs sit on the right in a row under the title, as on the person page;
  * on a phone the gold button fills what ⋯ leaves.
  */
-export function TripHeader({
-  trip,
-  staff,
-}: {
-  trip: TripPageVM;
-  staff: { userId: string; name: string }[];
-}) {
+export function TripHeader({ trip, assign }: { trip: TripPageVM; assign: AssignChoices | null }) {
   const now = new Date();
   const photo =
     activeBoats(trip).find((b) => b.image)?.image ?? trip.boats.find((b) => b.image)?.image ?? null;
@@ -132,7 +127,7 @@ export function TripHeader({
           <TripHeaderActions trip={trip} />
         </div>
       </div>
-      <ContactBand trip={trip} staff={staff} />
+      <ContactBand trip={trip} assign={assign} />
     </GlassHero>
   );
 }

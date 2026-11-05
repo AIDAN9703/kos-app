@@ -17,10 +17,16 @@ import { commissionPayableOn } from "./brought";
  *   the frozen rate of what KOS kept after the refunds, worked out again until
  *   it's paid (commissionDue).
  * - Lost, or back before booking: an unpaid row is cancelled. A Lost trip pays none.
- * - Brought by changes: the old broker's unpaid row is cancelled; the new one
- *   is written at their own rate.
+ * - Reassigned: the old broker's unpaid row is cancelled; the new one is
+ *   written at their own rate. A row that comes back keeps the rate frozen
+ *   on it.
  * - A paid row is never touched. If another broker was already paid for
- *   bringing it, nothing new is written: staff settle that by hand.
+ *   the trip, nothing new is written: staff settle that by hand.
+ * - A fixed amount (no rate) is the old spreadsheet's. It's settled with
+ *   the trip whoever the trip is assigned to: locked when the trip is
+ *   Completed or Cancelled, cancelled when it's Lost, never by a reassign.
+ *   While another broker's is owed on the trip nothing new is written, as
+ *   with a paid one.
  * - A broker with no rate gets no row: the card reads "No rate set" until one
  *   is set, and the next sync freezes it.
  */
@@ -37,8 +43,8 @@ export interface SyncRow {
 
 export interface SyncFacts {
   stage: TripStage;
-  /** trip.brought_by_broker_id and that broker's own rate; null is KOS itself. */
-  broughtBy: { brokerId: string; rateBps: Bps | null } | null;
+  /** The outside broker the trip is assigned to, and their own rate; null when it's KOS's. */
+  broker: { brokerId: string; rateBps: Bps | null } | null;
   /** The trip's BROUGHT rows, any status. */
   rows: readonly SyncRow[];
   /** KOS keeps on the trip now, before commission (tripEconomics). */
@@ -72,13 +78,18 @@ export type SyncStep =
 const EARNING_STAGES: readonly TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
 
 export function commissionSteps(f: SyncFacts): SyncStep[] {
-  const target = f.broughtBy?.brokerId ?? null;
+  const target = f.broker?.brokerId ?? null;
+  // Another broker's unpaid row goes with the reassign; a fixed amount stays with the trip.
   const steps: SyncStep[] = f.rows
     .filter((r) => r.brokerId !== target && r.status === "OWED")
-    .map((r) => ({ kind: "CANCEL", id: r.id, brokerId: r.brokerId, why: "BROKER_CHANGED" }));
-  if (!f.broughtBy) return steps;
+    .flatMap((r): SyncStep[] =>
+      r.rateBps === null
+        ? fixedSteps(f, r)
+        : [{ kind: "CANCEL", id: r.id, brokerId: r.brokerId, why: "BROKER_CHANGED" }]
+    );
+  if (!f.broker) return steps;
 
-  const mine = f.rows.find((r) => r.brokerId === f.broughtBy?.brokerId) ?? null;
+  const mine = f.rows.find((r) => r.brokerId === f.broker?.brokerId) ?? null;
   if (mine?.status === "PAID") return steps;
   if (!EARNING_STAGES.includes(f.stage)) {
     if (mine?.status === "OWED") {
@@ -86,10 +97,14 @@ export function commissionSteps(f: SyncFacts): SyncStep[] {
     }
     return steps;
   }
-  if (f.rows.some((r) => r.brokerId !== f.broughtBy?.brokerId && r.status === "PAID")) return steps;
+  // Another broker's paid row, or their fixed amount still owed: staff settle the trip by hand.
+  const byHand = f.rows.some(
+    (r) => r.brokerId !== f.broker?.brokerId && (r.status === "PAID" || (r.status === "OWED" && r.rateBps === null))
+  );
+  if (byHand) return steps;
 
   const live = mine?.status === "OWED" ? mine : null;
-  const rateBps = live ? live.rateBps : f.broughtBy.rateBps;
+  const rateBps = live ? live.rateBps : (mine?.rateBps ?? f.broker.rateBps);
   if (!live && rateBps === null) return steps;
 
   const closed = f.stage === "COMPLETED" || f.stage === "CANCELLED";
@@ -97,20 +112,14 @@ export function commissionSteps(f: SyncFacts): SyncStep[] {
     ? { lockedAt: null, payableOn: null }
     : live?.lockedAt
       ? { lockedAt: live.lockedAt, payableOn: live.payableOn }
-      : {
-          lockedAt: f.now,
-          payableOn:
-            f.stage === "COMPLETED"
-              ? (commissionPayableOn(f.boats, f.timezone) ?? payoutDay(f.now, f.timezone))
-              : payoutDay(f.now, f.timezone),
-        };
+      : closeLock(f);
   // A fixed amount stays as it is, and so does one locked on a Completed trip: it's final.
   const final = live !== null && (rateBps === null || (f.stage === "COMPLETED" && live.lockedAt !== null));
   const amountCents = final ? live.amountCents : commissionAmountCents(f.kosKeepsCents, rateBps ?? 0);
   const write: CommissionWrite = { rateBps, amountCents, ...lock };
 
   if (!mine) {
-    steps.push({ kind: "CREATE", brokerId: f.broughtBy.brokerId, write });
+    steps.push({ kind: "CREATE", brokerId: f.broker.brokerId, write });
   } else if (!live) {
     steps.push({ kind: "UPDATE", id: mine.id, brokerId: mine.brokerId, write, change: "REVIVED" });
   } else if (
@@ -122,4 +131,23 @@ export function commissionSteps(f: SyncFacts): SyncStep[] {
     steps.push({ kind: "UPDATE", id: live.id, brokerId: live.brokerId, write, change });
   }
   return steps;
+}
+
+/** Locking at the close: payable the day after the trip when it's Completed, else the day after now. */
+function closeLock(f: SyncFacts): { lockedAt: Date; payableOn: LocalDate } {
+  return {
+    lockedAt: f.now,
+    payableOn:
+      f.stage === "COMPLETED"
+        ? (commissionPayableOn(f.boats, f.timezone) ?? payoutDay(f.now, f.timezone))
+        : payoutDay(f.now, f.timezone),
+  };
+}
+
+/** Another broker's fixed amount, owed: locked as it is when the trip closes, cancelled when it's Lost. */
+function fixedSteps(f: SyncFacts, row: SyncRow): SyncStep[] {
+  if (f.stage === "LOST") return [{ kind: "CANCEL", id: row.id, brokerId: row.brokerId, why: "LOST" }];
+  if (row.lockedAt || (f.stage !== "COMPLETED" && f.stage !== "CANCELLED")) return [];
+  const write: CommissionWrite = { rateBps: null, amountCents: row.amountCents, ...closeLock(f) };
+  return [{ kind: "UPDATE", id: row.id, brokerId: row.brokerId, write, change: "LOCKED" }];
 }

@@ -10,6 +10,7 @@ import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { isPlaceholderEmail } from "@/shared/lib/utils/people-display";
 import { tripEmailLagWords } from "../domain/people";
 import type { PersonPageVM } from "../people.types";
+import { ClientBrokerRow } from "./ClientBrokerRow";
 import { firstContactWords } from "./people-presentation";
 import { ReadOnlyRow, VerifiedChip, VerifiedValue } from "./PersonRows";
 
@@ -76,11 +77,12 @@ function LoginEmailRow({ person }: { person: PersonPageVM }) {
 }
 
 /**
- * A guest's contact details: the customer record's rows, then how they
- * first reached KOS. The Email row is their login's when their email follows
- * it (LoginEmailRow); else the customer's own (no login, or a relay or
- * stand-in login address), with the login's Verified when it's the same
- * address (Login details writes the sign-in email out only when it differs).
+ * A guest's contact details: the customer record's rows, whose client they
+ * are (ClientBrokerRow), then how they first reached KOS. The Email row is
+ * their login's when their email follows it (LoginEmailRow); else the
+ * customer's own (no login, or a relay or stand-in login address), with the
+ * login's Verified when it's the same address (Login details writes the
+ * sign-in email out only when it differs).
  */
 function CustomerRows({ person }: { person: PersonPageVM }) {
   const c = person.customer!;
@@ -100,6 +102,7 @@ function CustomerRows({ person }: { person: PersonPageVM }) {
           <ReadOnlyRow label="Email">{c.email ?? "Not provided"}</ReadOnlyRow>
         )}
         <ReadOnlyRow label="Phone">{phoneText(c.phone) ?? "Not provided"}</ReadOnlyRow>
+        <ClientBrokerRow person={person} />
         {firstContact}
       </>
     );
@@ -138,6 +141,7 @@ function CustomerRows({ person }: { person: PersonPageVM }) {
         onSave={save}
       />
       <OptionalRows person={person} />
+      <ClientBrokerRow person={person} />
       {firstContact}
       {c.relayEmail ? (
         <ReadOnlyRow label="Marketplace relay email">{c.relayEmail}</ReadOnlyRow>

@@ -1,18 +1,23 @@
 import { and, asc, eq, gte, inArray, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { brokers, commissions, trips } from "@/database/schema";
+import { brokers, commissions, trips, users } from "@/database/schema";
 import { firstStartSql, tripTimezoneSql, uniqueIds } from "@/features/trips/queries/trip-sql";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { CommissionPaidVia, CommissionStatus, TripStage } from "@/shared/domain/values";
 import { isUuid } from "@/shared/lib/utils/general-utils";
+import { isBrokerSql } from "./brokers.reads";
 
-/** The trip as its commission sees it: the stage, and who brought it at what rate. */
+/**
+ * The trip as its commission sees it: the stage, and the broker who earns it
+ * at what rate: whoever the trip is assigned to, when they're a broker
+ * (isBrokerSql).
+ */
 export async function getCommissionTrip(
   q: Queryable,
   tripId: string
 ): Promise<{
   stage: TripStage;
-  broughtBy: { brokerId: string; name: string; rateBps: number | null } | null;
+  broker: { brokerId: string; name: string; rateBps: number | null } | null;
 } | null> {
   if (!isUuid(tripId)) return null;
   const [row] = await q
@@ -23,12 +28,13 @@ export async function getCommissionTrip(
       rateBps: brokers.defaultCommissionBps,
     })
     .from(trips)
-    .leftJoin(brokers, eq(brokers.id, trips.broughtByBrokerId))
+    .leftJoin(users, eq(users.id, trips.staffUserId))
+    .leftJoin(brokers, and(eq(brokers.userId, users.id), isBrokerSql))
     .where(eq(trips.id, tripId));
   if (!row) return null;
   return {
     stage: row.stage,
-    broughtBy:
+    broker:
       row.brokerId !== null && row.name !== null
         ? { brokerId: row.brokerId, name: row.name, rateBps: row.rateBps }
         : null,

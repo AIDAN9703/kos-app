@@ -1,5 +1,6 @@
 import type { OwnerJobKind, OwnerLineTone } from "./domain/owner-job";
 import type { OwnerAnswerVia, OwnerApproval, OwnerDeclineReason } from "@/shared/domain/values";
+import type { CustomerOption } from "@/features/customers/customer.types";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { Next } from "@/features/pipeline/domain/next-move";
 import type { LocalDate } from "@/shared/domain/local-time";
@@ -54,17 +55,7 @@ export interface TripPageVM {
     hasAccount: boolean;
     smsConsent: boolean;
   };
-  inquiryId: string | null;
   staff: { userId: string; name: string } | null;
-  /** The broker who brought it (Brought by, on the money card's commission line); null for KOS. */
-  broughtBy: {
-    brokerId: string;
-    name: string;
-    /** Null unless the viewer sees economics or is this broker. */
-    isTeam: boolean | null;
-    /** Their rate, of KOS keeps: a trip can't carry its own until wave 5. Null unless the viewer sees economics or is this broker. */
-    rateBps: number | null;
-  } | null;
   regionId: RegionId | null;
   timezone: string;
   occasion: string | null;
@@ -164,12 +155,12 @@ export interface TripPageVM {
       }[]
     | null;
   money: TripMoney;
-  /** KOS keeps and KOS net, with the brought broker's estimated commission. Null without economics. */
+  /** KOS keeps and KOS net, with the assigned broker's estimated commission. Null without economics. */
   economics: TripEconomics | null;
   /**
    * The money card (PORTALS 8.1–8.3): the guest's lines, payments and what's
-   * left; Where it goes for admins (empty for others); for a broker who
-   * brought the trip, their one commission line; and the 8% warning.
+   * left; Where it goes for admins (empty for others); for the broker the
+   * trip is assigned to, their one commission line; and the 8% warning.
    */
   card: {
     guest: MoneyCardLine[];
@@ -218,11 +209,9 @@ export interface TripPageVM {
   }[];
   timeline: TimelineItem[];
   viewer: TripViewer;
-  /** What the page's pickers offer: the add-on catalog (price editor) and the brokers (brought by). */
+  /** What the page's pickers offer: the add-on catalog (price editor). */
   pickers: {
     addOns: { id: string; name: string; defaultPriceCents: number | null }[];
-    /** defaultCommissionBps: the broker's rate of KOS keeps (null when unset, or for viewers without economics). */
-    brokers: { id: string; name: string; isTeam: boolean; defaultCommissionBps: number | null }[];
   };
 }
 
@@ -253,9 +242,18 @@ export interface ComposerVM {
     durationHours: number | null;
     /** The trip it already became: the page goes there instead. */
     convertedTripId: string | null;
+    /**
+     * Who the lead is assigned to, while its trip may still go to them (an
+     * admin, or the guest's broker now: keepsLeadTrip): the trip keeps them
+     * unless someone else is picked. Null otherwise.
+     */
+    assignee: { userId: string; name: string } | null;
   } | null;
-  /** The customer the trip is for, when it's known up front (an inquiry, or ?customerId=). */
-  customer: { id: string; name: string; email: string | null; phone: string | null } | null;
+  /**
+   * The customer the trip is for, when it's known up front (an inquiry, or
+   * ?customerId=), with their broker in the team's composer only.
+   */
+  customer: CustomerOption | null;
   prefill: {
     boat: { id: string; name: string; timezone: string; capacity: number } | null;
     startsAt: Date | null;
@@ -263,18 +261,13 @@ export interface ComposerVM {
     guestCount: number | null;
     occasion: string | null;
     channel: Channel;
-    /** The broker who logged the lead: the team's Brought by starts at them (rule 13.4). */
-    broughtByBrokerId: string | null;
   };
   /** The add-on catalog: a picked one is priced for its boat when the trip is saved. */
   addOns: { id: string; name: string; defaultPriceCents: number | null }[];
-  brokers: { id: string; name: string; isTeam: boolean; defaultCommissionBps: number | null }[];
   viewer: {
     userId: string;
     basePath: "/admin/trips" | "/brokers/trips";
     canAssign: boolean;
-    /** Brought by is the team's to pick (trip:edit); a broker's trip is theirs. */
-    canSetBroughtBy: boolean;
     /** "I already have the owner's OK" (trip:confirm). */
     canConfirm: boolean;
     /** A discount, or a price under the rate card (trip:discount). */

@@ -136,6 +136,7 @@ export async function loadTripMoneyFacts(
   const commissionRows = await q
     .select({
       tripId: commissions.tripId,
+      brokerId: commissions.brokerId,
       amountCents: commissions.amountCents,
       status: commissions.status,
       rateBps: commissions.rateBps,

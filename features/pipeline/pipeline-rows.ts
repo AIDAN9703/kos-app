@@ -13,8 +13,8 @@ import {
   BOOKED_VIA_LABELS,
   compactWhen,
   leadAsk,
-  paidState,
   receivedWords,
+  tripPaidState,
 } from "./domain/row-words";
 import type { TripNextExtras } from "./queries/pipeline.reads";
 import type { NextCell, PipelineLeadRow, PipelineRow } from "./pipeline.types";
@@ -268,8 +268,9 @@ export function leadRow(l: InquiryRow, next: Next, p: RowPaths, now: Date): Pipe
         : nextCell(next, { href, newTripHref: `${p.tripsBase}/new?leadId=${l.id}` }),
     closed,
     assigned: l.staffUserId
-      ? { userId: l.staffUserId, name: l.staffName?.trim() || "Staff" }
+      ? { userId: l.staffUserId, name: l.staffName?.trim() || "Staff", broker: false }
       : null,
+    clientBroker: null,
   };
 }
 
@@ -347,10 +348,11 @@ export function tripRow(
           }),
     totalCents: priced ? t.money.totalCents : null,
     budget: false,
-    paid: priced && !nothingPaid ? paidState(t.money.status, t.money.overdue) : null,
+    paid: tripPaidState(board.stage, t.money),
     kosKeepsCents: nothingPaid ? null : kosKeepsCents,
     assigned: board.staffUserId
-      ? { userId: board.staffUserId, name: board.staffName?.trim() || "Staff" }
+      ? { userId: board.staffUserId, name: board.staffName?.trim() || "Staff", broker: false }
       : null,
+    clientBroker: null,
   };
 }

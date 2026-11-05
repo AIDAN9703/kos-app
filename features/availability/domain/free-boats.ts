@@ -121,9 +121,10 @@ export interface FindInput {
   /** What a captain costs KOS, as an estimate until one is assigned; null for none. */
   captainEstimateCents: Cents | null;
   /**
-   * Staff who see every trip (admins): a block's note and an imported event's
-   * summary in the reason. Others get "Busy" or the block's kind, since an
-   * imported summary often carries another platform's guest.
+   * Staff who see every trip (admins): a block's note (or its kind) and an
+   * imported event's summary in the reason. Others get "Busy", as on their
+   * Calendar (calendar-scope): an imported summary often carries another
+   * platform's guest.
    */
   detailed?: boolean;
 }
@@ -177,9 +178,8 @@ export function unavailableReason(
   );
   if (clash) {
     const span = spanLabel(clash.startsAt, clash.endsAt, boat.timezone, i.date);
-    if (TRIP_KINDS.includes(clash.kind)) return `Busy ${span}`;
-    const note = i.detailed ? clash.note?.trim() : null;
-    return `${note || BLOCK_WORDS[clash.kind] || "Blocked"} ${span}`;
+    if (TRIP_KINDS.includes(clash.kind) || !i.detailed) return `Busy ${span}`;
+    return `${clash.note?.trim() || BLOCK_WORDS[clash.kind] || "Blocked"} ${span}`;
   }
   const imported = i.imports.find((e) => {
     if (e.boatId !== boat.boatId) return false;

@@ -7,7 +7,7 @@ const kismet = { endsAt: new Date("2026-11-07T19:00:00Z"), removedAt: null };
 
 const facts = (f: Partial<SyncFacts> = {}): SyncFacts => ({
   stage: "RESERVED",
-  broughtBy: { brokerId: "coast", rateBps: 2000 },
+  broker: { brokerId: "coast", rateBps: 2000 },
   rows: [],
   kosKeepsCents: 48_808,
   boats: [kismet],
@@ -40,7 +40,7 @@ describe("commissionSteps", () => {
 
   it("keeps the frozen rate when the broker's own rate changes, and moves the estimate with KOS keeps", () => {
     const steps = commissionSteps(
-      facts({ broughtBy: { brokerId: "coast", rateBps: 3000 }, rows: [row({ rateBps: 1500, amountCents: 7_321 })], kosKeepsCents: 40_000 })
+      facts({ broker: { brokerId: "coast", rateBps: 3000 }, rows: [row({ rateBps: 1500, amountCents: 7_321 })], kosKeepsCents: 40_000 })
     );
     expect(steps).toEqual([
       {
@@ -101,35 +101,76 @@ describe("commissionSteps", () => {
     ]);
   });
 
-  it("moves it to the new broker when Brought by changes, at their own rate", () => {
-    const steps = commissionSteps(facts({ broughtBy: { brokerId: "ana", rateBps: 1000 }, rows: [row()] }));
+  it("moves it to the new broker when the trip is reassigned, at their own rate", () => {
+    const steps = commissionSteps(facts({ broker: { brokerId: "ana", rateBps: 1000 }, rows: [row()] }));
     expect(steps).toEqual([
       { kind: "CANCEL", id: "c1", brokerId: "coast", why: "BROKER_CHANGED" },
       { kind: "CREATE", brokerId: "ana", write: { rateBps: 1000, amountCents: 4_881, lockedAt: null, payableOn: null } },
     ]);
     // Back to KOS itself: only the cancel.
-    expect(commissionSteps(facts({ broughtBy: null, rows: [row()] }))).toEqual([
+    expect(commissionSteps(facts({ broker: null, rows: [row()] }))).toEqual([
       { kind: "CANCEL", id: "c1", brokerId: "coast", why: "BROKER_CHANGED" },
     ]);
   });
 
-  it("writes nothing new when another broker was already paid for bringing it", () => {
-    const steps = commissionSteps(facts({ broughtBy: { brokerId: "ana", rateBps: 1000 }, rows: [row({ status: "PAID" })] }));
+  it("writes nothing new when another broker was already paid for the trip", () => {
+    const steps = commissionSteps(facts({ broker: { brokerId: "ana", rateBps: 1000 }, rows: [row({ status: "PAID" })] }));
     expect(steps).toEqual([]);
   });
 
-  it("brings a cancelled row back at the broker's rate now, and unlocks a reopened trip", () => {
+  it("brings a cancelled row back at the rate frozen on it, and unlocks a reopened trip", () => {
     const [revived] = commissionSteps(
-      facts({ broughtBy: { brokerId: "coast", rateBps: 2500 }, rows: [row({ status: "CANCELLED", rateBps: 2000 })] })
+      facts({ broker: { brokerId: "coast", rateBps: 2500 }, rows: [row({ status: "CANCELLED", rateBps: 2000 })] })
     );
-    expect(revived).toMatchObject({ kind: "UPDATE", change: "REVIVED", write: { rateBps: 2500, amountCents: 12_202 } });
+    expect(revived).toMatchObject({ kind: "UPDATE", change: "REVIVED", write: { rateBps: 2000, amountCents: 9_762 } });
+    // A cancelled fixed amount has no rate to keep: the broker's rate now.
+    const [noRate] = commissionSteps(
+      facts({ broker: { brokerId: "coast", rateBps: 2500 }, rows: [row({ status: "CANCELLED", rateBps: null })] })
+    );
+    expect(noRate).toMatchObject({ kind: "UPDATE", change: "REVIVED", write: { rateBps: 2500, amountCents: 12_202 } });
     const [reopened] = commissionSteps(facts({ rows: [row({ lockedAt: now, payableOn: "2026-11-08" })] }));
     expect(reopened).toMatchObject({ kind: "UPDATE", change: "UNLOCKED", write: { lockedAt: null, payableOn: null } });
   });
 
   it("writes no row for a broker with no rate, and keeps a fixed amount as it is", () => {
-    expect(commissionSteps(facts({ broughtBy: { brokerId: "coast", rateBps: null } }))).toEqual([]);
+    expect(commissionSteps(facts({ broker: { brokerId: "coast", rateBps: null } }))).toEqual([]);
     const [fixed] = commissionSteps(facts({ stage: "COMPLETED", rows: [row({ rateBps: null, amountCents: 4_200 })] }));
     expect(fixed).toMatchObject({ change: "LOCKED", write: { rateBps: null, amountCents: 4_200, payableOn: "2026-11-08" } });
+  });
+
+  it("never cancels another broker's fixed amount on a reassign, and writes nothing new while it's owed", () => {
+    const agent = row({ brokerId: "agent", rateBps: null, amountCents: 5_000 });
+    expect(commissionSteps(facts({ rows: [agent] }))).toEqual([]);
+    expect(commissionSteps(facts({ broker: null, rows: [agent] }))).toEqual([]);
+    // Once it's cancelled or gone, the assignee's own commission is written.
+    expect(commissionSteps(facts({ rows: [{ ...agent, status: "CANCELLED" }] }))).toEqual([
+      { kind: "CREATE", brokerId: "coast", write: { rateBps: 2000, amountCents: 9_762, lockedAt: null, payableOn: null } },
+    ]);
+  });
+
+  it("settles another broker's fixed amount with the trip, whoever it's assigned to", () => {
+    const agent = row({ brokerId: "agent", rateBps: null, amountCents: 5_000 });
+    const locked = { kind: "UPDATE", id: "c1", brokerId: "agent", change: "LOCKED" };
+    const cancelledAt = new Date("2026-11-03T15:00:00Z"); // Tue Nov 3, 10:00 AM EST
+    for (const broker of [null, { brokerId: "coast", rateBps: 2000 }]) {
+      // Completed: locked as it is, payable the day after the trip; nothing for the assignee.
+      expect(commissionSteps(facts({ stage: "COMPLETED", broker, rows: [agent] }))).toEqual([
+        { ...locked, write: { rateBps: null, amountCents: 5_000, lockedAt: now, payableOn: "2026-11-08" } },
+      ]);
+      // Cancelled: payable the day after the cancel.
+      expect(commissionSteps(facts({ stage: "CANCELLED", broker, rows: [agent], now: cancelledAt }))).toEqual([
+        { ...locked, write: { rateBps: null, amountCents: 5_000, lockedAt: cancelledAt, payableOn: "2026-11-04" } },
+      ]);
+      // Lost: a Lost trip pays none.
+      expect(commissionSteps(facts({ stage: "LOST", broker, rows: [agent] }))).toEqual([
+        { kind: "CANCEL", id: "c1", brokerId: "agent", why: "LOST" },
+      ]);
+      // Still to sail, not booked yet, or already locked: left as it is.
+      for (const stage of ["QUOTED", "RESERVED", "CONFIRMED"] as const) {
+        expect(commissionSteps(facts({ stage, broker, rows: [agent] }))).toEqual([]);
+      }
+      const done = { ...agent, lockedAt: now, payableOn: "2026-11-08" };
+      expect(commissionSteps(facts({ stage: "COMPLETED", broker, rows: [done] }))).toEqual([]);
+    }
   });
 });

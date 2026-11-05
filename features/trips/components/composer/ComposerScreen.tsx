@@ -4,7 +4,7 @@ import { getRegionChoices } from "@/features/settings/regions.data";
 import { UserFacingError } from "@/shared/lib/errors";
 import type { StaffPortal } from "../../staff-portal";
 import { getComposerData } from "../../trip.data";
-import { getAssignableStaff } from "../../trips-board.data";
+import { getAssignChoices } from "../../trips-board.data";
 import { oneParam, pageError } from "../trip-page/page-errors";
 import { withSlotParams } from "./composer-state";
 import { TripComposer } from "./TripComposer";
@@ -58,8 +58,8 @@ export async function ComposerScreen({
     .catch(pageError(path));
   if (data.inquiry?.convertedTripId)
     redirect(`${data.viewer.basePath}/${data.inquiry.convertedTripId}`);
-  const [staff, regions] = await Promise.all([
-    data.viewer.canAssign ? getAssignableStaff() : Promise.resolve([]),
+  const [assign, regions] = await Promise.all([
+    data.viewer.canAssign ? getAssignChoices() : Promise.resolve(null),
     getRegionChoices(),
   ]);
   const prefilled = withSlotParams(data, {
@@ -67,5 +67,5 @@ export async function ComposerScreen({
     length: parseSlotLength(oneParam(params.length)),
     guests: guestsParam(oneParam(params.guests)),
   });
-  return <TripComposer data={prefilled} staff={staff} regions={regions} />;
+  return <TripComposer data={prefilled} assign={assign} regions={regions} />;
 }

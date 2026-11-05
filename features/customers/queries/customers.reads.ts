@@ -1,23 +1,10 @@
-import {
-  and,
-  desc,
-  eq,
-  exists,
-  ilike,
-  inArray,
-  isNull,
-  ne,
-  notExists,
-  notInArray,
-  or,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { brokers, customers, inquiries, trips, users } from "@/database/schema";
+import { brokers, customers, users } from "@/database/schema";
+import { isBrokerSql } from "@/features/commissions/queries/brokers.reads";
 import { normalizeEmail, phoneDigits } from "@/shared/domain/contact";
 import { isUuid } from "@/shared/lib/utils/general-utils";
-import type { CustomerOption, CustomerRow } from "../customer.types";
+import type { ClientBrokerOption, CustomerOption, CustomerRow } from "../customer.types";
 
 /**
  * Customer reads. A customer is found by email (lowercased, never a relay
@@ -44,10 +31,11 @@ export async function findCustomerByEmail(
 /**
  * Matches a phone by its digits. A US number matches with or without its
  * leading 1, so "(305) 555-1234" finds "+13055551234" and the other way round.
- * Shared with setSmsOptOutByPhone.
+ * Shared with setSmsOptOutByPhone. `column`: the customer's phone, or a
+ * login's.
  */
-export function phoneDigitsMatch(digits: string): SQL {
-  const stored = sql`regexp_replace(coalesce(${customers.phone}, ''), '\\D', '', 'g')`;
+export function phoneDigitsMatch(digits: string, column: AnyColumn = customers.phone): SQL {
+  const stored = sql`regexp_replace(coalesce(${column}, ''), '\\D', '', 'g')`;
   const variants = [digits];
   if (digits.length === 10) variants.push(`1${digits}`);
   if (digits.length === 11 && digits.startsWith("1")) variants.push(digits.slice(1));
@@ -70,6 +58,29 @@ export async function findCustomerByUser(
 ): Promise<CustomerRow | null> {
   const [row] = await q.select().from(customers).where(eq(customers.userId, userId)).limit(1);
   return row ?? null;
+}
+
+/**
+ * The logins with this email or phone, each with the customer linked to it
+ * (null until their first verified sign-in makes one).
+ */
+export async function findLoginsByContact(
+  q: Queryable,
+  c: { email: string | null; digits: string | null }
+): Promise<{ userId: string; customerId: string | null }[]> {
+  const email = normalizeEmail(c.email);
+  const digits = phoneDigits(c.digits);
+  if (!email && !digits) return [];
+  return q
+    .select({ userId: users.id, customerId: customers.id })
+    .from(users)
+    .leftJoin(customers, eq(customers.userId, users.id))
+    .where(
+      or(
+        email ? sql`lower(${users.email}) = ${email}` : undefined,
+        digits ? phoneDigitsMatch(digits, users.phoneNumber) : undefined
+      )
+    );
 }
 
 /** The Better Auth user fields that decide linking: only a verified email links (section 9). */
@@ -121,8 +132,8 @@ function textFilter(text: string | undefined): SQL | undefined {
 }
 
 // ---------------------------------------------------------------------------
-// A broker's own clients: the customers on trips or leads assigned to them,
-// or on trips they brought in. A broker reaches no other customer.
+// A broker's own clients: the customers linked to their broker record
+// (customer.broker_id). A broker reaches no other customer.
 // ---------------------------------------------------------------------------
 
 /** The broker records of this login (one at most). */
@@ -130,30 +141,19 @@ function brokerIdsOf(q: Queryable, userId: string) {
   return q.select({ id: brokers.id }).from(brokers).where(eq(brokers.userId, userId));
 }
 
-/** The trip is this broker's: assigned to them, or brought in by them. */
-function theirTrip(q: Queryable, userId: string): SQL {
-  return or(
-    eq(trips.staffUserId, userId),
-    inArray(trips.broughtByBrokerId, brokerIdsOf(q, userId))
-  )!;
+/** The customer is this broker's client. */
+function clientOf(q: Queryable, userId: string): SQL {
+  return inArray(customers.brokerId, brokerIdsOf(q, userId));
 }
 
-/** The customer is this broker's client: a trip or a lead on them is theirs. */
-function clientOf(q: Queryable, userId: string): SQL {
-  return or(
-    exists(
-      q
-        .select({ one: sql`1` })
-        .from(trips)
-        .where(and(eq(trips.customerId, customers.id), theirTrip(q, userId)))
-    ),
-    exists(
-      q
-        .select({ one: sql`1` })
-        .from(inquiries)
-        .where(and(eq(inquiries.customerId, customers.id), eq(inquiries.staffUserId, userId)))
-    )
-  )!;
+/** The broker record has clients. */
+export async function brokerHasClients(q: Queryable, brokerId: string): Promise<boolean> {
+  const [row] = await q
+    .select({ id: customers.id })
+    .from(customers)
+    .where(eq(customers.brokerId, brokerId))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Which of these customers are this broker's clients. */
@@ -172,48 +172,127 @@ export async function clientIdsOf(
 }
 
 /**
- * The customer is this broker's client and no one else's: every trip and
- * lead on them is theirs (a trip nobody has yet is KOS's).
+ * The outside broker record a broker's new client is linked to: theirs, when
+ * it isn't a team record. Null for a login with none.
  */
-export async function isOnlyClientOf(
+export async function getOwnBrokerRecord(
   q: Queryable,
-  userId: string,
-  customerId: string
-): Promise<boolean> {
-  if (!isUuid(customerId)) return false;
-  const someoneElsesTrip = and(
-    or(isNull(trips.staffUserId), ne(trips.staffUserId, userId)),
-    or(isNull(trips.broughtByBrokerId), notInArray(trips.broughtByBrokerId, brokerIdsOf(q, userId)))
-  );
-  const someoneElsesLead = or(isNull(inquiries.staffUserId), ne(inquiries.staffUserId, userId));
+  userId: string
+): Promise<{ id: string; name: string; isActive: boolean } | null> {
   const [row] = await q
-    .select({ id: customers.id })
-    .from(customers)
-    .where(
-      and(
-        eq(customers.id, customerId),
-        clientOf(q, userId),
-        notExists(
-          q
-            .select({ one: sql`1` })
-            .from(trips)
-            .where(and(eq(trips.customerId, customers.id), someoneElsesTrip))
-        ),
-        notExists(
-          q
-            .select({ one: sql`1` })
-            .from(inquiries)
-            .where(and(eq(inquiries.customerId, customers.id), someoneElsesLead))
-        )
-      )
-    )
+    .select({ id: brokers.id, name: brokers.name, isActive: brokers.isActive })
+    .from(brokers)
+    .where(and(eq(brokers.userId, userId), eq(brokers.isTeam, false)))
     .limit(1);
-  return row !== undefined;
+  return row ?? null;
+}
+
+/** A broker who takes clients now: a broker (isBrokerSql), active, whose login is a broker's and active. */
+export interface WorkingBroker {
+  brokerId: string;
+  userId: string;
+  name: string;
+  /** Their usual rate of KOS keeps; null when they have none (they earn nothing). */
+  rateBps: number | null;
+}
+
+/** The broker joined to its login (users), when it takes clients now. */
+const takesClients = and(
+  isBrokerSql,
+  eq(brokers.isActive, true),
+  sql`'broker' = ANY(string_to_array(${users.role}, ','))`,
+  sql`${users.banned} IS NOT TRUE`
+);
+
+const workingBrokerColumns = {
+  brokerId: brokers.id,
+  userId: users.id,
+  name: users.name,
+  email: users.email,
+  rateBps: brokers.defaultCommissionBps,
+};
+
+function toWorkingBroker(row: {
+  brokerId: string;
+  userId: string;
+  name: string;
+  email: string;
+  rateBps: number | null;
+}): WorkingBroker {
+  return {
+    brokerId: row.brokerId,
+    userId: row.userId,
+    name: row.name.trim() || row.email,
+    rateBps: row.rateBps,
+  };
+}
+
+/**
+ * The guest's broker, while new trips and leads for them go to that broker
+ * (takesClients). Null for KOS's own guest, and for a client whose broker
+ * can't take work now.
+ */
+export async function getClientBroker(
+  q: Queryable,
+  customerId: string
+): Promise<WorkingBroker | null> {
+  if (!isUuid(customerId)) return null;
+  const [row] = await q
+    .select(workingBrokerColumns)
+    .from(customers)
+    .innerJoin(brokers, eq(brokers.id, customers.brokerId))
+    .innerJoin(users, eq(users.id, brokers.userId))
+    .where(and(eq(customers.id, customerId), takesClients))
+    .limit(1);
+  return row ? toWorkingBroker(row) : null;
+}
+
+/** getClientBroker for several guests at once: by customer id, only those with one. */
+export async function getClientBrokers(
+  q: Queryable,
+  customerIds: readonly string[]
+): Promise<Map<string, WorkingBroker>> {
+  const ids = [...new Set(customerIds.filter(isUuid))];
+  if (ids.length === 0) return new Map();
+  const rows = await q
+    .select({ customerId: customers.id, ...workingBrokerColumns })
+    .from(customers)
+    .innerJoin(brokers, eq(brokers.id, customers.brokerId))
+    .innerJoin(users, eq(users.id, brokers.userId))
+    .where(and(inArray(customers.id, ids), takesClients));
+  return new Map(rows.map((r) => [r.customerId, toWorkingBroker(r)]));
+}
+
+/** Every broker a client may be moved to (takesClients), by name. */
+export async function listWorkingBrokers(q: Queryable): Promise<WorkingBroker[]> {
+  const rows = await q
+    .select(workingBrokerColumns)
+    .from(brokers)
+    .innerJoin(users, eq(users.id, brokers.userId))
+    .where(takesClients);
+  return rows.map(toWorkingBroker).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The broker record a client may be moved to (takesClients), or null. */
+export async function getWorkingBroker(
+  q: Queryable,
+  brokerId: string
+): Promise<WorkingBroker | null> {
+  if (!isUuid(brokerId)) return null;
+  const [row] = await q
+    .select(workingBrokerColumns)
+    .from(brokers)
+    .innerJoin(users, eq(users.id, brokers.userId))
+    .where(and(eq(brokers.id, brokerId), takesClients))
+    .limit(1);
+  return row ? toWorkingBroker(row) : null;
 }
 
 /**
  * For pickers (the trip composer): matches the email, the phone digits or
- * the name. `clientsOf` (a broker's user id) keeps it to their own clients.
+ * the name. `clientsOf` (a broker's user id) keeps it to their own clients;
+ * for the team (null), each one carries their broker (getClientBroker), whom
+ * their new trips go to.
  */
 export async function searchCustomers(
   q: Queryable,
@@ -224,7 +303,7 @@ export async function searchCustomers(
   const match = textFilter(text);
   if (!match) return [];
   const where = clientsOf === null ? match : and(match, clientOf(q, clientsOf));
-  return q
+  const rows = await q
     .select({
       id: customers.id,
       name: customers.name,
@@ -235,4 +314,15 @@ export async function searchCustomers(
     .where(where)
     .orderBy(desc(customers.updatedAt))
     .limit(Math.max(1, Math.min(limit, 50)));
+  if (clientsOf !== null) return rows;
+  const brokersOf = await getClientBrokers(
+    q,
+    rows.map((r) => r.id)
+  );
+  return rows.map((r) => ({ ...r, broker: clientBrokerOption(brokersOf.get(r.id)) }));
+}
+
+/** A guest's broker as the team's composer shows it. */
+export function clientBrokerOption(b: WorkingBroker | null | undefined): ClientBrokerOption | null {
+  return b ? { userId: b.userId, name: b.name, rateBps: b.rateBps } : null;
 }

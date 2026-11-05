@@ -2,6 +2,7 @@
 
 import { useQueryStates } from "nuqs";
 import { CalendarRange, Hand, KeyRound, MapPin, Radio, Sailboat, User } from "lucide-react";
+import { staffLabel, type StaffOption } from "@/features/pipeline/domain/assign-picker";
 import { LANE_LABELS, LANES, type Lane } from "@/features/pipeline/domain/lanes";
 import { WAITING_ON, WAITING_ON_LABELS } from "@/features/pipeline/domain/next-move";
 import { pipelineSearchParams } from "@/features/pipeline/pipeline.searchParams";
@@ -21,7 +22,6 @@ import {
 import { ListTitle } from "@/shared/admin/components/glass";
 import { CHANNELS } from "@/shared/domain/values";
 import { CHANNEL_LABELS } from "../../trip-presentation";
-import type { StaffOption } from "./AssignedCell";
 
 /** Whose, in /admin. A broker's list is only ever their own (PORTALS 5.1): no pills. */
 const SCOPES: SegmentedOption<"mine" | "unassigned" | null>[] = [
@@ -55,7 +55,7 @@ export function TripsListToolbar({
   lane: Lane | "all";
   /** The New trip or lead door. */
   newHref: string;
-  /** Who the Assigned filter offers (admins); empty in the broker portal. */
+  /** Who the Assigned filter offers: the admins, then the brokers with work; empty in the broker portal. */
   staff: StaffOption[];
   regions: RegionChoice[];
   /** Owners only for admins. */
@@ -69,7 +69,10 @@ export function TripsListToolbar({
     void setFilters({ ...patch, page: 1 });
   const searching = filters.search.trim().length > 0;
 
-  const staffName = (id: string) => staff.find((s) => s.userId === id)?.name ?? "Someone";
+  const staffName = (id: string) => {
+    const s = staff.find((x) => x.userId === id);
+    return s ? staffLabel(s) : "Someone";
+  };
   const boatName = (id: string) => choices.boats.find((b) => b.id === id)?.name ?? "A boat";
   const ownerName = (id: string) => choices.owners.find((o) => o.id === id)?.name ?? "An owner";
 

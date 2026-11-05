@@ -18,13 +18,16 @@ export interface TeamAlert {
   inquiryId?: string;
   /** With a key, the alert is sent once. */
   dedupeKey?: string;
+  /** Who made the trip or lead it's about (a user id): never alerted about their own action. */
+  madeBy?: string | null;
 }
 
 /**
  * The alerts a broker who isn't an admin gets about their own trip or lead:
  * a job they can do themselves (a lead or a request to answer, a balance
  * that's late), as Needs you's BROKER_TYPES. Owners, captains, payments,
- * refunds, disputes and payouts are the team's (BUSINESS-RULES 13.4).
+ * refunds, disputes and payouts are the team's (BUSINESS-RULES 13.4), and so
+ * is broker_trip, the team's word that a broker added a trip.
  */
 const BROKER_ALERTS: ReadonlySet<string> = new Set([
   "new_inquiry",
@@ -77,7 +80,8 @@ export function brokerLink(link: string): string {
 
 /**
  * One email to the trip's or inquiry's staff owner plus ADMIN_ALERT_EMAIL
- * (rule 14.5); a staff owner who is a broker only for BROKER_ALERTS. Each
+ * (rule 14.5); a staff owner who is a broker only for BROKER_ALERTS, and
+ * never the one who made it (`madeBy`). Each
  * recipient gets their own message row, keyed `<dedupeKey>:to:<address>`, so
  * with a dedupeKey every recipient is alerted once, even when the recipients
  * change between runs. Without one, every call sends. Never throws: an alert
@@ -90,10 +94,11 @@ export function brokerLink(link: string): string {
 export async function alertTeam(a: TeamAlert): Promise<SendResult[]> {
   const results: SendResult[] = [];
   try {
+    const { madeBy, ...alert } = a;
     const recipients = await teamRecipients(
       db,
       { tripId: a.tripId, inquiryId: a.inquiryId },
-      { brokers: BROKER_ALERTS.has(a.kind) }
+      { brokers: BROKER_ALERTS.has(a.kind), except: madeBy ?? null }
     );
     if (recipients.length === 0) {
       console.warn(
@@ -105,7 +110,7 @@ export async function alertTeam(a: TeamAlert): Promise<SendResult[]> {
     const brokers = await brokerOnlyAddresses(db, recipients);
     const key = a.dedupeKey ?? `team:${a.kind}:${randomUUID()}`;
     for (const address of recipients) {
-      const data: TeamAlert = { ...a, link: brokers.has(address) ? brokerLink(link) : link };
+      const data: TeamAlert = { ...alert, link: brokers.has(address) ? brokerLink(link) : link };
       results.push(
         await sendMessage({
           dedupeKey: `${key}:to:${address}`,

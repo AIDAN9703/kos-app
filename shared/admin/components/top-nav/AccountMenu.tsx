@@ -22,6 +22,8 @@ export interface TopNavUser {
   image: string | null;
   /** The portals they may open (portalsFor); two or more show the switcher. */
   portals?: PortalKey[];
+  /** A broker who adds clients: the broker portal shows their Clients pill (brokerNavItems). */
+  showsClients?: boolean;
 }
 
 /** A link among a portal's own items in the account menu. */

@@ -1,7 +1,8 @@
 import { formatInTimeZone } from "date-fns-tz";
 import type { LocalDate } from "@/shared/domain/local-time";
-import type { BookedVia, PaymentStatus } from "@/shared/domain/values";
+import type { BookedVia, PaymentStatus, TripStage } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
+import type { TripMoney } from "@/shared/money/trip-money";
 
 /**
  * How a Trips row reads (PORTALS 9.2): the boat and when, the Paid column,
@@ -119,4 +120,17 @@ export function paidState(status: PaymentStatus, overdue: boolean): PaidState {
     case "UNPAID":
       return "UNPAID";
   }
+}
+
+/**
+ * A trip's Paid cell: nothing until it's priced, nor on a Lost or Cancelled
+ * trip that took no money. The Trips list and a broker's Clients read it.
+ */
+export function tripPaidState(
+  stage: TripStage,
+  money: Pick<TripMoney, "totalCents" | "paidCents" | "status" | "overdue">
+): PaidState | null {
+  const priced = money.totalCents > 0 || money.paidCents > 0;
+  const closedUnpaid = (stage === "LOST" || stage === "CANCELLED") && money.paidCents === 0;
+  return priced && !closedUnpaid ? paidState(money.status, money.overdue) : null;
 }

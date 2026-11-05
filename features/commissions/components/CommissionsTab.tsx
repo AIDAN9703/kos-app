@@ -28,15 +28,15 @@ import { CommissionLineRow } from "./CommissionLineRow";
 import { MarkCommissionsPaidButton } from "./MarkCommissionsPaidButton";
 
 /**
- * Money > Commissions (PORTALS 9.9, 10.1 rows 34–35): the month's payroll
- * list for team brokers, then one panel per broker with each trip's line
- * (Estimate, Owed or Paid). Outside brokers are paid by Zelle with Mark
- * paid on their panel; team brokers with Mark {month} paid on the payroll
- * list: one gold button per row or panel, its next step, for a super admin
- * (`canPay`); anyone else reads what's payable. Beside them (after
- * them on a phone), Broker rates: every broker's usual rate, #broker-rates.
- * The Money page mounts it under ?tab=commissions; ?month=YYYY-MM picks the
- * payroll month.
+ * Money > Commissions (PORTALS 9.9, 10.1 rows 34–35): one panel per broker
+ * with each trip's line (Estimate, Owed or Paid). Brokers are paid by Zelle,
+ * with Mark paid on their panel: one gold button per panel, its next step,
+ * for a super admin (`canPay`); anyone else reads what's payable. Team
+ * records earn nothing now, so the month's payroll list shows only their
+ * older commissions, paid through payroll. Beside them (after them on a
+ * phone), Broker rates: every broker's usual rate, #broker-rates. The Money
+ * page mounts it under ?tab=commissions; ?month=YYYY-MM picks the payroll
+ * month.
  */
 
 const TAB_HREF = "/admin/money?tab=commissions";
@@ -90,7 +90,7 @@ export async function CommissionsTab({
         <MoneyNote retryHref={TAB_HREF}>Couldn&apos;t load commissions</MoneyNote>
       ) : board.brokers.length === 0 && !board.payroll?.rows.length ? (
         <EmptyState title="No commissions yet">
-          When a broker brings a trip, their commission shows here.
+          When a trip assigned to a broker is booked, their commission shows here.
         </EmptyState>
       ) : (
         <>

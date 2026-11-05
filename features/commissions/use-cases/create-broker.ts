@@ -15,10 +15,11 @@ export interface CreateBrokerInput {
 }
 
 /**
- * A broker with no login (PORTALS 9.6): an outside agency or a person who
- * brings trips and is paid a commission, but never signs in. Someone who
- * should sign in is added as staff with the broker role instead, which makes
- * their broker record (ensureBrokerForUser).
+ * A broker record with no login (PORTALS 9.6): a referrer on file (an
+ * agency, a hotel desk). Only a broker who signs in has clients and earns
+ * (rule 13.3), so this one has neither. Someone who should sign in is added
+ * as staff with the broker role instead, which makes their broker record
+ * (ensureBrokerForUser).
  */
 export const createBroker: UseCase<CreateBrokerInput, { brokerId: string }> = async (ctx, input) => {
   requireActorCan(ctx.actor, { commission: ["manage"] });

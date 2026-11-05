@@ -1,28 +1,44 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { brokers, users } from "@/database/schema";
+import { hasAdminRole, parseRoles } from "@/shared/lib/auth/permissions";
 
-/** The active brokers, for "brought by" pickers: the team first, then by name. */
+/**
+ * WHERE clause on a broker record joined to its login (users): a broker,
+ * an outside record whose login isn't an admin's. Only a broker has clients
+ * and earns commission; the team, admins included, never does (B41).
+ */
+export const isBrokerSql: SQL = sql`(NOT ${brokers.isTeam} AND NOT (string_to_array(coalesce(${users.role}, ''), ',') && ARRAY['admin', 'superadmin']))`;
+
+/** The active broker records: the team first, then by name. */
 export async function listBrokers(q: Queryable): Promise<
   {
     id: string;
     name: string;
     userId: string | null;
     isTeam: boolean;
+    /** Their login is an admin's or a super admin's (never a broker: isBrokerSql). */
+    loginIsAdmin: boolean;
     defaultCommissionBps: number | null;
   }[]
 > {
-  return q
+  const rows = await q
     .select({
       id: brokers.id,
       name: brokers.name,
       userId: brokers.userId,
       isTeam: brokers.isTeam,
+      role: users.role,
       defaultCommissionBps: brokers.defaultCommissionBps,
     })
     .from(brokers)
+    .leftJoin(users, eq(users.id, brokers.userId))
     .where(eq(brokers.isActive, true))
     .orderBy(desc(brokers.isTeam), asc(brokers.name), asc(brokers.id));
+  return rows.map(({ role, ...b }) => ({
+    ...b,
+    loginIsAdmin: role !== null && hasAdminRole(parseRoles(role)),
+  }));
 }
 
 /** The broker row linked to a user (one at most: broker.user_id is unique). */
@@ -35,6 +51,12 @@ export async function findBrokerByUser(
     .from(brokers)
     .where(eq(brokers.userId, userId));
   return row ?? null;
+}
+
+/** The login is an admin or a super admin: on the team, so their broker record never earns (isBrokerSql). */
+export async function loginIsAdmin(q: Queryable, userId: string): Promise<boolean> {
+  const [row] = await q.select({ role: users.role }).from(users).where(eq(users.id, userId));
+  return hasAdminRole(parseRoles(row?.role));
 }
 
 /** What a new broker row copies from the user's account. */

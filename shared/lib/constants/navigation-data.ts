@@ -310,16 +310,22 @@ export const ADMIN_QUICK_ACTIONS: AdminQuickAction[] = [
 
 /**
  * The broker portal (/brokers, PORTALS 5.1): their trips and leads in one
- * list, the fleet Calendar with Find a free boat, and their Earnings.
- * Nothing of the company's.
+ * list, their Clients, the fleet Calendar with Find a free boat, and their
+ * Earnings. Nothing of the company's.
  */
-export const BROKER_NAV_ITEMS: AdminNavItem[] = [
+const BROKER_NAV_ITEMS: AdminNavItem[] = [
   {
     label: "Trips",
     href: "/brokers",
     icon: Route,
     alsoActiveFor: ["/brokers/trips"],
     keywords: "leads inquiries",
+  },
+  {
+    label: "Clients",
+    href: "/brokers/clients",
+    icon: Users,
+    keywords: "guests customers add client",
   },
   {
     label: "Calendar",
@@ -334,6 +340,15 @@ export const BROKER_NAV_ITEMS: AdminNavItem[] = [
     keywords: "commission paid owed money",
   },
 ];
+
+/**
+ * The broker portal's pills for this login: Clients only for a broker who
+ * adds clients (13.3, showsClients); not for an admin in the portal, or a
+ * broker whose record is retired.
+ */
+export function brokerNavItems(showsClients: boolean): AdminNavItem[] {
+  return BROKER_NAV_ITEMS.filter((page) => showsClients || page.href !== "/brokers/clients");
+}
 
 /** The broker's + (5.1): one door, so it's a link, not a menu. */
 export const BROKER_QUICK_ACTIONS: (AdminQuickAction & { href: string })[] = [
@@ -356,7 +371,11 @@ export type PortalKey = "admin" | "broker" | "owner";
 
 export const PORTAL_LINKS: Record<PortalKey, { label: string; href: string; blurb: string }> = {
   admin: { label: "Admin", href: "/admin", blurb: "Run KOS: trips, boats, people, money" },
-  broker: { label: "Broker portal", href: "/brokers", blurb: "Your trips, calendar and earnings" },
+  broker: {
+    label: "Broker portal",
+    href: "/brokers",
+    blurb: "Your clients, trips, calendar and earnings",
+  },
   owner: { label: "Owner portal", href: "/owner", blurb: "Your boats, charters and payouts" },
 };
 

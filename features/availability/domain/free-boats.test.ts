@@ -152,7 +152,7 @@ describe("findFreeBoats", () => {
     expect(findFreeBoats(input({ boats: [kismet], busy: [morning] })).free).toHaveLength(1);
     // The new trip's own turnaround runs into an evening block at 2:15 PM.
     const evening: BusyStretch = { ...morning, kind: "OWNER_USE", startsAt: new Date("2026-11-21T19:15:00Z"), endsAt: new Date("2026-11-21T23:00:00Z"), busyUntil: new Date("2026-11-21T23:30:00Z") };
-    const { busy } = findFreeBoats(input({ boats: [kismet], busy: [evening] }));
+    const { busy } = findFreeBoats(input({ boats: [kismet], busy: [evening], detailed: true }));
     expect(busy[0].reason).toBe("Owner using it 2:15 PM–6 PM");
   });
 
@@ -172,9 +172,9 @@ describe("findFreeBoats", () => {
     );
   });
 
-  it("never shows a broker a block's note or an imported event's summary (it may name another platform's guest)", () => {
+  it("tells a broker only Busy: never a block's note or kind, or an imported event's summary (it may name another platform's guest)", () => {
     const block: BusyStretch = { ...wavelengthTrip, boatId: "kismet", kind: "MAINTENANCE", note: "Engine service" };
-    expect(findFreeBoats(input({ boats: [kismet], busy: [block] })).busy[0].reason).toBe("Maintenance 9 AM–3 PM");
+    expect(findFreeBoats(input({ boats: [kismet], busy: [block] })).busy[0].reason).toBe("Busy 9 AM–3 PM");
     const imported = { boatId: "kismet", startsAt: new Date("2026-11-21T19:00:00Z"), endsAt: new Date("2026-11-21T23:00:00Z"), summary: "Boatsetter: Jane Doe x6" };
     expect(findFreeBoats(input({ boats: [kismet], busy: [], imports: [imported] })).busy[0].reason).toBe("Busy 2 PM–6 PM");
   });
@@ -188,9 +188,10 @@ describe("findFreeBoats", () => {
       busyUntil: new Date("2026-11-23T05:30:00Z"),
       note: null,
     };
-    expect(findFreeBoats(input({ boats: [kismet], busy: [long] })).busy[0].reason).toBe(
+    expect(findFreeBoats(input({ boats: [kismet], busy: [long], detailed: true })).busy[0].reason).toBe(
       "Owner using it Fri 12 AM–Mon 12 AM"
     );
+    expect(findFreeBoats(input({ boats: [kismet], busy: [long] })).busy[0].reason).toBe("Busy Fri 12 AM–Mon 12 AM");
   });
 
   it("keeps boats outside their hours, notice or minimum off the free list, with why", () => {

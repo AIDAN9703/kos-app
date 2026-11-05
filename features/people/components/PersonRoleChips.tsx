@@ -21,6 +21,11 @@ const ROLE_COLORS: Record<PersonRole, string> = {
 const CHIP =
   "inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset";
 
+/** One role's chip, in its color: a list of people's, or "Broker" beside an assignee's name. */
+export function PersonRoleChip({ role, className }: { role: PersonRole; className?: string }) {
+  return <span className={cn(CHIP, ROLE_COLORS[role], className)}>{PERSON_ROLE_LABELS[role]}</span>;
+}
+
 /** A neutral fact beside the roles: "No login", "Kept by KOS". */
 export function PersonTag({
   children,
@@ -68,11 +73,7 @@ export function PersonRoleChips({
         Deactivated
       </span>
     ) : null,
-    ...shown.map((role) => (
-      <span key={role} className={cn(CHIP, ROLE_COLORS[role])}>
-        {PERSON_ROLE_LABELS[role]}
-      </span>
-    )),
+    ...shown.map((role) => <PersonRoleChip key={role} role={role} />),
     ...Children.toArray(children),
   ].filter(Boolean);
   if (chips.length === 0 && !trailing) return null;

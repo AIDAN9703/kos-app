@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { broughtCommission, commissionPayableOn } from "./brought";
+import { brokerCommission, commissionPayableOn } from "./brought";
 
 const TZ = "America/New_York";
 // KOS-1042: Sat Nov 7 2026, 10:00 AM–2:00 PM EST.
@@ -24,25 +24,50 @@ describe("commissionPayableOn", () => {
   });
 });
 
-describe("broughtCommission", () => {
+describe("brokerCommission", () => {
+  const coast = { id: "coast", name: "Coastline Concierge", defaultCommissionBps: 2000 };
+
   it("names the broker with their rate and the day it's payable (Coastline Concierge at 20%)", () => {
-    expect(
-      broughtCommission({
-        broker: { name: "Coastline Concierge", isTeam: false, defaultCommissionBps: 2000 },
-        boats: [kismet],
-        timezone: TZ,
-      })
-    ).toEqual({ name: "Coastline Concierge", isTeam: false, rateBps: 2000, payableOn: "2026-11-08" });
+    expect(brokerCommission({ broker: coast, boats: [kismet], timezone: TZ })).toEqual({
+      name: "Coastline Concierge",
+      rateBps: 2000,
+      payableOn: "2026-11-08",
+    });
   });
 
-  it("keeps a broker with no rate, and is null when KOS brought it", () => {
+  it("keeps a broker with no rate, and is null on KOS's own trip", () => {
     expect(
-      broughtCommission({
-        broker: { name: "Jane", isTeam: true, defaultCommissionBps: null },
+      brokerCommission({
+        broker: { id: "jane", name: "Jane", defaultCommissionBps: null },
         boats: [kismet],
         timezone: TZ,
       })
-    ).toMatchObject({ rateBps: null, isTeam: true });
-    expect(broughtCommission({ broker: null, boats: [kismet], timezone: TZ })).toBeNull();
+    ).toMatchObject({ rateBps: null });
+    expect(brokerCommission({ broker: null, boats: [kismet], timezone: TZ })).toBeNull();
+  });
+
+  it("names whose commission still stands when it isn't the assignee's: paid, or an old fixed amount", () => {
+    const names = new Map([["agent", "Bay Agents"]]);
+    const fixed = {
+      brokerId: "agent",
+      amountCents: 43_210,
+      status: "OWED" as const,
+      rateBps: null,
+      payableOn: "2026-11-09",
+    };
+    const cancelled = { brokerId: "coast", amountCents: 9_762, status: "CANCELLED" as const, rateBps: 2000 };
+    const commissions = [cancelled, fixed];
+    for (const broker of [coast, null]) {
+      expect(brokerCommission({ broker, commissions, names, boats: [kismet], timezone: TZ })).toEqual({
+        name: "Bay Agents",
+        rateBps: null,
+        payableOn: "2026-11-09",
+      });
+    }
+    // The assignee's own live row is theirs, whatever else is on the trip.
+    const own = { brokerId: "coast", amountCents: 9_762, status: "OWED" as const, rateBps: 1500 };
+    expect(
+      brokerCommission({ broker: coast, commissions: [fixed, own], names, boats: [kismet], timezone: TZ })
+    ).toEqual({ name: "Coastline Concierge", rateBps: 1500, payableOn: "2026-11-08" });
   });
 });

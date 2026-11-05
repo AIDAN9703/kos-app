@@ -369,14 +369,6 @@ export async function markNoShowAction(tripId: string): Promise<TripActionResult
   });
 }
 
-export async function setBroughtByAction(raw: unknown): Promise<TripActionResult<void>> {
-  return run(() => tripDoor.setBroughtBy(raw), {
-    fallback: "Couldn't save who brought the trip.",
-    message: "Saved.",
-    tripId: tripIdOf(raw),
-  });
-}
-
 export async function addTripNoteAction(raw: unknown): Promise<TripActionResult<void>> {
   return run(() => tripDoor.addTripNote(raw), {
     fallback: "Couldn't add the note.",

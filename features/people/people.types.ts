@@ -1,4 +1,5 @@
 import type { CaptainStatus } from "@/database/types";
+import type { NotEarning } from "@/features/commissions/domain/broker-rates";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AdminUserAccount } from "@/features/users/user.types";
@@ -34,6 +35,8 @@ export interface PeopleListItem extends PersonListRow {
   brokerInfo?: {
     isTeam: boolean;
     commissionBps: number | null;
+    /** Why the record earns nothing (the team's, no login, an admin's), or null: it earns. */
+    notEarning: NotEarning | null;
     owedCents: number;
     paidThisYearCents: number;
   };
@@ -71,6 +74,12 @@ export interface PersonCustomer {
   smsConsentSource: string | null;
   smsOptedOutAt: Date | null;
   createdAt: Date;
+  /**
+   * Whose client they are (rule 13.3): their broker's record, null for KOS's
+   * guest. `working`: the broker takes work now (an active outside broker who
+   * signs in), so their new trips and leads go to them; else to the team.
+   */
+  broker: { id: string; name: string; working: boolean } | null;
 }
 
 /** A broker's record and their commissions. */
@@ -177,8 +186,12 @@ export interface PersonPageVM {
   owners: AdminUserAccount["owners"];
   timeline: TimelineItem[];
   stripeHref: string | null;
+  /** The brokers a super admin may move a guest to (moveClient), by name; empty for anyone else. */
+  brokerChoices: { id: string; name: string }[];
   can: {
     editCustomer: boolean;
+    /** Move a guest to another broker, or unlink them (commission:manage, super admins). */
+    moveClient: boolean;
     /**
      * Their login's email, phone and name, a password email, deactivating and
      * deleting: someone else's staff or broker login only for a super admin.

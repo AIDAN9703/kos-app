@@ -7,9 +7,10 @@ import type { PipelineScope } from "./queries/pipeline.reads";
  * What Trips shows this viewer in this portal (staff-portal.ts's lens). In
  * /admin it's their own roles. In /brokers it's a broker's list even for an
  * admin: only their own leads and trips, no KOS keeps, owner pay or owners'
- * names, and none of the team's steps from a row (assigning, the owner's
- * answer, captains, refunds). So the broker Trips list and the broker
- * Calendar agree. It only ever narrows; every action keeps its own check.
+ * names, no "Broker" tags, and none of the team's steps from a row
+ * (assigning, the owner's answer, captains, refunds). So the broker Trips
+ * list and the broker Calendar agree. It only ever narrows; every action
+ * keeps its own check.
  * Pure, so its test needs no database.
  */
 export interface PipelineLens {
@@ -20,6 +21,8 @@ export interface PipelineLens {
   /** Owners by name, and the Filters' owners (trip:view-all). */
   seesAllOwners: boolean;
   canAssign: boolean;
+  /** Move a trip or lead to or from a broker (commission:manage, super admins). */
+  movesBrokers: boolean;
   /** Change a trip at any stage (trip:edit); a broker's own stops at booking. */
   canEdit: boolean;
   /** The owner's answer and the captain (trip:confirm). */
@@ -43,6 +46,7 @@ export function pipelineLens(
     seesEconomics: lens({ trip: ["view-economics"] }),
     seesAllOwners: viewAllTrips,
     canAssign: lens({ trip: ["assign"] }),
+    movesBrokers: lens({ commission: ["manage"] }),
     canEdit: lens({ trip: ["edit"] }),
     canConfirm: lens({ trip: ["confirm"] }),
     canRefund: lens({ payment: ["refund"] }),

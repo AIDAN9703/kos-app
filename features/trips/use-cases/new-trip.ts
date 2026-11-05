@@ -5,6 +5,7 @@ import { findImportClashes } from "@/features/availability/queries/imported-even
 import type { CustomerRow } from "@/features/customers/customer.types";
 import { customerForGuest } from "@/features/customers/use-cases/customer-for-guest";
 import { recordConsent } from "@/features/customers/use-cases/record-consent";
+import { assigneeForNew } from "@/features/pipeline/use-cases/assignee";
 import { assertRegionTakesNew } from "@/features/settings/use-cases/region-guard";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { RegionId, TripStage } from "@/shared/domain/values";
@@ -67,6 +68,8 @@ export async function boatsForNewTrip(
  * broken rule is hard), the trip and its one boat, SMS consent when given,
  * and the lines priced from the boat's rates with the guest's add-ons (only
  * ones the boat offers, at its price). Owner pay comes from the rate's net.
+ * A broker's client's trip goes to their broker (assigneeForNew: the guest is
+ * matched by their own login); any other is Unassigned.
  */
 export async function createGuestTrip(
   ctx: Ctx,
@@ -113,13 +116,18 @@ export async function createGuestTrip(
   assertNoHardViolations(v, false);
 
   const policy = await getPolicy(ctx.tx);
+  const assignee = await assigneeForNew(ctx, {
+    customerId: customer.id,
+    channel: "WEBSITE",
+    matchedBy: "USER",
+  });
   const trip = await insertTrip(ctx.tx, {
     customerId: customer.id,
     stage: o.stage,
     bookedVia: o.bookedVia,
     channel: "WEBSITE",
     regionId,
-    staffUserId: null,
+    staffUserId: assignee?.userId ?? null,
     serviceFeeBps: policy.serviceFeeBps,
     depositBps: policy.depositBps,
     balanceDueDays: policy.balanceDueDays,

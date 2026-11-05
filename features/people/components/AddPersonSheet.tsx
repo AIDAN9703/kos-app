@@ -52,8 +52,9 @@ const needsLogin = (what: What) => what === "captain" || what === "crew" || what
  * - Captains, crew and staff get a login and an email to choose a password;
  *   captains and crew then fill in their profile on their page. Staff start
  *   with no access ticked.
- * - A broker here is a record with no login, with their rate. A broker who
- *   signs in is added as staff with the Broker role.
+ * - A broker here is a record with no login (a referrer on file): it has no
+ *   clients and earns nothing. A broker who signs in, and so has clients and
+ *   earns, is added as staff with the Broker role.
  * Staff and brokers show only to a super admin (`can`).
  */
 export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
@@ -271,8 +272,8 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
                   className: "sm:w-32",
                 })}
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  No login. To give a broker the broker portal, add them as Staff with the Broker
-                  role.
+                  No login, so no clients and no commission: only a broker who signs in has those.
+                  To give a broker the broker portal, add them as Staff with the Broker role.
                 </p>
               </>
             ) : null}

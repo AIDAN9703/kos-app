@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { NotificationsBell } from "@/features/admin/dashboard/NotificationsBell";
+import { showsClients } from "@/features/customers/clients.data";
 import { AdminShell } from "@/shared/admin/components/AdminShell";
 import { CommandBarProvider } from "@/shared/admin/components/command-bar/CommandBarProvider";
 import { SearchButton } from "@/shared/admin/components/top-nav/SearchButton";
@@ -18,18 +19,19 @@ export const metadata: Metadata = {
 
 /**
  * The broker portal (PORTALS 5.1): the admin area's shell with the broker's
- * three pills (Trips, Calendar, Earnings), then search (their own trips and
- * leads) and the bell with their own to-dos. No + in the bar: New trip or
- * lead is their one door, and the Trips title's gold +, the Calendar's free
- * days and ⌘K already open it. Every read and action re-checks access in the
- * doors.
+ * pills (Trips, Clients, Calendar, Earnings; Clients only for a broker who
+ * adds clients), then search (their own trips and leads) and the bell with
+ * their own to-dos. No + in the bar: New trip or lead is their one door, and
+ * the Trips title's gold +, the Calendar's free days and ⌘K already open it.
+ * Every read and action re-checks access in the doors.
  */
 export default async function BrokerLayout({ children }: { children: ReactNode }) {
   const { user } = await requireBrokerPortal();
+  const clientsPill = await showsClients();
 
   return (
     <QueryProvider>
-      <CommandBarProvider portal="broker">
+      <CommandBarProvider portal="broker" showsClients={clientsPill}>
         <AdminShell
           portal="broker"
           user={{
@@ -37,6 +39,7 @@ export default async function BrokerLayout({ children }: { children: ReactNode }
             email: user.email,
             image: user.profileImage,
             portals: portalsFor(user),
+            showsClients: clientsPill,
           }}
           actions={
             <>

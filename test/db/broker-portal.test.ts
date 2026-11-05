@@ -1,22 +1,29 @@
 import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { brokers, busyTimes, trips, users } from "@/database/schema";
+import {
+  boatExternalCalendarEvents,
+  boatExternalCalendars,
+  busyTimes,
+  trips,
+} from "@/database/schema";
 import { createTrip } from "@/features/trips/use-cases/create-trip";
 import { reserveWithoutPayment } from "@/features/trips/use-cases/reserve-without-payment";
 import type { StaffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { localDate } from "@/shared/domain/local-time";
+import { formatTripRef } from "@/shared/domain/trip-ref";
 import { AccessDenied } from "@/shared/lib/errors";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
-import { makeBoat, makeOwner, makeStaff, tripWindow, unique } from "./setup";
+import { makeBoat, makeBroker, makeOwner, makeStaff, sessionOf, tripWindow, unique } from "./setup";
 
 /**
  * The broker portal (PORTALS 5.1): what a broker can and can't see.
- * - Calendar: the whole fleet, but guests' names and links only on their own
- *   trips (an unassigned one is "Booked" too); no block notes; no owners'
- *   names or owner filter, team broker or not.
- * - Search: their own trips, under /brokers.
- * - Earnings: every trip they brought, opening only the ones they may open.
+ * - Calendar: the whole fleet, but only their own trips carry a guest and
+ *   open; every other trip, hold, block and imported event is just Busy for
+ *   its hours, an admin's in the broker portal too; no owners' names or owner
+ *   filter, team broker or not.
+ * - Search: their own trips, under /brokers; never another broker's.
+ * - Earnings: every trip of theirs, each one opening.
  * - Trips: only their own rows, no KOS keeps; and the admin's money,
  *   commissions and owner pay doors refuse them.
  * - An admin who is also a broker, in /brokers: a broker's Trips, trip page
@@ -51,49 +58,11 @@ const { getPipeline } = await import("@/features/pipeline/pipeline.data");
 const { getTripPage } = await import("@/features/trips/trip.data");
 const { findFreeBoats } = await import("@/features/availability/free-boats.data");
 
-function sessionOf(id: string, roles: SessionUser["roles"]): SessionUser {
-  return {
-    id,
-    email: `${id}@kos.test`,
-    name: "Someone",
-    firstName: null,
-    lastName: null,
-    profileImage: null,
-    phoneNumber: null,
-    phoneVerified: false,
-    emailVerified: true,
-    roles,
-    isAdmin: roles.includes("admin"),
-    isSuperAdmin: roles.includes("superadmin"),
-    isBroker: roles.includes("broker"),
-    isOwner: false,
-    isCaptain: false,
-    isCrew: false,
-  };
-}
-
-/** A broker login and its broker record. */
-async function makeBroker(isTeam: boolean): Promise<{ userId: string; brokerId: string; actor: StaffActor }> {
-  const name = unique("broker");
-  return inTransaction(async (tx) => {
-    const [user] = await tx
-      .insert(users)
-      .values({ email: `${name}@kos.test`, name: `Broker ${name}`, role: "broker", emailVerified: true })
-      .returning({ id: users.id });
-    const [broker] = await tx
-      .insert(brokers)
-      .values({ userId: user.id, name: `Broker ${name}`, isTeam, defaultCommissionBps: 2000, zelleContact: "3055550142" })
-      .returning({ id: brokers.id });
-    return { userId: user.id, brokerId: broker.id, actor: { kind: "STAFF", userId: user.id, roles: ["broker"] } };
-  });
-}
-
-/** A trip on a KOS fleet boat, quoted with no message sent, by `actor` (who is then Assigned). */
+/** A trip on a KOS fleet boat, quoted with no message sent, by `actor` (who is then Assigned; a broker's guest is their client). */
 async function tripBy(
   actor: StaffActor,
   boatId: string,
-  days: number,
-  o: { broughtByBrokerId?: string } = {}
+  days: number
 ): Promise<{ tripId: string; guest: string; number: number }> {
   const guest = `Guest ${unique("bp")}`;
   const made = await runUseCase(
@@ -102,7 +71,6 @@ async function tripBy(
       customer: { name: guest, email: `${unique("customer")}@guests.test`, source: "staff" },
       boats: [{ boatId, ...tripWindow(days), guestCount: 6 }],
       channel: "PHONE",
-      broughtByBrokerId: o.broughtByBrokerId,
       send: { email: false, sms: false },
     },
     actor
@@ -114,17 +82,22 @@ async function unassign(tripId: string): Promise<void> {
   await inTransaction((tx) => tx.update(trips).set({ staffUserId: null }).where(eq(trips.id, tripId)));
 }
 
-/** One boat with a broker's trip, an admin's, an unassigned one and an owner's block, on four days. */
+/**
+ * One boat with a broker's trip, an admin's, an unassigned one, an owner's
+ * block and another broker's trip, on five days (none on the 44th: Free boats looks there).
+ */
 async function fleetWeek() {
   const admin = await makeStaff();
-  const outsider = await makeBroker(false);
-  const team = await makeBroker(true);
+  const outsider = await makeBroker({ rateBps: 2000 });
+  const team = await makeBroker({ rateBps: 2000, isTeam: true });
+  const rival = await makeBroker({ rateBps: 2000 });
   const { ownerAccountId } = await makeOwner();
   await makeBoat({ ownerAccountId }); // so the owner is on the owner filter
   const boat = await makeBoat();
   const mine = await tripBy(outsider.actor, boat.boatId, 40);
   const theirs = await tripBy(admin.actor, boat.boatId, 41);
   const free = await tripBy(admin.actor, boat.boatId, 42);
+  const rivals = await tripBy(rival.actor, boat.boatId, 45);
   await unassign(free.tripId);
   const block = tripWindow(43, 6);
   await inTransaction((tx) =>
@@ -137,34 +110,95 @@ async function fleetWeek() {
       note: "Owner's family weekend",
     })
   );
-  return { admin, outsider, team, ownerAccountId, boat, mine, theirs, free, from: localDate(tripWindow(40).startsAt, NY) };
+  return {
+    admin,
+    outsider,
+    team,
+    ownerAccountId,
+    boat,
+    mine,
+    theirs,
+    free,
+    rivals,
+    from: localDate(tripWindow(40).startsAt, NY),
+  };
 }
 
 describe("The broker's Calendar", () => {
-  it("shows a broker the whole boat, but only their own trips' guests", async () => {
+  it("shows a broker their own trips, and everything else on the boat as just Busy", async () => {
     const w = await fleetWeek();
+    const elsewhere = tripWindow(46, 6);
+    await inTransaction(async (tx) => {
+      const [calendar] = await tx
+        .insert(boatExternalCalendars)
+        .values({ boatId: w.boat.boatId, name: "Boatsetter", icalUrl: "https://calendar.test/b.ics" })
+        .returning({ id: boatExternalCalendars.id });
+      await tx.insert(boatExternalCalendarEvents).values({
+        externalCalendarId: calendar.id,
+        boatId: w.boat.boatId,
+        uid: unique("evt"),
+        summary: "Boatsetter: Jane Doe x6",
+        startTime: elsewhere.startsAt,
+        endTime: elsewhere.endsAt,
+      });
+    });
     session.user = sessionOf(w.outsider.userId, ["broker"]);
     const vm = await getFleetCalendar({ from: w.from, range: "14", boatIds: [w.boat.boatId] });
 
     expect(vm.tripsBase).toBe("/brokers/trips");
     expect(vm.opensBoats).toBe(false);
     expect(vm.canBlock).toBe(false);
+    expect(vm.othersBusy).toBe(true);
     expect(vm.owners).toEqual([]); // no owners' names for a broker
     const items = vm.rows.find((r) => r.boatId === w.boat.boatId)?.items ?? [];
-    const byTrip = (id: string) => items.find((i) => i.tripId === id);
 
-    expect(byTrip(w.mine.tripId)?.guestName).toBe(w.mine.guest);
-    expect(byTrip(w.free.tripId)).toBeUndefined();
-    expect(byTrip(w.theirs.tripId)).toBeUndefined();
-    const hidden = items.filter((i) => i.notYours);
-    expect(hidden).toHaveLength(2);
-    expect(hidden.every((i) => i.tripId === null && i.tripRef === null && i.guestName === null)).toBe(true);
-    expect(JSON.stringify(vm)).not.toContain(w.theirs.guest);
-    expect(JSON.stringify(vm)).not.toContain(w.free.guest);
+    const own = items.filter((i) => i.tripId === w.mine.tripId);
+    expect(own).not.toHaveLength(0);
+    for (const i of own) {
+      expect(i).toMatchObject({ guestName: w.mine.guest, tripRef: formatTripRef(w.mine.number) });
+    }
+    // The admin's, the unassigned and the rival broker's trips, the owner's block and the import.
+    const busy = items.filter((i) => i.tripId !== w.mine.tripId);
+    expect(busy).toHaveLength(5);
+    for (const i of busy) {
+      expect(i).toEqual({
+        id: expect.any(String),
+        boatId: w.boat.boatId,
+        kind: "busy",
+        startsAt: expect.any(Date),
+        endsAt: expect.any(Date),
+        tripId: null,
+        tripRef: null,
+        guestName: null,
+        busyKind: null,
+        note: null,
+        clash: false,
+      });
+    }
+    const shown = JSON.stringify(vm);
+    for (const other of [w.theirs, w.free, w.rivals]) {
+      for (const leak of [other.guest, other.tripId, formatTripRef(other.number)]) {
+        expect(shown).not.toContain(leak);
+      }
+    }
+    for (const leak of ["Owner's family weekend", "OWNER_USE", "Jane Doe", "Boatsetter"]) {
+      expect(shown).not.toContain(leak);
+    }
+  });
 
-    const block = items.find((i) => i.kind === "block");
-    expect(block?.busyKind).toBe("OWNER_USE");
-    expect(block?.note).toBeNull();
+  it("is Busy the same for an admin who opens the broker portal's Calendar", async () => {
+    const w = await fleetWeek();
+    session.user = sessionOf(w.admin.userId, ["admin"]);
+    const vm = await getFleetCalendar(
+      { from: w.from, range: "14", boatIds: [w.boat.boatId] },
+      "broker"
+    );
+    expect(vm.othersBusy).toBe(true);
+    const items = vm.rows[0]?.items ?? [];
+    // Their own trip shows; the rest, the broker's included, is Busy.
+    expect(items.find((i) => i.tripId === w.theirs.tripId)?.guestName).toBe(w.theirs.guest);
+    expect(items.filter((i) => i.kind === "busy")).toHaveLength(4);
+    expect(JSON.stringify(vm)).not.toContain(w.mine.guest);
   });
 
   it("ignores any broker's owner filter and names no owners, a team broker's too", async () => {
@@ -190,7 +224,8 @@ describe("The broker's Calendar", () => {
     const items = vm.rows[0]?.items ?? [];
     expect(items.find((i) => i.tripId === w.theirs.tripId)?.guestName).toBe(w.theirs.guest);
     expect(items.find((i) => i.kind === "block")?.note).toBe("Owner's family weekend");
-    expect(items.some((i) => i.notYours)).toBe(false);
+    expect(vm.othersBusy).toBe(false);
+    expect(items.some((i) => i.kind === "busy")).toBe(false);
   });
 
   it("is closed to a guest", async () => {
@@ -210,6 +245,7 @@ describe("The broker's search", () => {
     ]);
     expect(await searchBroker(w.free.guest)).toEqual([]);
     expect(await searchBroker(w.theirs.guest)).toEqual([]);
+    expect(await searchBroker(w.rivals.guest)).toEqual([]);
     expect(await searchBroker(String(w.theirs.number))).not.toContainEqual(
       expect.objectContaining({ id: w.theirs.tripId })
     );
@@ -218,21 +254,23 @@ describe("The broker's search", () => {
 });
 
 describe("The broker's Earnings", () => {
-  it("lists every trip they brought, and opens only the ones they may", async () => {
+  it("lists every trip of theirs, and opens each one", async () => {
     const admin = await makeStaff();
-    const broker = await makeBroker(false);
+    const broker = await makeBroker({ rateBps: 2000 });
     const boat = await makeBoat();
-    const own = await tripBy(broker.actor, boat.boatId, 50, { broughtByBrokerId: broker.brokerId });
-    const adminWorks = await tripBy(admin.actor, boat.boatId, 51, { broughtByBrokerId: broker.brokerId });
-    for (const t of [own, adminWorks]) {
+    const own = await tripBy(broker.actor, boat.boatId, 50);
+    const again = await tripBy(broker.actor, boat.boatId, 51);
+    const kos = await tripBy(admin.actor, boat.boatId, 52);
+    for (const t of [own, again, kos]) {
       await runUseCase(reserveWithoutPayment, { tripId: t.tripId, reason: "Pays on the day" }, admin.actor);
     }
 
     session.user = sessionOf(broker.userId, ["broker"]);
     const earnings = await getMyEarnings();
-    expect(earnings?.lines.map((l) => l.tripId).sort()).toEqual([own.tripId, adminWorks.tripId].sort());
+    const ids = [own.tripId, again.tripId].sort();
+    expect(earnings?.lines.map((l) => l.tripId).sort()).toEqual(ids);
     expect(earnings?.lines.every((l) => l.state === "ESTIMATE")).toBe(true);
-    expect(earnings?.opensTripIds).toEqual([own.tripId]);
+    expect(earnings?.opensTripIds.sort()).toEqual(ids);
   });
 });
 
@@ -244,12 +282,13 @@ describe("What a broker can't reach", () => {
     expect(mine.showKosKeeps).toBe(false);
     expect(mine.rows.map((r) => r.id)).toEqual([w.mine.tripId]);
     expect(mine.rows.every((r) => r.kosKeepsCents === null && r.href.startsWith("/brokers/"))).toBe(true);
-    expect((await getPipeline({ search: w.theirs.guest }, "broker")).rows).toEqual([]);
-    expect((await getPipeline({ search: w.free.guest }, "broker")).rows).toEqual([]);
+    for (const other of [w.theirs, w.free, w.rivals]) {
+      expect((await getPipeline({ search: other.guest }, "broker")).rows).toEqual([]);
+    }
   });
 
   it("is refused the admin's money, commissions and owner pay", async () => {
-    const broker = await makeBroker(true);
+    const broker = await makeBroker({ isTeam: true });
     const { ownerAccountId } = await makeOwner();
     session.user = sessionOf(broker.userId, ["broker"]);
     await expect(getMoneyToCollect()).rejects.toBeInstanceOf(AccessDenied);

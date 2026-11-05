@@ -43,8 +43,8 @@ import { useTripRunner } from "./TripRunner";
  * captain and costs, KOS keeps, the broker's commission, Stripe fees, KOS
  * net), the amber line when KOS keeps is under 8%, and the send to the
  * guest (the quote, or the pay link now, ahead of the reminders).
- * Every line says when its money moves (shared/money moneyCard). Owner gets,
- * the costs and the commission open their dialog; each payment has ⋯
+ * Every line says when its money moves (shared/money moneyCard). Owner gets
+ * and the costs open their dialog; each payment has ⋯
  * Refund, Correct and, for a card payment, Stripe. On a phone it starts
  * folded to its last line ("Balance due $1,669.04 · Sat Oct 31").
  */
@@ -236,7 +236,7 @@ export function MoneyCard({ trip }: { trip: TripPageVM }) {
         </Section>
 
         {priced && trip.card.whereItGoes.length > 0 ? <WhereItGoes trip={trip} /> : null}
-        {/* A broker who brought it sees one line in place of Where it goes (8.3). */}
+        {/* The broker it's assigned to sees one line in place of Where it goes (8.3). */}
         {priced && trip.card.forBroker ? (
           <ul className="border-t border-glass-border pt-3">
             <Row line={trip.card.forBroker} reserve={reserve} />
@@ -524,13 +524,6 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
         </MiniButton>
       );
     }
-    if (l.kind === "COMMISSION" && v.canEdit) {
-      return (
-        <MiniButton label="Edit the commission" onClick={() => open({ kind: "commission" })}>
-          <Pencil className="size-3.5" />
-        </MiniButton>
-      );
-    }
     return null;
   };
 
@@ -539,21 +532,7 @@ function WhereItGoes({ trip }: { trip: TripPageVM }) {
       <ul className="flex flex-col">
         {lines.map((l) => (
           <Fragment key={l.key}>
-            {/* "Brought by KOS $0.00" says nothing: KOS keeps is already all of it. */}
-            {l.kind === "COMMISSION" && trip.broughtBy === null && l.amountCents === 0 ? null : (
-              <Row line={l} action={actionFor(l)} big={l.kind === "KOS_NET"} />
-            )}
-            {l.kind === "COMMISSION" && trip.broughtBy === null && v.canEdit ? (
-              <li className="py-1">
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary-strong hover:underline"
-                  onClick={() => open({ kind: "commission" })}
-                >
-                  Add a broker
-                </button>
-              </li>
-            ) : null}
+            <Row line={l} action={actionFor(l)} big={l.kind === "KOS_NET"} />
             {l.kind === "KOS_KEEPS" && trip.card.lowMargin ? (
               <li className="my-1 flex items-center gap-2 rounded-xl bg-warning-soft px-3 py-2 text-xs font-medium text-warning">
                 <AlertTriangle className="size-3.5 shrink-0" />

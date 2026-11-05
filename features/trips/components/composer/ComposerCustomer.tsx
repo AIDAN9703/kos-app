@@ -49,13 +49,15 @@ function sameContact(c: CustomerOption, email: string, phone: string): "email" |
  * phone. When a new guest's email or phone is already on someone the viewer
  * may pick, it says so, with Use that person. A broker who types anyone
  * else's is refused when it saves ("Already a KOS guest"), and that shows
- * here. A lead's guest can't change here.
+ * here. A lead's guest can't change here. The team's composer says whose
+ * client someone on file is (their new trips go to that broker).
  */
 export function ComposerCustomer({
   customer,
   onChange,
   locked,
   ownClientsOnly,
+  showBroker,
   error,
 }: {
   customer: Customer;
@@ -64,6 +66,8 @@ export function ComposerCustomer({
   locked: boolean;
   /** The search finds only the viewer's own clients (a broker). */
   ownClientsOnly: boolean;
+  /** The team's composer (the admin portal's): whose client someone on file is. */
+  showBroker: boolean;
   /** Why the save refused this guest. */
   error: string | null;
 }) {
@@ -110,6 +114,11 @@ export function ComposerCustomer({
             </span>
             <span className="truncate">{customer.phone ?? "No phone"}</span>
           </p>
+          {showBroker && customer.broker ? (
+            <p className="mt-1 text-[13px] text-muted-foreground">
+              Client of {customer.broker.name}
+            </p>
+          ) : null}
         </div>
       </GlassPanel>
     );
@@ -168,7 +177,8 @@ export function ComposerCustomer({
               <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden />
               <span className="min-w-0 flex-[1_1_16rem]">
                 This {match.by} is already on a person:{" "}
-                <b className="font-semibold">{match.c.name}</b>.
+                <b className="font-semibold">{match.c.name}</b>
+                {showBroker && match.c.broker ? `, a client of ${match.c.broker.name}` : null}.
               </span>
               <Button
                 type="button"
@@ -222,6 +232,11 @@ export function ComposerCustomer({
                     <span className="truncate text-[13px] text-muted-foreground">
                       {[c.email, c.phone].filter(Boolean).join(" · ") || "No email or phone"}
                     </span>
+                    {showBroker && c.broker ? (
+                      <span className="truncate text-[13px] text-muted-foreground">
+                        Client of {c.broker.name}
+                      </span>
+                    ) : null}
                   </button>
                 </li>
               ))}

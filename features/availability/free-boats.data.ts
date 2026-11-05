@@ -105,8 +105,8 @@ export async function findFreeBoats(
   if (!user.isAdmin && !user.isBroker) throw new AccessDenied();
   const input = parseOrThrow(querySchema, raw);
   const economics = portalCan(user, portal, { trip: ["view-economics"] });
-  // Owners' names, a block's note and an imported summary are for staff who
-  // see every trip (PORTALS 5.1); a broker can't filter by owner either.
+  // Owners' names, and what a block or an imported event is, are for staff who
+  // see every trip (PORTALS 5.1): a broker reads Busy, and can't filter by owner.
   const viewAll = portalCan(user, portal, { trip: ["view-all"] });
   const size = input.size ?? null;
 

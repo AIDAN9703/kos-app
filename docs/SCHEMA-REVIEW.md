@@ -252,7 +252,7 @@ _Not in the 2026-11-04 cleanup: it dropped only. The checks go with the rest of 
 
 **Indexes**
 - Drop the duplicates: `email_idx`, `user_search_username_idx` and `blog_post_slug_idx`. Drop the ones no search can use: `user_search_name_idx`, and blog author, featured, category and created. Drop the status indexes along with 4.6. **Done 2026-11-04 (0094).** The status indexes stay for 4.6.
-- Add: `message (customer_id, created_at)` and `message (owner_account_id, created_at)` (customer and owner timelines filter on these), plus `trip.brought_by_broker_id`, `trip_boat_crew.user_id` and `boat.region_id`. None of this matters at today's row counts. _Not in the 2026-11-04 cleanup (drops only)._
+- Add: `message (customer_id, created_at)` and `message (owner_account_id, created_at)` (customer and owner timelines filter on these), plus `trip_boat_crew.user_id` and `boat.region_id`. None of this matters at today's row counts. _Not in the 2026-11-04 cleanup (drops only). 0095 (2026-11-05) dropped the trip's broker column this list also named, and added `customer_broker_idx`._
 
 **Data tidy (trial)**
 _Not in the 2026-11-04 cleanup: no data was changed._
@@ -296,7 +296,7 @@ _2026-11-04: the stale comments, SCHEMA.md §2 and §3 and DATA-MODEL.md are don
 
 | Table | What it holds | Rows | Verdict |
 |---|---|---|---|
-| trip | One outing for one customer: stage, channel, region, who works and brought it, the fee/deposit/due-day terms frozen at pricing | 5 | Small fixes |
+| trip | One outing for one customer: stage, channel, region, who it's assigned to, the fee/deposit/due-day terms frozen at pricing | 5 | Small fixes |
 | trip_boat | One boat on a trip: times, guests, owner at the time, owner pay, captain, the owner's answer, soft removal | 5 | Small fixes (4.2; rate_id dropped in 0094) |
 | trip_line | The price the guest sees, one row per line; the total is the sum | 10 | Good |
 | trip_cost | KOS's other costs: fuel, dockage, crew, other | 0 | Good |
@@ -325,8 +325,8 @@ _2026-11-04: the stale comments, SCHEMA.md §2 and §3 and DATA-MODEL.md are don
 | auth_verification | One-time email and reset tokens | 0 | Good |
 | rate_limit | Sign-in attempt counters | 2 | Good |
 | two_factor | Authenticator secrets, unused since two-factor sign-in was removed (2026-11-02) | 1 | Dropped in 0094 (2026-11-04) |
-| customer | Everyone KOS deals with, login or not: contact, consent, Stripe customer | 111 | Small fixes (4.5) |
-| broker | Someone paid a commission, on the team or outside | 3 | Small fixes (4.5; the dead payout columns dropped in 0094) |
+| customer | Everyone KOS deals with, login or not: contact, consent, Stripe customer, and the broker whose client they are (0095) | 111 | Small fixes (4.5) |
+| broker | An outside broker, who has clients and earns when their login isn't an admin's, or a team record, which never does (0095) | 3 | Small fixes (4.5; the dead payout columns dropped in 0094) |
 | owner_account | Who a boat belongs to and who KOS pays | 4 | Small fixes (4.2, 2 checks) |
 | owner_account_member | A login's place (owner or manager) in an owner account | 2 | Good |
 | owner_account_invite | An emailed invite; only the token's hash is stored | 1 | Good |

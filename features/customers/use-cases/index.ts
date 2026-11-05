@@ -7,3 +7,5 @@ export { recordConsent } from "./record-consent";
 export { setStripeCustomerId } from "./set-stripe-customer-id";
 export { recordSmsKeyword } from "./record-sms-keyword";
 export { recordMarketingUnsubscribe } from "./record-marketing-unsubscribe";
+export { addClient } from "./add-client";
+export { setClientBroker } from "./set-client-broker";

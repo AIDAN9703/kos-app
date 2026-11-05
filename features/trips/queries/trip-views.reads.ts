@@ -18,7 +18,6 @@ import {
   boatExternalCalendars,
   boatRates,
   boats,
-  brokers,
   busyTimes,
   customers,
   disputes,
@@ -87,7 +86,6 @@ export interface TripPageData {
     smsOptedOutAt: Date | null;
   };
   staff: { userId: string; name: string } | null;
-  broughtBy: { brokerId: string; name: string } | null;
   closedByName: string | null;
   hold: { kind: BusyKind; expiresAt: Date | null } | null;
   boats: (TripBoatRow & {
@@ -358,11 +356,9 @@ export async function getTripPageData(q: Queryable, id: string): Promise<TripPag
         smsConsentAt: customers.smsConsentAt,
         smsOptedOutAt: customers.smsOptedOutAt,
       },
-      brokerName: brokers.name,
     })
     .from(trips)
     .innerJoin(customers, eq(customers.id, trips.customerId))
-    .leftJoin(brokers, eq(brokers.id, trips.broughtByBrokerId))
     .where(eq(trips.id, id))
     .limit(1);
   if (!head) return null;
@@ -467,10 +463,6 @@ export async function getTripPageData(q: Queryable, id: string): Promise<TripPag
     staff: trip.staffUserId
       ? { userId: trip.staffUserId, name: name(trip.staffUserId) ?? "" }
       : null,
-    broughtBy:
-      trip.broughtByBrokerId && head.brokerName !== null
-        ? { brokerId: trip.broughtByBrokerId, name: head.brokerName }
-        : null,
     closedByName: name(trip.closedByUserId),
     hold: holdOf(activeIds, busy),
     boats: boatRows.map((b) => ({

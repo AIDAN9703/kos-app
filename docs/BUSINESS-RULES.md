@@ -1,6 +1,6 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-10-25). Written from Aidan's answers in
+_Status: **For Luke's sign-off** (updated 2026-11-05). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and is being tested; it isn't
 live yet. Where a rule is still open, the app uses the default shown, and section 16
 lists every one for Luke to confirm or change._
@@ -46,13 +46,17 @@ lists every one for Luke to confirm or change._
   customer or a captain. What each may do is section 13.
 - **2.5** **Captains and crew** are KOS employees, paid through payroll outside the
   app. The app records who's on each trip and what they cost KOS.
-- **2.6** **Brokers** bring deals to KOS or work on them. Some are on the KOS team and
-  some are outside brokers. Like owners, a broker doesn't need a login. Commissions
-  aren't the first thing to build, but the data model makes room for them now:
-  - A broker on a trip earns a **commission out of KOS's revenue** (15.2). It never
-    comes out of the owner's pay or the guest's price.
-  - A trip can credit more than one broker, such as the one who brought the deal and
-    the one who worked it ❓.
+- **2.6** **Brokers** are outside sales people who bring their own clients to KOS
+  (Luke, 2026-11-02). Only they earn a commission: the KOS team, admins included, never
+  does. A broker needs a login to have clients and earn.
+  - **A guest is KOS's, or one broker's client.** A broker's new guest is their client
+    from the start, and stays theirs: the guest's later trips and leads go to that
+    broker too (5.2). Only a super admin moves a client to another broker or unlinks
+    them (they're KOS's again), and that changes only the trips and leads that come
+    after.
+  - A broker earns a **commission out of KOS's revenue** (15.2) on each trip assigned to
+    them. One broker at most earns on a trip. It never comes out of the owner's pay or
+    the guest's price.
   - How much ❓: by default, a % of KOS's revenue on the trip, set per broker.
   - It's worked out after any refund and paid after the trip, by Zelle or direct
     deposit ❓. Every commission payment is recorded, like owner payouts.
@@ -64,8 +68,6 @@ lists every one for Luke to confirm or change._
   - **A cancelled trip** ❓: by default, the broker earns their frozen rate on what KOS
     kept after the refunds. It's locked at the cancel and payable the day after, and a
     refund that settles later still lowers it until it's paid. A lost trip pays none.
-  - From the start, every trip records who brought the deal (a broker, or KOS itself)
-    and who's working it, so commissions can be worked out later.
 
 ## 3. Boats
 - **3.1** A boat belongs to one owner and one region.
@@ -135,8 +137,16 @@ There are three ways, and all three make the same kind of record: a **trip**.
   No account is needed. Staff reply. If it leads to a booking, staff start a trip from
   the inquiry, and the inquiry is marked Converted, so conversion can be reported.
   Otherwise it's Closed, with a reason.
-- **5.2** Each inquiry and trip has one staff owner. Admins take unassigned ones and
-  reassign; a broker works only the ones assigned to them (13.3).
+- **5.2** Each inquiry and trip is **assigned to** one person: an admin, or the guest's
+  own broker, and nobody else.
+  - A broker's client's new trip or lead goes to that broker, from any source: the
+    broker, the website, or the team logging a call or a message. It stays KOS's when
+    it comes from Boatsetter or GetMyBoat, when the website matched the guest by phone
+    alone, or while the broker can't take work.
+  - Admins take unassigned ones and move KOS's among themselves. A broker's trip stays
+    theirs while the team records payments, confirms it and assigns the captain.
+  - Moving a trip or lead to or from a broker moves its commission, so only a super
+    admin does it.
 - **5.3** The site promises a reply within 24 hours. Staff are alerted before that time
   runs out.
 - **5.4** A booking a guest makes on Boatsetter or GetMyBoat for one of KOS's listings
@@ -302,8 +312,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 | Action | Broker (sales) | Admin | Super admin |
 |---|---|---|---|
-| Leads and quotes for their own clients: price from the rate card plus add-ons, change it until it's booked, send it | ✓ | ✓ | ✓ |
-| Every lead, trip and guest; claim or assign one; Brought by | | ✓ | ✓ |
+| Their own clients: add one; leads and quotes for them, priced from the rate card plus add-ons, changed until booked, sent | ✓ | ✓ | ✓ |
+| Every lead, trip and guest; claim one, or assign it to an admin | | ✓ | ✓ |
+| Move a trip or lead to or from a broker; move a client to another broker, or unlink them | | | ✓ |
 | Record a Zelle, cash or check payment | | ✓ | ✓ |
 | The owner's yes, assign a captain or crew, confirm a trip | | ✓ | ✓ |
 | A discount, or a price under the rate card | | ✓ | ✓ |
@@ -319,19 +330,26 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 - **13.1** Every money action is logged: who, when, and what changed.
 - **13.2** No two-factor sign-in, for anyone (Luke, 2026-11-02).
-- **13.3** **A broker's own clients** (Aidan and Luke, 2026-11-02). A broker sees and
-  works only the leads and trips assigned to them: there's no shared pool to claim
-  from. Their guest search finds only their own clients (a guest on their own trips or
-  leads, or on a trip they brought). An email or phone that's anyone else's is refused,
-  "Already a KOS guest. Ask the team to add this trip for you.", and nothing about that
-  guest is shown. A broker changes a guest's record only when the guest is theirs alone
-  and has no login of their own.
-- **13.4** **What a broker never sees or sets:** owners' names and contacts, KOS's
-  margin, owner pay, other brokers' rates, and Brought by (a trip a broker makes, or a
-  lead they logged turned into a trip, is always brought by them; a lead the team gave
-  them stays KOS's). Their bell, and the team emails they get, hold only steps on their
-  own leads and trips that they can take themselves: an answer, a quote about to lapse,
-  a late balance.
+- **13.3** **A broker's own clients** (Aidan and Luke, 2026-11-02 and 2026-11-05). A
+  broker's clients are the guests linked to them: one they add on their Clients page,
+  or a new guest they make a trip or a lead for. A client stays theirs until a super
+  admin moves them to another broker or unlinks them.
+  - A broker sees and works only the leads and trips assigned to them (5.2): their
+    clients', from the day each became theirs. A trip KOS had with the guest before
+    stays KOS's. There's no shared pool to claim from.
+  - Their guest search finds only their clients. An email or phone that's anyone
+    else's, a login's included, is refused, "Already a KOS guest. Ask the team.", and
+    nothing about that guest is shown.
+  - A broker changes a client's details only while the client has no login of their
+    own.
+  - Clients shows each one's contact, their trips with the broker, the next or latest
+    one, and whether the guest has paid. Never commission.
+- **13.4** **What a broker never sees:** owners' names and contacts, KOS's margin, owner
+  pay, another broker's name, rate or commission, and the team's own alerts. On their
+  calendar, every trip, hold and block that isn't theirs reads "Busy", with nothing
+  else. They don't pick who a trip is assigned to. Their bell, and the team emails they
+  get, hold only steps on their own leads and trips that they can take themselves: an
+  answer, a quote about to lapse, a late balance.
 - **13.5** **A broker prices from the rate card** (2026-11-03). A charter, cleaning or
   add-on at its listed price or above; an amount the trip already has may stay. A length
   the boat has no rate for is the team's to price, and a trip a broker moves is priced
@@ -357,7 +375,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **14.3** Analytics load only after the visitor accepts cookies ⚖️.
 - **14.4** Every message sent is logged on the trip.
 - **14.5** The team is alerted about:
-  - new inquiries and requests
+  - new inquiries and requests, and a broker's new trip or lead (never the broker who
+    made it)
   - payments
   - trips not confirmed 48 hours before
   - overdue balances
@@ -400,7 +419,7 @@ Nothing here blocks the data model, and each item has a default.
 | 13 | Affirm and Klarna | Luke's call. They cost KOS about 6%, and the service fee stays the same. |
 | 14 | A chargeback after the owner was paid | KOS absorbs it |
 | 15 | Reminder and alert timing | Balance reminders 3 days before the due date and on the day; "not confirmed" alert 48 hours before the trip |
-| 16 | Broker commissions: who earns one on a trip | The broker who brought the deal and the one who worked it, each with their own % |
+| 16 | Broker commissions: who earns one on a trip | Only a broker who brings their own client, on that client's trips (decided by Luke, 2026-11-02) |
 | 17 | Broker commissions: how much, and when they're paid | A % of KOS's revenue on the trip, set per broker; paid after the trip |
 | 18 | Boats listed outside the four regions (August's data had boats in Nassau, Santo Domingo and Singapore, and some with no time zone) | Hidden from the site until each is given a region |
 | 19 | Rounding guest prices worked out from the margin | Up to the nearest $5, as owner-listed boats do today |

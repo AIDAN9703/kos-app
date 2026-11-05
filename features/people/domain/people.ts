@@ -341,3 +341,22 @@ export function tripEmailLagWords(lag: TripEmailLag): string {
       return `${where}: another guest record has this one.`;
   }
 }
+
+/**
+ * A guest's Broker row (rule 13.3): "KOS" for KOS's own guest, else "Client
+ * of <broker>", with a note while that broker can't take work (retired, or
+ * their login is gone or deactivated): their new trips and leads come to
+ * the team until then.
+ */
+export function clientBrokerWords(broker: { name: string; working: boolean } | null): {
+  value: string;
+  note: string | null;
+} {
+  if (!broker) return { value: "KOS", note: null };
+  return {
+    value: `Client of ${broker.name}`,
+    note: broker.working
+      ? null
+      : `${broker.name} can't take work now, so their new trips and leads come to the team.`,
+  };
+}

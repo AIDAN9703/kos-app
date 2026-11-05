@@ -1,4 +1,6 @@
 import type { customers } from "@/database/schema";
+import type { PaidState } from "@/features/pipeline/domain/row-words";
+import type { TripStage } from "@/shared/domain/values";
 
 export type CustomerRow = typeof customers.$inferSelect;
 export type NewCustomer = typeof customers.$inferInsert;
@@ -25,4 +27,39 @@ export interface CustomerOption {
   name: string;
   email: string | null;
   phone: string | null;
+  /** The team's picker only: their broker, whom their new trips go to (null: KOS's guest). */
+  broker?: ClientBrokerOption | null;
+}
+
+/** A guest's broker while they take work (getClientBroker), with their usual rate: for admins. */
+export interface ClientBrokerOption {
+  userId: string;
+  name: string;
+  rateBps: number | null;
+}
+
+/** A broker's client on their Clients page (/brokers/clients). */
+export interface ClientRow {
+  customerId: string;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  /** Their trips with this broker (assigned to them). */
+  trips: number;
+  /** Their next trip, or else their latest, with whether the guest has paid (the Trips list's Paid). */
+  trip: {
+    tripId: string;
+    ref: string;
+    stage: TripStage;
+    boatName: string | null;
+    startsAt: Date | null;
+    timezone: string;
+    paid: PaidState | null;
+  } | null;
+}
+
+/** The broker's Clients, by name. `canAdd`: their broker record takes clients now (Add client). */
+export interface ClientsVM {
+  canAdd: boolean;
+  clients: ClientRow[];
 }

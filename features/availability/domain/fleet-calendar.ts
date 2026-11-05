@@ -61,7 +61,8 @@ export function gridReadRange(days: readonly LocalDate[]): { from: Date; to: Dat
   };
 }
 
-export type GridItemKind = "trip" | "hold" | "block" | "import";
+/** "busy": anything that isn't the viewer's own, on a broker's Calendar (calendar-scope). */
+export type GridItemKind = "trip" | "hold" | "block" | "import" | "busy";
 
 /** One thing on a boat's calendar, as the door hands it over. */
 export interface GridItem {
@@ -81,8 +82,6 @@ export interface GridItem {
   clash: boolean;
   /** A hold while the boat's owner is asked (PORTALS 7.5): "Owner asked", not "Quote sent". */
   ownerAsked?: boolean;
-  /** Another staff member's trip, on a broker's Calendar (5.1): "Booked", with no guest and no link. */
-  notYours?: boolean;
 }
 
 export interface PlacedItem {
@@ -91,7 +90,7 @@ export interface PlacedItem {
   first: number;
   span: number;
   lane: number;
-  /** The bold line: "10a–2p", "Held for Omar", "Owner using it", "Boatsetter". */
+  /** The bold line: "10a–2p", "Held for Omar", "Owner using it", "Boatsetter", "Busy". */
   title: string;
   /** The muted line, or null: the guest, "Quote sent", "Owner asked", "2p–6p". */
   sub: string | null;
@@ -141,7 +140,6 @@ export function itemText(item: GridItem, timezone: string): Pick<PlacedItem, "ti
   const clash = item.clash ? " · clashes with an imported calendar" : "";
   switch (item.kind) {
     case "trip": {
-      if (item.notYours) return { title: span, sub: "Booked", label: `Booked, ${span}${clash}` };
       const who = item.tripId ? (guest ?? item.tripRef) : "Checkout";
       return {
         title: span,
@@ -163,6 +161,8 @@ export function itemText(item: GridItem, timezone: string): Pick<PlacedItem, "ti
       const title = item.note?.trim() || "Imported";
       return { title, sub: span, label: `${title} (imported calendar), ${span}${clash}` };
     }
+    case "busy":
+      return { title: "Busy", sub: wholeDays(item, timezone) ? null : span, label: `Busy, ${span}` };
   }
 }
 

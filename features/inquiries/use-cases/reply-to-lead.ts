@@ -9,6 +9,7 @@ import {
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { ContactMethod } from "@/shared/domain/values";
 import { hasReplyWithKey } from "@/features/history/queries/events.reads";
+import { checkAssignee } from "@/features/pipeline/use-cases/assignee";
 import { actorCan, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, StageError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
@@ -73,6 +74,7 @@ export const replyToLead: UseCase<
 
   if (inquiry.staffUserId === null) {
     requireActorCan(ctx.actor, { inquiry: ["claim"] });
+    await checkAssignee(ctx, { customerId: inquiry.customerId, from: null, to: userId });
     if (await inquiryWrites.claimInquiryRow(ctx.tx, inquiry.id, userId)) {
       await logEvent(ctx, {
         inquiryId: inquiry.id,

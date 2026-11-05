@@ -112,7 +112,7 @@ migrations set the pace.
 | Owner payouts | A solid engine: split at payment, held, released the day after the trip. It's keyed by booking, and this week's parked changes add a cutoff date for old trips. Cancelling claws back everything, and a Zelle payout can be hard-deleted. | **Reshape:** keyed by trip boat, past payouts written as "paid outside the app", the cancellation share (9.3), and corrections as new rows | L |
 | Owner portal | Managers see guest prices and can edit net rates. An owner's edit changes the rate and the guest price at once, and tells no one. New listings go through a review queue. Owners can't block dates. "List your boat" offers "I captain it myself". | **Reshape** | M |
 | Captains and crew | Captains can never be activated (a bug). No license, boat or overlap checks. Their cost is a manual expense line. | **Reshape.** The bug fix is S and can ship now. | M |
-| Brokers and commissions | Brokers can book a trip with $0 paid and cancel paid trips, but can't record a Zelle payment. One "assigned" field, overwritten when a deal is reassigned. | **Reshape:** claiming, plus "brought by" and "worked by" on every trip. Commissions are **new**, and later. | S–M now, M later |
+| Brokers and commissions | Brokers can book a trip with $0 paid and cancel paid trips, but can't record a Zelle payment. One "assigned" field, overwritten when a deal is reassigned. | **Reshape:** claiming, and one Assigned to on every trip: an admin, or the guest's own broker, since each guest is KOS's or one broker's client (2026-11-05). Commissions are **new**, and later. | S–M now, M later |
 | Roles and permissions | Logins already hold a list of roles, and every check goes through one door (`assertCan`). "Record a payment" and "pay an owner" share one permission. | **Reshape** to the permission table in rule 13, with those two permissions split | M |
 | Money log | `booking_event` misses manual payments, owner-pay edits, payouts and role changes | **Reshape** into one event history | M |
 | Two-factor sign-in | None. | **Dropped** (2026-11-02, Luke: not required for anyone) | — |
@@ -246,7 +246,7 @@ to run. They answer what the code can't:
 - An Instant Book checkout that isn't finished leaves nothing behind.
 - Owner pay on a cancelled trip waits for the refund decision (9.3).
 - A dispute keeps any held owner pay held (9.8).
-- Inquiries get the same history as trips, and every trip records who brought it.
+- Inquiries get the same history as trips, and every guest records whose client they are.
 - A refund that lowers the price goes on the trip as a negative line, so the guest
   doesn't show as owing it (9.1).
 - A boat changing owners keeps its past trips with the old owner (11.8).

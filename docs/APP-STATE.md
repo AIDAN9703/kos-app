@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-10-27** for what waves 3, 4 and 5 of `docs/PORTALS.md` changed, **2026-10-26**
+_Last checked: **2026-11-05** for brokers and their clients (sections 3, 5, 7, 8, 10, 11 and 13),
+**2026-10-27** for what waves 3, 4 and 5 of `docs/PORTALS.md` changed, **2026-10-26**
 for waves 0, 1 and 2, and **2026-10-23** for the rest, against the code on branch `redesign` (the worktree
 `/Users/aidan/kos-app-redesign`) and the Neon `redesign` database. Claims here were
 checked in the code, not assumed. Update the date when you check again._
@@ -127,6 +128,18 @@ checked in the code, not assumed. Update the date when you check again._
   - The gate: typecheck passes, lint has no errors (3 warnings), 1,917 unit tests in 150
     files pass, the build passes, and all 124 database tests pass. Nobody has opened
     the new screens in a browser yet. `docs/TRIAL-GUIDE.md` is the walk-through.
+- **Each client belongs to their broker** (2026-11-05, BUSINESS-RULES 2.6, 5.2 and
+  13.3):
+  - a guest is KOS's or one broker's client, and every new trip or lead for a broker's
+    client is assigned to that broker, whoever makes it; only a super admin moves one
+    to or from a broker, or moves a client
+  - the commission goes to the broker the trip is assigned to; the team never earns
+  - the broker portal's Clients pill with Add client, and a calendar where everything
+    that isn't theirs reads "Busy" (section 11)
+  - for the team: a guest's Broker row on their page, a Broker tag on Trips, and the
+    assign picker's rules (sections 3 and 11)
+  - Migration 0095 adds the link and fills it from the trips' history (section 13).
+  - **Not done:** nobody has opened the new screens in a browser.
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -136,12 +149,14 @@ checked in the code, not assumed. Update the date when you check again._
 
 - **Customer.** Anyone KOS deals with has one record: guests, people who only asked, and
   the marketing list. It's found by email or phone, so a repeat guest is recognized
-  (rule 2.1). An account links to its customer through a verified email.
+  (rule 2.1). An account links to its customer through a verified email. A guest is
+  KOS's, or one broker's client (rule 2.6).
 - **Inquiry.** A question, not a booking (rule 5.1). It is New, Replied, Converted or
   Closed.
 - **Trip.** What KOS sells. It has one customer, one price, and one or more **boats**.
   Each boat on a trip has its own time, guest count, captain, crew, owner and owner pay
-  (rule 7). Trips are numbered: KOS-1042.
+  (rule 7). Trips are numbered: KOS-1042. A trip or an inquiry is assigned to an admin,
+  or to the guest's own broker (rule 5.2).
 - **Price lines.** A trip's price is a list of lines: charter, cleaning, add-ons, other,
   a discount, one service fee line, and refund credits (rule 4).
 - **Payments, refunds and disputes** are their own records. "Paid" is worked out from
@@ -185,8 +200,14 @@ Each opens on its lead face, `/admin/trips/leads/<id>` (brokers:
     fallback
   - staff, with + → New trip or lead and no boat picked, for phone calls, Instagram,
     WhatsApp and the like
-- The team gets an alert. The guest gets "we got your question" when they gave an email,
-  except for marketplace leads and ones staff logged as already answered.
+- The team gets an alert, never whoever added the lead; one a broker added names them.
+  The guest gets "we got your question" when they gave an email, except for marketplace
+  leads and ones staff logged as already answered.
+- **Who it's assigned to** (rule 5.2, since 2026-11-05): a broker's client's lead goes to
+  that broker, from a form (when the guest's email or login matched, not a phone alone),
+  from the broker, or logged by the team. A marketplace lead goes to the admin who last
+  worked the guest, if any. Any other lead the team logs is theirs, or the admin they
+  pick; a form's stays Unassigned.
 - **The lead face:** what they asked, Free boats for their date and group, the
   timeline with the reply box, and the budget. One gold button: Reply until someone has
   answered, then Build the trip. ⋯ has Close and Reopen.
@@ -215,17 +236,20 @@ trips (PORTALS 9.2).
     Confirmed. Closed is closed leads, and Lost and Cancelled trips.
   - A search looks across every lane.
 - **Columns:** Trip, Guest, Boat and when, Next, Total, Paid, KOS keeps (admins, and it
-  can be hidden) and Assigned (admins, with Claim and Assign).
+  can be hidden) and Assigned (admins, with Claim and Assign). A broker in Assigned has a
+  small "Broker" tag. A plain admin can't move a broker's row ("Only a super admin can
+  move a broker's trip."); a super admin's menu also offers the guest's broker.
 - **Next** says who has the ball. It's a gold button when it's us ("Send the quote",
   "Answer for Harbor Line", "Send Ben the balance link"), a countdown when it's someone
   else ("Owner · 18h left", "Guest · hold ends 9 PM"), or "Ready". Money and calendar
   trouble come first. The trip page's gold button uses the same rule.
 - **Filters:** Waiting on (Us, Owner or Guest); Mine, Unassigned or Everyone (admins);
-  and region, channel, boat, owner (admins), staff member, and upcoming or past.
-- **A broker** sees only their own leads and trips (since 2026-11-03): no pool, no scope
-  pills, no Assigned column and no Claim. Never owner pay, KOS keeps or owners' names. A
-  Next that's the team's (the owner's answer, a captain, changing a booked trip) reads
-  "KOS team · {verb}".
+  and region, channel, boat, owner (admins), assigned (the admins, then brokers with
+  work, as "Name · Broker"), and upcoming or past.
+- **A broker** sees only the leads and trips assigned to them: their clients', since each
+  became theirs (2026-11-05). No pool, no scope pills, no Assigned column and no Claim.
+  Never owner pay, KOS keeps or owners' names. A Next that's the team's (the owner's
+  answer, a captain, changing a booked trip) reads "KOS team · {verb}".
 - An Instant Book trip whose checkout isn't finished appears in no list.
 - Old `/admin/bookings` links redirect to the trip or the lead.
 
@@ -236,7 +260,12 @@ trips (PORTALS 9.2).
 - With no boat picked, its gold button is Save lead. With one, it's Send the quote, and
   Save draft saves it as Requested.
 - Admins see where the money goes, and an amber "KOS keeps is under 8%" when KOS keeps is
-  under 8% of the guest's total.
+  under 8% of the guest's total. When the trip goes to a broker it adds "Broker
+  commission · {broker} · {rate}" (or "no rate set").
+- **Assigned to** (admins) names who it goes to with nobody picked: "{broker} (their
+  broker)" for a broker's client, the lead's assignee when building from a lead they may
+  still have, else "Me". The team's guest box shows "Client of {broker}". When it goes to
+  a broker, a plain admin can't change it. A broker's composer has none.
 - **Boat checks** (rules 3.5 to 3.7), run by the server on every create, change, quote
   and Instant Book:
   - Always refused: a time in the past, an inactive boat, a boat with no region or in
@@ -265,7 +294,7 @@ trips (PORTALS 9.2).
 - **Actions:** price, send the quote, extend the hold, pay later, record a payment,
   refund, correct a payment, Send the balance link, confirm a boat, assign a captain,
   add, swap or drop a boat, reschedule, mark lost, Cancel and refund, reopen, no-show,
-  assign, who brought it (on the money card's commission line), notes and contact logs.
+  assign (to or from a broker only by a super admin), notes and contact logs.
 - **The captain picker** lists the free captains first. A captain on another trip at the
   same time is greyed out with that trip ("On KOS-1047"), and so is one whose license
   runs out first. Assigning one sends them the trip sheet (section 8).
@@ -356,7 +385,10 @@ trips (PORTALS 9.2).
   - A KOS fleet boat reads "Owner gets · KOS fleet", $0.00, "Kept by KOS".
   - An amber "KOS keeps is under 8%" shows when KOS keeps is under 8% of the guest's
     total.
-- **The commission** (since wave 5, rule 2.6) is for the broker who brought the trip.
+- **The commission** (since wave 5, rule 2.6) is for the broker the trip is assigned to:
+  the guest's broker when the trip was made (since 2026-11-05). Moving or unlinking the
+  client later doesn't move the trip or its commission; a super admin reassigning the
+  trip does. The team, admins included, never earns.
   - Their rate is frozen on the trip when it's booked. Until the trip is over, the card
     shows an estimate at that rate on KOS keeps.
   - It locks when the trip is Completed, payable the day after the trip. Then the card
@@ -364,8 +396,9 @@ trips (PORTALS 9.2).
   - **A cancelled trip** (the default, for Luke to confirm): the frozen rate on what KOS
     kept after refunds, locked at the cancel and payable the day after. A Lost trip
     pays none.
-  - A new Brought by cancels the old broker's unpaid commission. A broker with no rate
-    reads "No rate set". With no broker it reads "Brought by KOS".
+  - When a super admin moves the trip away from the broker, their unpaid commission is
+    cancelled; moved back, it returns at the rate frozen on it. A broker with no rate
+    reads "No rate set". A trip that isn't a broker's has no commission line.
   - Super admins pay it in Money > Commissions (section 11).
 - **A broker** sees Guest pays and their own commission, not where the rest goes.
 - **Send to the guest,** at the bottom: the quote, or the balance link, by email and,
@@ -551,8 +584,8 @@ review queue (3.4).
   list by day.
   - Each cell shows the trip, hold, block or imported event. Since wave 5, a Requested
     trip's hold while its owner decides is on the calendars too, reading "Owner asked".
-  - A broker has the same grid at `/brokers/calendar`, with other people's trips read as
-    "Booked" or "Held" (section 11).
+  - A broker has the same grid at `/brokers/calendar`: their own trips and those trips'
+    holds as here, and everything else just "Busy" (section 11).
   - A click on a free day starts a trip there. Dragging across a row opens Block dates
     for those days. An imported event that clashes with a trip is flagged.
   - **Find a free boat:** a date, a start, a length and guests. Each free boat's card
@@ -560,8 +593,7 @@ review queue (3.4).
     asked first. The busy boats are listed with why. With none free then, it says when
     some are: "3 boats are free at 2 PM".
   - The composer and the lead face use the same free-boat rule. For a broker, a busy
-    boat's reason reads "Busy" or the kind of block, never a block's note or an imported
-    event's summary.
+    boat's reason reads only "Busy" and its hours, blocks included (2026-11-05).
   - **Owner asked first** reads the boat's Ask or Pre-approved (section 6).
   - A block or an imported event opens the boat page's calendar at that month.
 - **Regions.** Every boat is in Miami, Chicago, Connecticut or Greece, and its trips show
@@ -587,7 +619,7 @@ review queue (3.4).
 | Guests, since wave 4 | We got your request now says when they'll hear from the boat; the boat can't do it (a website request the owner said no to); your trip's time changed (a booked trip) |
 | Owners | You've been paid; portal invite; insurance expiring; monthly statement. Since wave 4: can you do this trip, and its reminder (email, and text if they agreed); new booking; trip changed; trip cancelled; what staff recorded for you; date released |
 | Captains | You're the captain (the trip sheet and an .ics invite, when assigned, and again on a new time); tomorrow's trip (the day before); since wave 4, the trip is cancelled or you're off it (the boat was dropped, and since wave 5, another captain was picked or you were removed) |
-| The team | One alert layout: new inquiries and requests, payments, trips not confirmed 48 hours before, overdue balances, calendar clashes, payout problems, refunds to review, disputes (rule 14.5). Since wave 5: an owner's no nobody handled in 4 working hours (to every admin), and a problem an owner reported with Tell KOS |
+| The team | One alert layout: new inquiries and requests, payments, trips not confirmed 48 hours before, overdue balances, calendar clashes, payout problems, refunds to review, disputes (rule 14.5). Since wave 5: an owner's no nobody handled in 4 working hours (to every admin), and a problem an owner reported with Tell KOS. Since 2026-11-05: a broker's new trip ("New trip from {broker}"), and a broker's new lead with Added by |
 | Brokers | Nothing about commissions. They see them in Earnings. |
 
 **How it behaves**
@@ -599,7 +631,8 @@ review queue (3.4).
 - **Marketing email** goes only to customers with recorded consent (14.2). Unsubscribing
   in Resend turns it off.
 - **Team alerts** go to the trip's or lead's assigned staff member, plus
-  `ADMIN_ALERT_EMAIL`. A broker's copy links to the broker portal's pages.
+  `ADMIN_ALERT_EMAIL`, never to whoever made it. A broker gets only a lead or request to
+  answer and a late balance, and their copy links to the broker portal's pages.
 - **Captain notices** go by email, and by text when the captain has a phone. They
   don't need a guest's text consent. Assigning again sends again,
   and a new time is reminded again. Since wave 4 a captain is told when the trip is
@@ -617,9 +650,10 @@ review queue (3.4).
   - Guest, owner and captain email goes to `delivered@resend.dev`, unless
     `ALLOW_REAL_EMAIL=1`.
   - Team email goes to `ADMIN_ALERT_EMAIL`'s addresses as they are. The assigned staff
-    member's copy goes to `delivered@resend.dev`. With nobody assigned and
-    `ADMIN_ALERT_EMAIL` unset, nobody is alerted. (Production falls back to the company
-    inbox.)
+    member's copy goes to `delivered@resend.dev`. With nobody else and
+    `ADMIN_ALERT_EMAIL` unset, nobody is alerted, and the terminal prints
+    `[alert] Nobody to alert`: a broker's new trip is one, since it never goes back to
+    them. (Production falls back to the company inbox.)
   - Texts go out only with `ALLOW_REAL_SMS=1`, texted sign-in codes included. Without
     it, the sign-in page says text codes are off and to sign in by email.
 
@@ -708,8 +742,9 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 
 | Action | Broker | Admin | Super admin |
 |---|---|---|---|
-| Leads, guests, trips and quotes | ✓ (their own clients only: priced from the rate card, changed until booked, sent) | ✓ (all) | ✓ (all) |
-| Claim or assign a lead or trip, Brought by | | ✓ | ✓ |
+| Leads, guests, trips and quotes | ✓ (their own clients only: adding one, priced from the rate card, changed until booked, sent) | ✓ (all) | ✓ (all) |
+| Claim a lead or trip, or assign it to an admin | | ✓ | ✓ |
+| Move a lead or trip to or from a broker; move a client to another broker, or unlink them | | | ✓ |
 | Record a Zelle, cash or check payment | | ✓ | ✓ |
 | Confirm a boat, assign a captain or crew, mark lost, no-show, reopen | | ✓ | ✓ |
 | A discount, or a price under the rate card | | ✓ | ✓ |
@@ -724,11 +759,14 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   anyone). `REQUIRE_ADMIN_2FA` is never set.
 - **Every money action is logged** with who, when, and what changed (13.1).
 - **People** (`/admin/people`, section 11): add, edit in place, make captain or crew,
-  deactivate. Granting the broker role creates their broker record, for "brought by" and
-  later commissions.
-  - A broker who doesn't sign in is a broker record with no login.
-  - A broker's commission rate (a %), and whether they're on the team or outside, are rows
-    on their page. Since wave 5, changes to them are in the broker's history.
+  deactivate. Granting the broker role creates their broker record, an outside one (an
+  admin's is a team record): their clients link to it and their commissions are paid to
+  it. Taking the role away keeps the record and its clients, but it takes no new work.
+  - A broker who doesn't sign in is a broker record with no login. It has no clients and
+    earns nothing.
+  - A broker's commission rate (a %), and whether they're on the team or outside, are in
+    Money > Commissions > Broker rates (super admins). Changes to them are in the
+    broker's history.
 - **Captains** are checked when assigned: active, licensed on the trip date, and not on
   another trip at the same time (12.2). They have a simple page in their profile listing
   their charters.
@@ -751,28 +789,43 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
   person.
 - **The bell** shows Needs you's Now and Today rows. Its badge is red when something is
   in Now.
-- **The broker portal** (`/brokers`, since wave 5) has three pills, then search, + and the
-  bell:
-  - **Trips:** the same list as the admin's, with only their own leads and trips: no
-    scope pills, no Assigned column and no Claim (since 2026-11-03).
-  - **Calendar:** the admin's grid. Someone else's trip or hold reads "Booked" or
-    "Held", with no guest, number or link; block notes and imported summaries are hidden,
-    and drag-to-block is off. No owner filter.
-  - **Earnings:** Owed to you, Paid this year and Your rate (through payroll or by
-    Zelle), then a row per trip: Estimate, Owed or Paid, with the day. A trip they
-    brought that someone else is assigned to is listed but doesn't open.
+- **The broker portal** (`/brokers`, since wave 5) has four pills (Clients since
+  2026-11-05), then search, + and the bell:
+  - **Trips:** the same list as the admin's, with only the leads and trips assigned to
+    them: no scope pills, no Assigned column and no Claim (since 2026-11-03).
+  - **A lead of theirs** whose guest a super admin has since moved or unlinked can still
+    be read and answered, but not built ("This guest isn't your client any more. Ask
+    the team."). One that became a trip they can't open reads only, names no trip, and
+    says "This lead became a trip the KOS team handles now." (2026-11-05).
+  - **Clients** (`/brokers/clients`): their clients by name, with the email and phone
+    (each copies on click), how many trips they have with the broker, the next trip or
+    else the latest (it opens), and Paid in the Trips list's words. Never commission.
+    The gold + opens Add client: a name, and an email and a phone when known. Anyone
+    else's email or phone is refused: "Already a KOS guest. Ask the team." Their own
+    client's reads "Already your client." Either way the row lights up. Only a broker
+    who adds clients (an active outside record) sees the pill; an admin in `/brokers`
+    doesn't. A retired broker who opens the page sees their clients, without Add client.
+  - **Calendar:** the admin's grid. Their own trips and those trips' holds show the
+    guest and open; everything else, other trips and holds, checkouts, blocks and
+    imported events, is one quiet "Busy" with its hours and opens nothing. The key reads
+    Your trip, Held, Busy. Drag-to-block is off, and there's no owner filter.
+  - **Earnings:** Owed to you, Paid this year and Your rate (Paid by Zelle; "None" for
+    a team or admin's record, which doesn't earn), then a row per trip: Estimate, Owed
+    or Paid, with the day. A row opens its trip while the trip is assigned to them.
   - **Search** finds only their own trips and leads, with no Ask KOS. **+** is a round
     link to New trip or lead. **The bell** lists only the rows they can act on (a lead or
     request to answer, a quote about to lapse, a late balance), with no Mine or
     Everyone.
   - **A trip** changes (details, boats, price at the rate card or above, notes) only
     until it's booked; the quote, the pay link and Email or Text go any time. Record
-    payment, Captain and Crew, Discount, Brought by, Answer for the owner, Ask again,
-    Mark lost, No-show, Reopen, Pay later and Cancel aren't shown: they're the team's.
-  - **New trip or lead** has no Discount, Brought by, Assigned to or "I already have the
-    owner's OK". The guest box finds only their own clients, and another guest's email
-    or phone is refused at the guest box: "Already a KOS guest. Ask the team to add this
-    trip for you."
+    payment, Captain and Crew, Discount, Answer for the owner, Ask again, Mark lost,
+    No-show, Reopen, Pay later and Cancel aren't shown: they're the team's. Its timeline
+    has no team alerts and only their own commission's lines; another broker who had
+    it reads "another broker".
+  - **New trip or lead** has no Discount, Assigned to (it's theirs) or "I already have
+    the owner's OK". The guest box finds only their own clients, and a new guest typed
+    in becomes their client. Another guest's email or phone is refused at the guest box:
+    "Already a KOS guest. Ask the team." Saving alerts the team.
 
 **Where things are.** Old links redirect, keeping their search and filters.
 
@@ -839,8 +892,13 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 - **Add person** asks whether they're a Guest, Owner, Captain, Crew, Broker or Staff
   (Broker and Staff for a super admin).
 - **A person's page** (`/admin/people/[id]`) opens whichever of their ids a link used:
-  details edited in place, trips and leads, work, commission, the owners they belong to,
-  consent and history.
+  details edited in place, trips and leads, work, the owners they belong to, consent and
+  history.
+  - A guest's **Broker** row (since 2026-11-05) reads "KOS" or "Client of {broker}",
+    with a note when that broker can't take work now. Admins read it. A super admin's ⋯
+    has Move to another broker (to a broker who takes clients now) and, in red, Unlink.
+    Both leave the guest's trips and leads where they are; only new ones follow.
+    Each change is on the guest's Activity.
 - **The owner face** (`/admin/people/owners/[id]`): who's waiting on their OK, boats,
   money, team, details and history (section 6).
 
@@ -892,11 +950,16 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
     Stripe (asked only while this tab is open; a failure shows nothing), then payouts that
     failed.
 - **Commissions** (admins):
-  - **Payroll** for a month, with month arrows: each team broker's total, with Mark
-    {month} paid.
+  - **Payroll** for a month, with month arrows: a team record's older commissions. The
+    team earns nothing new.
   - A panel per broker: Team or Outside, their rate, Owed and Paid this year, Mark paid
     for an outside broker (by Zelle), and a row per trip reading Estimate, Owed or Paid.
     Mark paid and the rates are a super admin's.
+  - **Broker rates:** a row per broker record: "10% · Outside · Paid by Zelle", "No rate
+    set · Outside · No commission until it has one", or, for a record that can't earn,
+    "Team · Doesn't earn", "No login · Doesn't earn" or "Admin · Doesn't earn". The
+    pencil sets the rate and Team or outside; the server refuses Team for a broker with
+    clients, and Outside for an admin's record.
   - Only a locked commission on or after its payable day can be paid. Each payment is
     on the trip's timeline. The broker gets no message.
 - **Report** (admins): a month, by when its trips sail, as three statements from Guest
@@ -971,7 +1034,7 @@ This is the dev data after the move. It's small. Prod has never been read.
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0093 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0095 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.
@@ -988,6 +1051,17 @@ asked on this database. Then 0093 added `commission.locked_at`, `payable_on` and
 `paid_via` (PORTALS 13.7). There are no commission rows: the one trip a broker brought is
 Lost, so nothing was backfilled.
 
+Since 2026-11-04: 0094 dropped the columns, table and indexes nothing used (SCHEMA §6).
+
+Since 2026-11-05: 0095 added `customer.broker_id` and dropped the trip's old broker
+column (SCHEMA §6). On this database it linked no guest: no broker who signs in had
+brought a trip or logged a lead. KOS-1002, assigned to the test broker for a guest who
+isn't their client, became Unassigned. KOS-1005's commission, owed to Aidan's team
+record, was cancelled ("the KOS team doesn't earn commission"). The guest "test"
+(KOS-1001, which Chris Klain brought in; he has no login) stays KOS's. Now: 7 trips (2
+Completed, 2 Confirmed, 1 Reserved, 2 Lost), 3 leads, 111 customers, none of them a
+broker's client yet, and 1 commission row, cancelled.
+
 The journal's 0088 row holds the hash of an earlier draft of the file. The schema
 matches the final file, and nothing reads the hash.
 
@@ -996,9 +1070,9 @@ matches the final file, and nothing reads the hash.
 ## 14. Not built yet
 
 These were left out of the rebuild on purpose (ARCHITECTURE section 13, #32).
-- **Worked commissions** (Luke #16): only the broker who brought a trip earns, and one
-  trip can't have a rate of its own (PORTALS 8.3). Brought-by commissions are stored,
-  locked and paid since wave 5.
+- **A rate for one trip.** A trip's commission is its broker's usual rate, frozen at
+  booking; one trip can't have its own (PORTALS 8.3). There's no second, "worked"
+  commission: only the client's own broker earns (Luke #16).
 - **The QuickBooks export** (15.5).
 - **Charging a saved card** on the due date (8.1).
 - **Trip credits** after weather (9.4).
@@ -1054,7 +1128,7 @@ without new code.
 | 13 | Affirm and Klarna | Off | Stripe's payment method configuration |
 | 14 | A chargeback after the owner was paid | KOS absorbs it | Code |
 | 15 | Reminder and alert timing | 3 days before the due date and on the day; "not confirmed" 48 hours before | Settings |
-| 16, 17 | Broker commissions | Only the broker who brought the trip earns, at their own rate, frozen at booking; paid the day after the trip (section 5) | Code; each broker's rate on their People page |
+| 16, 17 | Broker commissions | Only the client's own broker earns (Luke decided #16), on the trips assigned to them, at their own rate, frozen at booking; paid the day after the trip (section 5) | Code; each broker's rate in Money > Commissions > Broker rates |
 | 18 | Boats outside the four regions | Off the site until staff give each a region | The boat form |
 | 19 | Rounding guest prices | Up to the nearest $5 | Settings |
 | 20 | Broker commission on a cancelled trip | The frozen rate on what KOS kept after refunds, payable the day after the cancel (section 5) | Code |

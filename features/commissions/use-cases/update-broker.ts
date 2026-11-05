@@ -1,3 +1,4 @@
+import { brokerHasClients } from "@/features/customers/queries/customers.reads";
 import { logEvent } from "@/features/history/log";
 import { normalizeEmail, normalizePhone } from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
@@ -5,7 +6,7 @@ import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { brokerChanges } from "../domain/broker-changes";
-import { getBroker } from "../queries/brokers.reads";
+import { getBroker, loginIsAdmin } from "../queries/brokers.reads";
 import { updateBroker as writeBroker } from "../queries/brokers.writes";
 
 /** A field left out stays as it is. */
@@ -25,7 +26,9 @@ export interface UpdateBrokerInput {
  * One edit to a broker: their rate and team or outside (Broker rates on
  * Money > Commissions), and on their person page their notes and, for a
  * broker with no login, their name, email and phone. A broker with a login
- * keeps the login's name and contact, which are edited on the login.
+ * keeps the login's name and contact, which are edited on the login. The
+ * team has no clients, so a broker with clients stays outside, and admins
+ * never earn, so an admin's record stays on the team.
  * What changed goes on the broker's timeline (broker.changed, data.brokerId),
  * on their login when they have one, else on the admin who made it.
  */
@@ -37,6 +40,14 @@ export const updateBroker: UseCase<UpdateBrokerInput, void> = async (ctx, input)
   const contact = p.name !== undefined || p.email !== undefined || p.phone !== undefined;
   if (contact && broker.userId !== null) {
     throw new InvalidFields({ name: ["This broker signs in: change their name and contact on their login."] });
+  }
+  if (p.isTeam === true && !broker.isTeam && (await brokerHasClients(ctx.tx, broker.id))) {
+    throw new InvalidFields({
+      isTeam: ["This broker has clients: move or unlink them first. The team has no clients."],
+    });
+  }
+  if (p.isTeam === false && broker.isTeam && broker.userId && (await loginIsAdmin(ctx.tx, broker.userId))) {
+    throw new InvalidFields({ isTeam: ["This is an admin: admins are on the team and don't earn commission."] });
   }
   const name = p.name?.trim();
   if (p.name !== undefined && !name) throw new InvalidFields({ name: ["Give the broker a name."] });

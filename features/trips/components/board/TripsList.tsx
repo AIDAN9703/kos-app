@@ -4,8 +4,8 @@ import { useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
+import type { StaffOption } from "@/features/pipeline/domain/assign-picker";
 import type { Lane } from "@/features/pipeline/domain/lanes";
-import { PAID_LABELS, type PaidState } from "@/features/pipeline/domain/row-words";
 import type { LeadView, PipelineLeadRow, PipelineRow } from "@/features/pipeline/pipeline.types";
 import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
@@ -15,9 +15,10 @@ import type { TripStage } from "@/shared/domain/values";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { assignTripAction, claimTripAction } from "../../trip.actions";
 import { Money } from "../shared/Money";
+import { PaidView } from "../shared/PaidView";
 import { STAGE_ROW_TONES, StageBadge } from "../shared/StageBadge";
 import { TripRunnerProvider } from "../trip-page/TripRunner";
-import { AssignedCell, type StaffOption } from "./AssignedCell";
+import { AssignedCell } from "./AssignedCell";
 import { LeadsTable } from "./LeadsTable";
 import { CELL, HEAD, ROW_LINK } from "./list-table";
 import { NextView, OnCanvas } from "./NextView";
@@ -37,14 +38,6 @@ import { useRowRun } from "./use-row-run";
  * phone each trip is a block: guest, ref, chip and emblems, boat and when,
  * then Next full width; the Leads panel and the trips scroll together.
  */
-
-const PAID_DOT: Record<PaidState, string> = {
-  UNPAID: "bg-muted-foreground",
-  DEPOSIT: "bg-info",
-  PAID: "bg-success",
-  OVERDUE: "bg-destructive",
-  REFUNDED: "bg-muted-foreground/60",
-};
 
 /**
  * A washed row lifts its muted words a little (a third of the way to the
@@ -112,22 +105,6 @@ function StageChip({ stage }: { stage: TripStage }) {
   );
 }
 
-function PaidView({ paid }: { paid: PaidState | null }) {
-  if (!paid) return <span className="text-sm text-muted-foreground">—</span>;
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-2 whitespace-nowrap text-sm",
-        // The theme's red is too dark for words on a washed row: a lighter red.
-        paid === "OVERDUE" ? "font-semibold text-red-300" : "text-foreground"
-      )}
-    >
-      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", PAID_DOT[paid])} />
-      {PAID_LABELS[paid]}
-    </span>
-  );
-}
-
 function TotalView({ row }: { row: PipelineRow }) {
   if (row.totalCents === null) return <span className="text-sm text-muted-foreground">—</span>;
   return (
@@ -185,6 +162,7 @@ export function TripsList({
   viewerId,
   staff,
   canAssign,
+  movesBrokers,
   showKosKeeps,
 }: {
   rows: PipelineRow[];
@@ -197,10 +175,12 @@ export function TripsList({
   /** What narrows the list (the Filters, whose): an empty one says so. */
   narrowed: { filters: boolean; scope: "mine" | "unassigned" | null };
   viewerId: string;
-  /** Who a row can go to (admins); empty for brokers. */
+  /** The admins a row can go to; empty for brokers. */
   staff: StaffOption[];
   /** The Assigned column, with Claim and Assign (admins). */
   canAssign: boolean;
+  /** A super admin: moves a row to or from a broker; a plain admin's broker rows read only. */
+  movesBrokers: boolean;
   showKosKeeps: boolean;
 }) {
   const router = useRouter();
@@ -213,9 +193,12 @@ export function TripsList({
 
   const assignedCell = (row: PipelineRow) => (
     <AssignedCell
+      what="trip"
       assigned={row.assigned}
+      clientBroker={row.clientBroker}
       viewerId={viewerId}
       staff={staff}
+      movesBrokers={movesBrokers}
       claimable={claimable(row)}
       busy={busy === row.key}
       onClaim={() => run(row.key, () => claimTripAction(row.id))}
@@ -265,6 +248,7 @@ export function TripsList({
               viewerId={viewerId}
               staff={staff}
               canAssign={canAssign}
+              movesBrokers={movesBrokers}
             />
           ) : null}
 

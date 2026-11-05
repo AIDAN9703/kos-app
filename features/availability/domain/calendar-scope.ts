@@ -3,19 +3,33 @@ import type { GridItem } from "./fleet-calendar";
 
 /**
  * The Calendar as a broker sees it (PORTALS 5.1, 13.4): the same grid, but
- * only their own trips carry a guest and open. Every other trip or hold,
- * unassigned ones included, reads "Booked" or "Held". A block's note and an
- * imported event's summary are for staff who see every trip; others read
- * the kind of block, or "Imported". Admins see it all.
+ * only their own trips (and those trips' holds) carry a guest and open.
+ * Everything else, anyone else's trip or hold, unassigned ones and checkouts
+ * included, every block and every imported event, is just "Busy" for its
+ * hours: no guest, number, link, status, note, summary or row id (it goes
+ * by `busyId`). Admins see it all.
  */
 export function scopeGridItem(
   item: GridItem,
   viewer: StaffViewer,
   /** The trips the viewer may open (openableTrips). */
-  opens: ReadonlySet<string>
+  opens: ReadonlySet<string>,
+  /** The id a Busy item goes by, unique in the Calendar: never the hidden row's own. */
+  busyId: string
 ): GridItem {
   if (viewer.viewAll) return item;
-  if (item.kind === "block" || item.kind === "import") return item.note === null ? item : { ...item, note: null };
-  if (!item.tripId || opens.has(item.tripId)) return item;
-  return { ...item, tripId: null, tripRef: null, guestName: null, notYours: true };
+  if (item.tripId && opens.has(item.tripId)) return item;
+  return {
+    id: busyId,
+    boatId: item.boatId,
+    kind: "busy",
+    startsAt: item.startsAt,
+    endsAt: item.endsAt,
+    tripId: null,
+    tripRef: null,
+    guestName: null,
+    busyKind: null,
+    note: null,
+    clash: false,
+  };
 }

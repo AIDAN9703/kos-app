@@ -17,6 +17,7 @@
  * Vitest runs this file before each test file, in the same module graph, so
  * the tests import the fixtures and the fakes from it ("./setup").
  */
+import { randomInt } from "node:crypto";
 import type Stripe from "stripe";
 import { and, asc, eq, like } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
@@ -25,7 +26,9 @@ import {
   appSettings,
   boatRates,
   boats,
+  brokers,
   busyTimes,
+  customers,
   events,
   messages,
   ownerAccounts,
@@ -38,6 +41,7 @@ import { startCheckoutFlow } from "@/features/payments/use-cases/start-checkout.
 import { createTrip } from "@/features/trips/use-cases/create-trip";
 import type { GuestActor, StaffActor } from "@/shared/lib/auth/actor";
 import type { Role } from "@/shared/lib/auth/permissions";
+import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 
 /**
@@ -453,6 +457,110 @@ export async function makeStaff(
       .returning({ id: users.id })
   );
   return { actor: { kind: "STAFF", userId: row.id, roles }, userId: row.id, email };
+}
+
+/** The session a door's mocked assertCan returns for this login (each file mocks auth-utils). */
+export function sessionOf(id: string, roles: Role[]): SessionUser {
+  return {
+    id,
+    email: `${id}@kos.test`,
+    name: "Someone",
+    firstName: null,
+    lastName: null,
+    profileImage: null,
+    phoneNumber: null,
+    phoneVerified: false,
+    emailVerified: true,
+    roles,
+    isAdmin: roles.includes("admin"),
+    isSuperAdmin: roles.includes("superadmin"),
+    isBroker: roles.includes("broker"),
+    isOwner: false,
+    isCaptain: false,
+    isCrew: false,
+  };
+}
+
+/** A broker login with no broker record: they have no clients and see nothing. */
+export async function brokerLogin(): Promise<{
+  actor: StaffActor;
+  userId: string;
+  email: string;
+  name: string;
+}> {
+  const name = `Broker ${unique("broker")}`;
+  const email = `${name.slice(7)}@kos.test`;
+  const [row] = await inTransaction((tx) =>
+    tx
+      .insert(users)
+      .values({ email, name, role: "broker", emailVerified: true })
+      .returning({ id: users.id })
+  );
+  return {
+    actor: { kind: "STAFF", userId: row.id, roles: ["broker"] },
+    userId: row.id,
+    email,
+    name,
+  };
+}
+
+/**
+ * A broker login and its broker record, named as the login: an outside
+ * broker who takes clients, unless `isTeam` or `isActive: false`. `rateBps`
+ * is their usual rate (none by default); they're paid by Zelle.
+ */
+export async function makeBroker(
+  o: { rateBps?: number | null; isTeam?: boolean; isActive?: boolean } = {}
+): Promise<{ actor: StaffActor; userId: string; email: string; name: string; brokerId: string }> {
+  const login = await brokerLogin();
+  const [row] = await inTransaction((tx) =>
+    tx
+      .insert(brokers)
+      .values({
+        userId: login.userId,
+        name: login.name,
+        email: login.email,
+        isTeam: o.isTeam ?? false,
+        isActive: o.isActive ?? true,
+        defaultCommissionBps: o.rateBps ?? null,
+        zelleContact: "3055550142",
+      })
+      .returning({ id: brokers.id })
+  );
+  return { ...login, brokerId: row.id };
+}
+
+/** Links the customer to the broker record (null: KOS's guest), as a fixture: no event, no checks. */
+export async function linkClient(customerId: string, brokerId: string | null): Promise<void> {
+  await inTransaction((tx) =>
+    tx.update(customers).set({ brokerId }).where(eq(customers.id, customerId))
+  );
+}
+
+/**
+ * A customer with no trip yet, the broker's client (`brokerId`) or KOS's
+ * (null): a new email and phone, or the given ones, and the guest's own
+ * login when `userId` is given.
+ */
+export async function makeClient(
+  brokerId: string | null,
+  o: { email?: string; phone?: string; userId?: string } = {}
+): Promise<{ customerId: string; name: string; email: string; phone: string }> {
+  const name = `Client ${unique("client")}`;
+  const email = o.email ?? `${name.slice(7)}@guests.test`;
+  const phone = o.phone ?? newPhone();
+  const [row] = await inTransaction((tx) =>
+    tx
+      .insert(customers)
+      .values({ name, email, phone, userId: o.userId ?? null, brokerId, source: "staff" })
+      .returning({ id: customers.id })
+  );
+  return { customerId: row.id, name, email, phone };
+}
+
+/** A random Miami mobile number, as a new guest gives it. */
+export function newPhone(): string {
+  return `+1786${String(randomInt(10_000_000)).padStart(7, "0")}`;
 }
 
 /** A signed-in guest with a verified email (booking needs one). */

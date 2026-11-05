@@ -17,6 +17,13 @@ const LABELS: Record<InquiryStatus, string> = {
   CLOSED: "Closed",
 };
 
+/**
+ * A broker's lead that became a trip they can't open (the guest moved to
+ * another broker or to KOS first, or the trip was moved since): read only,
+ * and its trip isn't named.
+ */
+export const LEAD_BECAME_TEAMS = "This lead became a trip the KOS team handles now.";
+
 /** Throws StageError (409) when the inquiry can't move from one status to the other. */
 export function assertInquiryMove(from: InquiryStatus, to: InquiryStatus): void {
   if (INQUIRY_MOVES[from].includes(to)) return;

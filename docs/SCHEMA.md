@@ -175,8 +175,9 @@ Each block is the table's file in `database/schema/tables/`, word for word, with
 imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existing tables.
 0085 made them (`drizzle-kit generate`). Since then 0091 added the owner's answer
 (`trip_boat.owner_asked_at` to `owner_answered_via`), 0093 commission locking
-(`commission.locked_at`, `payable_on`, `paid_via`), and 0094 dropped what nothing used
-(§6). Regenerate this section from the files when a table changes.
+(`commission.locked_at`, `payable_on`, `paid_via`), 0094 dropped what nothing used, and
+0095 linked each guest to their broker (`customer.broker_id`) and took the broker off
+`trip` (§6). Regenerate this section from the files when a table changes.
 
 ```ts
 // regions.table.ts
@@ -204,6 +205,7 @@ export const customers = pgTable("customer", {
   company: text("company"),
   notes: text("notes"),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }).unique(),
+  brokerId: uuid("broker_id").references(() => brokers.id, { onDelete: "restrict" }),  // the outside broker whose client this is; null = KOS's own guest
   source: text("source").notNull(),                           // 'account' | 'booking' | 'inquiry' | 'staff' | 'import:<list>'
   stripeCustomerId: text("stripe_customer_id").unique(),
   marketingConsentAt: ts("marketing_consent_at"),
@@ -219,6 +221,7 @@ export const customers = pgTable("customer", {
 }, (t) => [
   index("customer_phone_idx").on(t.phone),
   index("customer_name_idx").on(t.name),
+  index("customer_broker_idx").on(t.brokerId).where(sql`${t.brokerId} IS NOT NULL`),
   index("customer_resend_pending_idx").on(t.updatedAt).where(sql`${t.resendSyncedAt} IS NULL`),
   check("customer_email_normalized", sql`${t.email} IS NULL OR ${t.email} = lower(btrim(${t.email}))`),
   check("customer_marketing_consent_pair", sql`(${t.marketingConsentAt} IS NULL) = (${t.marketingConsentSource} IS NULL)`),
@@ -226,7 +229,10 @@ export const customers = pgTable("customer", {
 ]);
 
 // brokers.table.ts
-/** Someone who brings or works trips for a commission (the commission table). */
+/**
+ * A broker record. An outside one whose login isn't an admin's has clients and earns on the
+ * trips assigned to them (the commission table); a team one, or one with no login, never does.
+ */
 export const brokers = pgTable("broker", {
   id: pk(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }).unique(),
@@ -297,8 +303,7 @@ export const trips = pgTable("trip", {
   channel: text("channel", { enum: CHANNELS }).notNull().default("OTHER"),
   inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }).unique(),
   regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),   // set by the app for every new trip (7.2)
-  staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // the staff owner, "worked by"
-  broughtByBrokerId: uuid("brought_by_broker_id").references(() => brokers.id, { onDelete: "set null" }),  // null = KOS itself
+  staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // assigned to: an admin, or the guest's own broker
   serviceFeeBps: integer("service_fee_bps").notNull(),       // snapshots: each trip keeps the numbers it was priced with
   depositBps: integer("deposit_bps").notNull(),
   balanceDueDays: integer("balance_due_days").notNull(),
@@ -602,9 +607,10 @@ export const ownerPayouts = pgTable("owner_payout", {
 
 // commissions.table.ts
 /**
- * What a broker earns on a trip, for bringing it or working it (PORTALS 10.1 rows 34–35).
+ * What a broker earns on a trip assigned to them (PORTALS 10.1 rows 34–35).
  * Written when the trip is booked, with the broker's rate frozen on it; locked when the
- * trip is Completed or Cancelled, with the day it's payable; paid by Zelle or payroll.
+ * trip is Completed or Cancelled, with the day it's payable; paid by Zelle (older team
+ * rows through payroll).
  */
 export const commissions = pgTable("commission", {
   id: pk(),
@@ -852,6 +858,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0092_boat_insurance_document.sql` | generated | portals wave 4 | (none) | `boat.insurance_document_url` (text, null): the policy document an owner or staff uploads on the boat's Listing (PORTALS 4.2), in the app's upload storage (ImageKit). Snapshot rebaselined with `schema-sync rebaseline 0092_boat_insurance_document`. |
 | `0093_commission_lock.sql` | generated, a backfill added by hand | portals wave 5 | (none) | Commission locking and payouts (PORTALS 10.1 rows 34–35): `commission.locked_at` (timestamptz: the trip was Completed or Cancelled, so it's no longer an estimate), `payable_on` (date, region-local, set when locked) and `paid_via` (`ZELLE` or `PAYROLL`; null on spreadsheet history). Paid rows get `locked_at = paid_at` between the columns and the CHECKs `commission_paid_locked` (paid ⇒ locked), `commission_via_paid` (a via only when paid) and `commission_paid_via_valid`. Snapshot rebaselined with `schema-sync rebaseline 0093`. |
 | `0094_schema_cleanup.sql` | generated, checked by hand | tidy-up before Batch 3 | (none) | Drops what nothing reads or writes (SCHEMA-REVIEW section 5): the `two_factor` table (without CASCADE); `trip.currency` and `region.currency` with `trip_currency_usd` and `region_currency_usd`; `trip_boat.rate_id` (the CHARTER line's `rate_id` stays); the `user` and `session` columns in §5; `broker.payout_method` and `stripe_account_id` with `broker_payout_method_valid` and the unique key (`is_team` says payroll or Zelle); the seven `boat` columns in §5; `inbound_email.received_at`; `app_setting.broker_max_discount_bps` with `app_setting_broker_max_discount_range`; the `NotificationPreference` enum; and the indexes `email_idx`, `user_search_name_idx`, `user_search_username_idx`, `blog_post_slug_idx`, `blog_post_author_idx`, `blog_post_featured_idx`, `blog_post_category_idx` and `blog_post_created_idx`. It ships with the code that stopped using them (rule 8 below). |
+| `0095_customer_broker.sql` | generated, backfills added by hand | Batch 3 | (none) | Each client belongs to their broker: `customer.broker_id` (FK `broker` restrict, null = KOS's own guest) with the partial `customer_broker_idx`, and `trip.brought_by_broker_id` is dropped with its FK (a trip's commission follows who it is assigned to). A broker here is an outside record whose login isn't an admin's: the team, admins included, never earns. Between the column and its FK and index, in order: (1) who brought a trip stays in its history: each trip with a broker in that column and no `trip.brought_by_set` event naming them gets one (SYSTEM, "Brought in by <broker>", dated when the trip was made); (2) a guest is linked when exactly one broker's work names them (trips that broker brought, leads their login logged) and that broker has a login and isn't the guest. Only outside records whose login isn't an admin's count, on both trips and leads, so what the KOS team brought or logged never blocks a broker's client. An outside agent with no login still counts: they can't be linked, so a guest they also served stays KOS's. A broker who is no longer active keeps their clients; (3) a client's trips their broker brought, and the leads their login logged, are assigned to that broker; (4) any trip or lead assigned to someone who isn't an admin and isn't the guest's own broker becomes Unassigned, and so does a client's trip their broker didn't bring (KOS's older trips stay KOS's); (5) an OWED commission is cancelled when it is the team's (a team record, or a record whose login is an admin's), noted "Cancelled: the KOS team doesn't earn commission", or when the trip isn't assigned to that broker, noted "Cancelled: the trip isn't assigned to this broker". A PAID one is never touched, and nor is a fixed amount (`rate_bps` null: only the old spreadsheet wrote them): it stays owed, and the app locks it when its trip closes so staff can mark it paid. Together, (2), (4) and (5) mean a guest whose trips or leads name more than one broker stays KOS's: the trips each of those brokers brought become Unassigned and their unpaid commission is cancelled. A super admin can give such a trip back to a broker who still takes work: link the guest to them, then assign them the trip, and its commission comes back at the rate frozen on it. Apart from those events it logs nothing, as 0091 and 0093. Each step finds its rows by data and is safe to run again. Snapshot rebaselined with `schema-sync rebaseline 0095_customer_broker`. |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it

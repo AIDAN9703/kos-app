@@ -9,6 +9,12 @@ import type { FindBoat, SlotQuery } from "@/features/availability/fleet.types";
 import { ALREADY_A_GUEST } from "@/features/customers/domain/guest-box";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import { saveLeadAction } from "@/features/inquiries/inquiries.actions";
+import {
+  assignLock,
+  assignOptions,
+  staffLabel,
+  type AssignChoices,
+} from "@/features/pipeline/domain/assign-picker";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassColumns, GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters/SegmentedPills";
@@ -27,7 +33,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { isMarketplace, type Channel, type StaffAnswerVia } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { formatBps, formatCents } from "@/shared/money/cents";
+import { formatCents } from "@/shared/money/cents";
 import { createTripAction, convertInquiryAction, previewPriceAction } from "../../trip.actions";
 import { CHANNEL_LABELS, channelChoices } from "../../trip-presentation";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
@@ -37,8 +43,9 @@ import { TripRunnerProvider, useTripRunner } from "../trip-page/TripRunner";
 import { ComposerCustomer } from "./ComposerCustomer";
 import { ComposerMoney } from "./ComposerMoney";
 import {
-  customerInput,
+  assignDefaultLabel,
   customerReady,
+  defaultAssignee,
   hasExtras,
   initialDraft,
   leadInput,
@@ -49,9 +56,10 @@ import {
   ownersToAsk,
   readyBoats,
   saveKind,
+  saveTripInput,
   sendLabel,
   slotGuests,
-  tripInput,
+  tripBroker,
   whereItGoes,
   type BoatDraft,
   type ComposerDraft,
@@ -71,7 +79,7 @@ const HOLD_CHOICES = [24, 48, 72, 168];
  * keeps is under 8%. With no boat it saves a lead; with one, it sends the
  * quote or saves a draft. The portal is the viewer's basePath (the route's):
  * the broker portal prices, finds boats and saves as a broker, with no
- * discount, Brought by, Assigned to or owner's OK (the team's).
+ * discount, Assigned to or owner's OK (the team's).
  */
 const OWNER_OK_VIAS: { value: StaffAnswerVia; label: string }[] = [
   { value: "PHONE", label: "By phone" },
@@ -80,17 +88,17 @@ const OWNER_OK_VIAS: { value: StaffAnswerVia; label: string }[] = [
 
 export function TripComposer({
   data,
-  staff,
+  assign,
   regions,
 }: {
   data: ComposerVM;
-  /** Who it can be assigned to (viewers with trip:assign), else empty. */
-  staff: { userId: string; name: string }[];
+  /** Who it can be assigned to (viewers with trip:assign), else null. */
+  assign: AssignChoices | null;
   regions: RegionChoice[];
 }) {
   return (
     <TripRunnerProvider>
-      <ComposerForm data={data} staff={staff} regions={regions} />
+      <ComposerForm data={data} assign={assign} regions={regions} />
     </TripRunnerProvider>
   );
 }
@@ -110,11 +118,11 @@ function withKnown(boat: PickedBoat, known: FindBoat | undefined): PickedBoat {
 
 function ComposerForm({
   data,
-  staff,
+  assign,
   regions,
 }: {
   data: ComposerVM;
-  staff: { userId: string; name: string }[];
+  assign: AssignChoices | null;
   regions: RegionChoice[];
 }) {
   const router = useRouter();
@@ -241,14 +249,26 @@ function ComposerForm({
   );
   const soft = (shown?.warnings ?? []).filter((w) => !w.hard);
 
-  const broker = draft.broughtByBrokerId
-    ? (data.brokers.find((b) => b.id === draft.broughtByBrokerId) ?? null)
-    : null;
+  // Nobody picked sends null, the server's default (assigneeForNew, which defaultAssignee reads
+  // the same): a broker's client's trip or lead goes to their broker, and a trip from a lead
+  // keeps the lead's assignee while they may have it. A plain admin can't move a broker's, so
+  // their picker reads only and the default goes. A pick of whoever the default is now (the
+  // guest changed since) reads as the default.
+  const fallback = defaultAssignee(data, draft);
+  const lock =
+    assign &&
+    assignLock(
+      fallback,
+      assign.movesBrokers,
+      saveKind(draft, converting) === "lead" ? "lead" : "trip"
+    );
+  const sent = lock ? { ...draft, staffUserId: null } : draft;
+  const broker = v.canSeeEconomics ? tripBroker(data, sent) : null;
   const where =
     v.canSeeEconomics && shown
       ? whereItGoes(shownDraft, shown, {
           captainEstimateCents: freeResult?.captainEstimateCents ?? null,
-          broughtRateBps: broker?.defaultCommissionBps ?? null,
+          brokerRateBps: broker?.rateBps ?? null,
         })
       : null;
 
@@ -274,14 +294,18 @@ function ComposerForm({
   const asksWho =
     asks.length === 1 ? `${asks[0].charAt(0).toUpperCase()}${asks[0].slice(1)}` : "The owners";
 
-  // "Assigned to: Me" means the viewer: converting, a null would go to the lead's assignee.
-  const assignPicker = v.canAssign && staff.length > 0;
-  const assigned = { ...draft, staffUserId: draft.staffUserId ?? (assignPicker ? v.userId : null) };
+  const assignPicker = v.canAssign && assign !== null && assign.admins.length > 0;
+  const knownBroker = draft.customer.kind === "known" ? (draft.customer.broker ?? null) : null;
+  const assignChoices = assign
+    ? assignOptions(assign.admins, knownBroker, assign.movesBrokers).filter(
+        (s) => s.userId !== v.userId && s.userId !== fallback.userId
+      )
+    : [];
 
   async function saveTrip(andSend: boolean) {
     setBusy(andSend ? "send" : "save");
-    const trip = (ack: boolean) =>
-      tripInput(assigned, {
+    const input = (ack: boolean) =>
+      saveTripInput(sent, data.inquiry?.id ?? null, {
         canSetOwnerPay: v.canSetOwnerPay,
         priced: !unpriced,
         send: andSend
@@ -293,14 +317,8 @@ function ComposerForm({
     // "Already a KOS guest" shows at the guest box, not as a toast too.
     const opts = { refresh: false, inlineError: (e: string) => e === ALREADY_A_GUEST };
     const r = data.inquiry
-      ? await run(
-          (ack) => convertInquiryAction({ inquiryId: data.inquiry!.id, trip: trip(ack) }),
-          opts
-        )
-      : await run(
-          (ack) => createTripAction({ customer: customerInput(draft), ...trip(ack) }),
-          opts
-        );
+      ? await run((ack) => convertInquiryAction(input(ack)), opts)
+      : await run((ack) => createTripAction(input(ack)), opts);
     setBusy(null);
     if (r.ok) router.replace(`${v.basePath}/${r.data.tripId}`);
     else if (r.error === ALREADY_A_GUEST) setGuestError(r.error);
@@ -308,7 +326,7 @@ function ComposerForm({
 
   async function saveLead() {
     setBusy("lead");
-    const r = await saveLeadAction(leadInput(assigned), portal).catch(() => null);
+    const r = await saveLeadAction(leadInput(sent), portal).catch(() => null);
     setBusy(null);
     if (r?.success && r.data) {
       toast({ title: r.message ?? "Lead saved." });
@@ -378,11 +396,7 @@ function ComposerForm({
       soft={soft}
       unpriced={unpriced}
       where={where}
-      broker={
-        broker && v.canSeeEconomics
-          ? { name: broker.name, rateBps: broker.defaultCommissionBps }
-          : null
-      }
+      broker={broker && { name: broker.name, rateBps: broker.rateBps }}
     >
       {kind !== "lead" ? (
         <>
@@ -521,6 +535,7 @@ function ComposerForm({
           }}
           locked={converting}
           ownClientsOnly={v.ownClientsOnly}
+          showBroker={v.canAssign}
           error={guestError}
         />
         <WhenAndWho
@@ -678,8 +693,8 @@ function ComposerForm({
         </GlassPanel>
 
         <GlassPanel title="About">
-          {/* The fields pair up as written. Assigned to and Brought by are the team's, a pair
-              of their own: the broker portal has neither. */}
+          {/* The fields pair up as written. Assigned to, the team's (the broker portal doesn't
+              have it), takes a row of its own. */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
               label="Channel"
@@ -711,53 +726,35 @@ function ComposerForm({
               />
             </Field>
             {assignPicker ? (
-              <Field label="Assigned to" htmlFor="composer-assigned">
-                <Select
-                  value={draft.staffUserId ?? NOBODY}
-                  onValueChange={(id) => set({ staffUserId: id === NOBODY ? null : id })}
-                >
-                  <SelectTrigger id="composer-assigned">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={NOBODY}>Me</SelectItem>
-                    {staff
-                      .filter((s) => s.userId !== v.userId)
-                      .map((s) => (
-                        <SelectItem key={s.userId} value={s.userId}>
-                          {s.name}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-            ) : null}
-            {v.canSetBroughtBy ? (
               <Field
-                label="Brought by"
-                htmlFor="composer-brought-by"
-                hint={
-                  broker && v.canSeeEconomics
-                    ? `${broker.isTeam ? "Team broker" : "Outside broker"} · ${
-                        broker.defaultCommissionBps === null
-                          ? "no rate set"
-                          : `${formatBps(broker.defaultCommissionBps)} of KOS keeps`
-                      }`
-                    : undefined
-                }
+                label="Assigned to"
+                htmlFor="composer-assigned"
+                className="sm:col-span-2"
+                hint={lock ?? undefined}
               >
                 <Select
-                  value={draft.broughtByBrokerId ?? NOBODY}
-                  onValueChange={(id) => set({ broughtByBrokerId: id === NOBODY ? null : id })}
+                  value={
+                    sent.staffUserId === null || sent.staffUserId === fallback.userId
+                      ? NOBODY
+                      : sent.staffUserId
+                  }
+                  onValueChange={(id) => set({ staffUserId: id === NOBODY ? null : id })}
+                  disabled={lock !== null}
                 >
-                  <SelectTrigger id="composer-brought-by">
+                  <SelectTrigger
+                    id="composer-assigned"
+                    aria-describedby={lock ? "composer-assigned-message" : undefined}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NOBODY}>KOS</SelectItem>
-                    {data.brokers.map((b) => (
-                      <SelectItem key={b.id} value={b.id}>
-                        {b.name}
+                    <SelectItem value={NOBODY}>{assignDefaultLabel(data, draft)}</SelectItem>
+                    {fallback.userId !== v.userId ? (
+                      <SelectItem value={v.userId}>Me</SelectItem>
+                    ) : null}
+                    {assignChoices.map((s) => (
+                      <SelectItem key={s.userId} value={s.userId}>
+                        {staffLabel(s)}
                       </SelectItem>
                     ))}
                   </SelectContent>

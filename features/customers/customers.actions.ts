@@ -21,3 +21,30 @@ export async function updateCustomerAction(
     return actionError(error, "Couldn't save the customer.");
   }
 }
+
+/**
+ * The person page's Broker row (a super admin's): move the guest to another
+ * broker, or unlink them (null: KOS's guest). Their trips and leads so far
+ * don't move.
+ */
+export async function setClientBrokerAction(
+  customerId: string,
+  brokerId: string | null
+): Promise<ActionResponse<null>> {
+  try {
+    const { changed } = await customerDoor.setClientBroker({ customerId, brokerId });
+    revalidatePath("/admin/people");
+    revalidatePath(`/admin/people/${customerId}`);
+    return {
+      success: true,
+      data: null,
+      message: !changed
+        ? "Nothing changed."
+        : brokerId
+          ? "Moved. Their new trips and leads go to that broker."
+          : "Unlinked. They're KOS's guest now.",
+    };
+  } catch (error) {
+    return actionError(error, "Couldn't change their broker.");
+  }
+}

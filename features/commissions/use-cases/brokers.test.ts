@@ -8,17 +8,32 @@ const mocks = vi.hoisted(() => ({
   insertBroker: vi.fn(),
   updateBroker: vi.fn(),
   getBroker: vi.fn(),
+  loginIsAdmin: vi.fn(),
+  findBrokerByUser: vi.fn(),
+  getUserContact: vi.fn(),
+  brokerHasClients: vi.fn(),
   logEvent: vi.fn(),
 }));
 vi.mock("../queries/brokers.writes", () => ({
   insertBroker: mocks.insertBroker,
   updateBroker: mocks.updateBroker,
+  lockBrokerForUser: vi.fn(),
+  reactivateBroker: vi.fn(),
 }));
-vi.mock("../queries/brokers.reads", () => ({ getBroker: mocks.getBroker }));
+vi.mock("../queries/brokers.reads", () => ({
+  getBroker: mocks.getBroker,
+  loginIsAdmin: mocks.loginIsAdmin,
+  findBrokerByUser: mocks.findBrokerByUser,
+  getUserContact: mocks.getUserContact,
+}));
+vi.mock("@/features/customers/queries/customers.reads", () => ({
+  brokerHasClients: mocks.brokerHasClients,
+}));
 vi.mock("@/features/history/log", () => ({ logEvent: mocks.logEvent }));
 
 const { createBroker } = await import("./create-broker");
 const { updateBroker } = await import("./update-broker");
+const { ensureBrokerForUser } = await import("./ensure-broker-for-user");
 
 const tx = { name: "tx" } as unknown as Tx;
 const now = new Date("2026-11-05T15:00:00Z");
@@ -137,10 +152,54 @@ describe("updateBroker", () => {
     expect(mocks.updateBroker).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps a broker with clients outside: the team has none", async () => {
+    mocks.getBroker.mockResolvedValue(record({ userId: "u-1" }));
+    mocks.brokerHasClients.mockResolvedValue(true);
+    await expect(updateBroker(ctx(superAdmin), { brokerId: "b-1", patch: { isTeam: true } })).rejects.toBeInstanceOf(
+      InvalidFields
+    );
+    expect(mocks.brokerHasClients).toHaveBeenCalledWith(tx, "b-1");
+    expect(mocks.updateBroker).not.toHaveBeenCalled();
+  });
+
+  it("keeps an admin's record on the team: admins never earn", async () => {
+    mocks.getBroker.mockResolvedValue(record({ userId: "admin-2", isTeam: true }));
+    mocks.loginIsAdmin.mockResolvedValue(true);
+    await expect(updateBroker(ctx(superAdmin), { brokerId: "b-1", patch: { isTeam: false } })).rejects.toBeInstanceOf(
+      InvalidFields
+    );
+    expect(mocks.loginIsAdmin).toHaveBeenCalledWith(tx, "admin-2");
+    expect(mocks.updateBroker).not.toHaveBeenCalled();
+    mocks.loginIsAdmin.mockResolvedValue(false);
+    await updateBroker(ctx(superAdmin), { brokerId: "b-1", patch: { isTeam: false } });
+    expect(mocks.updateBroker).toHaveBeenCalledWith(tx, "b-1", { isTeam: false });
+  });
+
   it("is a 404 for a broker that isn't there", async () => {
     mocks.getBroker.mockResolvedValue(null);
     await expect(updateBroker(ctx(superAdmin), { brokerId: "b-x", patch: { isTeam: true } })).rejects.toMatchObject({
       status: 404,
     });
+  });
+});
+
+describe("ensureBrokerForUser (the broker role was granted)", () => {
+  const contact = { name: "Dana Reyes", firstName: "Dana", lastName: "Reyes", email: "Dana@Example.com", phone: null };
+
+  it("makes an outside record for a broker, and a team record for an admin", async () => {
+    mocks.findBrokerByUser.mockResolvedValue(null);
+    mocks.getUserContact.mockResolvedValue(contact);
+    mocks.loginIsAdmin.mockResolvedValue(false);
+    await ensureBrokerForUser(ctx(superAdmin), { userId: "u-1" });
+    expect(mocks.insertBroker).toHaveBeenLastCalledWith(tx, expect.objectContaining({ userId: "u-1", isTeam: false }));
+    mocks.loginIsAdmin.mockResolvedValue(true);
+    await ensureBrokerForUser(ctx(superAdmin), { userId: "u-2" });
+    expect(mocks.insertBroker).toHaveBeenLastCalledWith(tx, expect.objectContaining({ userId: "u-2", isTeam: true }));
+  });
+
+  it("keeps the record a login already has", async () => {
+    mocks.findBrokerByUser.mockResolvedValue({ id: "b-1", isActive: false });
+    expect(await ensureBrokerForUser(ctx(superAdmin), { userId: "u-1" })).toEqual({ brokerId: "b-1" });
+    expect(mocks.insertBroker).not.toHaveBeenCalled();
   });
 });

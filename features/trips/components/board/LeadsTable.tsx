@@ -4,12 +4,13 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { assignInquiryAction, claimInquiryAction } from "@/features/inquiries/inquiries.actions";
+import type { StaffOption } from "@/features/pipeline/domain/assign-picker";
 import type { LeadView, PipelineLeadRow } from "@/features/pipeline/pipeline.types";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
-import { AssignedCell, type StaffOption } from "./AssignedCell";
+import { AssignedCell } from "./AssignedCell";
 import { CELL, HEAD, ROW_LINK } from "./list-table";
 import { NextView } from "./NextView";
 import { useRowRun } from "./use-row-run";
@@ -70,15 +71,19 @@ export function LeadsTable({
   viewerId,
   staff,
   canAssign,
+  movesBrokers,
 }: {
   leads: PipelineLeadRow[];
   /** Every lead that matches; more than `leads` past the door's first 50. */
   total: number;
   view: LeadView;
   viewerId: string;
+  /** The admins a lead can go to. */
   staff: StaffOption[];
   /** The Assigned column, with Claim and Assign (admins). */
   canAssign: boolean;
+  /** A super admin: moves a lead to or from a broker; a plain admin's broker leads read only. */
+  movesBrokers: boolean;
 }) {
   const router = useRouter();
   const { busy, run } = useRowRun();
@@ -88,9 +93,12 @@ export function LeadsTable({
 
   const assignedCell = (lead: PipelineLeadRow) => (
     <AssignedCell
+      what="lead"
       assigned={lead.assigned}
+      clientBroker={lead.clientBroker}
       viewerId={viewerId}
       staff={staff}
+      movesBrokers={movesBrokers}
       // A closed lead has nothing left to claim.
       claimable={!lead.closed}
       busy={busy === lead.key}

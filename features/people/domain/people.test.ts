@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalHref,
+  clientBrokerWords,
   formatBps,
   monthOf,
   parsePercentToBps,
@@ -321,5 +322,19 @@ describe("tripEmailLagWords", () => {
     expect(tripEmailLagWords({ to: null, until: "signed-in" })).toBe(
       "Trip emails have no address until they next sign in."
     );
+  });
+});
+
+describe("clientBrokerWords", () => {
+  it("says whose client a guest is, and when new work comes to the team instead", () => {
+    expect(clientBrokerWords(null)).toEqual({ value: "KOS", note: null });
+    expect(clientBrokerWords({ name: "Coast Charters", working: true })).toEqual({
+      value: "Client of Coast Charters",
+      note: null,
+    });
+    expect(clientBrokerWords({ name: "Coast Charters", working: false })).toEqual({
+      value: "Client of Coast Charters",
+      note: "Coast Charters can't take work now, so their new trips and leads come to the team.",
+    });
   });
 });

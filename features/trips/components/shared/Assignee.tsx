@@ -2,6 +2,12 @@
 
 import type { ReactNode } from "react";
 import { Check, ChevronDown } from "lucide-react";
+import { PersonRoleChip } from "@/features/people/components/PersonRoleChips";
+import {
+  assigneeTag,
+  type AssignedTo,
+  type StaffOption,
+} from "@/features/pipeline/domain/assign-picker";
 import { Button } from "@/shared/components/ui/button";
 import {
   DropdownMenu,
@@ -15,8 +21,10 @@ import { adminInitials } from "@/shared/lib/utils/people-display";
 
 /**
  * Who a lead or trip is assigned to, drawn the same on the Trips list, the
- * trip page and the lead page: the staff avatar, Claim (the admin's Trips
- * rows), and the assignee pill that reassigns from a menu.
+ * trip page and the lead page: the staff avatar, a broker's "Broker" tag,
+ * Claim (the admin's Trips rows), and the assignee pill that reassigns from
+ * a menu, or reads only while a plain admin looks at a broker's
+ * (assign-picker.ts).
  */
 
 /** A staff member's initials in a round chip. */
@@ -32,6 +40,11 @@ export function StaffAvatar({ name, className }: { name: string; className?: str
       {adminInitials(name) || "?"}
     </span>
   );
+}
+
+/** "Broker" beside a broker's name: the broker role's chip, text only, no icon. */
+export function BrokerTag({ who }: { who: { broker?: boolean } | null }) {
+  return assigneeTag(who) ? <PersonRoleChip role="broker" className="shrink-0 px-2" /> : null;
 }
 
 /** Claim an unassigned lead or trip for yourself. */
@@ -51,7 +64,7 @@ export function AssignMenuItems({
   disabled,
   onAssign,
 }: {
-  staff: { userId: string; name: string }[];
+  staff: StaffOption[];
   assignedId: string | null;
   viewerId: string;
   disabled?: boolean;
@@ -72,6 +85,7 @@ export function AssignMenuItems({
             {s.name}
             {s.userId === viewerId ? " (me)" : ""}
           </span>
+          <BrokerTag who={s} />
           {s.userId === assignedId ? <Check className="size-4" /> : null}
         </DropdownMenuItem>
       ))}
@@ -90,25 +104,31 @@ export function AssignMenuItems({
 /**
  * "Assigned to" on a record's contact line: the pill that reassigns (staff
  * who can assign, themselves among the people), else the assignee or "No one".
+ * A broker's name carries "Broker" for those who assign; `lock` (assignLock)
+ * shows it read only, with why under it.
  */
 export function AssigneeControl({
   assigned,
   staff,
   viewerId,
   canAssign,
+  lock = null,
   busy,
   onAssign,
 }: {
-  assigned: { userId: string; name: string } | null;
-  /** Who it can be assigned to; empty for someone who can't assign. */
-  staff: { userId: string; name: string }[];
+  /** `broker` only for those who assign: the broker portal never tags one. */
+  assigned: (Omit<AssignedTo, "broker"> & { broker?: boolean }) | null;
+  /** Who it can be assigned to (assignOptions); empty for someone who can't assign. */
+  staff: StaffOption[];
   viewerId: string;
   canAssign: boolean;
+  /** Why the viewer can't move it (assignLock), or null. */
+  lock?: string | null;
   busy?: boolean;
   onAssign: (userId: string | null) => void;
 }) {
   let control: ReactNode;
-  if (canAssign && staff.length > 0) {
+  if (canAssign && staff.length > 0 && !lock) {
     control = (
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
@@ -121,6 +141,7 @@ export function AssigneeControl({
             <span className={cn("truncate", !assigned && "pl-2 text-muted-foreground")}>
               {assigned ? assigned.name : "No one"}
             </span>
+            <BrokerTag who={assigned} />
             <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
           </button>
         </DropdownMenuTrigger>
@@ -137,18 +158,29 @@ export function AssigneeControl({
     );
   } else if (assigned) {
     control = (
-      <span className="inline-flex min-w-0 items-center gap-2 font-semibold">
+      <span
+        className="inline-flex min-w-0 items-center gap-2 font-semibold"
+        title={lock ?? undefined}
+      >
         <StaffAvatar name={assigned.name} />
         <span className="truncate">{assigned.name}</span>
+        {canAssign ? <BrokerTag who={assigned} /> : null}
       </span>
     );
   } else {
     control = <span className="text-muted-foreground">No one</span>;
   }
-  return (
+  const row = (
     <span className="flex min-w-0 items-center gap-2">
       <span className="shrink-0 text-muted-foreground">Assigned to</span>
       {control}
+    </span>
+  );
+  if (!lock) return row;
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-0.5 sm:items-end">
+      {row}
+      <span className="text-xs text-muted-foreground">{lock}</span>
     </span>
   );
 }

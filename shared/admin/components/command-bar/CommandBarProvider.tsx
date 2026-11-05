@@ -28,9 +28,12 @@ export function useCommandBar(): CommandBarApi {
  */
 export function CommandBarProvider({
   portal = "admin",
+  showsClients = false,
   children,
 }: {
   portal?: CommandBarPortal;
+  /** A broker who adds clients: search goes to their Clients too. */
+  showsClients?: boolean;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -58,7 +61,13 @@ export function CommandBarProvider({
   return (
     <CommandBarContext.Provider value={api}>
       {children}
-      <CommandBar portal={portal} open={searchOpen} onOpenChange={setSearchOpen} onNewOwner={openNewOwner} />
+      <CommandBar
+        portal={portal}
+        showsClients={showsClients}
+        open={searchOpen}
+        onOpenChange={setSearchOpen}
+        onNewOwner={openNewOwner}
+      />
       {portal === "admin" ? (
         <NewOwnerDialog
           open={newOwnerOpen}

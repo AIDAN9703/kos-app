@@ -1,10 +1,10 @@
 import { logEvent } from "@/features/history/log";
+import { adminAssignee } from "@/features/pipeline/use-cases/assignee";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { ParsedMarketplaceLead } from "../marketplace-email";
 import * as inboundWrites from "../queries/inbound-emails.writes";
-import { findStaffMember } from "../queries/inquiries.reads";
 import * as inquiryWrites from "../queries/inquiries.writes";
 import { lastStaffOfCustomer } from "../queries/lead-activity.reads";
 import { submitInquiry } from "./submit-inquiry";
@@ -32,12 +32,13 @@ export function marketplaceLeadMessage(
 /**
  * A marketplace lead goes to whoever last worked that guest (PORTALS 10.1
  * row 2): the assigned person of their newest other trip or lead, while
- * they're still an admin or a broker. The new-lead alert, sent after commit,
- * then goes to them. Nobody: it stays unassigned, as before.
+ * they're still an admin (a marketplace's lead is KOS's, never a broker's).
+ * The new-lead alert, sent after commit, then goes to them. Nobody: it stays
+ * unassigned, as before.
  */
 async function assignToLastWorker(ctx: Ctx, inquiryId: string, customerId: string): Promise<void> {
   const userId = await lastStaffOfCustomer(ctx.tx, customerId, inquiryId);
-  const member = userId ? await findStaffMember(ctx.tx, userId) : null;
+  const member = userId ? await adminAssignee(ctx, userId) : null;
   if (!member) return;
   await inquiryWrites.updateInquiry(ctx.tx, inquiryId, { staffUserId: member.userId, updatedAt: ctx.now });
   await logEvent(ctx, {

@@ -30,7 +30,6 @@ export const EVENT_TYPES = {
   COSTS_CHANGED: "trip.costs_changed",
   CLAIMED: "trip.claimed",
   ASSIGNED: "trip.assigned",
-  BROUGHT_BY_SET: "trip.brought_by_set",
   IMPORT_CLASH: "trip.import_clash",
   SLOT_TAKEN: "trip.slot_taken",
   MIGRATED: "trip.migrated",
@@ -71,6 +70,8 @@ export const EVENT_TYPES = {
   INQUIRY_CONVERTED: "inquiry.converted",
   CUSTOMER_LINKED: "customer.linked",
   CUSTOMER_UPDATED: "customer.updated",
+  /** The guest became a broker's client, moved to another broker, or became KOS's (before/after brokerId). */
+  CUSTOMER_BROKER_SET: "customer.broker_set",
   /** Their confirmed login email wasn't copied: another customer already has it (staff sort it out). */
   CUSTOMER_EMAIL_CLASH: "customer.email_clash",
   CONSENT_CHANGED: "customer.consent_changed",
@@ -92,8 +93,12 @@ export const EVENT_TYPES = {
   SETTINGS_CHANGED: "settings.changed",
 } as const;
 
-/** A new type, or one carried over by the data migration (rendered through its summary). */
+/**
+ * A new type, or one only older rows carry (rendered through its summary):
+ * the data migration's, and who brought a trip in, which brokers never see.
+ */
 export type EventType =
   | (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES]
   | `booking.${string}`
-  | "legacy.status_changed";
+  | "legacy.status_changed"
+  | "trip.brought_by_set";

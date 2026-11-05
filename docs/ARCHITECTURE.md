@@ -416,7 +416,7 @@ Signatures are in 11.3. These are the rules:
 | **Owner shares at payment** | <ul><li>For each eligible boat: due = round(owner pay × min(1, paid ÷ total)) − covered.</li><li>If Σ due is more than this payment, the payment is split proportionally (largest remainder).</li><li>A transfer never exceeds its charge.</li></ul> |
 | **Owner pay after cancelling or dropping (9.3, 7.5)** | Suggested as round(owner pay × kept ÷ total before credits). Staff confirm or change it. |
 | **Payout hold** | Checked in this order:<ol><li>`DISPUTE_OPEN` (9.8)</li><li>`CANCELLED_AWAITING_DECISION`: the trip is `CANCELLED` and owner pay was set before `closed_at`</li><li>`DROPPED_AWAITING_DECISION`: the boat has `removed_at`, and owner pay was set before it</li><li>`REFUNDED_BEFORE_TRIP`: paid ≤ 0, the last refund came before the boat's end, and owner pay was set before that refund. This is phase 0's semantics.</li><li>`NOT_BOOKED`: `REQUESTED`, `QUOTED` or `LOST`</li></ol>"Set" means `trip_boat.owner_pay_set_at`. Saving owner pay again, even at the same amount, is a decision and lifts the hold. |
-| **KOS keeps and KOS net (15.2, 15.3; PORTALS 2.2, 8.2)** | <ul><li>gross (what the guest pays): total; paid when `CANCELLED`; 0 when `LOST`</li><li>KOS keeps = gross − tax − Σ owner pay − Σ captain cost − Σ add-on `kos_cost_cents` − Σ `trip_cost`</li><li>commission = Σ commissions (not `CANCELLED`); with none recorded, the brought broker's rate of KOS keeps when the caller passes it (`commissionEstimated`)</li><li>KOS net = KOS keeps − commission − Σ Stripe fees</li></ul> |
+| **KOS keeps and KOS net (15.2, 15.3; PORTALS 2.2, 8.2)** | <ul><li>gross (what the guest pays): total; paid when `CANCELLED`; 0 when `LOST`</li><li>KOS keeps = gross − tax − Σ owner pay − Σ captain cost − Σ add-on `kos_cost_cents` − Σ `trip_cost`</li><li>commission = Σ commissions (not `CANCELLED`); with none recorded, the assigned broker's rate of KOS keeps when the caller passes it (`commissionEstimated`)</li><li>KOS net = KOS keeps − commission − Σ Stripe fees</li></ul> |
 | **Low margin (PORTALS 8.5)** | KOS keeps × 10000 < what the guest pays × `LOW_MARGIN_BPS` (800): under 8%, exactly 8% isn't |
 | **Guest price from net (3.2)** | ceil(net × (100 + markup) / 100) to the next `price_rounding_cents`, in integers: `((net × (100 + m) + 100·r − 1) / (100·r)) × r` |
 | **All-in "from" price (4.1)** | The cheapest active rate + the cleaning fee + the service fee on both |
@@ -763,9 +763,11 @@ it can safely re-run.
   - pay later and its reason
   - a discount, and whether the team gave it or it was kept
   - settings changes and role changes
-- **Also logged:** stage changes, edits, notes, contact logs, holds and alerts.
+- **Also logged:** stage changes, edits, notes, contact logs, holds, alerts, and a
+  guest's broker (`customer.broker_set`, before and after).
 - **Type names.** They live in `shared/domain/event-types.ts`. Migrated `booking.*`
-  types render through their `summary`.
+  types render through their `summary`, and so do the older types nothing writes any
+  more: who brought a trip in, from before 0095, which brokers never see.
 - **The timeline.** `listTimeline` merges `event` and `message` rows for a trip, an
   inquiry, a customer or an owner, by time (rule 14.4). A broker has no subject column:
   their edits are `broker.changed` events carrying `data.brokerId` (on their login, or on
@@ -822,9 +824,11 @@ and never throws.
   through, since they never go through `sendMessage`.
 
 **Team alerts.** `alertTeam(a)` sends one email to the trip's or inquiry's staff owner
-plus `ADMIN_ALERT_EMAIL`. A staff owner who is a broker and not an admin gets only the
-kinds in `BROKER_ALERTS` (a lead or request to answer, a late balance). With a
-`dedupeKey`, it sends once.
+plus `ADMIN_ALERT_EMAIL`, never to whoever made it (`madeBy`). A staff owner who is a
+broker and not an admin gets only the kinds in `BROKER_ALERTS` (a lead or request to
+answer, a late balance). A trip a broker adds alerts the team (`broker_trip`, "New trip
+from {broker}"); a lead they add is the team's `new_inquiry`, with an Added by line.
+With a `dedupeKey`, it sends once.
 
 **Inbound texts.** `/api/webhook/twilio` checks the `X-Twilio-Signature` HMAC with
 `TWILIO_AUTH_TOKEN`.
@@ -956,6 +960,9 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
     Zelle on the admin owner page (`updateOwnerAccount`; a new owner's first Zelle is an
     admin's to type);
   - sets broker rates and marks commissions paid (`commission:manage`);
+  - moves a trip or lead to or from a broker, and moves a client to another broker or
+    unlinks them (`commission:manage` too, since both decide who earns): `checkAssignee`
+    and `setClientBroker` (below);
   - changes settings (`settings:edit`): Business rules, Regions and the mailing address.
     Admins read them (`settings:view`), and Automations is read-only for everyone;
   - manages the team (`team:manage`): the Access row (`setUserAccess`), adding a login
@@ -972,27 +979,27 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
   super admin sends it" in place of Mark sent; Commissions has no Mark paid, Broker
   rates and Settings say Read-only; a staff or broker person page has no Access pencil,
   login pencils, password email, Deactivate or Delete; Trips' Next reads "Super admin ·
-  refund $120".
+  refund $120"; a guest's Broker row has no ⋯; a broker's trip or lead reads "Only a
+  super admin can move a broker's trip." (`assignLock` in
+  `features/pipeline/domain/assign-picker.ts`).
 
 **Outside brokers (2026-11-03)**
-- A broker quotes for their own clients. They add a lead or a trip, price it from the
-  rate card plus add-ons, change it until it's booked, send the quote and the pay link,
-  reply to the guest, and see their own commission and the boats.
+- A broker quotes for their own clients. They add a client, a lead or a trip, price it
+  from the rate card plus add-ons, change it until it's booked, send the quote and the
+  pay link, reply to the guest, and see their own commission and the boats.
 - `trip:draft` is a broker's change to their own trip while it's Requested or Quoted:
   details, boats, notes (`assertMayChangeTrip` in the use case, which also lets
   `trip:edit` and the system through). Pricing follows the same stage rule.
-- Everything else is the team's. `trip:edit` covers Brought by, no-show, reopen, cancel,
-  costs and the payment doors. `trip:confirm` covers the owner's yes, Ask again,
-  captain and crew. `trip:claim`, `trip:mark-lost`, `inquiry:claim` and
-  `payment:record-manual` are the team's too. A refused door says "Only the KOS team
-  can do that."
-- A broker's new trip, or one from a lead they logged (`inquiry.created_by_user_id`), is
-  brought in by them: their broker record, made as an outside broker if they have none,
-  and used as it is if the team took it out of the pickers (`brokerRecordFor`). A lead
-  the team gave them stays KOS's. When the team builds the trip from a broker's lead,
-  the composer starts Brought by at that broker. New broker logins are outside brokers.
-- Brokers never see owners' names: they read "the owner", team broker or not. `is_team`
-  only decides payroll or Zelle.
+- Everything else is the team's. `trip:edit` covers no-show, reopen, cancel, costs and
+  the payment doors. `trip:confirm` covers the owner's yes, Ask again, captain and crew.
+  `trip:claim`, `trip:mark-lost`, `inquiry:claim` and `payment:record-manual` are the
+  team's too. A refused door says "Only the KOS team can do that."
+- A broker's new guest is their client, and their new trips and leads are assigned to
+  them (below). New broker logins are outside brokers; an admin given the broker role
+  gets a team record (`ensureBrokerForUser`), since admins never earn.
+- Brokers never see owners' names: they read "the owner". `is_team` marks a team
+  record, which never has clients or earns; its older commissions were paid through
+  payroll.
 - Needs you and the bell give a broker only `BROKER_TYPES`: lead and request replies, a
   quote about to lapse, a late balance. Team alert emails reach a broker who is the
   trip's or lead's staff owner only for the same jobs (`BROKER_ALERTS` in
@@ -1010,24 +1017,89 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
     Note. Trips' Next cell reads the same rights (`RowRights` in
     `features/pipeline/pipeline-rows.ts`): a step that isn't theirs reads
     "KOS team · {verb}".
-  - The composer hides Discount, Brought by, Assigned to and "I already have the owner's
-    OK" behind its viewer flags. Its guest box says "pick one of your clients"
-    (`ownClientsOnly`, the user's own `customer:view-all`), and shows the guest refusal
-    in place: the words are `ALREADY_A_GUEST` in `features/customers/domain/guest-box.ts`,
-    which `findOrCreateCustomer` throws.
+  - The composer hides Discount, Assigned to and "I already have the owner's OK" behind
+    its viewer flags. Its guest box says "pick one of your clients" (`ownClientsOnly`,
+    the user's own `customer:view-all`), and shows the guest refusal in place: the words
+    are `ALREADY_A_GUEST` in `features/customers/domain/guest-box.ts`, which
+    `findOrCreateCustomer` throws.
+  - The Clients pill shows only for a broker who adds clients (`showsClients` in
+    `features/customers/clients.data.ts`, by `addsClients`, Add client's own rule): an
+    admin in `/brokers` doesn't get it.
+
+**A guest's broker, and who a trip is assigned to (rules 2.6, 5.2, 13.3; 2026-11-05)**
+- A broker is an outside broker record (`is_team` false) whose login isn't an admin's
+  (`isBrokerSql` in `features/commissions/queries/brokers.reads.ts`). The team, admins
+  included, never has clients and never earns.
+- `customer.broker_id` says whose client a guest is; null is KOS's own guest.
+  - It's set when a broker makes a new guest, from Add client or the guest box
+    (`findOrCreateCustomer`, linking to `getOwnBrokerRecord`). The team's work on a
+    trip never sets it.
+  - Only a super admin changes it: `setClientBroker`
+    (`features/customers/use-cases/set-client-broker.ts`, `commission:manage`), from the
+    person page's Broker row, to a broker who takes clients now, or to null. The
+    guest's trips and leads already made don't move.
+  - A broker is never their own client: when a broker's login is linked to their own
+    client's record, `linkCustomerToUser` clears the link.
+  - Each change is a `customer.broker_set` event on the guest, before and after.
+- A broker takes work (`getClientBroker` and `WorkingBroker` in
+  `features/customers/queries/customers.reads.ts`) while their record is active and
+  their login holds the broker role and isn't deactivated. A client whose broker doesn't
+  (retired, deactivated, or the login deleted) stays linked, and their new trips and
+  leads go to the team.
+- `trip.staff_user_id` and `inquiry.staff_user_id` (Assigned to) are the only person on
+  a trip or lead: an admin, or the guest's own broker. `checkAssignee` in
+  `features/pipeline/use-cases/assignee.ts` decides it on every path that sets it.
+  - **New** (`assigneeForNew`): the client's broker while they take work, from any
+    source, except a marketplace channel (Boatsetter and GetMyBoat are KOS's) and, on a
+    public path, a guest matched by phone alone (only a login or an email counts).
+    Otherwise staff keep it or give it to an admin, and a form, an email or a website
+    booking leaves it Unassigned. A lead's trip keeps the lead's assignee while they may
+    still have it (`keepsLeadTrip`: an admin, or the guest's broker now); otherwise it
+    goes where a new one would.
+  - **Moving** one to or from a broker moves its commission, so it needs
+    `commission:manage` (super admins). Admins move KOS's among themselves and
+    Unassigned. A broker's trip stays theirs while admins record payments, confirm, ask
+    the owner and assign captains.
+  - A marketplace lead goes to the admin who last worked the guest (`adminAssignee`).
+  - The team's picker (`getAssignChoices` in `features/trips/trips-board.data.ts`, words
+    in `features/pipeline/domain/assign-picker.ts`) offers the admins, and for a super
+    admin the guest's broker. The admin lists tag a broker "Broker"; the broker portal
+    never gets these fields.
+- **Commission** follows the assignee: `syncTripCommission` takes the outside record of
+  `trip.staff_user_id` (`getCommissionTrip`). Assigning or claiming a trip runs it, so a
+  move away cancels the old broker's unpaid row.
 
 **Which rows**
 - Admins see everything.
-- A broker sees only what they own (`staff_user_id` = them): trips, leads, search, the
-  Calendar's guests, Needs you. A trip or lead nobody has yet is "not found" to them,
-  like anyone else's.
-- Customers: a broker reaches only their own clients, the customers on trips or leads
-  assigned to them or on trips they brought (`features/customers/use-cases/broker-clients.ts`,
-  `customer:view-all` for everyone else). The composer's guest search finds only them.
-  An email or phone that is anyone else's is refused ("Already a KOS guest. Ask the team
-  to add this trip for you.") before anything is made or filled in. A broker changes a
-  guest's details only when every trip and lead on them is theirs and the guest has no
-  login.
+- A broker sees only what is assigned to them (`staff_user_id` = them): trips, leads,
+  search, the Calendar's guests, Needs you, and which Earnings rows open. That is their
+  clients' work from the day each guest became theirs; KOS's older trips with the same
+  guest stay KOS's. A trip or lead nobody has yet is "not found" to them, like anyone
+  else's.
+- Customers: a broker reaches only their own clients, the customers whose `broker_id` is
+  their broker record (`clientOf` in `features/customers/queries/customers.reads.ts`;
+  `customer:view-all` for everyone else). A login with no broker record has none. The
+  composer's guest search and Clients find only them. An email or phone that is anyone
+  else's, a login's included, is refused ("Already a KOS guest. Ask the team.") before
+  anything is made, filled in or shown (`refuseOthersGuests` in
+  `features/customers/use-cases/broker-clients.ts`). A broker changes a client's details
+  only while the client has no login, and a new email or phone gets the same check.
+- The Calendar shows a broker their own trips and those trips' holds; everything else is
+  "Busy" with its hours and nothing more, not even its row's id (`scopeGridItem` in
+  `features/availability/domain/calendar-scope.ts`). Find a free boat says only "Busy"
+  to them (`unavailableReason` without `detailed`).
+- A broker's lead that became a trip they can't open (the guest moved to another broker
+  or to KOS before it was built, or the trip was moved since) reads only: no trip id
+  (`assertInquiryAccess` leaves `convertedTripId` out, by the trip's own rule), no trip
+  line on its timeline, and "This lead became a trip the KOS team handles now." Their
+  old lead for a guest who isn't their client now can't be built ("This guest isn't
+  your client any more. Ask the team.").
+- An old `/admin/bookings` or `/brokers/deals` link resolves only to a trip or lead the
+  viewer can open; anyone else's is not found (`resolveLegacyAdminLink`).
+- A broker's trip and lead pages have no team alerts and no event data (a message keeps
+  its channel), only their own commission's events, and no trace of who brought a trip
+  in before 0095. Another broker who had it reads "another broker" (`hideOtherBrokers`
+  in `features/trips/domain/hide-brokers.ts`).
 - This is enforced in `assertTripAccess` and `assertInquiryAccess`, the customer use
   cases, and every list and report's WHERE (`tripsInScope` in
   `features/trips/queries/trips.reads.ts`, `leadsInScope` in
@@ -1400,7 +1472,7 @@ export const EVENT_TYPES: {
   SCHEDULE_CHANGED: "trip.schedule_changed"; OWNER_CONFIRMED: "trip.owner_confirmed";
   CAPTAIN_ASSIGNED: "trip.captain_assigned"; CREW_CHANGED: "trip.crew_changed"; OWNER_PAY_SET: "trip.owner_pay_set";
   COSTS_CHANGED: "trip.costs_changed"; CLAIMED: "trip.claimed"; ASSIGNED: "trip.assigned";
-  BROUGHT_BY_SET: "trip.brought_by_set"; IMPORT_CLASH: "trip.import_clash"; SLOT_TAKEN: "trip.slot_taken";
+  IMPORT_CLASH: "trip.import_clash"; SLOT_TAKEN: "trip.slot_taken";
   MIGRATED: "trip.migrated"; NOTE_ADDED: "note.added"; CONTACT_LOGGED: "contact.logged";
   CHECKOUT_STARTED: "payment.checkout_started"; PAYMENT_RECEIVED: "payment.received";
   PAYMENT_CLEARING: "payment.clearing"; PAYMENT_FAILED: "payment.failed"; PAYMENT_RECORDED: "payment.recorded";
@@ -1413,12 +1485,17 @@ export const EVENT_TYPES: {
   INQUIRY_RECEIVED: "inquiry.received"; INQUIRY_CLAIMED: "inquiry.claimed"; INQUIRY_ASSIGNED: "inquiry.assigned";
   INQUIRY_REPLIED: "inquiry.replied"; INQUIRY_CLOSED: "inquiry.closed"; INQUIRY_REOPENED: "inquiry.reopened";
   INQUIRY_CONVERTED: "inquiry.converted"; CUSTOMER_LINKED: "customer.linked"; CUSTOMER_UPDATED: "customer.updated";
+  CUSTOMER_BROKER_SET: "customer.broker_set";   // a guest became a broker's client, moved, or became KOS's (before/after brokerId)
   CUSTOMER_EMAIL_CLASH: "customer.email_clash"; CONSENT_CHANGED: "customer.consent_changed"; BOAT_RATES_CHANGED: "boat.rates_changed";
   BOAT_OWNER_RATES_CHANGED: "boat.owner_rates_changed"; BOAT_SETTINGS_CHANGED: "boat.settings_changed";
   BOAT_BLOCKED: "boat.blocked"; BOAT_UNBLOCKED: "boat.unblocked"; BOAT_OWNER_MOVED: "boat.owner_moved";
   ROLES_CHANGED: "user.roles_changed"; SETTINGS_CHANGED: "settings.changed";
 };
-export type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES] | `booking.${string}` | "legacy.status_changed";
+export type EventType =
+  | (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES]
+  | `booking.${string}`
+  | "legacy.status_changed"
+  | "trip.brought_by_set";   // older rows only (0095 wrote the last); brokers never see it
 ```
 
 ### 11.2 Infrastructure
@@ -1552,7 +1629,7 @@ export function payoutReleasable(i: { boatEndsAt: Date; now: Date }): boolean;  
 // revenue.ts
 export interface TripEconomics { grossCents: Cents; taxCents: Cents; ownerPayCents: Cents; captainCostCents: Cents; addOnCostCents: Cents;
   tripCostCents: Cents; kosKeepsCents: Cents; commissionCents: Cents; commissionEstimated: boolean; stripeFeesCents: Cents; kosNetCents: Cents }
-export function tripEconomics(f: TripMoneyFacts, o?: { broughtRateBps?: Bps | null }): TripEconomics;
+export function tripEconomics(f: TripMoneyFacts, o?: { brokerRateBps?: Bps | null }): TripEconomics;
 export function commissionAmountCents(kosKeepsCents: Cents, rateBps: Bps): Cents;
 
 // margin.ts
@@ -1562,7 +1639,8 @@ export function lowMargin(guestTotalCents: Cents, kosKeepsCents: Cents): boolean
 
 // money-card.ts (PORTALS 8.1–8.3): the card's ordered lines, each with its label, signed amount, detail and when the money moves
 export interface MoneyCardFacts extends TripMoneyFacts { /* lines, costs, payments and boats carry their labels, names and payout days */ }
-export function moneyCard(i: { facts: MoneyCardFacts; today: LocalDate; timezone: string; broughtBy: MoneyCardBroker | null }): MoneyCard;
+export function moneyCard(i: { facts: MoneyCardFacts; today: LocalDate; timezone: string; broker: MoneyCardBroker | null }): MoneyCard;
+  // broker: the outside broker the trip is assigned to (name, rate, payable day); null when it's KOS's
   // { guest: MoneyCardLine[]; whereItGoes: MoneyCardLine[] (admins; empty when LOST); forBroker: MoneyCardLine | null; lowMargin: boolean }
 
 // receipt.ts
@@ -1660,15 +1738,30 @@ export type CustomerRow = typeof customers.$inferSelect; export type NewCustomer
 export interface ContactInput { name: string; email?: string | null; phone?: string | null; relayEmail?: string | null;
   socialHandle?: string | null; company?: string | null; source: string }
 export type CustomerRef = { customerId: string } | ContactInput;
-export interface CustomerOption { id: string; name: string; email: string | null; phone: string | null }
+export interface CustomerOption { id: string; name: string; email: string | null; phone: string | null;
+  broker?: ClientBrokerOption | null /* the team's picker only: whom their new trips go to */ }
+export interface ClientBrokerOption { userId: string; name: string; rateBps: number | null }   // for admins only
+export interface ClientRow { customerId: string; name: string; email: string | null; phone: string | null; trips: number;
+  trip: { tripId: string; ref: string; stage: TripStage; boatName: string | null; startsAt: Date | null; timezone: string; paid: PaidState | null } | null }
+export interface ClientsVM { canAdd: boolean; clients: ClientRow[] }   // a broker's Clients
 
 // queries/customers.reads.ts
 export function getCustomer(q: Queryable, id: string): Promise<CustomerRow | null>;
 export function findCustomerByEmail(q: Queryable, email: string): Promise<CustomerRow | null>;
 export function findCustomersByPhone(q: Queryable, digits: string): Promise<CustomerRow[]>;
 export function findCustomerByUser(q: Queryable, userId: string): Promise<CustomerRow | null>;
-export function searchCustomers(q: Queryable, text: string, limit?: number): Promise<CustomerOption[]>;   // email, phone digits, name
-export function listCustomers(q: Queryable, f: { text?: string; page: number; pageSize: number }): Promise<{ rows: CustomerRow[]; total: number }>;
+export function searchCustomers(q: Queryable, text: string, clientsOf: string | null, limit?: number): Promise<CustomerOption[]>;
+  // email, phone digits, name; clientsOf (a broker's user id) keeps it to their clients, else each row carries its broker
+export function clientIdsOf(q: Queryable, userId: string, customerIds: readonly string[]): Promise<Set<string>>;   // customer.broker_id = their record
+export function getOwnBrokerRecord(q: Queryable, userId: string): Promise<{ id: string; name: string; isActive: boolean } | null>;   // outside only
+export interface WorkingBroker { brokerId: string; userId: string; name: string; rateBps: number | null }
+export function getClientBroker(q: Queryable, customerId: string): Promise<WorkingBroker | null>;   // the guest's broker while they take work
+export function getClientBrokers(q: Queryable, customerIds: readonly string[]): Promise<Map<string, WorkingBroker>>;
+export function listWorkingBrokers(q: Queryable): Promise<WorkingBroker[]>;   // whom a client may be moved to
+export function getWorkingBroker(q: Queryable, brokerId: string): Promise<WorkingBroker | null>;
+// queries/clients.reads.ts (a broker's Clients)
+export function listClients(q: Queryable, userId: string): Promise<{ id: string; name: string; email: string | null; phone: string | null }[]>;
+export function listClientTrips(q: Queryable, userId: string, customerIds: readonly string[]): Promise<ClientTripRow[]>;   // assigned to them, never hidden
 // queries/customers.writes.ts
 export function insertCustomer(tx: Tx, row: NewCustomer): Promise<CustomerRow>;
 export function lockCustomer(tx: Tx, id: string): Promise<CustomerRow>;
@@ -1678,13 +1771,17 @@ export function setSmsOptOutByPhone(tx: Tx, digits: string, at: Date | null): Pr
 // use-cases
 export interface FindOrCreateCustomerInput extends ContactInput { userId?: string | null; smsConsent?: { given: boolean; source: string };
   marketingConsent?: { given: boolean; source: string } }
-export const findOrCreateCustomer: UseCase<FindOrCreateCustomerInput, { customerId: string; created: boolean }>;
+export type CustomerMatch = "USER" | "EMAIL" | "PHONE";
+export const findOrCreateCustomer: UseCase<FindOrCreateCustomerInput, { customerId: string; created: boolean; matchedBy: CustomerMatch | null }>;
   // non-relay email → that customer; else phone digits with exactly one match; else new. Fills blanks, never overwrites.
+  // A broker: anyone else's email or phone is refused first (refuseOthersGuests, ALREADY_A_GUEST); a new guest is their
+  // client (broker_id, logged customer.broker_set).
 export const updateCustomerDetails: UseCase<{ customerId: string; patch: Partial<Pick<CustomerRow, "name" | "email" | "phone" | "company" | "notes" | "socialHandle">> }, void>;
   // a linked customer's email only to its login's confirmed one (the next sign-in would undo any other);
   // any email when the login's is a relay or stand-in address. Staff change the login's email instead.
 export const linkCustomerToUser: UseCase<{ userId: string }, { customerId: string | null; linked: boolean }>;
   // verified email → the unlinked customer with it; never relinks; creates one if none. Idempotent.
+  // A broker linked to their own client's record: broker_id is cleared (customer.broker_set).
   // A user with a customer already: its email follows the login's (loginEmailToFollow: confirmed, not a relay or
   // stand-in address), under the email's contact lock, logged "Email updated to match their login: old → new",
   // then updateStripeCustomerEmailFlow after COMMIT when it has a Stripe customer. Another customer has the address →
@@ -1696,6 +1793,10 @@ export const recordConsent: UseCase<{ customerId: string; kind: "MARKETING_EMAIL
 export const setStripeCustomerId: UseCase<{ customerId: string; stripeCustomerId: string }, void>;   // only when empty
 export const recordSmsKeyword: UseCase<{ phone: string; keyword: "STOP" | "START" }, { customers: number }>;
 export const recordMarketingUnsubscribe: UseCase<{ email: string; at: Date }, void>;
+export const addClient: UseCase<{ name: string; email: string | null; phone: string | null }, { customerId: string; created: boolean }>;
+  // a broker whose outside record is active; findOrCreateCustomer does the rest (their own client is found, not added twice)
+export const setClientBroker: UseCase<{ customerId: string; brokerId: string | null }, { changed: boolean }>;
+  // commission:manage; to a working broker who isn't the guest, or null (KOS's); never moves a trip or lead; customer.broker_set
 ```
 
 ### 11.6 Inquiries (`features/inquiries`)
@@ -1709,7 +1810,8 @@ export interface InquiryRow { id: string; status: InquiryStatus; channel: Channe
   overdue: boolean; convertedTripId: string | null; closeReason: InquiryCloseReason | null; createdAt: Date }
 export interface InquiryFilters { status?: InquiryStatus[]; staff?: "me" | "unassigned" | string; channel?: Channel; text?: string; page: number; pageSize: number }
 export interface StaffScope { userId: string; viewAll: boolean }
-export interface InquiryPageVM extends InquiryRow { timeline: TimelineItem[]; canEdit: boolean; canAssign: boolean }
+export interface InquiryPageVM extends InquiryRow { timeline: TimelineItem[]; canEdit: boolean; canBuild: boolean; canAssign: boolean;
+  viewerId: string; portal: "admin" | "broker" }   // canBuild: open, editable, and a broker's guest still their client
 
 // queries/inquiries.reads.ts
 export function getInquiry(q: Queryable, id: string): Promise<InquiryRow | null>;
@@ -1735,7 +1837,7 @@ export interface SubmitInquiryInput { contact: FindOrCreateCustomerInput; channe
   occasion?: string | null; destination?: string | null; budgetCents?: number | null; staffUserId?: string | null;
   alreadyReplied?: boolean; inboundEmailId?: string | null }
 export const submitInquiry: UseCase<SubmitInquiryInput, { inquiryId: string; customerId: string }>;
-  // any actor; public forms (SYSTEM) and staff logging (STAFF: staff_user_id = them unless given). After: ack + team alert.
+  // any actor; public forms (SYSTEM) and staff logging (STAFF). Assigned to: assigneeForNew (section 9). After: ack + team alert.
 export function ingestMarketplaceEmailFlow(inboundEmailId: string): Promise<{ inquiryId: string | null; method: string }>;
 export const claimInquiry: UseCase<{ inquiryId: string }, void>;
 export const assignInquiry: UseCase<{ inquiryId: string; staffUserId: string | null }, void>;      // inquiry:assign
@@ -1764,7 +1866,7 @@ export interface PriceTripInput { tripId: string;
   addOns: AddOnSelection[]; discountCents?: number; other?: { tripBoatId?: string | null; label: string; cents: number }[];
   notifyGuest?: boolean; acknowledgeWarnings?: boolean }
 export interface CreateTripInput { customer: CustomerRef; boats: TripBoatInput[]; channel: Channel; inquiryId?: string | null;
-  staffUserId?: string | null; broughtByBrokerId?: string | null; occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null;
+  staffUserId?: string | null /* null: assigneeForNew's default */; occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null;
   price?: Omit<PriceTripInput, "tripId" | "boats"> & { boats?: { boatIndex: number; charterUnitCents?: number; useRate?: boolean; cleaningCents?: number | null; ownerPayCents?: number | null }[] };
   send?: { email: boolean; sms: boolean; holdHours?: number } | null; acknowledgeWarnings?: boolean }
 export interface GuestTripInput { boat: TripBoatInput; addOns: AddOnSelection[]; occasion?: string | null; guestNotes?: string | null; smsConsent?: boolean }
@@ -1819,6 +1921,7 @@ export function replaceCosts(tx: Tx, tripId: string, costs: { kind: TripCostKind
 
 // use-cases (index.ts barrel). Every one: lock → domain checks → writes → logEvent → ctx.after(effects)
 export const createTrip: UseCase<CreateTripInput, { tripId: string; number: number; warnings: RuleViolation[] }>;     // STAFF, REQUESTED (or sends)
+  // Assigned to: assigneeForNew (section 9). After: a broker's trip alerts the team (broker_trip), never the broker.
 export const requestToBook: UseCase<GuestTripInput, { tripId: string; number: number }>;                            // GUEST, REQUESTED, booked_via REQUEST
 export const createInstantBookTrip: UseCase<GuestTripInput & { option: CheckoutOption }, { tripId: string; paymentId: string; amountCents: number }>;  // internal (payments flow)
 export const priceTrip: UseCase<PriceTripInput, { totalCents: number; balanceCents: number; refundDueCents: number; warnings: RuleViolation[] }>;
@@ -1855,8 +1958,7 @@ export const reopenTrip: UseCase<{ tripId: string }, void>;                     
 export const completeTrip: UseCase<{ tripId: string; noShow?: boolean }, { completed: boolean }>;                   // never before the last end (6.5)
 export const markNoShow: UseCase<{ tripId: string }, void>;
 export const claimTrip: UseCase<{ tripId: string }, void>;
-export const assignTrip: UseCase<{ tripId: string; staffUserId: string | null }, void>;                              // trip:assign
-export const setBroughtBy: UseCase<{ tripId: string; brokerId: string | null }, void>;
+export const assignTrip: UseCase<{ tripId: string; staffUserId: string | null }, void>;                              // trip:assign; checkAssignee; syncs commission
 export const addTripNote: UseCase<{ tripId: string; content: string }, void>;
 export const logTripContact: UseCase<{ tripId: string; method: ContactMethod; summary: string }, void>;
 export const deleteAbandonedInstantBook: UseCase<{ tripId: string }, { deleted: boolean }>;                         // internal
@@ -2123,13 +2225,14 @@ export function sendNow<T extends TemplateName>(m: Omit<OutgoingMessage<T>, "ded
 export function retryFailedMessagesFlow(now: Date): Promise<JobResult>;
 // alerts.ts
 export interface TeamAlert { kind: string; subject: string; heading: string; lines: { label: string; value: string | null }[]; note?: string;
-  link?: string; tripId?: string; inquiryId?: string; dedupeKey?: string }
+  link?: string; tripId?: string; inquiryId?: string; dedupeKey?: string; madeBy?: string | null /* never alerted about their own action */ }
 export function alertTeam(a: TeamAlert): Promise<SendResult[]>;             // never throws; one outcome per recipient, empty when nobody
 // deliver.ts (pure)
 export function resolveDelivery(address: string, channel: MessageChannel, audience: OutgoingMessage["audience"], env: { production: boolean;
   allowRealEmail: boolean; allowRealSms: boolean; adminAlertEmail: string | null }): { deliverTo: string | null; redirected: boolean; skippedReason: string | null };
 // recipients.ts
-export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }, o?: { brokers?: boolean }): Promise<string[]>;   // a broker-only staff owner only with brokers
+export function teamRecipients(q: Queryable, f: { tripId?: string; inquiryId?: string }, o?: { brokers?: boolean; except?: string | null }): Promise<string[]>;
+  // a broker-only staff owner only with brokers; never `except` (who made it)
 // queries/messages.writes.ts
 export function claimMessage(tx: Tx, m: { dedupeKey: string; channel: MessageChannel; template: string; toAddress: string; subject: string | null;
   data: unknown; links: OutgoingMessage["links"] }): Promise<{ id: string } | null>;
@@ -2174,11 +2277,12 @@ export const ownerSetNetRates: UseCase<{ boatId: string; rates: { unit: RateUnit
 export const updateBoatBookingSettings: UseCase<{ boatId: string; patch: BoatBookingPatch }, void>;   // turning on needs a region (CHECK)
 
 // features/commissions/queries/brokers.reads.ts + brokers.writes.ts
-export function listBrokers(q: Queryable): Promise<{ id: string; name: string; userId: string | null; isTeam: boolean; defaultCommissionBps: number | null }[]>;
+export const isBrokerSql: SQL;   // an outside record whose login isn't an admin's: the only kind that has clients and earns
+export function listBrokers(q: Queryable): Promise<{ id: string; name: string; userId: string | null; isTeam: boolean; loginIsAdmin: boolean; defaultCommissionBps: number | null }[]>;
 export function insertBroker(tx: Tx, r: typeof brokers.$inferInsert): Promise<{ id: string }>;
 // features/commissions/use-cases/{ensure,retire}-broker-for-user.ts (no barrel: recordRoleChange in features/users imports each file)
-export const ensureBrokerForUser: UseCase<{ userId: string }, { brokerId: string }>;    // when the broker role is granted; reuses a retired row
-export const retireBrokerForUser: UseCase<{ userId: string }, void>;                    // when it's taken away; the row leaves the pickers
+export const ensureBrokerForUser: UseCase<{ userId: string }, { brokerId: string }>;    // when the broker role is granted; reuses a retired row; an admin's is a team record
+export const retireBrokerForUser: UseCase<{ userId: string }, void>;                    // when it's taken away; it takes no new clients or work, and its clients stay linked
 ```
 
 ### 11.14 Jobs (`features/jobs`)
@@ -2207,10 +2311,11 @@ Each door has a matching `*.actions.ts`.
 
 | Door | Exports |
 |---|---|
-| `features/trips/trips-board.data.ts` (W3-1) | `claimTripFromBoard(id)`, `assignTripFromBoard(id, userId)`, `getAssignableStaff()`. The board by stage (`getTripsBoard`, `getBoardCounts`) is gone: the Trips list is `features/pipeline` (11.18), and wave 5 moved the assistant onto it. |
+| `features/trips/trips-board.data.ts` (W3-1) | `claimTripFromBoard(id)`, `assignTripFromBoard(id, userId)`, `getAssignChoices({ customerId?, assignedId? })` (the admins, the guest's broker, whether the viewer moves brokers and whether it's a broker's now). The board by stage (`getTripsBoard`, `getBoardCounts`) is gone: the Trips list is `features/pipeline` (11.18), and wave 5 moved the assistant onto it. |
 | `features/inquiries/inquiries.data.ts` (W3-1) | `listInquiries(raw)`, `getInquiryPage(id)`, `saveLead(raw)`, `claimInquiry(id)`, `assignInquiry(id, userId)`, `replyToLead(raw)`, `addInquiryNote(raw)`, `closeInquiry(raw)`, `reopenInquiry(id)`, `convertInquiry(raw)` |
-| `features/customers/customers.data.ts` (W3-1) | `listCustomers(raw)`, `getCustomerPage(id)`, `updateCustomer(raw)`, `searchCustomersForComposer(text)` |
-| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `setBroughtBy(raw)`, `addTripNote(raw)`, `logTripContact(raw)` |
+| `features/customers/customers.data.ts` (W3-1) | `updateCustomer(raw)`, `setClientBroker(raw)` (the person page's Broker row; `commission:manage`), `searchCustomersForComposer(text)`. The guest list and page are People's (11.18). |
+| `features/customers/clients.data.ts` (2026-11-05) | `showsClients()` (the Clients pill), `getMyClients()` (`ClientsVM`), `addClient(raw)`: a broker's Clients, `customer:view` to read and `customer:edit` to add |
+| `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
 | `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
 | `features/trips/my-trips.data.ts` (W3-3) | `listMyTrips()`, `getMyTrip(id)`, `resolveLegacyQuoteLink(token)`, `returnFromCheckout(tripId, sessionId)` |
 | `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option)`, `startInstantBook(raw)`, `requestToBook(raw)`, `quoteBoatPrice(raw)`, `verifyLegacyCheckout(sessionId)` |
@@ -2240,7 +2345,7 @@ export interface CalendarItem { kind: "TRIP" | "HOLD" | "BLOCK" | "IMPORTED"; id
 // features/trips/trip-page.types.ts
 export interface TripPageVM { tripId: string; tripRef: string; stage: TripStage; bookedVia: BookedVia; channel: Channel; nextStep: NextStep;
   attention: AttentionFlag[]; customer: { id: string; name: string; email: string | null; phone: string | null; hasAccount: boolean; smsConsent: boolean };
-  inquiryId: string | null; staff: { userId: string; name: string } | null; broughtBy: { brokerId: string; name: string } | null;
+  staff: { userId: string; name: string } | null;
   regionId: RegionId | null; timezone: string; occasion: string | null; guestNotes: string | null; staffNotes: string | null;
   payLaterReason: string | null; close: { at: Date; by: string | null; reason: LostReason | CancelReason; note: string | null } | null;
   hold: { kind: BusyKind; expiresAt: Date | null } | null;

@@ -45,8 +45,6 @@ export interface InquiryRow {
   overdue: boolean;
   convertedTripId: string | null;
   closeReason: InquiryCloseReason | null;
-  /** Who logged it: staff, or null for a form or a marketplace email. A broker's own lead is brought by them. */
-  createdByUserId: string | null;
   createdAt: Date;
 }
 
@@ -69,8 +67,10 @@ export interface StaffScope {
 /** The lead face (PORTALS 9.3). */
 export interface InquiryPageVM extends InquiryRow {
   timeline: TimelineItem[];
-  /** Reply, close, reopen, notes, Build the trip (inquiry:edit). */
+  /** Reply, close, reopen, notes (inquiry:edit); not on a lead whose trip the viewer can't open. */
   canEdit: boolean;
+  /** Build the trip: an open lead they may edit, whose guest a broker still has as their client. */
+  canBuild: boolean;
   canAssign: boolean;
   viewerId: string;
   /** Where the viewer works: admins in /admin, brokers in /brokers. */

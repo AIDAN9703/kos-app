@@ -73,6 +73,8 @@ export interface CostFact {
 }
 
 export interface CommissionFact {
+  /** Whose it is (broker.id). */
+  brokerId?: string;
   /** The last worked-out amount: final once locked on a Completed trip, or paid. */
   amountCents: Cents;
   status: CommissionStatus;

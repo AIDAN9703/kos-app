@@ -35,8 +35,8 @@ import {
   ADMIN_QUICK_ACTIONS,
   ADMIN_SETTINGS_HREF,
   ADMIN_SETTINGS_TABS,
-  BROKER_NAV_ITEMS,
   BROKER_QUICK_ACTIONS,
+  brokerNavItems,
   type AdminQuickAction,
 } from "@/shared/lib/constants/navigation-data";
 import { matchCommands } from "./commands";
@@ -104,14 +104,15 @@ export type CommandBarPortal = "admin" | "broker";
 
 /**
  * What each portal's bar searches and offers. The broker's (PORTALS 5.1):
- * their own trips and leads, their three pages and New trip or lead; no Ask
- * KOS (the Assistant reads the whole company).
+ * their own trips and leads, their pages (Clients only when they take
+ * clients) and New trip or lead; no Ask KOS (the Assistant reads the whole
+ * company).
  */
 const BARS: Record<
   CommandBarPortal,
   {
     searchUrl: string;
-    pages: PageRow[];
+    pages: (showsClients: boolean) => PageRow[];
     actions: AdminQuickAction[];
     ask: boolean;
     placeholder: string;
@@ -120,7 +121,7 @@ const BARS: Record<
 > = {
   admin: {
     searchUrl: "/api/admin/search",
-    pages: PAGES,
+    pages: () => PAGES,
     actions: ADMIN_QUICK_ACTIONS,
     ask: true,
     // Short enough for a phone (an amount finds its trip too, as the description says).
@@ -130,13 +131,14 @@ const BARS: Record<
   },
   broker: {
     searchUrl: "/api/brokers/search",
-    pages: BROKER_NAV_ITEMS.map((p) => ({
-      label: p.label,
-      href: p.href,
-      icon: p.icon,
-      keywords: p.keywords,
-      always: true,
-    })),
+    pages: (showsClients) =>
+      brokerNavItems(showsClients).map((p) => ({
+        label: p.label,
+        href: p.href,
+        icon: p.icon,
+        keywords: p.keywords,
+        always: true,
+      })),
     actions: BROKER_QUICK_ACTIONS,
     ask: false,
     placeholder: "Search your trips and leads",
@@ -213,16 +215,20 @@ const groupClass =
  */
 export function CommandBar({
   portal = "admin",
+  showsClients = false,
   open,
   onOpenChange,
   onNewOwner,
 }: {
   portal?: CommandBarPortal;
+  /** A broker who adds clients: their bar goes to Clients too. */
+  showsClients?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onNewOwner: () => void;
 }) {
   const bar = BARS[portal];
+  const barPages = useMemo(() => bar.pages(showsClients), [bar, showsClients]);
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
@@ -258,8 +264,8 @@ export function CommandBar({
   const groups = current ? hitGroups : [];
   const staleGroups = pending ? hitGroups : [];
   const pages = useMemo(
-    () => (typed ? matchCommands(typed, bar.pages) : bar.pages.filter((p) => p.always)),
-    [typed, bar.pages]
+    () => (typed ? matchCommands(typed, barPages) : barPages.filter((p) => p.always)),
+    [typed, barPages]
   );
   const actions = useMemo(() => matchCommands(typed, bar.actions), [typed, bar.actions]);
   // A search that found nothing says so (the broker's bar has no Ask KOS row to fall back on).

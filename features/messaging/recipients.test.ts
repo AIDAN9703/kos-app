@@ -24,7 +24,16 @@ describe("teamRecipients", () => {
       "broker@kos.test",
       "ops@kos.test",
     ]);
-    expect(staffOwnerEmails).toHaveBeenCalledWith(q, { tripId: "trip-1" });
+    expect(staffOwnerEmails).toHaveBeenCalledWith(q, { tripId: "trip-1" }, null);
+  });
+
+  it("asks for the staff owner without whoever made it", async () => {
+    staffOwnerEmails.mockResolvedValue([]);
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "ops@kos.test");
+    expect(await teamRecipients(q, { tripId: "trip-1" }, { except: "user-1" })).toEqual([
+      "ops@kos.test",
+    ]);
+    expect(staffOwnerEmails).toHaveBeenCalledWith(q, { tripId: "trip-1" }, "user-1");
   });
 
   it("falls back to the company inbox in production only, when there's nobody else", async () => {

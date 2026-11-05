@@ -24,10 +24,21 @@ import {
   type TripNextFacts,
 } from "./domain/next-move";
 import { orderItems, pageOf } from "./domain/order";
+import {
+  brokerAssignees,
+  clientBrokersOfRows,
+  listBrokersWithWork,
+} from "./queries/assignee.reads";
 import { tripEmblems } from "./domain/row-emblems";
 import { pipelineLens } from "./pipeline-lens";
 import { leadRow, pathsFor, tripNextFacts, tripRow } from "./pipeline-rows";
-import type { LeadView, PipelineChoices, PipelineVM } from "./pipeline.types";
+import type {
+  LeadView,
+  PipelineChoices,
+  PipelineLeadRow,
+  PipelineRow,
+  PipelineVM,
+} from "./pipeline.types";
 import { pipelineQuerySchema, type PipelineQuery } from "./pipeline.validation";
 import {
   listPipelineChoices,
@@ -263,13 +274,17 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
     ];
   });
 
+  const tagged = lens.canAssign
+    ? await withBrokerFacts({ rows, leads }, lens.movesBrokers ? loader.leads : null)
+    : { rows, leads };
+
   return {
-    rows,
+    rows: tagged.rows,
     total: inView.length,
     page: query.page,
     pageSize: query.limit,
     counts: laneCounts(pool),
-    leads,
+    leads: tagged.leads,
     leadTotal: leadPool.length,
     leadView,
     lane,
@@ -277,17 +292,57 @@ export async function getPipeline(raw: unknown, portal: StaffPortal): Promise<Pi
     viewerId: user.id,
     showKosKeeps: seesEconomics,
     canAssign: lens.canAssign,
+    movesBrokers: lens.movesBrokers,
     tripsBase: paths.tripsBase,
   };
 }
 
 /**
- * The boats and owners the Filters popover offers. Owners only for admins,
- * and only in /admin (pipelineLens): a broker never learns who owns a boat
- * (5.1).
+ * The admin lists' broker facts (pipelineLens.canAssign; never the broker
+ * portal's): which assignees are brokers ("Broker" beside the name), and for
+ * a super admin (`leadGuests`, the leads read) each row's guest's own broker,
+ * whom its assign menu offers.
+ */
+async function withBrokerFacts(
+  list: { rows: PipelineRow[]; leads: PipelineLeadRow[] },
+  leadGuests: ReadonlyMap<string, Pick<InquiryRow, "customerId">> | null
+): Promise<{ rows: PipelineRow[]; leads: PipelineLeadRow[] }> {
+  const brokers = await brokerAssignees(
+    db,
+    [...list.rows, ...list.leads].flatMap((r) => (r.assigned ? [r.assigned.userId] : []))
+  );
+  const clients = leadGuests
+    ? await clientBrokersOfRows(db, {
+        tripIds: list.rows.map((r) => r.id),
+        leads: list.leads.flatMap((r) => {
+          const l = leadGuests.get(r.id);
+          return l ? [{ id: r.id, customerId: l.customerId }] : [];
+        }),
+      })
+    : new Map<string, { userId: string; name: string }>();
+  const tag = <R extends PipelineRow | PipelineLeadRow>(r: R): R => ({
+    ...r,
+    assigned: r.assigned && { ...r.assigned, broker: brokers.has(r.assigned.userId) },
+    clientBroker: clients.get(r.key) ?? null,
+  });
+  return { rows: list.rows.map(tag), leads: list.leads.map(tag) };
+}
+
+/**
+ * The boats, owners and brokers the Filters popover offers. Owners only for
+ * admins, and only in /admin (pipelineLens): a broker never learns who owns
+ * a boat (5.1). The brokers with work, beside the admins in the Assigned
+ * filter, only for those who assign.
  */
 export async function getPipelineChoices(portal: StaffPortal = "admin"): Promise<PipelineChoices> {
   const user = await assertCan({ trip: ["view"] });
+  const lens = pipelineLens(user, portal);
   const choices = await listPipelineChoices(db);
-  return pipelineLens(user, portal).seesAllOwners ? choices : { ...choices, owners: [] };
+  return {
+    boats: choices.boats,
+    owners: lens.seesAllOwners ? choices.owners : [],
+    brokers: lens.canAssign
+      ? (await listBrokersWithWork(db)).map((b) => ({ ...b, broker: true }))
+      : [],
+  };
 }

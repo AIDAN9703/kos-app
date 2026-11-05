@@ -3,20 +3,22 @@ import "server-only";
 import { z } from "zod";
 import { db } from "@/database/client";
 import { staffActor } from "@/shared/lib/auth/actor";
-import { parseOrThrow } from "@/shared/lib/errors";
+import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import type { CustomerOption } from "./customer.types";
 import { searchCustomers } from "./queries/customers.reads";
-import { updateCustomerDetails } from "./use-cases";
+import { setClientBroker as setClientBrokerUseCase, updateCustomerDetails } from "./use-cases";
 import { brokerOf } from "./use-cases/broker-clients";
 
 /**
  * Customers (rule 2.1): everyone KOS deals with, account or not. Editing
  * their details (a row of their person page, features/people) and the trip
  * composer's picker. Staff (customer:view, customer:edit); a broker reaches
- * only their own clients (broker-clients.ts). The People list and the person
- * page read through features/people/people.data.ts.
+ * only their own clients (broker-clients.ts). Moving a client to another
+ * broker or unlinking them decides who earns: commission:manage (super
+ * admins). The People list and the person page read through
+ * features/people/people.data.ts.
  */
 
 const id = z.string().uuid("That customer id isn't valid.");
@@ -53,7 +55,28 @@ export async function updateCustomer(raw: unknown): Promise<void> {
   await runUseCase(updateCustomerDetails, input, staffActor(user));
 }
 
-/** The trip composer's customer picker: a broker finds only their own clients. */
+const clientBrokerSchema = z.object({
+  customerId: id,
+  brokerId: z.string().uuid("Pick a broker.").nullable(),
+});
+
+/**
+ * The person page's broker row: Move to another broker, or Unlink (null:
+ * KOS's guest). The team's door (a broker is told so); the use case lets
+ * only a super admin through, in its own words.
+ */
+export async function setClientBroker(raw: unknown): Promise<{ changed: boolean }> {
+  const me = await assertCan({ customer: ["edit"] });
+  if (!can(me, { customer: ["view-all"] }))
+    throw new AccessDenied("Only the KOS team can do that.");
+  const input = parseOrThrow(clientBrokerSchema, raw);
+  return runUseCase(setClientBrokerUseCase, input, staffActor(me));
+}
+
+/**
+ * The trip composer's customer picker: a broker finds only their own
+ * clients; the team's results name each guest's broker (searchCustomers).
+ */
 export async function searchCustomersForComposer(text: string): Promise<CustomerOption[]> {
   const user = await assertCan({ customer: ["view"] });
   const query = parseOrThrow(z.string().trim().max(200), text);

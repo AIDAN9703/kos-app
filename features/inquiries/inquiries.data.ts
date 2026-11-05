@@ -3,9 +3,13 @@ import "server-only";
 import { cache } from "react";
 import { z } from "zod";
 import { db } from "@/database/client";
-import { listTimeline } from "@/features/history/queries/events.reads";
+import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
+import { listTimeline, type TimelineItem } from "@/features/history/queries/events.reads";
+import { hideOtherBrokers } from "@/features/trips/domain/hide-brokers";
+import { getOtherBrokerNames } from "@/features/trips/queries/trip-page-extras.reads";
 import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
 import { createTripSchema, customerRefSchema } from "@/features/trips/trip.validation";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
 import {
   CHANNELS,
   INQUIRY_CLOSE_REASONS,
@@ -130,20 +134,62 @@ export async function listInquiries(raw: unknown): Promise<{ rows: InquiryRow[];
   return inquiryReads.listInquiries(db, filters, inquiryScope(user), new Date());
 }
 
+/** How a broker's lead reads once it became a trip that isn't theirs (the trip isn't named). */
+const BECAME_TEAM_TRIP = "Became a trip the KOS team handles";
+
+/**
+ * A lead's timeline for its broker (rule 13.4): the team's alert emails go,
+ * no raw data reaches the page (an item keeps only its channel), and another
+ * broker who had the lead reads "another broker" (`otherBrokers`). When it
+ * became a trip they can't open (`tripHidden`), the trip's own line goes and
+ * the conversion names no trip.
+ */
+function brokerTimeline(
+  items: readonly TimelineItem[],
+  otherBrokers: readonly string[],
+  tripHidden: boolean
+): TimelineItem[] {
+  return hideOtherBrokers(
+    items
+      .filter((i) => !(i.kind === "message" && i.type === "team.alert"))
+      .filter((i) => !(tripHidden && i.type === EVENT_TYPES.TRIP_CREATED))
+      .map((i) => ({
+        ...i,
+        summary:
+          tripHidden && i.type === EVENT_TYPES.INQUIRY_CONVERTED ? BECAME_TEAM_TRIP : i.summary,
+        data: { channel: (i.data as { channel?: string } | null)?.channel ?? null },
+      })),
+    otherBrokers
+  );
+}
+
 /**
  * The lead face (PORTALS 9.3): the lead, its timeline, and what the viewer
- * may do. Only an admin or the lead's own broker gets this far.
+ * may do. Only an admin or the lead's own broker gets this far. A broker's
+ * lead that became a trip they can't open (assertInquiryAccess) is theirs
+ * to read only; one whose guest is no longer their client can't be built.
  */
 async function readInquiryPage(inquiryId: string): Promise<InquiryPageVM> {
   const { user, inquiry } = await assertInquiryAccess(pageId(inquiryId), "view");
+  const admin = inquiryScope(user).viewAll;
+  const tripHidden = inquiry.status === "CONVERTED" && inquiry.convertedTripId === null;
+  const canEdit = can(user, { inquiry: ["edit"] }) && !tripHidden;
+  const open = inquiry.status === "NEW" || inquiry.status === "REPLIED";
   const timeline = await listTimeline(db, { inquiryId: inquiry.id });
   return {
     ...inquiry,
-    timeline,
-    canEdit: can(user, { inquiry: ["edit"] }),
+    timeline: admin
+      ? timeline
+      : brokerTimeline(
+          timeline,
+          await getOtherBrokerNames(db, { inquiryId: inquiry.id }, user.id),
+          tripHidden
+        ),
+    canEdit,
+    canBuild: canEdit && open && (await reachesCustomer(db, staffActor(user), inquiry.customerId)),
     canAssign: can(user, { inquiry: ["assign"] }),
     viewerId: user.id,
-    portal: inquiryScope(user).viewAll ? "admin" : "broker",
+    portal: admin ? "admin" : "broker",
   };
 }
 
@@ -208,7 +254,10 @@ export async function claimInquiry(inquiryId: string): Promise<void> {
 export async function assignInquiry(inquiryId: string, userId: string | null): Promise<void> {
   const input = {
     inquiryId: parseOrThrow(id, inquiryId),
-    staffUserId: parseOrThrow(z.string().uuid("Pick an admin or a broker.").nullable(), userId),
+    staffUserId: parseOrThrow(
+      z.string().uuid("Pick an admin, or the guest's own broker.").nullable(),
+      userId
+    ),
   };
   const { user } = await assertInquiryAccess(input.inquiryId, "assign");
   await runUseCase(inquiryUseCases.assignInquiry, input, staffActor(user));

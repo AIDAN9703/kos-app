@@ -3,12 +3,18 @@ import "server-only";
 import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
+import { notEarning } from "@/features/commissions/domain/broker-rates";
 import {
   getBroker,
   getBrokerOfUser,
   type BrokerRecord,
 } from "@/features/commissions/queries/brokers.reads";
-import { findCustomerByEmail, getCustomer } from "@/features/customers/queries/customers.reads";
+import {
+  findCustomerByEmail,
+  getClientBroker,
+  getCustomer,
+  listWorkingBrokers,
+} from "@/features/customers/queries/customers.reads";
 import { homeToday, licenseExpiryDay } from "@/features/profiles/captain-license";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
 import { listTimeline } from "@/features/history/queries/events.reads";
@@ -24,6 +30,7 @@ import { diffDays, localDate, startOfLocalDay } from "@/shared/domain/local-time
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
+import { hasAdminRole } from "@/shared/lib/auth/permissions";
 import config from "@/shared/lib/config";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -174,6 +181,11 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
       r.brokerInfo = {
         isTeam: n.isTeam,
         commissionBps: n.defaultCommissionBps,
+        notEarning: notEarning({
+          isTeam: n.isTeam,
+          userId: r.userId,
+          loginIsAdmin: hasAdminRole(r.roles),
+        }),
         owedCents: n.owedCents,
         paidThisYearCents: n.paidThisYearCents,
       };
@@ -350,6 +362,17 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     userId && userRoles.includes("captain") ? await getCaptainDetails(db, userId) : null;
   const crewRow = userId && userRoles.includes("crew") ? await getCrewNotes(db, userId) : null;
 
+  // Whose client a guest is: their broker's record, and whether new work goes to them now.
+  const clientOf = customer?.brokerId ? await getBroker(db, customer.brokerId) : null;
+  const working = customer && clientOf ? (await getClientBroker(db, customer.id)) !== null : false;
+  const moveClient = customer !== null && can(me, { commission: ["manage"] });
+  // A broker can't be their own client: their own record isn't offered.
+  const brokerChoices = moveClient
+    ? (await listWorkingBrokers(db))
+        .filter((b) => b.userId !== customer.userId)
+        .map((b) => ({ id: b.brokerId, name: b.name }))
+    : [];
+
   // A former broker's record (the role was taken away) keeps its commissions, but not the block.
   const broker =
     brokerRow && roles.includes("broker")
@@ -417,6 +440,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
           smsConsentSource: customer.smsConsentSource,
           smsOptedOutAt: customer.smsOptedOutAt,
           createdAt: customer.createdAt,
+          broker: clientOf && { id: clientOf.id, name: clientOf.name, working },
         }
       : null,
     emailFollowsLogin,
@@ -433,8 +457,10 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     owners: account?.owners ?? [],
     timeline,
     stripeHref: stripeCustomerHref(customer?.stripeCustomerId ?? account?.stripeCustomerId ?? null),
+    brokerChoices,
     can: {
       editCustomer: can(me, { customer: ["edit"] }),
+      moveClient,
       editLogin: can(me, { user: ["update"] }) && !teamLoginLocked,
       editCaptain: can(me, { user: ["update"] }),
       setRoles: can(me, { team: ["manage"] }),

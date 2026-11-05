@@ -4,8 +4,9 @@ import { deactivateBrokerForUser, lockBrokerForUser } from "../queries/brokers.w
 
 /**
  * When the broker role is taken away (by whoever may set roles): the user's
- * broker row leaves the pickers. It isn't deleted: its commissions keep
- * their broker, and granting the role again puts it back (ensureBrokerForUser).
+ * broker row takes no new clients or work. It isn't deleted: its commissions
+ * keep their broker, and granting the role again puts it back
+ * (ensureBrokerForUser).
  */
 export const retireBrokerForUser: UseCase<{ userId: string }, void> = async (ctx, input) => {
   requireActorCan(ctx.actor, { user: ["set-role"] });

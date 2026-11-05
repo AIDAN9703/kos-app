@@ -39,7 +39,7 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /**
  * After their roles were saved: the change in the log, and their broker row
- * when they hold the broker role (made once, and put back in the pickers).
+ * when they hold the broker role (made once, and active again).
  */
 async function recordRoles(
   me: SessionUser,

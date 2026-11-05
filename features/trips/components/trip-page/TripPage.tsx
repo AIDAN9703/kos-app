@@ -1,3 +1,4 @@
+import type { AssignChoices } from "@/features/pipeline/domain/assign-picker";
 import { GlassPage } from "@/shared/admin/components/glass";
 import type { CrewOption, TripPageVM } from "../../trip-page.types";
 import { MoneyCard } from "./MoneyCard";
@@ -23,13 +24,13 @@ import { TripTimeline } from "./TripTimeline";
 export function TripPage({
   trip,
   crew,
-  staff,
+  assign,
 }: {
   trip: TripPageVM;
   /** Crew who can be put on a boat (the Captain picker loads its own choices). */
   crew: CrewOption[];
-  /** Who the trip can be assigned to (viewers with trip:assign), else empty. */
-  staff: { userId: string; name: string }[];
+  /** Who the trip can be assigned to (viewers with trip:assign), else null. */
+  assign: AssignChoices | null;
 }) {
   return (
     <TripRunnerProvider>
@@ -37,7 +38,7 @@ export function TripPage({
         <TripDialogsProvider trip={trip}>
           <GlassPage>
             <div className="flex flex-col gap-5">
-              <TripHeader trip={trip} staff={staff} />
+              <TripHeader trip={trip} assign={assign} />
               <TripColumns side={<MoneyCard trip={trip} />}>
                 <PriceEditor trip={trip} />
                 <TripDetailsPanel trip={trip} crew={crew} />

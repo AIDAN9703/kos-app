@@ -54,8 +54,8 @@ function whenWords(p: PlacedItem, timezone: string): string {
 }
 
 /**
- * The row's bold line: who a trip is for (or "Booked"); a hold with why ("Held for Omar ·
- * Owner asked"); else the item's own title (a block's or an import's sub is its time).
+ * The row's bold line: who a trip is for; a hold with why ("Held for Omar · Owner asked");
+ * else the item's own title (a block's, an import's or a Busy's sub is its time).
  */
 function whatWords(p: PlacedItem): string {
   if (p.item.kind === "trip") return p.sub ?? p.title;

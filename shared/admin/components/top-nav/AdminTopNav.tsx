@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   ADMIN_NAV_ITEMS,
   ADMIN_SETTINGS_HREF,
-  BROKER_NAV_ITEMS,
+  brokerNavItems,
   type AdminNavItem,
 } from "@/shared/lib/constants/navigation-data";
 import { useToday } from "@/shared/lib/hooks/use-today";
@@ -14,10 +14,18 @@ import { PortalNav } from "./PortalNav";
 
 const PORTALS: Record<
   "admin" | "broker",
-  { home: string; pages: AdminNavItem[]; settings: string | null }
+  {
+    home: string;
+    pages: (user: TopNavUser) => AdminNavItem[];
+    settings: string | null;
+  }
 > = {
-  admin: { home: "/admin", pages: ADMIN_NAV_ITEMS, settings: ADMIN_SETTINGS_HREF },
-  broker: { home: "/brokers", pages: BROKER_NAV_ITEMS, settings: null },
+  admin: { home: "/admin", pages: () => ADMIN_NAV_ITEMS, settings: ADMIN_SETTINGS_HREF },
+  broker: {
+    home: "/brokers",
+    pages: (user) => brokerNavItems(user.showsClients ?? false),
+    settings: null,
+  },
 };
 
 export type TopNavPortal = keyof typeof PORTALS;
@@ -58,7 +66,7 @@ export function AdminTopNav({
       portals={user.portals ?? []}
       home={home}
       subtitle={today}
-      pages={pages.map((page) => ({ ...page, active: isCurrent(pathname, page, home) }))}
+      pages={pages(user).map((page) => ({ ...page, active: isCurrent(pathname, page, home) }))}
       settings={settings ? { href: settings, active: within(pathname, settings) } : null}
       actions={actions}
       account={<AccountMenu user={user} portal={portal} />}

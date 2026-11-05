@@ -337,9 +337,13 @@ function columnsFor(
           id: "rate",
           header: "Commission",
           meta: meta("commission"),
-          cell: ({ row }) => (
-            <Num>{formatBps(row.original.brokerInfo?.commissionBps ?? null) ?? "—"}</Num>
-          ),
+          // A record that can't earn says so rather than show a rate that pays nothing.
+          cell: ({ row }) =>
+            row.original.brokerInfo?.notEarning ? (
+              <Muted>Doesn&apos;t earn</Muted>
+            ) : (
+              <Num>{formatBps(row.original.brokerInfo?.commissionBps ?? null) ?? "—"}</Num>
+            ),
         }),
         col.display({
           id: "owed",

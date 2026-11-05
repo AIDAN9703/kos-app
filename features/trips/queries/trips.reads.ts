@@ -18,7 +18,6 @@ import {
 import type { Queryable } from "@/database/client";
 import {
   boats,
-  brokers,
   customers,
   inquiries,
   legacyQuoteLinks,
@@ -32,7 +31,6 @@ import { addDays, localDate, minutesAfterLocalMidnight } from "@/shared/domain/l
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { parseTripRef } from "@/shared/domain/trip-ref";
 import type { TripStage } from "@/shared/domain/values";
-import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { reminderDates, tripMoney } from "@/shared/money";
 import type { TripListFilters, TripRow } from "../trip.types";
@@ -138,23 +136,6 @@ export async function getTripTimezone(q: Queryable, tripId: string): Promise<str
   return row?.timezone ?? null;
 }
 
-/** A user who can own trips (an admin or a broker), or null. */
-export async function getStaffUser(
-  q: Queryable,
-  userId: string
-): Promise<{ id: string; name: string; roles: Role[] } | null> {
-  if (!isUuid(userId)) return null;
-  const [row] = await q
-    .select({ id: users.id, name: users.name, email: users.email, role: users.role })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!row) return null;
-  const roles = parseRoles(row.role);
-  if (!roles.includes("admin") && !roles.includes("broker")) return null;
-  return { id: row.id, name: row.name || row.email, roles };
-}
-
 /** Any user's display name (else their email), or null when there's no such user. */
 export async function getUserName(q: Queryable, userId: string): Promise<string | null> {
   if (!isUuid(userId)) return null;
@@ -164,17 +145,6 @@ export async function getUserName(q: Queryable, userId: string): Promise<string 
     .where(eq(users.id, userId))
     .limit(1);
   return row ? row.name.trim() || row.email : null;
-}
-
-/** The broker's name, or null when there's no such broker. */
-export async function getBrokerName(q: Queryable, brokerId: string): Promise<string | null> {
-  if (!isUuid(brokerId)) return null;
-  const [row] = await q
-    .select({ name: brokers.name })
-    .from(brokers)
-    .where(eq(brokers.id, brokerId))
-    .limit(1);
-  return row?.name ?? null;
 }
 
 /** An active boat on the trip matches this condition (a correlated EXISTS on trip_boat). */

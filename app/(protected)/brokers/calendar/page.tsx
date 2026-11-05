@@ -7,9 +7,9 @@ export const metadata: Metadata = { title: "Calendar · Broker portal" };
 
 /**
  * The broker's Calendar (PORTALS 5.1): the admin's grid and Find a free boat,
- * read-only. Their own trips show the guest and open; every other one reads
- * Booked or Held. No owners' names. An admin who opens it sees the same, so
- * they can check what brokers see.
+ * read-only. Their own trips show the guest and open; every other trip, hold,
+ * block and imported event is just Busy. No owners' names. An admin who opens
+ * it sees the same, so they can check what brokers see.
  */
 export default async function BrokerCalendarPage({
   searchParams,

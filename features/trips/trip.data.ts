@@ -7,11 +7,16 @@ import { addOnService } from "@/features/add-ons/add-on.service";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { busyWindow } from "@/features/availability/domain/busy-window";
 import { findBusyConflicts } from "@/features/availability/queries/busy-time.reads";
-import { broughtCommission } from "@/features/commissions/domain/brought";
-import { findBrokerByUser, listBrokers } from "@/features/commissions/queries/brokers.reads";
-import { getCustomer } from "@/features/customers/queries/customers.reads";
+import { brokerCommission } from "@/features/commissions/domain/brought";
+import { NOT_YOUR_CLIENT } from "@/features/customers/domain/guest-box";
+import {
+  clientBrokerOption,
+  getClientBroker,
+  getCustomer,
+} from "@/features/customers/queries/customers.reads";
 import { reachesCustomer } from "@/features/customers/use-cases/broker-clients";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import { LEAD_BECAME_TEAMS } from "@/features/inquiries/domain/inquiry-status";
 import { assertInquiryAccess } from "@/features/inquiries/inquiry-access";
 import {
   HIDDEN_OWNER,
@@ -19,6 +24,7 @@ import {
   ownerShortName,
 } from "@/features/owner-accounts/domain/owner-name";
 import { nextFor } from "@/features/pipeline/domain/next-move";
+import { keepsLeadTrip } from "@/features/pipeline/queries/assignee.reads";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { atLocalMinutes, localDate, type LocalDate } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
@@ -59,6 +65,7 @@ import { refundablePayments } from "@/shared/money/refund-split";
 import { attentionFlags, attentionFlagsFor, DECISION_HOLDS } from "./domain/attention";
 import { checkBoatWindow } from "./domain/boat-rules";
 import { confirmationGaps } from "./domain/confirmation";
+import { hideOtherBrokers } from "./domain/hide-brokers";
 import { hideOwnerNames } from "./domain/hide-owners";
 import { ownerAskMode } from "./domain/owner-ask";
 import { ownerJob, ownerLineWords } from "./domain/owner-job";
@@ -74,9 +81,13 @@ import {
 import { getBoatAskFacts, getBoatRuleFacts, getTripBoat } from "./queries/trip-boats.reads";
 import { getAddOnPrices } from "./queries/trip-lines.reads";
 import { DEFAULT_TIMEZONE } from "./queries/trip-sql";
-import { getTripPageExtras, type TripPageExtras } from "./queries/trip-page-extras.reads";
+import {
+  getOtherBrokerNames,
+  getTripPageExtras,
+  type TripPageExtras,
+} from "./queries/trip-page-extras.reads";
 import { getTripPageData, type TripPageData } from "./queries/trip-views.reads";
-import { findTripIdByInquiry, getStaffUser, resolveLegacyId } from "./queries/trips.reads";
+import { findTripIdByInquiry, resolveLegacyId } from "./queries/trips.reads";
 import { portalCan, tripsBaseFor, type StaffPortal } from "./staff-portal";
 import { assertTripAccess, type TripViewer } from "./trip-access";
 import type { ComposerVM, PricePreview, RateCharter, TripPageVM } from "./trip-page.types";
@@ -98,7 +109,6 @@ import {
   reserveWithoutPaymentSchema,
   sendBalanceLinkSchema,
   sendQuoteSchema,
-  setBroughtBySchema,
   setCrewSchema,
   setOwnerPaySchema,
   setPaymentScheduleSchema,
@@ -116,9 +126,9 @@ import {
  *
  * What a broker may do on their own trip (section 9): price it, send the
  * quote and the pay link, and change it until it's booked ("draft": details,
- * boats, notes). The rest is the team's: "edit" (Brought by, no-show,
- * reopen, cancel, costs and payments), "confirm" (the owner's yes, Ask
- * again, captain and crew) and marking it lost.
+ * boats, notes). The rest is the team's: "edit" (no-show, reopen, cancel,
+ * costs and payments), "confirm" (the owner's yes, Ask again, captain and
+ * crew) and marking it lost.
  */
 
 type TripAction = Parameters<typeof assertTripAccess>[1];
@@ -205,20 +215,25 @@ function buildTripPage(
   pickers: TripPageVM["pickers"],
   now: Date,
   /** Admins: owners by name. Brokers read "the owner" (5.1). */
-  seesOwners: boolean
+  seesOwners: boolean,
+  /** For a broker: the names of the other brokers on the trip, which they never see. */
+  otherBrokers: readonly string[]
 ): TripPageVM {
   const { trip, moneyFacts: facts } = data;
   const econ = viewer.canSeeEconomics;
   const ownerOf = (b: { ownerName: string; ownerIsHouse: boolean }) =>
     ownerNameFor(b.ownerName, b.ownerIsHouse, seesOwners);
-  // Brokers read "the owner" on the timeline too (its summaries carry names).
+  // Brokers read "the owner" and "another broker" on the timeline too (summaries carry names).
   const forViewer = (items: TimelineItem[]) =>
     seesOwners
       ? items
-      : hideOwnerNames(
-          items,
-          data.boats.filter((b) => !b.ownerIsHouse).map((b) => b.ownerName),
-          data.boats.map((b) => b.boatName)
+      : hideOtherBrokers(
+          hideOwnerNames(
+            items,
+            data.boats.filter((b) => !b.ownerIsHouse).map((b) => b.ownerName),
+            data.boats.map((b) => b.boatName)
+          ),
+          otherBrokers
         );
   const isAdmin = viewer.basePath === "/admin/trips";
   const today = localDate(now, data.timezone);
@@ -309,25 +324,31 @@ function buildTripPage(
   const totalBefore = totalBeforeCreditsCents(facts.lines);
   const kept = Math.max(0, keptCents(facts)); // refunds not sent yet aren't kept
 
-  // The money card (PORTALS 8.1): the brought broker at their rate, the owners' payout days.
+  // The money card (PORTALS 8.1): the assigned broker at their rate, the owners' payout days.
   const broker = extras.broker;
-  /** The viewer is the broker who brought it: they may see their own rate. */
+  /** The viewer is the broker the trip is assigned to: they may see their own rate. */
   const ownBroker = broker !== null && broker.userId === viewer.userId;
-  const cardBroker = broughtCommission({
+  // A broker's card reads only their own commission (13.4): a trip a super admin moved to them
+  // may carry another broker's, and while that one stands (paid, or a fixed amount) this broker
+  // earns none on it (commissionSteps).
+  const ownRows = facts.commissions.filter((c) => c.brokerId === broker?.id);
+  const cardFacts = econ ? facts : { ...facts, commissions: ownRows };
+  const anotherEarns =
+    ownRows.every((c) => c.status === "CANCELLED") &&
+    facts.commissions.some((c) => c.status !== "CANCELLED" && c.brokerId !== broker?.id);
+  const cardBroker = brokerCommission({
     broker: broker
-      ? {
-          name: broker.name,
-          isTeam: broker.isTeam,
-          defaultCommissionBps: broker.defaultCommissionBps,
-        }
+      ? { id: broker.id, name: broker.name, defaultCommissionBps: broker.defaultCommissionBps }
       : null,
-    commissions: facts.commissions,
+    commissions: cardFacts.commissions,
+    // Admins see another broker's commission that still stands on the trip, by name.
+    names: econ ? extras.commissionBrokers : undefined,
     boats: data.boats,
     timezone: data.timezone,
   });
   const card = moneyCard({
     facts: moneyCardFacts({
-      facts,
+      facts: cardFacts,
       timezone: data.timezone,
       now,
       lines: data.lines.map((l) => ({
@@ -371,7 +392,7 @@ function buildTripPage(
     }),
     today,
     timezone: data.timezone,
-    broughtBy: cardBroker,
+    broker: cardBroker,
   });
   const linked = new Set(
     data.payments.filter((p) => p.stripePaymentIntentId !== null).map((p) => p.id)
@@ -396,18 +417,7 @@ function buildTripPage(
       hasAccount: data.customer.userId !== null,
       smsConsent: data.customer.smsConsentAt !== null && data.customer.smsOptedOutAt === null,
     },
-    inquiryId: trip.inquiryId,
     staff: data.staff,
-    broughtBy:
-      data.broughtBy !== null
-        ? {
-            brokerId: data.broughtBy.brokerId,
-            name: data.broughtBy.name,
-            // The rate and team flag are economics: admins, or the broker who brought it.
-            isTeam: econ || ownBroker ? (broker?.isTeam ?? false) : null,
-            rateBps: econ || ownBroker ? (cardBroker?.rateBps ?? null) : null,
-          }
-        : null,
     regionId: trip.regionId as TripPageVM["regionId"],
     timezone: data.timezone,
     occasion: trip.occasion,
@@ -522,13 +532,13 @@ function buildTripPage(
       : null,
     money,
     economics: econ
-      ? tripEconomics(facts, { broughtRateBps: broker?.defaultCommissionBps ?? null })
+      ? tripEconomics(facts, { brokerRateBps: broker?.defaultCommissionBps ?? null })
       : null,
     card: {
       guest: card.guest,
       whereItGoes: econ ? card.whereItGoes : [],
-      // A broker sees only their own commission, on a trip they brought (8.3).
-      forBroker: !econ && ownBroker ? card.forBroker : null,
+      // A broker sees only their own commission, on a trip assigned to them (8.3).
+      forBroker: !econ && ownBroker && !anotherEarns ? card.forBroker : null,
       lowMargin: econ && card.lowMargin,
     },
     refundables: refundablePayments(facts, linked),
@@ -573,7 +583,9 @@ function buildTripPage(
             evidenceDueAt: d.evidenceDueAt,
           })),
       })),
-    timeline: forViewer(econ ? data.timeline : timelineWithoutEconomics(data.timeline)),
+    timeline: forViewer(
+      econ ? data.timeline : timelineWithoutEconomics(data.timeline, ownBroker ? broker.id : null)
+    ),
     viewer,
     pickers,
   };
@@ -581,46 +593,42 @@ function buildTripPage(
 
 /**
  * The timeline for a viewer who may not see economics (rule 13): owner
- * payout events go (their summaries carry owner pay), no raw event data
- * reaches the page (fees, amounts, before/after), a message keeps only its
- * channel, and an owner-pay note stays with the staff who can see owner pay.
+ * payout events go (their summaries carry owner pay), and so does who
+ * brought the trip in (older trips', naming a broker or KOS), the team's
+ * alert emails, and any commission but the viewer's own (`ownBrokerId`: a
+ * broker sees only theirs, 13.4); no raw event data reaches the page (fees,
+ * amounts, before/after), a message keeps only its channel, and an
+ * owner-pay note stays with the staff who can see owner pay.
  */
-function timelineWithoutEconomics(items: readonly TimelineItem[]): TimelineItem[] {
-  return items
-    .filter((i) => !i.type.startsWith("owner_payout."))
-    .map((i) => ({
-      ...i,
-      content: i.type === EVENT_TYPES.OWNER_PAY_SET ? null : i.content,
-      data:
-        i.kind === "message"
-          ? { channel: (i.data as { channel?: string } | null)?.channel ?? null }
-          : null,
-    }));
+function timelineWithoutEconomics(
+  items: readonly TimelineItem[],
+  ownBrokerId: string | null
+): TimelineItem[] {
+  const shown = (i: TimelineItem) => {
+    if (i.type.startsWith("owner_payout.") || i.type === "trip.brought_by_set") return false;
+    if (i.kind === "message") return i.type !== "team.alert";
+    if (!i.type.startsWith("commission.")) return true;
+    const brokerId = (i.data as { brokerId?: string } | null)?.brokerId;
+    return ownBrokerId !== null && brokerId === ownBrokerId;
+  };
+  return items.filter(shown).map((i) => ({
+    ...i,
+    content: i.type === EVENT_TYPES.OWNER_PAY_SET ? null : i.content,
+    data:
+      i.kind === "message"
+        ? { channel: (i.data as { channel?: string } | null)?.channel ?? null }
+        : null,
+  }));
 }
 
-/**
- * The add-ons and brokers the trip page's and the composer's pickers offer.
- * The brokers only to those who pick Brought by (trip:edit): a broker's own
- * trips are brought in by them. A broker's rate is economics: only viewers
- * who see what KOS keeps get the rates.
- */
-async function loadPickers(o: {
-  broughtBy: boolean;
-  economics: boolean;
-}): Promise<TripPageVM["pickers"]> {
+/** The add-ons the trip page's and the composer's pickers offer. */
+async function loadPickers(): Promise<TripPageVM["pickers"]> {
   const catalog = await addOnService.getActiveAddOns();
-  const brokers = o.broughtBy ? await listBrokers(db) : [];
   return {
     addOns: catalog.map((a) => ({
       id: a.id,
       name: a.name,
       defaultPriceCents: a.defaultPriceCents,
-    })),
-    brokers: brokers.map((b) => ({
-      id: b.id,
-      name: b.name,
-      isTeam: b.isTeam,
-      defaultCommissionBps: o.economics ? b.defaultCommissionBps : null,
     })),
   };
 }
@@ -635,16 +643,18 @@ async function readTripPage(id: string, portal: StaffPortal = "admin"): Promise<
   const { user, viewer } = await assertTripAccess(id, "view", portal);
   const data = await getTripPageData(db, id);
   if (!data) throw new AccessDenied("That trip doesn't exist.", 404);
-  const extras = await getTripPageExtras(db, id, data.trip.broughtByBrokerId);
+  const extras = await getTripPageExtras(db, id, data.trip.staffUserId);
   const policy = await getPolicy(db);
+  const seesOwners = portalCan(user, portal, { trip: ["view-all"] });
   return buildTripPage(
     data,
     extras,
     viewer,
     policy,
-    await loadPickers({ broughtBy: viewer.canEdit, economics: viewer.canSeeEconomics }),
+    await loadPickers(),
     new Date(),
-    portalCan(user, portal, { trip: ["view-all"] })
+    seesOwners,
+    seesOwners ? [] : await getOtherBrokerNames(db, { tripId: id }, user.id)
   );
 }
 
@@ -654,8 +664,11 @@ export const getTripPage = cache(readTripPage);
 /**
  * An old /admin/bookings/[id] or /brokers/deals/[id] link (a trip, an old
  * booking or an inquiry id) → where it lives now, in the portal the old link
- * was in (`portal`), or null. The page it leads to checks access to that
- * trip or inquiry.
+ * was in (`portal`), or null. Null too for a trip or lead the viewer can't
+ * open (its page's own check): to a broker, anyone else's is "not found", so
+ * an old link never names another trip. An old inquiry opens the trip it
+ * became when the viewer may open that, else the lead; and the trip when
+ * only the trip is theirs.
  */
 export async function resolveLegacyAdminLink(
   id: string,
@@ -666,11 +679,22 @@ export async function resolveLegacyAdminLink(
   const found = await resolveLegacyId(db, id);
   if (!found) return null;
   const trips = tripsBaseFor(user, portal);
-  if (found.kind === "trip") return `${trips}/${found.id}`;
-  // An old inquiry that has since become a trip opens the trip.
-  const tripId = await findTripIdByInquiry(db, found.id);
-  if (tripId) return `${trips}/${tripId}`;
-  return `${trips}/leads/${found.id}`;
+  const notFound = (error: unknown): null => {
+    if (error instanceof AccessDenied && error.status === 404) return null;
+    throw error;
+  };
+  if (found.kind === "inquiry") {
+    const lead = await assertInquiryAccess(found.id, "view").then((a) => a.inquiry, notFound);
+    if (lead) {
+      return lead.convertedTripId
+        ? `${trips}/${lead.convertedTripId}`
+        : `${trips}/leads/${found.id}`;
+    }
+  }
+  // A trip, or the trip a lead the viewer can't open became (it may be theirs).
+  const tripId = found.kind === "trip" ? found.id : await findTripIdByInquiry(db, found.id);
+  if (!tripId) return null;
+  return assertTripAccess(tripId, "view", portal).then(() => `${trips}/${tripId}`, notFound);
 }
 
 const uuid = z.string().uuid("That id isn't valid.");
@@ -712,7 +736,6 @@ async function composerViewer(
       userId: user.id,
       basePath: tripsBaseFor(user, portal),
       canAssign: lens({ trip: ["assign"] }),
-      canSetBroughtBy: lens({ trip: ["edit"] }),
       canConfirm: lens({ trip: ["confirm"] }),
       canDiscount: lens({ trip: ["discount"] }),
       canSeeEconomics: lens({ trip: ["view-economics"] }),
@@ -723,21 +746,15 @@ async function composerViewer(
   };
 }
 
-/** The broker record of a broker (not an admin) who logged a lead, while it's in the pickers. */
-async function brokerWhoLogged(userId: string): Promise<string | null> {
-  const logger = await getStaffUser(db, userId);
-  if (!logger || logger.roles.includes("admin")) return null;
-  const record = await findBrokerByUser(db, userId);
-  return record?.isActive ? record.id : null;
-}
-
 /**
  * What the composer needs: raw is { inquiryId?, customerId?, boatId?, date? }
  * from the page's search params; `portal` is the route's (its back arrow,
  * where it saves to, and what it shows). Converting an inquiry needs edit
- * access to it, and starts from what the guest asked for, brought by the
- * broker who logged it (the team can change that). A broker starts from
- * their own clients only: anyone else's customerId is as if unknown.
+ * access to it, and starts from what the guest asked for. A broker starts
+ * from their own clients only: anyone else's customerId is as if unknown,
+ * and their lead for a guest who isn't their client now, or that became a
+ * trip they can't open, is refused in plain words. Only the team's composer
+ * (the admin portal's) learns the guest's broker.
  */
 export async function getComposerData(
   raw: unknown,
@@ -753,12 +770,14 @@ export async function getComposerData(
   let occasion: string | null = null;
   let channel: Channel = "PHONE";
   let date: LocalDate | null = input.date ?? null;
-  let broughtByBrokerId: string | null = null;
 
   if (input.inquiryId) {
     const { inquiry: row } = await assertInquiryAccess(input.inquiryId, "edit");
-    if (viewer.canSetBroughtBy && row.createdByUserId) {
-      broughtByBrokerId = await brokerWhoLogged(row.createdByUserId);
+    if (row.status === "CONVERTED" && row.convertedTripId === null) {
+      throw new AccessDenied(LEAD_BECAME_TEAMS);
+    }
+    if (!(await reachesCustomer(db, staffActor(user), row.customerId))) {
+      throw new AccessDenied(NOT_YOUR_CLIENT);
     }
     inquiry = {
       id: row.id,
@@ -775,6 +794,12 @@ export async function getComposerData(
       regionId: row.regionId,
       durationHours: row.durationHours,
       convertedTripId: row.convertedTripId,
+      assignee:
+        row.staffUserId &&
+        row.staffName &&
+        (await keepsLeadTrip(db, row.customerId, row.staffUserId))
+          ? { userId: row.staffUserId, name: row.staffName }
+          : null,
     };
     customer = {
       id: row.customerId,
@@ -793,16 +818,21 @@ export async function getComposerData(
       customer = { id: row.id, name: row.name, email: row.email, phone: row.phone };
     }
   }
+  // The team's composer names the guest's broker (Assigned to, the commission estimate);
+  // a broker's, or an admin's in the broker portal, never does.
+  if (customer && viewer.canAssign) {
+    customer = {
+      ...customer,
+      broker: clientBrokerOption(await getClientBroker(db, customer.id)),
+    };
+  }
 
   const boatId = input.boatId ?? inquiryBoatId;
   const facts = boatId ? (await getBoatRuleFacts(db, [boatId])).get(boatId) : undefined;
   const timezone = facts?.timezone ?? DEFAULT_TIMEZONE;
   const startsAt = date ? atLocalMinutes(date, DEFAULT_START_MINUTES, timezone) : null;
 
-  const pickers = await loadPickers({
-    broughtBy: viewer.canSetBroughtBy,
-    economics: viewer.canSeeEconomics,
-  });
+  const pickers = await loadPickers();
   return {
     inquiry,
     customer,
@@ -815,10 +845,8 @@ export async function getComposerData(
       guestCount,
       occasion,
       channel,
-      broughtByBrokerId,
     },
     addOns: pickers.addOns,
-    brokers: pickers.brokers,
     viewer,
     policy: {
       serviceFeeBps: policy.serviceFeeBps,
@@ -1292,12 +1320,6 @@ export async function markNoShow(id: string): Promise<void> {
   const { tripId } = parseOrThrow(tripIdSchema, { tripId: id });
   const { user } = await assertTripAccess(tripId, "edit");
   await runUseCase(tripUseCases.markNoShow, { tripId }, staffActor(user));
-}
-
-export async function setBroughtBy(raw: unknown): Promise<void> {
-  const input = parseOrThrow(setBroughtBySchema, raw);
-  const { user } = await assertTripAccess(input.tripId, "edit");
-  await runUseCase(tripUseCases.setBroughtBy, input, staffActor(user));
 }
 
 export async function addTripNote(raw: unknown): Promise<void> {

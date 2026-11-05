@@ -11,8 +11,10 @@ import * as inquiryWrites from "../queries/inquiries.writes";
 /**
  * Starts a trip from the inquiry (rule 5.1), in one transaction: createTrip for
  * the inquiry's customer with inquiryId set, the inquiry CONVERTED, and the
- * event, so conversion can be reported. The trip keeps the inquiry's staff
- * owner and occasion unless given.
+ * event, so conversion can be reported. The trip keeps the inquiry's
+ * occasion unless given, and its assignee while they may still have it (an
+ * admin, or the guest's broker now: assigneeForNew); otherwise it goes where
+ * a new trip would.
  */
 export const convertInquiry: UseCase<
   { inquiryId: string; trip: Omit<CreateTripInput, "customer" | "inquiryId"> },
@@ -26,7 +28,7 @@ export const convertInquiry: UseCase<
     ...input.trip,
     customer: { customerId: inquiry.customerId },
     inquiryId: inquiry.id,
-    staffUserId: input.trip.staffUserId ?? inquiry.staffUserId,
+    staffUserId: input.trip.staffUserId,
     occasion: input.trip.occasion ?? inquiry.occasion,
   });
 

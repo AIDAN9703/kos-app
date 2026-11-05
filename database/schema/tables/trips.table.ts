@@ -2,7 +2,6 @@ import { sql } from "drizzle-orm";
 import { boolean, check, date, index, integer, pgTable, text, uuid } from "drizzle-orm/pg-core";
 import { BOOKED_VIA, CANCEL_REASONS, CHANNELS, LOST_REASONS, TRIP_STAGES } from "@/shared/domain/values";
 import { createdAt, oneOf, pk, ts, updatedAt } from "../columns";
-import { brokers } from "./brokers.table";
 import { customers } from "./customers.table";
 import { inquiries } from "./inquiries.table";
 import { regions } from "./regions.table";
@@ -18,8 +17,7 @@ export const trips = pgTable("trip", {
   channel: text("channel", { enum: CHANNELS }).notNull().default("OTHER"),
   inquiryId: uuid("inquiry_id").references(() => inquiries.id, { onDelete: "set null" }).unique(),
   regionId: text("region_id").references(() => regions.id, { onDelete: "restrict" }),   // set by the app for every new trip (7.2)
-  staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // the staff owner, "worked by"
-  broughtByBrokerId: uuid("brought_by_broker_id").references(() => brokers.id, { onDelete: "set null" }),  // null = KOS itself
+  staffUserId: uuid("staff_user_id").references(() => users.id, { onDelete: "set null" }),        // assigned to: an admin, or the guest's own broker
   serviceFeeBps: integer("service_fee_bps").notNull(),       // snapshots: each trip keeps the numbers it was priced with
   depositBps: integer("deposit_bps").notNull(),
   balanceDueDays: integer("balance_due_days").notNull(),

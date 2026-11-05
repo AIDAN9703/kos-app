@@ -3,11 +3,12 @@ import { formatDistanceStrict } from "date-fns";
 import { redirect } from "next/navigation";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
-import { getAssignableStaff } from "@/features/trips/trips-board.data";
+import { getAssignChoices } from "@/features/trips/trips-board.data";
 import { pageError } from "@/features/trips/components/trip-page/page-errors";
 import { GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
+import { LEAD_BECAME_TEAMS } from "../domain/inquiry-status";
 import { leadSlot } from "../domain/lead-slot";
 import { getInquiryPage } from "../inquiries.data";
 import { ActivityTimeline } from "./ActivityTimeline";
@@ -57,10 +58,11 @@ function Fact({ label, children, wide }: { label: string; children: ReactNode; w
  * - What they asked, their budget among it (a lead's money is only that,
  *   so it gets no card of its own), only what they said, with one line
  *   naming the rest, then Free boats for their date and
- *   group (not once the date has passed), and the timeline with the reply
- *   box on top.
- * A lead that became a trip opens the trip. `reply` (Reply on Today or
- * Trips) opens with the box ready to type.
+ *   group (while the viewer can build it, and not once the date has
+ *   passed), and the timeline with the reply box on top.
+ * A lead that became a trip opens the trip; a broker's that became a trip
+ * they can't open (no convertedTripId) reads only, with one line saying so.
+ * `reply` (Reply on Today or Trips) opens with the box ready to type.
  */
 export async function LeadFaceScreen({
   portal,
@@ -75,9 +77,13 @@ export async function LeadFaceScreen({
   const tripsBase = portal === "admin" ? "/admin/trips" : "/brokers/trips";
   const lead = await getInquiryPage(inquiryId).catch(pageError(`${leadsBase}/${inquiryId}`));
   if (lead.convertedTripId) redirect(`${tripsBase}/${lead.convertedTripId}`);
+  // Still here and Converted: the trip it became isn't the viewer's to open.
+  const elsewhere = lead.status === "CONVERTED";
   // Assigning is the admin portal's: under /brokers an admin sees what a broker sees.
   const canAssign = portal === "admin" && lead.canAssign;
-  const staff = canAssign ? await getAssignableStaff() : [];
+  const assign = canAssign
+    ? await getAssignChoices({ customerId: lead.customerId, assignedId: lead.staffUserId })
+    : null;
   const now = new Date();
 
   const source = lead.websiteForm
@@ -152,10 +158,10 @@ export async function LeadFaceScreen({
               : null
           }
           viewerId={lead.viewerId}
-          staff={staff}
+          assign={assign}
           canAssign={canAssign}
           canEdit={lead.canEdit}
-          buildHref={`${tripsBase}/new?leadId=${lead.id}`}
+          buildHref={lead.canBuild ? `${tripsBase}/new?leadId=${lead.id}` : null}
           backHref={portal === "admin" ? "/admin/trips" : "/brokers"}
         />
 
@@ -188,6 +194,7 @@ export async function LeadFaceScreen({
               </p>
             </div>
           ) : null}
+          {elsewhere ? <p className="text-sm text-muted-foreground">{LEAD_BECAME_TEAMS}</p> : null}
           {lead.status === "CLOSED" && lead.closeReason ? (
             <p className="text-sm text-muted-foreground">
               Closed:{" "}
@@ -198,7 +205,7 @@ export async function LeadFaceScreen({
           ) : null}
         </GlassPanel>
 
-        {lead.status !== "CLOSED" && !passed ? (
+        {lead.canBuild && !passed ? (
           <LeadFreeBoats
             inquiryId={lead.id}
             query={slot}

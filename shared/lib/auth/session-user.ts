@@ -1,4 +1,4 @@
-import { parseRoles, type Role } from "./permissions";
+import { hasAdminRole, parseRoles, type Role } from "./permissions";
 
 /**
  * The signed-in person as the app sees them, on the server and in the
@@ -56,7 +56,7 @@ export function toSessionUser(user: AuthUserRow, isOwner: boolean): SessionUser 
     phoneVerified: Boolean(user.phoneVerified),
     emailVerified: user.emailVerified,
     roles,
-    isAdmin: roles.includes("admin") || roles.includes("superadmin"),
+    isAdmin: hasAdminRole(roles),
     isSuperAdmin: roles.includes("superadmin"),
     isBroker: roles.includes("broker"),
     isOwner,

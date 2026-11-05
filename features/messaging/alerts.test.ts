@@ -39,7 +39,7 @@ describe("alertTeam", () => {
     expect(mocks.teamRecipients).toHaveBeenCalledWith(
       { name: "db" },
       { tripId: "trip-1", inquiryId: undefined },
-      { brokers: false }
+      { brokers: false, except: null }
     );
     expect(mocks.sendMessage).toHaveBeenCalledTimes(2);
     expect(mocks.sendMessage.mock.calls.map(([m]) => m.dedupeKey)).toEqual([
@@ -58,7 +58,7 @@ describe("alertTeam", () => {
 
   it("reaches a broker only about a job they can do (BUSINESS-RULES 13.4)", async () => {
     mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
-    const team = ["owner_no_answer", "owner_call", "payment_received", "refund_failed", "payout_overpaid", "dispute"];
+    const team = ["owner_no_answer", "owner_call", "payment_received", "refund_failed", "payout_overpaid", "dispute", "broker_trip"];
     const theirs = ["new_inquiry", "reply_due", "request_to_book", "overdue"];
     for (const kind of [...team, ...theirs]) await alertTeam({ ...alert, kind });
     // teamRecipients leaves out a staff owner who is only a broker unless `brokers`.
@@ -66,6 +66,14 @@ describe("alertTeam", () => {
       ...team.map(() => false),
       ...theirs.map(() => true),
     ]);
+  });
+
+  it("never alerts whoever made the trip or lead, and keeps who that was out of the email", async () => {
+    mocks.teamRecipients.mockResolvedValue(["ops@kos.test"]);
+    mocks.sendMessage.mockResolvedValue("sent");
+    await alertTeam({ ...alert, kind: "new_inquiry", madeBy: "broker-1" });
+    expect(mocks.teamRecipients.mock.calls[0][2]).toEqual({ brokers: true, except: "broker-1" });
+    expect(mocks.sendMessage.mock.calls[0][0].data).not.toHaveProperty("madeBy");
   });
 
   it("makes a path absolute and keeps a full link", async () => {

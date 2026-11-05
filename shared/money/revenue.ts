@@ -16,7 +16,7 @@ export interface TripEconomics {
   commissionCents: Cents;
   /**
    * Some of commissionCents is an estimate: a booked trip's commission before
-   * it's locked, or, with no commission row, the brought broker's own rate.
+   * it's locked, or, with no commission row, the assigned broker's own rate.
    */
   commissionEstimated: boolean;
   stripeFeesCents: Cents;
@@ -29,8 +29,8 @@ export interface TripEconomics {
  * - KOS keeps = gross − tax − owner pay − captain cost − add-on costs − trip costs
  * - commission: the recorded commissions (not CANCELLED), each as
  *   commissionDue has it (its frozen rate of KOS keeps until locked); with
- *   none, the brought broker's rate of KOS keeps when `broughtRateBps` is given
- *   (PORTALS 8.2, open question 4: only the broker who brought it earns)
+ *   none, the assigned broker's rate of KOS keeps when `brokerRateBps` is given
+ *   (PORTALS 8.2, open question 4: only the broker the trip is assigned to earns)
  * - KOS net = KOS keeps − commission − Stripe fees
  *
  * A LOST trip never sailed and was never paid, so it carries no costs either:
@@ -42,7 +42,7 @@ export interface TripEconomics {
  */
 export function tripEconomics(
   f: TripMoneyFacts,
-  o: { broughtRateBps?: Bps | null } = {}
+  o: { brokerRateBps?: Bps | null } = {}
 ): TripEconomics {
   const lost = f.stage === "LOST";
   const counted = (cents: Cents): Cents => (lost ? 0 : cents);
@@ -59,7 +59,7 @@ export function tripEconomics(
   const kosKeepsCents =
     grossCents - taxCents - ownerPayCents - captainCostCents - addOnCostCents - tripCostCents;
   const recorded = f.commissions.filter((c) => c.status !== "CANCELLED");
-  const rate = o.broughtRateBps ?? null;
+  const rate = o.brokerRateBps ?? null;
   const rows = tripCommissions(recorded, { stage: f.stage, kosKeepsCents });
   const fromRate = recorded.length === 0 && rate !== null;
   const commissionEstimated = fromRate || rows.estimated;

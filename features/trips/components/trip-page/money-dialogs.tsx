@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { Button } from "@/shared/components/ui/button";
@@ -25,10 +24,9 @@ import {
 } from "@/shared/components/ui/select";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { TRIP_COST_KINDS, type TripCostKind } from "@/shared/domain/values";
-import { formatBps, formatCents } from "@/shared/money/cents";
+import { formatCents } from "@/shared/money/cents";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import {
-  setBroughtByAction,
   setOwnerPayAction,
   setPaymentScheduleAction,
   setTripCostsAction,
@@ -40,8 +38,8 @@ import { useTripRunner } from "./TripRunner";
 
 /**
  * The money card's small dialogs (PORTALS 8.3: you edit where you read):
- * what the owner gets on this trip, the trip's costs, the deposit and due
- * date, and who brought it. Each saves through the trip's own action.
+ * what the owner gets on this trip, the trip's costs, and the deposit and
+ * due date. Each saves through the trip's own action.
  */
 
 type Boat = TripPageVM["boats"][number];
@@ -491,96 +489,6 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
             </Field>
           </div>
           <Footer onClose={onClose} busy={busy} disabled={!valid} label="Save" />
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-const KOS_ITSELF = "kos";
-
-/**
- * Brought by, on the commission line (8.3): the broker who brought the guest,
- * or KOS. A trip can't carry a rate of its own yet, so the rate shown is the
- * broker's, changed in Money > Commissions' Broker rates.
- */
-export function CommissionDialog({ trip, onClose }: { trip: TripPageVM; onClose: () => void }) {
-  const run = useTripRunner();
-  const [brokerId, setBrokerId] = useState(trip.broughtBy?.brokerId ?? KOS_ITSELF);
-  const [busy, setBusy] = useState(false);
-  const isAdmin = trip.viewer.basePath === "/admin/trips";
-  const listed = trip.pickers.brokers.some((b) => b.id === trip.broughtBy?.brokerId);
-  const current = trip.broughtBy;
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    const r = await run(() =>
-      setBroughtByAction({
-        tripId: trip.tripId,
-        brokerId: brokerId === KOS_ITSELF ? null : brokerId,
-      })
-    );
-    setBusy(false);
-    if (r.ok) onClose();
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <form onSubmit={submit} className="space-y-5">
-          <DialogHeader>
-            <DialogTitle>Commission on {trip.tripRef}</DialogTitle>
-            <DialogDescription>
-              Only the broker who brought the guest earns it, as a share of what KOS keeps.
-            </DialogDescription>
-          </DialogHeader>
-          <Field label="Brought by" htmlFor="commission-broker">
-            <Select value={brokerId} onValueChange={setBrokerId}>
-              <SelectTrigger id="commission-broker">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={KOS_ITSELF}>KOS</SelectItem>
-                {current && !listed ? (
-                  <SelectItem value={current.brokerId}>{current.name}</SelectItem>
-                ) : null}
-                {trip.pickers.brokers.map((b) => (
-                  <SelectItem key={b.id} value={b.id}>
-                    {b.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          {current && brokerId === current.brokerId ? (
-            <p className="rounded-xl bg-glass-inset px-3 py-2.5 text-sm text-foreground">
-              {current.rateBps !== null
-                ? `${formatBps(current.rateBps)} of KOS keeps on this trip. `
-                : `${current.name} has no rate yet. `}
-              A booked trip keeps the rate it was booked at
-              {isAdmin ? (
-                <>
-                  ; change their usual rate in{" "}
-                  <Link
-                    href="/admin/money?tab=commissions#broker-rates"
-                    className="font-medium text-primary-strong hover:underline"
-                  >
-                    Money &gt; Commissions
-                  </Link>
-                  .
-                </>
-              ) : (
-                "."
-              )}
-            </p>
-          ) : null}
-          <Footer
-            onClose={onClose}
-            busy={busy}
-            disabled={brokerId === (current?.brokerId ?? KOS_ITSELF)}
-            label="Save"
-          />
         </form>
       </DialogContent>
     </Dialog>

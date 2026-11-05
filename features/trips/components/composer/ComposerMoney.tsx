@@ -16,9 +16,9 @@ import type { WhereItGoes } from "./composer-state";
 /**
  * The composer's Price and money panel (PORTALS 9.4): the guest's lines and
  * total, the deposit, then for admins where it goes (owner pay, the captain
- * estimate, costs, KOS keeps with its share, the brought broker's
- * commission) with the amber line under 8%, the rule checks, and the save
- * area the composer passes in.
+ * estimate, costs, KOS keeps with its share, and the commission of the
+ * broker it goes to) with the amber line under 8%, the rule checks, and the
+ * save area the composer passes in.
  */
 
 function Line({
@@ -79,7 +79,7 @@ export function ComposerMoney({
   unpriced: boolean;
   /** For admins; null for everyone else. */
   where: WhereItGoes | null;
-  /** The broker who brought it, with their rate (admins). */
+  /** The broker it goes to, with their rate: their client's trip (admins). */
   broker: { name: string; rateBps: number | null } | null;
   /** The save area. */
   children: ReactNode;
@@ -223,7 +223,7 @@ export function ComposerMoney({
                     <Line
                       label={
                         <>
-                          {broker.name}
+                          Broker commission · {broker.name}
                           <span className="text-muted-foreground">
                             {" "}
                             · {broker.rateBps === null ? "no rate set" : formatBps(broker.rateBps)}

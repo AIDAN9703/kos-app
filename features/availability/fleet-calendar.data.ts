@@ -33,9 +33,9 @@ import { findImportClashes } from "./queries/imported-events.reads";
  * passes the free boats' ids, in fit order, and the rows are just those.
  *
  * Admins see everything. A broker (5.1) gets the same grid, read-only:
- * - guests' names and links only on their own trips; every other trip,
- *   unassigned ones included, reads "Booked" or "Held" (scopeGridItem)
- * - no block notes or imported summaries
+ * - guests' names and links only on their own trips; every other trip and
+ *   hold, unassigned ones included, every block and every imported event is
+ *   just "Busy" for its hours (scopeGridItem)
  * - no owners' names: the owner filter is the admin's, and a broker's
  *   ?owner is ignored, as in Find a free boat
  * - trips open, and new ones start, under /brokers/trips; boats don't open.
@@ -125,7 +125,7 @@ export async function getFleetCalendar(
   const guests = await listTripGuestNames(db, [...opens]);
 
   const byBoat = new Map<string, GridItem[]>();
-  for (const i of items) {
+  for (const [n, i] of items.entries()) {
     const gridItem: GridItem = scopeGridItem(
       {
         id: i.id,
@@ -144,7 +144,8 @@ export async function getFleetCalendar(
         ownerAsked: i.ownerAsked ?? false,
       },
       viewer,
-      opens
+      opens,
+      `busy-${n}`
     );
     byBoat.set(i.boatId, [...(byBoat.get(i.boatId) ?? []), gridItem]);
   }
@@ -178,5 +179,6 @@ export async function getFleetCalendar(
     tripsBase: tripsBaseFor(user, portal),
     // Boat pages are the admin's.
     opensBoats: portal === "admin" && user.isAdmin,
+    othersBusy: !viewer.viewAll,
   };
 }

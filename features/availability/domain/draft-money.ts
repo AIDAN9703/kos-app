@@ -37,8 +37,8 @@ export function draftEconomics(i: {
   lines: readonly DraftLine[];
   boats: readonly DraftBoat[];
   serviceFeeBps: Bps;
-  /** The rate of the broker who brought it, for the commission estimate. */
-  broughtRateBps?: Bps | null;
+  /** The rate of the broker it goes to (their client's), for the commission estimate. */
+  brokerRateBps?: Bps | null;
 }): DraftEconomics {
   const facts: TripMoneyFacts = {
     tripId: "draft",
@@ -76,7 +76,7 @@ export function draftEconomics(i: {
       payLater: false,
     },
   };
-  const econ = tripEconomics(facts, { broughtRateBps: i.broughtRateBps ?? null });
+  const econ = tripEconomics(facts, { brokerRateBps: i.brokerRateBps ?? null });
   return {
     ...econ,
     keepsPercent: percentOf(econ.kosKeepsCents, econ.grossCents),

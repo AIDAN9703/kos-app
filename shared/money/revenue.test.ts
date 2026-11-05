@@ -180,12 +180,12 @@ describe("tripEconomics", () => {
   });
 });
 
-describe("tripEconomics with the brought broker's rate", () => {
+describe("tripEconomics with the assigned broker's rate", () => {
   const noRows = (f: Partial<TripMoneyFacts> = {}) => facts({ commissions: [], ...f });
 
   it("estimates the commission as the rate of KOS keeps when none is recorded (PORTALS 8.2)", () => {
     // KOS keeps $475.76 × 20% = $95.152 → $95.15; net = 47,576 − 9,515 − 7,530
-    expect(tripEconomics(noRows(), { broughtRateBps: 2000 })).toMatchObject({
+    expect(tripEconomics(noRows(), { brokerRateBps: 2000 })).toMatchObject({
       kosKeepsCents: 47_576,
       commissionCents: 9_515,
       commissionEstimated: true,
@@ -194,7 +194,7 @@ describe("tripEconomics with the brought broker's rate", () => {
   });
 
   it("uses the recorded commissions over the rate", () => {
-    expect(tripEconomics(facts(), { broughtRateBps: 2000 })).toMatchObject({
+    expect(tripEconomics(facts(), { brokerRateBps: 2000 })).toMatchObject({
       commissionCents: 7_000,
       commissionEstimated: false,
       kosNetCents: 33_046,
@@ -202,14 +202,14 @@ describe("tripEconomics with the brought broker's rate", () => {
   });
 
   it("estimates nothing with no rate, on a loss, or on a lost trip", () => {
-    expect(tripEconomics(noRows(), { broughtRateBps: null })).toMatchObject({
+    expect(tripEconomics(noRows(), { brokerRateBps: null })).toMatchObject({
       commissionCents: 0,
       commissionEstimated: false,
     });
     const loss = noRows({ boats: [boat({ ownerPayCents: 250_000 })] });
-    expect(tripEconomics(loss, { broughtRateBps: 2000 }).commissionCents).toBe(0);
+    expect(tripEconomics(loss, { brokerRateBps: 2000 }).commissionCents).toBe(0);
     const lost = noRows({ stage: "LOST", payments: [], closedAt: new Date() });
-    expect(tripEconomics(lost, { broughtRateBps: 2000 })).toMatchObject({
+    expect(tripEconomics(lost, { brokerRateBps: 2000 })).toMatchObject({
       commissionCents: 0,
       kosNetCents: 0,
     });
@@ -217,7 +217,7 @@ describe("tripEconomics with the brought broker's rate", () => {
 
   it("counts a cancelled commission as none recorded", () => {
     const cancelled = noRows({ commissions: [{ amountCents: 9_999, status: "CANCELLED" }] });
-    expect(tripEconomics(cancelled, { broughtRateBps: 1000 })).toMatchObject({
+    expect(tripEconomics(cancelled, { brokerRateBps: 1000 })).toMatchObject({
       commissionCents: 4_758,
       commissionEstimated: true,
     });

@@ -11,15 +11,24 @@ describe("draftEconomics", () => {
   ];
   const boats = [{ ownerIsHouse: false, ownerPayCents: 240_000, captainCostCents: 25_000 }];
 
-  it("works out KOS keeps and the brought broker's commission as the saved trip would", () => {
-    const e = draftEconomics({ lines, boats, serviceFeeBps: 399, broughtRateBps: 2000 });
+  it("works out KOS keeps as the saved trip would", () => {
+    const e = draftEconomics({ lines, boats, serviceFeeBps: 399 });
     expect(e.grossCents).toBe(333_808);
     expect(e.kosKeepsCents).toBe(48_808);
     expect(e.keepsPercent).toBe("14.6%");
-    expect(e.commissionCents).toBe(9_762);
-    expect(e.commissionEstimated).toBe(true);
+    expect(e.commissionCents).toBe(0);
     expect(e.stripeFeesCents).toBe(0);
     expect(e.lowMargin).toBe(false);
+  });
+
+  it("estimates the commission of the broker it goes to, at their rate", () => {
+    const e = draftEconomics({ lines, boats, serviceFeeBps: 399, brokerRateBps: 2000 });
+    expect(e.kosKeepsCents).toBe(48_808);
+    expect(e.commissionCents).toBe(9_762);
+    expect(e.commissionEstimated).toBe(true);
+    expect(
+      draftEconomics({ lines, boats, serviceFeeBps: 399, brokerRateBps: null }).commissionCents
+    ).toBe(0);
   });
 
   it("pays a KOS fleet boat's owner nothing, whatever was typed", () => {

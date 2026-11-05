@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactWhen, leadAsk, paidState, receivedWords } from "./row-words";
+import { compactWhen, leadAsk, paidState, receivedWords, tripPaidState } from "./row-words";
 
 const TZ = "America/New_York";
 const at = (iso: string) => new Date(iso);
@@ -104,5 +104,37 @@ describe("paidState (the Paid column)", () => {
     expect(paidState("PARTLY_REFUNDED", false)).toBe("REFUNDED");
     expect(paidState("REFUNDED", false)).toBe("REFUNDED");
     expect(paidState("DEPOSIT_PAID", true)).toBe("OVERDUE");
+  });
+});
+
+describe("tripPaidState (a trip's Paid cell)", () => {
+  const money = (o: Partial<Parameters<typeof tripPaidState>[1]> = {}) => ({
+    totalCents: 100_000,
+    paidCents: 0,
+    status: "UNPAID" as const,
+    overdue: false,
+    ...o,
+  });
+
+  it("says nothing until the trip is priced", () => {
+    expect(tripPaidState("REQUESTED", money({ totalCents: 0 }))).toBeNull();
+    expect(tripPaidState("QUOTED", money())).toBe("UNPAID");
+  });
+
+  it("says nothing on a Lost or Cancelled trip that took no money", () => {
+    expect(tripPaidState("LOST", money())).toBeNull();
+    expect(tripPaidState("CANCELLED", money())).toBeNull();
+    expect(
+      tripPaidState("CANCELLED", money({ paidCents: 50_000, status: "PARTLY_REFUNDED" }))
+    ).toBe("REFUNDED");
+  });
+
+  it("reads the money otherwise", () => {
+    expect(tripPaidState("RESERVED", money({ paidCents: 50_000, status: "DEPOSIT_PAID" }))).toBe(
+      "DEPOSIT"
+    );
+    expect(tripPaidState("CONFIRMED", money({ status: "DEPOSIT_PAID", overdue: true }))).toBe(
+      "OVERDUE"
+    );
   });
 });

@@ -63,7 +63,7 @@ describe("recordRoleChange", () => {
     );
   });
 
-  it("takes the broker row out of the pickers when the broker role is taken away", async () => {
+  it("retires the broker row when the broker role is taken away", async () => {
     await recordRoleChange(ctx(admin), {
       userId: "user-1",
       before: ["broker", "captain"],

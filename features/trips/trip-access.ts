@@ -20,7 +20,7 @@ export interface TripViewer {
   userId: string;
   basePath: "/admin/trips" | "/brokers/trips";
   canAssign: boolean;
-  /** The team's changes (trip:edit): any stage, Brought by, no-show, reopen, cancel. */
+  /** The team's changes (trip:edit): any stage, no-show, reopen, cancel. */
   canEdit: boolean;
   /** The owner's yes, Ask again, captain and crew (trip:confirm). */
   canConfirm: boolean;

@@ -324,7 +324,7 @@ export function CalendarView({
                   {vm.canBlock ? " Drag across a row to block days." : ""}
                 </p>
                 {/* The boat page's key too, so both calendars name things alike. */}
-                <CalendarLegend />
+                <CalendarLegend othersBusy={vm.othersBusy} />
               </div>
             </>
           )}

@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { brokers } from "../tables/brokers.table";
 import { commissions } from "../tables/commissions.table";
-import { trips } from "../tables/trips.table";
+import { customers } from "../tables/customers.table";
 import { users } from "../tables/users.table";
 
 export const brokersRelations = relations(brokers, ({ one, many }) => ({
@@ -9,7 +9,7 @@ export const brokersRelations = relations(brokers, ({ one, many }) => ({
     fields: [brokers.userId],
     references: [users.id],
   }),
-  /** Trips this broker brought in. */
-  trips: many(trips),
+  /** Guests who are this broker's clients. */
+  clients: many(customers),
   commissions: many(commissions),
 }));

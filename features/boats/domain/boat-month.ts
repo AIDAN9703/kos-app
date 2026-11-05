@@ -35,7 +35,8 @@ export interface MonthCell {
   label: string;
 }
 
-const RANK: Record<GridItemKind, number> = { trip: 0, hold: 1, block: 2, import: 3 };
+// Busy is a broker's (calendar-scope); the boat page is the admin's, who never gets it.
+const RANK: Record<GridItemKind, number> = { trip: 0, hold: 1, block: 2, import: 3, busy: 4 };
 
 function cellText(p: PlacedItem): string {
   switch (p.item.kind) {

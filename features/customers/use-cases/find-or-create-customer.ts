@@ -1,16 +1,17 @@
+import { logEvent } from "@/features/history/log";
 import {
   normalizeEmail,
   isRelayAddress,
   normalizePhone,
   phoneDigits,
 } from "@/shared/domain/contact";
+import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
-import type { Ctx, UseCase } from "@/shared/lib/use-case";
+import type { UseCase } from "@/shared/lib/use-case";
 import type { ContactInput, CustomerRow, NewCustomer } from "../customer.types";
-import { ALREADY_A_GUEST } from "../domain/guest-box";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
-import { brokerOf } from "./broker-clients";
+import { brokerOf, refuseOthersGuests } from "./broker-clients";
 import { applyConsent } from "./record-consent";
 
 export interface FindOrCreateCustomerInput extends ContactInput {
@@ -18,6 +19,9 @@ export interface FindOrCreateCustomerInput extends ContactInput {
   smsConsent?: { given: boolean; source: string };
   marketingConsent?: { given: boolean; source: string };
 }
+
+/** How an existing customer was found: by the user's own login, by email, or by phone alone. */
+export type CustomerMatch = "USER" | "EMAIL" | "PHONE";
 
 /** The contact as it will be stored: trimmed, the email lowercased, a relay address set apart. */
 export interface CleanContact {
@@ -73,21 +77,6 @@ function samePhone(stored: string | null, digits: string | null): boolean {
 }
 
 /**
- * A broker reaches only their own clients: an email or a phone that is any
- * other customer's is refused before anything is made, filled in or shown,
- * and the team adds that trip.
- */
-async function refuseOthersGuests(ctx: Ctx, brokerUserId: string, c: CleanContact): Promise<void> {
-  const byEmail = c.email ? await customerReads.findCustomerByEmail(ctx.tx, c.email) : null;
-  const byPhone = c.digits ? await customerReads.findCustomersByPhone(ctx.tx, c.digits) : [];
-  const matches = [...(byEmail ? [byEmail] : []), ...byPhone].map((m) => m.id);
-  const theirs = await customerReads.clientIdsOf(ctx.tx, brokerUserId, matches);
-  if (matches.some((id) => !theirs.has(id))) {
-    throw new AccessDenied(ALREADY_A_GUEST);
-  }
-}
-
-/**
  * The customer for these contact details (rule 2.1): the user's own customer
  * when a userId is given; else the one with this (non-relay) email; else the
  * only one with these phone digits; else a new one.
@@ -105,11 +94,12 @@ async function refuseOthersGuests(ctx: Ctx, brokerUserId: string, c: CleanContac
  *
  * A user is linked only on a new customer: an existing customer joins a user
  * through a verified email (linkCustomerToUser). Consent not given withdraws
- * nothing.
+ * nothing. A new customer a broker adds is their client, linked to their
+ * broker record. `matchedBy` says how an existing one was found (null: new).
  */
 export const findOrCreateCustomer: UseCase<
   FindOrCreateCustomerInput,
-  { customerId: string; created: boolean }
+  { customerId: string; created: boolean; matchedBy: CustomerMatch | null }
 > = async (ctx, input) => {
   if (ctx.actor.kind === "GUEST" && input.userId && input.userId !== ctx.actor.userId) {
     throw new AccessDenied(undefined, 403);
@@ -125,24 +115,30 @@ export const findOrCreateCustomer: UseCase<
   if (c.email) await customerWrites.lockContactKey(ctx.tx, `email:${c.email}`);
   if (c.digits) await customerWrites.lockContactKey(ctx.tx, `phone:${c.digits}`);
   const broker = brokerOf(ctx.actor);
-  if (broker) await refuseOthersGuests(ctx, broker, c);
+  if (broker) await refuseOthersGuests(ctx.tx, broker, c);
 
   let found: CustomerRow | null = null;
-  let matchedByUser = false;
+  let matchedBy: CustomerMatch | null = null;
   if (input.userId) {
     found = await customerReads.findCustomerByUser(ctx.tx, input.userId);
-    matchedByUser = found !== null;
+    if (found) matchedBy = "USER";
   }
-  if (!found && c.email) found = await customerReads.findCustomerByEmail(ctx.tx, c.email);
+  if (!found && c.email) {
+    found = await customerReads.findCustomerByEmail(ctx.tx, c.email);
+    if (found) matchedBy = "EMAIL";
+  }
   if (!found && c.digits) {
     const byPhone = await customerReads.findCustomersByPhone(ctx.tx, c.digits);
     // Only an unambiguous phone match, and never one that belongs to a different email.
-    if (byPhone.length === 1 && (c.email === null || byPhone[0].email === null)) found = byPhone[0];
+    if (byPhone.length === 1 && (c.email === null || byPhone[0].email === null)) {
+      found = byPhone[0];
+      matchedBy = "PHONE";
+    }
   }
 
   let customer: CustomerRow;
   let created = false;
-  const trusted = ctx.actor.kind === "STAFF" || matchedByUser;
+  const trusted = ctx.actor.kind === "STAFF" || matchedBy === "USER";
   if (found) {
     // Locked, and the blanks read from the locked row: a concurrent fill can't be overwritten.
     customer = await customerWrites.lockCustomer(ctx.tx, found.id);
@@ -156,6 +152,7 @@ export const findOrCreateCustomer: UseCase<
       await customerWrites.updateCustomer(ctx.tx, customer.id, { ...patch, updatedAt: ctx.now });
     }
   } else {
+    const record = broker ? await customerReads.getOwnBrokerRecord(ctx.tx, broker) : null;
     customer = await customerWrites.insertCustomer(ctx.tx, {
       name: c.name || c.email?.split("@")[0] || "Guest",
       email: c.email,
@@ -164,11 +161,21 @@ export const findOrCreateCustomer: UseCase<
       socialHandle: c.socialHandle,
       company: c.company,
       userId: input.userId ?? null,
+      brokerId: record?.id ?? null,
       source: input.source,
       createdAt: ctx.now,
       updatedAt: ctx.now,
     });
     created = true;
+    if (record) {
+      await logEvent(ctx, {
+        customerId: customer.id,
+        type: EVENT_TYPES.CUSTOMER_BROKER_SET,
+        summary: `Client of ${record.name}`,
+        before: { brokerId: null },
+        after: { brokerId: record.id },
+      });
+    }
   }
 
   const consents: { kind: "SMS" | "MARKETING_EMAIL"; source: string }[] = [];
@@ -186,5 +193,5 @@ export const findOrCreateCustomer: UseCase<
     const current = await customerWrites.lockCustomer(ctx.tx, customer.id);
     await applyConsent(ctx, current, { ...consent, given: true });
   }
-  return { customerId: customer.id, created };
+  return { customerId: customer.id, created, matchedBy };
 };

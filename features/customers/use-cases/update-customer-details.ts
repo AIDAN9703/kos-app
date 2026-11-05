@@ -5,6 +5,7 @@ import {
   loginEmailToFollow,
   normalizeEmail,
   normalizePhone,
+  phoneDigits,
 } from "@/shared/domain/contact";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
@@ -13,7 +14,7 @@ import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import type { CustomerRow, NewCustomer } from "../customer.types";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
-import { brokerOf } from "./broker-clients";
+import { brokerOf, refuseOthersGuests } from "./broker-clients";
 
 type DetailsPatch = Partial<
   Pick<CustomerRow, "name" | "email" | "phone" | "company" | "notes" | "socialHandle">
@@ -79,9 +80,10 @@ async function refuseUnfollowedEmail(
 
 /**
  * Staff edit a customer's details (customer:edit). Logged with before and
- * after. A broker edits only a client who is theirs alone (every trip and
- * lead on them is theirs) and has no login of their own: anyone else's is
- * the team's.
+ * after. A broker edits only their own client, when the client has no login
+ * of their own (then it's the team's); anyone else's is "not found", and an
+ * email or a phone that is anyone's but their own clients' is the team's
+ * (refuseOthersGuests, as Add client refuses it).
  */
 export const updateCustomerDetails: UseCase<
   { customerId: string; patch: DetailsPatch },
@@ -96,8 +98,11 @@ export const updateCustomerDetails: UseCase<
   const broker = brokerOf(ctx.actor);
   if (
     broker &&
-    (customer.userId !== null || !(await customerReads.isOnlyClientOf(ctx.tx, broker, customer.id)))
+    !(await customerReads.clientIdsOf(ctx.tx, broker, [customer.id])).has(customer.id)
   ) {
+    throw new AccessDenied("That customer doesn't exist.", 404);
+  }
+  if (broker && customer.userId !== null) {
     throw new AccessDenied("Only the KOS team can change this guest.");
   }
 
@@ -105,6 +110,14 @@ export const updateCustomerDetails: UseCase<
     (key) => (customer[key as keyof CustomerRow] ?? null) !== (clean[key] ?? null)
   );
   if (changed.length === 0) return;
+
+  if (broker && (changed.includes("email") || changed.includes("phone"))) {
+    const contact = {
+      email: changed.includes("email") ? (clean.email ?? null) : null,
+      digits: changed.includes("phone") ? phoneDigits(clean.phone) : null,
+    };
+    await refuseOthersGuests(ctx.tx, broker, contact, customer.id);
+  }
 
   if (changed.includes("email") && customer.userId !== null) {
     await refuseUnfollowedEmail(ctx, customer.userId, clean.email ?? null);

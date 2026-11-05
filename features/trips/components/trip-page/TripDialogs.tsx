@@ -14,7 +14,7 @@ import { AnswerForOwnerDialog } from "../AnswerForOwnerDialog";
 import { dayWords } from "../shared/when-words";
 import { CancelRefundDialog } from "./CancelRefundDialog";
 import { LostDialog, MoveOrRefundDialog, PayLaterDialog } from "./close-dialogs";
-import { CommissionDialog, CostsDialog, OwnerPayDialog, ScheduleDialog } from "./money-dialogs";
+import { CostsDialog, OwnerPayDialog, ScheduleDialog } from "./money-dialogs";
 import { OfferBoatDialog } from "./OfferBoatDialog";
 import { pageRights } from "./trip-page-rules";
 import { useTripRunner } from "./TripRunner";
@@ -29,7 +29,6 @@ export type TripDialog =
   | { kind: "owner-pay"; tripBoatId: string }
   | { kind: "costs" }
   | { kind: "schedule" }
-  | { kind: "commission" }
   | { kind: "record-payment" }
   | { kind: "refund"; paymentId: string; amountCents?: number; reason?: RefundReason }
   | { kind: "correct"; paymentId: string }
@@ -108,8 +107,6 @@ function Host({
       return <CostsDialog trip={trip} onClose={close} />;
     case "schedule":
       return <ScheduleDialog trip={trip} onClose={close} />;
-    case "commission":
-      return <CommissionDialog trip={trip} onClose={close} />;
     case "record-payment":
       return <RecordPaymentDialog trip={trip} open onOpenChange={(o) => !o && close()} />;
     case "refund": {

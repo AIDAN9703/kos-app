@@ -8,10 +8,9 @@ import { SegmentedPills } from "@/shared/admin/filters";
 import { EditRow, RowField } from "@/shared/components/EditRow";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
-import type { CommissionPaidVia } from "@/shared/domain/values";
-import { formatBps } from "@/shared/money/cents";
 import { updateBrokerAction } from "../brokers.actions";
 import type { BrokerRatesVM } from "../commissions.types";
+import { rateLine } from "../domain/broker-rates";
 
 type Broker = BrokerRatesVM["brokers"][number];
 type Team = "team" | "outside";
@@ -21,26 +20,14 @@ interface Draft {
   team: Team;
 }
 
-const PAID_WORDS: Record<CommissionPaidVia, string> = {
-  PAYROLL: "Paid through payroll",
-  ZELLE: "Paid by Zelle",
-};
-
-/** "10% · Team · Paid through payroll", "Set on each trip · Outside · Paid by Zelle". */
-function rateLine(b: Broker): string {
-  return [
-    b.rateBps !== null ? formatBps(b.rateBps) : "Set on each trip",
-    b.isTeam ? "Team" : "Outside",
-    PAID_WORDS[b.paidVia],
-  ].join(" · ");
-}
-
 /**
- * Broker rates on Money > Commissions (PORTALS 9.9): every active broker's
- * usual rate and whether they're on the team, one pencil row each, and Save
- * sends both. How they're paid follows team or outside, the same rule
- * payroll and Mark paid use, so it isn't a setting of its own. A booked trip
- * keeps the rate it was booked at. Staff without commission:manage read.
+ * Broker rates on Money > Commissions (PORTALS 9.9): every active broker
+ * record's usual rate and whether it's on the team, one pencil row each, and
+ * Save sends both. Only an outside broker who signs in, and isn't an admin,
+ * has clients and earns, by Zelle; any other record says it doesn't earn
+ * (rateLine), and the server refuses a switch that would break that. A
+ * booked trip keeps the rate it was booked at. Staff without
+ * commission:manage read.
  */
 export function BrokerRatesPanel({ rates }: { rates: BrokerRatesVM }) {
   // A trip's link to #broker-rates (CommissionsTab's wrapper) lands on Money's skeleton
@@ -55,7 +42,7 @@ export function BrokerRatesPanel({ rates }: { rates: BrokerRatesVM }) {
   if (rates.brokers.length === 0) {
     return (
       <GlassPanel title="Broker rates">
-        <EmptyLine>No brokers yet. Add one from People.</EmptyLine>
+        <EmptyLine>No brokers yet. Add one from People, as staff with the Broker role.</EmptyLine>
       </GlassPanel>
     );
   }
@@ -105,9 +92,9 @@ function RateRow({ broker, canEdit }: { broker: Broker; canEdit: boolean }) {
       edit={(draft, set) => (
         <>
           <RowField
-            label="Commission %, empty to set it on each trip"
+            label="Commission %, empty for none"
             htmlFor={inputId}
-            hint="A booked trip keeps the rate it was booked at."
+            hint="Of what KOS keeps. A booked trip keeps the rate it was booked at."
           >
             <Input
               id={inputId}
@@ -120,7 +107,10 @@ function RateRow({ broker, canEdit }: { broker: Broker; canEdit: boolean }) {
               autoFocus
             />
           </RowField>
-          <Field label="Team or outside">
+          <Field
+            label="Team or outside"
+            hint="Only an outside broker who signs in, and isn't an admin, has clients and earns."
+          >
             <SegmentedPills<Team>
               label="Team or outside"
               options={[

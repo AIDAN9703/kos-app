@@ -101,6 +101,7 @@ function blankCustomer(c: Partial<CustomerRow>): CustomerRow {
     company: null,
     notes: null,
     userId: null,
+    brokerId: null,
     source: "booking",
     stripeCustomerId: null,
     marketingConsentAt: null,

@@ -18,9 +18,11 @@ import {
 /**
  * Keeps the trip's BROUGHT commission in step with it (commissionSteps):
  * written with the broker's rate frozen when the trip is booked, locked when
- * it's Completed or Cancelled, cancelled when it's Lost or brought by someone
- * else. Called inside the trip's transaction, with the trip locked, by every
- * stage move (moveStage) and by Brought by. Not a door's: it asks for no
+ * it's Completed or Cancelled, cancelled when it's Lost or assigned to
+ * someone else. The broker is whoever the trip is assigned to, when they're
+ * a broker (getCommissionTrip): the team, admins included, never earns.
+ * Called inside the trip's transaction, with the trip locked, by every stage
+ * move (moveStage) and every change of assignee. Not a door's: it asks for no
  * permission of its own, since the caller has.
  */
 export const syncTripCommission: UseCase<{ tripId: string }, void> = async (ctx, input) => {
@@ -28,14 +30,14 @@ export const syncTripCommission: UseCase<{ tripId: string }, void> = async (ctx,
   if (!trip) return;
   const rows = await lockTripCommissions(ctx.tx, input.tripId);
   // Most trips: no broker and nothing owed.
-  if (!trip.broughtBy && !rows.some((r) => r.status === "OWED")) return;
+  if (!trip.broker && !rows.some((r) => r.status === "OWED")) return;
 
   const facts = await loadOneTripMoneyFacts(ctx.tx, input.tripId);
   if (!facts) return;
   const timezone = (await getTripTimezone(ctx.tx, input.tripId)) ?? DEFAULT_TIMEZONE;
   const steps = commissionSteps({
     stage: trip.stage,
-    broughtBy: trip.broughtBy && { brokerId: trip.broughtBy.brokerId, rateBps: trip.broughtBy.rateBps },
+    broker: trip.broker && { brokerId: trip.broker.brokerId, rateBps: trip.broker.rateBps },
     rows,
     kosKeepsCents: tripEconomics({ ...facts, commissions: [] }).kosKeepsCents,
     boats: facts.boats,
@@ -51,7 +53,7 @@ export const syncTripCommission: UseCase<{ tripId: string }, void> = async (ctx,
 };
 
 const CANCELLED_WHY = {
-  BROKER_CHANGED: "someone else brought it",
+  BROKER_CHANGED: "the trip was reassigned",
   LOST: "the trip was lost",
   NOT_BOOKED: "the trip isn't booked",
 } as const;

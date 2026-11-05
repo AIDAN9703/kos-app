@@ -9,8 +9,10 @@ test database. Nothing here touches the live site, real guests or real owners.
 - **Texts** are off. The terminal prints what would have been sent.
 - **Payments** are in Stripe test mode. Use the card 4242 4242 4242 4242, any future
   date and any CVC.
-- **The trial data is small:** 5 trips (2 Completed, 2 Lost, 1 Reserved), 224 boats
-  (223 under KOS fleet), one owner with a boat of their own, and 3 brokers.
+- **The trial data is small:** 7 trips (2 Completed, 2 Confirmed, 1 Reserved, 2 Lost),
+  225 boats (223 under KOS fleet), two owners with a boat of their own, and 3 broker
+  records. Only the test broker can have clients and earn: Aidan's is a team record,
+  and Chris Klain's has no login.
 
 ---
 
@@ -45,8 +47,9 @@ every new broker login is an outside broker. Sign in as the test broker
 3. Open a private window, sign in with that email (the code is in the terminal again),
    and go to `http://localhost:3000/brokers`.
 
-A new broker starts with an empty list: their trips are the ones they make, and the
-leads and trips the team assigns to them. Section 5 has what to try.
+A new broker starts with no clients and an empty list. Their clients are the guests
+they add, and every new trip or lead for one of them comes to them, whoever makes it.
+Section 5 walks through it.
 
 ---
 
@@ -64,11 +67,11 @@ the price editor. There's no page-wide Edit mode any more.
 | Page | Worth trying |
 |---|---|
 | **Today** | <ul><li>The hero's chips. KOS keeps opens Money > Report, Waiting on owners opens Trips.</li><li>Needs you, with Mine or Everyone, and each row's one button.</li><li>Next 7 days.</li></ul> |
-| **Trips** | <ul><li>The lanes and the Next column. Open the Reserved trip: its money card, the owner line, and the timeline, where automatic steps carry an Auto chip.</li><li>On that trip, set Brought by to your broker. The card shows their commission as an estimate.</li><li>Cancel and refund on a test trip with a Zelle part you don't tick as sent. It waits in Money > To pay.</li></ul> |
+| **Trips** | <ul><li>The lanes and the Next column. Open the Reserved trip: its money card, the owner line, and the timeline, where automatic steps carry an Auto chip.</li><li>A broker's trip has a small Broker tag in Assigned (section 5 makes one).</li><li>Cancel and refund on a test trip with a Zelle part you don't tick as sent. It waits in Money > To pay.</li></ul> |
 | **Calendar** | <ul><li>Boats × days, with region, size and owner filters.</li><li>Find a free boat for a date, a start and a length.</li><li>Drag across a row to block dates.</li></ul> |
 | **Boats** | <ul><li>The list's filters (Live, region, owner, Ask or Pre-approved, No rate).</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
-| **People** | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers, Staff, Mailing list. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
-| **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, Going automatically, Waiting on a decision (Use $X), Problems.</li><li>Commissions: the payroll month with its arrows, one panel per broker, and Broker rates on the right (change a rate, then look at that broker's Activity). Report: the three statements, then Export CSV.</li></ul> |
+| **People** | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers, Staff, Mailing list. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>A guest's Broker row: "KOS", or "Client of …", with Move and Unlink in its ⋯ for a super admin (section 5).</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
+| **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, Going automatically, Waiting on a decision (Use $X), Problems.</li><li>Commissions: one panel per broker, and Broker rates on the right, where the records that can't earn read "Doesn't earn" (change the test broker's rate, then look at their Activity). The payroll month holds only the team's older commissions. Report: the three statements, then Export CSV.</li></ul> |
 
 **The gear (Settings).** Business rules, Add-ons, Campaigns, Blog, Regions and
 Automations.
@@ -106,12 +109,71 @@ trip page.
 
 ## 5. The broker portal
 
+Sign in as the test broker in a private window (section 2). Their bar has four pills:
+Trips, Clients, Calendar and Earnings. They start with no clients and no trips.
+
+**Walk through it.** Keep two windows side by side: yours (a super admin) and the
+private one, signed in as the test broker.
+
+1. **Give the broker a rate.** Yours: **Money** → **Commissions** → **Broker rates** (on
+   the right; on a phone, below the panels) → the pencil on "testbroker broker" →
+   Commission % `10` → **Save**. The row reads "10% · Outside · Paid by Zelle". With no
+   rate a broker earns nothing.
+2. **Add a client.** The broker's: **Clients** → the gold **+** → Name `Trial Client`,
+   Email a spare address of yours (like `you+client@gmail.com`), Phone empty → **Add**.
+   It says "Client added.", and their row lights up, with no trips yet.
+   - Add the same email again: "Already your client.", and nothing new.
+   - Add one with the email you sign in with: "Already a KOS guest. Ask the team.", and
+     nothing is made.
+3. **The broker quotes their client.** The broker's: **Trips** → the round **+** → in
+   the guest box type `Trial` and pick Trial Client → a date, a start, a length and
+   guests → a boat that shows a price → **Send the quote**. The trip is theirs, and
+   Clients now shows 1 trip, this one, Unpaid.
+   - The team's email about it ("KOS-…: a new trip from testbroker broker") goes only to
+     `ADMIN_ALERT_EMAIL`, which isn't set here, so the terminal running `npm run dev`
+     prints `[alert] Nobody to alert (…): KOS-…: a new trip from testbroker broker`
+     instead.
+4. **The team sees it as the broker's.** Yours: **Trips** → the new trip's Assigned reads
+   "testbroker broker" with a small Broker tag. Open it: the money card's Where it goes
+   has "Broker commission · testbroker broker", at "10% of KOS keeps · owed once booked".
+5. **Record the deposit.** Yours, on that trip: **Record payment** → Method Zelle (already
+   picked) → under Amount, tap "The deposit, $…" → **Record payment**. The trip is
+   Reserved and still the broker's, and their commission is written at 10%. The
+   broker's: **Earnings** lists it as an Estimate, and the row opens the trip;
+   **Clients** shows Deposit.
+6. **An admin logs a phone trip for the client.** Yours: **+** → **New trip or lead** →
+   type `Trial` in the guest box: the result reads "Client of testbroker broker"; pick
+   it → Channel **Phone** → Assigned to reads "testbroker broker (their broker)" → a
+   date and a boat → **Save draft**. It's the broker's: it shows in their Trips. The
+   price panel adds "Broker commission · testbroker broker · 10%".
+   - As a super admin you can pick yourself in Assigned to instead. For a plain admin
+     the field is read only: "Only a super admin can move a broker's trip."
+   - Pick Boatsetter or GetMyBoat as the channel and Assigned to reads "Me": marketplace
+     trips stay KOS's.
+7. **A website lead from the client.** In any window, open
+   `http://localhost:3000/contact` → Full name `Trial Client`, Email the client's
+   address, any Phone, tick "I agree to the Terms of Service" → **Send request**. The
+   lead lands in the broker's Trips, under New: the email matched their client.
+8. **Unlink the client, then link them back** (super admins). Yours: **People** →
+   **Guests** → open Trial Client → Details' **Broker** row reads "Client of testbroker
+   broker" → its **⋯** → **Unlink** (in red) → **Unlink**. It reads "KOS" now, and their
+   Activity says so.
+   - The broker's: **Clients** no longer lists them, but their trips stay the broker's,
+     in Trips and Earnings.
+   - Yours: a new trip for Trial Client now reads "Me" in Assigned to.
+   - The Broker row's **⋯** → **Move to a broker…** → testbroker broker → **Move**
+     links them back. Move to another broker lists only brokers who take clients, and
+     the trial has one.
+   - A plain admin sees the Broker row with no ⋯.
+9. **The broker's calendar.** The broker's: **Calendar**. Their own trips, and their
+   holds, show the guest. Everything else reads "Busy" with its hours and opens nothing.
+   Find a free boat says "Busy" and the hours for a busy boat, blocks included.
+
 | Page | Worth trying |
 |---|---|
-| **Trips** | <ul><li>One list of their own trips and leads: no Mine · Unassigned · All pills, no Claim and no Assigned column.</li><li>New trip or lead from the round +: pick a boat, see the price from its rate, add an add-on, and **Send the quote**. There's no Discount, Brought by, Assigned to or "I already have the owner's OK", and a charter typed under the boat's rate can't be saved.</li><li>The guest box finds only their own clients. Type the email of a guest who isn't theirs and save: it says "Already a KOS guest. Ask the team to add this trip for you." and makes nothing.</li></ul> |
-| **A trip** | <ul><li>Until it's booked (Requested or Quoted): change the details, the boats and the price, add a note, send the quote again.</li><li>No Record payment, Answer for the owner, Ask again, Captain or Crew, Discount, Mark lost, No-show, Reopen or Cancel. The owner line reads "the owner", and "The KOS team confirms with the owner." while an answer is out.</li><li>Once it's booked: no pencils. Email or Text to the guest, and the pay link, still go.</li></ul> |
-| **Calendar** | <ul><li>Every trip but their own reads "Booked" or "Held", with no guest. No owner filter.</li><li>Find a free boat.</li></ul> |
-| **Earnings** | <ul><li>Owed to you, Paid this year and Your rate.</li><li>A row per trip: Estimate, Owed or Paid.</li></ul> |
+| **Trips** | <ul><li>One list of the leads and trips assigned to them: no Mine · Unassigned · All pills, no Claim and no Assigned column.</li><li>New trip or lead has no Discount, Assigned to or "I already have the owner's OK", and a charter typed under the boat's rate can't be saved.</li><li>The guest box finds only their own clients. Type the email of a guest who isn't theirs and save: it says "Already a KOS guest. Ask the team." and makes nothing.</li></ul> |
+| **A trip** | <ul><li>Until it's booked (Requested or Quoted): change the details, the boats and the price, add a note, send the quote again.</li><li>No Record payment, Answer for the owner, Ask again, Captain or Crew, Discount, Mark lost, No-show, Reopen or Cancel. The owner line reads "the owner", and "The KOS team confirms with the owner." while an answer is out.</li><li>Once it's booked: no pencils. Email or Text to the guest, and the pay link, still go.</li><li>The timeline has no team alerts, and only their own commission's lines.</li></ul> |
+| **Earnings** | <ul><li>Owed to you, Paid this year and Your rate.</li><li>A row per trip: Estimate, Owed or Paid, opening the trip.</li></ul> |
 
 No owner's name shows anywhere in the broker portal. Search finds only the broker's own
 trips and leads. The bell lists only what they can do themselves on their own: a lead or
@@ -129,6 +191,10 @@ a trip request to answer, a quote about to lapse, a balance that's overdue.
 - whether to keep the extra code renames
 - the commission on a cancelled trip (with Luke). Built as: the broker's rate on what
   KOS kept after refunds.
+- referrers without a login (hotel desks, Chris Klain): they can't have clients or earn
+  until they get one. Keep Add person > Broker?
+- a broker made an admin: their unpaid commission is cancelled at the next change to
+  each trip
 - Luke's list: moving boats to their owners, trip 1003's payout, the 7 boats with no
   rate
 - Undo after a Needs you action

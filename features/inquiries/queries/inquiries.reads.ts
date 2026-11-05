@@ -16,7 +16,6 @@ import { alias } from "drizzle-orm/pg-core";
 import type { Queryable } from "@/database/client";
 import { boats, customers, inquiries, trips, users } from "@/database/schema";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
-import { parseRoles } from "@/shared/lib/auth/permissions";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { RegionId } from "@/shared/domain/values";
 import type { InquiryFilters, InquiryRow, StaffScope } from "../inquiry.types";
@@ -60,7 +59,6 @@ const rowColumns = {
   firstRepliedAt: inquiries.firstRepliedAt,
   convertedTripId: trips.id,
   closeReason: inquiries.closeReason,
-  createdByUserId: inquiries.createdByUserId,
   createdAt: inquiries.createdAt,
   dbNow: sql<Date>`now()`.mapWith((v: string | Date) => new Date(v)),
 };
@@ -201,24 +199,3 @@ export async function listInquiriesAwaitingReply(
   return raws.map((r) => toRow(r, null));
 }
 
-/** A user who can own inquiries and trips: an admin or a broker. Null when not staff. */
-export async function findStaffMember(
-  q: Queryable,
-  userId: string
-): Promise<{ userId: string; name: string; email: string } | null> {
-  const [row] = await q
-    .select({
-      id: users.id,
-      name: users.name,
-      email: users.email,
-      role: users.role,
-      banned: users.banned,
-    })
-    .from(users)
-    .where(eq(users.id, userId))
-    .limit(1);
-  if (!row || row.banned) return null;
-  const roles = parseRoles(row.role);
-  if (!roles.includes("admin") && !roles.includes("broker")) return null;
-  return { userId: row.id, name: row.name, email: row.email };
-}

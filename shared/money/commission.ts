@@ -6,13 +6,12 @@ import type { Bps, Cents, CommissionFact } from "./types";
 /**
  * Broker commissions (rule 2.6, PORTALS 8.2 and 10.1 rows 34–35, open question 4).
  *
- * Only the broker who brought the trip earns, a % of KOS keeps (the service fee
+ * Only the broker the trip is assigned to earns, a % of KOS keeps (the service fee
  * included). The rate is frozen on the trip when it's booked. Until the trip is
  * done the amount is an estimate, worked out again from KOS keeps as the price,
  * refunds and costs change. Completed locks it. A Cancelled trip pays the frozen
  * rate of what KOS kept after its refunds, worked out until it's paid. A Lost
- * trip pays none. It's payable the day after (payable_on), outside brokers by
- * Zelle and team brokers through payroll.
+ * trip pays none. It's payable the day after (payable_on), by Zelle.
  */
 
 /** A broker's share of KOS keeps on the trip. Nothing on a loss. */

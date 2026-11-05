@@ -149,7 +149,6 @@ export const assistantTools = {
         channel: CHANNEL_LABELS[t.channel],
         customer: { name: t.customer.name, email: t.customer.email, phone: t.customer.phone, hasAccount: t.customer.hasAccount },
         assignedTo: t.staff?.name ?? null,
-        broughtBy: t.broughtBy?.name ?? null,
         region: t.regionId,
         occasion: t.occasion,
         guestNotes: t.guestNotes,

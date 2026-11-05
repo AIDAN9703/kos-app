@@ -128,7 +128,6 @@ export const createTripSchema = z.object({
   // No inquiryId: only convertInquiry links a trip to an inquiry (it checks
   // access to the inquiry and marks it Converted).
   staffUserId: id.nullish(),
-  broughtByBrokerId: id.nullish(),
   occasion: note(200),
   guestNotes: note(5000),
   staffNotes: note(5000),
@@ -302,8 +301,6 @@ export const sendBalanceLinkSchema = z.object({
   email: z.boolean(),
   sms: z.boolean(),
 });
-
-export const setBroughtBySchema = z.object({ tripId: id, brokerId: id.nullable() });
 
 export const addTripNoteSchema = z.object({
   tripId: id,

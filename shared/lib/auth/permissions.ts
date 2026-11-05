@@ -25,7 +25,7 @@ export const statement = {
     "view-all",
     "create",
     "draft", // change a trip until it's booked: its details, boats and notes
-    "edit", // change a trip at any stage, and the team's changes: Brought by, no-show, reopen, cancel
+    "edit", // change a trip at any stage, and the team's changes: no-show, reopen, cancel
     "price",
     "send",
     "claim",
@@ -113,6 +113,11 @@ export function parseRoles(value: string | null | undefined): Role[] {
     .map((role) => role.trim())
     .filter((role): role is Role => KNOWN_ROLES.has(role));
   return parsed.length > 0 ? parsed : [DEFAULT_ROLE];
+}
+
+/** An admin or a super admin: on the team (a super admin is an admin too). Roles or People's chips. */
+export function hasAdminRole(list: readonly string[]): boolean {
+  return list.includes("admin") || list.includes("superadmin");
 }
 
 /** Inverse of parseRoles; "customer" only when nothing else applies. */

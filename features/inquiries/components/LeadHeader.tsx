@@ -6,6 +6,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
 import { ReasonChips } from "@/features/payments/components/staff/ReasonChips";
+import {
+  assignLock,
+  assignOptions,
+  type AssignChoices,
+} from "@/features/pipeline/domain/assign-picker";
 import { AssigneeControl } from "@/features/trips/components/shared/Assignee";
 import { ContactLine } from "@/features/trips/components/shared/ContactLine";
 import { GLASS_HERO_SIZES, GlassHero, RecordTitle } from "@/shared/admin/components/glass";
@@ -79,11 +84,12 @@ export interface LeadHeaderProps {
   phone: string | null;
   assigned: { userId: string; name: string } | null;
   viewerId: string;
-  staff: { userId: string; name: string }[];
+  /** Who it can be assigned to (the admin portal's inquiry:assign), else null. */
+  assign: AssignChoices | null;
   canAssign: boolean;
   canEdit: boolean;
-  /** The composer, started from this lead. */
-  buildHref: string;
+  /** The composer, started from this lead; null when the viewer can't build it (canBuild). */
+  buildHref: string | null;
   /** The page above: the trips board. */
   backHref: string;
 }
@@ -96,7 +102,8 @@ export interface LeadHeaderProps {
  * verbs: Reply in gold until someone has replied, Build the trip (gold once
  * they have, quiet before, for a lead taken by phone), and ⋯ with Close and
  * Reopen. Along the bottom, the trip's contact line: email, phone and
- * Assigned to. What they asked, the budget among it, is in the panel below.
+ * Assigned to (a broker's lead reads only for a plain admin: assignLock).
+ * What they asked, the budget among it, is in the panel below.
  */
 export function LeadHeader(p: LeadHeaderProps) {
   const { pending, run } = useRun();
@@ -106,7 +113,8 @@ export function LeadHeader(p: LeadHeaderProps) {
   const open = p.status === "NEW" || p.status === "REPLIED";
   const phone = formatPhoneNumberForDisplay(p.phone);
   const replyFirst = open && !p.replied && p.canEdit;
-  const canBuild = open && p.canEdit;
+  const buildHref = open && p.canEdit ? p.buildHref : null;
+  const assigned = p.assigned && { ...p.assigned, broker: p.assign?.assignedBroker ?? false };
 
   return (
     <GlassHero
@@ -165,14 +173,14 @@ export function LeadHeader(p: LeadHeaderProps) {
                 Reply
               </Button>
             ) : null}
-            {canBuild ? (
+            {buildHref ? (
               <Button
                 asChild
                 variant={replyFirst ? "glass" : "default"}
                 size="pill"
                 className="h-11 flex-1 sm:flex-none"
               >
-                <Link href={p.buildHref}>Build the trip</Link>
+                <Link href={buildHref}>Build the trip</Link>
               </Button>
             ) : null}
             {p.canEdit ? (
@@ -215,10 +223,15 @@ export function LeadHeader(p: LeadHeaderProps) {
         phone={phone}
         assignee={
           <AssigneeControl
-            assigned={p.assigned}
-            staff={p.canAssign ? p.staff : []}
+            assigned={assigned}
+            staff={
+              p.canAssign && p.assign
+                ? assignOptions(p.assign.admins, p.assign.clientBroker, p.assign.movesBrokers)
+                : []
+            }
             viewerId={p.viewerId}
             canAssign={p.canAssign}
+            lock={p.assign && assignLock(assigned, p.assign.movesBrokers, "lead")}
             busy={pending}
             onAssign={(userId) => run(() => assignInquiryAction(p.inquiryId, userId))}
           />

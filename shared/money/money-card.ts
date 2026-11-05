@@ -70,11 +70,9 @@ export interface MoneyCardFacts extends TripMoneyFacts {
   })[];
 }
 
-/** The broker who brought the trip. */
+/** The broker who earns the trip's commission: the outside broker it's assigned to. */
 export interface MoneyCardBroker {
   name: string;
-  /** Team brokers are paid through payroll, outside brokers by Zelle (open question 4). */
-  isTeam: boolean;
   /** The rate on this trip, of KOS keeps; null when none is set. */
   rateBps: Bps | null;
   /** The local day the commission is payable (the day after the trip), or null. */
@@ -87,8 +85,8 @@ export interface MoneyCardInput {
   today: LocalDate;
   /** The trip's time zone: payments are dated in it. */
   timezone: string;
-  /** Who brought it; null when KOS did. */
-  broughtBy: MoneyCardBroker | null;
+  /** The broker; null when the trip is KOS's. */
+  broker: MoneyCardBroker | null;
 }
 
 /** When a line's money moves. */
@@ -144,7 +142,7 @@ export interface MoneyCard {
   guest: MoneyCardLine[];
   /** Admins only (8.3). Empty for a Lost trip: nothing moved. */
   whereItGoes: MoneyCardLine[];
-  /** The broker's one line in place of Where it goes; null when KOS brought it. */
+  /** The broker's one line in place of Where it goes; null on KOS's own trip. */
   forBroker: MoneyCardLine | null;
   /** KOS keeps is under 8% of what the guest pays (8.5): the amber line shows. */
   lowMargin: boolean;
@@ -463,18 +461,15 @@ function feesDetail(named: readonly Named[]): string | null {
 }
 
 /**
- * The commission line (8.2, open question 4): only the broker who brought it
- * earns. Owed once the trip is booked, payable the day after it's done,
- * outside brokers by Zelle and team brokers through payroll. Without a
- * broker it reads "Brought by KOS".
+ * The commission line (8.2, open question 4): only the broker the trip is
+ * assigned to earns. Owed once the trip is booked, payable the day after
+ * it's done, by Zelle. None on KOS's own trip.
  */
-function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine {
+function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine | null {
   const f = i.facts;
-  const b = i.broughtBy;
+  const b = i.broker;
   const live = f.commissions.filter((c) => c.status !== "CANCELLED");
-  if (!b && live.length === 0) {
-    return line({ key: "commission", kind: "COMMISSION", label: "Brought by KOS", amountCents: 0 });
-  }
+  if (!b && live.length === 0) return null;
   const rate = b?.rateBps ?? null;
   const base = {
     key: "commission",
@@ -483,16 +478,13 @@ function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine {
     amountCents: outgoing(econ.commissionCents),
   };
   if (rate === null && live.length === 0) {
-    return line({ ...base, detail: "Brought it · No rate set" });
+    return line({ ...base, detail: "No rate set" });
   }
   // Locked when the trip is done; a Completed trip still reads "estimate" only before that.
   const estimate = econ.commissionEstimated && f.stage === "COMPLETED" && "estimate";
   const paid = live.length > 0 && live.every((c) => c.status === "PAID");
   const owed = !paid && (BOOKED_STAGES.includes(f.stage) || f.stage === "CANCELLED");
-  const payable = [
-    b?.payableOn && dayLabel(b.payableOn, i.today),
-    b && (b.isTeam ? "through payroll" : "by Zelle"),
-  ]
+  const payable = [b?.payableOn && dayLabel(b.payableOn, i.today), b && "by Zelle"]
     .filter(Boolean)
     .join(" ");
   const status = paid
@@ -504,12 +496,7 @@ function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine {
         : "owed";
   return line({
     ...base,
-    detail: detailOf([
-      b && "Brought it",
-      rate !== null && `${formatBps(rate)} of KOS keeps`,
-      estimate,
-      status,
-    ]),
+    detail: detailOf([rate !== null && `${formatBps(rate)} of KOS keeps`, estimate, status]),
     moves: paid
       ? { what: "PAID", on: null }
       : owed
@@ -529,7 +516,7 @@ function brokerCommissionDetail(
 ): string | null {
   const f = i.facts;
   const live = f.commissions.filter((c) => c.status !== "CANCELLED");
-  if (i.broughtBy?.rateBps === null && live.length === 0) return "No rate set";
+  if (i.broker?.rateBps === null && live.length === 0) return "No rate set";
   if (f.stage === "LOST") return null;
   if (econ.commissionEstimated) {
     return open
@@ -539,7 +526,7 @@ function brokerCommissionDetail(
         : null;
   }
   if (live.length > 0 && live.every((c) => c.status === "PAID")) return "paid";
-  const payableOn = i.broughtBy?.payableOn ?? null;
+  const payableOn = i.broker?.payableOn ?? null;
   return payableOn ? `owed, payable ${dayLabel(payableOn, i.today)}` : "owed";
 }
 
@@ -547,11 +534,11 @@ function brokerCommissionDetail(
 export function moneyCard(i: MoneyCardInput): MoneyCard {
   const f = i.facts;
   const money = tripMoney(f, i.today);
-  const econ = tripEconomics(f, { broughtRateBps: i.broughtBy?.rateBps ?? null });
+  const econ = tripEconomics(f, { brokerRateBps: i.broker?.rateBps ?? null });
   const named = namedPayments(f, money);
   const guest = guestSection(i, money, named);
   const open = f.stage !== "COMPLETED" && f.stage !== "CANCELLED" && f.stage !== "LOST";
-  const forBroker = i.broughtBy
+  const forBroker = i.broker
     ? line({
         key: "your-commission",
         kind: "COMMISSION",
@@ -604,9 +591,10 @@ export function moneyCard(i: MoneyCardInput): MoneyCard {
       amountCents: econ.kosKeepsCents,
       detail: share && `${share} of what the guest pays`,
       strong: true,
-    }),
-    commissionLine(i, econ)
+    })
   );
+  const commission = commissionLine(i, econ);
+  if (commission) where.push(commission);
   if (econ.stripeFeesCents !== 0) {
     where.push(
       line({

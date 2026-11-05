@@ -305,7 +305,7 @@ class UserService {
     await auth.api.removeUser({ body: { userId: id }, headers: await headers() });
   }
 
-  /** Staff a trip or an inquiry can be assigned to: active admins and brokers. */
+  /** The admins a trip or an inquiry can be assigned to: active admins and super admins. */
   async getAdmins() {
     return db
       .select({
@@ -318,7 +318,7 @@ class UserService {
       .from(users)
       .where(
         and(
-          or(hasRoleSql("admin"), hasRoleSql("broker")),
+          or(hasRoleSql("admin"), hasRoleSql("superadmin")),
           eq(users.status, "ACTIVE"),
           notDeactivatedSql()
         )

@@ -7,9 +7,10 @@ import { trips } from "./trips.table";
 import { users } from "./users.table";
 
 /**
- * What a broker earns on a trip, for bringing it or working it (PORTALS 10.1 rows 34–35).
+ * What a broker earns on a trip assigned to them (PORTALS 10.1 rows 34–35).
  * Written when the trip is booked, with the broker's rate frozen on it; locked when the
- * trip is Completed or Cancelled, with the day it's payable; paid by Zelle or payroll.
+ * trip is Completed or Cancelled, with the day it's payable; paid by Zelle (older team
+ * rows through payroll).
  */
 export const commissions = pgTable("commission", {
   id: pk(),

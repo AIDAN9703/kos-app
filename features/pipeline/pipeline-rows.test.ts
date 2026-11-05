@@ -372,6 +372,7 @@ describe("rows", () => {
       next: { kind: "link", label: "Reply", href: "/admin/trips/leads/l-1?reply=1" },
       closed: false,
       assigned: null,
+      clientBroker: null,
     });
     const build: Next = { ...reply, verb: "BUILD_TRIP", label: "Build the trip" };
     expect(
@@ -391,7 +392,8 @@ describe("rows", () => {
       // A stand-in login address reads as no email.
       email: null,
       next: { kind: "link", label: "Build the trip", href: "/brokers/trips/new?leadId=l-1" },
-      assigned: { userId: "u-1", name: "Staff" },
+      // The broker portal never tags a broker; the admin lists add it (pipeline.data).
+      assigned: { userId: "u-1", name: "Staff", broker: false },
     });
     expect(leadRow({ ...lead, status: "CLOSED" }, { kind: "none" }, admin, now)).toMatchObject({
       closed: true,

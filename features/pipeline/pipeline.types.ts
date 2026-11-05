@@ -1,6 +1,7 @@
 import type { AnswerForOwnerTarget } from "@/features/trips/components/AnswerForOwnerDialog";
 import type { NeedsYouAction } from "@/features/reports/today.types";
 import type { TripStage } from "@/shared/domain/values";
+import type { AssignedTo, StaffOption } from "./domain/assign-picker";
 import type { Lane } from "./domain/lanes";
 import type { Party } from "./domain/next-move";
 import type { RowEmblem } from "./domain/row-emblems";
@@ -69,7 +70,9 @@ export interface PipelineRow {
   paid: PaidState | null;
   /** Admins only. */
   kosKeepsCents: number | null;
-  assigned: { userId: string; name: string } | null;
+  assigned: AssignedTo | null;
+  /** A super admin's assign menu: the guest's own broker, offered besides the admins. */
+  clientBroker: { userId: string; name: string } | null;
 }
 
 /** One lead in the Leads table. */
@@ -96,7 +99,9 @@ export interface PipelineLeadRow {
   /** Reply or Build the trip; a closed lead's muted "Closed". */
   next: NextCell;
   closed: boolean;
-  assigned: { userId: string; name: string } | null;
+  assigned: AssignedTo | null;
+  /** A super admin's assign menu: the guest's own broker, offered besides the admins. */
+  clientBroker: { userId: string; name: string } | null;
 }
 
 /**
@@ -128,6 +133,8 @@ export interface PipelineVM {
   showKosKeeps: boolean;
   /** Admins assign from the row (trip:assign). */
   canAssign: boolean;
+  /** A super admin moves a row to or from a broker (commission:manage); a plain admin's broker rows are read only. */
+  movesBrokers: boolean;
   /** "/admin/trips" or "/brokers/trips": where a trip opens, and the new door. */
   tripsBase: string;
 }
@@ -136,4 +143,6 @@ export interface PipelineVM {
 export interface PipelineChoices {
   boats: { id: string; name: string }[];
   owners: { id: string; name: string }[];
+  /** The brokers with work, for the Assigned filter beside the admins (admins only). */
+  brokers: StaffOption[];
 }

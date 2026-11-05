@@ -27,8 +27,8 @@ import { newTripHref } from "../composer/composer-href";
  * blocks hatched and imported events striped; one that clashes with an
  * imported calendar has a red ring. Click an empty day to start a trip
  * there; admins drag across a row to block days. In the broker portal boats
- * don't open and other people's trips are "Booked" (calendar-scope). From md
- * up: phones get the day list.
+ * don't open and everything but their own trips is "Busy" (calendar-scope).
+ * From md up: phones get the day list.
  */
 
 /** The boat column's width and each day's narrowest, in px: most names fit on two lines. */
@@ -42,8 +42,7 @@ export type GridLinks = Pick<FleetCalendarVM, "tripsBase" | "opensBoats">;
 /**
  * Where an item opens: a trip or hold its trip; a block or an import the
  * boat page's calendar, at the month of `day` (its first day on the grid),
- * for viewers who open boats. A broker's blocks, imports and other people's
- * trips open nothing.
+ * for viewers who open boats. A broker's Busy opens nothing.
  */
 export function itemHref(p: PlacedItem, day: LocalDate, links: GridLinks): string | null {
   if (p.item.kind === "trip" || p.item.kind === "hold") {

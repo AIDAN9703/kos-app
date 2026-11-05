@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { CommissionLineRow } from "@/features/commissions/components/CommissionLineRow";
 import { getMyEarnings } from "@/features/commissions/commissions.data";
+import { earningsRate } from "@/features/commissions/domain/broker-rates";
 import { money, MoneyList } from "@/features/money/components/MoneyRow";
 import { pageError } from "@/features/trips/components/trip-page/page-errors";
 import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassFigure, GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
-import { formatBps } from "@/shared/money";
 
 export const metadata: Metadata = { title: "Earnings · Broker portal" };
 
@@ -13,11 +13,12 @@ const PATH = "/brokers/earnings";
 
 /**
  * The broker's Earnings (PORTALS 5.1): owed to them, large, with paid this
- * year and their rate (and how they're paid: team brokers through payroll,
- * outside brokers by Zelle) beside it, laid out like the owner's Earnings;
- * then a row per trip: Estimate until the trip is done, Owed once it's
- * locked, with the day it's payable, then Paid. Behind commission:view-own;
- * a login with no broker record gets one short message instead.
+ * year and their rate (paid by Zelle) beside it, laid out like the owner's
+ * Earnings; then a row per trip: Estimate until the trip is done, Owed once
+ * it's locked, with the day it's payable, then Paid. A team record, or an
+ * admin's, earns nothing (no rate, its older lines only). Behind
+ * commission:view-own; a login with no broker record gets one short message
+ * instead.
  */
 export default async function BrokerEarningsPage() {
   const earnings = await getMyEarnings().catch(pageError(PATH));
@@ -35,6 +36,7 @@ export default async function BrokerEarningsPage() {
   }
 
   const { broker, totals, lines } = earnings;
+  const rate = earningsRate(broker);
   const opens = new Set(earnings.opensTripIds);
   const owed = totals.owedCents + totals.estimateCents;
   const paidTrips = lines.filter((l) => l.state === "PAID").length;
@@ -73,17 +75,21 @@ export default async function BrokerEarningsPage() {
             />
             <GlassFigure
               label="Your rate"
-              value={broker.rateBps !== null ? formatBps(broker.rateBps) : "Not set"}
-              line={broker.paidVia === "PAYROLL" ? "Paid through payroll" : "Paid by Zelle"}
+              value={rate.value}
+              line={rate.line}
               className="md:min-w-48"
             />
           </dl>
         </GlassPanel>
 
         {lines.length === 0 ? (
-          <EmptyState title="No commissions yet">
-            Each trip you bring shows here with what you earn on it.
-          </EmptyState>
+          broker.notEarning ? (
+            <EmptyState title="No commissions">Only outside brokers earn commission.</EmptyState>
+          ) : (
+            <EmptyState title="No commissions yet">
+              When a trip for one of your clients is booked, what you earn on it shows here.
+            </EmptyState>
+          )
         ) : (
           <GlassPanel flush title="Trips">
             <MoneyList>

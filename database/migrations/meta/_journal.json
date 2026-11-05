@@ -638,6 +638,13 @@
       "when": 1793842642863,
       "tag": "0094_schema_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 95,
+      "version": "7",
+      "when": 1793857744034,
+      "tag": "0095_customer_broker",
+      "breakpoints": true
     }
   ]
 }

@@ -82,7 +82,8 @@ async function followLoginEmail(ctx: Ctx, mine: CustomerRow): Promise<void> {
 /**
  * A verified email links the unlinked customer with that email, or creates one
  * if there is none (source 'account'). It never relinks a customer that
- * belongs to another user. Idempotent: a user who already has a customer gets
+ * belongs to another user, and never makes a broker their own client (their
+ * broker link is cleared). Idempotent: a user who already has a customer gets
  * it back with `linked: false`, its email following their confirmed login
  * email (followLoginEmail). Called from the Better Auth hooks (SYSTEM) and
  * from assertMyTrip (the guest, for themselves only).
@@ -117,12 +118,16 @@ export const linkCustomerToUser: UseCase<
   if (byEmail) {
     if (byEmail.userId !== null) return { customerId: null, linked: false };
     const customer = await customerWrites.lockCustomer(ctx.tx, byEmail.id);
+    // A broker is never their own client: their own guest record goes back to KOS.
+    const own = customer.brokerId ? await customerReads.getOwnBrokerRecord(ctx.tx, user.id) : null;
+    const unlink = own !== null && own.id === customer.brokerId;
     await customerWrites.updateCustomer(ctx.tx, customer.id, {
       userId: user.id,
       // A verified phone fills a blank one; nothing is overwritten.
       ...(customer.phone === null && user.phoneVerified && normalizePhone(user.phoneNumber)
         ? { phone: normalizePhone(user.phoneNumber) }
         : {}),
+      ...(unlink ? { brokerId: null } : {}),
       updatedAt: ctx.now,
     });
     await logEvent(ctx, {
@@ -133,6 +138,15 @@ export const linkCustomerToUser: UseCase<
       before: { userId: null },
       after: { userId: user.id },
     });
+    if (unlink) {
+      await logEvent(ctx, {
+        customerId: customer.id,
+        type: EVENT_TYPES.CUSTOMER_BROKER_SET,
+        summary: `KOS's guest, no longer ${own.name}'s client: a broker can't be their own client`,
+        before: { brokerId: own.id },
+        after: { brokerId: null },
+      });
+    }
     return { customerId: customer.id, linked: true };
   }
 

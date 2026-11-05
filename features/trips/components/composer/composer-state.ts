@@ -8,8 +8,9 @@ import {
   type SlotLength,
 } from "@/features/availability/domain/slot";
 import type { FreeBoatCard } from "@/features/availability/fleet.types";
+import type { ClientBrokerOption, CustomerOption } from "@/features/customers/customer.types";
 import { localDate, minutesAfterLocalMidnight, type LocalDate } from "@/shared/domain/local-time";
-import type { Channel, RegionId, StaffAnswerVia } from "@/shared/domain/values";
+import { isMarketplace, type Channel, type RegionId, type StaffAnswerVia } from "@/shared/domain/values";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { inputToCents } from "../trip-page/money-input";
 
@@ -80,7 +81,7 @@ export interface OtherDraft {
 
 export interface ComposerDraft {
   customer:
-    | { kind: "known"; id: string; name: string; email: string | null; phone: string | null }
+    | ({ kind: "known" } & CustomerOption)
     | { kind: "new"; name: string; email: string; phone: string };
   slot: SlotDraft;
   boats: BoatDraft[];
@@ -93,7 +94,6 @@ export interface ComposerDraft {
   guestNotes: string;
   staffNotes: string;
   staffUserId: string | null;
-  broughtByBrokerId: string | null;
 }
 
 let seq = 0;
@@ -131,7 +131,7 @@ export function newBoat(boat: PickedBoat, prefill?: Partial<BoatDraft>): BoatDra
  * The first draft: the guest (the lead's, or ?customerId=), the slot (the
  * prefilled start and length on the boat's clock, else 10 AM for 4 hours on
  * the lead's day), the prefilled boat, and the lead's region, channel,
- * occasion, message and the broker who logged it.
+ * occasion and message.
  */
 export function initialDraft(data: ComposerVM): ComposerDraft {
   const p = data.prefill;
@@ -171,8 +171,53 @@ export function initialDraft(data: ComposerVM): ComposerDraft {
     guestNotes: data.inquiry?.message ?? "",
     staffNotes: "",
     staffUserId: null,
-    broughtByBrokerId: p.broughtByBrokerId,
   };
+}
+
+/**
+ * Who "Assigned to" is with nobody picked: the draft sends null and the
+ * server decides it the same way (assigneeForNew). A trip built from a lead
+ * keeps the lead's assignee while they may have it (the composer's data
+ * gives one only then); a guest on file who is a broker's client (`broker`,
+ * the team's) goes to their broker, but never on a marketplace's channel;
+ * anyone else's to the viewer. A new guest's broker isn't known here.
+ */
+export function defaultAssignee(
+  data: Pick<ComposerVM, "inquiry" | "viewer">,
+  d: Pick<ComposerDraft, "customer" | "channel">
+): { userId: string; name: string; broker: boolean } {
+  const broker = d.customer.kind === "known" ? (d.customer.broker ?? null) : null;
+  const lead = data.inquiry?.assignee;
+  if (lead) return { ...lead, broker: lead.userId === broker?.userId };
+  if (broker && !isMarketplace(d.channel)) {
+    return { userId: broker.userId, name: broker.name, broker: true };
+  }
+  return { userId: data.viewer.userId, name: "Me", broker: false };
+}
+
+/** What "Assigned to" reads with nobody picked: "Me", "Coast Charters (their broker)" or an admin's name. */
+export function assignDefaultLabel(
+  data: Pick<ComposerVM, "inquiry" | "viewer">,
+  d: Pick<ComposerDraft, "customer" | "channel">
+): string {
+  const who = defaultAssignee(data, d);
+  if (who.userId === data.viewer.userId) return "Me";
+  return who.broker ? `${who.name} (their broker)` : who.name;
+}
+
+/**
+ * The broker the trip goes to (the one picked, else the default), with
+ * their rate, for the commission estimate: only the guest's own broker
+ * earns. Null when it goes to an admin.
+ */
+export function tripBroker(
+  data: Pick<ComposerVM, "inquiry" | "viewer">,
+  d: Pick<ComposerDraft, "customer" | "channel" | "staffUserId">
+): ClientBrokerOption | null {
+  const broker = d.customer.kind === "known" ? (d.customer.broker ?? null) : null;
+  if (!broker) return null;
+  const to = d.staffUserId ?? defaultAssignee(data, d).userId;
+  return to === broker.userId ? broker : null;
 }
 
 /** The group size typed for the slot, or null. */
@@ -255,19 +300,29 @@ export function previewInput(d: ComposerDraft, canSetOwnerPay: boolean) {
   };
 }
 
+/** How Save trip saves: priced or not, the quote sent or not. */
+export interface TripSaveChoices {
+  canSetOwnerPay: boolean;
+  /** False saves the trip unpriced (no boat has a price yet): staff price it on its page. */
+  priced: boolean;
+  send: { email: boolean; sms: boolean; holdHours: number } | null;
+  /** "I already have the owner's OK" (PORTALS 7.2.2): the quote goes now, the OK recorded. */
+  ownerOk?: { via: StaffAnswerVia; note: string } | null;
+  acknowledgeWarnings: boolean;
+}
+
+/**
+ * What Save trip sends, from the draft as it is: the lead's trip
+ * (convertInquiry's input) or a new one with its guest (createTrip's).
+ * Assigned to left alone sends null, the server's default.
+ */
+export function saveTripInput(d: ComposerDraft, inquiryId: string | null, o: TripSaveChoices) {
+  const trip = tripInput(d, o);
+  return inquiryId === null ? { customer: customerInput(d), ...trip } : { inquiryId, trip };
+}
+
 /** createTrip's input without the customer (convertInquiry's `trip`). */
-export function tripInput(
-  d: ComposerDraft,
-  o: {
-    canSetOwnerPay: boolean;
-    /** False saves the trip unpriced (no boat has a price yet): staff price it on its page. */
-    priced: boolean;
-    send: { email: boolean; sms: boolean; holdHours: number } | null;
-    /** "I already have the owner's OK" (PORTALS 7.2.2): the quote goes now, the OK recorded. */
-    ownerOk?: { via: StaffAnswerVia; note: string } | null;
-    acknowledgeWarnings: boolean;
-  }
-) {
+export function tripInput(d: ComposerDraft, o: TripSaveChoices) {
   const ready = readyBoats(d);
   return {
     boats: ready.map((r) => ({
@@ -279,7 +334,6 @@ export function tripInput(
     })),
     channel: d.channel,
     staffUserId: d.staffUserId,
-    broughtByBrokerId: d.broughtByBrokerId,
     occasion: d.occasion,
     guestNotes: d.guestNotes,
     staffNotes: d.staffNotes,
@@ -360,13 +414,14 @@ export interface WhereItGoes {
 /**
  * "Where it goes" for admins (PORTALS 9.4): owner pay per boat (typed, else
  * the rate's net; none on a KOS fleet boat), the captain estimate per boat,
- * add-on costs, then KOS keeps, its share, the amber line and the brought
- * broker's commission, all from tripEconomics (draftEconomics).
+ * add-on costs, then KOS keeps, its share, the amber line and the commission
+ * at the rate of the broker it goes to (tripBroker), all from tripEconomics
+ * (draftEconomics).
  */
 export function whereItGoes(
   d: ComposerDraft,
   preview: PricePreview,
-  o: { captainEstimateCents: number | null; broughtRateBps: number | null }
+  o: { captainEstimateCents: number | null; brokerRateBps: number | null }
 ): WhereItGoes {
   const ready = readyBoats(d);
   const owners: WhereLine[] = preview.boats.map((pb) => {
@@ -408,7 +463,7 @@ export function whereItGoes(
           captainCostCents: captainEach,
         })),
         serviceFeeBps: preview.serviceFeeBps,
-        broughtRateBps: o.broughtRateBps,
+        brokerRateBps: o.brokerRateBps,
       })
     : null;
   return { owners, captain, costs, economics };

@@ -3,7 +3,10 @@ import { boolean, check, integer, pgTable, text, uuid } from "drizzle-orm/pg-cor
 import { createdAt, pk, updatedAt } from "../columns";
 import { users } from "./users.table";
 
-/** Someone who brings or works trips for a commission (the commission table). */
+/**
+ * A broker record. An outside one whose login isn't an admin's has clients and earns on the
+ * trips assigned to them (the commission table); a team one, or one with no login, never does.
+ */
 export const brokers = pgTable("broker", {
   id: pk(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }).unique(),

@@ -98,4 +98,6 @@ export interface FleetCalendarVM {
   tripsBase: string;
   /** Boat names open the boat page (admins); a broker's are names only. */
   opensBoats: boolean;
+  /** Everything but the viewer's own trips reads Busy (a broker's Calendar, 5.1): the key says so. */
+  othersBusy: boolean;
 }

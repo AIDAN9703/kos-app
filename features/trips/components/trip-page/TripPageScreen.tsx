@@ -1,7 +1,7 @@
 import { getCrewOptions } from "@/features/profiles/profiles.data";
 import type { StaffPortal } from "../../staff-portal";
 import { getTripPage } from "../../trip.data";
-import { getAssignableStaff } from "../../trips-board.data";
+import { getAssignChoices } from "../../trips-board.data";
 import { pageError } from "./page-errors";
 import { TripPage } from "./TripPage";
 
@@ -17,6 +17,8 @@ export async function TripPageScreen({ id, path }: { id: string; path: string })
   const portal: StaffPortal = path.startsWith("/brokers/") ? "broker" : "admin";
   const trip = await getTripPage(id, portal).catch(pageError(path));
   const crew = trip.viewer.canConfirm ? await getCrewOptions() : [];
-  const staff = trip.viewer.canAssign ? await getAssignableStaff() : [];
-  return <TripPage trip={trip} crew={crew} staff={staff} />;
+  const assign = trip.viewer.canAssign
+    ? await getAssignChoices({ customerId: trip.customer.id, assignedId: trip.staff?.userId })
+    : null;
+  return <TripPage trip={trip} crew={crew} assign={assign} />;
 }

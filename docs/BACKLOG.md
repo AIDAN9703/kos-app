@@ -1,10 +1,10 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-10-30, after waves 0
+work; this file is what we've decided to do later. Last updated 2026-11-05, after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
-pass, and the People and sign-in pass on branch `redesign`. Items the rebuild finished
-are listed at the end.
+pass, the People and sign-in pass, and brokers and their clients on branch `redesign`.
+Items the rebuild finished are listed at the end.
 
 ---
 
@@ -126,9 +126,18 @@ build, so nothing is blocked.
     COI Event Yacht, 125’ COI Event Yacht, 130 Foot Luxury Charter Yacht, 130ft COI Event
     Megayacht, 137ft Custom Luxury Charter Yacht, 222ft Luxury Mega Yacht.
 - **Undo after a Needs you action.** None exists. Build one, or leave it?
+- **Referrers without a login (Luke's B47).** Luke wants hotel concierges, travel agents
+  and event planners to earn about 10%. Today only a broker who signs in has clients and
+  earns (BUSINESS-RULES 2.6), so a broker record with no login, such as a hotel desk or
+  Chris Klain's, can't have clients or earn until it gets one. Add person > Broker still
+  makes such records. Give each referrer a broker login, build clients for records with
+  no login, or drop Add person > Broker?
+- **A broker made an admin loses their unpaid commission.** Admins never earn, so once a
+  broker's login is also an admin's, their record no longer counts as a broker. The next
+  stage move or reassign on each of their trips cancels its unpaid commission ("the
+  trip was reassigned"), and the trips stay assigned to them. Keep that, or pay what
+  they'd earned before the change? Built as: cancelled.
 - **Smaller ones from wave 5** (each built the way described, until you say otherwise):
-  - Should a broker open a trip they brought that someone else is working? Today
-    Earnings lists it, but it doesn't open.
   - Should an owner's own calendar read "Waiting on you" for their asks, instead of
     "Owner asked"?
   - Should a no's escalation also add a line to the trip's timeline? Its "4 working
@@ -322,11 +331,11 @@ section 13.
     (PORTALS 13.3)
   - Stripe balance short as a daily bell row (10.1 row 33). It's only To pay's problem
     row.
-  - one trip's own commission rate or amount, from the commission dialog (8.3)
+  - a rate or amount for one trip (PORTALS 8.3)
   - Download statement on the admin's owner face
   - Tell KOS as a Needs you row. The answer link's Tell KOS has no rate limit.
 - **Before real data** (only matters with prod's history):
-  - A trip booked before 0093 with a Brought by broker gets its commission row, or has
+  - A trip booked before 0093 and assigned to a broker gets its commission row, or has
     it locked, on its next stage move. A trip already Completed or Cancelled never moves
     again, so its commission stays an Estimate or is never written, and can't be paid in
     the app. The Report and CSV count no commission for a trip with no row.
@@ -631,8 +640,6 @@ variables.
 
 ## 10. Later: not built in the rebuild
 Left out on purpose (APP-STATE section 14).
-- **Worked commissions** (Luke #16): a second broker who worked the trip, each with their
-  own %. Today only the broker who brought it earns.
 - **The QuickBooks export:** payments, refunds, owner payouts and fees (15.5). Needs the
   accountant first.
 - **Charging a saved card** on the due date, if the guest agreed at checkout (8.1).
@@ -649,7 +656,8 @@ Left out on purpose (APP-STATE section 14).
   delivers it again. Its "later" list is still open:
   - a script to read the stored emails again after a parser fix
   - how long to keep the raw emails (the plan said about 180 days)
-  - assigning marketplace leads automatically by source (to each broker in turn, say)
+  - assigning marketplace leads automatically by source (to each admin in turn, say; a
+    marketplace's lead is never a broker's)
   - attachments, which are ignored today
 - **Promo codes.**
 - **Money in SQL.** Money is worked out in code, so filtering the board by payment

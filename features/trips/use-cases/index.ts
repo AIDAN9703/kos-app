@@ -27,7 +27,6 @@ export * from "./complete-trip";
 export * from "./mark-no-show";
 export * from "./claim-trip";
 export * from "./assign-trip";
-export * from "./set-brought-by";
 export * from "./add-trip-note";
 export * from "./log-trip-contact";
 export * from "./delete-abandoned-instant-book";

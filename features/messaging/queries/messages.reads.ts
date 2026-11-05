@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, lt, not, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, ne, not, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { customers, inquiries, messages, ownerAccounts, trips, users } from "@/database/schema";
 import type { MessageChannel } from "@/shared/domain/values";
@@ -129,11 +129,12 @@ export async function getRecipientConsent(
 
 /**
  * The email of the staff owner of a trip or an inquiry (both when both are
- * given), if they have one and aren't banned.
+ * given), if they have one and aren't banned, and aren't `except`.
  */
 export async function staffOwnerEmails(
   q: Queryable,
-  f: { tripId?: string; inquiryId?: string }
+  f: { tripId?: string; inquiryId?: string },
+  except: string | null = null
 ): Promise<string[]> {
   const owners: SQL[] = [];
   if (f.tripId) {
@@ -156,7 +157,13 @@ export async function staffOwnerEmails(
   const rows = await q
     .select({ email: users.email })
     .from(users)
-    .where(and(or(...owners), sql`${users.banned} IS NOT TRUE`));
+    .where(
+      and(
+        or(...owners),
+        sql`${users.banned} IS NOT TRUE`,
+        except === null ? undefined : ne(users.id, except)
+      )
+    );
   return rows.map((r) => r.email);
 }
 
