@@ -466,15 +466,13 @@ section 13.
 - **Nobody has tried it in a browser.** Unit tests and four database tests cover it:
   signing in as every role, the set-up and password emails, and the code limits.
   `docs/TRIAL-GUIDE.md` section 6 walks through it.
-- **"Never signed in" can come back for a code-only login.** A guest who only ever
-  signed in by a code or a text has no password or Google row, so a confirmed email or
-  phone is the only mark. A new phone isn't confirmed, nor is an email an admin changes
-  for them, and once their sessions are gone too (sign-out, or 30 days after the last
-  one ran out) they read "never" again: Forgot password sends them "You've been added
-  to KOS Yachts", and their page says "Not signed in yet". A session counts as a
-  sign-in meanwhile. The lasting fix is a column that records the first sign-in
-  (Better Auth's `lastLoginMethod` with `storeInDatabase`, written on every sign-in),
-  which is a migration: for Batch 5 if you want it.
+- **"Never signed in" can come back for a code-only login: closed** on 2026-11-06
+  (0096, trial only). `user.first_signed_in_at` records the first sign-in, any way in,
+  and nothing clears it, so a guest whose confirmed email or phone is changed and whose
+  sessions are gone (sign-out, a reset, deactivation, Better Auth deleting an expired
+  one) still reads as signed in. The daily clean-up was never the cause: it keeps each
+  person's newest session. No screen shows the date; for logins from before 0096 it's
+  a guess (their first session, else when the login was made).
 - **A captain with no captain profile** is sent to the Captain dashboard by sign-in, the
   menus and the 403 page's button, and that page sends them on to `/profile`. Every
   captain on the trial has a profile; the role and the profile are made together.

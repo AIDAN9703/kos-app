@@ -37,7 +37,12 @@ import { makeOwner, newPhone, outside, unique } from "./setup";
  *   Someone else signed in in that browser is told who it signs them in as.
  * - Forgot password answers the same for every address and sends a
  *   deactivated login nothing; a text-code guest is asked to choose a
- *   password, never told they were added.
+ *   password, never told they were added, even once the profile changed
+ *   their phone and they signed out.
+ * - Every way in records the login's first sign-in: a password, a password
+ *   sign-up, an email code (sign-up too), a text code (sign-up too), and a
+ *   set-up link's password. A deactivated try records nothing. Later
+ *   sign-ins leave that date, and the login's updated_at, as they were.
  * - The 4th email code to one address in 10 minutes is refused; another
  *   address from the same caller still gets one.
  */
@@ -218,6 +223,39 @@ async function passwordEmailsTo(email: string) {
 const sessionsOf = (userId: string) =>
   db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId));
 
+/** When this login first signed in, as recorded on it (null: never). */
+async function firstSignedInAt(userId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: users.firstSignedInAt })
+    .from(users)
+    .where(eq(users.id, userId));
+  return row.at;
+}
+
+/** The login with this address: its id and first sign-in. */
+async function loginByEmail(email: string): Promise<{ id: string; at: Date | null }> {
+  const [row] = await db
+    .select({ id: users.id, at: users.firstSignedInAt })
+    .from(users)
+    .where(eq(users.email, email));
+  return row;
+}
+
+/** Runs `work` with Better Auth's breached-password check (Have I Been Pwned) answering clean. */
+async function withCleanPasswordCheck<T>(work: () => Promise<T>): Promise<T> {
+  const offline = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: unknown) =>
+    String(input).startsWith("https://api.pwnedpasswords.com/")
+      ? new Response("", { status: 200 })
+      : offline(input as RequestInfo)
+  );
+  try {
+    return await work();
+  } finally {
+    vi.stubGlobal("fetch", offline);
+  }
+}
+
 /**
  * A login with `role` (Better Auth's comma list): a password unless
  * `password: false`, email confirmed unless `emailVerified: false`, and a
@@ -310,12 +348,38 @@ describe("a password, over HTTP", () => {
       if (c.captain) {
         await inTransaction((tx) => tx.insert(captainProfiles).values({ userId: person.userId }));
       }
+      expect(await firstSignedInAt(person.userId)).toBeNull();
       const signedIn = await signInWithPassword(person.email);
       expect(signedIn.status, c.role).toBe(200);
+      expect(await firstSignedInAt(person.userId), c.role).not.toBeNull();
       // The form gets no address to go to; it moves on to /after-sign-in itself.
       expect(await signedIn.json()).toMatchObject({ redirect: false });
       expect(await open(afterSignInHref()), `${c.role} ${c.member ?? ""}`).toBe(c.area);
     }
+  });
+
+  it("a later sign-in, any way in, leaves the first one's date and the login's updated_at as they were", async () => {
+    const person = await login("customer");
+    const marks = async () => {
+      const [row] = await db
+        .select({ at: users.firstSignedInAt, updatedAt: users.updatedAt })
+        .from(users)
+        .where(eq(users.id, person.userId));
+      return row;
+    };
+    const made = await marks();
+    expect(made.at).toBeNull();
+
+    expect((await signInWithPassword(person.email)).status).toBe(200);
+    const first = await marks();
+    expect(first.at).not.toBeNull();
+    // People's Last activity reads updated_at; recording the sign-in doesn't move it.
+    expect(first.updatedAt).toEqual(made.updatedAt);
+
+    expect((await signInWithPassword(person.email)).status).toBe(200);
+    expect((await signInWithCode(person.email)).status).toBe(200);
+    expect(await sessionsOf(person.userId)).toHaveLength(3);
+    expect(await marks()).toEqual(first);
   });
 
   it("a booking's way back wins over the area, query and all", async () => {
@@ -335,13 +399,33 @@ describe("a password, over HTTP", () => {
     expect(authErrorMessage(refused, "Couldn't sign you in.")).toBe(DEACTIVATED_MESSAGE);
     expect(browser.cookies.size).toBe(0);
     expect(await sessionsOf(person.userId)).toEqual([]);
+    expect(await firstSignedInAt(person.userId)).toBeNull();
+  });
+
+  it("a password sign-up signs them straight in, and records it", async () => {
+    const email = `${unique("signup")}@kos.test`;
+    const signedUp = await withCleanPasswordCheck(() =>
+      call("/sign-up/email", {
+        email,
+        password: PASSWORD,
+        name: "Sam Lee",
+        firstName: "Sam",
+        lastName: "Lee",
+      })
+    );
+    expect(signedUp.status).toBe(200);
+    const made = await loginByEmail(email);
+    expect(await sessionsOf(made.id)).toHaveLength(1);
+    expect(made.at).not.toBeNull();
   });
 });
 
 describe("a code by email, over HTTP", () => {
   it("a team login with a password and an unconfirmed email lands in its area, and the password is gone", async () => {
     const admin = await login("admin", { emailVerified: false });
+    expect(await firstSignedInAt(admin.userId)).toBeNull();
     expect((await signInWithCode(admin.email)).status).toBe(200);
+    expect(await firstSignedInAt(admin.userId)).not.toBeNull();
     expect(await open(afterSignInHref())).toBe("/admin");
     const credential = await db
       .select({ id: accounts.id })
@@ -357,6 +441,15 @@ describe("a code by email, over HTTP", () => {
     expect(codeErrorMessage(refused, "We couldn't sign you in.")).toBe(DEACTIVATED_MESSAGE);
     expect(browser.cookies.size).toBe(0);
     expect(await sessionsOf(person.userId)).toEqual([]);
+    expect(await firstSignedInAt(person.userId)).toBeNull();
+  });
+
+  it("a new address signs up by code: its login is made, signed in, and the sign-in recorded", async () => {
+    const email = `${unique("newcomer")}@kos.test`;
+    expect((await signInWithCode(email)).status).toBe(200);
+    const made = await loginByEmail(email);
+    expect(await sessionsOf(made.id)).toHaveLength(1);
+    expect(made.at).not.toBeNull();
   });
 
   it("the 4th code to one address in 10 minutes is refused; the same caller still gets one for another address", async () => {
@@ -402,6 +495,7 @@ describe("a code by text (the text sign-in's server actions)", () => {
         error: DEACTIVATED_MESSAGE,
       });
       expect(await sessionsOf(deactivated.userId)).toEqual([]);
+      expect(await firstSignedInAt(deactivated.userId)).toBeNull();
 
       // The control: the same steps sign in a number whose login isn't deactivated.
       const phone = newPhone();
@@ -411,13 +505,14 @@ describe("a code by text (the text sign-in's server actions)", () => {
         data: { existingUser: true },
       });
       expect(await sessionsOf(active.userId)).toHaveLength(1);
+      expect(await firstSignedInAt(active.userId)).not.toBeNull();
       expect(check).toHaveBeenCalledTimes(2);
     } finally {
       check.mockRestore();
     }
   });
 
-  it("a guest who signed up by text is asked to choose a password, never told they were added", async () => {
+  it("a guest who signed up by text is asked to choose a password, never told they were added, even after a new phone and signing out", async () => {
     const check = twilioSaysTheCodeIsRight();
     const email = `${unique("texter")}@kos.test`;
     try {
@@ -435,6 +530,28 @@ describe("a code by text (the text sign-in's server actions)", () => {
     } finally {
       check.mockRestore();
     }
+    const guest = await loginByEmail(email);
+    expect(guest.at).not.toBeNull();
+
+    // A new phone in the profile isn't confirmed (as updateMyAccount saves it), and
+    // signing out ends their only session.
+    await inTransaction((tx) =>
+      tx
+        .update(users)
+        .set({ phoneNumber: newPhone(), phoneVerified: false })
+        .where(eq(users.id, guest.id))
+    );
+    await inTransaction((tx) => tx.delete(sessions).where(eq(sessions.userId, guest.id)));
+    const [row] = await db
+      .select({ emailVerified: users.emailVerified, phoneVerified: users.phoneVerified })
+      .from(users)
+      .where(eq(users.id, guest.id));
+    expect(row).toEqual({ emailVerified: false, phoneVerified: false });
+    expect(await sessionsOf(guest.id)).toEqual([]);
+    expect(
+      await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.userId, guest.id))
+    ).toEqual([]);
+    expect(await firstSignedInAt(guest.id)).toEqual(guest.at);
 
     outside.emails.length = 0;
     expect(
@@ -484,21 +601,10 @@ async function openPasswordLink(text: string, label: string): Promise<PasswordFo
 
 /** The form's "Save": Better Auth's reset (its breached-password check answering clean), then a password sign-in. */
 async function choosePassword(token: string, email: string): Promise<void> {
-  const offline = globalThis.fetch;
-  vi.stubGlobal("fetch", async (input: unknown) =>
-    String(input).startsWith("https://api.pwnedpasswords.com/")
-      ? new Response("", { status: 200 })
-      : offline(input as RequestInfo)
+  const reset = await withCleanPasswordCheck(() =>
+    call("/reset-password", { newPassword: PASSWORD, token })
   );
-  try {
-    expect(await answer(await call("/reset-password", { newPassword: PASSWORD, token }))).toEqual({
-      status: 200,
-      code: undefined,
-      message: undefined,
-    });
-  } finally {
-    vi.stubGlobal("fetch", offline);
-  }
+  expect(await answer(reset)).toEqual({ status: 200, code: undefined, message: undefined });
   expect((await signInWithPassword(email)).status).toBe(200);
 }
 
@@ -533,7 +639,9 @@ describe("set-up and reset links", () => {
     expect(minutesLeft).toBeGreaterThan(55);
     expect(minutesLeft).toBeLessThanOrEqual(60);
 
+    expect(await firstSignedInAt(staffer.userId)).toBeNull();
     await choosePassword(link!.token, link!.email);
+    expect(await firstSignedInAt(staffer.userId)).not.toBeNull();
     expect(await open(afterSignInHref())).toBe("/admin");
     // The link is spent (opened again, the page shows its expired card), and the reset proved the email.
     expect(await openPasswordLink(mail.text, "Or choose a password")).toBeNull();
@@ -554,6 +662,7 @@ describe("set-up and reset links", () => {
     expect(setupMail.subject).toBe("You've been added to KOS Yachts");
 
     expect((await signInWithCode(staffer.email)).status).toBe(200);
+    expect(await firstSignedInAt(staffer.userId)).not.toBeNull();
     expect(await open(afterSignInHref())).toBe("/brokers");
     expect(await shown()).toBe("no-password");
     // Signed in: the sign-in pages send them on, the link's page doesn't.

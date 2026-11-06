@@ -830,10 +830,11 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
     sends it.
   - Someone who already has a login and is given a role gets no email.
 - **On their page,** Login details' How they sign in reads "Not signed in yet" until
-  they do. A guest who only signs in by code can read that way again once their
-  confirmed email or phone is changed and their sessions are gone (BACKLOG). The ⋯
-  menu sends the email that fits now: Send set-up email, Send a link to choose a
-  password, or Send password reset email. A deactivated person has none.
+  they do. Their first sign-in, any way in, is recorded on the login and never undone,
+  so a guest who signs in by code doesn't read that way again when their email or phone
+  is changed and they sign out. The ⋯ menu sends the email that fits now: Send set-up
+  email, Send a link to choose a password, or Send password reset email. A deactivated
+  person has none.
 - **Forgot password** emails a reset to a login with a password, and "Choose a password
   for your KOS Yachts account" to one without (a code, Google or text). It answers the
   same for every address, and a deactivated login gets nothing.
@@ -1112,7 +1113,7 @@ This is the dev data after the move. It's small. Prod has never been read.
 | Brokers | 3 |
 | Messages | 1 (a team alert) |
 
-Migrations 0084 to 0095 are applied here, so the old tables are gone. Before 0088
+Migrations 0084 to 0096 are applied here, so the old tables are gone. Before 0088
 dropped it, the rebuild's log held only region notes (224), boats taken off the site for
 having no region (42), one history payment, one open payment on an old trip, and one
 mismatch with the old spreadsheet's paid figure.
@@ -1139,6 +1140,11 @@ record, was cancelled ("the KOS team doesn't earn commission"). The guest "test"
 (KOS-1001, which Chris Klain brought in; he has no login) stays KOS's. Now: 7 trips (2
 Completed, 2 Confirmed, 1 Reserved, 2 Lost), 3 leads, 111 customers, none of them a
 broker's client yet, and 1 commission row, cancelled.
+
+Since 2026-11-06: 0096 added `user.first_signed_in_at`, a login's first sign-in (SCHEMA
+§6). Its backfill marked all 288 logins: 2 dated by their first session, 286 by when they
+were made (a guess). No login reads differently: none was "Not signed in yet" before or
+after.
 
 The journal's 0088 row holds the hash of an earlier draft of the file. The schema
 matches the final file, and nothing reads the hash.

@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import { db } from "@/database/client";
+import { loginMarksOf } from "@/features/auth/queries/login-marks.reads";
 import { signInState } from "@/features/users/sign-in-state";
 import { auth } from "@/shared/lib/auth/auth";
 
@@ -36,20 +38,8 @@ export async function getResetLink(token: unknown): Promise<ResetLink | null> {
   // Better Auth's own row for the link (password.mjs): identifier reset-password:<token>, value the user id.
   const link = await internalAdapter.findVerificationValue(`reset-password:${parsed.data}`);
   if (!link || link.expiresAt < new Date()) return null;
-  const user = await internalAdapter.findUserById(link.value);
-  // The admin plugin's and the app's own user fields: the row has them, Better Auth's context types don't.
-  if (!user || ("banned" in user && user.banned === true)) return null;
-  const accounts = await internalAdapter.findAccounts(user.id);
-  const sessions = await internalAdapter.listSessions(user.id);
-  const phoneVerified = "phoneVerified" in user && user.phoneVerified === true;
-  return {
-    email: user.email,
-    setup:
-      signInState({
-        providers: accounts.map((account) => account.providerId),
-        emailVerified: user.emailVerified,
-        phoneVerified,
-        hasSession: sessions.length > 0,
-      }) === "never",
-  };
+  // Read from the row: Better Auth's own user doesn't carry the first sign-in.
+  const marks = await loginMarksOf(db, link.value);
+  if (!marks || marks.deactivated) return null;
+  return { email: marks.email, setup: signInState(marks) === "never" };
 }

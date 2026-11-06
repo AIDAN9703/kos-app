@@ -645,6 +645,13 @@
       "when": 1793857744034,
       "tag": "0095_customer_broker",
       "breakpoints": true
+    },
+    {
+      "idx": 96,
+      "version": "7",
+      "when": 1793998848361,
+      "tag": "0096_first_signed_in",
+      "breakpoints": true
     }
   ]
 }

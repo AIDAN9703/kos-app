@@ -319,7 +319,7 @@ _2026-11-04: the stale comments, SCHEMA.md §2 and §3 and DATA-MODEL.md are don
 | boat_model | Models under each make | 144 | Good |
 | region | The 4 areas: time zone and on/off switch | 4 | Good (currency dropped in 0094) |
 | review | Meant for KOS's own reviews; nothing uses it | 0 | Questionable (your call) |
-| user | A login: Better Auth fields plus profile | 288 | Small fixes (4.6, section 5) |
+| user | A login: Better Auth fields plus profile, and its first sign-in (`first_signed_in_at`, 0096 on 2026-11-06; not one of Better Auth's fields) | 288 | Small fixes (4.6, section 5) |
 | session | Signed-in devices | 6 | Good |
 | account | Sign-in methods (password or Google) | 288 | Good |
 | auth_verification | One-time email and reset tokens | 0 | Good |

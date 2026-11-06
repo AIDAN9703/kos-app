@@ -74,18 +74,25 @@ beforeEach(() => {
 /**
  * A login with `role` (Better Auth's comma list). With a password (a
  * credential row) unless `password: false`; email confirmed unless
- * `emailVerified: false`.
+ * `emailVerified: false`; its first sign-in recorded only when
+ * `firstSignedInAt` is given.
  */
 async function login(
   role: string,
-  o: { password?: boolean; emailVerified?: boolean } = {}
+  o: { password?: boolean; emailVerified?: boolean; firstSignedInAt?: Date } = {}
 ): Promise<{ userId: string; email: string }> {
   const name = unique("landing");
   const email = `${name}@kos.test`;
   const userId = await inTransaction(async (tx) => {
     const [row] = await tx
       .insert(users)
-      .values({ email, name: `Landing ${name}`, role, emailVerified: o.emailVerified ?? true })
+      .values({
+        email,
+        name: `Landing ${name}`,
+        role,
+        emailVerified: o.emailVerified ?? true,
+        firstSignedInAt: o.firstSignedInAt ?? null,
+      })
       .returning({ id: users.id });
     if (o.password !== false) {
       await tx.insert(accounts).values({
@@ -318,6 +325,19 @@ describe("the set-up and reset link's door", () => {
     const codeGuest = await login("customer", { password: false });
     expect(await getResetLink(await linkFor(codeGuest.userId, codeGuest.email))).toEqual({
       email: codeGuest.email,
+      setup: false,
+    });
+  });
+
+  it("isn't a set-up for a code guest who has signed in, with nothing confirmed now and no session", async () => {
+    // Their email an admin changed, their phone a new one: only the first sign-in shows it.
+    const guest = await login("customer", {
+      password: false,
+      emailVerified: false,
+      firstSignedInAt: new Date("2026-10-20T15:00:00Z"),
+    });
+    expect(await getResetLink(await linkFor(guest.userId, guest.email))).toEqual({
+      email: guest.email,
       setup: false,
     });
   });

@@ -34,6 +34,9 @@ export const users = pgTable(
     // Verification (sign-in methods live in the `account` table)
     emailVerified: boolean("email_verified").default(false).notNull(),
     phoneVerified: boolean("phone_verified").default(false).notNull(),
+    // Its first sign-in, any way in: written once by shared/lib/auth/auth.ts and never
+    // undone (features/users/sign-in-state.ts). Not one of Better Auth's user fields.
+    firstSignedInAt: timestamp("first_signed_in_at", { mode: "date", withTimezone: true }),
 
     // Home city (the profile checklist asks for it)
     city: text("city"),

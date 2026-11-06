@@ -19,12 +19,14 @@ import * as z from "zod/v4";
 import { db } from "@/database/client";
 import { users, sessions, accounts, authVerifications, rateLimits } from "@/database/schema";
 import { DEACTIVATED_MESSAGE } from "@/features/auth/deactivated";
+import { loginMarksOf } from "@/features/auth/queries/login-marks.reads";
+import { markFirstSignIn } from "@/features/auth/queries/sessions.writes";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { sendNow } from "@/features/messaging/send";
 import type { TemplateData, TemplateName } from "@/features/messaging/templates";
 import { hasMembership } from "@/features/owner-accounts/owner-accounts.service";
 import { passwordEmailFor, type PasswordEmail } from "@/features/users/sign-in-state";
-import { runUseCase } from "@/shared/lib/use-case";
+import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { systemActor } from "./actor";
@@ -246,6 +248,33 @@ export const forgetPhoneWhenProvenFromOutside: UserUpdateBefore = async (data, c
   const signedIn = ctx.path === "/sign-in/email-otp" ? null : await getSessionFromCtx(ctx);
   if (!confirmedFromOutside(ctx.path, provenEmail(ctx), signedIn?.user.email)) return;
   return { data: { ...data, phoneVerified: false } };
+};
+
+type SessionCreateAfter = NonNullable<
+  NonNullable<
+    NonNullable<NonNullable<BetterAuthOptions["databaseHooks"]>["session"]>["create"]
+  >["after"]
+>;
+
+/**
+ * Better Auth's session.create.after: a login's first sign-in is recorded on
+ * it, once (user.first_signed_in_at; features/users/sign-in-state.ts). Every
+ * way in makes its session through Better Auth's adapter, which runs this:
+ * a password, an email code (sign-up too), Google, a text code (sign-up too,
+ * phone-booking-plugin.ts), the set-up link's password and the iPhone app's
+ * sign-in. It runs once Better Auth's transaction has committed, so a
+ * sign-up's new login is there to mark. A deactivated login gets no session,
+ * and a session someone else opened as them (impersonatedBy) isn't their
+ * sign-in. Never throws: the sign-in goes on, the failure is logged, and the
+ * other marks still count.
+ */
+export const markFirstSignInHook: SessionCreateAfter = async (session) => {
+  if (session.impersonatedBy) return;
+  try {
+    await inTransaction((tx) => markFirstSignIn(tx, session.userId, new Date()));
+  } catch (error) {
+    console.error(`[auth] recording user ${session.userId}'s first sign-in failed:`, error);
+  }
 };
 
 /**
@@ -744,27 +773,10 @@ const options = {
     // one; one with a password resets it. A deactivated login is sent nothing,
     // and Forgot password answers the same either way.
     sendResetPassword: async ({ user, url }) => {
-      const login = user as typeof user & {
-        role?: string | null;
-        banned?: boolean | null;
-        phoneVerified?: boolean | null;
-      };
-      const rows = await db
-        .select({ providerId: accounts.providerId })
-        .from(accounts)
-        .where(eq(accounts.userId, user.id));
-      const [session] = await db
-        .select({ id: sessions.id })
-        .from(sessions)
-        .where(eq(sessions.userId, user.id))
-        .limit(1);
-      const kind = passwordEmailFor({
-        providers: rows.map((row) => row.providerId),
-        emailVerified: user.emailVerified,
-        phoneVerified: Boolean(login.phoneVerified),
-        hasSession: Boolean(session),
-        deactivated: Boolean(login.banned),
-      });
+      const login = user as typeof user & { role?: string | null };
+      const marks = await loginMarksOf(db, user.id);
+      if (!marks) return;
+      const kind = passwordEmailFor(marks);
       if (!kind) {
         console.info(`[auth] user ${user.id} is deactivated: no password email sent`);
         return;
@@ -904,6 +916,9 @@ const options = {
       create: { after: fillMissingPhotoFromGoogle },
       update: { after: fillMissingPhotoFromGoogle },
     },
+    // A login's first sign-in, any way in. An after hook: a before hook would
+    // write outside a sign-up's transaction, before its login is there.
+    session: { create: { after: markFirstSignInHook } },
   },
 
   plugins: [

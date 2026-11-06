@@ -6,10 +6,21 @@ vi.mock("@/database/client", () => ({ db: {}, pool: {} }));
 const sendNow = vi.hoisted(() => vi.fn(async (_message: unknown) => true));
 vi.mock("@/features/messaging/send", () => ({ sendNow }));
 vi.mock("@vercel/functions", () => ({ waitUntil: (work: Promise<unknown>) => work }));
+// The first sign-in's write: recorded, inside a stand-in transaction.
+const firstSignIn = vi.hoisted(() => ({
+  tx: { name: "tx" },
+  mark: vi.fn(async (_tx: unknown, _userId: string, _at: Date) => {}),
+}));
+vi.mock("@/features/auth/queries/sessions.writes", () => ({ markFirstSignIn: firstSignIn.mark }));
+vi.mock("@/shared/lib/use-case", () => ({
+  runUseCase: vi.fn(),
+  inTransaction: (work: (tx: unknown) => Promise<unknown>) => work(firstSignIn.tx),
+}));
 
 const {
   auth,
   confirmedFromOutside,
+  markFirstSignInHook,
   oldEmailLinkTarget,
   provenEmail,
   redirectsToMobileApp,
@@ -68,6 +79,58 @@ describe("Better Auth's schema check, which every auth call waits on", () => {
     // Throws SchemaMismatchError when a table can't hold what Better Auth writes:
     // a field or plugin whose column or table isn't in the Drizzle schema fails here.
     await context.checkSchema?.();
+  });
+});
+
+describe("the first sign-in, recorded on the login", () => {
+  const MARIA = "5b0f3a2e-8f9c-4d1a-9a57-0c2d3e4f5a6b";
+  const session = (o: Record<string, unknown> = {}) => ({
+    id: "s1",
+    userId: MARIA,
+    token: "t",
+    expiresAt: new Date("2026-11-13T15:00:00Z"),
+    createdAt: new Date("2026-11-06T15:00:00Z"),
+    updatedAt: new Date("2026-11-06T15:00:00Z"),
+    ...o,
+  });
+
+  it("is Better Auth's session after-hook, and not one of its user fields", () => {
+    expect(auth.options.databaseHooks.session.create.after).toBe(markFirstSignInHook);
+    expect(auth.options.user.additionalFields).not.toHaveProperty("firstSignedInAt");
+  });
+
+  it("is written for a session the person opened, in its own transaction", async () => {
+    firstSignIn.mark.mockClear();
+    await markFirstSignInHook(session(), null);
+    expect(firstSignIn.mark).toHaveBeenCalledOnce();
+    const [tx, userId, at] = firstSignIn.mark.mock.calls[0];
+    expect(tx).toBe(firstSignIn.tx);
+    expect(userId).toBe(MARIA);
+    expect(at).toBeInstanceOf(Date);
+    // A session that names no one behind it counts too.
+    await markFirstSignInHook(session({ impersonatedBy: null }), null);
+    expect(firstSignIn.mark).toHaveBeenCalledTimes(2);
+  });
+
+  it("isn't written for a session someone else opened as them", async () => {
+    firstSignIn.mark.mockClear();
+    await markFirstSignInHook(
+      session({ impersonatedBy: "9a1c2b3d-0000-4000-8000-000000000001" }),
+      null
+    );
+    expect(firstSignIn.mark).not.toHaveBeenCalled();
+  });
+
+  it("never fails the sign-in: a failed write is logged by login id", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    firstSignIn.mark.mockRejectedValueOnce(new Error("connection lost"));
+    try {
+      await expect(markFirstSignInHook(session(), null)).resolves.toBeUndefined();
+      expect(logged).toHaveBeenCalledOnce();
+      expect(String(logged.mock.calls[0][0])).toContain(MARIA);
+    } finally {
+      logged.mockRestore();
+    }
   });
 });
 

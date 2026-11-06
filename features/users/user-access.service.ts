@@ -4,14 +4,14 @@ import { eq, sql, type SQL } from "drizzle-orm";
 import { headers } from "next/headers";
 
 import { db } from "@/database/client";
-import { accounts, sessions, users } from "@/database/schema";
+import { users } from "@/database/schema";
 import { auth } from "@/shared/lib/auth/auth";
 import { formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import type { AssignableRole } from "./user-roles.constants";
 
 /**
  * Admin changes to someone's roles, through Better Auth's admin API, which
- * checks the caller may do it (user:set-role); and how a person can sign in.
+ * checks the caller may do it (user:set-role).
  */
 
 export { ASSIGNABLE_ROLES, type AssignableRole } from "./user-roles.constants";
@@ -57,23 +57,4 @@ export async function addUserRole(
 export function mergeAssignableRoles(currentRole: string | null, picked: AssignableRole[]): Role[] {
   const kept = parseRoles(currentRole).filter((role) => role === "captain" || role === "crew");
   return [...kept, ...picked];
-}
-
-/** How a person can sign in: "credential" (email + password), "google", … */
-export async function getSignInMethods(userId: string): Promise<string[]> {
-  const rows = await db
-    .select({ providerId: accounts.providerId })
-    .from(accounts)
-    .where(eq(accounts.userId, userId));
-  return rows.map((row) => row.providerId);
-}
-
-/** Whether they have a session row now: proof they've signed in (sign-in-state.ts). */
-export async function hasSession(userId: string): Promise<boolean> {
-  const [row] = await db
-    .select({ id: sessions.id })
-    .from(sessions)
-    .where(eq(sessions.userId, userId))
-    .limit(1);
-  return Boolean(row);
 }

@@ -7,7 +7,7 @@ import { DEACTIVATED_MESSAGE } from "@/features/auth/deactivated";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { inTransaction } from "@/shared/lib/use-case";
-import { outside, sessionOf, unique } from "./setup";
+import { newPhone, outside, sessionOf, unique } from "./setup";
 
 /**
  * The password emails and the deactivated refusal, through the app's real
@@ -19,7 +19,11 @@ import { outside, sessionOf, unique } from "./setup";
  * - Add person > Captain or Crew: nothing at first; the set-up email goes once
  *   the profile is saved, so it names captain or crew.
  * - Forgot password: "choose a password" for a guest who came in by a code,
- *   the reset for a password, and nothing for a deactivated login.
+ *   even once their email and phone are changed and their sessions are gone
+ *   (their first sign-in is recorded on the login), the reset for a password,
+ *   and nothing for a deactivated login.
+ * - A session someone else opened as them (impersonation) isn't their first
+ *   sign-in.
  * - A deactivated login, by password and by email code: BANNED_USER with the
  *   one deactivated message, and no session. Deactivating spends a link
  *   already sent.
@@ -62,6 +66,7 @@ const { auth } = await import("@/shared/lib/auth/auth");
 const userDoors = await import("@/features/users/user.data");
 const profiles = await import("@/features/profiles/profiles.data");
 const { getResetLink } = await import("@/features/auth/reset-link.data");
+const { userService } = await import("@/features/users/user.service");
 
 const PASSWORD = "a-long-test-password-7";
 
@@ -141,6 +146,18 @@ async function codeGuest(): Promise<string> {
   return email;
 }
 
+/** When this login first signed in, as recorded on it (null: never). */
+async function firstSignedInAt(userId: string): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: users.firstSignedInAt })
+    .from(users)
+    .where(eq(users.id, userId));
+  return row.at;
+}
+
+const sessionsOf = (userId: string) =>
+  db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId));
+
 /** The tokens of the set-up and reset links waiting for this login (Better Auth's own rows). */
 async function linksOf(userId: string): Promise<string[]> {
   const rows = await db
@@ -192,6 +209,10 @@ describe("Add person > Staff", () => {
     );
     expect(mail.text).not.toContain(`sign-in?`);
     expect(await passwordEmailsTo(email)).toEqual([{ subject: "You've been added to KOS Yachts" }]);
+    // Not signed in yet: nothing is recorded, and the person page says so.
+    const id = await loginId(email);
+    expect(await firstSignedInAt(id)).toBeNull();
+    expect((await userService.getAdminAccount(id))?.signInState).toBe("never");
   });
 
   it("names a broker (Staff with the Broker toggle)", async () => {
@@ -217,6 +238,14 @@ describe("Add person > Captain or Crew", () => {
     expect(mail.subject).toBe("You've been added to KOS Yachts");
     expect(mail.text).toContain("You've been added to KOS Yachts as a captain.");
     expect(mail.text).toContain(`enter ${email} on the sign-in page`);
+
+    // Still not signed in: Forgot password sends the set-up email again.
+    expect(await firstSignedInAt(id)).toBeNull();
+    outside.emails.length = 0;
+    await forgotPassword(email);
+    const [again, ...others] = await sent();
+    expect(others).toEqual([]);
+    expect(again.subject).toBe("You've been added to KOS Yachts");
   });
 
   it("says crew for a crew member", async () => {
@@ -255,15 +284,50 @@ describe("Forgot password", () => {
     expect(mail.text).not.toMatch(/created|added/i);
   });
 
-  it("a code guest whose email an admin changed still isn't told they were added, while their session lasts", async () => {
+  it("a code guest whose email and phone an admin changed, with no session left, still isn't told they were added", async () => {
+    const before = new Date();
     const guest = await loginId(await codeGuest());
-    // The new address isn't confirmed, and they have no password or Google: only the session shows they've signed in.
+    // The real sign-in recorded their first one.
+    const signedIn = await firstSignedInAt(guest);
+    expect(signedIn).not.toBeNull();
+    expect(signedIn!.getTime()).toBeGreaterThanOrEqual(before.getTime() - 5_000);
+    // A phone they had confirmed, so every other mark goes below.
+    await inTransaction((tx) =>
+      tx
+        .update(users)
+        .set({ phoneNumber: newPhone(), phoneVerified: true })
+        .where(eq(users.id, guest))
+    );
+
+    // An admin changes both: neither is confirmed now, and they have no password or Google.
     const changed = `${unique("guest")}@kos.test`;
-    await userDoors.updateUserDetails(guest, { email: changed });
+    await userDoors.updateUserDetails(guest, { email: changed, phoneNumber: newPhone() });
+    // Signed out everywhere (sign-out, a deactivation, the clean-up): no session shows it either.
+    await inTransaction((tx) => tx.delete(sessions).where(eq(sessions.userId, guest)));
+    const [row] = await db
+      .select({ emailVerified: users.emailVerified, phoneVerified: users.phoneVerified })
+      .from(users)
+      .where(eq(users.id, guest));
+    expect(row).toEqual({ emailVerified: false, phoneVerified: false });
+    expect(await sessionsOf(guest)).toEqual([]);
+    expect(
+      await db.select({ id: accounts.id }).from(accounts).where(eq(accounts.userId, guest))
+    ).toEqual([]);
+    expect(await firstSignedInAt(guest)).toEqual(signedIn);
+
     await forgotPassword(changed);
     const [mail, ...more] = await sent();
     expect(more).toEqual([]);
     expect(mail.subject).toBe("Choose a password for your KOS Yachts account");
+    // The link's page and the person page agree.
+    const [token] = await linksOf(guest);
+    expect(await getResetLink(token)).toEqual({ email: changed, setup: false });
+    expect((await userService.getAdminAccount(guest))?.signInState).toBe("no-password");
+    expect(await userDoors.sendUserPasswordEmail(guest)).toBe("choose-password");
+    expect((await sent()).map((m) => m.subject)).toEqual([
+      "Choose a password for your KOS Yachts account",
+      "Choose a password for your KOS Yachts account",
+    ]);
   });
 
   it("a password login gets the reset", async () => {
@@ -293,6 +357,29 @@ describe("Forgot password", () => {
   });
 });
 
+describe("a session someone else opens as them", () => {
+  it("isn't their first sign-in: a login an admin made still reads as never signed in", async () => {
+    const email = newEmail();
+    await addPerson(email, []);
+    const id = await loginId(email);
+    // The super admin's real session opens one as them (Better Auth's impersonation,
+    // off over HTTP, callable on the server).
+    const { session } = await auth.api.impersonateUser({
+      body: { userId: id },
+      headers: request.headers,
+    });
+    expect(session).toMatchObject({ userId: id, impersonatedBy: request.user!.id });
+    expect(await sessionsOf(id)).toHaveLength(1);
+    expect(await firstSignedInAt(id)).toBeNull();
+
+    // Only that session left a trace, and it isn't theirs: Forgot password still sets them up.
+    await forgotPassword(email);
+    const [mail, ...more] = await sent();
+    expect(more).toEqual([]);
+    expect(mail.subject).toBe("You've been added to KOS Yachts");
+  });
+});
+
 describe("deactivating", () => {
   it("spends a set-up or reset link already in their inbox", async () => {
     const login = await makeLogin({ password: true });
@@ -309,9 +396,6 @@ describe("deactivating", () => {
 });
 
 describe("a deactivated login signing in", () => {
-  const sessionsOf = (userId: string) =>
-    db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId));
-
   it("by password: BANNED_USER with the deactivated message, and no session", async () => {
     const login = await makeLogin({ banned: true, password: true });
     await expect(
@@ -322,6 +406,7 @@ describe("a deactivated login signing in", () => {
       auth.api.signInEmail({ body: { email: login.email, password: "not-the-password" } })
     ).rejects.toMatchObject({ body: { code: "INVALID_EMAIL_OR_PASSWORD" } });
     expect(await sessionsOf(login.id)).toEqual([]);
+    expect(await firstSignedInAt(login.id)).toBeNull();
   });
 
   it("by email code: the code is still sent, then BANNED_USER with the deactivated message", async () => {
@@ -333,5 +418,6 @@ describe("a deactivated login signing in", () => {
       auth.api.signInEmailOTP({ body: { email: login.email, otp: code } })
     ).rejects.toMatchObject({ body: { code: "BANNED_USER", message: DEACTIVATED_MESSAGE } });
     expect(await sessionsOf(login.id)).toEqual([]);
+    expect(await firstSignedInAt(login.id)).toBeNull();
   });
 });

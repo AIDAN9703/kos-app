@@ -1,6 +1,6 @@
-import { and, inArray, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
-import { sessions } from "@/database/schema";
+import { sessions, users } from "@/database/schema";
 
 /**
  * Deletes up to `limit` sessions that expired before `before`, in one
@@ -27,4 +27,16 @@ export async function deleteSessionsExpiredBefore(
     .where(inArray(sessions.id, old))
     .returning({ id: sessions.id });
   return deleted.length;
+}
+
+/**
+ * Records a login's first sign-in, at `at`. Only the first one: a login
+ * already marked is left as it is. Its updated_at stays too: the People
+ * list's "Last activity" reads that, and the session shows the sign-in.
+ */
+export async function markFirstSignIn(tx: Tx, userId: string, at: Date): Promise<void> {
+  await tx
+    .update(users)
+    .set({ firstSignedInAt: at })
+    .where(and(eq(users.id, userId), isNull(users.firstSignedInAt)));
 }

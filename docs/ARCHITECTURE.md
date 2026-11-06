@@ -383,8 +383,9 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
 7. **`ctx.now` is the clock.** Use cases never call `new Date()`, so tests can pin time.
 8. **The old style is gone.** `withTransaction`, `withSavepoint`, the AsyncLocalStorage
    proxy, `database/db.ts` and `database/transaction.ts` were deleted in wave 4.
-   Better Auth keeps `transaction: true`. Its after-hooks run after commit and call
-   `runUseCase`.
+   Better Auth keeps `transaction: true`. Its after-hooks run after commit and write
+   through `runUseCase` (linking the customer) or `inTransaction` (the first sign-in,
+   an infrastructure write with no actor).
 
 ---
 
@@ -1214,12 +1215,16 @@ Brokers never see economics or owner pay. Views drop those fields without
   `auth.reset_password`) are chosen when they're sent, by `passwordEmailFor` in
   `features/users/sign-in-state.ts` (pure):
   - **Set-up** for a login an admin made that has never signed in (`signInState`
-    "never": no account row of any kind, neither the email nor the phone confirmed, and
-    no session row). Every way in leaves one of the first three marks. A code-only
-    login's mark can be undone later (a new phone, or an admin's new email for them,
-    isn't confirmed), so a session counts too; but sessions go on sign-out, a reset,
-    deactivation and the daily clean-up, so such a login with none left reads "never"
-    again (BACKLOG, Left open by signing in). Subject "You've been added to
+    "never": no first sign-in recorded, no account row of any kind, and neither the
+    email nor the phone confirmed). The first sign-in, any way in, is recorded once on
+    the login (`user.first_signed_in_at`, 0096): `markFirstSignInHook`, Better Auth's
+    `session.create.after` hook in `auth.ts`, writes it when the first session is made,
+    skips a session someone else opened as them (`impersonatedBy`), and never fails a
+    sign-in. Nothing clears it, so a code-only guest whose confirmed email or phone is
+    changed, with no session left, still reads as signed in. The other marks still
+    count, should that write ever fail. One read, `loginMarksOf`
+    (`features/auth/queries/login-marks.reads.ts`), gives the password emails, the reset
+    link's page and the person page the same marks. Subject "You've been added to
     KOS Yachts". It says what they were added as, from `user.role` when it's sent ("an
     admin" for admin or super admin, "a broker", "a captain", "crew"; several joined
     plainly; nothing for none), and to enter their address on the sign-in page for a
@@ -1297,10 +1302,13 @@ Brokers never see economics or owner pay. Views drop those fields without
   import (`test/module-graph.ts`). Database: `test/db/sign-in-landing.test.ts` (real
   sign-ins for every role and two-role logins, callbacks, the (auth) layout, the
   reset-link door, and a set-up link that ends signed in), `account-emails.test.ts`
-  (who gets which email; deactivated logins and their links), `code-limit.test.ts` and
-  `sign-in-http.test.ts` (signing in end to end over `/api/auth`: every role by
-  password, a deactivated login by password, email code and text code, a set-up link to
-  the area, Forgot password answering the same, the per-address 429).
+  (who gets which email; deactivated logins and their links; an impersonated session
+  isn't a first sign-in), `code-limit.test.ts`, `sign-in-http.test.ts` (signing in end
+  to end over `/api/auth`: every role by password, a deactivated login by password,
+  email code and text code, a set-up link to the area, Forgot password answering the
+  same, the per-address 429; every way in records the first sign-in, and later ones
+  change neither it nor `updated_at`) and `first-sign-in-backfill.test.ts` (0096's
+  backfill, as written, on one login per old mark, rolled back).
 
 **Sign-in safety (2026-10-30, from the night's auth review)**
 - **Better Auth's admin endpoints are off over HTTP.** All 15 of the admin plugin's paths

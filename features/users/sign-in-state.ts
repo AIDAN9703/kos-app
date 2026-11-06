@@ -3,17 +3,17 @@
  * sendResetPassword) and the admin's labels (the person page's ⋯ menu and its
  * "How they sign in" row). Pure.
  *
- * "Never signed in" is read from the login itself. Every way in leaves a
- * mark: a password sign-up or a finished reset makes a password row, Google
- * makes its own row, an email code confirms the email, and a text code needs
- * a confirmed phone. Only a login an admin made (Add person) has none of
- * them, and the first sign-in, whichever way, ends that.
+ * "Never signed in" is read from the login itself. Its first sign-in, any
+ * way in, is recorded on it (user.first_signed_in_at, written when Better
+ * Auth makes the session: auth.ts's markFirstSignInHook) and nothing undoes
+ * it. Only a login an admin made (Add person) that hasn't signed in has none.
  *
- * A code-only login's mark can be undone later: a new phone isn't confirmed,
- * and an admin's new email for them isn't either. So a session row counts
- * too, as proof of a sign-in. Its absence proves nothing (sessions go on
- * sign-out, a password reset, deactivation and the daily clean-up), so a
- * login like that with no session left reads "never" again.
+ * The marks every way in leaves count too, in case that write ever failed:
+ * a password sign-up or a finished reset makes a password row, Google makes
+ * its own row, an email code confirms the email, and a text code needs a
+ * confirmed phone. A code-only login's confirmed email or phone can be
+ * undone later (a new phone, an admin's new email), but its first sign-in
+ * stays.
  */
 
 /** "never": an admin made it and it hasn't signed in; "no-password": it signs in by code or Google. */
@@ -25,14 +25,17 @@ export interface LoginMarks {
   providers: readonly string[];
   emailVerified: boolean;
   phoneVerified: boolean;
-  /** It has a session row now. */
-  hasSession: boolean;
+  /** When it first signed in, any way in (null: not recorded). */
+  firstSignedInAt: Date | null;
 }
 
 export function signInState(login: LoginMarks): SignInState {
   if (login.providers.includes("credential")) return "password";
   const marked =
-    login.providers.length > 0 || login.emailVerified || login.phoneVerified || login.hasSession;
+    login.firstSignedInAt !== null ||
+    login.providers.length > 0 ||
+    login.emailVerified ||
+    login.phoneVerified;
   return marked ? "no-password" : "never";
 }
 

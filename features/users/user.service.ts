@@ -12,11 +12,10 @@ import {
   customers,
   users,
 } from "@/database/schema";
+import { loginMarksOf } from "@/features/auth/queries/login-marks.reads";
 import { membershipsWithBoats } from "@/features/owner-accounts/owner-accounts.service";
 import {
-  getSignInMethods,
   hasRoleSql,
-  hasSession,
   mergeAssignableRoles,
   notDeactivatedSql,
   setUserRoles,
@@ -46,19 +45,19 @@ class UserService {
    * trip reads (user.data.ts adds them).
    */
   async getAdminAccount(id: string): Promise<AdminUserAccount | null> {
+    // Email, how they sign in, what's confirmed and deactivated: the password
+    // emails' own read, so this page and those emails agree.
+    const marks = await loginMarksOf(db, id);
+    if (!marks) return null;
     const [row] = await db
       .select({
         id: users.id,
         firstName: users.firstName,
         lastName: users.lastName,
         name: users.name,
-        email: users.email,
-        emailVerified: users.emailVerified,
         phoneNumber: users.phoneNumber,
-        phoneVerified: users.phoneVerified,
         profileImage: users.profileImage,
         role: users.role,
-        banned: users.banned,
         createdAt: users.createdAt,
         // The Stripe customer is the person's customer record's (one per account).
         stripeCustomerId: customers.stripeCustomerId,
@@ -73,31 +72,24 @@ class UserService {
       .limit(1);
     if (!row) return null;
 
-    const signInMethods = await getSignInMethods(id);
     const owners = await membershipsWithBoats(id);
     const canDelete = await this.hasNoRecords(id);
-    const phoneVerified = Boolean(row.phoneVerified);
     return {
       id: row.id,
       firstName: row.firstName,
       lastName: row.lastName,
       name: row.name,
-      email: row.email,
-      emailVerified: row.emailVerified,
+      email: marks.email,
+      emailVerified: marks.emailVerified,
       phoneNumber: row.phoneNumber,
-      phoneVerified,
+      phoneVerified: marks.phoneVerified,
       profileImage: row.profileImage,
       roles: parseRoles(row.role),
-      deactivated: Boolean(row.banned),
+      deactivated: marks.deactivated,
       createdAt: row.createdAt,
       stripeCustomerId: row.stripeCustomerId,
-      signInMethods,
-      signInState: signInState({
-        providers: signInMethods,
-        emailVerified: row.emailVerified,
-        phoneVerified,
-        hasSession: await hasSession(id),
-      }),
+      signInMethods: [...marks.providers],
+      signInState: signInState(marks),
       captainStatus: row.captainStatus,
       crewStatus: row.crewStatus,
       owners,
@@ -318,25 +310,8 @@ class UserService {
    * login.
    */
   async passwordEmailOf(id: string): Promise<{ email: string; kind: PasswordEmail | null } | null> {
-    const [row] = await db
-      .select({
-        email: users.email,
-        emailVerified: users.emailVerified,
-        phoneVerified: users.phoneVerified,
-        banned: users.banned,
-      })
-      .from(users)
-      .where(eq(users.id, id))
-      .limit(1);
-    if (!row) return null;
-    const kind = passwordEmailFor({
-      providers: await getSignInMethods(id),
-      emailVerified: row.emailVerified,
-      phoneVerified: Boolean(row.phoneVerified),
-      hasSession: await hasSession(id),
-      deactivated: Boolean(row.banned),
-    });
-    return { email: row.email, kind };
+    const marks = await loginMarksOf(db, id);
+    return marks && { email: marks.email, kind: passwordEmailFor(marks) };
   }
 
   /** Sends the set-up email when this login hasn't signed in yet. True when it went. */
