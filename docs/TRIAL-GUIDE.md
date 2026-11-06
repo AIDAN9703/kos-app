@@ -23,12 +23,13 @@ test database. Nothing here touches the live site, real guests or real owners.
 3. **The code doesn't reach your inbox.** Look in the terminal running `npm run dev`
    for a line like `[auth] sign-in code for you@example.com: 123456`, and type that
    code in.
-4. You can ask for 3 codes in 10 minutes. After that, wait. A code to confirm an email
-   (after a password sign-up, or profile's Verify) prints as
+4. Each email address gets 3 codes in 10 minutes. After that, wait. A code to confirm an
+   email (after a password sign-up, or profile's Verify) prints as
    `[auth] email confirmation code for …`. Changing your email in the profile (the
    pencil on Email) prints `[auth] email change approval code for …` (to your current
    address, when it's confirmed) and then `[auth] new email code for …`.
-5. The admin is at `http://localhost:3000/admin`.
+5. Signing in takes you to the admin (`http://localhost:3000/admin`). Section 6 tries
+   where everyone else lands.
 
 ## 2. The owner portal and the broker portal
 
@@ -40,12 +41,15 @@ back.
 
 **As a broker.** A broker quotes for their own clients only (BUSINESS-RULES 13), and
 every new broker login is an outside broker. Sign in as the test broker
-(`testbroker@gmail.com`, the code is in the terminal), or make one:
-1. **+ → New person** → Staff, with the Broker role, using a second email of yours.
+(`testbroker@gmail.com`) with its password if you have it. A code works too (it's in
+the terminal), but its email isn't confirmed yet, so signing in by code confirms it and
+deletes its password (section 6). Or make one:
+1. **+ → New person** → Staff, with the Broker role, using a second email of yours. The
+   terminal prints their set-up email, "You've been added to KOS Yachts as a broker."
 2. In **Money > Commissions**, find them under **Broker rates** and set a commission %
    with the pencil on their row.
-3. Open a private window, sign in with that email (the code is in the terminal again),
-   and go to `http://localhost:3000/brokers`.
+3. Open a private window and sign in with that email (the code is in the terminal
+   again). You land on the broker portal, `http://localhost:3000/brokers`.
 
 A new broker starts with no clients and an empty list. Their clients are the guests
 they add, and every new trip or lead for one of them comes to them, whoever makes it.
@@ -57,8 +61,8 @@ Section 5 walks through it.
 
 **The top bar.** Six pills, then search, +, the bell, the gear and your account.
 Someone with more than one portal (admin and owner, say) gets a small arrow on the
-name next to the logo: it switches between their portals. The account menu has the same
-switches.
+name next to the logo: it switches between their portals. The account menu has Your
+profile and the same switches.
 
 **Editing.** Every record edits in place, a row at a time: the pencil beside a value
 opens just that row, with Save and Cancel. On a trip, the pencil on Guest pays opens
@@ -81,7 +85,7 @@ Automations.
   because the automatic jobs run only on the live site.
 
 **+** has New trip or lead, New boat, New owner and New person. New owner still opens
-the old sheet (section 6).
+the old sheet (section 7).
 
 **Search** (Cmd+K). Try a trip number, a guest's name, a boat, or an amount like
 `$1,250`. Its last row, Ask KOS, opens the assistant with your question typed in.
@@ -181,7 +185,134 @@ a trip request to answer, a quote about to lapse, a balance that's overdue.
 
 ---
 
-## 6. Not built, or waiting on a decision
+## 6. Signing in, and adding a person
+
+Signing in takes each person to their own place (BUSINESS-RULES 2.2):
+
+| Who | Lands on |
+|---|---|
+| Super admin, admin | The admin |
+| Broker | The broker portal |
+| Owner or Manager | The owner portal |
+| Captain | The captain dashboard |
+| Crew, guest | Their profile |
+
+Someone with several goes in that order. A page they were on the way to comes first.
+
+**Before you start**
+- **Use a private window for everyone but you,** so your main window stays signed in as
+  you. Sign out there (the avatar → Sign out) before the next person.
+- **Four team logins have a password but an unconfirmed email:** Luke's, two other
+  admins' and the test broker's. Signing one of them in with an email code confirms the
+  email and deletes its password, and Google refuses them ("This email already has an
+  account…"). Use their passwords. Try a code on one only on purpose.
+- **Sign-in emails reach nobody.** They go to Resend's test inbox. The terminal running
+  `npm run dev` prints each code and each link, and each email's whole text under a
+  line like `[dev] "You've been added to KOS Yachts" for …`, which ends "went to
+  delivered@resend.dev instead".
+- **Text codes are off.** Code by text says "Text codes are off outside production", so
+  its "Send a new code" can't be tried here.
+- **Not on the trial:** a Manager of an owner, or someone in only KOS fleet's own
+  account. The database tests cover both.
+- **This computer counts as one network.** Here that allows 3 codes per email address
+  and 20 in all every 10 minutes, 5 sign-ups an hour, 5 password sign-ins a minute, and
+  3 Forgot password emails every 10 minutes. When one runs out, wait or use another
+  address.
+
+**1. Where each person lands.** In the private window, open
+`http://localhost:3000/sign-in` and sign in as each in turn:
+- **you** (a code, Google or your password): the admin's Today. You're an Owner of Test
+  Owner too, and the admin comes first.
+- **the test broker,** with **Password**: the broker portal's Trips. No password for
+  it? **Forgot password?** with its address prints a reset link in the terminal.
+  Choosing a password there signs you in and confirms its email, so a code is safe
+  after that.
+- **the test owner,** `owner-listing-test@kosyachts.test`: the owner portal's Overview.
+  Its email is confirmed, so a code is safe. Its password is `TEST_OWNER_PASSWORD` in
+  `~/kos-app-redesign/.env.owner-test-account`.
+- **a new guest:** a spare address of yours, like `you+guest@gmail.com`, with **Email me
+  a code**. The code makes the account, and you land on its profile.
+
+**2. A page you were going to comes first.** In the private window, signed out, open
+`http://localhost:3000/admin/money`. Sign in as you: you land on Money, not Today.
+
+**3. Signed in already.** In your own window, open `http://localhost:3000/sign-in`: it
+goes straight to Today. `http://localhost:3000/sign-in?callbackUrl=/admin/boats` goes
+to Boats.
+
+**4. A door that isn't yours.** In the private window:
+- Signed in as the new guest, open `http://localhost:3000/admin`: "You don't have
+  access to that page.", with a **Your profile** button and **View the website**.
+  `/brokers` and `/owner` send the guest back to their profile.
+- Signed in as the test broker, `/owner` sends you back to the broker portal, and
+  `/admin` shows the same page with a **Broker portal** button.
+
+**5. The menus.** In the admin, your avatar has Your profile, Switch to Owner portal,
+View the website and Sign out. On the website (**View the website**), the avatar menu
+lists Admin, then Owner portal. The test broker's avatar has Your profile and no Switch.
+
+**6. Add a staff member, and follow their email.** Yours: **+ → New person** →
+**Staff** → First name, Last name, Email a spare address (`you+staff@gmail.com`) →
+Access **Admin** → **Add**.
+- It says "Added. We emailed them how to sign in." and opens their page. Login details'
+  **How they sign in** reads "Not signed in yet", and their **⋯** has **Send set-up
+  email**.
+- The terminal prints the email: "You've been added to KOS Yachts as an admin.", a
+  **Sign in with a code** button to the sign-in page, and a smaller **Or choose a
+  password** link. The line `[auth] account setup link for …` is that link.
+- In the private window, sign in with that address by code. You land on the admin. Their
+  page now reads "Code by email", and the ⋯ has **Send a link to choose a password**.
+
+**7. Choose a password from the email.** Add a second staff member the same way, with
+Access **Broker** this time: the email says "as a broker". In the private window,
+signed out, open the link after their `[auth] account setup link for …`. The page reads "Choose a
+password" and "You'll be signed in straight away." Type a strong password you don't use
+anywhere, twice → **Save and sign in**: you land on the broker portal.
+- Finishing a link signs that window in as the link's owner, whoever was signed in
+  there, so never finish one in your own window. Opened in your own window, the page
+  says above the form that you're signed in as you and it would sign you in as them.
+
+**8. A new captain.** Yours: **+ → New person** → **Captain** → names and a spare
+address → **Add**. It says "Added. Their set-up email goes once you save their profile."
+and opens **Make … a captain** on their page.
+- **Make a captain** (every field can stay empty): "Captain profile saved. We emailed
+  them how to sign in." The terminal's email says "as a captain".
+- Sign in as them by code: you land on the **Captain dashboard**. Their avatar menu on
+  the website has Captain dashboard.
+- Closed without saving, the form sends nothing; their ⋯'s **Send set-up email** sends
+  it later.
+
+**9. Forgot password, for a guest with no password.** In the private window, signed
+out, on the sign-in page: **Password** → **Forgot password?** → the new guest's address
+→ **Send reset link**. The page says "Check your email" whoever you type. The terminal
+prints "Choose a password for your KOS Yachts account", never "created for you". A
+login with a password gets "Reset your password" instead.
+
+**10. Deactivate someone.** Yours: **People → Staff** → the first staff member from
+step 6 → **⋯ → Deactivate → Deactivate**.
+- In the private window, sign in as them by code. The code still prints. Once it's typed:
+  "This account has been deactivated. If you think that's a mistake, contact us at
+  contact@kosyachts.com."
+- Their ⋯ has no password email now. Forgot password for their address sends nothing:
+  the terminal prints `[auth] user … is deactivated: no password email sent`.
+- **⋯ → Reactivate** undoes it.
+
+**11. Sign up as Al Wu.** In the private window, type `http://localhost:3000/sign-up`
+(nothing links to it). First name `Al`, Last name `Wu`, a spare address, Phone left
+empty (it says optional), a password → **Create account**. The "Confirm your email"
+step shows, and its code prints as `[auth] email confirmation code for …`. **Later**
+takes you to your profile.
+
+**12. The code limit.** Signed out, on the sign-in page: a spare address → **Email me a
+code**, then **Send a new code** twice. The next **Send a new code** says "Too many
+tries. Please wait a few minutes, then ask for a new code." Another address still gets
+one.
+
+**13. Tab titles.** The Contact page's tab reads "Contact | KOS Yachts", once.
+
+---
+
+## 7. Not built, or waiting on a decision
 
 **Waiting on you** (BACKLOG, "Waiting on Aidan"):
 - whether the owner contact follows the main owner. Until then, the owner's Contact
@@ -198,6 +329,12 @@ a trip request to answer, a quote about to lapse, a balance that's overdue.
 - Luke's list: moving boats to their owners, trip 1003's payout, the 7 boats with no
   rate
 - Undo after a Needs you action
+- messaging and marketing, a talk with you: the "Send me offers and news" box at
+  sign-up, whether every new guest joins the offers list by default, offers by text,
+  and a live chat. Until then sign-up asks nothing about marketing.
+- the sign-in calls (2026-11-06): one order in every menu (Broker portal before Owner
+  portal), 30 tries at a code per network, and Google's "already has an account" words
+  on the sign-up page
 - the night pass's calls (2026-10-30): the light owner portal, deleting a login, what
   a broker preview shows, where a record's hero buttons go, one set of words across
   pages, and the data to clean with Luke. `docs/SCHEMA-REVIEW.md` answers whether the
@@ -222,7 +359,7 @@ late-job warnings) run only on the live site. Real texts are off.
 
 ---
 
-## 7. How to write notes
+## 8. How to write notes
 
 For each thing you notice, write down:
 - [ ] **the page** (the address, or "Money > To pay")

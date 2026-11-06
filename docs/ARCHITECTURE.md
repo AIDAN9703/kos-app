@@ -92,7 +92,7 @@ shared/
   money/                    types, cents, lines, rates, paid, schedule, refunds, owner, revenue, receipt, trip-money, margin, money-card (+ *.test.ts)
   lib/use-case.ts           Ctx, UseCase, runUseCase, inTransaction, trySavepoint            (server)
   lib/errors.ts             + SlotTakenError, StageError, RuleError, ConflictError, pg helpers
-  lib/auth/                 auth.ts (+emailOTP), auth-client.ts, permissions.ts, actor.ts (new), session-user.ts
+  lib/auth/                 auth.ts (+emailOTP), auth-client.ts, permissions.ts, actor.ts (new), session-user.ts, code-limit.ts
   lib/services/             stripe.service.ts, twilio.service.ts, resend.client.ts (new), email-transport.ts (new), imagekit-server.ts
 features/
   customers/  inquiries/  trips/  payments/  availability/  owner-payouts/  history/
@@ -805,7 +805,7 @@ and never throws.
 **Retries and the auth exception**
 - The `retry-messages` job re-sends `FAILED` rows with `attempts < 5`, and stale
   `SENDING` rows.
-- Auth emails (the codes: sign in, confirm, change email; the password reset) go through `sendNow`. It
+- Auth emails (the codes: sign in, confirm, change email; the password emails) go through `sendNow`. It
   writes a message row but sends synchronously and has no dedupe.
 
 **Safety outside production** (`resolveDelivery`, one rule for everything)
@@ -842,7 +842,7 @@ With a `dedupeKey`, it sends once.
 | Audience | Keys |
 |---|---|
 | Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite` |
-| Auth | `auth.sign_in_code` (purpose: sign in, confirm email, approve or make an email change), `auth.reset_password` |
+| Auth | `auth.sign_in_code` (purpose: sign in, confirm email, approve or make an email change), `auth.reset_password` (kind: setup, choose-password or reset, chosen when it's sent; section 9, Signing in) |
 | Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement` |
 | Team | `team.alert` (one layout: subject, heading, label/value lines, a note and a link) |
 
@@ -1142,6 +1142,166 @@ Brokers never see economics or owner pay. Views drop those fields without
   Drizzle tables without them (`auth.test.ts`); a column it writes leaves `auth.ts` and
   the table together (SCHEMA §6, rule 8).
 
+**Signing in (rules 2.2 and 2.4; 2026-11-06)**
+- **Where it lands.** `landingFor(user)` in `features/auth/landing.ts` (pure, no "use
+  client") is the person's own area, `{ href, label }`: the first of their places in one
+  order (`areasFor` and `AREA_LINKS` in `shared/lib/constants/navigation-data.ts`, which
+  start from `portalsFor`), else their profile.
+
+  | Who | Lands on |
+  |---|---|
+  | Super admin, admin | `/admin`, "Admin" |
+  | Broker | `/brokers`, "Broker portal" |
+  | Owner or Manager of an owner account that isn't KOS fleet's (`isOwner`) | `/owner`, "Owner portal" |
+  | Captain | `/profile/captain`, "Captain dashboard". The page sends one with no captain profile on to `/profile`. |
+  | Crew, guest | `/profile`, "Your profile" |
+
+  Someone with several goes to the first: admin, then broker, then owner, then captain.
+- **A page they asked for wins.** `afterSignInPath(user, callbackUrl)` keeps the
+  `?callbackUrl=` that `explicitCallback` (`features/auth/client/safe-redirect.ts`)
+  accepts, else it's `landingFor`. `explicitCallback` takes `safeRedirectPath`'s
+  same-site path, then refuses "/", anything off the site once decoded, and the sign-in
+  pages (`/sign-in`, `/sign-up`, `/forgot-password`, `/reset-password`, `/after-sign-in`,
+  matched by whole path segment, decoded, in any case). So the booking page, trip
+  emails, a page the proxy sent to sign-in, the owner invite and List your boat come
+  back where they were, and the header's Sign in, which has no callback, lands in the
+  area. The home page stays the home page.
+- **Every way in finishes at `/after-sign-in`** (`afterSignInHref(callbackUrl)`): an
+  email or text code, a password, Google (its `callbackURL`; `errorCallbackURL` is
+  `/sign-in` keeping the callback), a password sign-up and its Later, and a new password
+  from a set-up or reset link. `app/after-sign-in/page.tsx` sits outside the (auth)
+  group, is noindex and is left out of the sitemap with `/403`. It only reads the
+  session: with one, it redirects to `afterSignInPath`; with none, to `/sign-in` keeping
+  the callback. `signIn.email` still gets no `callbackURL` (Better Auth would answer with
+  a redirect of its own).
+- **Signed in already.** The (auth) layout (sign in, sign up, forgot password) sends a
+  signed-in visitor to `afterSignInPath` with the request's own `?callbackUrl=`
+  (`currentRequestParam` in `shared/lib/utils/auth-utils.ts`). It must give the same
+  answer as `/after-sign-in`: a text code is checked in a server action that sets the
+  cookie, so Next renders this layout again in the action's answer while the panel
+  moves on (`app/(auth)/layout.test.tsx`). No server action on an (auth) page may set a
+  cookie unless that still holds.
+- **The wrong door.** `requireBrokerPortal`, `requireCaptain` and `requireOwnerPortal`
+  send someone who doesn't belong to their own area (`wrongDoorPath`), or to `/profile`
+  when their own area is that door, so a guard never sends anyone back to itself.
+  `/admin` still sends them to `/403` (the proxy and `requireAdmin`). The 403 page reads
+  the session: signed in, "You don't have access to that page." with one button to
+  `landingFor` (its label) and a quiet View the website; signed out, Sign in. It's
+  noindex.
+- **The menus follow the same order** (`areasFor`). The site's avatar menu and the
+  profile rail list Admin, Broker portal, Owner portal and Captain dashboard, as held.
+  The portals' `AccountMenu` has Your profile (`YourProfileLink`; Back to admin instead
+  in Open as owner), then "Switch to …" for the other portals, then Captain dashboard
+  for a captain (UI-GUIDE, Top bar).
+- **Set-up and reset links** open `/reset-password`, in its own route group,
+  `app/(password-link)`, with the sign-in frame (`AuthFrame`) and no signed-in redirect,
+  so a new staff member who signed in by code first can still choose a password.
+  - Before the reset, the page asks the door `getResetLink(token)`
+    (`features/auth/reset-link.data.ts`) whose link it is: the email, and whether it's a
+    set-up. It reads Better Auth's own row through `internalAdapter` without spending
+    the token, and answers null for a wrong, used or expired one, or a deactivated
+    login's.
+  - The browser then calls `authClient.resetPassword`, then `authClient.signIn.email`
+    with the new password, so both keep their rate limits, and goes to `/after-sign-in`
+    (`finishLink` in `ResetPasswordForm.tsx`). No server action sets a cookie there, and
+    no email goes in an address.
+  - Finishing a link signs that browser in as the link's owner, whoever was signed in
+    there (accepted). When someone else is signed in, the page says so above the form:
+    "You're signed in here as X. Choosing a password signs you in as Y instead." A dead
+    link keeps its message, plus "Sign in with a code instead". Links last one hour (one
+    Better Auth setting for every reset).
+- **The password emails** (`sendResetPassword` in `auth.ts`, template
+  `auth.reset_password`) are chosen when they're sent, by `passwordEmailFor` in
+  `features/users/sign-in-state.ts` (pure):
+  - **Set-up** for a login an admin made that has never signed in (`signInState`
+    "never": no account row of any kind, neither the email nor the phone confirmed, and
+    no session row). Every way in leaves one of the first three marks. A code-only
+    login's mark can be undone later (a new phone, or an admin's new email for them,
+    isn't confirmed), so a session counts too; but sessions go on sign-out, a reset,
+    deactivation and the daily clean-up, so such a login with none left reads "never"
+    again (BACKLOG, Left open by signing in). Subject "You've been added to
+    KOS Yachts". It says what they were added as, from `user.role` when it's sent ("an
+    admin" for admin or super admin, "a broker", "a captain", "crew"; several joined
+    plainly; nothing for none), and to enter their address on the sign-in page for a
+    code. The button is "Sign in with a code" (`/sign-in`, no email in the address);
+    "Or choose a password" is a smaller link (the reset link). Nothing about who added
+    them, Google or the app.
+  - **Choose a password** for any other login with no password (a code, Google or text):
+    "Choose a password for your KOS Yachts account". Never "created for you".
+  - **Reset** for a login with a password.
+  - None for a deactivated login. Forgot password answers the same for every address.
+  - In development the link is printed: `[auth] account setup link for …`,
+    `first password link`, `password reset link`.
+- **Who gets the set-up email.** Add person > Staff (admin, super admin or broker) sends
+  it from `createUser` at once: the roles are set inside `auth.api.createUser`, so the
+  words are right. Add person > Captain or Crew sends nothing at create. The page then
+  opens Make a captain or Make crew (`?promote=`), and saving it sends the email
+  (`promoteToCaptain` and `promoteToCrew` with `setUpEmail`) if the login still hasn't
+  signed in, so it names the role. A failed send never fails the save. Someone who
+  already has a login and is given a role later gets no email.
+- **The admin's side uses the same rule.** The person page's ⋯ sends whichever email
+  fits now (`sendUserPasswordEmail`): "Send set-up email", "Send a link to choose a
+  password" or "Send password reset email". It's hidden for a deactivated login, and the
+  door refuses one ("They're deactivated, so they can't be sent one. Reactivate them
+  first."). Login details' How they sign in reads "Not signed in yet" for a login that
+  never has.
+- **Deactivated.** One message, whichever way in: "This account has been deactivated. If
+  you think that's a mistake, contact us at contact@kosyachts.com." (`DEACTIVATED_MESSAGE`
+  in `features/auth/deactivated.ts`, no "use client"). It's the admin plugin's
+  `bannedUserMessage`; the code stays `BANNED_USER`. Each web form maps the code, never
+  the server's text: an email code (`email-code.ts`), a password (`email-auth.ts`),
+  Google (`googleErrorMessage` in `features/auth/client/google-error.ts`, shared by
+  `SignInPanel` and `AuthForm`, from `?error=BANNED_USER`; `error_description` is never
+  shown), a text code (`phone-account.flow.ts` passes `BANNED_USER` through) and the
+  reset form's sign-in. Codes still go to every address and number, and sign-up and
+  Forgot password still answer the same, so only whoever reads that inbox or phone
+  learns the account is deactivated. Deactivating also deletes the login's set-up and
+  reset links (`userService.setDeactivated`), which would still set a password. The
+  iPhone app keeps its own words.
+- **Code limits** (`shared/lib/auth/code-limit.ts`):
+  - **Email codes:** 3 per address per 10 minutes, sign-in and confirm-email codes
+    alike (`limitCodesPerAddress`, at the top of `beforeAuthHook`, before
+    `confirmByCodeOnly`). A confirm-email code counts only when it will go, asked for
+    signed in as that address; `confirmByCodeOnly` refuses the rest and sends nothing.
+    The address is trimmed, lowercased and checked before it's counted. The count is a
+    `rate_limit` row keyed `code-send:email:<sha256>`, written through Better Auth's
+    adapter, so every server shares it: a fixed window from the first send; a refusal
+    adds nothing; two servers can't both take the last place. The refusal is Better
+    Auth's own 429, "Too many requests. Please try again later.", with `X-Retry-After`.
+  - **Per caller** (Better Auth's key is the IP and the path), a looser backstop for an
+    office or a phone carrier: 20 code sends and 30 code sign-ins per 10 minutes.
+    Guessing stays bounded per address: 3 codes of 5 tries.
+  - **Text codes** (`sendSignInCode`): 10 per caller, then 3 per number, per 10 minutes,
+    in the same table. A caller over its limit doesn't use up the number's. Checking a
+    text code and finishing a phone sign-up still count in each server's memory.
+  - No window is longer than an hour: Better Auth deletes `rate_limit` rows older than its
+    longest rule (`/sign-up/email`).
+- **Sign-up** (`signUpSchema`, shared by `/sign-up`, the owner invite and List your
+  boat): first and last name, 1 to 50 characters each, trimmed; email; password; a phone
+  only if they give one (empty, or a valid number). The iPhone app's
+  `profileUpdateSchema` is a separate schema. Nothing about marketing is asked or
+  recorded (BACKLOG, Waiting on Aidan).
+- **Tests.** Unit: `features/auth/landing.test.ts`, `safe-redirect.test.ts`,
+  `app/after-sign-in/page.test.ts`, `app/(auth)/layout.test.tsx`,
+  `app/(auth)/sign-in/page.test.ts`, `auth-utils.test.ts`, `navigation-data.test.ts`,
+  `features/profile/profile.nav.test.ts`, `app/(root)/(misc)/403/page.test.ts`,
+  `app/no-index-pages.test.ts`, `features/auth/client/email-auth.test.ts` (Google's
+  `callbackURL`), the browser's hand-offs to `/after-sign-in`
+  (`features/auth/hooks/useAuth.test.ts`, `components/SignInPanel.test.ts`,
+  `components/ResetPasswordForm.test.ts`), `features/users/sign-in-state.test.ts`,
+  `features/auth/deactivated.test.ts`, `phone-account.flow.test.ts`, `templates.test.ts`,
+  `shared/lib/auth/code-limit.test.ts`, `email-proof.test.ts` (the per-address limit, in
+  Better Auth's memory store with a `rateLimit` table), `phone-sign-in.data.test.ts`,
+  `validations.test.ts` and `app/metadata-titles.test.ts` (UI-GUIDE, tab titles). The
+  "no `use client`" guards in `landing.test.ts` and `deactivated.test.ts` follow every
+  import (`test/module-graph.ts`). Database: `test/db/sign-in-landing.test.ts` (real
+  sign-ins for every role and two-role logins, callbacks, the (auth) layout, the
+  reset-link door, and a set-up link that ends signed in), `account-emails.test.ts`
+  (who gets which email; deactivated logins and their links), `code-limit.test.ts` and
+  `sign-in-http.test.ts` (signing in end to end over `/api/auth`: every role by
+  password, a deactivated login by password, email code and text code, a set-up link to
+  the area, Forgot password answering the same, the per-address 429).
+
 **Sign-in safety (2026-10-30, from the night's auth review)**
 - **Better Auth's admin endpoints are off over HTTP.** All 15 of the admin plugin's paths
   in 1.7.7 are in `disabledPaths`: `/admin/set-role`, `get-user`, `create-user`,
@@ -1211,7 +1371,7 @@ Brokers never see economics or owner pay. Views drop those fields without
     password-reset kind, whose endpoints are off, aren't sent.
   - **The sign-up form** (`AuthForm`, after `signUpWithEmail`) shows the code step,
     "Confirm your email", with a quiet Later. It doesn't refresh the page before moving
-    on, since the sign-up page sends a signed-in visitor to `/profile`. An owner
+    on, since the sign-up page sends a signed-in visitor on (Signing in, above). An owner
     invite's sign-up skips the step (`confirmEmailAfterSignUp={false}`): accepting the
     invite with that email confirms it.
   - Don't use emailOTP's `overrideDefaultEmailVerification`: it gives Better Auth a
@@ -1267,13 +1427,14 @@ Brokers never see economics or owner pay. Views drop those fields without
     `auth.api.changeEmail` answers `CHANGE_EMAIL_DISABLED` on the server too). The old
     `auth.verify_email` and `auth.change_email` templates are gone.
 - **The links left in account emails are safe because they don't confirm an email.**
-  - The password reset (`auth.reset_password`, Better Auth's `/reset-password/:token`):
-    the link only opens the form, and setting a password with it proves the inbox it
-    went to. `onPasswordReset` marks the email confirmed and turns the phone off.
-    Admin-made accounts get the same link as "Set up your account".
+  - The password emails' link (`auth.reset_password`, Better Auth's
+    `/reset-password/:token`; the set-up email's "Or choose a password"): the link only
+    opens the form, and setting a password with it proves the inbox it went to.
+    `onPasswordReset` marks the email confirmed and turns the phone off.
   - The owner invite (`owner.invite`, `/owner-invite/<token>`): accepting needs a
     sign-in with the invited address.
-  - Neither signs anyone in by itself.
+  - Opening either signs nobody in. Choosing a password does: the form signs in with it
+    straight after (Signing in, above).
 - Tests: `email-proof.test.ts` runs the app's own hooks, email settings, disabled paths
   and emailOTP options inside Better Auth 1.7.7 on its in-memory adapter, recording what
   would be emailed: old links redirect, confirm codes outside the session are refused,
@@ -1291,12 +1452,14 @@ Brokers never see economics or owner pay. Views drop those fields without
   - When the try signs nobody in ("An account with this email already exists…"),
     `returnPhoneSignUpProof` deletes the row, so a genuine guest can fix the email.
   - `completeSignUp` is limited to 5 tries per proof per 15 minutes and 10 per address
-    per 10 minutes (`checkRateLimit`, in each server's memory, like the send and check
-    steps).
+    per 10 minutes (`checkRateLimit`, in each server's memory, like checking the code;
+    sending one is counted in the database, Signing in, above).
   - One text no longer lets someone check a run of emails for an existing account.
 - **Sign-in redirects stay on the site.** `safeRedirectPath` resolves the path against a
   placeholder origin and keeps it only if the origin didn't change, returning path,
   query and hash. A tab or newline in `?callbackUrl` can't reach another site any more.
+  Which callbacks count (`explicitCallback`), and where signing in lands without one, is
+  in Signing in, above.
 - **One auth secret.** `authSecret()` (`shared/lib/auth/auth-secret.ts`) is
   `BETTER_AUTH_SECRET || AUTH_SECRET`; an empty value counts as unset, as in Better Auth.
   Better Auth, the texted-code proofs and the owner answer links (`owner-link.ts`, which
@@ -2323,6 +2486,7 @@ Each door has a matching `*.actions.ts`.
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |
 | `features/trips/owner-answer.data.ts` (PORTALS wave 4) | `getOwnerAnswerPage(token)`, `answerByLink(token, raw)`, `agreeToTextsByLink(token)`: the `/o/[token]` door, no session; a bad or old token is a 404 |
+| `features/auth/reset-link.data.ts` (2026-11-06) | `getResetLink(token)`: the `/reset-password` door, no session (the token is the key; no actions file, the browser finishes the link through Better Auth); a wrong, used or expired token, or a deactivated login's, is null |
 | `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getMonthlyTrend(raw)`, `getFleetLeaders()`. Today and the bell read `needs-you.data.ts` and `today.data.ts` (11.18). |
 | `features/trips/calendar.data.ts` (W3-5) | `getStaffCalendar(raw)` → `{ trips: CalendarItem[]; busy: BusyRow[]; imports: ImportClash[] }` |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
@@ -2693,7 +2857,7 @@ Each row ends with the default the build uses.
 | 22 | Greece in euros (Luke #9) | USD everywhere. The unused `trip.currency` and `region.currency` were dropped in 0094: real euros need a currency on every money row. |
 | 23 | Big yachts with their own crew (Luke #10) | A KOS captain is required before Confirmed. A boat flag can come later. |
 | 24 | Broker commission payments (DATA-MODEL choice 4) | Schema now: `commission` with `status`, `paid_at` and `reference`. When built, broker payments join the payout ledger (`owner_payout` gains a `broker_id` payee), per DATA-MODEL's recommendation. |
-| 25 | Sign-in by code creates an account for any email | Allowed, because booking needs an account. Rate limits as in W2-1. A customer links only through a verified email. |
+| 25 | Sign-in by code creates an account for any email | Allowed, because booking needs an account. 3 codes per address per 10 minutes, with a looser cap per caller (section 9, Signing in). A customer links only through a verified email. |
 | 26 | Phone-only customers can't sign in by email code | Staff record their payments, or add their email. |
 | 27 | Admin two-factor locks someone out | Gone: two-factor sign-in was removed on 2026-11-02 (section 9). |
 | 28 | Stripe's test-mode webhook endpoint points at prod (`www.kosyachts.com`) | The user repoints it to the redesign deployment before the smoke pass. |

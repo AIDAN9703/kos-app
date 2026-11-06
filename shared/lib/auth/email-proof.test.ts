@@ -56,6 +56,8 @@ function setUp() {
     session: [],
     account: [],
     verification: [],
+    // The per-address code counts (code-limit.ts) live in Better Auth's rate_limit table.
+    rateLimit: [],
   };
   sendNow.mockClear();
   linked.length = 0;
@@ -70,6 +72,9 @@ function setUp() {
       },
     },
     emailAndPassword: { enabled: true, autoSignIn: true },
+    // The table for the per-address counts; Better Auth's per-caller limiter
+    // stays off, as it is outside production.
+    rateLimit: { enabled: false, storage: "database" },
     emailVerification: app.options.emailVerification,
     disabledPaths: app.options.disabledPaths,
     hooks: app.options.hooks,
@@ -143,6 +148,10 @@ function setUp() {
     async signInWithWrongCode(email: string): Promise<number> {
       await post("/email-otp/send-verification-otp", { email, type: "sign-in" });
       return (await post("/sign-in/email-otp", { email, otp: "000000" })).status;
+    },
+    /** Asks for an emailed code with this body, as the sign-in page or the profile does. */
+    askForCode(body: unknown, cookie = ""): Promise<Response> {
+      return post("/email-otp/send-verification-otp", body, cookie);
     },
     /** Asks for a code to confirm `email`; the status, and the code if one went out. */
     async askForConfirmCode(
@@ -575,5 +584,109 @@ describe("the profile's email change is by codes typed in the account", () => {
     expect(t.row("pat.new@example.com")).toBeUndefined();
     expect(t.row("pat@example.com")).toMatchObject({ emailVerified: true, phoneVerified: true });
     expect(t.sent()).toEqual([]);
+  });
+});
+
+describe("emailed codes are limited per address", () => {
+  const signInCode = (email: unknown) => ({ email, type: "sign-in" });
+
+  it("3 codes per address in 10 minutes; the 4th is Better Auth's own 429 and sends nothing", async () => {
+    const t = setUp();
+    for (let i = 0; i < 3; i += 1) {
+      expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(200);
+    }
+    expect(t.sent()).toHaveLength(3);
+    sendNow.mockClear();
+
+    const refused = await t.askForCode(signInCode("maria@example.com"));
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ message: "Too many requests. Please try again later." });
+    const retryAfter = Number(refused.headers.get("x-retry-after"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(600);
+    expect(t.sent()).toEqual([]);
+  });
+
+  it("counts an address however it's written, and stores only its hash", async () => {
+    const t = setUp();
+    for (const email of ["maria@example.com", "Maria@Example.com", "MARIA@EXAMPLE.COM"]) {
+      expect((await t.askForCode(signInCode(email))).status).toBe(200);
+    }
+    expect((await t.askForCode(signInCode("  maria@example.com "))).status).toBe(429);
+    expect(t.store.rateLimit).toHaveLength(1);
+    expect(t.store.rateLimit[0]).toMatchObject({ count: 3 });
+    expect(String(t.store.rateLimit[0].key)).toMatch(/^code-send:email:[\w-]{43}$/);
+  });
+
+  it("each address has its own count", async () => {
+    const t = setUp();
+    for (let i = 0; i < 3; i += 1) await t.askForCode(signInCode("maria@example.com"));
+    expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(429);
+    expect((await t.askForCode(signInCode("sam@example.com"))).status).toBe(200);
+    expect(t.codeTo("sam@example.com", "sign-in")).toMatch(/^\d{6}$/);
+  });
+
+  it("confirm-email codes count toward the same address, before the confirm check answers", async () => {
+    const t = setUp();
+    const cookie = await t.signUpWithPhone("maria@example.com");
+    expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(200);
+    expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(200);
+    expect((await t.askForConfirmCode("maria@example.com", cookie)).status).toBe(200);
+    sendNow.mockClear();
+
+    expect(await t.askForConfirmCode("maria@example.com", cookie)).toEqual({ status: 429 });
+    expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(429);
+    expect(t.sent()).toEqual([]);
+  });
+
+  it("a confirm-email code asked for signed out, or as someone else, is refused and not counted", async () => {
+    const t = setUp();
+    await t.signUpWithPhone("maria@example.com");
+    const someoneElse = await t.signUp("sam@example.com");
+    for (let i = 0; i < 3; i += 1) {
+      for (const cookie of ["", someoneElse]) {
+        const asked = await t.askForConfirmCode("maria@example.com", cookie);
+        expect(asked).toEqual({ status: 403, code: undefined });
+      }
+    }
+    // Those sent nothing, so Maria still has all 3 of her codes.
+    for (let i = 0; i < 3; i += 1) {
+      expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(200);
+    }
+    expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(429);
+  });
+
+  it("junk is refused before it's counted, and a kind that sends nothing isn't counted", async () => {
+    const t = setUp();
+    for (const body of [
+      signInCode("not-an-email"),
+      signInCode(42),
+      signInCode(`${"x".repeat(5000)}@`),
+      { type: "sign-in" },
+      { email: "maria@example.com", type: "nonsense" },
+      { email: "maria@example.com" },
+    ]) {
+      expect((await t.askForCode(body)).status).toBe(400);
+    }
+    expect(
+      (await t.askForCode({ email: "maria@example.com", type: "forget-password" })).status
+    ).toBe(200);
+    expect(t.store.rateLimit).toEqual([]);
+    expect(t.sent()).toEqual([]);
+
+    for (let i = 0; i < 3; i += 1) {
+      expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(200);
+    }
+  });
+
+  it("an address gets codes again once its 10 minutes are up", async () => {
+    const t = setUp();
+    for (let i = 0; i < 3; i += 1) await t.askForCode(signInCode("maria@example.com"));
+    expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(429);
+
+    const [row] = t.store.rateLimit;
+    row.lastRequest = Number(row.lastRequest) - 10 * 60_000;
+    expect((await t.askForCode(signInCode("maria@example.com"))).status).toBe(200);
+    expect(t.store.rateLimit[0]).toMatchObject({ count: 1 });
   });
 });

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { Crown, Handshake, HelpCircle, LogOut, Settings, Ship } from "lucide-react";
+import { HelpCircle, LogOut, Settings } from "lucide-react";
 import { Avatar, AvatarImage } from "@/shared/components/ui/avatar";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -15,7 +15,7 @@ import {
 } from "@/shared/components/ui/dropdown-menu";
 import { signOutAndGoHome } from "@/shared/lib/auth/auth-client";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
-import { NavigationData } from "@/shared/lib/constants/navigation-data";
+import { AREA_LINKS, areasFor, NavigationData } from "@/shared/lib/constants/navigation-data";
 import { DefaultUserAvatarFallback } from "@/shared/lib/utils/user-utils";
 
 interface UserMenuProps {
@@ -68,11 +68,10 @@ export default function UserMenu({ user, navigationData }: UserMenuProps) {
 
           <DropdownMenuSeparator className="bg-slate-200" />
 
-          {user.isAdmin ? <MenuLink href="/admin" icon={Crown} label="Admin" /> : null}
-          {user.isOwner ? <MenuLink href="/owner" icon={Ship} label="Owner portal" /> : null}
-          {user.isBroker ? (
-            <MenuLink href="/brokers" icon={Handshake} label="Broker portal" />
-          ) : null}
+          {/* Their places in the one order: Admin, Broker portal, Owner portal, Captain dashboard. */}
+          {areasFor(user).map((key) => (
+            <MenuLink key={key} {...AREA_LINKS[key]} />
+          ))}
           <MenuLink href="/profile/settings" icon={Settings} label="Account settings" />
           <MenuLink href="/faq" icon={HelpCircle} label="Help Center" />
 

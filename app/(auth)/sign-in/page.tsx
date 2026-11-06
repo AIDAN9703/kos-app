@@ -1,19 +1,16 @@
 import { SignInPanel } from "@/features/auth/components/SignInPanel";
+import { parseStringParam } from "@/shared/lib/utils/search-params-utils";
 
-export const metadata = { title: "Sign in | KOS Yachts" };
+export const metadata = { title: "Sign in" };
 
 type Param = string | string[] | undefined;
-
-/** A repeated ?key= arrives as an array: the first one counts. */
-function first(value: Param): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
 
 /**
  * Sign in, or sign up: a code by email first (a new email gets an account),
  * then Google, a code by text, or a password. ?callbackUrl= is where the
- * person was going (the proxy sets it), ?email= fills the email, and ?error=
- * is Better Auth's after a failed Google sign-in.
+ * person was going (the proxy sets it; with none, signing in ends in their
+ * own area), ?email= fills the email, and ?error= is Better Auth's after a
+ * failed Google sign-in.
  */
 export default async function SignInPage({
   searchParams,
@@ -21,11 +18,12 @@ export default async function SignInPage({
   searchParams: Promise<{ callbackUrl?: Param; email?: Param; error?: Param }>;
 }) {
   const query = await searchParams;
+  // A repeated ?key= arrives as an array: the first one counts.
   return (
     <SignInPanel
-      callbackUrl={first(query.callbackUrl) || "/"}
-      defaultEmail={first(query.email) ?? ""}
-      googleError={first(query.error)}
+      callbackUrl={parseStringParam(query.callbackUrl) ?? undefined}
+      defaultEmail={parseStringParam(query.email) ?? ""}
+      googleError={parseStringParam(query.error)}
     />
   );
 }

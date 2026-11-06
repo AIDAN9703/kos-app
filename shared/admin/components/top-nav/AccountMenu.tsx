@@ -2,7 +2,7 @@
 
 import { Children, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeftRight, Globe, LogOut, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Globe, LogOut, UserRound, type LucideIcon } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/components/ui/avatar";
 import {
   DropdownMenu,
@@ -13,7 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { signOutAndGoHome } from "@/shared/lib/auth/auth-client";
-import { PORTAL_LINKS, type PortalKey } from "@/shared/lib/constants/navigation-data";
+import { AREA_LINKS, PORTAL_LINKS, type PortalKey } from "@/shared/lib/constants/navigation-data";
 import { initials } from "@/shared/lib/utils/people-display";
 
 export interface TopNavUser {
@@ -24,6 +24,8 @@ export interface TopNavUser {
   portals?: PortalKey[];
   /** A broker who adds clients: the broker portal shows their Clients pill (brokerNavItems). */
   showsClients?: boolean;
+  /** A captain: the menu links their captain dashboard, after their portals. */
+  isCaptain?: boolean;
 }
 
 /** A link among a portal's own items in the account menu. */
@@ -46,11 +48,21 @@ export function AccountMenuLink({
   );
 }
 
+/** The person's own profile (trips, settings): every portal's menu has it but "Open as owner". */
+export function YourProfileLink() {
+  return (
+    <AccountMenuLink href="/profile" icon={UserRound}>
+      Your profile
+    </AccountMenuLink>
+  );
+}
+
 /**
  * The avatar, the same menu in every portal: who's signed in; the portal's
- * own items (`children`: the owner's Team, owner switch and way out); the
- * person's other portals, under the names the title's switcher uses
- * (PORTAL_LINKS); the public website; and sign out.
+ * own items (`children`: Your profile, and the owner's Team, owner switch
+ * and way out); the person's other portals, under the names the title's
+ * switcher uses (PORTAL_LINKS), then their captain dashboard, in the one
+ * order (areasFor); the public website; and sign out.
  */
 export function AccountMenu({
   user,
@@ -101,6 +113,11 @@ export function AccountMenu({
             Switch to {PORTAL_LINKS[key].label}
           </AccountMenuLink>
         ))}
+        {user.isCaptain ? (
+          <AccountMenuLink href={AREA_LINKS.captain.href} icon={AREA_LINKS.captain.icon}>
+            {AREA_LINKS.captain.label}
+          </AccountMenuLink>
+        ) : null}
         <AccountMenuLink href="/" icon={Globe}>
           View the website
         </AccountMenuLink>

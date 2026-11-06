@@ -3,7 +3,7 @@ import Image from "next/image";
 import { Button } from "@/shared/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Careers | KOS",
+  title: "Careers",
   description:
     "Join the KOS team and help us deliver exceptional yacht and boating experiences. Explore career opportunities in the marine industry.",
 };

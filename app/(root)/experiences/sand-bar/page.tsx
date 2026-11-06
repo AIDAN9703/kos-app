@@ -13,7 +13,7 @@ import ExperienceLayout from "@/features/_marketing/experiences/components/Exper
 
 
 export const metadata: Metadata = {
-  title: "Sand Bar Excursions | KOSyachts",
+  title: "Sand Bar Excursions",
   description:
     "Explore pristine sandbars and shallow water paradises with our luxury boat charters.",
 };

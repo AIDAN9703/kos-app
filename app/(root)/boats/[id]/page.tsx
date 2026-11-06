@@ -41,7 +41,7 @@ export async function generateMetadata({
 
     if (!boat) {
       return {
-        title: "Boat Not Found | KOS Yachts",
+        title: "Boat Not Found",
         description: "The requested yacht could not be found.",
       };
     }
@@ -53,7 +53,7 @@ export async function generateMetadata({
     const description = `Charter the ${boat.name}, a ${boat.lengthFt}ft ${boat.category}${boat.locationLabel ? ` in ${boat.locationLabel}` : ""}. ${priceRange}. ${boat.description?.substring(0, 100) || ""} Book your luxury yacht experience today.`;
 
     return {
-      title: `${boat.name} - ${boat.lengthFt}ft ${boat.category} Charter | KOS Yachts`,
+      title: `${boat.name} - ${boat.lengthFt}ft ${boat.category} Charter`,
       description,
       keywords: [
         boat.name,
@@ -94,7 +94,7 @@ export async function generateMetadata({
   } catch (error) {
     console.error("Error generating metadata for boat:", error);
     return {
-      title: "Luxury Yacht Charter | KOS Yachts",
+      title: "Luxury Yacht Charter",
       description: "Discover luxury yacht charters in Miami with KOS Yachts.",
     };
   }

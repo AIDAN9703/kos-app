@@ -1,10 +1,14 @@
 import {
+  Anchor,
   Banknote,
   Calendar,
   CalendarDays,
+  Crown,
+  Handshake,
   KeyRound,
   Route,
   Sailboat,
+  Ship,
   Sun,
   User,
   UserPlus,
@@ -199,7 +203,7 @@ export const navigationData: NavigationData = {
     },
     {
       href: "/profile",
-      label: "Profile",
+      label: "Your profile",
       type: "link",
       icon: User,
     },
@@ -388,4 +392,29 @@ export function portalsFor(user: {
   return (["admin", "broker", "owner"] as const).filter((key) =>
     key === "admin" ? user.isAdmin : key === "broker" ? user.isBroker : user.isOwner
   );
+}
+
+/**
+ * The places one person's roles open, in one order everywhere: where signing
+ * in lands them (the first, features/auth/landing.ts), the avatar menus and
+ * the profile rail. Their portals in the switcher's order, then the captain
+ * dashboard, which is part of their profile rather than a portal.
+ */
+export type AreaKey = PortalKey | "captain";
+
+export const AREA_LINKS: Record<AreaKey, { label: string; href: string; icon: LucideIcon }> = {
+  admin: { label: PORTAL_LINKS.admin.label, href: PORTAL_LINKS.admin.href, icon: Crown },
+  broker: { label: PORTAL_LINKS.broker.label, href: PORTAL_LINKS.broker.href, icon: Handshake },
+  owner: { label: PORTAL_LINKS.owner.label, href: PORTAL_LINKS.owner.href, icon: Ship },
+  captain: { label: "Captain dashboard", href: "/profile/captain", icon: Anchor },
+};
+
+/** The places this person may open (AREA_LINKS), in that order. */
+export function areasFor(user: {
+  isAdmin: boolean;
+  isBroker: boolean;
+  isOwner: boolean;
+  isCaptain: boolean;
+}): AreaKey[] {
+  return user.isCaptain ? [...portalsFor(user), "captain"] : portalsFor(user);
 }

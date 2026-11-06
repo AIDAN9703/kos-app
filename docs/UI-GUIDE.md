@@ -51,6 +51,11 @@ variants, never through exported class-string constants.
   into, never on top-level pages. Today opens with its hero instead, on
   purpose: it's the dashboard, and a title would only repeat the nav. Title `text-2xl font-semibold` (24px), the
   one page-title size (`ListTitle` is the same). No eyebrow over the title.
+- **The tab title names only the page** ("Contact", "Sign in"), on the
+  website too. The root layout's template adds " | KOS Yachts", and so do
+  the admin, broker and owner layouts'. A page never adds the brand itself;
+  a blog post's own SEO title is used exactly as written.
+  `app/metadata-titles.test.ts` fails on a title that adds it.
 - **A record's header** (trip, lead, boat, owner, person, the owner's boat
   and charter) is `GlassHero` with `RecordTitle` at the top: the back arrow,
   an optional line above the title (the ref, status chips, when it was made), the
@@ -127,8 +132,8 @@ variants, never through exported class-string constants.
 - The bar's fill and shadow are tokens (`--bar`, `--bar-fade`, `--bar-shadow`): glass with a soft shadow on dark, solid white with a hairline for owners.
 - **The avatar opens `AccountMenu`, the same 256px menu in every portal.** From top to bottom:
   1. The name and email.
-  2. The portal's own items (`children`, `AccountMenuLink` for a link). Admin and broker: none. Owner: Team, Switch owner, Your profile, or Back to admin in a read-only view.
-  3. "Switch to …" for the person's other portals.
+  2. The portal's own items (`children`, `AccountMenuLink` for a link). Admin and broker: Your profile (`YourProfileLink`). Owner: Team, Switch owner, Your profile, or Back to admin in a read-only view.
+  3. "Switch to …" for the person's other portals, then Captain dashboard for a captain: the one order sign-in uses too (`areasFor`: admin, broker, owner, captain).
   4. View the website.
   5. Sign out, in red.
 - The controls on the right are 40px circles with `hover:bg-glass-hover`. Every one has an `aria-label`.

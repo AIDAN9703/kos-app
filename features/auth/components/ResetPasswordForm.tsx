@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/shared/components/ui/button";
 import { PasswordInput } from "@/shared/components/ui/password-input";
@@ -10,20 +10,86 @@ import { Label } from "@/shared/components/ui/label";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { passwordSchema } from "@/shared/lib/validation/common";
 import { toast } from "@/shared/lib/hooks/use-toast";
+import { afterSignInHref } from "../client/safe-redirect";
+import { DEACTIVATED_MESSAGE, isDeactivatedCode } from "../deactivated";
 import { AuthCard } from "./AuthCard";
 
-export default function ResetPasswordForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const token = searchParams.get("token");
-  const linkError = searchParams.get("error");
+/** A good link (features/auth/reset-link.data.ts): its token, and whose it is. */
+export interface ResetLinkProps {
+  token: string;
+  email: string;
+  /** A login an admin made that has never signed in, choosing its first password. */
+  setup: boolean;
+}
 
+/** Better Auth's two calls a link makes: `authClient`'s own, or stand-ins in a test. */
+interface LinkClient {
+  resetPassword(input: {
+    newPassword: string;
+    token: string;
+  }): Promise<{ error: { code?: string; message?: string } | null }>;
+  signIn: {
+    email(input: {
+      email: string;
+      password: string;
+    }): Promise<{ error: { code?: string; message?: string } | null }>;
+  };
+}
+
+/** Where finishing a link ends: signed in, a dead link, a message, or saved but signed out. */
+type LinkOutcome =
+  | { kind: "signed-in"; href: string }
+  | { kind: "expired" }
+  | { kind: "message"; text: string }
+  | { kind: "saved" };
+
+/**
+ * Better Auth's resetPassword saves the password (and signs the login out
+ * everywhere), then signIn.email with it signs this browser in, both from
+ * the browser so their rate limits count; /after-sign-in then takes the
+ * person to their own area.
+ */
+export async function finishLink(
+  client: LinkClient,
+  link: ResetLinkProps,
+  password: string
+): Promise<LinkOutcome> {
+  const reset = await client.resetPassword({ newPassword: password, token: link.token });
+  if (reset.error) {
+    if (reset.error.code === "INVALID_TOKEN") return { kind: "expired" };
+    return {
+      kind: "message",
+      text: reset.error.message || "Couldn't save your password. Please try again.",
+    };
+  }
+  const signIn = await client.signIn.email({ email: link.email, password });
+  if (!signIn.error) return { kind: "signed-in", href: afterSignInHref() };
+  if (isDeactivatedCode(signIn.error.code)) return { kind: "message", text: DEACTIVATED_MESSAGE };
+  return { kind: "saved" };
+}
+
+/**
+ * Choose a password from a set-up or reset link, then be signed in
+ * (finishLink). Someone else signed in here is told it signs them in as the
+ * link's owner. With no good link, the code by email still works.
+ */
+export default function ResetPasswordForm({
+  link,
+  signedInAs = null,
+}: {
+  link: ResetLinkProps | null;
+  /** Someone else signed in in this browser: their email. */
+  signedInAs?: string | null;
+}) {
+  const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // The link ran out while the form was open.
+  const [expired, setExpired] = useState(false);
 
-  if (!token || linkError) {
+  if (!link || expired) {
     return (
       <AuthCard title="This link has expired">
         <p className="text-center text-sm text-gray-600">
@@ -32,6 +98,11 @@ export default function ResetPasswordForm() {
         <p className="mt-6 text-center text-sm">
           <Link href="/forgot-password" className="font-medium text-primary hover:underline">
             Send a new link
+          </Link>
+        </p>
+        <p className="mt-2 text-center text-sm">
+          <Link href="/sign-in" className="font-medium text-primary hover:underline">
+            Sign in with a code instead
           </Link>
         </p>
       </AuthCard>
@@ -52,23 +123,47 @@ export default function ResetPasswordForm() {
 
     setIsSubmitting(true);
     setError(null);
-    const result = await authClient.resetPassword({ newPassword: password, token });
-    setIsSubmitting(false);
-    if (result.error) {
-      setError(
-        result.error.code === "INVALID_TOKEN"
-          ? "This link has expired. Request a new one."
-          : result.error.message || "Couldn't reset your password. Please try again."
-      );
+    const outcome = await finishLink(authClient, link, password);
+    if (outcome.kind === "signed-in") {
+      // Stays busy while /after-sign-in sends them on.
+      router.push(outcome.href);
+      router.refresh();
       return;
     }
-    toast({ title: "Password updated", description: "Sign in with your new password." });
-    router.push("/sign-in");
+    setIsSubmitting(false);
+    if (outcome.kind === "expired") setExpired(true);
+    else if (outcome.kind === "message") setError(outcome.text);
+    else {
+      toast({ title: "Password saved", description: "Sign in with your new password." });
+      router.push("/sign-in");
+    }
   };
 
   return (
-    <AuthCard title="Choose a new password" subtitle="This signs you out on every other device.">
+    <AuthCard
+      title="Choose a password"
+      subtitle={
+        link.setup
+          ? `For ${link.email}. You'll be signed in straight away.`
+          : `For ${link.email}. You'll be signed in here and signed out on your other devices.`
+      }
+    >
       <form onSubmit={handleSubmit} className="space-y-4">
+        {signedInAs ? (
+          <p className="rounded-xl bg-gray-100 px-3 py-2 text-sm text-gray-700">
+            You&apos;re signed in here as {signedInAs}. Choosing a password signs you in as{" "}
+            {link.email} instead.
+          </p>
+        ) : null}
+        {/* For password managers: the login this password belongs to. */}
+        <input
+          type="email"
+          name="email"
+          autoComplete="username"
+          value={link.email}
+          readOnly
+          hidden
+        />
         <div className="space-y-2">
           <Label htmlFor="new-password" className="ml-1 text-sm font-medium text-gray-700">
             New password
@@ -104,7 +199,7 @@ export default function ResetPasswordForm() {
           disabled={isSubmitting}
           className="mt-2 h-11 w-full text-sm font-medium sm:h-10"
         >
-          {isSubmitting ? "Saving…" : "Save new password"}
+          {isSubmitting ? "Saving…" : "Save and sign in"}
         </Button>
       </form>
     </AuthCard>

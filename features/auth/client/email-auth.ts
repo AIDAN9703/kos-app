@@ -3,7 +3,8 @@
 import { authClient } from "@/shared/lib/auth/auth-client";
 import type { SignInData, SignUpData } from "@/features/_validation/validations";
 import type { ActionResponse } from "@/shared/lib/types/types";
-import { safeRedirectPath } from "./safe-redirect";
+import { DEACTIVATED_CODE, DEACTIVATED_MESSAGE } from "../deactivated";
+import { afterSignInHref, withCallback } from "./safe-redirect";
 
 /**
  * Email sign-in, sign-up and Google, called from the browser so every attempt
@@ -12,7 +13,8 @@ import { safeRedirectPath } from "./safe-redirect";
 
 type AuthError = { code?: string; message?: string; status: number };
 
-function authErrorMessage(error: AuthError, fallback: string): string {
+/** What to tell the person for a password sign-in or sign-up error, by its code (exported for its test). */
+export function authErrorMessage(error: AuthError, fallback: string): string {
   if (error.status === 429) return "Too many attempts. Please wait a minute and try again.";
   switch (error.code) {
     case "INVALID_EMAIL_OR_PASSWORD":
@@ -20,8 +22,8 @@ function authErrorMessage(error: AuthError, fallback: string): string {
     case "USER_ALREADY_EXISTS":
     case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
       return "An account with this email already exists. Sign in instead.";
-    case "BANNED_USER":
-      return "This account is suspended. Contact us if you think that's a mistake.";
+    case DEACTIVATED_CODE:
+      return DEACTIVATED_MESSAGE;
     default:
       return error.message || fallback;
   }
@@ -65,13 +67,17 @@ export async function signUpWithEmail(
   };
 }
 
-/** Full-page redirect to Google; comes back to `callbackUrl` (same-site only). */
-export async function continueWithGoogle(callbackUrl: string): Promise<void> {
-  const target = safeRedirectPath(callbackUrl);
+/**
+ * Full-page redirect to Google; comes back through /after-sign-in to the
+ * page asked for (`callbackUrl`, same site only), else the person's own
+ * area. The page asked for rides in the query, encoded: Better Auth refuses
+ * a callback whose path holds an encoded slash.
+ */
+export async function continueWithGoogle(callbackUrl?: string | null): Promise<void> {
   await authClient.signIn.social({
     provider: "google",
-    callbackURL: target,
+    callbackURL: afterSignInHref(callbackUrl),
     // Better Auth appends ?error=<code> when Google sign-in fails.
-    errorCallbackURL: `/sign-in?callbackUrl=${encodeURIComponent(target)}`,
+    errorCallbackURL: withCallback("/sign-in", callbackUrl),
   });
 }

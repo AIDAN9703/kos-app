@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/shared/lib/auth/auth-client";
 import { toast } from "@/shared/lib/hooks/use-toast";
-import { safeRedirectPath } from "@/features/auth/client/safe-redirect";
+import { afterSignInHref, safeRedirectPath } from "@/features/auth/client/safe-redirect";
 
 type AuthAction<T> = (data: T) => Promise<{
   success: boolean;
@@ -15,23 +15,26 @@ export function useAuth<T>() {
   const router = useRouter();
   const { refetch } = useSession();
 
-  /** Signed in: refresh the session for client UI, then go on (same site only). */
-  const finish = async (callbackUrl: string, message?: string) => {
+  /**
+   * Signed in: refresh the session for client UI, then go on through
+   * /after-sign-in to `callbackUrl` (same site only), else their own area.
+   */
+  const finish = async (callbackUrl: string | undefined, message?: string) => {
     if (message) toast({ title: "Success", description: message });
     await refetch();
-    router.push(safeRedirectPath(callbackUrl));
+    router.push(afterSignInHref(callbackUrl));
     router.refresh();
   };
 
   /**
-   * Runs the sign-in or sign-up. On success it moves on to `callbackUrl`,
-   * unless `stay` is set: then the form shows a next step (the sign-up's
-   * email code) and calls `finish` itself.
+   * Runs the sign-in or sign-up. On success it moves on (finish), unless
+   * `stay` is set: then the form shows a next step (the sign-up's email
+   * code) and calls `finish` itself.
    */
   const handleAuth = async (
     data: T,
     action: AuthAction<T>,
-    callbackUrl: string = "/",
+    callbackUrl?: string,
     successMessage?: string,
     options?: { stay?: boolean }
   ): Promise<{ success: boolean; error?: string }> => {

@@ -37,6 +37,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
             email: user.email,
             image: user.profileImage,
             portals: portalsFor(user),
+            isCaptain: user.isCaptain,
           }}
           actions={
             <>

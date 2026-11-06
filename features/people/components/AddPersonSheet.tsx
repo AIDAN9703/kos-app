@@ -39,7 +39,7 @@ const EMPTY = {
 };
 type Key = keyof typeof EMPTY;
 
-/** Who signs in: they get an email to choose a password. */
+/** Who signs in: they get an email saying how (a code by email; a password is optional). */
 const needsLogin = (what: What) => what === "captain" || what === "crew" || what === "staff";
 
 /**
@@ -49,9 +49,10 @@ const needsLogin = (what: What) => what === "captain" || what === "crew" || what
  *   or phone opens instead of being added twice.
  * - An owner opens the New owner sheet; on the Owners pill (?role=owner) the
  *   + (New owner) opens it straight away.
- * - Captains, crew and staff get a login and an email to choose a password;
- *   captains and crew then fill in their profile on their page. Staff start
- *   with no access ticked.
+ * - Captains, crew and staff get a login and an email saying how to sign in.
+ *   Staff are emailed straight away; captains and crew then fill in their
+ *   profile on their page, and saving it sends theirs, so it names the role.
+ *   Staff start with no access ticked.
  * - A broker here is a record with no login (a referrer on file): it has no
  *   clients and earns nothing. A broker who signs in, and so has clients and
  *   earns, is added as staff with the Broker role.
@@ -96,9 +97,10 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
       return;
     }
     toast({ title: result.message ?? "Added" });
-    const to = href(result.data);
-    close();
-    router.push(to);
+    // Not close(): its own URL update (dropping ?new) can land after this push
+    // and put the admin back on the list instead of the new person's page.
+    // Leaving the list closes the sheet.
+    router.push(href(result.data));
   }
 
   async function submit() {
@@ -221,7 +223,10 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
               type: "email",
               required: true,
               placeholder: "name@example.com",
-              hint: "They'll get an email to choose their password.",
+              hint:
+                what === "staff"
+                  ? "They'll get an email to sign in with a code. A password is optional."
+                  : "They'll get an email to sign in once their profile is saved.",
             })}
             {field("phone", "Phone", {
               type: "tel",

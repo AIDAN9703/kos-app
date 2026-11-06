@@ -6,7 +6,7 @@ import ExperienceLayout from "@/features/_marketing/experiences/components/Exper
 import { Button } from "@/shared/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Deep Sea Fishing Charters | KOSyachts",
+  title: "Deep Sea Fishing Charters",
   description: "Experience world-class deep sea fishing with professional guides, premium equipment, and luxury vessels in Miami's best fishing grounds.",
 };
 

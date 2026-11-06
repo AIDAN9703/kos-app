@@ -23,8 +23,12 @@ module.exports = {
     // Owner portal invite links
     '/owner-invite/*',
     
-    // Auth routes
+    // Auth routes (/after-sign-in only redirects; noindex)
     '/auth/*',
+    '/after-sign-in',
+
+    // "You don't have access to that page" (noindex)
+    '/403',
     
     // API and system routes
     '/api/*',

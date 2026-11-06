@@ -1,6 +1,6 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-11-05). Written from Aidan's answers in
+_Status: **For Luke's sign-off** (updated 2026-11-06). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and is being tested; it isn't
 live yet. Where a rule is still open, the app uses the default shown, and section 16
 lists every one for Luke to confirm or change._
@@ -37,6 +37,13 @@ lists every one for Luke to confirm or change._
     in with their email to see the trip and pay.
   - When staff record a payment (Zelle, cash, check), the guest doesn't have to sign
     in. They get an invite to see the trip in their account.
+  - An account needs only basic information (Luke's D1): an email, which a code is sent
+    to for signing in, or a name, an email and a password at sign-up. The phone is
+    optional, and a name can be one letter.
+  - Signing in takes each person to their own place (2026-11-06): admins to the admin,
+    brokers to the broker portal, owners to the owner portal, captains to their
+    dashboard, and everyone else to their profile. Someone with several goes in that
+    order. A page they were on the way to (a booking, a trip link) comes first.
 - **2.3** **Owners.** Every boat has its real owner on record, a person or a company.
   - Most owners will never log in: KOS manages their boats. Any owner can be invited to
     the portal at any time.
@@ -44,6 +51,8 @@ lists every one for Luke to confirm or change._
 - **2.4** **Staff.** Super admins (Aidan and Luke), admins (the team) and brokers
   (sales, for their own clients). One person can hold several roles, and can also be a
   customer or a captain. What each may do is section 13.
+  - The team adds them, and captains and crew (2.5). Each new login is emailed how to
+    sign in: with a code sent to their email. A password is optional (2026-11-06).
 - **2.5** **Captains and crew** are KOS employees, paid through payroll outside the
   app. The app records who's on each trip and what they cost KOS.
 - **2.6** **Brokers** are outside sales people who bring their own clients to KOS
@@ -324,7 +333,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Refunds | | | ✓ |
 | Owner payouts, and an owner's Zelle | | | ✓ |
 | Change the settings | | | ✓ |
-| Staff and broker logins: access, adding one, its email, a password link, deactivating | | | ✓ |
+| Staff and broker logins: access, adding one, its email, the set-up or password email, deactivating | | | ✓ |
 | See their own commissions | ✓ | ✓ | ✓ |
 | Set commission rates, record commission payments | | | ✓ |
 

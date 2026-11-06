@@ -40,6 +40,7 @@ export default async function BrokerLayout({ children }: { children: ReactNode }
             image: user.profileImage,
             portals: portalsFor(user),
             showsClients: clientsPill,
+            isCaptain: user.isCaptain,
           }}
           actions={
             <>

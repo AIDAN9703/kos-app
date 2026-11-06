@@ -34,6 +34,8 @@ interface PromoteToCrewModalProps {
   displayName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Add person's next step: saving also emails a login that hasn't signed in how to sign in. */
+  setUpEmail?: boolean;
 }
 
 export function PromoteToCrewModal({
@@ -41,6 +43,7 @@ export function PromoteToCrewModal({
   displayName,
   open,
   onOpenChange,
+  setUpEmail = false,
 }: PromoteToCrewModalProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -58,7 +61,7 @@ export function PromoteToCrewModal({
 
   async function onSubmit(data: PromoteCrewFormInput) {
     if (!userId) return;
-    const res = await promoteUserToCrewAction(userId, data);
+    const res = await promoteUserToCrewAction(userId, data, setUpEmail);
     if (res.success) {
       toast({ title: "Crew profile", description: res.message });
       onOpenChange(false);

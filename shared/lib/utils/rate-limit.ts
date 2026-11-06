@@ -4,10 +4,11 @@ import { headers } from "next/headers";
  * Minimal in-memory fixed-window rate limiter.
  *
  * Per-instance only (resets on deploy/restart, not shared across serverless
- * instances) — but it stops the cheap, high-volume abuse that matters most
- * here: SMS pumping against the OTP endpoint and credential stuffing on
- * sign-in. Swap for a Redis-backed limiter (e.g. Upstash Ratelimit) when
- * multi-instance enforcement is needed.
+ * instances) — but it stops cheap, high-volume abuse: guessing texted codes,
+ * finishing a phone sign-up, and the public inquiry forms. Sending a code,
+ * by email or text, is counted in the database instead, shared by every
+ * server (shared/lib/auth/code-limit.ts). Swap for a Redis-backed limiter
+ * (e.g. Upstash Ratelimit) when multi-instance enforcement is needed.
  */
 
 type WindowEntry = { count: number; resetAt: number };

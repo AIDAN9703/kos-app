@@ -1,10 +1,10 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-11-05, after waves 0
+work; this file is what we've decided to do later. Last updated 2026-11-06, after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
-pass, the People and sign-in pass, and brokers and their clients on branch `redesign`.
-Items the rebuild finished are listed at the end.
+pass, the People and sign-in pass, brokers and their clients, and signing in on branch
+`redesign`. Items the rebuild finished are listed at the end.
 
 ---
 
@@ -137,6 +137,27 @@ build, so nothing is blocked.
   stage move or reassign on each of their trips cancels its unpaid commission ("the
   trip was reassigned"), and the trips stay assigned to them. Keep that, or pay what
   they'd earned before the change? Built as: cancelled.
+- **Messaging and marketing: talk with Aidan (2026-11-06).** Aidan wants one fuller talk
+  before any of it is built. Until then sign-up asks nothing about marketing, records no
+  consent, and adds nobody to the email list. To cover:
+  - **The "Send me offers and news" box** at sign-up (Luke's A14: yes). Parked.
+  - **Everyone on the offers list by default?** Aidan's idea (2026-11-06): every new
+    guest joins the offers email list, and every email has an unsubscribe. Today rule
+    14.2 sends marketing email only to people who agreed, recorded with when and how,
+    so this changes that rule (it's marked for the lawyer).
+  - **Offers by text** need a clear yes from the guest (rule 14.1).
+  - **A live chat** on the website and in the app. (Luke's A13: replies to our texts
+    and messages in the app go to the main phone number.)
+- **From signing in (2026-11-06).** Each is built the way described until you say
+  otherwise:
+  - **One order in every menu:** Admin, Broker portal, Owner portal, Captain dashboard,
+    the order signing in uses. The website's avatar menu and the profile's side menu
+    used to list Owner portal before Broker portal.
+  - **Tries at a code, per network,** went from 5 to 30 in 10 minutes, so an office
+    behind one connection isn't blocked. Each address still gets 3 codes of 5 tries.
+    One line in `auth.ts` puts it back.
+  - **Google's "This email already has an account"** on the sign-up page now says to
+    sign in with a code by email, as the sign-in page does, not with a password.
 - **Smaller ones from wave 5** (each built the way described, until you say otherwise):
   - Should an owner's own calendar read "Waiting on you" for their asks, instead of
     "Owner asked"?
@@ -437,9 +458,45 @@ section 13.
     Dropping it is one `.set()` in `acceptInvite`.
   - Confirm by code (AUTH-2, built 2026-10-30): the sign-up form's code step wasn't seen
     in a browser (the check pane is signed in, and `/sign-up` sends a signed-in visitor
-    to `/profile`); it was read in the code and the server half is unit-tested. On a
-    phone, profile's code step sits in the email row's column, so it stops short of the
-    pencil's column on the right.
+    on to their own area); it was read in the code and the server half is unit-tested.
+    On a phone, profile's code step sits in the email row's column, so it stops short of
+    the pencil's column on the right.
+
+### Left open by signing in (2026-11-06)
+- **Nobody has tried it in a browser.** Unit tests and four database tests cover it:
+  signing in as every role, the set-up and password emails, and the code limits.
+  `docs/TRIAL-GUIDE.md` section 6 walks through it.
+- **"Never signed in" can come back for a code-only login.** A guest who only ever
+  signed in by a code or a text has no password or Google row, so a confirmed email or
+  phone is the only mark. A new phone isn't confirmed, nor is an email an admin changes
+  for them, and once their sessions are gone too (sign-out, or 30 days after the last
+  one ran out) they read "never" again: Forgot password sends them "You've been added
+  to KOS Yachts", and their page says "Not signed in yet". A session counts as a
+  sign-in meanwhile. The lasting fix is a column that records the first sign-in
+  (Better Auth's `lastLoginMethod` with `storeInDatabase`, written on every sign-in),
+  which is a migration: for Batch 5 if you want it.
+- **A captain with no captain profile** is sent to the Captain dashboard by sign-in, the
+  menus and the 403 page's button, and that page sends them on to `/profile`. Every
+  captain on the trial has a profile; the role and the profile are made together.
+  Knowing it at sign-in needs one more read per session (`customSession` in
+  `auth.ts`).
+- **Asking for codes can lock an address out for 10 minutes.** Anyone can ask for 3
+  sign-in codes to someone else's address; that address then gets no more for 10
+  minutes (its owner does get those 3 emails). A confirm-email code asked for signed
+  out, or as someone else, isn't counted.
+- **Can't be tried on the trial:**
+  - a deactivated person signing in with Google. Only the words for Better Auth's
+    `?error=BANNED_USER` are tested; try it once by hand where Google sign-in works.
+  - text codes: their "Send a new code", the per-number limit, and a deactivated
+    person's text sign-in. Texts are off without `ALLOW_REAL_SMS=1`.
+  - a Manager, or a member of only KOS fleet's own account: the trial has neither. The
+    database test covers both.
+- **Small leftovers:**
+  - The iPhone app still says "suspended" for a deactivated login. Its words are the
+    iPhone session's; the server's code, `BANNED_USER`, didn't change.
+  - The emailOTP plugin's own rate limit (`rateLimit: { window: 10 * 60, max: 3 }` in
+    `auth.ts`) does nothing now: `customRules` sets every path it covers that's still
+    on. Remove it.
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand
@@ -550,9 +607,10 @@ variables.
 ---
 
 ## 4. Security and abuse protection
-- **Rate limits that hold across servers.** The public inquiry forms and texted sign-in
-  codes are limited in each server's memory, so the limit doesn't survive across
-  Vercel's servers. (Emailed codes and passwords are limited in the database.)
+- **Rate limits that hold across servers.** The public inquiry forms, checking a texted
+  code and finishing a phone sign-up are limited in each server's memory, so the limit
+  doesn't survive across Vercel's servers. (Sending a code, by email or text, and
+  passwords are limited in the database; texted codes moved there on 2026-11-06.)
 - **SMS countries:** restrict texted codes to the countries we serve. That stops SMS
   fraud running up the Twilio bill.
 - **A real captcha** (Cloudflare Turnstile) on sign-up and the inquiry forms. (The
@@ -605,8 +663,9 @@ variables.
 
 ## 7. Marketing email
 - **Ask at sign-up.** Nobody is added to the list automatically any more, so a new
-  account joins only if it's asked. A "Send me offers and news" checkbox at sign-up is
-  the way.
+  account joins only if it's asked. The "Send me offers and news" box, or everyone on
+  the list by default, waits for "Messaging and marketing: talk with Aidan" (Waiting on
+  Aidan).
 - **Results in admin.** Opens and clicks live in Resend today ("Results in Resend" on a
   sent campaign). Resend's API can list a broadcast's recipients and clicked links if we
   want them on the campaign page.
@@ -740,6 +799,20 @@ Left out on purpose (APP-STATE section 14).
   still go elsewhere.
 - **Texted sign-in codes outside production** are off unless `ALLOW_REAL_SMS=1`, like
   every other text, so a test on dev or a preview never texts a real phone.
+- **Signing in (2026-11-06; ARCHITECTURE section 9, Signing in).**
+  - Each person lands in their own area (the admin, the broker portal, the owner
+    portal, the captain dashboard, else their profile), unless they were on the way to
+    a page. A signed-in person who opens the sign-in page goes to the same place.
+  - New admins, brokers, captains and crew get a set-up email: sign in with a code; a
+    password is optional, and choosing one signs them in. A guest with no password who
+    uses Forgot password gets "Choose a password", never "created for you".
+  - One message for a deactivated person, every way in.
+  - Sign-up takes a one-letter name and no phone.
+  - Email codes are limited per address (3 in 10 minutes), so an office isn't blocked.
+    Texted codes are counted in the database too.
+  - Your profile in the admin and broker menus, the captain dashboard in the menus, a
+    403 page that links to your own area, " | KOS Yachts" once in each tab title, and
+    "Send a new code" for text codes.
 - **Turnaround per boat** in the boat form. Changing it re-pads the boat's blocks.
 - **Staff see a conflict before the guest does.** Imported calendars are checked when a
   trip is quoted or changed, and a clash after each sync is flagged and alerted.

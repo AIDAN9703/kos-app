@@ -4,7 +4,7 @@ import { eq, sql, type SQL } from "drizzle-orm";
 import { headers } from "next/headers";
 
 import { db } from "@/database/client";
-import { accounts, users } from "@/database/schema";
+import { accounts, sessions, users } from "@/database/schema";
 import { auth } from "@/shared/lib/auth/auth";
 import { formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import type { AssignableRole } from "./user-roles.constants";
@@ -66,4 +66,14 @@ export async function getSignInMethods(userId: string): Promise<string[]> {
     .from(accounts)
     .where(eq(accounts.userId, userId));
   return rows.map((row) => row.providerId);
+}
+
+/** Whether they have a session row now: proof they've signed in (sign-in-state.ts). */
+export async function hasSession(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(eq(sessions.userId, userId))
+    .limit(1);
+  return Boolean(row);
 }

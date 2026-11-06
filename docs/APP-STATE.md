@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-11-05** for brokers and their clients (sections 3, 5, 7, 8, 10, 11 and 13),
+_Last checked: **2026-11-06** for signing in (sections 1, 4, 8, 10, 11 and 14),
+**2026-11-05** for brokers and their clients (sections 3, 5, 7, 8, 10, 11 and 13),
 **2026-10-27** for what waves 3, 4 and 5 of `docs/PORTALS.md` changed, **2026-10-26**
 for waves 0, 1 and 2, and **2026-10-23** for the rest, against the code on branch `redesign` (the worktree
 `/Users/aidan/kos-app-redesign`) and the Neon `redesign` database. Claims here were
@@ -140,6 +141,22 @@ checked in the code, not assumed. Update the date when you check again._
     assign picker's rules (sections 3 and 11)
   - Migration 0095 adds the link and fills it from the trips' history (section 13).
   - **Not done:** nobody has opened the new screens in a browser.
+- **Signing in takes each person to their own area** (2026-11-06, BUSINESS-RULES 2.2
+  and 2.4; section 10):
+  - admins to the admin, brokers to the broker portal, owners to the owner portal,
+    captains to their dashboard, everyone else to their profile; a page they were on
+    the way to comes first
+  - new admins, brokers, captains and crew get a set-up email: they sign in with a code,
+    and a password is optional. Choosing one signs them straight in.
+  - one message for a deactivated person, whichever way they try
+  - sign-up takes a one-letter name and no phone, and email codes are limited per
+    address, so an office isn't blocked
+  - Your profile in the admin and broker menus, the captain dashboard in the menus, a
+    403 page that links to your own area, " | KOS Yachts" once in each tab title, and
+    "Send a new code" for text codes
+  - No migration.
+  - **Not done:** nobody has opened it in a browser. A deactivated person's Google
+    sign-in and anything by text can't be tried on the trial.
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -306,6 +323,11 @@ trips (PORTALS 9.2).
 - **Booking needs an account** (rule 2.2). Guests sign in with an emailed code, a texted
   code, Google, or a password. An email that isn't verified yet is verified by code
   before booking or paying, typed while signed in; there's no "confirm my email" link.
+  - A code by email makes the account for a new email. The password sign-up
+    (`/sign-up`, reached by its address) asks a first and last name (one letter is
+    enough), an email and a password; the phone is optional.
+  - Signing in takes a guest back to the page they were on (a booking, a trip email's
+    link), else to their profile (section 10).
 - **The boat page** shows the all-in "from" price: the cheapest rate, plus cleaning,
   plus the service fee (4.1). Busy times show with no names.
 - **Instant Book** (on boats that allow it). The guest picks a time and pays the deposit
@@ -614,7 +636,7 @@ review queue (3.4).
 | To | Messages |
 |---|---|
 | Guests | We got your question; we got your request; the quote with the trip link; payment received (the receipt); payment clearing; payment failed; trip confirmed; the balance went up; balance reminder; balance due; trip details 48 hours before, with "gratuity isn't included"; thank you, 1 to 3 days after (with a review link when `GUEST_REVIEW_URL` is set); trip cancelled; refund issued; account invite |
-| Sign-in | Sign-in code; the code to confirm an email; reset password; change email (a code to the current address when it's confirmed, then one to the new address, both typed in the profile) |
+| Sign-in | Sign-in code; the code to confirm an email; one password email, whichever fits (since 2026-11-06): set-up ("You've been added to KOS Yachts", to a login an admin added that hasn't signed in: what they were added as, sign in with a code, a smaller link to choose a password), choose a password (a login with no password), or reset password; change email (a code to the current address when it's confirmed, then one to the new address, both typed in the profile) |
 | Guests, from staff | Reply (staff's own words, by email or text, from a lead or a trip); the balance link, sent now |
 | Guests, since wave 4 | We got your request now says when they'll hear from the boat; the boat can't do it (a website request the owner said no to); your trip's time changed (a booked trip) |
 | Owners | You've been paid; portal invite; insurance expiring; monthly statement. Since wave 4: can you do this trip, and its reminder (email, and text if they agreed); new booking; trip changed; trip cancelled; what staff recorded for you; date released |
@@ -649,6 +671,9 @@ review queue (3.4).
 - **Outside production**
   - Guest, owner and captain email goes to `delivered@resend.dev`, unless
     `ALLOW_REAL_EMAIL=1`.
+  - So do sign-in emails: the codes and the password emails. In development the
+    terminal prints each code and each password link (`[auth] sign-in code for …`,
+    `[auth] account setup link for …`), and the text of every email sent there instead.
   - Team email goes to `ADMIN_ALERT_EMAIL`'s addresses as they are. The assigned staff
     member's copy goes to `delivered@resend.dev`. With nobody else and
     `ADMIN_ALERT_EMAIL` unset, nobody is alerted, and the terminal prints
@@ -768,8 +793,60 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
     Money > Commissions > Broker rates (super admins). Changes to them are in the
     broker's history.
 - **Captains** are checked when assigned: active, licensed on the trip date, and not on
-  another trip at the same time (12.2). They have a simple page in their profile listing
-  their charters.
+  another trip at the same time (12.2). Their captain dashboard, in their profile, lists
+  their charters. Signing in takes them there, and the avatar menus link it.
+
+**Signing in** (since 2026-11-06)
+
+| Who | Lands on |
+|---|---|
+| Super admin, admin | The admin (`/admin`) |
+| Broker | The broker portal (`/brokers`) |
+| Owner or Manager of an owner | The owner portal (`/owner`) |
+| Captain | The captain dashboard (`/profile/captain`) |
+| Crew, guest | Their profile (`/profile`) |
+
+- **Several roles:** admin first, then broker, then owner, then captain. A member of
+  only KOS fleet's own account isn't an owner here.
+- **A page they were on the way to comes first:** a booking, a trip email's link, an
+  admin page opened while signed out, the owner invite, List your boat. The header's
+  Sign in lands in their area. The home page stays the home page.
+- **Signed in already,** the sign-in, sign-up and forgot-password pages send them to
+  the same place.
+- **A door that isn't theirs** (the broker portal, the owner portal, the captain
+  dashboard) sends them to their own area. The admin sends them to the 403 page: "You
+  don't have access to that page.", with one button to their own area and View the
+  website.
+- **The menus:** the website's avatar menu and the profile's side menu list Admin,
+  Broker portal, Owner portal and Captain dashboard, as the person holds them, in that
+  order. The admin's and broker's avatar menus have Your profile, then the other
+  portals, then Captain dashboard for a captain.
+- **Someone new** gets the set-up email, "You've been added to KOS Yachts", saying what
+  as (an admin, a broker, a captain, crew). They sign in with a code to that email; a
+  smaller link lets them choose a password instead (it lasts an hour).
+  - Add person > Staff (admin, super admin, broker) sends it at once.
+  - Add person > Captain or Crew sends it when the Make a captain or Make crew form
+    that opens next is saved, so it names the role. Closed without saving, the ⋯ menu
+    sends it.
+  - Someone who already has a login and is given a role gets no email.
+- **On their page,** Login details' How they sign in reads "Not signed in yet" until
+  they do. A guest who only signs in by code can read that way again once their
+  confirmed email or phone is changed and their sessions are gone (BACKLOG). The ⋯
+  menu sends the email that fits now: Send set-up email, Send a link to choose a
+  password, or Send password reset email. A deactivated person has none.
+- **Forgot password** emails a reset to a login with a password, and "Choose a password
+  for your KOS Yachts account" to one without (a code, Google or text). It answers the
+  same for every address, and a deactivated login gets nothing.
+- **Choosing a password** from any of these emails signs them straight in and takes
+  them to their area. The link works even in a browser that's already signed in, and
+  signs it in as the link's owner; when that's someone else, the page says so.
+  Deactivating someone cancels any link already sent to them.
+- **A deactivated person** is told "This account has been deactivated. If you think
+  that's a mistake, contact us at contact@kosyachts.com.", by an email code, a text
+  code, a password or Google. Their codes are still sent.
+- **Limits:** 3 email codes per address in 10 minutes, and 20 from one network. A code
+  to confirm an email counts only when it's sent (asked for signed in as that address).
+  Text codes: 3 per number and 10 from one network. Text sign-in has "Send a new code".
 
 ---
 
@@ -890,7 +967,8 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 - **Pills:** Everyone, Guests, Owners, Crew, Brokers, Staff and Mailing list. **Filters:**
   Email list OK, Texts OK, Has a login, Deactivated.
 - **Add person** asks whether they're a Guest, Owner, Captain, Crew, Broker or Staff
-  (Broker and Staff for a super admin).
+  (Broker and Staff for a super admin). Staff are emailed how to sign in at once; a
+  captain or crew member once the profile that opens next is saved (section 10).
 - **A person's page** (`/admin/people/[id]`) opens whichever of their ids a link used:
   details edited in place, trips and leads, work, the owners they belong to, consent and
   history.
@@ -1085,11 +1163,13 @@ Other things that aren't there yet:
   before Confirmed.
 - A W-9 for owners paid by Zelle (1099s).
 - The maintenance switch the cutover needs (section 16).
+- A "Send me offers and news" box at sign-up (Luke's A14). It waits for a talk with
+  Aidan about messaging and marketing (BACKLOG, Waiting on Aidan).
 
 **Known gaps** (each is in `docs/BACKLOG.md`)
-- The public inquiry forms and texted sign-in codes are rate-limited in each server's
-  memory, so the limit doesn't hold across Vercel's servers. Emailed sign-in codes and
-  passwords are limited in the database.
+- The public inquiry forms, checking a texted code and finishing a phone sign-up are
+  rate-limited in each server's memory, so the limit doesn't hold across Vercel's
+  servers. Sending a code, by email or text, and passwords are limited in the database.
 - Captain double-booking is checked by the app, under a lock, not by the database.
 - The Trips list works out each row's Next in code, so the Waiting-on filter and the Open
   lanes' order load every candidate row. Fine at KOS's size.

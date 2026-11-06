@@ -7,6 +7,7 @@ import { promoteCaptainFormSchema } from "@/features/profiles/promote-captain.va
 import { promoteCrewFormSchema } from "@/features/profiles/promote-crew.validation";
 import type { CrewOption } from "@/features/trips/trip-page.types";
 import { recordRoleChange } from "@/features/users/use-cases";
+import { userService } from "@/features/users/user.service";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -15,14 +16,37 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
 
 /**
  * Crew data layer: making someone a captain or crew member (admins, which
- * grants the role, so it needs user:set-role), a captain's details (admins,
+ * grants the role, so it needs user:set-role; after Add person, it also sends
+ * the new login its set-up email), a captain's details (admins,
  * who edit logins: user:update), and the people staff can put on a trip
  * boat. The people themselves are on the People list; assigning them to a
  * trip is the trip page's (trip.data.ts), which re-checks each one.
  */
 
+/**
+ * After Add person made a captain or crew login and the profile is saved
+ * (`setUpEmail`): a login that hasn't signed in yet is sent its set-up email
+ * now, so it names the role just given. "failed" when that send failed; the
+ * profile is saved either way, and the ⋯ menu's "Send set-up email" sends it.
+ */
+export type SetUpEmailSent = "sent" | "failed" | null;
+
+async function setUpEmailAfterProfile(userId: string, asked: boolean): Promise<SetUpEmailSent> {
+  if (!asked) return null;
+  try {
+    return (await userService.sendSetUpEmail(userId)) ? "sent" : null;
+  } catch (error) {
+    console.error("[promote] set-up email failed", error);
+    return "failed";
+  }
+}
+
 /** The role given, in the log (user.roles_changed, section 6), as the users page does. */
-export async function promoteToCaptain(userId: string, raw: unknown): Promise<void> {
+export async function promoteToCaptain(
+  userId: string,
+  raw: unknown,
+  setUpEmail = false
+): Promise<SetUpEmailSent> {
   const admin = await assertCan({ user: ["set-role"] });
   if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
   const roles = await captainProfileService.promoteFromAdmin(
@@ -31,13 +55,19 @@ export async function promoteToCaptain(userId: string, raw: unknown): Promise<vo
     admin.id
   );
   if (roles) await runUseCase(recordRoleChange, { userId, ...roles }, staffActor(admin));
+  return setUpEmailAfterProfile(userId, setUpEmail);
 }
 
-export async function promoteToCrew(userId: string, raw: unknown): Promise<void> {
+export async function promoteToCrew(
+  userId: string,
+  raw: unknown,
+  setUpEmail = false
+): Promise<SetUpEmailSent> {
   const admin = await assertCan({ user: ["set-role"] });
   if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
   const roles = await crewProfileService.promoteFromAdmin(userId, promoteCrewFormSchema.parse(raw));
   if (roles) await runUseCase(recordRoleChange, { userId, ...roles }, staffActor(admin));
+  return setUpEmailAfterProfile(userId, setUpEmail);
 }
 
 /**

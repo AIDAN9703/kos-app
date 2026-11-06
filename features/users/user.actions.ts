@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import * as users from "@/features/users/user.data";
+import type { PasswordEmail } from "@/features/users/sign-in-state";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
 import type { CreateUserInput, UpdateUserDetailsInput } from "@/features/users/user.validation";
 import type { ActionResponse } from "@/shared/lib/types/types";
@@ -33,14 +34,16 @@ async function run(work: () => Promise<void>, message: string, fallback: string)
 
 export async function createUser(input: CreateUserInput): Promise<ActionResponse<{ id: string }>> {
   try {
-    const { id, accessIncomplete } = await users.createUser(input);
+    const { id, emailed, accessIncomplete } = await users.createUser(input);
     refreshPeople();
     return {
       success: true,
       data: { id },
-      message: accessIncomplete
-        ? "Added and emailed a link to choose a password, but their access didn't finish saving. Open their page and save their access again."
-        : "Added. We emailed them a link to choose a password.",
+      message: !emailed
+        ? "Added. Their set-up email goes once you save their profile."
+        : accessIncomplete
+          ? "Added and emailed how to sign in, but their access didn't finish saving. Open their page and save their access again."
+          : "Added. We emailed them how to sign in.",
     };
   } catch (error) {
     return actionError(error, "Couldn't add them.");
@@ -61,8 +64,19 @@ export async function setUserAccess(userId: string, roles: AssignableRole[]): Pr
   return run(() => users.setUserAccess(userId, roles), "Access updated.", "Couldn't change their access.");
 }
 
+const PASSWORD_EMAIL_SENT: Record<PasswordEmail, string> = {
+  setup: "Set-up email sent.",
+  "choose-password": "Sent them a link to choose a password.",
+  reset: "Password reset email sent.",
+};
+
 export async function sendUserPasswordEmail(userId: string): Promise<Done> {
-  return run(() => users.sendUserPasswordEmail(userId), "Password email sent.", "Couldn't send the email.");
+  try {
+    const sent = await users.sendUserPasswordEmail(userId);
+    return { success: true, data: null, message: PASSWORD_EMAIL_SENT[sent] };
+  } catch (error) {
+    return actionError(error, "Couldn't send the email.");
+  }
 }
 
 export async function setUserDeactivated(userId: string, deactivated: boolean): Promise<Done> {

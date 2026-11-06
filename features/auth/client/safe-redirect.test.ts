@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { safeRedirectPath } from "./safe-redirect";
+import { afterSignInHref, explicitCallback, safeRedirectPath, withCallback } from "./safe-redirect";
 
 describe("safeRedirectPath", () => {
   it("keeps a same-site path with its query and hash", () => {
@@ -55,5 +55,58 @@ describe("safeRedirectPath", () => {
 
   it("returns the cleaned path when the stray characters stay on this site", () => {
     expect(safeRedirectPath("/pro\tfile")).toBe("/profile");
+  });
+});
+
+describe("explicitCallback", () => {
+  it("keeps a page on this site that someone asked to come back to", () => {
+    const booking = "/bookings/b1/details?start=2026-12-01T10%3A00&guests=6";
+    expect(explicitCallback(booking)).toBe(booking);
+    expect(explicitCallback("/owner-invite/tok")).toBe("/owner-invite/tok");
+    expect(explicitCallback("/profile/trips/KOS-1")).toBe("/profile/trips/KOS-1");
+    expect(explicitCallback("/sign-in-help")).toBe("/sign-in-help");
+  });
+
+  it("is null when nothing was asked: none, the home page, or a sign-in page", () => {
+    for (const none of [
+      undefined,
+      null,
+      "",
+      "/",
+      "/?ref=nav",
+      "/sign-in?callbackUrl=x",
+      "/sign-in/",
+      "/sign-up",
+      "/forgot-password",
+      "/reset-password?token=t",
+      "/after-sign-in?callbackUrl=%2F",
+      "/%73ign-in",
+    ]) {
+      expect(explicitCallback(none), String(none)).toBeNull();
+    }
+  });
+
+  it("is null for somewhere off the site, also once decoded", () => {
+    for (const away of ["https://evil.com", "//evil.com", "/%2F%2Fevil.com", "/%5Cevil.com"]) {
+      expect(explicitCallback(away), away).toBeNull();
+    }
+  });
+});
+
+describe("afterSignInHref and withCallback", () => {
+  it("carry the page asked for, encoded into the query", () => {
+    expect(afterSignInHref("/bookings/b1/details?start=10:00&guests=6")).toBe(
+      "/after-sign-in?callbackUrl=%2Fbookings%2Fb1%2Fdetails%3Fstart%3D10%3A00%26guests%3D6"
+    );
+    expect(withCallback("/sign-in", "/owner-invite/tok")).toBe(
+      "/sign-in?callbackUrl=%2Fowner-invite%2Ftok"
+    );
+  });
+
+  it("carry nothing when nothing was asked", () => {
+    expect(afterSignInHref()).toBe("/after-sign-in");
+    expect(afterSignInHref("/")).toBe("/after-sign-in");
+    expect(afterSignInHref("/sign-in?callbackUrl=%2Fadmin")).toBe("/after-sign-in");
+    expect(withCallback("/sign-up", "https://evil.com")).toBe("/sign-up");
   });
 });

@@ -1429,6 +1429,12 @@ become cards.
 - **Settings:** pill tabs (3.3), each a list of rows edited in place.
 - **New boat sheet:** name, owner (required, no default), region, category, guests, and
   the first rate's net. It lands on the boat page.
+- **Signing in** (2026-11-06) opens the person's own portal: admins and super admins the
+  admin, brokers the broker portal, owners and Managers the owner portal (admin first,
+  then broker, then owner). The broker and owner portals send someone who isn't theirs
+  to their own area; the admin shows the 403 page, with a button to it. Every portal's
+  account menu has Your profile, except Open as owner's (ARCHITECTURE section 9,
+  Signing in).
 
 ---
 

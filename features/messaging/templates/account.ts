@@ -1,7 +1,8 @@
 import { format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import type { PayoutMethod } from "@/shared/domain/values";
-import type { DraftBlock, EmailDraft } from "./draft";
+import type { Role } from "@/shared/lib/auth/permissions";
+import { strong, type DraftBlock, type EmailDraft } from "./draft";
 import { hi, longDate, money, shortDate } from "./format";
 import type { Built } from "./guest";
 import type { OwnerPayoutLine, TemplateData } from "./index";
@@ -15,13 +16,14 @@ import type { OwnerCharterTemplate } from "./owner";
  * never repeats the phone number.
  */
 
-/** One message, one button: the account emails' shape. */
+/** One message, one button (and at most a smaller link under it): the account emails' shape. */
 function accountEmail(i: {
   name: string | null;
   subject: string;
   previewText: string;
   lead: string;
   button: { label: string; url: string } | null;
+  link?: { label: string; url: string };
   footnote: string | null;
   extra?: DraftBlock[];
 }): EmailDraft {
@@ -34,6 +36,7 @@ function accountEmail(i: {
       { kind: "paragraph", text: i.lead },
       ...(i.extra ?? []),
       ...(i.button ? [{ kind: "action" as const, ...i.button }] : []),
+      ...(i.link ? [{ kind: "link" as const, ...i.link }] : []),
       ...(i.footnote ? [{ kind: "note" as const, text: i.footnote }] : []),
     ],
     signOff: null,
@@ -71,6 +74,21 @@ const teamTime = (iso: string) =>
 
 /** "10 minutes", "1 minute". */
 const minutes = (n: number) => (n === 1 ? "1 minute" : `${n} minutes`);
+
+/** The roles a setup email names, in this order; a super admin is an admin. */
+const ADDED_AS: readonly { roles: readonly Role[]; words: string }[] = [
+  { roles: ["admin", "superadmin"], words: "an admin" },
+  { roles: ["broker"], words: "a broker" },
+  { roles: ["captain"], words: "a captain" },
+  { roles: ["crew"], words: "crew" },
+];
+
+/** What a new login was added as: "an admin", "a captain and crew"; null when it's none of them. */
+function addedAs(roles: readonly Role[]): string | null {
+  const words = ADDED_AS.filter((a) => a.roles.some((r) => roles.includes(r))).map((a) => a.words);
+  if (words.length === 0) return null;
+  return words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+}
 
 /** What an emailed code is for, in the words of its email and text. */
 function codeWords(d: TemplateData["auth.sign_in_code"]): {
@@ -145,26 +163,66 @@ export const accountTemplates = {
     };
   },
 
-  "auth.reset_password": (d: TemplateData["auth.reset_password"]): Built => ({
-    email: d.accountSetup
-      ? accountEmail({
-          name: d.name,
-          subject: "Set up your KOS Yachts account",
-          previewText: "Choose a password to finish setting up your account.",
-          lead: 'An account has been created for you at KOS Yachts. Choose a password to sign in. The link works for one hour; after that, use "Forgot password" on the sign-in page with this email.',
-          button: { label: "Choose a password", url: d.url },
-          footnote: "Not expecting this? You can ignore this email.",
-        })
-      : accountEmail({
-          name: d.name,
-          subject: "Reset your password — KOS Yachts",
-          previewText: "Use this link to choose a new password.",
-          lead: "We received a request to reset the password on your KOS Yachts account. The link below works for one hour.",
-          button: { label: "Choose a new password", url: d.url },
-          footnote: "Didn't ask for this? You can ignore this email; your password stays the same.",
-        }),
-    sms: `KOS Yachts: choose a new password here: ${d.url}`,
-  }),
+  // The password email, chosen when it's sent: setting up a login an admin
+  // made (a code signs them in; a password is optional), choosing a first
+  // password, or resetting one.
+  "auth.reset_password": (d: TemplateData["auth.reset_password"]): Built => {
+    switch (d.kind) {
+      case "setup": {
+        const role = addedAs(d.roles);
+        const as = role ? ` as ${role}` : "";
+        const added = `You've been added to KOS Yachts${as}.`;
+        return {
+          email: accountEmail({
+            name: d.name,
+            subject: "You've been added to KOS Yachts",
+            previewText: `${added} Sign in with a code we email you.`,
+            lead: added,
+            extra: [
+              {
+                kind: "paragraph",
+                text: [
+                  "To sign in, enter ",
+                  strong(d.email),
+                  " on the sign-in page and we'll email you a code. You don't need a password.",
+                ],
+              },
+            ],
+            button: { label: "Sign in with a code", url: d.signInUrl },
+            link: { label: "Or choose a password", url: d.url },
+            footnote:
+              "You can sign in with a code any time; the link to choose a password works for one hour. Not expecting this? You can ignore this email.",
+          }),
+          sms: `KOS Yachts: you've been added${as}. Sign in with a code sent to ${d.email}: ${d.signInUrl}`,
+        };
+      }
+      case "choose-password":
+        return {
+          email: accountEmail({
+            name: d.name,
+            subject: "Choose a password for your KOS Yachts account",
+            previewText: "Use this link to choose a password. It works for one hour.",
+            lead: "Here's your link to choose a password for your KOS Yachts account. It works for one hour. You can still sign in with a code by email too.",
+            button: { label: "Choose a password", url: d.url },
+            footnote: "Didn't ask for this? You can ignore this email; nothing changes.",
+          }),
+          sms: `KOS Yachts: choose a password here: ${d.url}`,
+        };
+      case "reset":
+        return {
+          email: accountEmail({
+            name: d.name,
+            subject: "Reset your password — KOS Yachts",
+            previewText: "Use this link to choose a new password.",
+            lead: "We received a request to reset the password on your KOS Yachts account. The link below works for one hour.",
+            button: { label: "Choose a new password", url: d.url },
+            footnote:
+              "Didn't ask for this? You can ignore this email; your password stays the same.",
+          }),
+          sms: `KOS Yachts: choose a new password here: ${d.url}`,
+        };
+    }
+  },
 
   "owner.paid": (d: TemplateData["owner.paid"]): Built => {
     const how = PAID_HOW[d.method];

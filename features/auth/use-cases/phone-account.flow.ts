@@ -1,3 +1,6 @@
+import { APIError } from "better-auth/api";
+
+import { DEACTIVATED_MESSAGE, isDeactivatedCode } from "@/features/auth/deactivated";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { userService } from "@/features/users/user.service";
 import { systemActor } from "@/shared/lib/auth/actor";
@@ -25,7 +28,10 @@ export async function verifiedAccountFor(phone: string): Promise<{ id: string } 
   return accounts[0] ?? null;
 }
 
-/** Sign in the account that verified this number, then link its customer. */
+/**
+ * Sign in the account that verified this number, then link its customer. A
+ * deactivated account is told so, in the words every way in uses.
+ */
 export async function signInVerifiedAccount(
   userId: string,
   phone: string,
@@ -37,6 +43,9 @@ export async function signInVerifiedAccount(
       headers: requestHeaders,
     });
   } catch (error) {
+    if (error instanceof APIError && isDeactivatedCode(error.body?.code)) {
+      throw new UserFacingError(DEACTIVATED_MESSAGE, 403);
+    }
     console.error("Phone sign-in failed:", error);
     throw new UserFacingError("Could not sign you in. Try email instead.");
   }

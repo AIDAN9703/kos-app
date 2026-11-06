@@ -1,6 +1,7 @@
 import type { TripEmailData } from "@/features/trips/trip-email.types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { CancelReason, PaymentMethod, PayoutMethod } from "@/shared/domain/values";
+import type { Role } from "@/shared/lib/auth/permissions";
 import type { Receipt } from "@/shared/money";
 import type { TeamAlert } from "../alerts";
 import { accountTemplates } from "./account";
@@ -132,12 +133,25 @@ export interface TemplateData {
     /** approve-email-change: the address the account is changing to. */
     newEmail?: string | null;
   };
-  "auth.reset_password": {
-    name: string | null;
-    url: string;
-    /** An account an admin created has no password yet: the email is its invitation. */
-    accountSetup?: boolean;
-  };
+  /**
+   * The password email, chosen when it's sent (features/users/sign-in-state.ts):
+   * "setup" for a login an admin made that hasn't signed in, "choose-password"
+   * for one that signs in without a password, "reset" for one with a password.
+   * `url` is the link to choose a password; it works for one hour.
+   */
+  "auth.reset_password":
+    | { kind: "choose-password" | "reset"; name: string | null; url: string }
+    | {
+        kind: "setup";
+        name: string | null;
+        url: string;
+        /** The address they sign in with, shown in the email. */
+        email: string;
+        /** The sign-in page, with nothing about them in it. */
+        signInUrl: string;
+        /** What they were added as, from their roles when it's sent. */
+        roles: Role[];
+      };
   "owner.paid": {
     ownerName: string;
     method: PayoutMethod;

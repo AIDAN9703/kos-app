@@ -28,6 +28,8 @@ import { FIELD_NAMES, FIELD_TYPES } from "@/shared/lib/constants";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { continueWithGoogle } from "@/features/auth/client/email-auth";
+import { googleErrorMessage } from "@/features/auth/client/google-error";
+import { withCallback } from "@/features/auth/client/safe-redirect";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { authInputClass, authMenuButtonClass, authPrimaryButtonClass } from "./auth-ui";
@@ -74,17 +76,6 @@ function LastUsedPill() {
   );
 }
 
-/** Messages for ?error= codes Better Auth sends back after a failed Google sign-in. */
-function googleErrorMessage(code: string | null): string | null {
-  if (!code) return null;
-  if (code === "account_not_linked") {
-    return "This email already has an account. Sign in with your password, then connect Google in Account settings.";
-  }
-  if (code === "banned")
-    return "This account is suspended. Contact us if you think that's a mistake.";
-  return "Google sign-in didn't work. Please try again.";
-}
-
 const AuthForm = <T extends FieldValues>({
   type,
   schema,
@@ -106,7 +97,8 @@ const AuthForm = <T extends FieldValues>({
   // Signed up (and signed in) with this email, not confirmed yet: offer the code step.
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
 
-  const callbackUrl = embeddedCallbackUrl ?? (searchParams.get("callbackUrl") || "/");
+  // The page to come back to; with none, signing in ends in the person's own area.
+  const callbackUrl = embeddedCallbackUrl ?? searchParams.get("callbackUrl") ?? undefined;
   const prefilledEmail = embeddedPrefillEmail ?? searchParams.get("email") ?? "";
   const prefilledPhone = embeddedPrefillPhone ?? searchParams.get("phone") ?? "";
 
@@ -151,7 +143,7 @@ const AuthForm = <T extends FieldValues>({
 
   if (confirmEmail) {
     // Signed in already; the code confirms the email. It moves on itself, so it doesn't refresh
-    // this page first (the sign-up page sends a signed-in visitor to /profile).
+    // this page first (the sign-up page sends a signed-in visitor on to their own area).
     return (
       <div className={frameClass}>
         <VerifyEmailStep
@@ -244,6 +236,9 @@ const AuthForm = <T extends FieldValues>({
                     }
                   >
                     {FIELD_NAMES[field.name as keyof typeof FIELD_NAMES]}
+                    {field.name === "phoneNumber" ? (
+                      <span className="ml-1 font-normal text-muted-foreground">optional</span>
+                    ) : null}
                   </FormLabel>
                   <FormControl>
                     {FIELD_TYPES[field.name as keyof typeof FIELD_TYPES] === "password" ? (
@@ -256,7 +251,7 @@ const AuthForm = <T extends FieldValues>({
                       />
                     ) : (
                       <Input
-                        required
+                        required={field.name !== "phoneNumber"}
                         type={FIELD_TYPES[field.name as keyof typeof FIELD_TYPES]}
                         {...field}
                         className={isEmbedded ? authInputClass : "h-10 text-sm"}
@@ -329,10 +324,7 @@ const AuthForm = <T extends FieldValues>({
             </button>
           ) : (
             <Link
-              href={
-                (isSignIn ? "/sign-up" : "/sign-in") +
-                (callbackUrl !== "/" ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : "")
-              }
+              href={withCallback(isSignIn ? "/sign-up" : "/sign-in", callbackUrl)}
               className="font-medium text-primary hover:underline"
             >
               {isSignIn ? "Sign up" : "Sign in"}

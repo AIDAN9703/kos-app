@@ -38,6 +38,8 @@ interface PromoteToCaptainModalProps {
   displayName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Add person's next step: saving also emails a login that hasn't signed in how to sign in. */
+  setUpEmail?: boolean;
 }
 
 export function PromoteToCaptainModal({
@@ -45,6 +47,7 @@ export function PromoteToCaptainModal({
   displayName,
   open,
   onOpenChange,
+  setUpEmail = false,
 }: PromoteToCaptainModalProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -74,7 +77,7 @@ export function PromoteToCaptainModal({
 
   async function onSubmit(data: PromoteCaptainFormInput) {
     if (!userId) return;
-    const res = await promoteUserToCaptainAction(userId, data);
+    const res = await promoteUserToCaptainAction(userId, data, setUpEmail);
     if (res.success) {
       toast({ title: "Captain profile", description: res.message });
       onOpenChange(false);

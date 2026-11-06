@@ -1,11 +1,6 @@
-import type { CaptainStatus, CrewStatus, User } from "@/database/types";
+import type { CaptainStatus, CrewStatus } from "@/database/types";
 import type { Role } from "@/shared/lib/auth/permissions";
-
-/** A person in short: id, name, contact and photo. */
-export type UserOption = Pick<
-  User,
-  "id" | "firstName" | "lastName" | "email" | "phoneNumber" | "profileImage"
->;
+import type { SignInState } from "./sign-in-state";
 
 /** The account part of the person page (user.service.ts). */
 export interface AdminUserAccount {
@@ -24,6 +19,8 @@ export interface AdminUserAccount {
   stripeCustomerId: string | null;
   /** "credential" (email + password), "google", … */
   signInMethods: string[];
+  /** Whether they've signed in yet, and with a password (sign-in-state.ts). */
+  signInState: SignInState;
   captainStatus: CaptainStatus | null;
   crewStatus: CrewStatus | null;
   /** Owner accounts they belong to (being an owner is membership, not a role). */

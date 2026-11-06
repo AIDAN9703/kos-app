@@ -1,56 +1,22 @@
-import { ReactNode } from "react";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
-import Image from "next/image";
-import Link from "next/link";
-import { getSession } from "@/shared/lib/utils/auth-utils";
 
+import { AuthFrame } from "@/features/auth/components/AuthFrame";
+import { afterSignInPath } from "@/features/auth/landing";
+import { currentRequestParam, getSession } from "@/shared/lib/utils/auth-utils";
+
+/**
+ * Sign in, sign up and forgot password. Someone already signed in goes where
+ * signing in would take them: the page they asked for (?callbackUrl=), else
+ * their own area, the same answer as /after-sign-in. It has to be the same:
+ * a text code is checked in a server action that sets the session cookie, so
+ * Next renders this layout again in that action's answer, and this redirect
+ * runs alongside the panel's own move to /after-sign-in.
+ */
 const Layout = async ({ children }: { children: ReactNode }) => {
   const session = await getSession();
-
-  // Redirect if already authenticated
-  if (session?.user) {
-    redirect("/profile");
-  }
-
-  return (
-    <main className="min-h-screen relative">
-      {/* Background image - fixed position, covers entire viewport */}
-      <div className="fixed inset-0 -z-10">
-        <Image
-          src="/images/collage1.png"
-          alt=""
-          fill
-          priority
-          quality={90}
-          sizes="100vw"
-          className="object-cover object-center"
-        />
-        {/* Subtle overlay for better readability */}
-        <div className="absolute inset-0 bg-black/10" />
-      </div>
-
-      {/* Logo - responsive positioning */}
-      <div className="fixed top-4 left-4 sm:top-6 sm:left-6">
-        <Link href="/" className="flex items-center gap-2 group">
-          <Image
-            src="/icons/logo.png"
-            alt="KOS Yachts"
-            width={32}
-            height={32}
-            className="group-hover:opacity-80 transition-opacity sm:w-9 sm:h-9"
-          />
-          <span className="text-base sm:text-lg font-semibold text-white drop-shadow-md">
-            KOS Yachts
-          </span>
-        </Link>
-      </div>
-
-      {/* Centered form - responsive padding */}
-      <div className="relative z-10 min-h-screen flex items-center justify-center px-4 sm:px-6 py-20 sm:py-16">
-        <div className="w-full max-w-[380px] sm:max-w-[400px]">{children}</div>
-      </div>
-    </main>
-  );
+  if (session) redirect(afterSignInPath(session.user, currentRequestParam("callbackUrl")));
+  return <AuthFrame>{children}</AuthFrame>;
 };
 
 export default Layout;

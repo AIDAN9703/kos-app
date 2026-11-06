@@ -11,7 +11,7 @@ export const FIELD_TYPES = {
   firstName: "text",
   lastName: "text",
   email: "email",
-  phoneNumber: "number",
+  phoneNumber: "tel",
   birthday: "date",
   password: "password",
 };

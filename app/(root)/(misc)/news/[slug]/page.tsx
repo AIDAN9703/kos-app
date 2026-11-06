@@ -27,13 +27,14 @@ export async function generateMetadata({
 
   if (!post) {
     return {
-      title: "Post Not Found | KOS Yachts",
+      title: "Post Not Found",
       description: "The requested blog post could not be found.",
     };
   }
 
   return {
-    title: post.metaTitle || `${post.title} | KOS Yachts`,
+    // A post's own SEO title is used exactly as its writer wrote it.
+    title: post.metaTitle ? { absolute: post.metaTitle } : post.title,
     description: post.metaDescription || post.excerpt,
     alternates: {
       canonical: `https://www.kosyachts.com/news/${slug}`,

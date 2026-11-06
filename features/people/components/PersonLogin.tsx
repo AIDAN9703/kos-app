@@ -14,13 +14,21 @@ const SIGN_IN_LABELS: Record<string, string> = {
   google: "Google",
 };
 
+/** A login with no password or Google that has signed in: by a code to its confirmed email or phone. */
+function codeOnly(account: AdminUserAccount): string {
+  if (account.emailVerified && account.phoneVerified) return "Code by email or text";
+  return account.phoneVerified ? "Code by text" : "Code by email";
+}
+
 /**
  * Their login details: their admin, super admin and broker access (its own
  * pencil, for a super admin), the email they sign in with (a guest whose
  * email follows it has it on Details' Email row, with the pencil, so this row
  * only says so; a guest with a relay or stand-in login address keeps this
- * row's pencil), and how they sign in. When they joined is in the header;
- * password emails, captain and crew, and deactivating are in the ⋯ menu.
+ * row's pencil), and how they sign in ("Not signed in yet" for a login an
+ * admin made that hasn't, sign-in-state.ts). When they joined is in the
+ * header; password emails, captain and crew, and deactivating are in the ⋯
+ * menu.
  */
 export function PersonLogin({
   person,
@@ -63,8 +71,10 @@ export function PersonLogin({
       <ReadOnlyRow label="How they sign in">
         {account.signInMethods.length > 0 ? (
           account.signInMethods.map((m) => SIGN_IN_LABELS[m] ?? m).join(" · ")
+        ) : account.signInState === "never" ? (
+          <span className="text-warning">Not signed in yet</span>
         ) : (
-          <span className="text-warning">Not set up yet: they haven&apos;t chosen a password</span>
+          codeOnly(account)
         )}
       </ReadOnlyRow>
     </GlassPanel>

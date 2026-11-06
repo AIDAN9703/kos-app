@@ -323,7 +323,7 @@ _2026-11-04: the stale comments, SCHEMA.md §2 and §3 and DATA-MODEL.md are don
 | session | Signed-in devices | 6 | Good |
 | account | Sign-in methods (password or Google) | 288 | Good |
 | auth_verification | One-time email and reset tokens | 0 | Good |
-| rate_limit | Sign-in attempt counters | 2 | Good |
+| rate_limit | Sign-in attempt counters: per caller, and codes sent per email address or phone, hashed (since 2026-11-06) | 2 | Good |
 | two_factor | Authenticator secrets, unused since two-factor sign-in was removed (2026-11-02) | 1 | Dropped in 0094 (2026-11-04) |
 | customer | Everyone KOS deals with, login or not: contact, consent, Stripe customer, and the broker whose client they are (0095) | 111 | Small fixes (4.5) |
 | broker | An outside broker, who has clients and earns when their login isn't an admin's, or a team record, which never does (0095) | 3 | Small fixes (4.5; the dead payout columns dropped in 0094) |

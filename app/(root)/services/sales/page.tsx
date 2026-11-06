@@ -2,7 +2,7 @@ import { Metadata } from 'next'
 import { ServicePageTemplate } from '@/features/_marketing/services/components'
 
 export const metadata: Metadata = {
-  title: 'Boat & Yacht Sales | KOS',
+  title: 'Boat & Yacht Sales',
   description: 'Professional boat and yacht sales and purchase services with industry experts to guide you through every step.',
 }
 

@@ -2,12 +2,13 @@
 
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Undo2, UserRound, Users } from "lucide-react";
+import { Check, Undo2, Users } from "lucide-react";
 import { switchMyOwnerAction } from "@/features/owner-accounts/owner-accounts.actions";
 import { OWNER_ROLE_LABELS } from "@/features/owner-accounts/owner-accounts.constants";
 import {
   AccountMenu,
   AccountMenuLink,
+  YourProfileLink,
   type TopNavUser,
 } from "@/shared/admin/components/top-nav/AccountMenu";
 import {
@@ -76,9 +77,7 @@ export function OwnerAccountMenu({ view, user }: { view: OwnerView; user: TopNav
           Back to admin
         </DropdownMenuItem>
       ) : (
-        <AccountMenuLink href="/profile" icon={UserRound}>
-          Your profile
-        </AccountMenuLink>
+        <YourProfileLink />
       )}
     </AccountMenu>
   );

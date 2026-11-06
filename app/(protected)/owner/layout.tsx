@@ -17,7 +17,7 @@ export const metadata: Metadata = {
  * globals.css to the site's light theme, made warm; the staff portals stay
  * dark). For people in an owner account, or an admin in "Open as owner"
  * (read-only, with a banner): requireOwnerPortal() sends everyone else to
- * /profile; proxy.ts handles sign-in.
+ * their own area; proxy.ts handles sign-in.
  *
  * The page area's padding is the one GlassPage undoes so its background
  * runs edge to edge; GlassPage then sets the owner frame (the website's
@@ -35,6 +35,7 @@ export default async function OwnerLayout({ children }: { children: ReactNode })
     portals: view.viewOnly
       ? []
       : Array.from(new Set([...portalsFor(session.user), "owner" as const])),
+    isCaptain: !view.viewOnly && session.user.isCaptain,
   };
 
   return (

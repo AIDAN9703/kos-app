@@ -6,7 +6,7 @@ import ExperienceLayout from "@/features/_marketing/experiences/components/Exper
 import { Button } from "@/shared/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Special Events & Celebrations | KOSyachts",
+  title: "Special Events & Celebrations",
   description:
     "Host unforgettable special events and celebrations on our luxury charter boats.",
 };

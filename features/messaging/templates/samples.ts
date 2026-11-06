@@ -211,7 +211,11 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     tripRef: "KOS-1042",
   },
   "auth.sign_in_code": { code: "482913", expiresInMinutes: 10, purpose: "sign-in" },
-  "auth.reset_password": { name: "Maria", url: "https://kos.test/reset?token=abc" },
+  "auth.reset_password": {
+    kind: "reset",
+    name: "Maria",
+    url: "https://kos.test/reset?token=abc",
+  },
   "owner.paid": {
     ownerName: "Sam Rivera",
     method: "STRIPE",
@@ -510,10 +514,34 @@ export const VARIANTS: TemplateSample[] = [
     expiresInMinutes: 10,
     purpose: "change-email",
   }),
-  sample("auth.reset_password", "an account an admin created", {
+  sample("auth.reset_password", "setting up a new admin", {
+    kind: "setup",
+    name: "Dana",
+    url: "https://kos.test/reset?token=abc",
+    email: "dana@kosyachts.com",
+    signInUrl: "https://kos.test/sign-in",
+    roles: ["admin", "superadmin"],
+  }),
+  sample("auth.reset_password", "setting up a captain who is crew too, no name", {
+    kind: "setup",
     name: null,
     url: "https://kos.test/reset?token=abc",
-    accountSetup: true,
+    email: "sam@example.com",
+    signInUrl: "https://kos.test/sign-in",
+    roles: ["captain", "crew"],
+  }),
+  sample("auth.reset_password", "setting up a login with no role yet", {
+    kind: "setup",
+    name: "Lee",
+    url: "https://kos.test/reset?token=abc",
+    email: "lee@example.com",
+    signInUrl: "https://kos.test/sign-in",
+    roles: ["customer"],
+  }),
+  sample("auth.reset_password", "a first password, for someone who signs in by code", {
+    kind: "choose-password",
+    name: "Maria",
+    url: "https://kos.test/reset?token=abc",
   }),
   sample("owner.paid", "by Zelle, two charters, no Earnings link", {
     ownerName: "Sam Rivera",

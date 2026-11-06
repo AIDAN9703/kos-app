@@ -20,3 +20,54 @@ export function safeRedirectPath(url: string | null | undefined, fallback = "/")
     return fallback;
   }
 }
+
+/**
+ * The sign-in pages and /after-sign-in: never a page to come back to, or the
+ * (auth) layout and /after-sign-in would send someone round in a loop.
+ */
+const SIGN_IN_PAGES = [
+  "/sign-in",
+  "/sign-up",
+  "/forgot-password",
+  "/reset-password",
+  "/after-sign-in",
+];
+
+/**
+ * The page someone asked to come back to after signing in (?callbackUrl=, a
+ * safeRedirectPath), or null when nothing was asked: none given, the home
+ * page "/" (the header's Sign in comes from there), somewhere off the site
+ * (also once decoded: "/%2F%2Fevil.com"), or a sign-in page itself, matched
+ * by whole path segment ("/sign-in/x" is one, "/sign-in-help" isn't) after
+ * decoding ("/%73ign-in" is one too).
+ */
+export function explicitCallback(url: string | null | undefined): string | null {
+  const path = safeRedirectPath(url, "");
+  if (!path) return null;
+  let pathname: string;
+  try {
+    pathname = decodeURIComponent(new URL(path, PLACEHOLDER_ORIGIN).pathname).toLowerCase();
+  } catch {
+    return null;
+  }
+  if (pathname === "/" || pathname.startsWith("//") || pathname.includes("\\")) return null;
+  const signInPage = SIGN_IN_PAGES.some(
+    (page) => pathname === page || pathname.startsWith(`${page}/`)
+  );
+  return signInPage ? null : path;
+}
+
+/** `path`, carrying the page asked for (explicitCallback) as ?callbackUrl= when there is one. */
+export function withCallback(path: string, callbackUrl: string | null | undefined): string {
+  const explicit = explicitCallback(callbackUrl);
+  return explicit ? `${path}?callbackUrl=${encodeURIComponent(explicit)}` : path;
+}
+
+/**
+ * Where every way in finishes (an email or text code, a password, Google, a
+ * sign-up, a new password): /after-sign-in, which sends the person on to the
+ * page they asked for, else their own area (features/auth/landing.ts).
+ */
+export function afterSignInHref(callbackUrl?: string | null): string {
+  return withCallback("/after-sign-in", callbackUrl);
+}

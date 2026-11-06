@@ -4,9 +4,10 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 // Next's own per-request store. It's the one place a layout can learn the
-// path it's rendering for (see currentRequestPath).
+// path it's rendering for (see currentRequestUrl).
 import { workUnitAsyncStorage } from "next/dist/server/app-render/work-unit-async-storage.external";
 
+import { wrongDoorPath } from "@/features/auth/landing";
 import { auth } from "@/shared/lib/auth/auth";
 import { AccessDenied } from "@/shared/lib/errors";
 import { rolesCan, type PermissionRequest, type Role } from "@/shared/lib/auth/permissions";
@@ -73,18 +74,33 @@ export function can(user: SessionUser, request: PermissionRequest): boolean {
   return rolesCan(user.roles, request);
 }
 
+/** The address this request renders, from Next's request store, or null when there isn't one. */
+function currentRequestUrl(): { pathname: string; search: string } | null {
+  const store = workUnitAsyncStorage.getStore();
+  return store?.type === "request" ? store.url : null;
+}
+
 /**
- * The path (with its query) this request renders, from Next's request store,
- * or null when there isn't one. Layouts aren't given their path, so without
- * it requireAuth couldn't send someone to sign in and back.
+ * The path (with its query) this request renders, or null. Layouts aren't
+ * given their path, so without it requireAuth couldn't send someone to sign
+ * in and back.
  */
 function currentRequestPath(): string | null {
-  const store = workUnitAsyncStorage.getStore();
-  if (!store || store.type !== "request") return null;
-  const search = new URLSearchParams(store.url.search);
+  const url = currentRequestUrl();
+  if (!url) return null;
+  const search = new URLSearchParams(url.search);
   search.delete("_rsc"); // the router's cache-busting parameter
   const query = search.toString();
-  return `${store.url.pathname}${query ? `?${query}` : ""}`;
+  return `${url.pathname}${query ? `?${query}` : ""}`;
+}
+
+/**
+ * One ?name= of the page this request renders, or null. Layouts aren't given
+ * their search params: the (auth) layout reads ?callbackUrl= with this.
+ */
+export function currentRequestParam(name: string): string | null {
+  const url = currentRequestUrl();
+  return url ? new URLSearchParams(url.search).get(name) : null;
 }
 
 // ============================================================================
@@ -131,16 +147,21 @@ export async function requireAdmin(): Promise<AppSession> {
   return session;
 }
 
-/** The broker portal (/brokers). Admins may open it too. */
+/**
+ * The broker portal (/brokers). Admins may open it too; anyone else goes to
+ * their own area (wrongDoorPath).
+ */
 export async function requireBrokerPortal(): Promise<AppSession> {
   const session = await requireAuth();
-  if (!session.user.isBroker && !session.user.isAdmin) redirect("/profile");
+  if (!session.user.isBroker && !session.user.isAdmin) {
+    redirect(wrongDoorPath(session.user, "/brokers"));
+  }
   return session;
 }
 
-/** Captain pages (e.g. /profile/captain). */
+/** Captain pages (e.g. /profile/captain); anyone else goes to their own area. */
 export async function requireCaptain(): Promise<AppSession> {
   const session = await requireAuth();
-  if (!session.user.isCaptain) redirect("/profile");
+  if (!session.user.isCaptain) redirect(wrongDoorPath(session.user, "/profile/captain"));
   return session;
 }

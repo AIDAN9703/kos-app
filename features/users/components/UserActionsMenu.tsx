@@ -34,16 +34,25 @@ import type { CaptainStatus, CrewStatus } from "@/database/types";
 import { canPromoteToCaptain, canPromoteToCrew } from "@/features/profiles/promote-eligibility";
 import { PromoteToCaptainModal } from "@/features/profiles/components/PromoteToCaptainModal";
 import { PromoteToCrewModal } from "@/features/profiles/components/PromoteToCrewModal";
+import type { SignInState } from "@/features/users/sign-in-state";
 import {
   deleteUser,
   sendUserPasswordEmail,
   setUserDeactivated,
 } from "@/features/users/user.actions";
 
+/** The password email's item, by the email their login gets now (sign-in-state.ts). */
+const PASSWORD_EMAIL_LABELS: Record<SignInState, string> = {
+  never: "Send set-up email",
+  "no-password": "Send a link to choose a password",
+  password: "Send password reset email",
+};
+
 interface UserActionsMenuProps {
   userId: string;
   name: string;
-  hasPassword: boolean;
+  /** Whether they've signed in yet, and with a password: which password email they'd get. */
+  signIn: SignInState;
   deactivated: boolean;
   canDelete: boolean;
   /** Your own account: no deactivate or delete. */
@@ -52,20 +61,24 @@ interface UserActionsMenuProps {
   canChangeLogin: boolean;
   captainStatus: CaptainStatus | null;
   crewStatus: CrewStatus | null;
-  /** Opens the captain or crew profile on arrival (Add person, ?promote=). */
+  /**
+   * Opens the captain or crew profile on arrival (Add person, ?promote=); saving it
+   * then sends their set-up email.
+   */
   openPromote?: "captain" | "crew" | null;
 }
 
 type Confirming = "deactivate" | "delete" | null;
 
 /**
- * The person's account actions: password email, promotions, deactivate,
- * delete. Nothing when none of them is this viewer's to do.
+ * The person's account actions: password email (none for a deactivated
+ * login, which is sent none), promotions, deactivate, delete. Nothing when
+ * none of them is this viewer's to do.
  */
 export function UserActionsMenu({
   userId,
   name,
-  hasPassword,
+  signIn,
   deactivated,
   canDelete,
   isSelf,
@@ -126,13 +139,13 @@ export function UserActionsMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
-          {canChangeLogin ? (
+          {canChangeLogin && !deactivated ? (
             <DropdownMenuItem
               onSelect={() => void run(() => sendUserPasswordEmail(userId))}
               disabled={busy}
             >
               <KeyRound className="size-4" />
-              {hasPassword ? "Send password reset email" : "Resend set-password email"}
+              {PASSWORD_EMAIL_LABELS[signIn]}
             </DropdownMenuItem>
           ) : null}
           {canCaptain ? (
@@ -225,12 +238,14 @@ export function UserActionsMenu({
         displayName={name}
         open={promoting === "captain"}
         onOpenChange={(open) => !open && stopPromoting()}
+        setUpEmail={openPromote === "captain"}
       />
       <PromoteToCrewModal
         userId={promoting === "crew" ? userId : null}
         displayName={name}
         open={promoting === "crew"}
         onOpenChange={(open) => !open && stopPromoting()}
+        setUpEmail={openPromote === "crew"}
       />
     </>
   );

@@ -8,7 +8,8 @@ import { useRouter } from "next/navigation";
 import { signInSchema } from "@/features/_validation/validations";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { continueWithGoogle, signInWithEmail } from "../client/email-auth";
-import { safeRedirectPath } from "../client/safe-redirect";
+import { googleErrorMessage } from "../client/google-error";
+import { afterSignInHref } from "../client/safe-redirect";
 import AuthForm from "./AuthForm";
 import { authMenuButtonClass } from "./auth-ui";
 import { EmailCodeSignIn } from "./EmailCodeSignIn";
@@ -18,41 +19,24 @@ type Method = "code" | "phone" | "password";
 
 const noSubscription = () => () => {};
 
-/** Messages for ?error= codes Better Auth sends back after a failed Google sign-in. */
-function googleErrorMessage(code: string | null): string | null {
-  if (!code) return null;
-  if (code === "account_not_linked") {
-    return "This email already has an account. Sign in with a code by email, then connect Google in Account settings.";
-  }
-  if (code === "banned")
-    return "This account is suspended. Contact us if you think that's a mistake.";
-  return "Google sign-in didn't work. Please try again.";
-}
-
 /**
  * Every way in, on one card: a code by email first (it signs up a new email
- * too), then Google, a code by text, or a password. After signing in the
- * person goes back to `callbackUrl` (same site only), or stays put with
- * `onSignedIn` when the panel sits inside a page.
+ * too), then Google, a code by text, or a password. Every one finishes at
+ * /after-sign-in, which sends the person back to `callbackUrl` (same site
+ * only), or with none to their own area.
  */
 export function SignInPanel({
-  callbackUrl = "/",
+  callbackUrl,
   defaultEmail,
   googleError,
-  onSignedIn,
-  compact = false,
 }: {
   callbackUrl?: string;
   defaultEmail?: string;
   /** Better Auth's ?error= after a failed Google sign-in. */
   googleError?: string | null;
-  onSignedIn?: () => void;
-  /** Lighter chrome, for a panel inside another page. */
-  compact?: boolean;
 }) {
   const router = useRouter();
   const [method, setMethod] = useState<Method>("code");
-  const target = safeRedirectPath(callbackUrl);
   // From a cookie only the browser can read; null during the server render.
   const lastMethod = useSyncExternalStore(
     noSubscription,
@@ -62,29 +46,18 @@ export function SignInPanel({
   const googleMessage = googleErrorMessage(googleError ?? null);
 
   const done = () => {
-    if (onSignedIn) {
-      onSignedIn();
-      router.refresh();
-      return;
-    }
-    router.push(target);
+    router.push(afterSignInHref(callbackUrl));
     router.refresh();
   };
 
   return (
-    <div
-      className={
-        compact ? "w-full" : "rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8"
-      }
-    >
-      {compact ? null : (
-        <div className="mb-6 text-center">
-          <h1 className="text-xl font-semibold text-primary">Sign in or create an account</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            We&apos;ll email you a code. No password needed.
-          </p>
-        </div>
-      )}
+    <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
+      <div className="mb-6 text-center">
+        <h1 className="text-xl font-semibold text-primary">Sign in or create an account</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          We&apos;ll email you a code. No password needed.
+        </p>
+      </div>
 
       {googleMessage ? (
         <p className="mb-4 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -102,7 +75,7 @@ export function SignInPanel({
           schema={signInSchema}
           defaultValues={{ email: defaultEmail ?? "", password: "" }}
           onSubmit={signInWithEmail}
-          embeddedCallbackUrl={target}
+          embeddedCallbackUrl={callbackUrl}
           variant="embedded"
           hideHeading
           hideGoogle
@@ -118,7 +91,7 @@ export function SignInPanel({
       <div className="space-y-2.5">
         <button
           type="button"
-          onClick={() => continueWithGoogle(target)}
+          onClick={() => continueWithGoogle(callbackUrl)}
           className={`${authMenuButtonClass} gap-2.5`}
         >
           <Image src="/icons/google.svg" alt="" width={18} height={18} className="shrink-0" />
@@ -153,19 +126,17 @@ export function SignInPanel({
         </div>
       </div>
 
-      {compact ? null : (
-        <p className="mt-6 text-center text-xs leading-5 text-slate-500">
-          By continuing you agree to our{" "}
-          <Link href="/terms-of-service" className="font-medium text-primary hover:underline">
-            Terms of Service
-          </Link>{" "}
-          and{" "}
-          <Link href="/privacy" className="font-medium text-primary hover:underline">
-            Privacy Policy
-          </Link>
-          .
-        </p>
-      )}
+      <p className="mt-6 text-center text-xs leading-5 text-slate-500">
+        By continuing you agree to our{" "}
+        <Link href="/terms-of-service" className="font-medium text-primary hover:underline">
+          Terms of Service
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy" className="font-medium text-primary hover:underline">
+          Privacy Policy
+        </Link>
+        .
+      </p>
     </div>
   );
 }

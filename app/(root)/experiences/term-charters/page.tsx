@@ -7,7 +7,7 @@ import type { BoatCard } from "@/features/boats/boat.types";
 import BoatListingCard from "@/features/boats/components/BoatListingCard";
 
 export const metadata: Metadata = {
-  title: "Term Charter Adventures | KOS",
+  title: "Term Charter Adventures",
   description:
     "Experience extended luxury voyages with our premium term charter services - from weekend getaways to month-long adventures.",
 };

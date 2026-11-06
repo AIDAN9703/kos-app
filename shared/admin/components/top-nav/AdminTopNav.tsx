@@ -9,7 +9,7 @@ import {
   type AdminNavItem,
 } from "@/shared/lib/constants/navigation-data";
 import { useToday } from "@/shared/lib/hooks/use-today";
-import { AccountMenu, type TopNavUser } from "./AccountMenu";
+import { AccountMenu, YourProfileLink, type TopNavUser } from "./AccountMenu";
 import { PortalNav } from "./PortalNav";
 
 const PORTALS: Record<
@@ -69,7 +69,11 @@ export function AdminTopNav({
       pages={pages(user).map((page) => ({ ...page, active: isCurrent(pathname, page, home) }))}
       settings={settings ? { href: settings, active: within(pathname, settings) } : null}
       actions={actions}
-      account={<AccountMenu user={user} portal={portal} />}
+      account={
+        <AccountMenu user={user} portal={portal}>
+          <YourProfileLink />
+        </AccountMenu>
+      }
     />
   );
 }

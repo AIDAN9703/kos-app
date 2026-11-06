@@ -1,6 +1,7 @@
 "use client";
 
 import { authClient } from "@/shared/lib/auth/auth-client";
+import { DEACTIVATED_CODE, DEACTIVATED_MESSAGE } from "../deactivated";
 
 /**
  * Codes by email, from the browser (Better Auth's emailOTP, rate-limited on
@@ -12,7 +13,8 @@ import { authClient } from "@/shared/lib/auth/auth-client";
 
 type AuthError = { code?: string; message?: string; status: number };
 
-function codeErrorMessage(error: AuthError, fallback: string): string {
+/** What to tell the person for a code's error, by its code (exported for its test). */
+export function codeErrorMessage(error: AuthError, fallback: string): string {
   if (error.status === 429)
     return "Too many tries. Please wait a few minutes, then ask for a new code.";
   switch (error.code) {
@@ -24,8 +26,8 @@ function codeErrorMessage(error: AuthError, fallback: string): string {
       return "Too many wrong codes. Ask for a new one.";
     case "INVALID_EMAIL":
       return "That email doesn't look right.";
-    case "BANNED_USER":
-      return "This account is suspended. Contact us if you think that's a mistake.";
+    case DEACTIVATED_CODE:
+      return DEACTIVATED_MESSAGE;
     default:
       return error.message || fallback;
   }

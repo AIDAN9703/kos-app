@@ -4,6 +4,7 @@ import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { recordRoleChange } from "@/features/users/use-cases";
 import { recordDeactivation } from "@/features/users/use-cases/record-deactivation";
 import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
+import type { PasswordEmail } from "@/features/users/sign-in-state";
 import { isTeamLogin, type AssignableRole } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import {
@@ -73,15 +74,20 @@ async function assertMayChangeLogin(me: SessionUser, id: string): Promise<void> 
 // ============================================================================
 
 /**
- * Create an account and email them a link to choose a password. Returns its
- * id. The account and the email are done before the follow-ups run, so a
- * follow-up that fails doesn't fail the create: `accessIncomplete` says their
- * roles' log line and broker row didn't save (saving their access again
- * redoes both). The customer link is retried by itself when they verify.
+ * Create an account. Staff and brokers are emailed how to sign in straight
+ * away (the set-up email, which names the roles the account was made with).
+ * A login with no team role is a captain or crew member from Add person,
+ * whose profile their page opens next: saving it sends the email
+ * (promoteToCaptain, promoteToCrew), so it says captain or crew. Returns its
+ * id and whether it was emailed. The account and the email are done before
+ * the follow-ups run, so a follow-up that fails doesn't fail the create:
+ * `accessIncomplete` says their roles' log line and broker row didn't save
+ * (saving their access again redoes both). The customer link is retried by
+ * itself when they verify.
  */
 export async function createUser(
   input: CreateUserInput
-): Promise<{ id: string; accessIncomplete: boolean }> {
+): Promise<{ id: string; emailed: boolean; accessIncomplete: boolean }> {
   const me = await assertCan({ user: ["create"] });
   const parsed = createUserSchema.safeParse(input);
   if (!parsed.success) throw invalidFieldsFrom(parsed.error);
@@ -89,7 +95,9 @@ export async function createUser(
   if (parsed.data.roles.length > 0 && !can(me, { team: ["manage"] })) {
     throw new AccessDenied("Only a super admin can add admins and brokers.");
   }
-  const { id } = await userService.createUser(parsed.data);
+  const { id, email } = await userService.createUser(parsed.data);
+  const emailed = parsed.data.roles.length > 0;
+  if (emailed) await userService.sendPasswordEmail(email);
 
   let accessIncomplete = false;
   if (parsed.data.roles.length > 0) {
@@ -107,7 +115,7 @@ export async function createUser(
   } catch (error) {
     console.error("[createUser] customer link failed", error);
   }
-  return { id, accessIncomplete };
+  return { id, emailed, accessIncomplete };
 }
 
 /** Change a person's name, email or phone (one row of their page). */
@@ -139,13 +147,23 @@ export async function setUserAccess(id: string, roles: AssignableRole[]): Promis
   await recordRoles(me, id, before, after);
 }
 
-/** Email them a link to choose a new password (or their first one). */
-export async function sendUserPasswordEmail(id: string): Promise<void> {
+/**
+ * Email them the password email their login gets now: the set-up email if
+ * they haven't signed in yet, else a link to choose a password, or to reset
+ * theirs. Returns which. A deactivated login is sent none, so it's refused.
+ */
+export async function sendUserPasswordEmail(id: string): Promise<PasswordEmail> {
   const me = await assertCan({ user: ["update"] });
   await assertMayChangeLogin(me, id);
-  const profile = await userService.getUserOption(id);
-  if (!profile) throw new UserFacingError("User not found", 404);
-  await userService.sendPasswordEmail(profile.email);
+  const login = await userService.passwordEmailOf(id);
+  if (!login) throw new UserFacingError("User not found", 404);
+  if (!login.kind) {
+    throw new UserFacingError(
+      "They're deactivated, so they can't be sent one. Reactivate them first."
+    );
+  }
+  await userService.sendPasswordEmail(login.email);
+  return login.kind;
 }
 
 /**

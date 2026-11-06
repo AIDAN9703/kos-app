@@ -7,14 +7,21 @@ import {
   emailSchema,
 } from "@/shared/lib/validation/common";
 
+/** A name at sign-up: one letter is enough (Al Wu), 50 at most (the profile's limit). */
+const signUpName = (missing: string) =>
+  z.string().trim().min(1, missing).max(50, "Keep it to 50 characters or fewer");
+
 /**
  * Authentication Schemas
+ *
+ * The password sign-up (/sign-up, the owner invite, List your boat): a name,
+ * an email, a password, and a phone only if they want to give one.
  */
 export const signUpSchema = z.object({
-  firstName: z.string().min(3),
-  lastName: z.string().min(3, "Last name must be at least 3 characters"),
+  firstName: signUpName("Enter your first name"),
+  lastName: signUpName("Enter your last name"),
   email: emailSchema,
-  phoneNumber: phoneRequiredSchema,
+  phoneNumber: z.union([phoneRequiredSchema, z.literal("")]).optional(),
   password: passwordSchema,
   rememberMe: z.boolean().optional(),
 });

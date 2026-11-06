@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Yacht Experiences | KOSyachts",
+  title: "Yacht Experiences",
   description:
     "Discover unforgettable luxury yacht experiences in premium destinations. From fishing charters to celebration cruises.",
 };

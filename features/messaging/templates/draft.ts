@@ -42,6 +42,8 @@ export type DraftBlock =
   | { kind: "list"; title: string | null; items: string[] }
   /** The one button. */
   | { kind: "action"; label: string; url: string }
+  /** A smaller link under the button: another way, for those who want it. */
+  | { kind: "link"; label: string; url: string }
   /** Fine print in a guest email; the "why it needs a look" callout in team mail. */
   | { kind: "note"; text: string }
   /** A line the guest mustn't miss: gratuity isn't included. */
@@ -112,6 +114,7 @@ export function draftToText(d: EmailDraft): string {
         break;
       }
       case "action":
+      case "link":
         parts.push(`${block.label}: ${block.url}`);
         break;
     }

@@ -270,7 +270,7 @@ export default async function PersonPage({
                   <UserActionsMenu
                     userId={person.account.id}
                     name={person.name}
-                    hasPassword={person.account.signInMethods.includes("credential")}
+                    signIn={person.account.signInState}
                     deactivated={person.account.deactivated}
                     canDelete={person.account.canDelete}
                     isSelf={person.can.isSelf}

@@ -1,21 +1,29 @@
 import "server-only";
 
 import { APIError } from "better-auth/api";
-import { and, desc, eq, or, sql } from "drizzle-orm";
+import { and, desc, eq, like, or, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 
 import { db } from "@/database/client";
-import { captainProfiles, crewProfiles, customers, users } from "@/database/schema";
+import {
+  authVerifications,
+  captainProfiles,
+  crewProfiles,
+  customers,
+  users,
+} from "@/database/schema";
 import { membershipsWithBoats } from "@/features/owner-accounts/owner-accounts.service";
 import {
   getSignInMethods,
   hasRoleSql,
+  hasSession,
   mergeAssignableRoles,
   notDeactivatedSql,
   setUserRoles,
 } from "@/features/users/user-access.service";
+import { passwordEmailFor, signInState, type PasswordEmail } from "@/features/users/sign-in-state";
 import type { AssignableRole } from "@/features/users/user-roles.constants";
-import type { AdminUserAccount, LoginDetailChange, UserOption } from "@/features/users/user.types";
+import type { AdminUserAccount, LoginDetailChange } from "@/features/users/user.types";
 import type { CreateUserData, UpdateUserDetailsInput } from "@/features/users/user.validation";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { auth } from "@/shared/lib/auth/auth";
@@ -30,15 +38,6 @@ import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
  * permission first. Account changes run through Better Auth's admin API
  * where it has one (create, roles, deactivate, delete).
  */
-
-const userOptionColumns = {
-  id: users.id,
-  firstName: users.firstName,
-  lastName: users.lastName,
-  email: users.email,
-  phoneNumber: users.phoneNumber,
-  profileImage: users.profileImage,
-};
 
 class UserService {
   /**
@@ -77,6 +76,7 @@ class UserService {
     const signInMethods = await getSignInMethods(id);
     const owners = await membershipsWithBoats(id);
     const canDelete = await this.hasNoRecords(id);
+    const phoneVerified = Boolean(row.phoneVerified);
     return {
       id: row.id,
       firstName: row.firstName,
@@ -85,13 +85,19 @@ class UserService {
       email: row.email,
       emailVerified: row.emailVerified,
       phoneNumber: row.phoneNumber,
-      phoneVerified: Boolean(row.phoneVerified),
+      phoneVerified,
       profileImage: row.profileImage,
       roles: parseRoles(row.role),
       deactivated: Boolean(row.banned),
       createdAt: row.createdAt,
       stripeCustomerId: row.stripeCustomerId,
       signInMethods,
+      signInState: signInState({
+        providers: signInMethods,
+        emailVerified: row.emailVerified,
+        phoneVerified,
+        hasSession: await hasSession(id),
+      }),
       captainStatus: row.captainStatus,
       crewStatus: row.crewStatus,
       owners,
@@ -150,11 +156,11 @@ class UserService {
   }
 
   /**
-   * Create an account with no password and email them a link to choose one
-   * (finishing it also verifies their email). Returns its id. user.data.ts
-   * links their customer and broker rows afterwards.
+   * Create an account with no password, holding its roles. Returns its id and
+   * address. Nothing is emailed here: user.data.ts sends the set-up email
+   * (sendPasswordEmail) and links their customer and broker rows afterwards.
    */
-  async createUser(input: CreateUserData): Promise<{ id: string }> {
+  async createUser(input: CreateUserData): Promise<{ id: string; email: string }> {
     const email = input.email.trim().toLowerCase();
     let createdId: string;
     try {
@@ -181,9 +187,7 @@ class UserService {
       }
       throw error;
     }
-
-    await this.sendPasswordEmail(email);
-    return { id: createdId };
+    return { id: createdId, email };
   }
 
   /**
@@ -267,8 +271,10 @@ class UserService {
   }
 
   /**
-   * Deactivate (signs them out everywhere and blocks sign-in) or reactivate.
-   * Returns whether they were deactivated before, for the log line.
+   * Deactivate (signs them out everywhere, blocks sign-in, and spends any
+   * set-up or reset link already in their inbox, which would still set a
+   * password) or reactivate. Returns whether they were deactivated before,
+   * for the log line.
    */
   async setDeactivated(id: string, deactivated: boolean): Promise<{ wasDeactivated: boolean }> {
     const [current] = await db
@@ -283,15 +289,62 @@ class UserService {
         body: { userId: id, banReason: "Deactivated by an admin" },
         headers: requestHeaders,
       });
+      // Better Auth's link rows: identifier reset-password:<token>, value the user id.
+      await db
+        .delete(authVerifications)
+        .where(
+          and(
+            eq(authVerifications.value, id),
+            like(authVerifications.identifier, "reset-password:%")
+          )
+        );
     } else {
       await auth.api.unbanUser({ body: { userId: id }, headers: requestHeaders });
     }
     return { wasDeactivated: Boolean(current.banned) };
   }
 
-  /** Email the set-password (or reset-password) link. */
+  /**
+   * Email the password email: Better Auth's reset link, worded when it's sent
+   * (set-up, choose a password or reset; none for a deactivated login).
+   */
   async sendPasswordEmail(email: string): Promise<void> {
     await auth.api.requestPasswordReset({ body: { email, redirectTo: "/reset-password" } });
+  }
+
+  /**
+   * The password email this login gets now (sign-in-state.ts), with its
+   * address: null as `kind` when it's deactivated; null when there's no such
+   * login.
+   */
+  async passwordEmailOf(id: string): Promise<{ email: string; kind: PasswordEmail | null } | null> {
+    const [row] = await db
+      .select({
+        email: users.email,
+        emailVerified: users.emailVerified,
+        phoneVerified: users.phoneVerified,
+        banned: users.banned,
+      })
+      .from(users)
+      .where(eq(users.id, id))
+      .limit(1);
+    if (!row) return null;
+    const kind = passwordEmailFor({
+      providers: await getSignInMethods(id),
+      emailVerified: row.emailVerified,
+      phoneVerified: Boolean(row.phoneVerified),
+      hasSession: await hasSession(id),
+      deactivated: Boolean(row.banned),
+    });
+    return { email: row.email, kind };
+  }
+
+  /** Sends the set-up email when this login hasn't signed in yet. True when it went. */
+  async sendSetUpEmail(id: string): Promise<boolean> {
+    const login = await this.passwordEmailOf(id);
+    if (login?.kind !== "setup") return false;
+    await this.sendPasswordEmail(login.email);
+    return true;
   }
 
   /** Delete an account outright — only when nothing points at it (see hasNoRecords). */
@@ -335,12 +388,6 @@ class UserService {
       .where(eq(users.id, id))
       .limit(1);
     return row ? parseRoles(row.role) : null;
-  }
-
-  /** One person's id, name, email and phone. */
-  async getUserOption(id: string): Promise<UserOption | null> {
-    const [row] = await db.select(userOptionColumns).from(users).where(eq(users.id, id)).limit(1);
-    return row ?? null;
   }
 
   /** Accounts that have verified this (E.164) number — at most two, enough to spot a shared number. */

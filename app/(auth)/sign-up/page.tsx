@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 
 import AuthForm from "@/features/auth/components/AuthForm";
 import { signUpWithEmail } from "@/features/auth/client/email-auth";
+import { withCallback } from "@/features/auth/client/safe-redirect";
 import { signUpSchema } from "@/features/_validation/validations";
 import { useSession } from "@/shared/lib/auth/auth-client";
 
@@ -16,9 +17,9 @@ import { useSession } from "@/shared/lib/auth/auth-client";
  */
 const Page = () => {
   const callbackUrl = useSearchParams().get("callbackUrl");
-  const codeHref = `/sign-in${callbackUrl ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : ""}`;
+  const codeHref = withCallback("/sign-in", callbackUrl);
   // Signed up (the code step is showing): the "get a code instead" hint no longer applies,
-  // and its link would leave the step for /profile (this layout sends signed-in visitors there).
+  // and its link would leave the step (this layout sends signed-in visitors on).
   const signedIn = Boolean(useSession().data);
   return (
     <div className="space-y-4">

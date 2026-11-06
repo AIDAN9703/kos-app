@@ -5,7 +5,7 @@ import { PageHeader } from "@/features/profile/components/PageHeader";
 import { CaptainDashboard } from "@/features/profile/components/roles/CaptainDashboard";
 import { getMyCaptainSummary } from "@/features/profile/profile.data";
 
-/** Captains only — requireCaptain() sends everyone else back to /profile. */
+/** Captains only — requireCaptain() sends everyone else to their own area. */
 export default async function CaptainPage() {
   await requireSessionFor("/profile/captain");
   await requireCaptain();

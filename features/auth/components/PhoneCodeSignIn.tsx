@@ -39,8 +39,10 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [resent, setResent] = useState(false);
 
-  const handleSendCode = async () => {
+  /** Texts a code; `again` is "Send a new code" (limited per number, like the first). */
+  const sendCode = async (again = false) => {
     setIsLoading(true);
     try {
       const result = await sendBookingPhoneCode(phone);
@@ -52,9 +54,11 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
         });
         return;
       }
+      setCode("");
+      setResent(again);
       setStep("code");
       toast({
-        title: "Code sent",
+        title: again ? "New code sent" : "Code sent",
         description: "Check your messages for a 6-digit code.",
       });
     } finally {
@@ -68,7 +72,7 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
       const result = await verifyBookingPhoneCode(phone, code);
       if (!result.success) {
         toast({
-          title: "Verification failed",
+          title: "Couldn't sign you in",
           description: result.error,
           variant: "destructive",
         });
@@ -135,7 +139,7 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
           type="button"
           className={authPrimaryButtonClass}
           disabled={isLoading || !phone.trim()}
-          onClick={handleSendCode}
+          onClick={() => void sendCode()}
         >
           {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Continue"}
         </Button>
@@ -147,7 +151,8 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
     return (
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Enter the code we sent to <span className="font-bold text-foreground">{phone}</span>
+          {resent ? "Enter the new code we sent to " : "Enter the code we sent to "}
+          <span className="font-bold text-foreground">{phone}</span>
         </p>
         <div className="space-y-2">
           <Label className="text-sm font-semibold text-foreground">Verification code</Label>
@@ -161,13 +166,23 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
         >
           {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Verify"}
         </Button>
-        <button
-          type="button"
-          onClick={() => setStep("phone")}
-          className="w-full py-1 text-center text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          Use a different number
-        </button>
+        <div className="flex items-center justify-between text-sm">
+          <button
+            type="button"
+            onClick={() => setStep("phone")}
+            className="font-medium text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Use a different number
+          </button>
+          <button
+            type="button"
+            disabled={isLoading}
+            onClick={() => void sendCode(true)}
+            className="font-medium text-primary transition-colors hover:underline disabled:opacity-50"
+          >
+            Send a new code
+          </button>
+        </div>
       </div>
     );
   }

@@ -9,6 +9,13 @@ import {
   verifyPhoneCodeFlow,
   type PhoneCodeResult,
 } from "@/features/auth/use-cases";
+import { auth } from "@/shared/lib/auth/auth";
+import {
+  CODES_PER_ADDRESS,
+  codeSendKey,
+  takeSend,
+  TEXT_CODES_PER_CALLER,
+} from "@/shared/lib/auth/code-limit";
 import { verifyPhoneSignUpProof } from "@/shared/lib/auth/phone-booking-proof";
 import { InvalidFields, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
@@ -54,13 +61,19 @@ function parse<T>(schema: ZodType<T, ZodTypeDef, unknown>, raw: unknown): T {
   throw new InvalidFields(fields.fieldErrors, result.error.issues[0]?.message ?? fields.message);
 }
 
-/** Text a sign-in code. SMS costs real money, so it's throttled per number and per caller. */
+/**
+ * Text a sign-in code ("Send a new code" too). SMS costs real money, so it's
+ * limited per caller, then per number, in the count every server shares
+ * (code-limit.ts). A caller over its limit doesn't use up the number's.
+ */
 export async function sendSignInCode(rawPhone: string): Promise<void> {
   const phone = parse(phoneInput, rawPhone);
-  const ip = await getClientIp();
-  const perPhone = checkRateLimit(`otp-send:phone:${phone}`, { limit: 3, windowMs: TEN_MINUTES });
-  const perIp = checkRateLimit(`otp-send:ip:${ip}`, { limit: 10, windowMs: TEN_MINUTES });
-  if (!perPhone.allowed || !perIp.allowed) {
+  const { adapter } = await auth.$context;
+  const caller = codeSendKey("phone-caller", await getClientIp());
+  const allowed =
+    (await takeSend(adapter, caller, TEXT_CODES_PER_CALLER)).allowed &&
+    (await takeSend(adapter, codeSendKey("phone", phone), CODES_PER_ADDRESS)).allowed;
+  if (!allowed) {
     throw new UserFacingError(
       "Too many verification attempts. Please try again in a few minutes.",
       409

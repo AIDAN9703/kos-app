@@ -13,6 +13,7 @@ import {
   getExternalCalendar,
   listExternalCalendars as readExternalCalendars,
 } from "@/features/availability/queries/imported-events.reads";
+import { wrongDoorPath } from "@/features/auth/landing";
 import type { ExternalCalendarRow } from "@/features/boats/boat-calendar.types";
 import { endOfLocalDay, type LocalDate } from "@/shared/domain/local-time";
 import { getBoatCalendarFacts, listBusy } from "@/features/availability/queries/busy-time.reads";
@@ -79,13 +80,13 @@ import * as tripUseCases from "@/features/trips/use-cases";
 
 /**
  * The portal's pages: someone in an owner account, or an admin in "Open as
- * owner" (PORTALS 9.7). Everyone else goes to /profile; proxy.ts and
- * requireAuth handle sign-in.
+ * owner" (PORTALS 9.7). Everyone else goes to their own area (wrongDoorPath);
+ * proxy.ts and requireAuth handle sign-in.
  */
 export async function requireOwnerPortal(): Promise<AppSession> {
   const session = await requireAuth();
   if (session.user.isOwner || (await isViewingAsOwner())) return session;
-  redirect("/profile");
+  redirect(wrongDoorPath(session.user, "/owner"));
 }
 
 /** Which owner the portal shows, and what this person may see of it. */

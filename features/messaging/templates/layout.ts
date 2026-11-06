@@ -207,6 +207,18 @@ function brandButton(label: string, url: string): string {
   );
 }
 
+/** The smaller link under the button: centered navy text, underlined so it reads as a link. */
+function brandLink(label: string, url: string): string {
+  const href = safeHref(url);
+  if (!href) {
+    return `<p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:${MUTED};text-align:center;">${html(`${label}: ${url}`)}</p>`;
+  }
+  return (
+    `<p style="margin:0 0 24px;font-size:14px;line-height:1.6;text-align:center;">` +
+    `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color:${NAVY};font-weight:600;text-decoration:underline;">${html(label)}</a></p>`
+  );
+}
+
 /** A line the guest mustn't miss, with the gold rule on its left. */
 function brandCallout(title: string | null, text: string): string {
   const heading = title
@@ -236,6 +248,8 @@ function brandBlock(block: DraftBlock): string {
       return brandList(block.title, block.items);
     case "action":
       return brandButton(block.label, block.url);
+    case "link":
+      return brandLink(block.label, block.url);
     case "note":
       return `<p style="margin:24px 0 0;font-size:13px;line-height:1.6;color:${MUTED};">${html(block.text)}</p>`;
     case "callout":
@@ -340,6 +354,13 @@ function teamBlock(block: DraftBlock): string {
         `<p style="margin:24px 0 0;"><a href="${href}" target="_blank" rel="noopener noreferrer" ` +
         `style="display:inline-block;background-color:${NAVY};color:#ffffff;text-decoration:none;font-family:${FONT};font-weight:600;font-size:14px;line-height:1.2;padding:10px 18px;border-radius:999px;">${html(block.label)}</a></p>`
       );
+    }
+    case "link": {
+      const href = safeHref(block.url);
+      const label = href
+        ? `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color:${NAVY};font-weight:600;">${html(block.label)}</a>`
+        : html(`${block.label}: ${block.url}`);
+      return `<p style="margin:12px 0 0;font-size:13px;line-height:1.5;color:${TEXT};">${label}</p>`;
     }
   }
 }

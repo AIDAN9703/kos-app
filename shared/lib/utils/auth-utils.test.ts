@@ -42,7 +42,7 @@ vi.mock("@/shared/lib/auth/auth", () => ({
 
 import * as utils from "@/shared/lib/utils/auth-utils";
 
-function sessionFor(roles: Role[]): AppSession {
+function sessionFor(roles: Role[], o: { isOwner?: boolean } = {}): AppSession {
   return {
     user: {
       id: "u1",
@@ -58,9 +58,9 @@ function sessionFor(roles: Role[]): AppSession {
       isAdmin: roles.includes("admin"),
       isSuperAdmin: roles.includes("superadmin"),
       isBroker: roles.includes("broker"),
-      isOwner: false,
-      isCaptain: false,
-      isCrew: false,
+      isOwner: o.isOwner ?? false,
+      isCaptain: roles.includes("captain"),
+      isCrew: roles.includes("crew"),
     },
     session: { id: "s1", expiresAt: new Date(), impersonatedBy: null },
   };
@@ -135,5 +135,47 @@ describe("the page guards", () => {
     );
     state.store = null;
     await expect(utils.requireAuth()).rejects.toThrow(/^REDIRECT \/sign-in$/);
+  });
+});
+
+describe("someone at a door that isn't theirs", () => {
+  it("goes to their own area from the broker portal", async () => {
+    state.store = rendering("/brokers");
+    state.session = sessionFor(["customer"], { isOwner: true });
+    await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/owner$/);
+    state.session = sessionFor(["captain"]);
+    await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/profile\/captain$/);
+    state.session = sessionFor(["crew"]);
+    await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/profile$/);
+  });
+
+  it("goes to their own area from the captain dashboard, else the profile", async () => {
+    state.store = rendering("/profile/captain");
+    state.session = sessionFor(["broker"]);
+    await expect(utils.requireCaptain()).rejects.toThrow(/^REDIRECT \/brokers$/);
+    state.session = sessionFor(["admin"]);
+    await expect(utils.requireCaptain()).rejects.toThrow(/^REDIRECT \/admin$/);
+    state.session = sessionFor(["customer"]);
+    await expect(utils.requireCaptain()).rejects.toThrow(/^REDIRECT \/profile$/);
+  });
+
+  it("is let in where they belong", async () => {
+    state.session = sessionFor(["captain"]);
+    await expect(utils.requireCaptain()).resolves.toBeTruthy();
+    state.session = sessionFor(["broker"]);
+    await expect(utils.requireBrokerPortal()).resolves.toBeTruthy();
+  });
+});
+
+describe("currentRequestParam", () => {
+  it("reads one search param of the page being rendered", () => {
+    state.store = rendering("/sign-in", "?callbackUrl=%2Fbookings%2Fb1%3Fx%3D1&_rsc=xyz");
+    expect(utils.currentRequestParam("callbackUrl")).toBe("/bookings/b1?x=1");
+    expect(utils.currentRequestParam("email")).toBeNull();
+  });
+
+  it("is null with no request store", () => {
+    state.store = null;
+    expect(utils.currentRequestParam("callbackUrl")).toBeNull();
   });
 });

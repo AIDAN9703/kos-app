@@ -1,13 +1,5 @@
-import {
-  Anchor,
-  CalendarDays,
-  Crown,
-  Handshake,
-  LayoutDashboard,
-  Settings,
-  Ship,
-  type LucideIcon,
-} from "lucide-react";
+import { CalendarDays, LayoutDashboard, Settings, Ship, type LucideIcon } from "lucide-react";
+import { AREA_LINKS, areasFor } from "@/shared/lib/constants/navigation-data";
 
 /**
  * The profile section's own navigation — rendered as a stacked list beside the
@@ -35,20 +27,14 @@ export const LIST_YOUR_BOAT_ITEM: ProfileNavItem = {
   icon: Ship,
 };
 
-/** The places a person's roles open up, in the same order as the site's user menu. */
+/** The places a person's roles open up, in the one order the menus use too (areasFor). */
 export function roleNavItems(roles: {
   isAdmin: boolean;
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;
 }): ProfileNavItem[] {
-  const items: ProfileNavItem[] = [];
-  if (roles.isAdmin) items.push({ href: "/admin", label: "Admin", icon: Crown });
-  if (roles.isOwner) items.push({ href: "/owner", label: "Owner portal", icon: Ship });
-  if (roles.isBroker) items.push({ href: "/brokers", label: "Broker portal", icon: Handshake });
-  if (roles.isCaptain)
-    items.push({ href: "/profile/captain", label: "Captain dashboard", icon: Anchor });
-  return items;
+  return areasFor(roles).map((key) => AREA_LINKS[key]);
 }
 
 export function isProfileNavItemActive(item: ProfileNavItem, pathname: string): boolean {

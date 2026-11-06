@@ -6,7 +6,7 @@ import ExperienceLayout from "@/features/_marketing/experiences/components/Exper
 
 
 export const metadata: Metadata = {
-  title: "Water Sports Adventures | KOSyachts",
+  title: "Water Sports Adventures",
   description:
     "Experience thrilling water sports activities with our premium charter boats and professional guides.",
 };

@@ -18,16 +18,19 @@ import * as z from "zod/v4";
 
 import { db } from "@/database/client";
 import { users, sessions, accounts, authVerifications, rateLimits } from "@/database/schema";
+import { DEACTIVATED_MESSAGE } from "@/features/auth/deactivated";
 import { linkCustomerToUser } from "@/features/customers/use-cases";
 import { sendNow } from "@/features/messaging/send";
 import type { TemplateData, TemplateName } from "@/features/messaging/templates";
 import { hasMembership } from "@/features/owner-accounts/owner-accounts.service";
+import { passwordEmailFor, type PasswordEmail } from "@/features/users/sign-in-state";
 import { runUseCase } from "@/shared/lib/use-case";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
 import { systemActor } from "./actor";
 import { authSecret } from "./auth-secret";
-import { ac, roles, DEFAULT_ROLE } from "./permissions";
+import { CODES_PER_ADDRESS, codeSendKey, takeSend } from "./code-limit";
+import { ac, roles, DEFAULT_ROLE, parseRoles } from "./permissions";
 import { phoneBookingPlugin } from "./phone-booking-plugin";
 import { displayName, toSessionUser } from "./session-user";
 
@@ -91,6 +94,13 @@ function logLinkInDevelopment(kind: string, email: string, url: string) {
   if (process.env.NODE_ENV === "development")
     console.info(`[auth] ${kind} link for ${email}: ${url}`);
 }
+
+/** How each password email's link is named in the development log. */
+const PASSWORD_LINK_LOG_KINDS: Record<PasswordEmail, string> = {
+  setup: "account setup",
+  "choose-password": "first password",
+  reset: "password reset",
+};
 
 /** Local development only: print email codes, which off production go to Resend's test inbox (never in production). */
 function logCodeInDevelopment(kind: string, email: string, code: string) {
@@ -534,10 +544,50 @@ export function redirectsToMobileApp(request: { body?: unknown; query?: unknown 
   );
 }
 
+/** Sends an emailed code: to sign in, or to confirm the signed-in account's email. */
+const CODE_SEND_PATH = "/email-otp/send-verification-otp";
+const COUNTED_CODES: unknown[] = ["sign-in", "email-verification"];
+
+/**
+ * 3 emailed codes per address per 10 minutes, sign-in and confirm-email codes
+ * alike, whoever asks (code-limit.ts; Better Auth's per-caller limit is the
+ * looser backstop in rateLimit below). Only a valid address is counted, and
+ * before anything looks it up, so the answer is the same whether or not it
+ * has an account. A confirm-email code counts only when it will go, asked
+ * for signed in as that address: confirmByCodeOnly refuses the rest and sends
+ * nothing, so they mustn't use up the address's codes. The refusal is Better
+ * Auth's own 429, words included.
+ */
+async function limitCodesPerAddress(
+  ctx: Parameters<typeof getSessionFromCtx>[0] & { path?: string; body?: unknown }
+): Promise<void> {
+  if (ctx.path !== CODE_SEND_PATH) return;
+  const body = ctx.body as { email?: unknown; type?: unknown } | undefined;
+  if (!COUNTED_CODES.includes(body?.type) || typeof body?.email !== "string") return;
+  const email = body.email.trim().toLowerCase();
+  if (!z.email().safeParse(email).success) return;
+  if (
+    body.type === "email-verification" &&
+    !signedInAs((await getSessionFromCtx(ctx))?.user.email, body.email)
+  ) {
+    return;
+  }
+  const sent = await takeSend(ctx.context.adapter, codeSendKey("email", email), CODES_PER_ADDRESS);
+  if (!sent.allowed) {
+    throw new APIError(
+      "TOO_MANY_REQUESTS",
+      { message: "Too many requests. Please try again later." },
+      { "X-Retry-After": String(sent.retryAfter) }
+    );
+  }
+}
+
 /**
  * Runs before every auth endpoint.
  * - No request may ask to be sent to the iPhone app's address afterwards
  *   (redirectsToMobileApp).
+ * - Emailed codes are limited per address (limitCodesPerAddress), before
+ *   the confirm-email check below returns.
  * - An email is confirmed only by a code typed while signed in as that
  *   account; every email link is refused (confirmByCodeOnly).
  * - A confirmed account approves an email change with a code from its
@@ -552,6 +602,7 @@ export const beforeAuthHook = createAuthMiddleware(async (ctx) => {
       message: "Invalid redirect URL",
     });
   }
+  await limitCodesPerAddress(ctx);
   if (await confirmByCodeOnly(ctx)) return;
   if (ctx.path === EMAIL_CHANGE_REQUEST_PATH && (await approveEmailChangeFirst(ctx))) {
     return ctx.json({ success: true, currentEmailCodeSent: true });
@@ -686,24 +737,53 @@ const options = {
       verify: ({ hash: stored, password }) => compare(password, stored),
     },
     revokeSessionsOnPasswordReset: true,
-    // An account an admin created has no password yet: this link is its
-    // invitation to choose one. Both cases use the reset template; with no
-    // password on the account it reads "Set up your KOS Yachts account".
+    // The password email, chosen when it's sent (features/users/sign-in-state.ts):
+    // a login an admin made that hasn't signed in is set up (a code by email
+    // signs them in, a password is optional, and it says what they were added
+    // as, from their roles now); one that signs in without a password chooses
+    // one; one with a password resets it. A deactivated login is sent nothing,
+    // and Forgot password answers the same either way.
     sendResetPassword: async ({ user, url }) => {
-      const [credential] = await db
-        .select({ id: accounts.id })
+      const login = user as typeof user & {
+        role?: string | null;
+        banned?: boolean | null;
+        phoneVerified?: boolean | null;
+      };
+      const rows = await db
+        .select({ providerId: accounts.providerId })
         .from(accounts)
-        .where(and(eq(accounts.userId, user.id), eq(accounts.providerId, "credential")))
+        .where(eq(accounts.userId, user.id));
+      const [session] = await db
+        .select({ id: sessions.id })
+        .from(sessions)
+        .where(eq(sessions.userId, user.id))
         .limit(1);
-      logLinkInDevelopment(credential ? "password reset" : "account setup", user.email, url);
+      const kind = passwordEmailFor({
+        providers: rows.map((row) => row.providerId),
+        emailVerified: user.emailVerified,
+        phoneVerified: Boolean(login.phoneVerified),
+        hasSession: Boolean(session),
+        deactivated: Boolean(login.banned),
+      });
+      if (!kind) {
+        console.info(`[auth] user ${user.id} is deactivated: no password email sent`);
+        return;
+      }
+      logLinkInDevelopment(PASSWORD_LINK_LOG_KINDS[kind], user.email, url);
+      const name = firstNameOf(user);
       sendAuthEmail(
         "auth.reset_password",
         { address: user.email, name: user.name },
-        {
-          name: firstNameOf(user),
-          url,
-          accountSetup: !credential,
-        },
+        kind === "setup"
+          ? {
+              kind,
+              name,
+              url,
+              email: user.email,
+              signInUrl: `${baseURL}/sign-in`,
+              roles: parseRoles(login.role),
+            }
+          : { kind, name, url },
         user.id
       );
     },
@@ -768,9 +848,13 @@ const options = {
       "/sign-in/email": { window: 60, max: 5 },
       "/sign-up/email": { window: 60 * 60, max: 5 },
       "/request-password-reset": { window: 10 * 60, max: 3 },
-      // Email codes: 3 sent per 10 minutes, and room for the 5 tries a code allows.
-      "/email-otp/send-verification-otp": { window: 10 * 60, max: 3 },
-      "/sign-in/email-otp": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
+      // Email codes: 3 per address per 10 minutes (limitCodesPerAddress). Per
+      // caller, a looser backstop with room for an office or a phone carrier
+      // that puts many people behind one address: 20 sent, and 30 tries at
+      // signing in. Guessing stays bounded per address: 3 codes of 5 tries.
+      "/email-otp/send-verification-otp": { window: 10 * 60, max: 20 },
+      "/sign-in/email-otp": { window: 10 * 60, max: 30 },
+      // Typed signed in (or unused by the app): one code's tries.
       "/email-otp/check-verification-otp": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
       "/email-otp/verify-email": { window: 10 * 60, max: SIGN_IN_CODE_TRIES },
       // The email change (the plugin's default is 3): asking for it sends the
@@ -824,7 +908,15 @@ const options = {
 
   plugins: [
     // Both are the plugin's admins (an admin can't be impersonated); each must be one of `roles`.
-    admin({ ac, roles, defaultRole: DEFAULT_ROLE, adminRoles: ["admin", "superadmin"] }),
+    // A deactivated (banned) login's refusal keeps Better Auth's code, BANNED_USER, with the
+    // one message every way in shows (features/auth/deactivated.ts).
+    admin({
+      ac,
+      roles,
+      defaultRole: DEFAULT_ROLE,
+      adminRoles: ["admin", "superadmin"],
+      bannedUserMessage: DEACTIVATED_MESSAGE,
+    }),
     phoneBookingPlugin(),
     // Sign in (or sign up: booking needs an account) with a code sent by email.
     emailOTP({

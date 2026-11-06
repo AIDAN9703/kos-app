@@ -11,7 +11,7 @@ import {
 } from "@/shared/lib/utils/search-params-utils";
 
 export const metadata: Metadata = {
-  title: "Search Boats | KOSyachts",
+  title: "Search Boats",
   description: "Search for luxury yachts and boats available for charter.",
   alternates: {
     canonical: "https://www.kosyachts.com/boats/search",

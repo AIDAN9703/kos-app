@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Role } from "@/shared/lib/auth/permissions";
 import { draftToText, type EmailDraft } from "./draft";
 import { gsmSafe, lineLabel } from "./format";
 import {
@@ -444,15 +445,79 @@ describe("the account templates", () => {
     expect(names.sort()).toEqual(["auth.reset_password", "auth.sign_in_code"]);
   });
 
-  it("the account setup variant of the reset email keeps today's invitation copy", () => {
-    const setup = renderEmail("auth.reset_password", {
-      ...SAMPLES["auth.reset_password"],
-      accountSetup: true,
+  describe("the password email", () => {
+    const url = "https://kos.test/api/auth/reset-password/tok?callbackURL=%2Freset-password";
+    const setup = (roles: Role[]) =>
+      renderEmail("auth.reset_password", {
+        kind: "setup",
+        name: "Dana",
+        url,
+        email: "dana@example.com",
+        signInUrl: "https://kos.test/sign-in",
+        roles,
+      });
+
+    it("sets up a new login: what they were added as, a code to sign in, a password optional", () => {
+      const { subject, previewText, text, html } = setup(["admin"]);
+      expect(subject).toBe("You've been added to KOS Yachts");
+      expect(previewText).toBe(
+        "You've been added to KOS Yachts as an admin. Sign in with a code we email you."
+      );
+      expect(text).toContain(
+        "You've been added to KOS Yachts as an admin.\n\nTo sign in, enter dana@example.com on the sign-in page and we'll email you a code. You don't need a password."
+      );
+      // The main button signs in with a code, with nothing about them in the address.
+      expect(text).toContain("Sign in with a code: https://kos.test/sign-in\n");
+      // Choosing a password is the smaller link under it, and lasts an hour.
+      expect(text).toContain(`Or choose a password: ${url}`);
+      // A code is asked for any time (each lasts 10 minutes); the link lasts an hour.
+      expect(text).toContain(
+        "You can sign in with a code any time; the link to choose a password works for one hour. Not expecting this? You can ignore this email."
+      );
+      expect(html).toMatch(/text-decoration:underline;">Or choose a password<\/a>/);
+      expect(html.match(/padding:16px 36px/g)).toHaveLength(1);
+      expect(text).not.toMatch(/created for you|google|iphone|app store|added you/i);
     });
-    expect(setup.subject).toBe("Set up your KOS Yachts account");
-    expect(renderEmail("auth.reset_password", SAMPLES["auth.reset_password"]).subject).toBe(
-      "Reset your password — KOS Yachts"
-    );
+
+    it("names each role in words, and two together", () => {
+      const as = (roles: Role[]) => setup(roles).text.split("\n")[2];
+      expect(as(["admin", "superadmin"])).toBe("You've been added to KOS Yachts as an admin.");
+      expect(as(["broker"])).toBe("You've been added to KOS Yachts as a broker.");
+      expect(as(["captain"])).toBe("You've been added to KOS Yachts as a captain.");
+      expect(as(["crew"])).toBe("You've been added to KOS Yachts as crew.");
+      expect(as(["crew", "captain"])).toBe(
+        "You've been added to KOS Yachts as a captain and crew."
+      );
+      expect(as(["broker", "admin"])).toBe(
+        "You've been added to KOS Yachts as an admin and a broker."
+      );
+      expect(as(["admin", "broker", "crew"])).toBe(
+        "You've been added to KOS Yachts as an admin, a broker and crew."
+      );
+      expect(as(["customer"])).toBe("You've been added to KOS Yachts.");
+    });
+
+    it("a first password for someone who signs in without one never says it was created for them", () => {
+      const first = VARIANTS.find((v) => v.label.startsWith("a first password"))!;
+      const { email, sms } = run(first);
+      expect(email.subject).toBe("Choose a password for your KOS Yachts account");
+      expect(email.text).toContain(
+        "Here's your link to choose a password for your KOS Yachts account. It works for one hour. You can still sign in with a code by email too."
+      );
+      expect(email.text).toContain("Choose a password: https://kos.test/reset?token=abc");
+      expect(sms).toBe("KOS Yachts: choose a password here: https://kos.test/reset?token=abc");
+      expect(email.text.replace(/https?:\S+/g, "")).not.toMatch(/created|added|reset/i);
+    });
+
+    it("a reset is a reset", () => {
+      const { subject, text } = renderEmail("auth.reset_password", SAMPLES["auth.reset_password"]);
+      expect(subject).toBe("Reset your password — KOS Yachts");
+      expect(text).toContain(
+        "We received a request to reset the password on your KOS Yachts account. The link below works for one hour."
+      );
+      expect(text).toContain("Choose a new password: https://kos.test/reset?token=abc");
+      expect(text).not.toMatch(/created|added/i);
+    });
   });
 });
 

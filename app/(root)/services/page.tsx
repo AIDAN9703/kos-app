@@ -5,7 +5,7 @@ import { ArrowRight, Shield, Users, Star } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Professional Marine Services | KOSyachts",
+  title: "Professional Marine Services",
   description:
     "Comprehensive yacht and boat services including charter management, yacht management, sales, term charters, and dock management in Miami.",
 };
