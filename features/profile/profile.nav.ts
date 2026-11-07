@@ -33,6 +33,7 @@ export function roleNavItems(roles: {
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;
+  isCrew: boolean;
 }): ProfileNavItem[] {
   return areasFor(roles).map((key) => AREA_LINKS[key]);
 }

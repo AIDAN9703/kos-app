@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { earningsRate, notEarning, rateLine } from "./broker-rates";
+import { earningsRate, notEarning, rateLine, zelleLine } from "./broker-rates";
 
 describe("notEarning", () => {
   it("lets only an outside broker who signs in, and isn't an admin, earn", () => {
@@ -14,9 +14,9 @@ describe("notEarning", () => {
 
 describe("rateLine", () => {
   it("says the rate and Zelle for a broker who earns, and a plain word for one who doesn't", () => {
-    expect(rateLine({ rateBps: 1000, notEarning: null })).toBe("10% · Outside · Paid by Zelle");
+    expect(rateLine({ rateBps: 1000, notEarning: null })).toBe("10% · Paid by Zelle");
     expect(rateLine({ rateBps: null, notEarning: null })).toBe(
-      "No rate set · Outside · No commission until it has one"
+      "No rate set · No commission until it has one"
     );
     expect(rateLine({ rateBps: 1000, notEarning: "team" })).toBe("Team · Doesn't earn");
     expect(rateLine({ rateBps: null, notEarning: "no-login" })).toBe("No login · Doesn't earn");
@@ -30,6 +30,13 @@ describe("earningsRate", () => {
       value: "15%",
       line: "Paid by Zelle",
     });
+    expect(earningsRate({ rateBps: 1500, notEarning: null, zelleContact: "+13055550142" })).toEqual({
+      value: "15%",
+      line: "Paid by Zelle to +1 (305) 555-0142",
+    });
+    expect(earningsRate({ rateBps: 1500, notEarning: null, zelleContact: "pay@broker.test" }).line).toBe(
+      "Paid by Zelle to pay@broker.test"
+    );
     expect(earningsRate({ rateBps: null, notEarning: null })).toEqual({
       value: "Not set",
       line: "No commission until it has one",
@@ -40,5 +47,12 @@ describe("earningsRate", () => {
         line: "The KOS team doesn't earn commission",
       });
     }
+  });
+});
+
+describe("zelleLine", () => {
+  it("says where their Zelle goes, or just Zelle when KOS has none on file", () => {
+    expect(zelleLine(null)).toBe("Paid by Zelle");
+    expect(zelleLine("+13055550142")).toBe("Paid by Zelle to +1 (305) 555-0142");
   });
 });

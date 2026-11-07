@@ -79,17 +79,27 @@ describe("isLicenseDay", () => {
   });
 });
 
-describe("Make a captain's expiry", () => {
-  it("takes a day or blank, and refuses anything else", () => {
-    const base = { uscgLicensed: true };
+describe("Make a captain", () => {
+  it("takes nothing at all, or notes", () => {
+    expect(promoteCaptainFormSchema.safeParse({}).data).toEqual({});
+    expect(promoteCaptainFormSchema.safeParse({ adminNotes: "  Knows the Keys " }).data).toEqual({
+      adminNotes: "Knows the Keys",
+    });
+    expect(promoteCaptainFormSchema.safeParse({ adminNotes: null }).success).toBe(true);
+    expect(promoteCaptainFormSchema.safeParse({ adminNotes: "x".repeat(2001) }).success).toBe(
+      false
+    );
+  });
+
+  it("leaves the license to Captain details: an old caller's license fields are dropped", () => {
     expect(
-      promoteCaptainFormSchema.safeParse({ ...base, licenseExpiry: "2027-03-31" }).success
-    ).toBe(true);
-    expect(promoteCaptainFormSchema.safeParse({ ...base, licenseExpiry: "" }).success).toBe(true);
-    expect(promoteCaptainFormSchema.safeParse({ ...base }).success).toBe(true);
-    expect(
-      promoteCaptainFormSchema.safeParse({ ...base, licenseExpiry: "next year" }).success
-    ).toBe(false);
+      promoteCaptainFormSchema.safeParse({
+        uscgLicensed: true,
+        licenseType: "OUPV",
+        licenseExpiry: "2027-03-31",
+        yearsExperience: 12,
+      }).data
+    ).toEqual({});
   });
 });
 

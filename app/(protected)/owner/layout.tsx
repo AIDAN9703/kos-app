@@ -36,6 +36,7 @@ export default async function OwnerLayout({ children }: { children: ReactNode })
       ? []
       : Array.from(new Set([...portalsFor(session.user), "owner" as const])),
     isCaptain: !view.viewOnly && session.user.isCaptain,
+    isCrew: !view.viewOnly && session.user.isCrew,
   };
 
   return (

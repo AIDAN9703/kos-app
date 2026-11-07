@@ -9,3 +9,4 @@ export { recordSmsKeyword } from "./record-sms-keyword";
 export { recordMarketingUnsubscribe } from "./record-marketing-unsubscribe";
 export { addClient } from "./add-client";
 export { setClientBroker } from "./set-client-broker";
+export { deleteGuest } from "./delete-guest";

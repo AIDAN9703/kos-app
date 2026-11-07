@@ -21,6 +21,7 @@ import { AccessDenied, RuleError } from "@/shared/lib/errors";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 import { commissionAmountCents, payrollMonthOf, tripEconomics } from "@/shared/money";
 import {
+  assignToBroker,
   eventsOf,
   linkClient,
   makeBoat,
@@ -29,6 +30,7 @@ import {
   makeQuotedTrip,
   makeStaff,
   messagesKeyed,
+  payInFull,
   sessionOf,
   TOTAL_CENTS,
   tripBoatsOf,
@@ -81,35 +83,13 @@ async function kosKeeps(tripId: string): Promise<number> {
   return tripEconomics({ ...facts, commissions: [] }).kosKeepsCents;
 }
 
-/**
- * The trip's guest becomes the broker's client, and a super admin gives the
- * trip to them: the broker it's assigned to earns the commission.
- */
-async function assignToBroker(tripId: string, brokerId: string): Promise<void> {
-  const [broker] = await db.select({ userId: brokers.userId }).from(brokers).where(eq(brokers.id, brokerId));
-  await linkClient((await tripRow(tripId))!.customerId, brokerId);
-  const founder = await makeStaff(["admin", "superadmin"]);
-  await runUseCase(assignTrip, { tripId, staffUserId: broker.userId }, founder.actor);
-}
-
 /** A KOS fleet trip assigned to the broker, quoted, then paid in full by Zelle: booked. */
 async function bookedTrip(staff: StaffActor, brokerId: string) {
   const boat = await makeBoat();
   const trip = await makeQuotedTrip(staff, boat.boatId);
   await assignToBroker(trip.tripId, brokerId);
   expect(await commissionRows(trip.tripId)).toEqual([]); // quoted: nothing yet
-  const paid = await runUseCase(
-    recordManualPayment,
-    {
-      tripId: trip.tripId,
-      amountCents: TOTAL_CENTS,
-      method: "ZELLE",
-      receivedAt: new Date(),
-      reference: unique("zelle"),
-      idempotencyKey: unique("pay"),
-    },
-    staff
-  );
+  const paid = await payInFull(staff, trip.tripId);
   expect(["RESERVED", "CONFIRMED"]).toContain((await tripRow(trip.tripId))?.stage);
   return { ...trip, zellePaymentId: paid.paymentId };
 }
@@ -464,7 +444,7 @@ describe("Commission payouts", () => {
 
     session.user = sessionOf(mine.userId, ["broker"]);
     const earnings = await getMyEarnings();
-    expect(earnings?.broker).toEqual({ rateBps: 2000, notEarning: null });
+    expect(earnings?.broker).toEqual({ rateBps: 2000, notEarning: null, zelleContact: "3055550142" });
     expect(earnings?.lines.map((l) => [l.tripId, l.state])).toEqual([
       [done.tripId, "OWED"],
       [upcoming.tripId, "ESTIMATE"],
@@ -488,13 +468,13 @@ describe("Commission payouts", () => {
     // A team record, and an admin's outside one, earn nothing: no rate on their Earnings.
     const team = await makeBroker({ rateBps: 1000, isTeam: true });
     session.user = sessionOf(team.userId, ["broker"]);
-    expect((await getMyEarnings())?.broker).toEqual({ rateBps: 1000, notEarning: "team" });
+    expect((await getMyEarnings())?.broker).toMatchObject({ rateBps: 1000, notEarning: "team" });
     const adminRecord = await makeBroker({ rateBps: 1000 });
     await inTransaction((tx) =>
       tx.update(users).set({ role: "admin,broker" }).where(eq(users.id, adminRecord.userId))
     );
     session.user = sessionOf(adminRecord.userId, ["admin", "broker"]);
-    expect((await getMyEarnings())?.broker).toEqual({ rateBps: 1000, notEarning: "admin" });
+    expect((await getMyEarnings())?.broker).toMatchObject({ rateBps: 1000, notEarning: "admin" });
     session.user = null;
   });
 });

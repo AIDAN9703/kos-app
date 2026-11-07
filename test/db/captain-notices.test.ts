@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { db } from "@/database/client";
-import { captainProfiles, users } from "@/database/schema";
 import { captainChoices, nearWindow } from "@/features/crew/domain/captain-fit";
 import {
   listAssignableCaptains,
@@ -12,9 +11,10 @@ import { assignCaptain } from "@/features/trips/use-cases/assign-captain";
 import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { RuleError } from "@/shared/lib/errors";
-import { inTransaction, runUseCase } from "@/shared/lib/use-case";
+import { runUseCase } from "@/shared/lib/use-case";
 import {
   makeBoat,
+  makeCaptain,
   makeOwner,
   makeQuotedTrip,
   makeStaff,
@@ -32,36 +32,7 @@ import {
  * the real message path: their rows, keys and the calendar invite.
  */
 
-const YEAR_MS = 365 * 86_400_000;
 const MIAMI = "America/New_York";
-
-/** An active captain, licensed for two more years, with a phone. */
-async function makeCaptain(): Promise<{ userId: string; email: string; phone: string }> {
-  const name = unique("captain");
-  const email = `${name}@kos.test`;
-  const phone = `+1305555${String(Math.floor(Math.random() * 10_000)).padStart(4, "0")}`;
-  const userId = await inTransaction(async (tx) => {
-    const [user] = await tx
-      .insert(users)
-      .values({
-        email,
-        name: `Captain ${name}`,
-        role: "captain",
-        emailVerified: true,
-        phoneNumber: phone,
-      })
-      .returning({ id: users.id });
-    await tx.insert(captainProfiles).values({
-      userId: user.id,
-      status: "ACTIVE",
-      uscgLicensed: true,
-      licenseExpiry: new Date(Date.now() + 2 * YEAR_MS),
-      defaultTripCostCents: 25_000,
-    });
-    return user.id;
-  });
-  return { userId, email, phone };
-}
 
 async function quotedTrip(staff: Awaited<ReturnType<typeof makeStaff>>, window = tripWindow(30)) {
   const { ownerAccountId } = await makeOwner();

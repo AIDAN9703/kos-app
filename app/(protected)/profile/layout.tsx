@@ -30,6 +30,7 @@ export default async function ProfileLayout({ children }: { children: ReactNode 
           isBroker: session.user.isBroker,
           isOwner: session.user.isOwner,
           isCaptain: session.user.isCaptain,
+          isCrew: session.user.isCrew,
         }}
       >
         {children}

@@ -10,6 +10,7 @@ const m = vi.hoisted(() => ({
   getTripBoats: vi.fn(),
   getWorkerFacts: vi.fn(),
   replaceCrew: vi.fn(),
+  lockCrewMember: vi.fn(),
   tripEvent: vi.fn(),
 }));
 
@@ -17,7 +18,10 @@ vi.mock("../queries/trip-boats.reads", () => ({
   getTripBoats: m.getTripBoats,
   getWorkerFacts: m.getWorkerFacts,
 }));
-vi.mock("../queries/trip-boats.writes", () => ({ replaceCrew: m.replaceCrew }));
+vi.mock("../queries/trip-boats.writes", () => ({
+  replaceCrew: m.replaceCrew,
+  lockCrewMember: m.lockCrewMember,
+}));
 vi.mock("./trip-helpers", () => ({
   requireStaff: vi.fn(),
   lockTripOfBoat: vi.fn(async () => ({ trip: { id: "t1" }, boat: { id: "tb1" } })),
@@ -34,11 +38,16 @@ const ctx: Ctx = {
   now: new Date("2026-10-30T15:00:00Z"),
   after: () => {},
 };
-const login = (userId: string, name: string, o: { roles?: string[]; banned?: boolean } = {}) => ({
+const login = (
+  userId: string,
+  name: string,
+  o: { roles?: string[]; banned?: boolean; crewStatus?: string | null } = {}
+) => ({
   userId,
   name,
   roles: o.roles ?? ["crew"],
   banned: o.banned ?? false,
+  crewStatus: o.crewStatus === undefined ? "ACTIVE" : o.crewStatus,
 });
 /** The boat's crew before the save. */
 const onBoat = (...crew: string[]) =>
@@ -89,6 +98,28 @@ describe("setCrew", () => {
     expect(error.message).toBe("Bo doesn't have the crew role. Cy is deactivated.");
     expect(m.replaceCrew).not.toHaveBeenCalled();
     expect(m.tripEvent).not.toHaveBeenCalled();
+  });
+
+  it("locks each person added, in id order, before reading them, and refuses one who stopped being crew", async () => {
+    m.getWorkerFacts.mockResolvedValue([
+      login("zoe", "Zoe"),
+      login("amy", "Amy", { crewStatus: "INACTIVE" }),
+    ]);
+    const error = await refusal(
+      setCrew(ctx, {
+        tripBoatId: "tb1",
+        crew: [
+          { userId: "zoe", role: null },
+          { userId: "amy", role: null },
+        ],
+      })
+    );
+    expect(m.lockCrewMember.mock.calls.map((c) => c[1])).toEqual(["amy", "zoe"]);
+    expect(m.lockCrewMember.mock.invocationCallOrder[1]).toBeLessThan(
+      m.getWorkerFacts.mock.invocationCallOrder[0]
+    );
+    expect(error.message).toBe("Amy isn't active crew.");
+    expect(m.replaceCrew).not.toHaveBeenCalled();
   });
 
   it("refuses an id with no login", async () => {

@@ -1,11 +1,10 @@
-import Image from "next/image";
 import Link from "next/link";
-import { format } from "date-fns";
+import { licenseExpiryDay } from "@/features/profiles/captain-license";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { guestsLabel, tripDate, tripTimeRange, TRIP_FALLBACK_IMAGE } from "../../trip-presentation";
 import type { CaptainSummary } from "../../profile.types";
 import { Section } from "../Section";
 import { StatStrip } from "./StatStrip";
+import { UpcomingAssignments } from "./UpcomingAssignments";
 
 const STATUS_COPY: Record<
   CaptainSummary["profile"]["status"],
@@ -22,11 +21,24 @@ const STATUS_COPY: Record<
   SUSPENDED: { label: "Suspended", className: "bg-destructive-soft text-destructive" },
 };
 
+/** "Jan 22, 2027": the day the license runs out, as staff picked it. */
+function licenseDayLabel(at: Date): string {
+  const [y, m, d] = licenseExpiryDay(at).split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 /** A captain's standing with KOS and the booked trips they're assigned to. */
 export function CaptainDashboard({ summary }: { summary: CaptainSummary }) {
   const { profile, upcoming, completedCount } = summary;
   const status = STATUS_COPY[profile.status];
   const completed = Math.max(completedCount, profile.totalTripsCompleted ?? 0);
+  // The license type says which ("USCG Master"); a profile with none but the USCG flag reads "USCG licensed".
+  const license = profile.licenseType || (profile.uscgLicensed ? "USCG licensed" : null);
 
   return (
     <div className="space-y-10">
@@ -37,62 +49,34 @@ export function CaptainDashboard({ summary }: { summary: CaptainSummary }) {
           >
             {status.label}
           </span>
-          {profile.uscgLicensed ? (
+          {license ? (
             <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-semibold text-gold-deep">
-              USCG licensed{profile.licenseType ? ` · ${profile.licenseType}` : ""}
+              {license}
             </span>
           ) : null}
           {profile.licenseExpiry ? (
             <span className="text-sm text-slate-500">
-              License expires {format(profile.licenseExpiry, "MMM d, yyyy")}
+              License runs out {licenseDayLabel(profile.licenseExpiry)}
             </span>
           ) : null}
         </div>
         {status.note ? <p className="text-[15px] leading-7 text-slate-600">{status.note}</p> : null}
+        {profile.licenseExpiry ? null : (
+          <p className="text-[15px] leading-7 text-slate-600">
+            Your license expiry isn&apos;t on file yet. The team adds it before you go on a trip.
+          </p>
+        )}
       </div>
 
       <StatStrip
         stats={[
           { label: "Upcoming trips", value: upcoming.length },
           { label: "Trips completed", value: completed },
-          { label: "Years experience", value: profile.yearsExperience ?? "—" },
         ]}
       />
 
       <Section id="assignments" title="Your upcoming trips">
-        {upcoming.length === 0 ? (
-          <p className="text-[15px] leading-7 text-slate-600">
-            No trips assigned yet. When the team puts you on a charter it appears here with the
-            departure time and pickup.
-          </p>
-        ) : (
-          <ul className="divide-y divide-gray-200 border-y border-gray-200">
-            {upcoming.map((trip) => (
-              <li key={trip.id} className="flex items-center gap-4 py-4">
-                <div className="relative h-14 w-20 shrink-0 overflow-hidden rounded-xl bg-muted">
-                  <Image
-                    src={trip.boatImage || TRIP_FALLBACK_IMAGE}
-                    alt=""
-                    fill
-                    className="object-cover"
-                    sizes="80px"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-primary">{trip.boatName}</p>
-                  <p className="mt-0.5 text-sm text-slate-600">
-                    {tripDate(trip)}
-                    {tripTimeRange(trip) ? ` · ${tripTimeRange(trip)}` : ""}
-                  </p>
-                  <p className="mt-0.5 text-sm text-slate-500">
-                    {guestsLabel(trip.guests)}
-                    {trip.pickupLocation ? ` · ${trip.pickupLocation}` : ""}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+        <UpcomingAssignments trips={upcoming} />
       </Section>
 
       <p className="text-sm leading-6 text-slate-500">

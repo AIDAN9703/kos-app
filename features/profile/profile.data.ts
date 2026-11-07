@@ -10,6 +10,7 @@ import { linkCustomerToUser, recordConsent } from "@/features/customers/use-case
 import * as profileService from "@/features/profile/profile.service";
 import type {
   AccountUser,
+  CaptainAssignment,
   CaptainSummary,
   ContactPreferences,
 } from "@/features/profile/profile.types";
@@ -30,7 +31,7 @@ import { passwordSchema } from "@/shared/lib/validation/common";
 
 /**
  * Profile data layer: the signed-in person's own account, how they hear from
- * KOS, and (for captains) assignments. Every function reads the person from
+ * KOS, and (for captains and crew) assignments. Every function reads the person from
  * the session, never an id from the browser, so nobody can reach another
  * account's rows. Trips are features/trips/my-trips.data.ts.
  */
@@ -69,6 +70,13 @@ export async function getMyCaptainSummary(): Promise<CaptainSummary | null> {
   const me = await assertSignedIn();
   if (!hasRole(me, "captain")) throw new AccessDenied();
   return profileService.getCaptainSummary(me.id);
+}
+
+/** The booked trips a crew member is on, from now (the crew page). */
+export async function getMyCrewTrips(): Promise<CaptainAssignment[]> {
+  const me = await assertSignedIn();
+  if (!hasRole(me, "crew")) throw new AccessDenied();
+  return profileService.getCrewTrips(me.id);
 }
 
 /** How the person can sign in, and on how many devices they're signed in. */

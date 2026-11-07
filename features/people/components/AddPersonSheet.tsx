@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryState } from "nuqs";
-import { createBrokerAction } from "@/features/commissions/brokers.actions";
+import { addBrokerAction } from "@/features/commissions/brokers.actions";
+import { RATE_HINT } from "@/features/commissions/domain/broker-rates";
 import { NewOwnerDialog } from "@/features/owner-accounts/components/admin/NewOwnerButton";
 import { RoleToggles } from "@/features/users/components/RoleToggles";
-import type { AssignableRole } from "@/features/users/user-roles.constants";
+import { STAFF_ROLES, type AssignableRole } from "@/features/users/user-roles.constants";
 import { createUser } from "@/features/users/user.actions";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { FormSheet } from "@/shared/components/FormSheet";
@@ -40,7 +42,11 @@ const EMPTY = {
 type Key = keyof typeof EMPTY;
 
 /** Who signs in: they get an email saying how (a code by email; a password is optional). */
-const needsLogin = (what: What) => what === "captain" || what === "crew" || what === "staff";
+const needsLogin = (what: What) =>
+  what === "captain" || what === "crew" || what === "staff" || what === "broker";
+
+/** Emailed how to sign in as soon as they're added. */
+const emailedNow = (what: What) => what === "staff" || what === "broker";
 
 /**
  * Add person (PORTALS 9.6), from the right-hand sheet at ?new=1: name, email,
@@ -49,13 +55,15 @@ const needsLogin = (what: What) => what === "captain" || what === "crew" || what
  *   or phone opens instead of being added twice.
  * - An owner opens the New owner sheet; on the Owners pill (?role=owner) the
  *   + (New owner) opens it straight away.
- * - Captains, crew and staff get a login and an email saying how to sign in.
- *   Staff are emailed straight away; captains and crew then fill in their
- *   profile on their page, and saving it sends theirs, so it names the role.
- *   Staff start with no access ticked.
- * - A broker here is a record with no login (a referrer on file): it has no
- *   clients and earns nothing. A broker who signs in, and so has clients and
- *   earns, is added as staff with the Broker role.
+ * - Captains, crew, brokers and staff get a login and an email saying how to
+ *   sign in. Staff and brokers are emailed straight away; captains and crew
+ *   then fill in their profile on their page, and saving it sends theirs, so
+ *   it names the role.
+ * - Staff are an Admin or a Super admin, picked here (none ticked at first).
+ * - A broker comes with their commission rate (required: with none, their
+ *   trips earn nothing). An earlier broker record with no login and their
+ *   email becomes theirs. An email that's already someone's login is
+ *   refused, with a link to their page (Broker is turned on in Access there).
  * Staff and brokers show only to a super admin (`can`).
  */
 export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
@@ -67,8 +75,9 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   const [what, setWhat] = useState<What>("guest");
   const [values, setValues] = useState(EMPTY);
   const [roles, setRoles] = useState<AssignableRole[]>([]);
-  const [isTeam, setIsTeam] = useState(false);
   const [saving, setSaving] = useState(false);
+  // The person whose login already has the email typed (Add person > Broker refused it).
+  const [hasLogin, setHasLogin] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [ownerOpen, setOwnerOpen] = useState(false);
@@ -80,7 +89,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
     setWhat("guest");
     setValues(EMPTY);
     setRoles([]);
-    setIsTeam(false);
+    setHasLogin(null);
     setError(null);
     setFieldErrors({});
   };
@@ -106,6 +115,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   async function submit() {
     setError(null);
     setFieldErrors({});
+    setHasLogin(null);
     if (what === "owner") {
       // The sheet steps aside for the New owner sheet (the name typed carries over).
       void setOpen(null);
@@ -113,7 +123,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
       return;
     }
     if (what === "staff" && roles.length === 0) {
-      setError("Pick Admin, Super admin or Broker.");
+      setError("Pick Admin or Super admin.");
       return;
     }
     setSaving(true);
@@ -125,14 +135,15 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
       });
       done(result, (d) => `/admin/people/${d.customerId}`);
     } else if (what === "broker") {
-      const result = await createBrokerAction({
-        name: values.name,
+      const result = await addBrokerAction({
+        firstName: values.firstName,
+        lastName: values.lastName,
         email: values.email,
-        phone: values.phone,
-        isTeam,
+        phoneNumber: values.phone.trim() || null,
         commissionPercent: values.commissionPercent,
       });
-      done(result, (d) => `/admin/people/${d.brokerId}`);
+      if (!result.success && result.data) setHasLogin(result.data.userId);
+      done(result, (d) => `/admin/people/${d.userId}`);
     } else {
       const result = await createUser({
         firstName: values.firstName,
@@ -203,6 +214,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
             value={what}
             onChange={(next) => {
               setWhat(next);
+              setHasLogin(null);
               setError(null);
               setFieldErrors({});
             }}
@@ -223,11 +235,18 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
               type: "email",
               required: true,
               placeholder: "name@example.com",
-              hint:
-                what === "staff"
-                  ? "They'll get an email to sign in with a code. A password is optional."
-                  : "They'll get an email to sign in once their profile is saved.",
+              hint: emailedNow(what)
+                ? "They'll get an email to sign in with a code. A password is optional."
+                : "They'll get an email to sign in once their profile is saved.",
             })}
+            {hasLogin ? (
+              <Link
+                href={`/admin/people/${hasLogin}`}
+                className="self-start text-sm font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                Open their page
+              </Link>
+            ) : null}
             {field("phone", "Phone", {
               type: "tel",
               optional: true,
@@ -235,16 +254,28 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
             })}
             {what === "staff" ? (
               <Field label="Access">
-                <RoleToggles label="Access" value={roles} onChange={setRoles} disabled={saving} />
+                <RoleToggles
+                  label="Access"
+                  options={STAFF_ROLES}
+                  value={roles}
+                  onChange={setRoles}
+                  disabled={saving}
+                />
               </Field>
             ) : null}
+            {what === "broker"
+              ? field("commissionPercent", "Commission %", {
+                  required: true,
+                  inputMode: "decimal",
+                  placeholder: "10",
+                  className: "sm:w-32",
+                  hint: RATE_HINT,
+                })
+              : null}
           </>
         ) : (
           <>
-            {field("name", what === "broker" ? "Name or agency" : "Name", {
-              required: true,
-              autoFocus: true,
-            })}
+            {field("name", "Name", { required: true, autoFocus: true })}
             {field("email", "Email", {
               type: "email",
               optional: true,
@@ -255,33 +286,6 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
               optional: true,
               placeholder: "+1 305 555 0123",
             })}
-            {what === "broker" ? (
-              <>
-                <Field label="Team or outside">
-                  <SegmentedPills
-                    label="Team or outside"
-                    size="sm"
-                    className="self-start"
-                    options={[
-                      { value: "outside", label: "Outside" },
-                      { value: "team", label: "Team" },
-                    ]}
-                    value={isTeam ? "team" : "outside"}
-                    onChange={(v) => setIsTeam(v === "team")}
-                  />
-                </Field>
-                {field("commissionPercent", "Commission %", {
-                  optional: true,
-                  inputMode: "decimal",
-                  placeholder: "10",
-                  className: "sm:w-32",
-                })}
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  No login, so no clients and no commission: only a broker who signs in has those.
-                  To give a broker the broker portal, add them as Staff with the Broker role.
-                </p>
-              </>
-            ) : null}
           </>
         )}
       </FormSheet>

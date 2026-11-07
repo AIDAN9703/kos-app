@@ -42,8 +42,9 @@ lists every one for Luke to confirm or change._
     optional, and a name can be one letter.
   - Signing in takes each person to their own place (2026-11-06): admins to the admin,
     brokers to the broker portal, owners to the owner portal, captains to their
-    dashboard, and everyone else to their profile. Someone with several goes in that
-    order. A page they were on the way to (a booking, a trip link) comes first.
+    dashboard, crew to their Crew trips page, and everyone else to their profile.
+    Someone with several goes in that order. A page they were on the way to (a booking,
+    a trip link) comes first.
 - **2.3** **Owners.** Every boat has its real owner on record, a person or a company.
   - Most owners will never log in: KOS manages their boats. Any owner can be invited to
     the portal at any time.
@@ -51,13 +52,25 @@ lists every one for Luke to confirm or change._
 - **2.4** **Staff.** Super admins (Aidan and Luke), admins (the team) and brokers
   (sales, for their own clients). One person can hold several roles, and can also be a
   customer or a captain. What each may do is section 13.
-  - The team adds them, and captains and crew (2.5). Each new login is emailed how to
-    sign in: with a code sent to their email. A password is optional (2026-11-06).
+  - The team adds them, and captains and crew (2.5); nobody signs themselves up as
+    staff, a captain or crew (Luke's D9). A super admin adds staff and brokers; a broker
+    is added with their login and their commission % (2.6). Admins add captains and
+    crew with basic details: a name and an email, and notes. Each new login is emailed
+    how to sign in: with a code sent to their email. A password is optional
+    (2026-11-06).
+  - One login is the team's or a broker, not both: admins never earn (2.6).
 - **2.5** **Captains and crew** are KOS employees, paid through payroll outside the
-  app. The app records who's on each trip and what they cost KOS.
+  app. The app records who's on each trip and what they cost KOS. A captain needs a
+  license expiry on file before they can be put on a trip (12.2); making someone a
+  captain doesn't ask for it.
+  - **Stopping** (2026-11-06): someone who stops being a captain or crew comes off the
+    upcoming trips they were on, after a warning that lists them. Each of those trips
+    then needs a captain (or has one fewer crew), and a captain taken off is told. Their
+    license and notes stay on file, so making them a captain again later is one step.
 - **2.6** **Brokers** are outside sales people who bring their own clients to KOS
   (Luke, 2026-11-02). Only they earn a commission: the KOS team, admins included, never
-  does. A broker needs a login to have clients and earn.
+  does. A broker needs a login to have clients and earn, and since 2026-11-06 every
+  broker is added with one, and with their rate (a broker with no rate earns nothing).
   - **A guest is KOS's, or one broker's client.** A broker's new guest is their client
     from the start, and stays theirs: the guest's later trips and leads go to that
     broker too (5.2). Only a super admin moves a client to another broker or unlinks
@@ -314,7 +327,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
   trip date and right for the boat ⚖️.
 - **12.3** The app records each captain's cost per trip, for KOS's revenue. Their pay
   goes through payroll. Tips that guests give the crew directly are theirs ⚖️.
-- **12.4** Captains don't use the app yet. A captain view (upcoming trips, check-in) can
+- **12.4** Captains and crew see their own upcoming trips (2026-11-06): captains on
+  their captain dashboard (the trips they captain or crew), crew on their Crew trips
+  page, each the booked trips (Reserved, Confirmed) from now. Check-in on the day can
   come later.
 
 ## 13. Who can do what (staff)
@@ -328,14 +343,17 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | The owner's yes, assign a captain or crew, confirm a trip | | ✓ | ✓ |
 | A discount, or a price under the rate card | | ✓ | ✓ |
 | Change a booked trip, mark it lost or a no-show, reopen it, "pay later", cancel it | | ✓ | ✓ |
-| Owner records, and making someone a captain or crew | | ✓ | ✓ |
+| Owner records, and making someone a captain or crew, or stopping them | | ✓ | ✓ |
+| Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, list consent or history) | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
 | Read the settings | | ✓ | ✓ |
 | Refunds | | | ✓ |
 | Owner payouts, and an owner's Zelle | | | ✓ |
 | Change the settings | | | ✓ |
 | Staff and broker logins: access, adding one, its email, the set-up or password email, deactivating | | | ✓ |
+| Add a broker (with their login and rate) | | | ✓ |
+| Deactivate or delete a broker record with no login (delete only with no commissions and no clients) | | | ✓ |
 | See their own commissions | ✓ | ✓ | ✓ |
-| Set commission rates, record commission payments | | | ✓ |
+| Set commission rates and a broker's Zelle, record commission payments | | | ✓ |
 
 - **13.1** Every money action is logged: who, when, and what changed.
 - **13.2** No two-factor sign-in, for anyone (Luke, 2026-11-02).

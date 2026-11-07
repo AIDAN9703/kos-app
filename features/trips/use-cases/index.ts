@@ -18,6 +18,7 @@ export * from "./reserve-without-payment";
 export * from "./answer-owner";
 export * from "./assign-captain";
 export * from "./set-crew";
+export * from "./take-off-upcoming";
 export * from "./mark-trip-lost";
 export * from "./cancel-trip";
 export * from "./cancel-and-refund";

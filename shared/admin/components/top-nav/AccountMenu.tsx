@@ -13,7 +13,12 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { signOutAndGoHome } from "@/shared/lib/auth/auth-client";
-import { AREA_LINKS, PORTAL_LINKS, type PortalKey } from "@/shared/lib/constants/navigation-data";
+import {
+  AREA_LINKS,
+  PORTAL_LINKS,
+  profileAreasFor,
+  type PortalKey,
+} from "@/shared/lib/constants/navigation-data";
 import { initials } from "@/shared/lib/utils/people-display";
 
 export interface TopNavUser {
@@ -26,6 +31,8 @@ export interface TopNavUser {
   showsClients?: boolean;
   /** A captain: the menu links their captain dashboard, after their portals. */
   isCaptain?: boolean;
+  /** Crew who aren't captains: the menu links their crew page, after their portals. */
+  isCrew?: boolean;
 }
 
 /** A link among a portal's own items in the account menu. */
@@ -61,8 +68,8 @@ export function YourProfileLink() {
  * The avatar, the same menu in every portal: who's signed in; the portal's
  * own items (`children`: Your profile, and the owner's Team, owner switch
  * and way out); the person's other portals, under the names the title's
- * switcher uses (PORTAL_LINKS), then their captain dashboard, in the one
- * order (areasFor); the public website; and sign out.
+ * switcher uses (PORTAL_LINKS), then their captain dashboard or crew page,
+ * in the one order (areasFor); the public website; and sign out.
  */
 export function AccountMenu({
   user,
@@ -113,11 +120,11 @@ export function AccountMenu({
             Switch to {PORTAL_LINKS[key].label}
           </AccountMenuLink>
         ))}
-        {user.isCaptain ? (
-          <AccountMenuLink href={AREA_LINKS.captain.href} icon={AREA_LINKS.captain.icon}>
-            {AREA_LINKS.captain.label}
+        {profileAreasFor({ isCaptain: !!user.isCaptain, isCrew: !!user.isCrew }).map((key) => (
+          <AccountMenuLink key={key} href={AREA_LINKS[key].href} icon={AREA_LINKS[key].icon}>
+            {AREA_LINKS[key].label}
           </AccountMenuLink>
-        ) : null}
+        ))}
         <AccountMenuLink href="/" icon={Globe}>
           View the website
         </AccountMenuLink>

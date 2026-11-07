@@ -8,23 +8,24 @@ import { explicitCallback } from "./client/safe-redirect";
  * run it on the server.
  */
 
-type LandingUser = Pick<SessionUser, "isAdmin" | "isBroker" | "isOwner" | "isCaptain">;
+type LandingUser = Pick<SessionUser, "isAdmin" | "isBroker" | "isOwner" | "isCaptain" | "isCrew">;
 
 export interface Landing {
   href: string;
   label: string;
 }
 
-/** Crew and guests, and anyone whose own area is the page they can't open. */
+/** Guests, and anyone whose own area is the page they can't open. */
 const PROFILE: Landing = { href: "/profile", label: "Your profile" };
 
 /**
  * The person's own area: the first of their places in the one order
- * (areasFor: admin, then broker, then owner, then the captain dashboard),
- * else their profile. Super admins and admins land on /admin; owners and
- * managers (members of an owner account that isn't KOS's, isOwner) on
- * /owner. A captain whose captain profile is missing is sent on to /profile
- * by the dashboard itself.
+ * (areasFor: admin, then broker, then owner, then the captain dashboard,
+ * then the crew page), else their profile. Super admins and admins land on
+ * /admin; owners and managers (members of an owner account that isn't
+ * KOS's, isOwner) on /owner; crew who aren't captains on /profile/crew. A
+ * captain whose captain profile is missing is sent on to /profile by the
+ * dashboard itself.
  */
 export function landingFor(user: LandingUser): Landing {
   const [first] = areasFor(user);

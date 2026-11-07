@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "@/database/client";
 import {
+  brokers,
+  captainProfiles,
   commissions,
   customers,
   events,
@@ -9,6 +11,7 @@ import {
   messages,
   tripBoats,
   trips,
+  users,
 } from "@/database/schema";
 import { NOT_YOUR_CLIENT } from "@/features/customers/domain/guest-box";
 import { LEAD_BECAME_TEAMS } from "@/features/inquiries/domain/inquiry-status";
@@ -22,12 +25,13 @@ import { systemActor } from "@/shared/lib/auth/actor";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
-import { runUseCase } from "@/shared/lib/use-case";
+import { inTransaction, runUseCase } from "@/shared/lib/use-case";
 import { formatBps, formatCents } from "@/shared/money/cents";
 import {
   brokerLogin,
   makeBoat,
   makeBroker,
+  makeCaptain,
   makeClient,
   makeStaff,
   outside,
@@ -53,6 +57,11 @@ import {
  * - Nothing A's own doors write to reaches B's or KOS's trips, boats,
  *   leads or guests; an admin in the broker portal, a retired broker and a
  *   login with no record see nothing of anyone's either.
+ * - The team's people doors refuse A: no person page (so no one's Broker
+ *   panel, B's rate or Zelle), People, Broker rates or Commissions; no
+ *   adding a broker, setting a rate or Zelle (A's own too), deactivating or
+ *   deleting a broker record, stopping a captain, or deleting a guest (A's
+ *   own client too) or a login. Nothing changes.
  * - A super admin moves A's client to B: A keeps the old trip and leads,
  *   and B sees nothing of them. A's lead the team then builds for B stays
  *   A's to read, naming no trip; their other one can't be built. A trip and
@@ -86,6 +95,7 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
     },
     can: (user: SessionUser, request: Parameters<typeof rolesCan>[1]) =>
       rolesCan(user.roles, request),
+    hasRole: (user: SessionUser, role: Role) => user.roles.includes(role),
   };
 });
 
@@ -102,8 +112,15 @@ const { findFreeBoats } = await import("@/features/availability/free-boats.data"
 const { getMyClients } = await import("@/features/customers/clients.data");
 const { addClientAction } = await import("@/features/customers/clients.actions");
 const { setClientBrokerAction } = await import("@/features/customers/customers.actions");
-const { updateCustomer } = await import("@/features/customers/customers.data");
-const { getMyEarnings } = await import("@/features/commissions/commissions.data");
+const { deleteGuest, updateCustomer } = await import("@/features/customers/customers.data");
+const { getBrokerRates, getCommissionsBoard, getMyEarnings } = await import(
+  "@/features/commissions/commissions.data"
+);
+const brokerDoor = await import("@/features/commissions/brokers.data");
+const { getPersonPage, listPeoplePage } = await import("@/features/people/people.data");
+const { endJob } = await import("@/features/profiles/profiles.data");
+const { getMyCrewTrips } = await import("@/features/profile/profile.data");
+const { deleteUser } = await import("@/features/users/user.data");
 const { searchBroker } = await import("@/features/admin/admin-search.data");
 const { getNeedsYou } = await import("@/features/reports/needs-you.data");
 const { assignTripFromBoard, getAssignChoices } = await import("@/features/trips/trips-board.data");
@@ -193,6 +210,16 @@ async function expectNotFound(what: string, read: Promise<unknown>, secrets: rea
   expect(leaked((error as Error).message, secrets), what).toEqual([]);
 }
 
+/** The door refuses (AccessDenied), and its words name nothing of theirs. */
+async function expectRefused(what: string, call: Promise<unknown>, secrets: readonly Secret[]) {
+  const error = await call.then(
+    () => null,
+    (e: unknown) => e
+  );
+  expect(error, what).toBeInstanceOf(AccessDenied);
+  expect(leaked((error as Error).message, secrets), what).toEqual([]);
+}
+
 /** Someone's work a broker mustn't see: what gives it away, and how they could ask for it. */
 interface Party {
   secrets: Secret[];
@@ -222,7 +249,7 @@ interface Lead {
 function party(
   label: string,
   o: {
-    broker?: Broker & { rateBps: number; commissionCents: number[] };
+    broker?: Broker & { rateBps: number; commissionCents: number[]; zelle: string };
     guests?: Guest[];
     trips: Trip[];
     leads: Lead[];
@@ -239,6 +266,7 @@ function party(
             word(`${label}'s login id`, broker.userId),
             word(`${label}'s broker record id`, broker.brokerId),
             rate(`${label}'s rate`, broker.rateBps),
+            word(`${label}'s Zelle`, broker.zelle),
             ...broker.commissionCents.map((c) => amount(`${label}'s commission`, c)),
           ]
         : []),
@@ -282,6 +310,16 @@ async function world(o: { alerts: boolean }) {
   const founder = await makeStaff(FOUNDER);
   const a = await makeBroker({ rateBps: A_RATE });
   const b = await makeBroker({ rateBps: B_RATE });
+  // Each one's own Zelle (the Broker panel's, and their Earnings').
+  const zelle = { a: `${unique("zelle-a")}@zelle.test`, b: `${unique("zelle-b")}@zelle.test` };
+  for (const [broker, contact] of [
+    [a, zelle.a],
+    [b, zelle.b],
+  ] as const) {
+    await inTransaction((tx) =>
+      tx.update(brokers).set({ zelleContact: contact }).where(eq(brokers.id, broker.brokerId))
+    );
+  }
   const { boatId } = await makeBoat();
   const aClient = await makeClient(a.brokerId);
   const bClient = await makeClient(b.brokerId);
@@ -394,6 +432,7 @@ async function world(o: { alerts: boolean }) {
     ...broker,
     rateBps: broker === a ? A_RATE : B_RATE,
     commissionCents: commissionOf(broker),
+    zelle: broker === a ? zelle.a : zelle.b,
   });
   const firstDay = localDate(tripWindow(DAYS.a).startsAt, NY);
   return {
@@ -636,7 +675,7 @@ describe("Broker A's portal", () => {
       ])
     );
     expect(leaked(pages.Earnings, w.aSide.secrets)).toEqual(
-      expect.arrayContaining(["A's rate", "A's commission", "A's trip id"])
+      expect.arrayContaining(["A's rate", "A's Zelle", "A's commission", "A's trip id"])
     );
     expect(leaked(pages["Needs you"], w.aSide.secrets)).toContain("A's lead id");
     expect(leaked(pages["Trips, first lane"], w.aSide.secrets)).toContain("A's lead id");
@@ -781,6 +820,88 @@ describe("Broker A's portal", () => {
       for (const [door, call] of doors) await expectNotFound(door, call(), them.secrets);
       expect(await rowsOf(them)).toEqual(before);
     }
+  });
+
+  it("refuses A the team's people doors: no one's page or Broker panel, and no adding, stopping or deleting", async () => {
+    const theirs = [...w.bSide.secrets, ...w.kosSide.secrets];
+    const captain = await makeCaptain();
+    const [record] = await inTransaction((tx) =>
+      tx
+        .insert(brokers)
+        .values({ name: `Coastline ${unique("agency")}`, defaultCommissionBps: 1000 })
+        .returning({ id: brokers.id })
+    );
+    const added = `${unique("added")}@kos.test`;
+    const brokersNow = () =>
+      db
+        .select({
+          id: brokers.id,
+          rate: brokers.defaultCommissionBps,
+          zelle: brokers.zelleContact,
+          active: brokers.isActive,
+        })
+        .from(brokers)
+        .where(inArray(brokers.id, [w.a.brokerId, w.b.brokerId, record.id]))
+        .orderBy(brokers.id);
+    const before = await brokersNow();
+    signIn(w.a);
+
+    // Reads: nobody's person page (B's has the Broker panel), not even A's own; no team lists.
+    const reads: [string, () => Promise<unknown>][] = [
+      ...[w.b.userId, w.b.brokerId, w.bClient.customerId, w.kosGuest.customerId, w.a.userId].map(
+        (id): [string, () => Promise<unknown>] => [`person page ${id}`, () => getPersonPage(id)]
+      ),
+      ["People, Brokers", () => listPeoplePage({ pill: "broker" })],
+      ["Broker rates", () => getBrokerRates()],
+      ["Commissions", () => getCommissionsBoard()],
+      ["Crew trips", () => getMyCrewTrips()],
+    ];
+    // Writes: adding a broker, rates and Zelle (A's own too), the record doors, Stop, deletes.
+    const writes: [string, () => Promise<unknown>][] = [
+      [
+        "Add person > Broker",
+        () =>
+          brokerDoor.addBroker({
+            firstName: "Dana",
+            lastName: "Reyes",
+            email: added,
+            phoneNumber: null,
+            commissionPercent: "10",
+          }),
+      ],
+      ["B's rate", () => brokerDoor.updateBrokerRecord(w.b.brokerId, { commissionPercent: "50" })],
+      ["B's Zelle", () => brokerDoor.updateBrokerRecord(w.b.brokerId, { zelleContact: added })],
+      [
+        "A's own rate",
+        () => brokerDoor.updateBrokerRecord(w.a.brokerId, { commissionPercent: "50" }),
+      ],
+      ["A's own Zelle", () => brokerDoor.updateBrokerRecord(w.a.brokerId, { zelleContact: added })],
+      ["Deactivate a broker record", () => brokerDoor.setBrokerRecordActive(record.id, false)],
+      ["Delete a broker record", () => brokerDoor.deleteBrokerRecord(record.id)],
+      ["Stop being a captain", () => endJob({ userId: captain.userId, job: "captain" })],
+      ["Delete B's client", () => deleteGuest({ customerId: w.bClient.customerId })],
+      ["Delete KOS's guest", () => deleteGuest({ customerId: w.kosGuest.customerId })],
+      ["Delete A's own client", () => deleteGuest({ customerId: w.aClient.customerId })],
+      ["Delete B's login", () => deleteUser(w.b.userId)],
+    ];
+    for (const [door, call] of [...reads, ...writes]) await expectRefused(door, call(), theirs);
+
+    // Nothing changed.
+    expect(await brokersNow()).toEqual(before);
+    expect(await db.select({ id: users.id }).from(users).where(eq(users.email, added))).toEqual([]);
+    const [stillCaptain] = await db
+      .select({ role: users.role, status: captainProfiles.status })
+      .from(users)
+      .innerJoin(captainProfiles, eq(captainProfiles.userId, users.id))
+      .where(eq(users.id, captain.userId));
+    expect(stillCaptain).toEqual({ role: "captain", status: "ACTIVE" });
+    const guests = [w.aClient, w.bClient, w.kosGuest].map((g) => g.customerId);
+    expect(
+      await db.select({ id: customers.id }).from(customers).where(inArray(customers.id, guests))
+    ).toHaveLength(3);
+    expect(
+      await db.select({ id: users.id }).from(users).where(eq(users.id, w.b.userId))
+    ).toHaveLength(1);
   });
 
   it("shows an admin in the broker portal, a retired broker and a login with no record nothing of anyone's", async () => {

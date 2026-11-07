@@ -68,7 +68,7 @@ export function PromoteToCrewModal({
       router.refresh();
     } else {
       toast({
-        title: "Could not promote",
+        title: "That didn't work",
         description: res.error ?? "Unknown error",
         variant: "destructive",
       });

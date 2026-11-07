@@ -2,9 +2,11 @@ import { and, desc, eq, ilike, inArray, or, sql, type AnyColumn, type SQL } from
 import type { Queryable } from "@/database/client";
 import { brokers, customers, users } from "@/database/schema";
 import { isBrokerSql } from "@/features/commissions/queries/brokers.reads";
+import { onOwnerTeamSql } from "@/features/users/queries/login-history.reads";
 import { normalizeEmail, phoneDigits } from "@/shared/domain/contact";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import type { ClientBrokerOption, CustomerOption, CustomerRow } from "../customer.types";
+import type { GuestHistory } from "../domain/guest-delete";
 
 /**
  * Customer reads. A customer is found by email (lowercased, never a relay
@@ -146,14 +148,33 @@ function clientOf(q: Queryable, userId: string): SQL {
   return inArray(customers.brokerId, brokerIdsOf(q, userId));
 }
 
-/** The broker record has clients. */
-export async function brokerHasClients(q: Queryable, brokerId: string): Promise<boolean> {
+/**
+ * What keeps a guest record from being deleted (guest-delete.ts): its trips
+ * and leads (hidden ones too), the emails and texts written to them, the
+ * mailing list's columns, its login's place on an owner's team, and whose
+ * client they are. Null when there's no such record.
+ */
+export async function guestHistory(q: Queryable, customerId: string): Promise<GuestHistory | null> {
+  if (!isUuid(customerId)) return null;
   const [row] = await q
-    .select({ id: customers.id })
+    .select({
+      tripsOrLeads: sql<boolean>`(
+        EXISTS (SELECT 1 FROM trip t WHERE t.customer_id = ${customers.id})
+        OR EXISTS (SELECT 1 FROM inquiry i WHERE i.customer_id = ${customers.id})
+      )`,
+      messages: sql<boolean>`EXISTS (SELECT 1 FROM message m WHERE m.customer_id = ${customers.id})`,
+      listed: sql<boolean>`num_nonnulls(
+        ${customers.marketingConsentAt}, ${customers.marketingUnsubscribedAt},
+        ${customers.smsConsentAt}, ${customers.smsOptedOutAt}, ${customers.resendContactId}
+      ) > 0`,
+      ownerTeam: onOwnerTeamSql(customers.userId),
+      clientOf: brokers.name,
+    })
     .from(customers)
-    .where(eq(customers.brokerId, brokerId))
+    .leftJoin(brokers, eq(brokers.id, customers.brokerId))
+    .where(eq(customers.id, customerId))
     .limit(1);
-  return row !== undefined;
+  return row ?? null;
 }
 
 /** Which of these customers are this broker's clients. */

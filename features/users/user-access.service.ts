@@ -51,6 +51,24 @@ export async function addUserRole(
 }
 
 /**
+ * Takes one role away (Stop being a captain or crew), read fresh so nothing
+ * else changes. Returns their roles before and after, for the caller to log
+ * (recordRoleChange), or null when there's no such user.
+ */
+export async function removeUserRole(
+  userId: string,
+  role: Role
+): Promise<{ before: Role[]; after: Role[] } | null> {
+  const [current] = await db.select({ role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!current) return null;
+  const list = parseRoles(current.role);
+  if (!list.includes(role)) return { before: list, after: list };
+  const after = parseRoles(formatRoles(list.filter((r) => r !== role)));
+  await setUserRoles(userId, after);
+  return { before: list, after };
+}
+
+/**
  * The roles to store after a super admin edits the assignable ones: keeps
  * captain and crew (managed elsewhere) and replaces the rest.
  */

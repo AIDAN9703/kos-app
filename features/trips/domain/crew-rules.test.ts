@@ -6,6 +6,7 @@ const person = (o: Partial<WorkerFacts>): WorkerFacts => ({
   name: "Sam Lee",
   roles: ["crew"],
   banned: false,
+  crewStatus: "ACTIVE",
   ...o,
 });
 const codes = (v: { code: string; hard: boolean }[]) => v.map((x) => [x.code, x.hard]);
@@ -64,6 +65,18 @@ describe("crewViolations", () => {
     expect(v.map((x) => x.message)).toEqual([
       "Bo doesn't have the crew role.",
       "Cy is deactivated.",
+    ]);
+  });
+
+  it("refuses someone whose crew profile isn't ACTIVE (stopped), and lets one with no profile on", () => {
+    const stopped = person({ userId: "dee", name: "Dee", crewStatus: "INACTIVE" });
+    expect(crewViolations(["dee"], [stopped])).toEqual([
+      { code: "CREW_INACTIVE", message: "Dee isn't active crew.", hard: true },
+    ]);
+    expect(crewViolations(["amy"], [{ ...amy, crewStatus: null }])).toEqual([]);
+    // Without the role, that's the one answer.
+    expect(codes(crewViolations(["dee"], [{ ...stopped, roles: ["customer"] }]))).toEqual([
+      ["NOT_CREW", true],
     ]);
   });
 

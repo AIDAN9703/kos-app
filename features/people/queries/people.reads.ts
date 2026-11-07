@@ -5,7 +5,6 @@ import {
   boats,
   brokers,
   captainProfiles,
-  commissions,
   crewProfiles,
   customers,
   inquiries,
@@ -41,7 +40,9 @@ import type {
  * and the owner records. Each row's role facts are worked out here, once, so
  * the pills filter on the same facts the chips show:
  * - Staff: super admins and admins, with a Super admin or an Admin chip.
- *   Broker: the broker role, or a broker record.
+ *   Broker: the broker role, or a broker record. The Brokers pill is the
+ *   outside brokers who sign in (the role, not an admin, not a team
+ *   record); a broker record with no login is under Everyone only.
  * - Owner: in an owner other than KOS fleet, or an owner record.
  * - Guest: a customer with trips or leads, or a login with no other role.
  * - Everyone is people only: the owner records (the businesses KOS pays) are
@@ -84,7 +85,9 @@ function pillCondition(pill: PeoplePill | null): SQL {
     case "crew":
       return sql`(captain OR crew)`;
     case "broker":
-      return sql`broker`;
+      // isBrokerSql's rule, with the role: no record with no login, no admin, no team record.
+      return sql`(broker AND kind IN ('customer', 'login') AND NOT (superadmin OR admin)
+        AND NOT EXISTS (SELECT 1 FROM broker b WHERE b.user_id = listed.user_id AND b.is_team))`;
     case "staff":
       return sql`(superadmin OR admin)`;
     default:
@@ -468,15 +471,16 @@ export async function crewNumbers(
 export interface BrokerNumbers {
   isTeam: boolean;
   defaultCommissionBps: number | null;
-  owedCents: number;
-  paidThisYearCents: number;
 }
 
-/** For the Brokers pill: team or outside, their rate, and their commissions owed and paid this year. */
+/**
+ * For the Brokers pill: their rate and whether the record is the team's.
+ * What they're owed and were paid this year is Commissions' rule
+ * (loadBrokerTotals), read by the door.
+ */
 export async function brokerNumbers(
   q: Queryable,
-  brokerIds: string[],
-  yearStart: Date
+  brokerIds: string[]
 ): Promise<Map<string, BrokerNumbers>> {
   const out = new Map<string, BrokerNumbers>();
   if (brokerIds.length === 0) return out;
@@ -488,27 +492,8 @@ export async function brokerNumbers(
     })
     .from(brokers)
     .where(inArray(brokers.id, brokerIds));
-  const sums = await q
-    .select({
-      brokerId: commissions.brokerId,
-      owed: sql<number>`coalesce(sum(${commissions.amountCents}) filter (where ${commissions.status} = 'OWED'), 0)`.mapWith(
-        Number
-      ),
-      paid: sql<number>`coalesce(sum(${commissions.amountCents}) filter (where ${commissions.status} = 'PAID' and ${commissions.paidAt} >= ${yearStart}), 0)`.mapWith(
-        Number
-      ),
-    })
-    .from(commissions)
-    .where(inArray(commissions.brokerId, brokerIds))
-    .groupBy(commissions.brokerId);
-  const sumBy = new Map(sums.map((s) => [s.brokerId, s]));
   for (const r of rows) {
-    out.set(r.id, {
-      isTeam: r.isTeam,
-      defaultCommissionBps: r.defaultCommissionBps,
-      owedCents: sumBy.get(r.id)?.owed ?? 0,
-      paidThisYearCents: sumBy.get(r.id)?.paid ?? 0,
-    });
+    out.set(r.id, { isTeam: r.isTeam, defaultCommissionBps: r.defaultCommissionBps });
   }
   return out;
 }
@@ -711,17 +696,6 @@ export async function getCrewNotes(
     .from(crewProfiles)
     .where(eq(crewProfiles.userId, userId));
   return row ?? null;
-}
-
-/** Commissions owed now and paid since `yearStart`, for one broker. */
-export async function brokerCommissionTotals(
-  q: Queryable,
-  brokerId: string,
-  yearStart: Date
-): Promise<{ owedCents: number; paidThisYearCents: number }> {
-  const map = await brokerNumbers(q, [brokerId], yearStart);
-  const n = map.get(brokerId);
-  return { owedCents: n?.owedCents ?? 0, paidThisYearCents: n?.paidThisYearCents ?? 0 };
 }
 
 export interface OwnerWaitingRow {

@@ -12,7 +12,6 @@ import {
   rolesOfPerson,
   toPersonListRow,
   tripEmailLagWords,
-  yearOf,
   type PersonFacts,
   type PersonIdLookup,
 } from "./people";
@@ -253,14 +252,11 @@ describe("resolveCanonicalPerson", () => {
   });
 });
 
-describe("monthOf and yearOf", () => {
+describe("monthOf", () => {
   it("gives the month's first day and the next month's", () => {
     expect(monthOf("2026-11-05")).toEqual({ first: "2026-11-01", next: "2026-12-01" });
     expect(monthOf("2026-12-31")).toEqual({ first: "2026-12-01", next: "2027-01-01" });
     expect(monthOf("2026-01-01")).toEqual({ first: "2026-01-01", next: "2026-02-01" });
-  });
-  it("gives the year's first day", () => {
-    expect(yearOf("2026-11-05")).toBe("2026-01-01");
   });
 });
 
@@ -299,12 +295,12 @@ describe("peopleFiltersFor", () => {
     expect(peopleFiltersFor("guest")).toEqual(["emailOk", "textsOk", "hasLogin", "deactivated"]);
   });
   it("offers only what can narrow the other pills", () => {
-    // Owner records have no login or consent; captains, crew and staff all sign in.
+    // Owner records have no login or consent; captains, crew, brokers and staff all sign in.
     expect(peopleFiltersFor("owner")).toEqual([]);
     expect(peopleFiltersFor("crew")).toEqual(["deactivated"]);
     expect(peopleFiltersFor("staff")).toEqual(["deactivated"]);
-    // A broker can be a record with no login.
-    expect(peopleFiltersFor("broker")).toEqual(["hasLogin", "deactivated"]);
+    // The Brokers pill is brokers who sign in; a record with no login is under Everyone.
+    expect(peopleFiltersFor("broker")).toEqual(["deactivated"]);
   });
 });
 

@@ -2,7 +2,6 @@ import "server-only";
 
 import { db } from "@/database/client";
 import { openableTrips } from "@/features/trips/domain/staff-scope";
-import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
 import { tripStaffOf } from "@/features/trips/queries/trip-staff.reads";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { localDate } from "@/shared/domain/local-time";
@@ -13,51 +12,29 @@ import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { commissionTotals } from "@/shared/money";
 import { markCommissionsPaidSchema } from "./commission.validation";
 import type { BrokerEarningsVM, BrokerRatesVM, CommissionsBoardVM } from "./commissions.types";
-import {
-  brokerCommissions,
-  commissionLines,
-  earningsLines,
-  owedCents,
-  payrollMonth,
-  tripKeeps,
-  type CommissionLine,
-} from "./domain/commission-lines";
+import { brokerCommissions, earningsLines, owedCents, payrollMonth } from "./domain/commission-lines";
 import { notEarning } from "./domain/broker-rates";
 import { parseMonth, shiftMonth } from "./domain/commission-words";
 import { getBrokerOfUser, listBrokers, loginIsAdmin } from "./queries/brokers.reads";
-import { listCommissionLines, type CommissionLineRow } from "./queries/commissions.reads";
+import { loadBrokerTotals, loadCommissionLines, owedOf } from "./queries/commission-lines.reads";
 import { payCommissions } from "./use-cases";
 
 /**
  * Commissions (PORTALS 9.9, 5.1, 10.1 rows 34–35): what brokers are owed and
- * were paid, worked out from each trip's money now, and Mark paid.
+ * were paid, worked out from each trip's money now (loadCommissionLines, the
+ * Broker panel's rule too), and Mark paid.
  * - Money > Commissions and its Broker rates: commission:view-all (admins).
  * - A broker's own Earnings: commission:view-own, their broker record only.
- * - Mark paid, and editing a broker's rate: commission:manage (super admins).
+ * - Mark paid: commission:manage (super admins). A broker's rate and Zelle
+ *   are edited on their person page (brokers.data.ts).
  */
-
-/** Paid lines this far back cover "paid this year" in any time zone. */
-const PAID_LOOKBACK_MS = 400 * 86_400_000;
-
-async function loadLines(
-  o: { brokerId?: string },
-  now: Date
-): Promise<{ rows: CommissionLineRow[]; lines: CommissionLine[] }> {
-  const rows = await listCommissionLines(db, { ...o, paidSince: new Date(now.getTime() - PAID_LOOKBACK_MS) });
-  // Only what's unpaid is worked out from the trip's money; paid lines are what was paid.
-  const facts = await loadTripMoneyFacts(
-    db,
-    rows.filter((r) => r.status === "OWED").map((r) => r.tripId)
-  );
-  return { rows, lines: commissionLines(rows, tripKeeps(facts), now) };
-}
 
 /** Money > Commissions: every broker's lines, and the payroll list for `month` ("YYYY-MM"; a bad one is ignored). */
 export async function getCommissionsBoard(o: { month?: unknown } = {}): Promise<CommissionsBoardVM> {
   const me = await assertCan({ commission: ["view-all"] });
   const now = new Date();
   const today = localDate(now, DEFAULT_TIMEZONE);
-  const { rows, lines } = await loadLines({}, now);
+  const { rows, lines } = await loadCommissionLines(db, {}, now);
   const brokers = brokerCommissions(rows, lines, today);
   const payroll = brokers.some((b) => b.isTeam) ? payrollMonth(brokers, today, parseMonth(o.month)) : null;
   return {
@@ -74,29 +51,38 @@ export async function getCommissionsBoard(o: { month?: unknown } = {}): Promise<
 }
 
 /**
- * Broker rates: every active broker record's usual rate and team or outside,
- * the brokers with no commission yet too, and which can't earn. Editable
- * with commission:manage.
+ * Broker rates, read-only: each active broker who can earn (an outside
+ * broker who signs in, not an admin), those with no commission yet too, and
+ * any other active record still owed something (by Commissions' own rule,
+ * loadBrokerTotals), other than the team's and admins'. Each opens the
+ * broker's page, where a super admin sets the rate.
  */
 export async function getBrokerRates(): Promise<BrokerRatesVM> {
-  const me = await assertCan({ commission: ["view-all"] });
+  await assertCan({ commission: ["view-all"] });
   const rows = await listBrokers(db);
+  const totals = await loadBrokerTotals(db, {}, new Date());
+  const owed = (brokerId: string) => {
+    const t = totals.get(brokerId);
+    return t !== undefined && owedOf(t) > 0;
+  };
   return {
-    brokers: rows.map((b) => ({
-      brokerId: b.id,
-      name: b.name,
-      isTeam: b.isTeam,
-      rateBps: b.defaultCommissionBps,
-      notEarning: notEarning(b),
-    })),
-    canEdit: can(me, { commission: ["manage"] }),
+    brokers: rows
+      .map((b) => ({ b, why: notEarning(b) }))
+      .filter(({ b, why }) => why === null || (why === "no-login" && owed(b.id)))
+      .map(({ b, why }) => ({
+        brokerId: b.id,
+        name: b.name,
+        href: `/admin/people/${b.userId ?? b.id}`,
+        rateBps: b.defaultCommissionBps,
+        notEarning: why,
+      })),
   };
 }
 
 /** The Commissions pill's total: everything still owed to brokers, estimates included. */
 export async function getCommissionsOwedCents(): Promise<number> {
   await assertCan({ commission: ["view-all"] });
-  const { lines } = await loadLines({}, new Date());
+  const { lines } = await loadCommissionLines(db, {}, new Date());
   return owedCents(lines);
 }
 
@@ -112,12 +98,12 @@ export async function getMyEarnings(): Promise<BrokerEarningsVM | null> {
   const why = notEarning({ ...broker, loginIsAdmin: await loginIsAdmin(db, me.id) });
   const now = new Date();
   const today = localDate(now, DEFAULT_TIMEZONE);
-  const { lines } = await loadLines({ brokerId: broker.id }, now);
+  const { lines } = await loadCommissionLines(db, { brokerId: broker.id }, now);
   const shown = earningsLines(lines, today);
   const tripIds = shown.map((l) => l.tripId);
   const opens = openableTrips(tripIds, await tripStaffOf(db, tripIds), { userId: me.id, viewAll: false });
   return {
-    broker: { rateBps: broker.defaultCommissionBps, notEarning: why },
+    broker: { rateBps: broker.defaultCommissionBps, notEarning: why, zelleContact: broker.zelleContact },
     today,
     totals: commissionTotals(shown, today),
     lines: shown,

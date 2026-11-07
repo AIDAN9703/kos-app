@@ -263,7 +263,8 @@ function LoginRows({ person }: { person: PersonPageVM }) {
 
 /**
  * A broker with no login: the broker record's rows (when it was added is in
- * the header; their rate and team are Money > Commissions' Broker rates).
+ * the header). It earns nothing without a login, so it has no rate; a
+ * broker who signs in has theirs in the Broker panel.
  */
 function BrokerRows({ person }: { person: PersonPageVM }) {
   const b = person.broker!;

@@ -2,13 +2,18 @@ import "server-only";
 
 import { z } from "zod";
 import { db } from "@/database/client";
+import { assertMayDeleteLogin } from "@/features/users/user.data";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import type { CustomerOption } from "./customer.types";
-import { searchCustomers } from "./queries/customers.reads";
-import { setClientBroker as setClientBrokerUseCase, updateCustomerDetails } from "./use-cases";
+import { getCustomer, searchCustomers } from "./queries/customers.reads";
+import {
+  deleteGuest as deleteGuestUseCase,
+  setClientBroker as setClientBrokerUseCase,
+  updateCustomerDetails,
+} from "./use-cases";
 import { brokerOf } from "./use-cases/broker-clients";
 
 /**
@@ -17,8 +22,9 @@ import { brokerOf } from "./use-cases/broker-clients";
  * composer's picker. Staff (customer:view, customer:edit); a broker reaches
  * only their own clients (broker-clients.ts). Moving a client to another
  * broker or unlinking them decides who earns: commission:manage (super
- * admins). The People list and the person page read through
- * features/people/people.data.ts.
+ * admins). Deleting a guest record with no history (with its login, when
+ * it has one) is the team's. The People list and the person page read
+ * through features/people/people.data.ts.
  */
 
 const id = z.string().uuid("That customer id isn't valid.");
@@ -71,6 +77,23 @@ export async function setClientBroker(raw: unknown): Promise<{ changed: boolean 
     throw new AccessDenied("Only the KOS team can do that.");
   const input = parseOrThrow(clientBrokerSchema, raw);
   return runUseCase(setClientBrokerUseCase, input, staffActor(me));
+}
+
+/**
+ * The person page's ⋯ Delete on a guest record: the team's (a broker is told
+ * so), only a record with nothing on it (deleteGuest says why not). A record
+ * with a login is deleted with its login, by the login's rules too (a staff or
+ * broker login is a super admin's, never your own), in the same transaction.
+ */
+export async function deleteGuest(raw: unknown): Promise<void> {
+  const me = await assertCan({ customer: ["edit"] });
+  if (!can(me, { customer: ["view-all"] }))
+    throw new AccessDenied("Only the KOS team can do that.");
+  const { customerId } = parseOrThrow(z.object({ customerId: id }), raw);
+  const customer = await getCustomer(db, customerId);
+  if (!customer) throw new AccessDenied("That person doesn't exist.", 404);
+  if (customer.userId) await assertMayDeleteLogin(me, customer.userId);
+  await runUseCase(deleteGuestUseCase, { customerId, userId: customer.userId }, staffActor(me));
 }
 
 /**

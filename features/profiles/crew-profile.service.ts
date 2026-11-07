@@ -1,8 +1,10 @@
 import "server-only";
 
 /**
- * Crew profile: the trip page's crew picker, and promote-from-admin. Who may
- * be put on a trip is setCrew's check (features/trips/domain/crew-rules).
+ * Crew profile: the trip page's crew picker, and Make crew. Who may be put
+ * on a trip is setCrew's check (features/trips/domain/crew-rules). Stop
+ * being crew sets the profile INACTIVE inside its use case
+ * (queries/profiles.writes.ts).
  */
 
 import { db } from "@/database/client";
@@ -10,11 +12,12 @@ import { crewProfiles, users, type crewStatusEnum } from "@/database/schema";
 import { and, asc, eq } from "drizzle-orm";
 import type { PromoteCrewFormInput } from "@/features/profiles/promote-crew.validation";
 import { addUserRole, hasRoleSql, notDeactivatedSql } from "@/features/users/user-access.service";
-import type { Role } from "@/shared/lib/auth/permissions";
+import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
+import { UserFacingError } from "@/shared/lib/errors";
 
 type CrewStatus = (typeof crewStatusEnum.enumValues)[number];
 
-/** Profiles in these states cannot be overwritten by admin promote (already crew or restricted). */
+/** Already crew, while they hold the role: Make crew refuses these. */
 const NON_PROMOTABLE_CREW_STATUSES = new Set<CrewStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
 
 class CrewProfileService {
@@ -46,41 +49,48 @@ class CrewProfileService {
   }
 
   /**
-   * Create or (re)activate a crew profile from admin promotion.
-   * Sets status ACTIVE so the user appears in booking crew assignment.
-   * Fails if profile is already ACTIVE, ON_LEAVE, or SUSPENDED.
+   * Make crew (an admin): the crew role, and the profile ACTIVE, so they show
+   * in the trip page's crew picker. Notes left blank keep the notes on file.
+   * Refused while they hold the role and the profile is ACTIVE, ON_LEAVE or
+   * SUSPENDED.
+   *
+   * Returns the roles before and after, for the door to log, or null when
+   * there's no such user (nothing is written).
    */
-  /** Returns the roles before and after (null: no such user), for the door to log. */
   async promoteFromAdmin(
     userId: string,
     data: PromoteCrewFormInput
   ): Promise<{ before: Role[]; after: Role[] } | null> {
+    const [login] = await db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    if (!login) return null;
     const existing = await db.query.crewProfiles.findFirst({
       where: eq(crewProfiles.userId, userId),
+      columns: { status: true },
     });
-    if (existing && NON_PROMOTABLE_CREW_STATUSES.has(existing.status)) {
-      throw new Error("This user already has a crew profile.");
+    if (
+      existing &&
+      NON_PROMOTABLE_CREW_STATUSES.has(existing.status) &&
+      parseRoles(login.role).includes("crew")
+    ) {
+      throw new UserFacingError("This user already has a crew profile.", 409);
     }
 
     const notes = data.adminNotes?.trim() || null;
 
     // The role is what opens the crew pages; the profile holds the details.
     const roles = await addUserRole(userId, "crew");
+    if (!roles) return null;
 
     if (!existing) {
-      await db.insert(crewProfiles).values({
-        userId,
-        status: "ACTIVE",
-        adminNotes: notes,
-      });
+      await db.insert(crewProfiles).values({ userId, status: "ACTIVE", adminNotes: notes });
     } else {
       await db
         .update(crewProfiles)
-        .set({
-          status: "ACTIVE",
-          adminNotes: notes,
-          updatedAt: new Date(),
-        })
+        .set({ status: "ACTIVE", ...(notes ? { adminNotes: notes } : {}), updatedAt: new Date() })
         .where(eq(crewProfiles.userId, userId));
     }
     return roles;

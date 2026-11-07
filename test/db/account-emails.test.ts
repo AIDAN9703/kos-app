@@ -1,21 +1,21 @@
-import { hash } from "bcryptjs";
 import { and, eq, like } from "drizzle-orm";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
 import { accounts, authVerifications, messages, sessions, users } from "@/database/schema";
 import { DEACTIVATED_MESSAGE } from "@/features/auth/deactivated";
-import type { Role } from "@/shared/lib/auth/permissions";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
+import { InvalidFields } from "@/shared/lib/errors";
 import { inTransaction } from "@/shared/lib/use-case";
-import { newPhone, outside, sessionOf, unique } from "./setup";
+import { makeLogin, newPhone, outside, PASSWORD, sessionOf, signInForReal, unique } from "./setup";
 
 /**
  * The password emails and the deactivated refusal, through the app's real
  * Better Auth on the test branch. Only the staff session the doors check is
  * a stand-in; Better Auth's own admin calls (create a login, give a role)
  * check a real super admin's session cookie.
- * - Add person > Staff, admin or broker: the set-up email straight away,
- *   naming the role, a code to sign in and an optional password.
+ * - Add person > Staff (an admin) and Add person > Broker: the set-up email
+ *   straight away, naming the role, a code to sign in and an optional
+ *   password. Staff aren't added as brokers.
  * - Add person > Captain or Crew: nothing at first; the set-up email goes once
  *   the profile is saved, so it names captain or crew.
  * - Forgot password: "choose a password" for a guest who came in by a code,
@@ -64,45 +64,10 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
 
 const { auth } = await import("@/shared/lib/auth/auth");
 const userDoors = await import("@/features/users/user.data");
+const brokerDoors = await import("@/features/commissions/brokers.data");
 const profiles = await import("@/features/profiles/profiles.data");
 const { getResetLink } = await import("@/features/auth/reset-link.data");
 const { userService } = await import("@/features/users/user.service");
-
-const PASSWORD = "a-long-test-password-7";
-
-/** A login as a fixture: no account rows unless it has a password. */
-async function makeLogin(
-  o: {
-    roles?: Role[];
-    emailVerified?: boolean;
-    banned?: boolean;
-    password?: boolean;
-  } = {}
-): Promise<{ id: string; email: string }> {
-  const email = `${unique("login")}@kos.test`;
-  const [row] = await inTransaction((tx) =>
-    tx
-      .insert(users)
-      .values({
-        email,
-        name: "Test Login",
-        firstName: "Test",
-        role: (o.roles ?? ["customer"]).join(","),
-        emailVerified: o.emailVerified ?? true,
-        banned: o.banned ?? false,
-      })
-      .returning({ id: users.id })
-  );
-  if (o.password) {
-    const stored = await hash(PASSWORD, 4);
-    await inTransaction((tx) =>
-      tx
-        .insert(accounts)
-        .values({ userId: row.id, providerId: "credential", accountId: row.id, password: stored })
-    );
-  }
-  return { id: row.id, email };
-}
 
 /** Every account email this test sent, once its sends have finished. */
 async function sent() {
@@ -175,16 +140,7 @@ async function linksOf(userId: string): Promise<string[]> {
 beforeAll(async () => {
   // A super admin, signed in for real: Better Auth checks this cookie on its admin calls.
   const admin = await makeLogin({ roles: ["admin", "superadmin"], password: true });
-  const { headers } = await auth.api.signInEmail({
-    body: { email: admin.email, password: PASSWORD },
-    returnHeaders: true,
-  });
-  const cookie = headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
-  expect(cookie).toMatch(/session_token=/);
-  request.headers = new Headers({ cookie });
+  request.headers = await signInForReal(admin.email);
   request.user = sessionOf(admin.id, ["admin", "superadmin"]);
   await sent();
 });
@@ -215,11 +171,25 @@ describe("Add person > Staff", () => {
     expect((await userService.getAdminAccount(id))?.signInState).toBe("never");
   });
 
-  it("names a broker (Staff with the Broker toggle)", async () => {
+  it("names a broker (Add person > Broker), and adds no broker as staff", async () => {
     const email = newEmail();
-    await addPerson(email, ["broker"]);
-    const [mail] = await sent();
+    await brokerDoors.addBroker({
+      firstName: "Dana",
+      lastName: "Reyes",
+      email,
+      phoneNumber: null,
+      commissionPercent: "10",
+    });
+    const [mail, ...more] = await sent();
+    expect(more).toEqual([]);
+    expect(mail.text).toContain("Hi Dana,");
     expect(mail.text).toContain("You've been added to KOS Yachts as a broker.");
+    outside.emails.length = 0;
+
+    const staffEmail = newEmail();
+    await expect(addPerson(staffEmail, ["broker"])).rejects.toBeInstanceOf(InvalidFields);
+    await expect(addPerson(staffEmail, ["admin", "broker"])).rejects.toBeInstanceOf(InvalidFields);
+    expect(await sent()).toEqual([]);
   });
 });
 

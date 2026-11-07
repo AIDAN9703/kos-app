@@ -76,3 +76,12 @@ export async function replaceCrew(
 export async function lockCaptain(tx: Tx, userId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`captain:${userId}`}))`);
 }
+
+/**
+ * A crew member's advisory lock, as lockCaptain (after the trip): setCrew
+ * putting them on a boat and Stop being crew taking them off wait for each
+ * other, so neither misses the other's write.
+ */
+export async function lockCrewMember(tx: Tx, userId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`crew:${userId}`}))`);
+}

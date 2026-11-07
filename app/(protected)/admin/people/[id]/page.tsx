@@ -3,6 +3,10 @@ import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Plus } from "lucide-react";
+import {
+  BrokerClientsList,
+  PersonBrokerPanel,
+} from "@/features/commissions/components/PersonBrokerPanel";
 import { ActivityStory, PanelScroll } from "@/features/inquiries/components/ActivityTimeline";
 import { CaptainDetails, CrewNotes } from "@/features/people/components/CaptainDetails";
 import { dayWords, joinedAt } from "@/features/people/components/people-presentation";
@@ -11,6 +15,7 @@ import { PersonDetails } from "@/features/people/components/PersonDetails";
 import { PersonLogin } from "@/features/people/components/PersonLogin";
 import { PersonRoleChips, PersonTag } from "@/features/people/components/PersonRoleChips";
 import { PersonStory, type PersonStoryTab } from "@/features/people/components/PersonStory";
+import { RecordActionsMenu } from "@/features/people/components/RecordActionsMenu";
 import { PanelCount, PersonTripsList } from "@/features/people/components/PersonTrips";
 import { AssignedList, NextThirtyDaysList } from "@/features/people/components/PersonWork";
 import { getPersonPage } from "@/features/people/people.data";
@@ -72,8 +77,9 @@ function headerFacts(person: PersonPageVM, now: Date): ReactNode[] {
 /**
  * The right column's tabs, each only when it applies: their Activity
  * (always, one muted line when empty), their Trips as the guest (open leads,
- * trips, then closed leads), a captain's or crew's Next 30 days, and the
- * trips assigned to staff. Lists scroll inside the panel, as the story does.
+ * trips, then closed leads), a captain's or crew's Next 30 days, the trips
+ * assigned to staff, and a broker's clients. Lists scroll inside the panel,
+ * as the story does.
  */
 function storyTabs(person: PersonPageVM, now: Date): PersonStoryTab[] {
   const tabs: PersonStoryTab[] = [
@@ -171,6 +177,22 @@ function storyTabs(person: PersonPageVM, now: Date): PersonStoryTab[] {
       ),
     });
   }
+
+  // A broker's clients (a team record has none to list); the Broker panel says how many.
+  const panel = person.brokerPanel;
+  if (panel && panel.show !== "team" && panel.clientCount > 0) {
+    tabs.push({
+      value: "clients",
+      label: "Clients",
+      count: panel.clientCount,
+      aside: <PanelCount shown={panel.clients.length} total={panel.clientCount} />,
+      content: (
+        <PanelScroll>
+          <BrokerClientsList clients={panel.clients} now={now} />
+        </PanelScroll>
+      ),
+    });
+  }
   return tabs;
 }
 
@@ -180,10 +202,10 @@ function storyTabs(person: PersonPageVM, now: Date): PersonStoryTab[] {
  * all of these at once; each block shows only when it applies, and each fact
  * once. The header says who they are (their roles, display only, beside the
  * name; when they joined; their email and phone to copy). The wide column is
- * about them (details, login details, consent, a captain's or crew's notes);
- * the side is what they've done with KOS, in one panel (Activity, and pills
- * for their trips and work), first on a phone and in view while the page
- * scrolls. Their usual commission is Money > Commissions' Broker rates.
+ * about them (details, login details, a broker's rate, Zelle and what
+ * they're owed, consent, a captain's or crew's notes); the side is what
+ * they've done with KOS, in one panel (Activity, and pills for their trips,
+ * work and clients), first on a phone and in view while the page scrolls.
  */
 export default async function PersonPage({
   params,
@@ -206,6 +228,10 @@ export default async function PersonPage({
   const newTrip = isGuest && !person.deactivated;
   const facts = headerFacts(person, now);
   const phone = formatPhoneNumberForDisplay(person.phone) || null;
+  // Someone with no login has the record's own ⋯ (a guest's Delete, a broker's Deactivate and Delete).
+  const recordMenu =
+    !person.account &&
+    (person.can.delete || person.can.deactivateRecord || person.can.deleteBlockedBy !== null);
 
   const tabs = storyTabs(person, now);
   // Activity first, unless it's empty and another tab has rows.
@@ -256,7 +282,7 @@ export default async function PersonPage({
                 ) : null
               }
             />
-            {newTrip || person.account ? (
+            {newTrip || person.account || recordMenu ? (
               <div className="flex items-center justify-end gap-2">
                 {newTrip ? (
                   <Button asChild size="pill" className="h-11 min-w-0 flex-1 sm:flex-none">
@@ -272,12 +298,35 @@ export default async function PersonPage({
                     name={person.name}
                     signIn={person.account.signInState}
                     deactivated={person.account.deactivated}
-                    canDelete={person.account.canDelete}
+                    canDelete={person.can.delete}
+                    deleteBlockedBy={person.can.deleteBlockedBy}
+                    guestRecordId={person.customer?.id ?? null}
+                    openTrips={person.brokerOpenTrips}
                     isSelf={person.can.isSelf}
                     canChangeLogin={person.can.editLogin}
                     captainStatus={person.account.captainStatus}
                     crewStatus={person.account.crewStatus}
+                    isCaptain={person.account.roles.includes("captain")}
+                    isCrew={person.account.roles.includes("crew")}
+                    jobs={person.jobs}
                     openPromote={promote}
+                  />
+                ) : recordMenu && person.kind === "broker" ? (
+                  <RecordActionsMenu
+                    kind="broker"
+                    id={person.id}
+                    name={person.name}
+                    deactivated={person.deactivated}
+                    canDeactivate={person.can.deactivateRecord}
+                    canDelete={person.can.delete}
+                  />
+                ) : recordMenu && person.customer ? (
+                  <RecordActionsMenu
+                    kind="guest"
+                    id={person.customer.id}
+                    name={person.name}
+                    canDelete={person.can.delete}
+                    deleteBlockedBy={person.can.deleteBlockedBy}
                   />
                 ) : null}
               </div>
@@ -294,6 +343,13 @@ export default async function PersonPage({
                 ? "Reactivate them from the ⋯ menu."
                 : "A super admin can reactivate them."}
             </p>
+          ) : person.deactivated && person.kind === "broker" ? (
+            <p className="border-t border-glass-border px-5 py-3.5 text-sm text-muted-foreground">
+              Deactivated.{" "}
+              {person.can.deactivateRecord
+                ? "Reactivate them from the ⋯ menu."
+                : "A super admin can reactivate them."}
+            </p>
           ) : null}
         </GlassHero>
 
@@ -306,6 +362,13 @@ export default async function PersonPage({
         >
           <PersonDetails person={person} />
           {person.account ? <PersonLogin person={person} account={person.account} /> : null}
+          {person.brokerPanel ? (
+            <PersonBrokerPanel
+              personId={person.id}
+              panel={person.brokerPanel}
+              canEdit={person.can.editCommission}
+            />
+          ) : null}
           {person.customer ? <PersonConsent customer={person.customer} now={now} /> : null}
           {person.captain && person.account ? (
             <CaptainDetails

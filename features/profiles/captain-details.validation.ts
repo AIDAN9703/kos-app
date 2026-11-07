@@ -1,14 +1,15 @@
 import * as z from "zod";
 
 /**
- * A captain's details as staff edit them (schema review 4.1): the checks
- * "Make a captain" and the person page's Captain details rows share. Text is
- * trimmed and an empty value clears it. The license expiry is a calendar
- * day ("2027-03-31"); captain-license.ts turns it into the stored moment.
+ * A captain's details as staff edit them (schema review 4.1): the person
+ * page's Captain details rows ("Make a captain" shares the notes limit).
+ * Text is trimmed and an empty value clears it. The license expiry is a
+ * calendar day ("2027-03-31"); captain-license.ts turns it into the stored
+ * moment.
  */
 
-export const LICENSE_TYPE_MAX = 120;
-export const LICENSE_NUMBER_MAX = 120;
+const LICENSE_TYPE_MAX = 120;
+const LICENSE_NUMBER_MAX = 120;
 export const CAPTAIN_NOTES_MAX = 2000;
 /** A captain's own limit: the largest charter boats take about 150. */
 export const MAX_PASSENGERS_LIMIT = 500;
@@ -27,7 +28,7 @@ export function isLicenseDay(value: string): boolean {
   return at.toISOString().slice(0, 10) === value;
 }
 
-export const licenseDaySchema = z
+const licenseDaySchema = z
   .string()
   .trim()
   .refine(isLicenseDay, "Pick the day the license runs out.");

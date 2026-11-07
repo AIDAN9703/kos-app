@@ -3,11 +3,12 @@ import { sendCaptainAssignedFlow } from "@/features/crew/use-cases/captain-notic
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { assertNoHardViolations, RuleError, type RuleViolation } from "@/shared/lib/errors";
-import type { UseCase } from "@/shared/lib/use-case";
+import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
 import { getCaptainFacts } from "../queries/trip-boats.reads";
 import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getTripTimezone, getUserName } from "../queries/trips.reads";
+import type { TripBoatRow, TripRow } from "../trip.types";
 import { captainViolations, lockCaptains } from "./captain-checks";
 import { tellCaptainOff } from "./owner-answer-steps";
 import {
@@ -75,15 +76,7 @@ export const assignCaptain: UseCase<
 
   if (input.captainUserId === null) {
     if (boat.captainUserId === null) return { tripConfirmed: false };
-    await tellCaptainOff(ctx, boat.id, "TAKEN_OFF");
-    await updateTripBoat(ctx.tx, boat.id, { captainUserId: null, captainCostCents: null });
-    await tripEvent(ctx, trip.id, {
-      tripBoatId: boat.id,
-      type: EVENT_TYPES.CAPTAIN_ASSIGNED,
-      summary: "Captain removed",
-      before,
-      after: { captainUserId: null, captainCostCents: null },
-    });
+    await takeCaptainOff(ctx, trip, boat);
     return { tripConfirmed: false };
   }
 
@@ -136,3 +129,27 @@ export const assignCaptain: UseCase<
   }
   return { tripConfirmed: await confirmIfReady(ctx, trip.id) };
 };
+
+/**
+ * Takes the boat's captain off, with its trip and boats locked (the caller's
+ * job): they're told they're off it after commit (captain.trip_cancelled,
+ * "taken off"), the captain and their cost are cleared, and the trip logs
+ * "Captain removed". The boat then needs a captain; a Confirmed trip stays
+ * Confirmed. Also how Stop being a captain takes them off their trips
+ * (takeOffUpcoming).
+ */
+export async function takeCaptainOff(
+  ctx: Ctx,
+  trip: Pick<TripRow, "id">,
+  boat: Pick<TripBoatRow, "id" | "captainUserId" | "captainCostCents">
+): Promise<void> {
+  await tellCaptainOff(ctx, boat.id, "TAKEN_OFF");
+  await updateTripBoat(ctx.tx, boat.id, { captainUserId: null, captainCostCents: null });
+  await tripEvent(ctx, trip.id, {
+    tripBoatId: boat.id,
+    type: EVENT_TYPES.CAPTAIN_ASSIGNED,
+    summary: "Captain removed",
+    before: { captainUserId: boat.captainUserId, captainCostCents: boat.captainCostCents },
+    after: { captainUserId: null, captainCostCents: null },
+  });
+}

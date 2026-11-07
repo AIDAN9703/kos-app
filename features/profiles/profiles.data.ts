@@ -3,11 +3,15 @@ import "server-only";
 import { captainDetailsSchema } from "@/features/profiles/captain-details.validation";
 import { captainProfileService } from "@/features/profiles/captain-profile.service";
 import { crewProfileService } from "@/features/profiles/crew-profile.service";
+import { endJobSchema } from "@/features/profiles/end-job.validation";
 import { promoteCaptainFormSchema } from "@/features/profiles/promote-captain.validation";
 import { promoteCrewFormSchema } from "@/features/profiles/promote-crew.validation";
 import type { CrewOption } from "@/features/trips/trip-page.types";
+import { takeOffUpcoming } from "@/features/trips/use-cases";
 import { recordRoleChange } from "@/features/users/use-cases";
+import { removeUserRole } from "@/features/users/user-access.service";
 import { userService } from "@/features/users/user.service";
+import { formatTripRef } from "@/shared/domain/trip-ref";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -17,9 +21,9 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
 /**
  * Crew data layer: making someone a captain or crew member (admins, which
  * grants the role, so it needs user:set-role; after Add person, it also sends
- * the new login its set-up email), a captain's details (admins,
- * who edit logins: user:update), and the people staff can put on a trip
- * boat. The people themselves are on the People list; assigning them to a
+ * the new login its set-up email) and stopping it, a captain's details
+ * (admins, who edit logins: user:update), and the people staff can put on a
+ * trip boat. The people themselves are on the People list; assigning them to a
  * trip is the trip page's (trip.data.ts), which re-checks each one.
  */
 
@@ -49,12 +53,10 @@ export async function promoteToCaptain(
 ): Promise<SetUpEmailSent> {
   const admin = await assertCan({ user: ["set-role"] });
   if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
-  const roles = await captainProfileService.promoteFromAdmin(
-    userId,
-    promoteCaptainFormSchema.parse(raw),
-    admin.id
-  );
-  if (roles) await runUseCase(recordRoleChange, { userId, ...roles }, staffActor(admin));
+  const input = parseOrThrow(promoteCaptainFormSchema, raw);
+  const roles = await captainProfileService.promoteFromAdmin(userId, input, admin.id);
+  if (!roles) throw new UserFacingError("User not found", 404);
+  await runUseCase(recordRoleChange, { userId, ...roles }, staffActor(admin));
   return setUpEmailAfterProfile(userId, setUpEmail);
 }
 
@@ -65,9 +67,35 @@ export async function promoteToCrew(
 ): Promise<SetUpEmailSent> {
   const admin = await assertCan({ user: ["set-role"] });
   if (!isUuid(userId)) throw new UserFacingError("User not found", 404);
-  const roles = await crewProfileService.promoteFromAdmin(userId, promoteCrewFormSchema.parse(raw));
-  if (roles) await runUseCase(recordRoleChange, { userId, ...roles }, staffActor(admin));
+  const roles = await crewProfileService.promoteFromAdmin(
+    userId,
+    parseOrThrow(promoteCrewFormSchema, raw)
+  );
+  if (!roles) throw new UserFacingError("User not found", 404);
+  await runUseCase(recordRoleChange, { userId, ...roles }, staffActor(admin));
   return setUpEmailAfterProfile(userId, setUpEmail);
+}
+
+/**
+ * ⋯ Stop being a captain / Stop being crew (admins, who make captains and
+ * crew; it takes people off trips, so trip:confirm too). In this order,
+ * because the role is Better Auth's and outside any transaction: one use
+ * case takes them off their upcoming trips (listUpcomingJobBoats) and sets
+ * the profile INACTIVE, keeping the license and notes; then the role goes;
+ * then the change is logged ("Roles changed: removed Captain"). If the role
+ * write fails, they're off the trips and INACTIVE but keep the role, so the
+ * ⋯ menu still offers Stop and trying again finishes it. Returns the trips
+ * they came off ("KOS-1006"), as the use case found them under its locks.
+ */
+export async function endJob(raw: unknown): Promise<{ trips: string[] }> {
+  const admin = await assertCan({ user: ["set-role"], trip: ["confirm"] });
+  const { userId, job } = parseOrThrow(endJobSchema, raw);
+  const actor = staffActor(admin);
+  const { trips } = await runUseCase(takeOffUpcoming, { userId, job }, actor);
+  const roles = await removeUserRole(userId, job);
+  if (!roles) throw new UserFacingError("User not found", 404);
+  await runUseCase(recordRoleChange, { userId, ...roles }, actor);
+  return { trips: trips.map(formatTripRef) };
 }
 
 /**

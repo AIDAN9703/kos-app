@@ -35,9 +35,11 @@ build, so nothing is blocked.
     the broker portal stays dark like the admin, since brokers work the same screens.
     To put the owner back on the dark theme, change `data-owner-theme` to
     `data-admin-theme` in `app/(protected)/owner/layout.tsx` and `OwnerGlassFrame`.
-  - **Deleting a login.** A login with any history can't be deleted, only deactivated
-    (SCHEMA-REVIEW 4.7). Role changes on its own row that name nothing else don't count
-    as history, so a login made by mistake can still be deleted. OK?
+  - **Deleting a login: settled** on 2026-11-06. A login with any history can't be
+    deleted, only deactivated (SCHEMA-REVIEW 4.7). Role changes on its own row that name
+    nothing else don't count as history, so a login made by mistake can still be
+    deleted. The same rule now covers a guest record and a broker record with no login,
+    each from its own ⋯ (ARCHITECTURE section 9).
   - **What a broker preview shows.** An admin who is also a broker sees, under
     `/brokers`, only their own trips in the list, but can still open any
     trip by its address, because trip access goes by the person's roles, not the
@@ -59,6 +61,11 @@ build, so nothing is blocked.
     +1 (000) 000-0000 phones); the 521 ft "52ft Prestige"; boats with 400+ guests;
     KOS-1005's hero photo is a 100 ft Azimut on the 55; captains and crew whose login is
     a `@kos.placeholder` address.
+    - **The test rows and the 52 ft Prestige: decided** on 2026-11-06 (APP-STATE section
+      13). `database/scripts/clear-trial-test-data.ts` deletes the approved list, with
+      the placeholder phone and the boat's length, once it has been reviewed; "testbroker
+      broker", Test Owner and the placeholder captains and crew stay. The second Chris is
+      the broker record with no login, deleted from its ⋯ after trying Deactivate on it.
 
 - **From the sign-in review (2026-10-30).** The fixes that needed no decision are built
   (ARCHITECTURE section 9, "Sign-in safety"). These need you:
@@ -127,16 +134,24 @@ build, so nothing is blocked.
     Megayacht, 137ft Custom Luxury Charter Yacht, 222ft Luxury Mega Yacht.
 - **Undo after a Needs you action.** None exists. Build one, or leave it?
 - **Referrers without a login (Luke's B47).** Luke wants hotel concierges, travel agents
-  and event planners to earn about 10%. Today only a broker who signs in has clients and
-  earns (BUSINESS-RULES 2.6), so a broker record with no login, such as a hotel desk or
-  Chris Klain's, can't have clients or earn until it gets one. Add person > Broker still
-  makes such records. Give each referrer a broker login, build clients for records with
-  no login, or drop Add person > Broker?
+  and event planners to earn about 10%. Only a broker who signs in has clients and earns
+  (BUSINESS-RULES 2.6). Since 2026-11-06 Add person > Broker makes the login with the
+  record, at a rate, so each referrer can simply be added as a broker; no screen makes a
+  record with no login any more. Still open with Luke: their rate, and whether a
+  referrer who'd never sign in needs anything else.
 - **A broker made an admin loses their unpaid commission.** Admins never earn, so once a
   broker's login is also an admin's, their record no longer counts as a broker. The next
   stage move or reassign on each of their trips cancels its unpaid commission ("the
   trip was reassigned"), and the trips stay assigned to them. Keep that, or pay what
-  they'd earned before the change? Built as: cancelled.
+  they'd earned before the change? Built as: cancelled. Still open (L4). Since
+  2026-11-06 one login can't be an admin and a broker (the Access row refuses it), so it
+  happens only when Broker is taken off and Admin given; the former broker's page then
+  shows, read-only, what they're still owed.
+- **From adding brokers, captains and crew (2026-11-06):**
+  - **A broker fixing a typo** in their own client's details once the client has a
+    login: today only the team can. Allow it, or leave it with the team?
+  - **The spelling of Chris's name** (Klain or Klein): waiting on Luke. His admin login
+    keeps the name it has.
 - **Messaging and marketing: talk with Aidan (2026-11-06).** Aidan wants one fuller talk
   before any of it is built. Until then sign-up asks nothing about marketing, records no
   consent, and adds nobody to the email list. To cover:
@@ -405,25 +420,21 @@ section 13.
   keyboard reaches the name first.
 
 ### Left open by the People and sign-in pass (2026-10-30)
-- **A broker's Zelle contact can't be entered anywhere.** `broker.zelle_contact` exists,
-  but no form has the field, so Mark paid for an outside broker never shows where to
-  send the money. Add it to Broker rates or the broker's Details (SCHEMA-REVIEW
-  section 5).
-- **A broker with no login can't be retired.** Their page has no ⋯ menu, and the broker
-  form has no active or inactive field.
-- **Code nothing uses any more,** since the person page lost its Commission panel: the
-  owed and paid fields and the totals read in `features/people/people.data.ts`
-  (`getPersonPage`, about lines 331–335), and `PersonRoleChips`' `trailing` slot, whose
-  comment still mentions "the person page's access pencil".
+- **A broker's Zelle contact: done** on 2026-11-06. A super admin sets it on the broker's
+  Broker panel, Mark paid names it, and the broker's Earnings shows it.
+- **A broker with no login can't be retired: done** on 2026-11-06. Its ⋯ has Deactivate
+  and Reactivate (super admins), and Delete broker with no commissions and no clients.
+- **Code nothing uses any more:** the owed and paid totals went on 2026-11-06 (the
+  Broker panel reads its own, `loadBrokerPanel`). Still there: `PersonRoleChips`'
+  `trailing` slot, whose comment still mentions "the person page's access pencil".
 - **A number in a guest's header,** if you later want the empty middle of the person
   header filled (trips, or booked value). Left empty on purpose for now; the trips are
   one click away in the Activity panel.
 - **Small calls, built as described:**
   - Details' First contact row sits after the editable rows (Name, Email, Phone, More
     about them), not right after Name as the spec had it. A one-line move.
-  - On Broker rates each broker's name is the row's small gray label and the rate line
-    is the value, so the names look secondary. More weight needs a label option on
-    `EditRow`.
+  - On Broker rates each broker's name looked secondary: gone on 2026-11-06, when the
+    list became read-only rows with the name first.
 - **The rest of SCHEMA-REVIEW 4.5 (contact details that drift).** The email is done
   (trip emails follow a confirmed new email). Still copied once, at linking, and never
   again:
@@ -442,11 +453,10 @@ section 13.
   that), and the guest's next sign-in copies theirs. Not seen with data (no trial guest
   has one).
 - **Not seen with data:** the Owners pill's "+N more" and "Invited" People cells (no
-  trial owner has more than 2 people or only an invite), and a real Save on Broker rates
-  (the checks never press Save). Each was checked in the code.
-- **Not run:** `test/db/people-list.test.ts` (it needs `DB_TEST_BRANCH`; it typechecks).
-  The phone sign-up proof's spend has no Postgres test either; it was tested against an
-  in-memory table with a primary key.
+  trial owner has more than 2 people or only an invite). Checked in the code.
+- **Not run:** the phone sign-up proof's spend has no Postgres test; it was tested
+  against an in-memory table with a primary key. (`test/db/people-list.test.ts` runs in
+  the full DB suite now.)
 - **Sign-in leftovers:**
   - Someone who signed up by text and later confirms their email from outside (an
     email-code sign-in, an email-change link in another browser, a password reset)
@@ -477,7 +487,8 @@ section 13.
   menus and the 403 page's button, and that page sends them on to `/profile`. Every
   captain on the trial has a profile; the role and the profile are made together.
   Knowing it at sign-in needs one more read per session (`customSession` in
-  `auth.ts`).
+  `auth.ts`). Accepted on 2026-11-06: Stop being a captain removes the role with the
+  profile, so it makes no new cases.
 - **Asking for codes can lock an address out for 10 minutes.** Anyone can ask for 3
   sign-in codes to someone else's address; that address then gets no more for 10
   minutes (its owner does get those 3 emails). A confirm-email code asked for signed
@@ -495,6 +506,30 @@ section 13.
   - The emailOTP plugin's own rate limit (`rateLimit: { window: 10 * 60, max: 3 }` in
     `auth.ts`) does nothing now: `customRules` sets every path it covers that's still
     on. Remove it.
+
+### Left open by adding brokers, captains and crew (2026-11-06)
+- **Not tried by Aidan or Luke yet.** `docs/TRIAL-GUIDE.md` section 6, steps 14 to 20,
+  walks through it: adding a broker and their email, the Broker panel, Make a captain
+  with a name only then Stop, the crew page, deleting a test guest, and a broker record
+  with no login.
+- **The trial clean-up hasn't run.** `database/scripts/clear-trial-test-data.ts` waits
+  for the review; then APP-STATE section 13's counts change.
+- **A deactivated broker still earns** on trips still assigned to them, when those trips
+  sync: commission and assignee reads have no ban check. Decided: no change; the
+  Deactivate dialog lists their open trips so the team can reassign them.
+- **No page shows a delete.** Each delete writes one `person.deleted` on whoever did it
+  (name only), but a person's Activity reads only a login's own access and details
+  lines (`LOGIN_EVENT_TYPES` in `features/history/queries/events.reads.ts`). Adding the
+  type there would show "Deleted {name}" on the admin's own page. Show it, or keep it
+  for the record only?
+- **A Quoted trip that loses its captain** to Stop being a captain gets no Needs you row:
+  "No captain" shows only for booked trips within 7 days.
+- **Make a captain and Make crew write with `db`, outside a transaction** (the kept
+  services); only Stop writes the profiles inside its use case
+  (`features/profiles/queries/profiles.writes.ts`).
+- **Still open from before:** L4 (Waiting on Aidan, a broker made an admin), a broker
+  fixing a client's typo, SCHEMA-REVIEW 4.2 (with the money work), dropping the profile
+  status columns (SCHEMA-REVIEW 4.6) and `trip_boat_crew.user_id` RESTRICT (4.7).
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand

@@ -165,3 +165,10 @@ export async function requireCaptain(): Promise<AppSession> {
   if (!session.user.isCaptain) redirect(wrongDoorPath(session.user, "/profile/captain"));
   return session;
 }
+
+/** The crew page (/profile/crew); anyone without the crew role goes to their own area. */
+export async function requireCrew(): Promise<AppSession> {
+  const session = await requireAuth();
+  if (!session.user.isCrew) redirect(wrongDoorPath(session.user, "/profile/crew"));
+  return session;
+}

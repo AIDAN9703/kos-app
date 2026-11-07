@@ -4,11 +4,17 @@ import { roleNavItems } from "./profile.nav";
 
 /** The profile rail lists a person's places in the one order the menus and the landing use. */
 
-const nobody = { isAdmin: false, isBroker: false, isOwner: false, isCaptain: false };
+const nobody = { isAdmin: false, isBroker: false, isOwner: false, isCaptain: false, isCrew: false };
 
 describe("roleNavItems", () => {
   it("lists admin, then broker, then owner, then the captain dashboard", () => {
-    const all = roleNavItems({ isAdmin: true, isBroker: true, isOwner: true, isCaptain: true });
+    const all = roleNavItems({
+      ...nobody,
+      isAdmin: true,
+      isBroker: true,
+      isOwner: true,
+      isCaptain: true,
+    });
     expect(all.map(({ href, label }) => [href, label])).toEqual([
       ["/admin", "Admin"],
       ["/brokers", "Broker portal"],
@@ -21,7 +27,16 @@ describe("roleNavItems", () => {
     ]);
   });
 
-  it("lists nothing for crew and guests", () => {
+  it("lists Crew trips for crew who aren't captains", () => {
+    expect(
+      roleNavItems({ ...nobody, isCrew: true }).map(({ href, label }) => [href, label])
+    ).toEqual([["/profile/crew", "Crew trips"]]);
+    expect(roleNavItems({ ...nobody, isCaptain: true, isCrew: true }).map((i) => i.href)).toEqual([
+      "/profile/captain",
+    ]);
+  });
+
+  it("lists nothing for guests", () => {
     expect(roleNavItems(nobody)).toEqual([]);
   });
 });

@@ -1,7 +1,14 @@
-/** Three-up hairline stats used at the top of the owner and captain dashboards. */
+import { cn } from "@/shared/lib/utils/general-utils";
+
+/** Two- or three-up hairline stats at the top of the captain dashboard. */
 export function StatStrip({ stats }: { stats: { label: string; value: string | number }[] }) {
   return (
-    <dl className="grid grid-cols-3 divide-x divide-gray-200 border-y border-gray-200">
+    <dl
+      className={cn(
+        "grid divide-x divide-gray-200 border-y border-gray-200",
+        stats.length === 2 ? "grid-cols-2" : "grid-cols-3"
+      )}
+    >
       {stats.map((stat) => (
         <div
           key={stat.label}

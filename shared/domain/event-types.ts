@@ -90,6 +90,11 @@ export const EVENT_TYPES = {
   LOGIN_DETAILS_CHANGED: "user.details_changed",
   /** A broker's rate, team, contact or notes changed (data.brokerId: the broker's timeline). */
   BROKER_CHANGED: "broker.changed",
+  /**
+   * Staff deleted a person with no history: a guest record, a login, a broker record. On the
+   * staff member who did it (the record is gone), with its name only (data.kind, ids, name).
+   */
+  PERSON_DELETED: "person.deleted",
   SETTINGS_CHANGED: "settings.changed",
 } as const;
 

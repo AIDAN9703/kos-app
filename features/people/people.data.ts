@@ -4,24 +4,37 @@ import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { notEarning } from "@/features/commissions/domain/broker-rates";
+import { loadBrokerPanel } from "@/features/commissions/queries/broker-panel.reads";
+import { loadBrokerTotals, owedOf } from "@/features/commissions/queries/commission-lines.reads";
 import {
+  brokerHistory,
   getBroker,
   getBrokerOfUser,
   type BrokerRecord,
 } from "@/features/commissions/queries/brokers.reads";
 import {
+  guestDeleteBlock,
+  liftableGuestBlock,
+  ON_OWNER_TEAM,
+} from "@/features/customers/domain/guest-delete";
+import {
   findCustomerByEmail,
   getClientBroker,
   getCustomer,
+  guestHistory,
   listWorkingBrokers,
 } from "@/features/customers/queries/customers.reads";
 import { homeToday, licenseExpiryDay } from "@/features/profiles/captain-license";
+import type { Job } from "@/features/profiles/end-job.validation";
+import { listedTripDay, upcomingJobsFrom } from "@/features/profiles/upcoming-jobs";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
 import { listTimeline } from "@/features/history/queries/events.reads";
 import { owedNowByOwner } from "@/features/owner-payouts/queries/payouts.reads";
+import { listUpcomingJobBoats } from "@/features/trips/queries/trip-boats.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
+import { onOwnerTeam } from "@/features/users/queries/login-history.reads";
 import { isTeamLogin } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import type { AdminUserAccount } from "@/features/users/user.types";
@@ -31,6 +44,7 @@ import { formatTripRef } from "@/shared/domain/trip-ref";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { hasAdminRole } from "@/shared/lib/auth/permissions";
+import type { SessionUser } from "@/shared/lib/auth/session-user";
 import config from "@/shared/lib/config";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -43,7 +57,6 @@ import {
   resolveCanonicalPerson,
   rolesOfPerson,
   toPersonListRow,
-  yearOf,
   type TripEmailLag,
 } from "./domain/people";
 import type {
@@ -59,7 +72,6 @@ import type {
 } from "./people.types";
 import { newGuestSchema, peopleListSchema } from "./people.validation";
 import {
-  brokerCommissionTotals,
   brokerNumbers,
   crewNumbers,
   findPersonIds,
@@ -172,22 +184,23 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
   } else if (f.pill === "broker") {
     const numbers = await brokerNumbers(
       db,
-      ids((r) => r.brokerId),
-      teamDay(yearOf(today))
+      ids((r) => r.brokerId)
     );
+    // Owed and paid this year by Commissions' rule, as each broker's page shows them.
+    const totals = await loadBrokerTotals(db, {}, now);
     for (const r of items) {
       const n = r.brokerId ? numbers.get(r.brokerId) : undefined;
       if (!n) continue;
+      const t = totals.get(r.brokerId!);
       r.brokerInfo = {
-        isTeam: n.isTeam,
         commissionBps: n.defaultCommissionBps,
         notEarning: notEarning({
           isTeam: n.isTeam,
           userId: r.userId,
           loginIsAdmin: hasAdminRole(r.roles),
         }),
-        owedCents: n.owedCents,
-        paidThisYearCents: n.paidThisYearCents,
+        owedCents: t ? owedOf(t) : 0,
+        paidThisYearCents: t?.paidThisYearCents ?? 0,
       };
     }
   } else if (f.pill === "staff") {
@@ -230,23 +243,14 @@ function captainVM(c: CaptainDetailsRow, now: Date): PersonCaptain {
   };
 }
 
-function brokerVM(
-  b: BrokerRecord,
-  totals: { owedCents: number; paidThisYearCents: number }
-): PersonBroker {
+function brokerVM(b: BrokerRecord): PersonBroker {
   return {
     id: b.id,
     recordOnly: b.userId === null,
     name: b.name,
     email: b.email,
     phone: b.phone,
-    isTeam: b.isTeam,
-    commissionBps: b.defaultCommissionBps,
-    zelleContact: b.zelleContact,
-    isActive: b.isActive,
     notes: b.notes,
-    owedCents: totals.owedCents,
-    paidThisYearCents: totals.paidThisYearCents,
     createdAt: b.createdAt,
   };
 }
@@ -282,7 +286,6 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
   if (person.redirect) return { redirect: canonicalHref(person) };
 
   const now = new Date();
-  const today = localDate(now, DEFAULT_TIMEZONE);
   const scope = { userId: me.id, viewAll: true };
 
   // Who they are: the customer, the login, the broker record.
@@ -331,13 +334,26 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
       )
     : null;
   const ownTrips = new Set(theirs.ids);
-  const othersIds = assignedIds?.ids.filter((tripId) => !ownTrips.has(tripId)) ?? [];
+  const assignedRows =
+    assignedIds && assignedIds.ids.length > 0
+      ? await getBoardRows(db, assignedIds.ids, now, policy)
+      : [];
   const assigned = assignedIds
-    ? {
-        rows: othersIds.length > 0 ? await getBoardRows(db, othersIds, now, policy) : [],
-        total: assignedIds.total,
-      }
+    ? { rows: assignedRows.filter((r) => !ownTrips.has(r.tripId)), total: assignedIds.total }
     : null;
+  // A broker's open trips stay theirs when they're deactivated: the dialog lists them.
+  const brokerOpenTrips =
+    assignedIds && userRoles.includes("broker")
+      ? {
+          trips: assignedRows.map((r) => ({
+            tripId: r.tripId,
+            tripRef: r.tripRef,
+            customerName: r.customerName,
+            day: r.boats[0] ? listedTripDay(r.boats[0].startsAt, r.timezone, now) : null,
+          })),
+          total: assignedIds.total,
+        }
+      : null;
 
   // Captains and crew: the next 30 days, the captain's details and the crew's notes.
   const onCrew = userRoles.includes("captain") || userRoles.includes("crew");
@@ -361,6 +377,12 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
   const captainRow =
     userId && userRoles.includes("captain") ? await getCaptainDetails(db, userId) : null;
   const crewRow = userId && userRoles.includes("crew") ? await getCrewNotes(db, userId) : null;
+  // The trips ⋯ Stop being a captain / Stop being crew would take them off, for each job they hold.
+  const jobsAs = async (job: Job) =>
+    userId && userRoles.includes(job)
+      ? upcomingJobsFrom(await listUpcomingJobBoats(db, userId, job, now), now)
+      : null;
+  const jobs = { captain: await jobsAs("captain"), crew: await jobsAs("crew") };
 
   // Whose client a guest is: their broker's record, and whether new work goes to them now.
   const clientOf = customer?.brokerId ? await getBroker(db, customer.brokerId) : null;
@@ -373,13 +395,17 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
         .map((b) => ({ id: b.brokerId, name: b.name }))
     : [];
 
-  // A former broker's record (the role was taken away) keeps its commissions, but not the block.
-  const broker =
-    brokerRow && roles.includes("broker")
-      ? brokerVM(brokerRow, await brokerCommissionTotals(db, brokerRow.id, teamDay(yearOf(today))))
-      : null;
+  // The broker record while they're a broker (a record with no login always is); a former
+  // broker's, whose role was taken away, isn't.
+  const broker = brokerRow && roles.includes("broker") ? brokerVM(brokerRow) : null;
+  // The Broker panel goes with a login: loadBrokerPanel says whether it shows, and how (a former
+  // broker's too, while they're owed or were paid this year). A record with no login has none.
+  const panel = brokerRow?.userId
+    ? await loadBrokerPanel(db, { brokerId: brokerRow.id, userId: brokerRow.userId }, now)
+    : null;
+  const brokerPanel = panel?.show ? panel : null;
 
-  // Their guest record's timeline, a broker's edits (rate, team, contact) and their login's
+  // Their guest record's timeline, a broker's edits (rate, Zelle, contact) and their login's
   // access (roles, deactivation).
   const customerTimeline = customer ? await listTimeline(db, { customerId: customer.id }) : [];
   const brokerTimeline = brokerRow ? await listTimeline(db, { brokerId: brokerRow.id }) : [];
@@ -401,6 +427,14 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     userId !== me.id &&
     isTeamLogin(account.roles) &&
     !can(me, { team: ["manage"] });
+
+  const deleting = await mayDelete(me, {
+    kind: person.kind,
+    customer,
+    userId,
+    account,
+    brokerRow,
+  });
 
   const name =
     customer?.name.trim() ||
@@ -447,11 +481,14 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     tripEmailLag,
     account,
     broker,
+    brokerPanel,
     trips,
     tripsTotal: theirs.total,
     leads,
     assigned,
+    brokerOpenTrips,
     crewWork,
+    jobs,
     captain: captainRow ? captainVM(captainRow, now) : null,
     crew: crewRow ? { notes: crewRow.adminNotes } : null,
     owners: account?.owners ?? [],
@@ -466,9 +503,70 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
       setRoles: can(me, { team: ["manage"] }),
       editCommission: can(me, { commission: ["manage"] }),
       isSelf: userId === me.id,
+      delete: deleting.allowed,
+      deleteBlockedBy: deleting.blockedBy,
+      deactivateRecord:
+        person.kind === "broker" &&
+        brokerRow?.userId === null &&
+        can(me, { commission: ["manage"] }),
     },
   };
   return { page };
+}
+
+/**
+ * Whether the viewer may use the page's Delete (PersonPageVM can.delete):
+ * the doors' own rules (customers.data.ts deleteGuest, user.data.ts
+ * deleteUser, brokers.data.ts), so Delete shows only when it would work.
+ * `blockedBy`: when the only thing keeping them is something someone can
+ * lift (their place on an owner's team, or a broker's client an admin may
+ * not delete), the sentence the page says in Delete's place.
+ */
+async function mayDelete(
+  me: SessionUser,
+  p: {
+    kind: PersonPageVM["kind"];
+    customer: { id: string } | null;
+    userId: string | null;
+    account: AdminUserAccount | null;
+    brokerRow: BrokerRecord | null;
+  }
+): Promise<{ allowed: boolean; blockedBy: string | null }> {
+  const no = { allowed: false, blockedBy: null };
+  // Their login: user:delete, someone else's staff or broker login a super admin's, never your own.
+  const mayDeleteLogin =
+    p.account !== null &&
+    p.userId !== me.id &&
+    can(me, { user: ["delete"] }) &&
+    (!isTeamLogin(p.account.roles) || can(me, { team: ["manage"] }));
+
+  if (p.kind === "customer" && p.customer) {
+    if (!can(me, { customer: ["edit", "view-all"] })) return no;
+    const history = await guestHistory(db, p.customer.id);
+    if (!history) return no;
+    const viewer = { mayDeleteClient: can(me, { commission: ["manage"] }) };
+    // With a login, the login's rules too: theirs to delete, no history apart from this record.
+    const loginClear =
+      p.userId === null ||
+      (mayDeleteLogin &&
+        (await userService.hasNoRecords(p.userId, { apartFromCustomer: p.customer.id })));
+    if (guestDeleteBlock(history, viewer)) {
+      return { allowed: false, blockedBy: loginClear ? liftableGuestBlock(history, viewer) : null };
+    }
+    return { allowed: loginClear, blockedBy: null };
+  }
+  if (p.kind === "user" && p.account && p.userId) {
+    // hasNoRecords (canDelete) counts their broker record's commissions and clients.
+    if (!mayDeleteLogin || !p.account.canDelete) return no;
+    if (await onOwnerTeam(db, p.userId)) return { allowed: false, blockedBy: ON_OWNER_TEAM };
+    return { allowed: true, blockedBy: null };
+  }
+  if (p.kind === "broker" && p.brokerRow && p.brokerRow.userId === null) {
+    if (!can(me, { commission: ["manage"] })) return no;
+    const kept = await brokerHistory(db, p.brokerRow.id);
+    return { allowed: kept.commissions === 0 && kept.clients === 0, blockedBy: null };
+  }
+  return no;
 }
 
 /** One read per request: the page and its tab title share it. */
@@ -477,7 +575,10 @@ export const getPersonPage = cache(readPersonPage);
 /** What Add person offers the viewer: the team's (a broker adds a client with a trip or lead). */
 export async function getAddPersonChoices(): Promise<AddPersonChoices> {
   const me = await assertCan({ customer: ["edit", "view-all"] });
-  return { staff: can(me, { team: ["manage"] }), broker: can(me, { commission: ["manage"] }) };
+  return {
+    staff: can(me, { team: ["manage"] }),
+    broker: can(me, { team: ["manage"], commission: ["manage"] }),
+  };
 }
 
 /** Add person, guest: finds them by email or phone first, so nobody is added twice. */

@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-11-06** for signing in (sections 1, 4, 8, 10, 11 and 14),
+_Last checked: **2026-11-06** for signing in (sections 1, 4, 8, 10, 11 and 14), and
+for adding brokers, captains and crew and deleting people (sections 1, 10, 11, 13 and 14),
 **2026-11-05** for brokers and their clients (sections 3, 5, 7, 8, 10, 11 and 13),
 **2026-10-27** for what waves 3, 4 and 5 of `docs/PORTALS.md` changed, **2026-10-26**
 for waves 0, 1 and 2, and **2026-10-23** for the rest, against the code on branch `redesign` (the worktree
@@ -157,6 +158,30 @@ checked in the code, not assumed. Update the date when you check again._
   - No migration.
   - **Not done:** nobody has opened it in a browser. A deactivated person's Google
     sign-in and anything by text can't be tried on the trial.
+- **Adding brokers, captains and crew, and deleting people** (2026-11-06,
+  BUSINESS-RULES 2.4 to 2.6, 12.4 and 13; sections 10 and 11):
+  - every broker signs in: Add person > Broker (super admins) makes the login, the
+    outside broker record at a required rate, and the set-up email; an older broker
+    record with no login and that email becomes theirs; an email that's already a
+    login's is refused, pointing to that person's page
+  - the Broker panel on a broker's page: rate and Zelle (super admins), owed and paid
+    this year as Money > Commissions works them out, and their clients. Broker rates is
+    a read-only list. Team or Outside is gone from Add person, the Brokers pill and
+    Broker rates; Commissions' panels still tag an older team record.
+  - Make a captain asks for notes only; a trip still needs the license expiry. Stop
+    being a captain or crew, in the ⋯, takes them off their upcoming trips after a
+    warning.
+  - crew have a Crew trips page and land on it
+  - Delete on a guest record, a login and a broker record with no login, only with
+    nothing on them; Deactivate and Reactivate on a broker record with no login
+  - No migration (0096, the first sign-in, came just before). The clean-up of the
+    trial's test people is written but not run (section 13).
+  - The gate: typecheck passes, lint has no errors (3 warnings), 2,414 unit tests in
+    215 files pass, and all 297 database tests in 44 files pass on a throwaway branch
+    (`automation-notices.test.ts` on a fresh one: its escalation tests time out on a
+    branch that already holds two full runs' rows).
+  - **Not done:** Aidan and Luke haven't tried it (`docs/TRIAL-GUIDE.md` section 6,
+    steps 14 to 20).
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -775,26 +800,48 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 | A discount, or a price under the rate card | | ✓ | ✓ |
 | Pay later, owner pay, cancelling a paid trip, corrections | | ✓ | ✓ |
 | Assign to someone else, see costs and margins | | ✓ | ✓ |
-| Owner records, making someone a captain or crew, reading the settings | | ✓ | ✓ |
+| Owner records, making someone a captain or crew or stopping them, reading the settings | | ✓ | ✓ |
+| Deleting a guest record or a login with nothing on it (since 2026-11-06) | | ✓ | ✓ (also a broker's client, and staff or broker logins) |
 | Refunds, owner payouts and an owner's Zelle | | | ✓ |
 | Changing the settings; staff and broker logins (access, adding one, changing one) | | | ✓ |
-| Commissions (since wave 5) | ✓ (their own, in Earnings) | ✓ (all, in Money) | ✓ (all, and paying them and the rates) |
+| Adding a broker; a broker's rate and Zelle; deactivating or deleting a broker record with no login (since 2026-11-06) | | | ✓ |
+| Commissions (since wave 5) | ✓ (their own, in Earnings) | ✓ (all, in Money) | ✓ (all, and paying them) |
 
 - **No two-factor sign-in** (13.2). Removed on 2026-11-02 (Luke: not required for
   anyone). `REQUIRE_ADMIN_2FA` is never set.
 - **Every money action is logged** with who, when, and what changed (13.1).
-- **People** (`/admin/people`, section 11): add, edit in place, make captain or crew,
-  deactivate. Granting the broker role creates their broker record, an outside one (an
-  admin's is a team record): their clients link to it and their commissions are paid to
-  it. Taking the role away keeps the record and its clients, but it takes no new work.
-  - A broker who doesn't sign in is a broker record with no login. It has no clients and
-    earns nothing.
-  - A broker's commission rate (a %), and whether they're on the team or outside, are in
-    Money > Commissions > Broker rates (super admins). Changes to them are in the
-    broker's history.
+- **People** (`/admin/people`, section 11): add, edit in place, make captain or crew or
+  stop them, deactivate, delete. Every broker signs in (since 2026-11-06):
+  - A super admin adds one with Add person > Broker: name, email, phone (optional) and
+    a commission % (required). It makes their login and their outside broker record at
+    that rate, and emails them how to sign in. An older broker record with no login and
+    that email becomes theirs (the same record, at the new rate, active again). An email
+    that's already someone's login is refused, pointing to their page, where a super
+    admin can turn on Broker in Access instead.
+  - Turning on Broker in Access does the same for someone who already has a login (a
+    guest, say), but takes over an older record only once their email is confirmed, so
+    nobody who signs up with an old broker's address gets their clients. One login can't
+    be an admin and a broker: admins don't earn.
+  - Their clients link to their record and their commissions are paid to it. Taking the
+    role away keeps the record and its clients, but it takes no new work.
+  - A broker's rate and Zelle are on the Broker panel of their page (super admins set
+    them; admins read them), with what they're owed, what they were paid this year and
+    their clients. Changes are in the broker's history. Money > Commissions > Broker
+    rates is a read-only list of those rates, each opening the broker's page.
+  - Older broker records with no login (none can be made now) have no clients and earn
+    nothing. A super admin deactivates, reactivates or deletes one from its ⋯.
 - **Captains** are checked when assigned: active, licensed on the trip date, and not on
-  another trip at the same time (12.2). Their captain dashboard, in their profile, lists
-  their charters. Signing in takes them there, and the avatar menus link it.
+  another trip at the same time (12.2). Make a captain asks for notes only; the license
+  goes in Captain details, and a trip refuses a captain whose license expiry isn't on
+  file. Their captain dashboard, in their profile, lists their charters. Signing in
+  takes them there, and the avatar menus link it.
+- **Crew** have their own page since 2026-11-06, Crew trips (`/profile/crew`): their
+  booked trips (Reserved, Confirmed) from now. Signing in takes them there.
+- **Stop being a captain / Stop being crew** (the person page's ⋯, admins and super
+  admins): the dialog lists the upcoming trips they're on. Saving takes them off those
+  trips (a captain is told, and each trip then needs a captain), sets their profile
+  inactive (the license and notes stay) and removes the role. Make a captain or Make
+  crew brings them back.
 
 **Signing in** (since 2026-11-06)
 
@@ -804,9 +851,10 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 | Broker | The broker portal (`/brokers`) |
 | Owner or Manager of an owner | The owner portal (`/owner`) |
 | Captain | The captain dashboard (`/profile/captain`) |
-| Crew, guest | Their profile (`/profile`) |
+| Crew (since 2026-11-06) | Crew trips (`/profile/crew`) |
+| Guest | Their profile (`/profile`) |
 
-- **Several roles:** admin first, then broker, then owner, then captain. A member of
+- **Several roles:** admin first, then broker, then owner, then captain, then crew. A member of
   only KOS fleet's own account isn't an owner here.
 - **A page they were on the way to comes first:** a booking, a trip email's link, an
   admin page opened while signed out, the owner invite, List your boat. The header's
@@ -814,17 +862,19 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 - **Signed in already,** the sign-in, sign-up and forgot-password pages send them to
   the same place.
 - **A door that isn't theirs** (the broker portal, the owner portal, the captain
-  dashboard) sends them to their own area. The admin sends them to the 403 page: "You
+  dashboard, Crew trips) sends them to their own area. The admin sends them to the 403 page: "You
   don't have access to that page.", with one button to their own area and View the
   website.
 - **The menus:** the website's avatar menu and the profile's side menu list Admin,
   Broker portal, Owner portal and Captain dashboard, as the person holds them, in that
-  order. The admin's and broker's avatar menus have Your profile, then the other
-  portals, then Captain dashboard for a captain.
+  order, and Crew trips for crew who aren't captains (the captain dashboard already
+  lists a captain's crew trips). The admin's and broker's avatar menus have Your
+  profile, then the other portals, then Captain dashboard for a captain or Crew trips
+  for crew.
 - **Someone new** gets the set-up email, "You've been added to KOS Yachts", saying what
   as (an admin, a broker, a captain, crew). They sign in with a code to that email; a
   smaller link lets them choose a password instead (it lasts an hour).
-  - Add person > Staff (admin, super admin, broker) sends it at once.
+  - Add person > Staff (admin, super admin) and Add person > Broker send it at once.
   - Add person > Captain or Crew sends it when the Make a captain or Make crew form
     that opens next is saved, so it names the role. Closed without saving, the ⋯ menu
     sends it.
@@ -963,16 +1013,35 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 - Everyone KOS deals with, in one list:
   - a guest with their login
   - a login with no guest record (staff, captains)
-  - a broker with no login
+  - an older broker record with no login (under Everyone only, "No login")
   - each owner record, with KOS fleet first ("Kept by KOS")
 - **Pills:** Everyone, Guests, Owners, Crew, Brokers, Staff and Mailing list. **Filters:**
-  Email list OK, Texts OK, Has a login, Deactivated.
+  Email list OK, Texts OK, Has a login, Deactivated (Crew, Brokers and Staff have
+  Deactivated only). Brokers lists outside brokers who sign in, with their phone, rate,
+  owed and paid this year (since 2026-11-06; no Team or Outside).
 - **Add person** asks whether they're a Guest, Owner, Captain, Crew, Broker or Staff
-  (Broker and Staff for a super admin). Staff are emailed how to sign in at once; a
-  captain or crew member once the profile that opens next is saved (section 10).
+  (Broker and Staff for a super admin). Staff (Admin or Super admin) and brokers (with
+  their commission %, required) are emailed how to sign in at once; a captain or crew
+  member once the Make a captain or Make crew form that opens next, which asks for
+  notes only, is saved (section 10).
 - **A person's page** (`/admin/people/[id]`) opens whichever of their ids a link used:
   details edited in place, trips and leads, work, the owners they belong to, consent and
   history.
+  - An outside broker's page has the **Broker** panel (since 2026-11-06): Rate and
+    Zelle (a super admin's pencils), Owed, Paid this year and Clients, worked out as
+    Money > Commissions does, and a Clients tab on the right listing their clients. A
+    team or admin record reads "Doesn't earn: on the KOS team"; a former broker still
+    owed something keeps it read-only, under "No longer a broker".
+  - **⋯** (since 2026-11-06 also on a guest or broker record with no login): Make a
+    captain, Make crew, then in red Stop being a captain, Stop being crew, Deactivate
+    and Delete. Deactivating a broker lists their open trips, which stay theirs.
+    Delete shows only when nothing would be lost: no trips or leads, no emails or texts
+    sent, not on the email or text list, not on an owner's team; a broker's client is a
+    super admin's to delete; a login goes with its guest record and its empty broker
+    record. A broker record with no login has Deactivate or Reactivate and Delete
+    broker (super admins; Delete only with no commissions and no clients). Each delete
+    is logged once, on whoever did it, with the name only (`person.deleted`); no page
+    shows that line yet.
   - A guest's **Broker** row (since 2026-11-05) reads "KOS" or "Client of {broker}",
     with a note when that broker can't take work now. Admins read it. A super admin's ⋯
     has Move to another broker (to a broker who takes clients now) and, in red, Unlink.
@@ -1033,12 +1102,12 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
     team earns nothing new.
   - A panel per broker: Team or Outside, their rate, Owed and Paid this year, Mark paid
     for an outside broker (by Zelle), and a row per trip reading Estimate, Owed or Paid.
-    Mark paid and the rates are a super admin's.
-  - **Broker rates:** a row per broker record: "10% · Outside · Paid by Zelle", "No rate
-    set · Outside · No commission until it has one", or, for a record that can't earn,
-    "Team · Doesn't earn", "No login · Doesn't earn" or "Admin · Doesn't earn". The
-    pencil sets the rate and Team or outside; the server refuses Team for a broker with
-    clients, and Outside for an admin's record.
+    Mark paid is a super admin's.
+  - **Broker rates** (read-only since 2026-11-06): a row per broker who can earn, "10% ·
+    Paid by Zelle" or "No rate set · No commission until it has one", and an older
+    record with no login while it's still owed something ("No login · Doesn't earn").
+    Team and admin records aren't listed. Each row opens the broker's page, where a
+    super admin sets the rate and Zelle.
   - Only a locked commission on or after its payable day can be paid. Each payment is
     on the trip's timeline. The broker gets no message.
 - **Report** (admins): a month, by when its trips sail, as three statements from Guest
@@ -1146,6 +1215,18 @@ Since 2026-11-06: 0096 added `user.first_signed_in_at`, a login's first sign-in 
 were made (a guess). No login reads differently: none was "Not signed in yet" before or
 after.
 
+Test people (decided 2026-11-06, not run yet): `database/scripts/clear-trial-test-data.ts`
+deletes a list Aidan approved, kept outside the repo (it refuses production, dry-runs by
+default, and `--apply` runs one transaction that re-checks each row's history and rolls
+everything back if any has some): 15 test logins and their 8 guest records, one test
+boat and two test owners. It also retires an old team broker record still marked active
+(as taking the role away would have), clears one placeholder phone and fixes one boat's
+length (521 ft to 52). It keeps the test broker,
+Test Owner and its boat, Kos Admin, the iPhone app's test login, the test guests on
+KOS-1001 and KOS-1002, all staff, the placeholder captains and crew, and KOS fleet. The
+broker record with no login is left for trying the new ⋯ (Deactivate, Reactivate, then
+Delete broker). Update the counts above once it has run.
+
 The journal's 0088 row holds the hash of an earlier draft of the file. The schema
 matches the final file, and nothing reads the hash.
 
@@ -1160,8 +1241,8 @@ These were left out of the rebuild on purpose (ARCHITECTURE section 13, #32).
 - **The QuickBooks export** (15.5).
 - **Charging a saved card** on the due date (8.1).
 - **Trip credits** after weather (9.4).
-- **A captain view** with upcoming trips and check-in (12.4). Captains have only a simple
-  list in their profile today.
+- **Check-in for captains and crew** (12.4). Captains have their dashboard and, since
+  2026-11-06, crew have Crew trips: each lists their booked trips, nothing more.
 
 Other things that aren't there yet:
 - Euros for Greece (Luke #9). Everything is in US dollars.

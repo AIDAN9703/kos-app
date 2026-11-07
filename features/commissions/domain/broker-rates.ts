@@ -1,3 +1,4 @@
+import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
 import { formatBps } from "@/shared/money/cents";
 
 /**
@@ -21,29 +22,44 @@ export function notEarning(b: {
   return b.loginIsAdmin ? "admin" : null;
 }
 
+/** What a broker's rate is a share of, said once wherever the rate is set. */
+export const RATE_HINT = "Of what KOS keeps. A booked trip keeps the rate it was booked at.";
+
+/** The Broker panel's one line for a record that can't earn (a team record, an admin's). */
+export const TEAM_DOESNT_EARN = "Doesn't earn: on the KOS team";
+
 const NOT_EARNING_WORDS: Record<NotEarning, string> = {
   team: "Team",
   "no-login": "No login",
   admin: "Admin",
 };
 
-/** A Broker rates row's line: "10% · Outside · Paid by Zelle", "Team · Doesn't earn". */
+/** A Broker rates row's line: "10% · Paid by Zelle", "No login · Doesn't earn". */
 export function rateLine(b: { rateBps: number | null; notEarning: NotEarning | null }): string {
   if (b.notEarning) return `${NOT_EARNING_WORDS[b.notEarning]} · Doesn't earn`;
-  if (b.rateBps === null) return "No rate set · Outside · No commission until it has one";
-  return `${formatBps(b.rateBps)} · Outside · Paid by Zelle`;
+  if (b.rateBps === null) return "No rate set · No commission until it has one";
+  return `${formatBps(b.rateBps)} · Paid by Zelle`;
+}
+
+/** "Paid by Zelle to (305) 555-0142", or "Paid by Zelle" when KOS has none on file. */
+export function zelleLine(zelleContact: string | null): string {
+  return zelleContact ? `Paid by Zelle to ${zelleLabel(zelleContact)}` : "Paid by Zelle";
 }
 
 /**
- * Earnings' Your rate (PORTALS 5.1): the rate and Zelle for a broker who
- * earns, no rate yet, or, for a record that can't earn (the team's, an
- * admin's), no rate and no payment words.
+ * Earnings' Your rate (PORTALS 5.1): the rate and where their Zelle goes for
+ * a broker who earns, no rate yet, or, for a record that can't earn (the
+ * team's, an admin's), no rate and no payment words.
  */
-export function earningsRate(b: { rateBps: number | null; notEarning: NotEarning | null }): {
+export function earningsRate(b: {
+  rateBps: number | null;
+  notEarning: NotEarning | null;
+  zelleContact?: string | null;
+}): {
   value: string;
   line: string;
 } {
   if (b.notEarning) return { value: "None", line: "The KOS team doesn't earn commission" };
   if (b.rateBps === null) return { value: "Not set", line: "No commission until it has one" };
-  return { value: formatBps(b.rateBps), line: "Paid by Zelle" };
+  return { value: formatBps(b.rateBps), line: zelleLine(b.zelleContact ?? null) };
 }

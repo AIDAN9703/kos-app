@@ -146,7 +146,8 @@ features/<area>/
 | app-settings | `app_setting` |
 | settings | `region.is_active`, only through `features/settings/queries/regions.writes.ts` (Settings > Regions) |
 | commissions | `broker`, `commission` |
-| shared/lib/auth (Better Auth) | `user`, `session`, `account`, `auth_verification`, `rate_limit` |
+| profiles | `captain_profile`, `crew_profile`: the status Stop being a captain or crew sets inside its use case (`features/profiles/queries/profiles.writes.ts`, `setJobStatus`, since 2026-11-06). Make a captain, Make crew and Captain details still write through the kept services (`captain-profile.service.ts`, `crew-profile.service.ts`) with `db`: lint keeps kept services off `*.writes.ts`. |
+| shared/lib/auth (Better Auth) | `user`, `session`, `account`, `auth_verification`, `rate_limit`. One exception: the delete doors lock and delete a `user` row inside their transaction (`features/users/queries/logins.writes.ts`; its sessions and accounts cascade, as Better Auth's own delete leaves them) |
 
 ### 1.5 Lint (`eslint.config.mjs`)
 
@@ -361,7 +362,8 @@ they need goes into `ctx.after` as a flow (`expireCheckoutSessionsFlow`,
       (PORTALS wave 5).
    6. `busy_time` rows are written in `boat_id` order.
    7. Captain checks take `pg_advisory_xact_lock(hashtext('captain:' || user_id))` after the
-      trip lock.
+      trip lock; putting crew on a boat (`setCrew`, each person added, in id order) and
+      Stop being crew take `'crew:' || user_id` the same way (`lockCrewMember`).
 
    This is what serializes every money event on a trip.
 5. **Outside calls happen after COMMIT, in `ctx.after`, or in a flow.**
@@ -729,6 +731,13 @@ it can safely re-run.
 `setCrew` checks each person added: the crew role and not deactivated (`NOT_CREW`,
 `CREW_DEACTIVATED`). The captain picker lists only logins `assignCaptain` accepts.
 
+Make a captain asks for notes only (since 2026-11-06). The license (type, number and
+expiry) is added in Captain details on their page, and the expiry check above is what
+keeps a captain with none off a trip ("…license expiry isn't on file"); the picker says
+"No license expiry on file". Stop being a captain or crew (`endJob`, section 9) takes them
+off their upcoming trips, sets the profile `INACTIVE` and removes the role, so neither
+`assignCaptain`, `setCrew` nor the pickers take them after.
+
 ### 5.6 Feeds and public availability
 - **The export feed** (`/api/calendar/feed.ics`) carries busy times only, labelled
   "Busy" (rule 10.5). Each one ends at `busy_until` (the end plus the turnaround), so a
@@ -765,7 +774,19 @@ it can safely re-run.
   - a discount, and whether the team gave it or it was kept
   - settings changes and role changes
 - **Also logged:** stage changes, edits, notes, contact logs, holds, alerts, and a
-  guest's broker (`customer.broker_set`, before and after).
+  guest's broker (`customer.broker_set`, before and after). Since 2026-11-06: a broker
+  added through Add person > Broker (`user.roles_changed` and a `broker.changed` "Broker
+  added at 10%", both on their login), a broker record deactivated or reactivated
+  (`broker.changed`, on the admin who did it, with `data.brokerId`), and Stop being a
+  captain or crew (`user.roles_changed` "removed Captain", plus each trip's own captain
+  or crew line).
+- **Deletes** (`person.deleted`, since 2026-11-06). Deleting a guest record, a login or
+  a broker record with no login writes one event on whoever did it (`subject_user_id`
+  is the admin; `data` holds the kind, the ids and the name, never an email or phone).
+  It can't go on the deleted record: its own events go with it (`event.customer_id` and
+  `subject_user_id` cascade) and `event_has_subject` needs a subject that stays. No
+  timeline shows it yet: `listTimeline({ subjectUserId })` reads only a login's own
+  access and details types (`LOGIN_EVENT_TYPES`).
 - **Type names.** They live in `shared/domain/event-types.ts`. Migrated `booking.*`
   types render through their `summary`, and so do the older types nothing writes any
   more: who brought a trip in, from before 0095, which brokers never see.
@@ -960,29 +981,36 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
   - pays owners (`payout:manage`): Mark sent and Void on a Zelle payout, and an owner's
     Zelle on the admin owner page (`updateOwnerAccount`; a new owner's first Zelle is an
     admin's to type);
-  - sets broker rates and marks commissions paid (`commission:manage`);
+  - sets a broker's rate and Zelle (the person page's Broker panel), marks commissions
+    paid, and deactivates, reactivates or deletes a broker record with no login
+    (`commission:manage`);
   - moves a trip or lead to or from a broker, and moves a client to another broker or
     unlinks them (`commission:manage` too, since both decide who earns): `checkAssignee`
     and `setClientBroker` (below);
   - changes settings (`settings:edit`): Business rules, Regions and the mailing address.
     Admins read them (`settings:view`), and Automations is read-only for everyone;
   - manages the team (`team:manage`): the Access row (`setUserAccess`), adding a login
-    with admin, super admin or broker (`createUser`), and someone else's staff or broker
-    login: its email, phone and name, a password email, deactivating and deleting
-    (`assertMayChangeLogin` in `features/users/user.data.ts`). Admins keep Better Auth's
-    `user:set-role`, so they still make guests captains and crew.
+    with admin or super admin (`createUser`, Add person > Staff), adding a broker
+    (`addBroker`, Add person > Broker, which needs `commission:manage` too), and someone
+    else's staff or broker login: its email, phone and name, a password email,
+    deactivating and deleting (`assertMayChangeLogin` in `features/users/user.data.ts`).
+    Admins keep Better Auth's `user:set-role`, so they still make guests captains and
+    crew, and stop them (`endJob`).
 - Nobody can take away their own super admin or deactivate their own login, so a super
   admin is always left. The first ones come from
   `database/scripts/set-super-admin.ts <email>` (`--remove` takes it away; it refuses the
   prod host and the last super admin).
 - The screens follow the doors: Needs you's refund and owner payout rows read "Waiting
   for a super admin" with no button (`waitingForSuperAdmin`); Money's To pay reads "A
-  super admin sends it" in place of Mark sent; Commissions has no Mark paid, Broker
-  rates and Settings say Read-only; a staff or broker person page has no Access pencil,
+  super admin sends it" in place of Mark sent; Commissions has no Mark paid, Settings
+  says Read-only (Broker rates is read-only for everyone since 2026-11-06: the rate is
+  set on the broker's page); a staff or broker person page has no Access pencil,
   login pencils, password email, Deactivate or Delete; Trips' Next reads "Super admin ·
   refund $120"; a guest's Broker row has no ⋯; a broker's trip or lead reads "Only a
   super admin can move a broker's trip." (`assignLock` in
-  `features/pipeline/domain/assign-picker.ts`).
+  `features/pipeline/domain/assign-picker.ts`). Since 2026-11-06 a broker's Broker
+  panel reads "A super admin sets broker rates." for an admin, with no pencils, and a
+  broker record with no login has no ⋯ for an admin.
 
 **Outside brokers (2026-11-03)**
 - A broker quotes for their own clients. They add a client, a lead or a trip, price it
@@ -996,8 +1024,36 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
   `trip:claim`, `trip:mark-lost`, `inquiry:claim` and `payment:record-manual` are the
   team's too. A refused door says "Only the KOS team can do that."
 - A broker's new guest is their client, and their new trips and leads are assigned to
-  them (below). New broker logins are outside brokers; an admin given the broker role
-  gets a team record (`ensureBrokerForUser`), since admins never earn.
+  them (below). Every broker signs in (since 2026-11-06). A super admin adds one with
+  Add person > Broker (`addBroker` in `features/commissions/brokers.data.ts`):
+  1. An email that's already a login's is refused before anything is made
+     (`EmailHasLogin`, an `InvalidFields` on email carrying that person's id, so the sheet
+     links their page). A login whose email isn't confirmed is said so ("once they've
+     signed in, open their page and turn on Broker in Access").
+  2. Better Auth makes the login with the broker role in the same call, so the set-up
+     email, worded when it's sent, says "as a broker".
+  3. One use case, `addBrokerLogin`: the record (`ensureBrokerForUser` with
+     `takeOverByEmail`), the role change in the log (`recordRoleChange`) and the rate
+     (required), logged as `broker.changed` on the login with what a takeover changed on
+     the record (active again, name, email, phone).
+  4. The set-up email, only once that committed. If it didn't, the login stays with no
+     record, nothing is sent, and the result says `accessIncomplete` ("Added, but their
+     broker record and rate didn't save, and no email went. On their page, turn Broker off
+     and on again in Access, set their rate in the Broker panel, then send the set-up
+     email from ⋯.").
+- `ensureBrokerForUser` runs whenever the broker role is granted (Add person > Broker,
+  or Broker on a non-staff login's Access row). A login that has a record keeps it.
+  Else an outside record with no login and the login's email (normalized) is taken over
+  (`reused`: one conditional UPDATE matching `user_id IS NULL`, so two logins can't both
+  get it): linked, active again, named as the login (its phone kept when the login has
+  none), its rate, Zelle, notes and commissions kept. Only when the login's email is
+  confirmed (`email_verified`), or from Add person > Broker (`takeOverByEmail`: a super
+  admin typed the address, and only that inbox can sign in): sign-up doesn't need a
+  confirmed email, so otherwise someone could sign up with an old broker's address and be
+  handed their clients. Never a team record, never one with a login. Else a new outside
+  record. One login can't be an admin and a broker (`assignableRolesSchema` refuses it:
+  "Admins don't earn commission: pick Admin or Broker, not both."), and Add person >
+  Staff takes no Broker (`createUserSchema`). An older admin's record is a team record.
 - Brokers never see owners' names: they read "the owner". `is_team` marks a team
   record, which never has clients or earns; its older commissions were paid through
   payroll.
@@ -1069,6 +1125,84 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
 - **Commission** follows the assignee: `syncTripCommission` takes the outside record of
   `trip.staff_user_id` (`getCommissionTrip`). Assigning or claiming a trip runs it, so a
   move away cancels the old broker's unpaid row.
+
+**Stopping a job, and deleting people (2026-11-06)**
+- **Stop being a captain / Stop being crew.** `endJob(raw)` in
+  `features/profiles/profiles.data.ts` (`user:set-role` and `trip:confirm`: admins and
+  super admins, on anyone, themselves included; `endJobAction` in
+  `features/users/promote-user.actions.ts`):
+  1. `takeOffUpcoming` (`features/trips/use-cases/take-off-upcoming.ts`), one
+     transaction. It lists their upcoming trip boats (`listUpcomingJobBoats` in
+     `features/trips/queries/trip-boats.reads.ts`: an open stage, Requested to
+     Confirmed; not hidden until paid; not started; the boat still on the trip), locks
+     those trips in id order and their boats (and the person's advisory lock, a
+     captain's or a crew member's), lists again, and takes them off: a captain through `takeCaptainOff` (exported from
+     `assign-captain.ts`: the same email, event and nulling as a manual removal), crew
+     through `replaceCrew` and `trip.crew_changed`. A boat on a trip it didn't lock is
+     "They were just put on another trip: try again." (409). Then `setJobStatus(tx,
+     userId, job, "INACTIVE")`; the license and notes stay.
+  2. `removeUserRole` in `features/users/user-access.service.ts` (Better Auth, outside
+     the transaction): reads the roles fresh and removes only that one.
+  3. `recordRoleChange` logs "Roles changed: removed Captain".
+  Make a captain and Make crew follow the role and the profile
+  (`canPromoteToCaptain(status, hasRole)` in `promote-eligibility.ts`); the services
+  refuse only while the role is held and the profile is Active, On leave or Suspended,
+  so making them again after a stop works.
+- **Deleting.** Three doors, each with one use case that checks again under row locks
+  and logs one `person.deleted` (section 6). A login goes in that same transaction
+  (`releaseLogin`: the broker advisory lock and record, then `lockLogin`, the login's row
+  `FOR UPDATE`, then the checks, then `deleteLoginRow` in
+  `features/users/queries/logins.writes.ts`; its sessions and sign-in methods cascade, as
+  Better Auth's `removeUser` would). Anything about to point at the login (a captain or
+  crew assignment, a trip assigned to them, an event about them) takes a key-share lock
+  on that row, so it either commits before the check reads it or fails on the missing row
+  after; nothing is lost with the login.
+
+  | What | Door | Who | Refused when |
+  |---|---|---|---|
+  | A guest record (customer) | `deleteGuest(raw)`, `features/customers/customers.data.ts` → `use-cases/delete-guest.ts` | Admins (`customer:edit` and `customer:view-all`). A broker's client: a super admin (`commission:manage`); an admin reads "They're X's client: a super admin can delete them." | A trip or lead (hidden ones too), an email or text sent, consent, an opt-out or a Resend contact, or their login on an owner's team that isn't KOS fleet (`guestDeleteBlock` in `features/customers/domain/guest-delete.ts`, from `guestHistory`). With a login, the login goes too (`user:delete`; below) |
+  | A login | `deleteUser(id)`, `features/users/user.data.ts` → `deleteGuest` with its guest record, else `use-cases/delete-login.ts` | Admins (`user:delete`); a staff or broker login, a super admin (`assertMayDeleteLogin`); never your own | `loginHasNoRecords` is false (below), or it's on an owner's team (`onOwnerTeam`). Its empty broker record is deleted first (`releaseLogin`), since `broker.user_id` is set null when the login goes |
+  | A broker record with no login | `deleteBrokerRecord(raw)`, `features/commissions/brokers.data.ts` → `use-cases/delete-broker.ts` | Super admins (`commission:manage`) | Commissions of any status, or clients (`brokerHistory`); a record with a login ("They sign in: …") |
+
+- **The page offers Delete** only where the door would let it through (`mayDelete` in
+  `features/people/people.data.ts`, `can.delete`). When the only thing keeping someone
+  is something a person can lift, the ⋯ menu says it in Delete's place
+  (`can.deleteBlockedBy`): "They're on an owner's team: remove them there first." (the one
+  owner-team rule, `onOwnerTeamSql` in `login-history.reads.ts`, which `guestHistory`
+  reads too) or, to an admin, "They're X's client: a super admin can delete them."
+  (`liftableGuestBlock`).
+- **What counts as a login's history** is `loginHasNoRecords`
+  (`features/users/queries/login-history.reads.ts`; `userService.hasNoRecords` wraps it
+  for the page): trips or leads as a guest, trips or leads assigned to them, a boat they
+  captained or crewed, a payment they recorded, a review, their broker record's
+  commissions or clients, and any event they did or that's about them, except their
+  own access and details lines on nothing but the login, `broker.changed` about their own
+  (then empty) record, and, with `apartFromCustomer`, their guest record's own rows. So a
+  broker added by mistake (roles and rate logged) can still be deleted, with the empty
+  record. `database/scripts/clear-trial-test-data.ts`, the trial's one-off clean-up,
+  copies this SQL: change both together.
+- **Deactivating a broker record with no login** (`setBrokerRecordActive(raw, active)`,
+  super admins): `is_active` off or on, logged as `broker.changed` on the admin. Off, it
+  is marked deactivated (and leaves Broker rates, where it shows only while owed); anything
+  owed stays payable on Commissions; Add person > Broker with its email reactivates it.
+- **Deactivating a broker's login** changes nothing about their trips: the dialog lists
+  their open trips (the person page's Assigned rows), which stay assigned to them, and
+  reassigning is the team's. Commission and assignee reads have no ban check: a
+  deactivated broker's trips still earn when they sync.
+- **Tests.** Unit: `features/customers/domain/guest-delete.test.ts`,
+  `features/commissions/broker.validation.test.ts`, `brokers.data.test.ts`,
+  `use-cases/brokers.test.ts`, `domain/{broker-rates,broker-changes,commission-words}.test.ts`,
+  `features/users/user.validation.test.ts`, `user.data.test.ts`,
+  `features/profiles/{profiles.data,promote-eligibility,upcoming-jobs,captain-details.validation}.test.ts`
+  and `features/trips/use-cases/take-off-upcoming.test.ts`. Database (`test/db`):
+  `add-broker.test.ts` (Add person > Broker through the real Better Auth: the login, the
+  record at the rate, the set-up email, taking over an older record, refusals),
+  `broker-panel.test.ts` (the panel's figures equal Commissions' and Earnings', the Zelle
+  write path, Broker rates' list), `person-page.test.ts` (the panel, the Stop items'
+  trips and Delete per viewer), `delete-people.test.ts` (every delete and refusal, and
+  the `person.deleted` lines), `crew-jobs.test.ts` (Make a captain with notes only, Stop
+  and Make again, the crew page), and `broker-leaks.test.ts` (a broker is refused every
+  people door: no person page or Broker panel, no adding, stopping or deleting).
 
 **Which rows**
 - Admins see everything.
@@ -1155,9 +1289,11 @@ Brokers never see economics or owner pay. Views drop those fields without
   | Broker | `/brokers`, "Broker portal" |
   | Owner or Manager of an owner account that isn't KOS fleet's (`isOwner`) | `/owner`, "Owner portal" |
   | Captain | `/profile/captain`, "Captain dashboard". The page sends one with no captain profile on to `/profile`. |
-  | Crew, guest | `/profile`, "Your profile" |
+  | Crew (since 2026-11-06) | `/profile/crew`, "Crew trips": their booked trips (Reserved, Confirmed) from now, as the captain dashboard lists them (`getMyCrewTrips` in `features/profile/profile.data.ts`) |
+  | Guest | `/profile`, "Your profile" |
 
-  Someone with several goes to the first: admin, then broker, then owner, then captain.
+  Someone with several goes to the first: admin, then broker, then owner, then captain,
+  then crew.
 - **A page they asked for wins.** `afterSignInPath(user, callbackUrl)` keeps the
   `?callbackUrl=` that `explicitCallback` (`features/auth/client/safe-redirect.ts`)
   accepts, else it's `landingFor`. `explicitCallback` takes `safeRedirectPath`'s
@@ -1182,7 +1318,7 @@ Brokers never see economics or owner pay. Views drop those fields without
   cookie, so Next renders this layout again in the action's answer while the panel
   moves on (`app/(auth)/layout.test.tsx`). No server action on an (auth) page may set a
   cookie unless that still holds.
-- **The wrong door.** `requireBrokerPortal`, `requireCaptain` and `requireOwnerPortal`
+- **The wrong door.** `requireBrokerPortal`, `requireCaptain`, `requireCrew` and `requireOwnerPortal`
   send someone who doesn't belong to their own area (`wrongDoorPath`), or to `/profile`
   when their own area is that door, so a guard never sends anyone back to itself.
   `/admin` still sends them to `/403` (the proxy and `requireAdmin`). The 403 page reads
@@ -1190,10 +1326,12 @@ Brokers never see economics or owner pay. Views drop those fields without
   `landingFor` (its label) and a quiet View the website; signed out, Sign in. It's
   noindex.
 - **The menus follow the same order** (`areasFor`). The site's avatar menu and the
-  profile rail list Admin, Broker portal, Owner portal and Captain dashboard, as held.
+  profile rail list Admin, Broker portal, Owner portal and Captain dashboard, as held,
+  and Crew trips for crew who aren't captains (the captain dashboard lists a captain's
+  crew trips too; `profileAreasFor`).
   The portals' `AccountMenu` has Your profile (`YourProfileLink`; Back to admin instead
   in Open as owner), then "Switch to …" for the other portals, then Captain dashboard
-  for a captain (UI-GUIDE, Top bar).
+  for a captain or Crew trips for crew (UI-GUIDE, Top bar).
 - **Set-up and reset links** open `/reset-password`, in its own route group,
   `app/(password-link)`, with the sign-in frame (`AuthFrame`) and no signed-in redirect,
   so a new staff member who signed in by code first can still choose a password.
@@ -1237,9 +1375,10 @@ Brokers never see economics or owner pay. Views drop those fields without
   - None for a deactivated login. Forgot password answers the same for every address.
   - In development the link is printed: `[auth] account setup link for …`,
     `first password link`, `password reset link`.
-- **Who gets the set-up email.** Add person > Staff (admin, super admin or broker) sends
-  it from `createUser` at once: the roles are set inside `auth.api.createUser`, so the
-  words are right. Add person > Captain or Crew sends nothing at create. The page then
+- **Who gets the set-up email.** Add person > Staff (admin or super admin) sends it from
+  `createUser` at once, and Add person > Broker from `addBroker` once the broker record
+  and rate are saved (since 2026-11-06): both set the roles inside
+  `auth.api.createUser`, so the words are right. Add person > Captain or Crew sends nothing at create. The page then
   opens Make a captain or Make crew (`?promote=`), and saving it sends the email
   (`promoteToCaptain` and `promoteToCrew` with `setUpEmail`) if the login still hasn't
   signed in, so it names the role. A failed send never fails the save. Someone who
@@ -1321,7 +1460,8 @@ Brokers never see economics or owner pay. Views drop those fields without
     is hidden from the person's own session list).
   - Better Auth checks `disabledPaths` only in its HTTP router, so the app's own server
     calls in `features/users` (`auth.api.createUser`, `setRole`, `banUser`, `unbanUser`,
-    `removeUser`, behind `assertCan`) keep working.
+    behind `assertCan`) keep working. A login is deleted by the delete's own transaction
+    (`deleteLoginRow`), not `removeUser`.
   - The unused `adminClient` is gone from `auth-client.ts`.
   - `shared/lib/auth/auth.test.ts` fails if an upgrade adds an `/admin/` endpoint that
     isn't listed, and checks that a POST to set-role, update-user or impersonate-user
@@ -1492,6 +1632,10 @@ Brokers never see economics or owner pay. Views drop those fields without
   line says "not confirmed yet", since it isn't until they type its code, and a stand-in
   address reads "none"). Like a self-only role change,
   none of them count as history that blocks deleting a login made by mistake.
+- **Stops and deletes are logged** (since 2026-11-06): Stop being a captain or crew as a
+  role change on the person, with each trip's own captain or crew line; a delete as one
+  `person.deleted` on whoever did it, name only, since the deleted record's own events
+  go with it (section 6).
 - **Old sessions go.** The daily job's `clear-old-sessions` step deletes sessions that
   expired more than 30 days ago, up to 1,000 a run, keeping each person's newest (the
   People list's "Last activity" reads it). Better Auth deletes an expired
@@ -1577,7 +1721,11 @@ show them.
 code and from the lists below: `notImplemented` (11.2), `findTripIdByNumber`,
 `getCosts` and `insertLegacyQuoteLink` (11.7), `listRefundsForTrip` (11.9),
 `upcomingDepartures` and the `getUpcomingTrips` door (11.13, 11.15), `createBroker`
-and the commissions use-case barrel (11.13), and the `getBoatRates` door (11.15).
+(11.13; a later one, for a broker record with no login, went again on 2026-11-06 when
+Add person > Broker started making the login), and the `getBoatRates` door (11.15).
+The commissions use cases have a barrel again (`features/commissions/use-cases/index.ts`,
+the ones doors call); `recordRoleChange` still imports `ensure-broker-for-user.ts` and
+`retire-broker-for-user.ts` by file.
 
 **Added in the cleanup.** The doors that made an outside call now call a flow (1.5):
 the phone sign-in, billing portal and upload flows in 11.17, and `billingPortalUrl`
@@ -2449,11 +2597,38 @@ export const updateBoatBookingSettings: UseCase<{ boatId: string; patch: BoatBoo
 
 // features/commissions/queries/brokers.reads.ts + brokers.writes.ts
 export const isBrokerSql: SQL;   // an outside record whose login isn't an admin's: the only kind that has clients and earns
-export function listBrokers(q: Queryable): Promise<{ id: string; name: string; userId: string | null; isTeam: boolean; loginIsAdmin: boolean; defaultCommissionBps: number | null }[]>;
+export function listBrokers(q: Queryable): Promise<{ id: string; name: string; userId: string | null; isTeam: boolean; loginIsAdmin: boolean;
+  defaultCommissionBps: number | null }[]>;                                       // active records, A to Z (Broker rates filters them)
+export function findLoginByEmail(q: Queryable, email: string): Promise<{ id: string; roles: Role[]; deactivated: boolean;
+  emailVerified: boolean } | null>;
+export function findLoginlessBrokerByEmail(q: Queryable, email: string): Promise<{ id: string } | null>;   // outside, no login; active first
+export function brokerHistory(q: Queryable, brokerId: string): Promise<{ commissions: number; clients: number }>;
 export function insertBroker(tx: Tx, r: typeof brokers.$inferInsert): Promise<{ id: string }>;
-// features/commissions/use-cases/{ensure,retire}-broker-for-user.ts (no barrel: recordRoleChange in features/users imports each file)
-export const ensureBrokerForUser: UseCase<{ userId: string }, { brokerId: string }>;    // when the broker role is granted; reuses a retired row; an admin's is a team record
+export function linkBrokerToUser(tx: Tx, brokerId: string, userId: string, login: { name: string; email: string | null; phone: string | null }): Promise<boolean>;
+  // only while user_id IS NULL and not a team record: false when someone else got it
+export function lockBroker(tx: Tx, id: string): Promise<BrokerRecord>;          // FOR UPDATE; 404 when none
+export function removeBroker(tx: Tx, id: string): Promise<void>;                // check brokerHistory under lockBroker first
+// features/commissions/queries/commission-lines.reads.ts (2026-11-06): the one owed and paid rule
+export function loadCommissionLines(q: Queryable, o: { brokerId?: string }, now: Date): Promise<{ rows: CommissionLineRow[]; lines: CommissionLine[] }>;
+  // Money > Commissions, the broker's Earnings and the Broker panel all read it (worked out again, not the stored snapshot)
+export function loadBrokerTotals(q: Queryable, o: { brokerId?: string }, now: Date): Promise<Map<string, CommissionTotals>>;
+  // each broker's totals by that rule today (Earnings' lines): the Broker panel, People > Brokers' Owed and Paid this year,
+  // and Broker rates' "owed" for a record with no login; owedOf(t) = locked + estimate
+// features/commissions/queries/broker-panel.reads.ts (2026-11-06)
+export function loadBrokerPanel(q: Queryable, o: { brokerId: string; userId: string | null }, now: Date): Promise<BrokerPanelVM>;
+  // show: "earns" | "team" | "former" | null; rate, Zelle, owed, paid this year, clients (at most 50)
+// features/commissions/use-cases/{ensure,retire}-broker-for-user.ts (recordRoleChange in features/users imports each file)
+export const ensureBrokerForUser: UseCase<{ userId: string; takeOverByEmail?: boolean },
+  { brokerId: string; reused: boolean; earlier: EarlierBroker | null }>;
+  // when the broker role is granted: their record, else an outside one with no login and their email taken over (never a
+  // team record; only for a confirmed email, or takeOverByEmail from Add person), else a new one (a team record for an admin)
 export const retireBrokerForUser: UseCase<{ userId: string }, void>;                    // when it's taken away; it takes no new clients or work, and its clients stay linked
+// features/commissions/use-cases (the barrel, index.ts: the ones doors call)
+export const addBrokerLogin: UseCase<{ userId: string; rateBps: number }, { brokerId: string; reused: boolean }>;
+  // Add person > Broker after Better Auth made the login: the record, the role change and the rate (team:manage, commission:manage)
+export const updateBroker: UseCase<{ brokerId: string; patch: BrokerPatch }, void>;     // rate, Zelle, a login-less record's contact; broker.changed
+export const setBrokerActive: UseCase<{ brokerId: string; active: boolean }, void>;      // a record with no login; broker.changed on the admin
+export const deleteBroker: UseCase<{ brokerId: string }, { name: string }>;             // no login, no commissions, no clients; person.deleted
 ```
 
 ### 11.14 Jobs (`features/jobs`)
@@ -2484,7 +2659,10 @@ Each door has a matching `*.actions.ts`.
 |---|---|
 | `features/trips/trips-board.data.ts` (W3-1) | `claimTripFromBoard(id)`, `assignTripFromBoard(id, userId)`, `getAssignChoices({ customerId?, assignedId? })` (the admins, the guest's broker, whether the viewer moves brokers and whether it's a broker's now). The board by stage (`getTripsBoard`, `getBoardCounts`) is gone: the Trips list is `features/pipeline` (11.18), and wave 5 moved the assistant onto it. |
 | `features/inquiries/inquiries.data.ts` (W3-1) | `listInquiries(raw)`, `getInquiryPage(id)`, `saveLead(raw)`, `claimInquiry(id)`, `assignInquiry(id, userId)`, `replyToLead(raw)`, `addInquiryNote(raw)`, `closeInquiry(raw)`, `reopenInquiry(id)`, `convertInquiry(raw)` |
-| `features/customers/customers.data.ts` (W3-1) | `updateCustomer(raw)`, `setClientBroker(raw)` (the person page's Broker row; `commission:manage`), `searchCustomersForComposer(text)`. The guest list and page are People's (11.18). |
+| `features/customers/customers.data.ts` (W3-1) | `updateCustomer(raw)`, `setClientBroker(raw)` (the person page's Broker row; `commission:manage`), `deleteGuest(raw)` (2026-11-06: a guest record added by mistake, with its login when it has one; section 9), `searchCustomersForComposer(text)`. The guest list and page are People's (11.18). |
+| `features/commissions/brokers.data.ts` (2026-11-06) | `addBroker(raw)` (Add person > Broker; `EmailHasLogin` when the email is a login's), `updateBrokerRecord(id, patch)` (rate, Zelle, a login-less record's contact; `commission:manage`), `setBrokerRecordActive(id, active)` and `deleteBrokerRecord(id)` (a record with no login; `commission:manage`) |
+| `features/profiles/profiles.data.ts` | `promoteToCaptain(userId, raw, setUpEmail?)` and `promoteToCrew(…)` (notes only since 2026-11-06), `endJob(raw)` (Stop being a captain or crew; `user:set-role` and `trip:confirm`), `updateCaptainDetails(userId, raw)`, `getCrewOptions()` |
+| `features/users/user.data.ts` | `createUser(raw)` (Add person > Staff, Captain, Crew), `updateUserDetails(id, input)`, `setUserAccess(id, roles)`, `sendUserPasswordEmail(id)`, `setUserDeactivated(id, deactivated)`, `deleteUser(id)` (with their guest record and empty broker record, in one transaction; section 9), and `assertMayDeleteLogin`, which `deleteGuest` shares |
 | `features/customers/clients.data.ts` (2026-11-05) | `showsClients()` (the Clients pill), `getMyClients()` (`ClientsVM`), `addClient(raw)`: a broker's Clients, `customer:view` to read and `customer:edit` to add |
 | `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
 | `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
@@ -2626,15 +2804,19 @@ export function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: b
 // domain/people.ts (pure): role chips, pills and filters, rolesOfPerson, resolveCanonicalPerson, personHref,
 //   formatBps, parsePercentToBps
 // queries/people.reads.ts: listPeople, findPersonIds, guestNumbers, ownerNumbers, crewNumbers, brokerNumbers,
-//   staffNumbers, listCustomerLeads, listCrewWork, getCaptainLicense, brokerCommissionTotals, listOwnerWaiting
+//   staffNumbers, listCustomerLeads, listCrewWork, getCaptainLicense, listOwnerWaiting
+//   (brokerCommissionTotals went on 2026-11-06: the Broker panel reads loadBrokerPanel, 11.13)
 // people.data.ts
 export function listPeoplePage(raw: unknown): Promise<PeopleListVM>;
-export function getPersonPage(rawId: string): Promise<PersonPageResult>;         // the timeline merges the guest's and a broker's (11.11)
+export function getPersonPage(rawId: string): Promise<PersonPageResult>;         // the timeline merges the guest's and a broker's (11.11);
+  // since 2026-11-06 also brokerPanel (loadBrokerPanel), jobs (the trips Stop would take them off), brokerOpenTrips
+  // (the Deactivate dialog's), and can.delete / can.deactivateRecord
 export function addGuest(raw: unknown): Promise<{ customerId: string; created: boolean }>;
 // owner-face.data.ts
 export function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceExtras>; // who's waiting on the owner, their timeline
-// Broker records are written through features/commissions/brokers.data.ts:
-//   createBrokerRecord(raw), updateBrokerRecord(id, patch); updateBroker logs broker.changed (wave 5)
+// Broker records are written through features/commissions/brokers.data.ts (11.15): addBroker(raw),
+//   updateBrokerRecord(id, patch), setBrokerRecordActive(id, active), deleteBrokerRecord(id); updateBroker logs
+//   broker.changed (wave 5). createBrokerRecord (a record with no login) went on 2026-11-06.
 
 // ── features/money (wave 1): the Money pill ─────────────────────────────────────────
 // domain/money-groups.ts (pure): groupToCollect, groupToPay, DUE_SOON_DAYS, AUTO_HORIZON_DAYS

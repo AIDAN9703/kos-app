@@ -20,6 +20,15 @@ export async function lockCustomer(tx: Tx, id: string): Promise<CustomerRow> {
 }
 
 /**
+ * Deletes a guest record. Its own events go with it (event.customer_id
+ * cascades); a trip or lead on it refuses (restrict), so the use case checks
+ * its history first (guestHistory).
+ */
+export async function deleteCustomer(tx: Tx, id: string): Promise<void> {
+  await tx.delete(customers).where(eq(customers.id, id));
+}
+
+/**
  * Serializes "find or create" for one email or phone, so two requests at once
  * can't both create the same customer. Held until the transaction ends.
  */

@@ -1,7 +1,7 @@
-import { asc, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { brokers, users } from "@/database/schema";
-import { hasAdminRole, parseRoles } from "@/shared/lib/auth/permissions";
+import { brokers, commissions, customers, users } from "@/database/schema";
+import { hasAdminRole, parseRoles, type Role } from "@/shared/lib/auth/permissions";
 
 /**
  * WHERE clause on a broker record joined to its login (users): a broker,
@@ -10,7 +10,7 @@ import { hasAdminRole, parseRoles } from "@/shared/lib/auth/permissions";
  */
 export const isBrokerSql: SQL = sql`(NOT ${brokers.isTeam} AND NOT (string_to_array(coalesce(${users.role}, ''), ',') && ARRAY['admin', 'superadmin']))`;
 
-/** The active broker records: the team first, then by name. */
+/** The active broker records, by name. */
 export async function listBrokers(q: Queryable): Promise<
   {
     id: string;
@@ -34,11 +34,74 @@ export async function listBrokers(q: Queryable): Promise<
     .from(brokers)
     .leftJoin(users, eq(users.id, brokers.userId))
     .where(eq(brokers.isActive, true))
-    .orderBy(desc(brokers.isTeam), asc(brokers.name), asc(brokers.id));
+    .orderBy(asc(brokers.name), asc(brokers.id));
   return rows.map(({ role, ...b }) => ({
     ...b,
     loginIsAdmin: role !== null && hasAdminRole(parseRoles(role)),
   }));
+}
+
+/** The login with this email (any case), with its roles, whether it's deactivated and whether its email is confirmed, or null. */
+export async function findLoginByEmail(
+  q: Queryable,
+  email: string
+): Promise<{ id: string; roles: Role[]; deactivated: boolean; emailVerified: boolean } | null> {
+  const [row] = await q
+    .select({
+      id: users.id,
+      role: users.role,
+      banned: users.banned,
+      emailVerified: users.emailVerified,
+    })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${email.trim().toLowerCase()}`)
+    .limit(1);
+  return row
+    ? {
+        id: row.id,
+        roles: parseRoles(row.role),
+        deactivated: Boolean(row.banned),
+        emailVerified: row.emailVerified,
+      }
+    : null;
+}
+
+/**
+ * An outside broker record with no login and this email (any case), the
+ * active one first, then the oldest: the one a new broker login takes over.
+ * A team record is payroll history and is never taken over.
+ */
+export async function findLoginlessBrokerByEmail(
+  q: Queryable,
+  email: string
+): Promise<{ id: string } | null> {
+  const [row] = await q
+    .select({ id: brokers.id })
+    .from(brokers)
+    .where(
+      and(
+        isNull(brokers.userId),
+        eq(brokers.isTeam, false),
+        sql`lower(btrim(${brokers.email})) = ${email.trim().toLowerCase()}`
+      )
+    )
+    .orderBy(desc(brokers.isActive), asc(brokers.createdAt), asc(brokers.id))
+    .limit(1);
+  return row ?? null;
+}
+
+/**
+ * What keeps a broker record: its commissions (any status, cancelled ones
+ * too: commission.broker_id restricts) and its clients (customer.broker_id).
+ */
+export async function brokerHistory(
+  q: Queryable,
+  brokerId: string
+): Promise<{ commissions: number; clients: number }> {
+  const { rows } = await q.execute<{ commissions: number; clients: number }>(sql`
+    select (select count(*) from ${commissions} where ${commissions.brokerId} = ${brokerId})::int as commissions,
+      (select count(*) from ${customers} where ${customers.brokerId} = ${brokerId})::int as clients`);
+  return { commissions: Number(rows[0]?.commissions ?? 0), clients: Number(rows[0]?.clients ?? 0) };
 }
 
 /** The broker row linked to a user (one at most: broker.user_id is unique). */
@@ -55,11 +118,16 @@ export async function findBrokerByUser(
 
 /** The login is an admin or a super admin: on the team, so their broker record never earns (isBrokerSql). */
 export async function loginIsAdmin(q: Queryable, userId: string): Promise<boolean> {
-  const [row] = await q.select({ role: users.role }).from(users).where(eq(users.id, userId));
-  return hasAdminRole(parseRoles(row?.role));
+  return hasAdminRole(await loginRoles(q, userId));
 }
 
-/** What a new broker row copies from the user's account. */
+/** The roles a login holds now (none when there's no such login). */
+export async function loginRoles(q: Queryable, userId: string): Promise<Role[]> {
+  const [row] = await q.select({ role: users.role }).from(users).where(eq(users.id, userId));
+  return row ? parseRoles(row.role) : [];
+}
+
+/** What a new broker row copies from the user's account, and whether its email is confirmed. */
 export async function getUserContact(
   q: Queryable,
   userId: string
@@ -68,6 +136,7 @@ export async function getUserContact(
   firstName: string | null;
   lastName: string | null;
   email: string;
+  emailVerified: boolean;
   phone: string | null;
 } | null> {
   const [row] = await q
@@ -76,6 +145,7 @@ export async function getUserContact(
       firstName: users.firstName,
       lastName: users.lastName,
       email: users.email,
+      emailVerified: users.emailVerified,
       phone: users.phoneNumber,
     })
     .from(users)
@@ -97,7 +167,8 @@ export interface BrokerRecord {
   createdAt: Date;
 }
 
-const brokerColumns = {
+/** A broker record's columns (getBroker, lockBroker). */
+export const brokerColumns = {
   id: brokers.id,
   userId: brokers.userId,
   name: brokers.name,

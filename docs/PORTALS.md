@@ -174,12 +174,14 @@ more often than that, Campaigns can come back as a seventh pill.
 
 ### 3.5 Admin and super admin
 The admin is one place for both. A super admin (Aidan and Luke) sees the same pages, with
-the buttons only they may press: refunds, owner payouts and an owner's Zelle, broker
-rates and Mark paid, moving a trip or lead to or from a broker, moving or unlinking a
-broker's client, Settings changes, and the team (the Access row, adding staff or a
-broker, and changing someone else's staff or broker login). An admin sees those as words
+the buttons only they may press: refunds, owner payouts and an owner's Zelle, a
+broker's rate and Zelle and Mark paid, moving a trip or lead to or from a broker, moving
+or unlinking a broker's client, Settings changes, and the team (the Access row, adding
+staff or a broker, changing someone else's staff or broker login, and deactivating or
+deleting a broker record). An admin sees those as words
 instead: "Waiting for a super admin" on Needs you, "A super admin sends it" on To pay,
-"Read-only" on Broker rates and Settings, "Super admin · refund $120" in Trips' Next,
+"A super admin sets broker rates." on a broker's page, "Read-only" on Settings, "Super
+admin · refund $120" in Trips' Next,
 "Only a super admin can move a broker's trip." on a broker's trip or lead, and a
 person's Broker row with no ⋯. Who holds which statement is ARCHITECTURE section 9.
 
@@ -263,7 +265,7 @@ a broker who adds clients: an admin who opens `/brokers` sees three.
 | **Trip page** | <ul><li>The same page. The money card shows the guest half and payments, then one line: **"Your commission $97.62 · estimate until the trip is done"**</li><li>No owner pay, no margin, no costs</li><li>Until it's booked (Requested or Quoted), the broker changes its details, boats and price (at the rate card or above; a new length is priced from its rate as it's saved) and adds notes; once booked, no pencils. The quote, the pay link and Email or Text to the guest go at any stage.</li><li>The team's, so not shown (2026-11-03): Record payment, Captain and Crew, Discount, and in ⋯ Mark lost, No-show, Reopen, Pay later and Cancel</li><li>The owner line shows the answer state ("Asked 40 min ago · answer by 6:00 PM") and "The KOS team confirms with the owner."; **Ask again** and **Answer for the owner** are the team's (`trip:confirm`)</li><li>**Owner contacts:** brokers see no owner's name or phone, so they can't go around KOS (2026-11-03).</li><li>**The timeline** has no team alerts, only their own commission's lines, and another broker who had the trip reads "another broker" (2026-11-05)</li></ul> |
 | **Lead page** | <ul><li>The admin's lead face for their own leads: Reply, Build the trip, Close</li><li>A lead whose guest a super admin has since moved or unlinked can still be read and answered, but not built: "This guest isn't your client any more. Ask the team."</li><li>A lead that became a trip they can't open reads only, names no trip, and says "This lead became a trip the KOS team handles now."</li></ul> |
 | **New trip or lead** | <ul><li>The admin's composer, without Discount, Assigned to (it's theirs) or "I already have the owner's OK"; an Ask boat reads "The owner is asked first."</li><li>The guest box finds only their own clients ("Pick a client"). A new guest typed in becomes their client. Another guest's email or phone is refused at save, shown at the guest box: "Already a KOS guest. Ask the team."</li><li>A charter typed under the boat's rate, or for a length with no rate, is a hard warning in the price panel</li><li>The channel list has no Boatsetter or GetMyBoat (no service fee: the team's), unless the lead came in by it</li><li>Saving alerts the team, never the broker</li></ul> |
-| **Earnings** `/brokers/earnings` | <ul><li>Owed to you, Paid this year</li><li>One row per trip: Estimate → Owed → Paid. A row opens its trip while the trip is assigned to them.</li><li>Your rate, paid by Zelle; no rate yet reads "Not set", and a team or admin's record reads "None" (the team doesn't earn)</li><li>The first screen behind `commission:view-own`</li></ul> |
+| **Earnings** `/brokers/earnings` | <ul><li>Owed to you, Paid this year</li><li>One row per trip: Estimate → Owed → Paid. A row opens its trip while the trip is assigned to them.</li><li>Your rate, paid by Zelle: "Paid by Zelle to (305) 555-0142" once a super admin has set their Zelle on their page (brokers don't enter it themselves; since 2026-11-06), else "Paid by Zelle". No rate yet reads "Not set", and a team or admin's record reads "None" (the team doesn't earn)</li><li>The first screen behind `commission:view-own`</li></ul> |
 
 ### 5.2 Broker URL map
 
@@ -1031,22 +1033,41 @@ An admin who opens `/brokers/calendar` sees the same.
 
 **Regions:** a toolbar, then the table. The toolbar holds:
 - "People" and a round gold **+**. The sheet asks for name, email, phone and "What are
-  they?" (Guest · Owner · Captain · Crew · Broker · Staff). Owner opens the owner sheet;
-  Broker can skip the login, but a broker with no login has no clients and earns
-  nothing. On the Owners pill the + is **New owner** and opens the New
+  they?" (Guest · Owner · Captain · Crew · Broker · Staff). Owner opens the owner sheet.
+  On the Owners pill the + is **New owner** and opens the New
   owner sheet straight away (`?role=owner&new=1`); everywhere else, and from the top
   bar's + menu, it opens Add person.
+  - **Broker** and **Staff** show only to a super admin (since 2026-11-06).
+  - **Broker** takes a first and last name, an email, an optional phone and a required
+    **Commission %** ("Give their rate: with none, their trips earn nothing."). One save
+    makes their login with the broker role and their outside broker record at that rate,
+    then emails them how to sign in ("You've been added to KOS Yachts as a broker.").
+    An older broker record with no login and that email (never a team one, never one
+    with a login) becomes theirs: the same record, at the rate typed, active again; the
+    toast says so. An email that's already a login's is refused on the Email field, with
+    **Open their page** ("They already have a login: open their page and turn on Broker
+    in Access."; a broker, an admin and a deactivated login each get their own words).
+  - **Staff** is Admin or Super admin. A broker isn't added as staff, and one login
+    can't be both an admin and a broker (admins don't earn).
+  - **Captain** and **Crew** make the login, then the page opens Make a captain or Make
+    crew, which ask for notes only. A captain's license goes in Captain details later;
+    a trip still refuses a captain with no license expiry on file.
 - the search pill
 - pills: **Everyone · Guests · Owners · Crew · Brokers · Staff · Mailing list**
-- filters: Email list OK, Texts OK, Has a login, Deactivated
+- filters: Email list OK, Texts OK, Has a login, Deactivated (Crew, Brokers and Staff
+  offer Deactivated only: everyone listed there signs in)
 
 **Rows** (rebuilt 2026-10-30: Everyone is people only)
 - **Everyone lists people only,** one row per person: a customer joined to its login; a
-  login with no customer (staff, captains); a broker with no login. A person who only
+  login with no customer (staff, captains); an older broker record with no login (Broker
+  chip, "No login"; no screen makes one since 2026-11-06, and its ⋯ deletes it). A person who only
   uses the owner portal gets a row too, with the pink Owner chip. The Owner chip means
   "on an owner account's team"; their page says which ("Owner of Test Owner").
 - **Staff lists the super admins and admins only,** each with a Super admin or an Admin
   chip. A broker who signs in is under Brokers.
+- **Brokers lists outside brokers who sign in** (the broker role, not an admin, not a team
+  record; since 2026-11-06), deactivated ones too with their red chip. A broker record
+  with no login is only under Everyone.
 - **Owners lists the owner accounts only,** the businesses KOS pays, one row per owner
   record named by the business ("Bayview Marine LLC"). They're never in Everyone, and a
   row opens the owner face.
@@ -1063,7 +1084,7 @@ An admin who opens `/brokers/calendar` sees the same.
 | Guests | Person · Email · Phone · Trips · Booked value · Last trip |
 | Owners | Owner (+ "Kept by KOS") · Phone · Boats · Paid by (Direct deposit / Zelle / **Not set** in amber) · Owed now · **People** |
 | Crew | Person · Captain or Crew · Next trip · Trips this month · License expires |
-| Brokers | Broker · Team or Outside · Commission % ("Doesn't earn" for a team record, one with no login, or an admin's) · Owed · Paid this year |
+| Brokers | Broker · Phone · Commission ("Not set" with no rate) · Owed · Paid this year (Team or Outside went on 2026-11-06) |
 | Staff | Person · Super admin or Admin · Open leads and trips |
 
 **The Owners pill's People column** (it replaced Portal on 2026-10-30) names the account's
@@ -1077,9 +1098,8 @@ ways.
 - Maria Alvarez · Guest · maria.alvarez@example.com · (305) 555-0118 · Nov 5
 - Rob Hale · Owner · rob@bayview-marine.example · (305) 555-0172 · Nov 5
 - Dan Ortiz · Captain · Nov 4
-- Coastline Concierge · Broker · No login · Oct 18
+- Coastline Concierge · Broker · Oct 18
 - Jane Park · Admin · Nov 5
-- Ana Ruiz · Admin · Broker · Nov 5
 
 **Actions:** a row opens the person page (Everyone and the people pills) or the owner face
 (Owners). ⋯ in the header has "Import a list" (moved from Marketing).
@@ -1145,7 +1165,8 @@ month. No Team, no payout setup, no invite.
     the earliest of the guest record, the login and the broker record; "Owner of" and
     "Manages" link to the owner face. (The old "Booked online" is gone.)
   - On the right: the gold **New trip for Maria** (guests who aren't deactivated; full
-    width on a phone) and ⋯ (people with a login). The row only shows when it has a
+    width on a phone) and ⋯: a login's, or, since 2026-11-06, a guest or broker record's
+    with no login (below). The row only shows when it has a
     button. The middle stays empty on purpose: no headline numbers.
   - Along the bottom, the contact band (`ContactLine`): email and phone copy on click,
     hidden when there's neither. A deactivated login's "They can't sign in" line comes
@@ -1168,26 +1189,74 @@ month. No Team, no payout setup, no invite.
        KOS's guest), a dialog that picks among the brokers who take clients now, and,
        red and last after a line, **Unlink**, which asks first. Both say the guest's
        trips and leads so far don't move; new ones follow the link.
-    2. **Login details:** first the **Access** row ("Super admin and broker", "Admin",
-       "Broker" or "No admin or broker access"), whose pencil opens the admin, super admin
+    2. **Login details:** first the **Access** row ("Super admin", "Admin", "Broker" or
+       "No admin or broker access"), whose pencil opens the admin, super admin
        and broker checklist in the row with Save and Cancel (only for a super admin,
-       `team:manage`; Super admin ticks Admin too); then Signs in with, and How they
-       sign in. No Joined row; the header says it.
-    3. **Consent** (read-only)
-    4. **Captain details**
-    5. **Crew notes**
+       `team:manage`; Super admin ticks Admin too; Admin and Broker together is refused:
+       "Admins don't earn commission: pick Admin or Broker, not both."); then Signs in
+       with, and How they sign in. No Joined row; the header says it.
+    3. **Broker** (since 2026-11-06), on an outside broker's page, wherever their page is
+       (their guest record's when they have one):
+       - **Rate** and **Zelle**: a super admin's pencils (the rate's hint: "Of what KOS
+         keeps. A booked trip keeps the rate it was booked at."); an admin reads them,
+         with "A super admin sets broker rates." Saving logs the change on the broker's
+         Activity, and Mark paid then names that Zelle.
+       - **Owed** (with "$X locked · $Y estimate"), **Paid this year** and **Clients**
+         (a count; the list is the Clients tab), worked out the way Money > Commissions
+         and the broker's Earnings do. The aside links to Commissions, where Mark paid
+         stays.
+       - A record that can't earn (the team's, an admin's) gets one line, "Doesn't earn:
+         on the KOS team". A former broker (the role taken away) still owed something or
+         paid this year keeps the panel read-only, under "No longer a broker". A broker
+         record with no login keeps its name, email, phone and notes on Details, and has
+         no panel.
+    4. **Consent** (read-only)
+    5. **Captain details**
+    6. **Crew notes**
   - **Right: one Activity panel** with pills **Activity · Trips N · Next 30 days N ·
-    Assigned N**, each only when it applies (a plain "Activity" title when it's alone).
+    Assigned N · Clients N**, each only when it applies (a plain "Activity" title when it's alone).
+    Clients (since 2026-11-06) lists a broker's clients by name, each with their trips
+    with the broker and the next one; it opens the client's page.
     Trips follows the guest rule (open leads first, then trips, then closed leads, with
     "All N" linking to the Trips list); Next 30 days is for captains and crew, Assigned
     for staff, each only when it has rows. It opens on Activity unless Activity is empty
     and another pill has rows. From large screens it's at most one screen tall and
     scrolls inside.
+- **The ⋯ menus** (since 2026-11-06; destructive items red, after a line, Delete last):
+  - **A login's:** the password email that fits, Make a captain, Make crew, Reactivate;
+    then **Stop being a captain**, **Stop being crew**, Deactivate and **Delete
+    permanently**.
+  - **Stop being a captain / Stop being crew** (admins and super admins): the dialog
+    lists the upcoming trips they're on (open trips, Requested to Confirmed, not hidden
+    until paid, not started, the boat still on it) and warns that saving takes them off.
+    Saving takes them off those trips (a captain is told, as when staff take a captain
+    off, and each trip then needs a captain), sets their captain or crew profile
+    Inactive with the license and notes kept, removes the role and logs it. The toast
+    names the trips. Make a captain or Make crew shows again, and works.
+  - **Deactivate** on a broker's login lists their open trips, which stay assigned to
+    them; reassigning is the team's, from each trip.
+  - **Delete** shows only when nothing would be lost: a guest record with no trips or
+    leads (hidden ones too), no emails or texts sent, nothing on the email or text list
+    (consent, an opt-out, a Resend contact), not on an owner's team. A broker's client
+    is a super admin's to delete ("They're Coastline Concierge's client: a super admin
+    can delete them.", said to an admin in Delete's place in the ⋯, as "They're on an
+    owner's team: remove them there first." is). A guest with a login goes with the
+    login, in the same save, and a login's empty
+    broker record goes with it; a broker record with commissions or clients keeps the
+    login. A staff or broker login is a super admin's; never your own. Each delete is
+    logged once, on whoever did it, with the name only (`person.deleted`); no Activity
+    panel shows it yet.
+  - **A guest record with no login:** Delete guest. **A broker record with no login**
+    (super admins): Reactivate, or Deactivate (marked deactivated; anything owed stays
+    payable; adding them again through Add person > Broker reactivates it), and Delete
+    broker while it has no commissions and no clients.
 - **Who changes what:** admin and broker access is the Access row; captain and crew the ⋯
-  menu; an owner's team the owner face's Team block; a guest's broker the Broker row's ⋯
-  (super admins); a broker's usual rate and team or outside **Money > Commissions >
-  Broker rates** (9.9). A broker's name, email, phone and notes stay on Details.
-- **Gone from the page:** the Commission panel, the Email and Call pills, the chip
+  menu, Stop included; an owner's team the owner face's Team block; a guest's broker the
+  Broker row's ⋯ (super admins); a broker's rate and Zelle the **Broker** panel (super
+  admins; since 2026-11-06). A broker record with no login keeps its name, email, phone
+  and notes on Details.
+- **Gone from the page:** the old Commission panel (the Broker panel took its place on
+  2026-11-06), the Email and Call pills, the chip
   pencil, "Booked online", the separate Trips, Next 30 days and Assigned panels (now
   pills), and the narrow-page layout for people with little work.
 
@@ -1291,24 +1360,19 @@ it" in its place), each group only when it has rows:
   earns nothing new.
 - Empty: "No commissions yet. When a trip assigned to a broker is booked, their
   commission shows here."
-- **Broker rates** (built 2026-10-30; the rate used to be on each broker's person page).
-  The tab is two columns, 8/4, with this panel on the right (an `<aside>`, anchor
-  `#broker-rates`); on a phone it comes after payroll and the broker panels.
-  - It lists every active broker record, team first then A to Z, including brokers with
-    no commission yet.
-  - One pencil row each: the name, then "10% · Outside · Paid by Zelle", or "No rate set ·
-    Outside · No commission until it has one". Only an outside broker who signs in, and
-    isn't an admin, has clients and earns (2026-11-05); any other record reads "Team ·
-    Doesn't earn", "No login · Doesn't earn" or "Admin · Doesn't earn".
-  - The pencil ("Edit rate for {name}") opens **Commission %, empty for none** (hint:
-    "Of what KOS keeps. A booked trip keeps the rate it was booked at.") and the **Team
-    or outside** pills (hint: "Only an outside broker who signs in, and isn't an admin,
-    has clients and earns."). The server refuses Team for a broker with clients, and
-    Outside for an admin's record. Save sends both in one `updateBrokerAction` call,
-    which logs the change on the broker's timeline.
-  - Read-only (no pencils, "Read-only" in the aside) without `commission:manage` (super
-    admins), and so is Mark paid: an admin reads "Payable now" instead. With
-    no brokers: "No brokers yet. Add one from People, as staff with the Broker role."
+- **Broker rates** (built 2026-10-30; read-only since 2026-11-06, when the rate moved to
+  the broker's Broker panel). The tab is two columns, 8/4, with this panel on the right
+  (an `<aside>`, anchor `#broker-rates`); on a phone it comes after payroll and the
+  broker panels.
+  - It lists the brokers who can earn (an outside broker who signs in, and isn't an
+    admin), A to Z, those with no commission yet too, and an older record with no login
+    while it's still owed something ("No login · Doesn't earn"). Team and admin records
+    aren't listed, nor a deactivated record.
+  - One row each: the name, then "10% · Paid by Zelle", or "No rate set · No commission
+    until it has one". The row opens the broker's page; the aside reads "Set on their
+    page".
+  - Mark paid is a super admin's (`commission:manage`): an admin reads "Payable now"
+    instead. With no brokers: "No brokers yet. Add one from People: + then Broker."
   - The rates load on their own, with their own Retry, so a failure doesn't hide the
     board.
 
@@ -1650,7 +1714,9 @@ Wave 0 took 0090 (`0090_kos-fleet`, 12.5), so this one is 0091 or later.
   admin reassigns the trip. Team records (`broker.is_team`) earn nothing; their
   older commissions were paid through payroll. `broker.default_commission_bps` gets a
   UI. A broker record may have no login (`broker.user_id` is nullable), but then it has
-  no clients and earns nothing.
+  no clients and earns nothing. Since 2026-11-06 no screen makes a team record or one
+  with no login (Add person > Broker makes the login with the record); older ones keep
+  their history, and one with no login can be deactivated or deleted from its ⋯.
 - **People** is a UI union over `customer` joined to `user`, `owner_account` and `broker`. **The
   pipeline** is a union over `inquiry` and `trip`. No new tables.
 
@@ -1925,12 +1991,13 @@ and BACKLOG section 1 lists it:
     - Guest
     - Owner: the owner sheet
     - Captain or Crew: a login, then their profile
-    - Broker: a record with no login
+    - Broker: a record with no login (since 2026-11-06: a login with its rate, 9.6)
     - Staff
   - **The person page,** `/admin/people/[id]`, takes a customer, user or broker id and
     redirects to the canonical one (3.4).
     - Blocks: Details (row editing, as on the old Users page), Trips and leads, Work,
-      Commission (rate % and team or outside), Owner of, Consent and Timeline.
+      Commission (rate % and team or outside; since 2026-11-06 the Broker panel, 9.7),
+      Owner of, Consent and Timeline.
     - A guest's gold button is New trip for {name}.
   - **The owner face,** `/admin/people/owners/[id]`.
     - The header says how they're paid and who uses the portal.

@@ -1,66 +1,66 @@
 import "server-only";
 
 /**
- * Captain profile: promote-from-admin, and the person page's detail edits.
+ * Captain profile: Make a captain, and the person page's detail edits.
  * Who may be put on a trip as captain is assignCaptain's check
- * (features/trips/domain/crew-rules).
+ * (features/trips/domain/crew-rules). Stop being a captain sets the profile
+ * INACTIVE inside its use case (queries/profiles.writes.ts).
  */
 
 import { db } from "@/database/client";
-import { captainProfiles, type captainStatusEnum } from "@/database/schema";
+import { captainProfiles, users, type captainStatusEnum } from "@/database/schema";
 import { eq } from "drizzle-orm";
 import type { CaptainDetailsPatch } from "@/features/profiles/captain-details.validation";
 import { licenseExpiryAt } from "@/features/profiles/captain-license";
 import type { PromoteCaptainFormInput } from "@/features/profiles/promote-captain.validation";
 import { addUserRole } from "@/features/users/user-access.service";
-import type { Role } from "@/shared/lib/auth/permissions";
+import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { UserFacingError } from "@/shared/lib/errors";
 
 type CaptainStatus = (typeof captainStatusEnum.enumValues)[number];
 
-/** Profiles in these states cannot be overwritten by admin promote (already captain or restricted). */
+/** Already a captain, while they hold the role: Make a captain refuses these. */
 const NON_PROMOTABLE_CAPTAIN_STATUSES = new Set<CaptainStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
 
 class CaptainProfileService {
   /**
-   * Create or (re)activate a captain profile from admin promotion (with compliance fields).
-   * Sets status ACTIVE, verified by the admin, so the user appears in booking captain
-   * assignment. Re-promoting a PENDING or INACTIVE captain activates them; a field left
-   * blank keeps what's on file. Fails if profile is already ACTIVE, ON_LEAVE, or SUSPENDED.
+   * Make a captain (an admin): the captain role, and the profile ACTIVE,
+   * verified by the admin, so they show in the trip page's Captain picker.
+   * It asks only for notes (left blank, the notes on file stay); the license
+   * is added in Captain details, and one on file from before (someone
+   * stopped and made a captain again) is kept. Refused while they hold the
+   * role and the profile is ACTIVE, ON_LEAVE or SUSPENDED.
+   *
+   * Returns the roles before and after, for the door to log, or null when
+   * there's no such user (nothing is written).
    */
-  /** Returns the roles before and after (null: no such user), for the door to log. */
   async promoteFromAdmin(
     userId: string,
     data: PromoteCaptainFormInput,
     adminId: string
   ): Promise<{ before: Role[]; after: Role[] } | null> {
+    const [login] = await db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    if (!login) return null;
     const existing = await db.query.captainProfiles.findFirst({
       where: eq(captainProfiles.userId, userId),
+      columns: { status: true },
     });
-    if (existing && NON_PROMOTABLE_CAPTAIN_STATUSES.has(existing.status)) {
+    if (
+      existing &&
+      NON_PROMOTABLE_CAPTAIN_STATUSES.has(existing.status) &&
+      parseRoles(login.role).includes("captain")
+    ) {
       throw new UserFacingError("This user already has a captain profile.", 409);
     }
 
-    // A calendar day (the schema checked it), stored so it reads as that day in every region.
-    const expiryDay = data.licenseExpiry?.trim();
-    const licenseExpiry = expiryDay ? licenseExpiryAt(expiryDay) : null;
-
     const now = new Date();
+    const notes = data.adminNotes?.trim() || null;
     const payload = {
-      uscgLicensed: data.uscgLicensed || (existing?.uscgLicensed ?? false),
-      licenseType: data.licenseType?.trim() || existing?.licenseType || null,
-      licenseNumber: data.licenseNumber?.trim() || existing?.licenseNumber || null,
-      licenseExpiry: licenseExpiry ?? existing?.licenseExpiry ?? null,
-      emergencyContactName:
-        data.emergencyContactName?.trim() || existing?.emergencyContactName || null,
-      emergencyContactPhone:
-        data.emergencyContactPhone?.trim() || existing?.emergencyContactPhone || null,
-      yearsExperience: data.yearsExperience ?? existing?.yearsExperience ?? null,
-      city: data.city?.trim() || existing?.city || null,
-      state: data.state?.trim() || existing?.state || null,
-      zip: data.zip?.trim() || existing?.zip || null,
-      adminNotes: data.adminNotes?.trim() || existing?.adminNotes || null,
-      // An admin promoting someone is the verification.
+      // An admin making someone a captain is the verification.
       status: "ACTIVE" as const,
       verifiedAt: now,
       verifiedByUserId: adminId,
@@ -69,11 +69,15 @@ class CaptainProfileService {
 
     // The role is what opens the captain pages; the profile holds the details.
     const roles = await addUserRole(userId, "captain");
+    if (!roles) return null;
 
     if (!existing) {
-      await db.insert(captainProfiles).values({ userId, ...payload });
+      await db.insert(captainProfiles).values({ userId, ...payload, adminNotes: notes });
     } else {
-      await db.update(captainProfiles).set(payload).where(eq(captainProfiles.userId, userId));
+      await db
+        .update(captainProfiles)
+        .set({ ...payload, ...(notes ? { adminNotes: notes } : {}) })
+        .where(eq(captainProfiles.userId, userId));
     }
     return roles;
   }

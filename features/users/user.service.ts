@@ -1,7 +1,7 @@
 import "server-only";
 
 import { APIError } from "better-auth/api";
-import { and, desc, eq, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, like, or } from "drizzle-orm";
 import { headers } from "next/headers";
 
 import { db } from "@/database/client";
@@ -14,6 +14,7 @@ import {
 } from "@/database/schema";
 import { loginMarksOf } from "@/features/auth/queries/login-marks.reads";
 import { membershipsWithBoats } from "@/features/owner-accounts/owner-accounts.service";
+import { loginHasNoRecords } from "@/features/users/queries/login-history.reads";
 import {
   hasRoleSql,
   mergeAssignableRoles,
@@ -24,7 +25,6 @@ import { passwordEmailFor, signInState, type PasswordEmail } from "@/features/us
 import type { AssignableRole } from "@/features/users/user-roles.constants";
 import type { AdminUserAccount, LoginDetailChange } from "@/features/users/user.types";
 import type { CreateUserData, UpdateUserDetailsInput } from "@/features/users/user.validation";
-import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { auth } from "@/shared/lib/auth/auth";
 import { formatRoles, parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { displayName } from "@/shared/lib/auth/session-user";
@@ -98,53 +98,15 @@ class UserService {
   }
 
   /**
-   * True when nothing points at this person, so deleting them loses no
-   * history: no trips or inquiries as a customer, none worked by them, no
-   * boat they captained or crewed, no payment they recorded, no event they
-   * did or that's about them, no review they wrote. (Owner memberships go
-   * with them; the owner and its boats stay.) Events about them matter
-   * because event.subject_user_id cascades: deleting the login would take
-   * rows like "Captain: X" off a trip's timeline (SCHEMA-REVIEW 4.7), and
-   * the customer link a verified email makes, so those block.
-   *
-   * One kind doesn't: a change to the login's own access or details on
-   * nothing but the login itself (user.roles_changed, user.deactivated,
-   * user.reactivated or user.details_changed with no trip, inquiry,
-   * customer, owner or boat on the row). It only
-   * records the login's own access or details, nobody else's history shows it, and it
-   * goes with the login, so a login made by mistake through Add user (which
-   * logs the roles it was given) can still be deleted, deactivated first or
-   * not.
+   * True when deleting this login loses no history (loginHasNoRecords has the
+   * rule). `apartFromCustomer`: their guest record, deleted with them, whose
+   * own rows go with it.
    */
-  async hasNoRecords(id: string): Promise<boolean> {
-    const [row] = await db
-      .select({
-        used: sql<boolean>`(
-          EXISTS (SELECT 1 FROM customer c JOIN trip t ON t.customer_id = c.id WHERE c.user_id = ${id})
-          OR EXISTS (SELECT 1 FROM customer c JOIN inquiry i ON i.customer_id = c.id WHERE c.user_id = ${id})
-          OR EXISTS (SELECT 1 FROM trip WHERE staff_user_id = ${id})
-          OR EXISTS (SELECT 1 FROM inquiry WHERE staff_user_id = ${id})
-          OR EXISTS (SELECT 1 FROM trip_boat WHERE captain_user_id = ${id})
-          OR EXISTS (SELECT 1 FROM trip_boat_crew WHERE user_id = ${id})
-          OR EXISTS (SELECT 1 FROM payment WHERE recorded_by_user_id = ${id})
-          OR EXISTS (
-            SELECT 1 FROM event e
-            WHERE e.actor_user_id = ${id}
-              OR (
-                e.subject_user_id = ${id}
-                AND NOT (
-                  e.type IN (${EVENT_TYPES.ROLES_CHANGED}, ${EVENT_TYPES.USER_DEACTIVATED}, ${EVENT_TYPES.USER_REACTIVATED}, ${EVENT_TYPES.LOGIN_DETAILS_CHANGED})
-                  AND num_nonnulls(e.trip_id, e.trip_boat_id, e.inquiry_id, e.customer_id, e.owner_account_id, e.boat_id) = 0
-                )
-              )
-          )
-          OR EXISTS (SELECT 1 FROM review WHERE reviewer_id = ${id})
-        )`,
-      })
-      .from(users)
-      .where(eq(users.id, id))
-      .limit(1);
-    return row ? !row.used : false;
+  async hasNoRecords(
+    id: string,
+    opts: { apartFromCustomer?: string | null } = {}
+  ): Promise<boolean> {
+    return loginHasNoRecords(db, id, opts);
   }
 
   /**
@@ -320,17 +282,6 @@ class UserService {
     if (login?.kind !== "setup") return false;
     await this.sendPasswordEmail(login.email);
     return true;
-  }
-
-  /** Delete an account outright — only when nothing points at it (see hasNoRecords). */
-  async deleteUser(id: string): Promise<void> {
-    if (!(await this.hasNoRecords(id))) {
-      throw new UserFacingError(
-        "This person has trips or history, so they can't be deleted. Deactivate them instead.",
-        409
-      );
-    }
-    await auth.api.removeUser({ body: { userId: id }, headers: await headers() });
   }
 
   /** The admins a trip or an inquiry can be assigned to: active admins and super admins. */

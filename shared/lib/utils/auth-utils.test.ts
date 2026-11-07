@@ -146,6 +146,8 @@ describe("someone at a door that isn't theirs", () => {
     state.session = sessionFor(["captain"]);
     await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/profile\/captain$/);
     state.session = sessionFor(["crew"]);
+    await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/profile\/crew$/);
+    state.session = sessionFor(["customer"]);
     await expect(utils.requireBrokerPortal()).rejects.toThrow(/^REDIRECT \/profile$/);
   });
 
@@ -159,7 +161,22 @@ describe("someone at a door that isn't theirs", () => {
     await expect(utils.requireCaptain()).rejects.toThrow(/^REDIRECT \/profile$/);
   });
 
+  it("goes to their own area from the crew page, else the profile", async () => {
+    state.store = rendering("/profile/crew");
+    state.session = sessionFor(["captain"]);
+    await expect(utils.requireCrew()).rejects.toThrow(/^REDIRECT \/profile\/captain$/);
+    state.session = sessionFor(["admin"]);
+    await expect(utils.requireCrew()).rejects.toThrow(/^REDIRECT \/admin$/);
+    state.session = sessionFor(["customer"]);
+    await expect(utils.requireCrew()).rejects.toThrow(/^REDIRECT \/profile$/);
+  });
+
   it("is let in where they belong", async () => {
+    state.session = sessionFor(["crew"]);
+    await expect(utils.requireCrew()).resolves.toBeTruthy();
+    // A captain who is crew too keeps the crew page.
+    state.session = sessionFor(["captain", "crew"]);
+    await expect(utils.requireCrew()).resolves.toBeTruthy();
     state.session = sessionFor(["captain"]);
     await expect(utils.requireCaptain()).resolves.toBeTruthy();
     state.session = sessionFor(["broker"]);

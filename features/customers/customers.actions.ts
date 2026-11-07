@@ -48,3 +48,18 @@ export async function setClientBrokerAction(
     return actionError(error, "Couldn't change their broker.");
   }
 }
+
+/**
+ * The person page's ⋯ Delete on a guest record (with their login, when they
+ * have one). Every People page is refreshed: the person's page may sit at
+ * their login's id too.
+ */
+export async function deleteGuestAction(customerId: string): Promise<ActionResponse<null>> {
+  try {
+    await customerDoor.deleteGuest({ customerId });
+    revalidatePath("/admin/people", "layout");
+    return { success: true, data: null, message: "Deleted." };
+  } catch (error) {
+    return actionError(error, "Couldn't delete them.");
+  }
+}

@@ -1,16 +1,23 @@
-import { and, asc, eq, getTableColumns, gt, inArray, isNull, lt, ne } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, gt, gte, inArray, isNull, lt, ne } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import {
   boatRates,
   boats,
   captainProfiles,
+  crewProfiles,
   ownerAccounts,
   tripBoatCrew,
   tripBoats,
   trips,
   users,
 } from "@/database/schema";
-import type { OwnerApproval, RegionId, TripStage } from "@/shared/domain/values";
+import type { Job } from "@/features/profiles/end-job.validation";
+import {
+  OPEN_STAGES,
+  type OwnerApproval,
+  type RegionId,
+  type TripStage,
+} from "@/shared/domain/values";
 import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import type { BoatRuleFacts } from "../domain/boat-rules";
 import type { WorkerFacts } from "../domain/crew-rules";
@@ -101,6 +108,64 @@ export async function findCaptainClashes(
       )
     )
     .orderBy(asc(tripBoats.startsAt));
+}
+
+/** A trip boat someone works on that hasn't started (listUpcomingJobBoats). */
+export interface UpcomingJobBoat {
+  tripId: string;
+  tripNumber: number;
+  tripBoatId: string;
+  boatName: string;
+  startsAt: Date;
+  /** The boat's time zone, for the day it's on. */
+  timezone: string;
+}
+
+/**
+ * The trip boats this person works on as `job` (the captain, or one of the
+ * crew) that a Stop being a captain or crew takes them off: still on an open
+ * trip (Requested to Confirmed) that isn't in checkout, not dropped, and not
+ * started by `now`. A trip under way, or past but still open, keeps its
+ * people as history. By trip, then start.
+ */
+export async function listUpcomingJobBoats(
+  q: Queryable,
+  userId: string,
+  job: Job,
+  now: Date
+): Promise<UpcomingJobBoat[]> {
+  const works =
+    job === "captain"
+      ? eq(tripBoats.captainUserId, userId)
+      : inArray(
+          tripBoats.id,
+          q
+            .select({ id: tripBoatCrew.tripBoatId })
+            .from(tripBoatCrew)
+            .where(eq(tripBoatCrew.userId, userId))
+        );
+  return q
+    .select({
+      tripId: trips.id,
+      tripNumber: trips.number,
+      tripBoatId: tripBoats.id,
+      boatName: boats.name,
+      startsAt: tripBoats.startsAt,
+      timezone: boatTimezoneSql,
+    })
+    .from(tripBoats)
+    .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
+    .where(
+      and(
+        works,
+        isNull(tripBoats.removedAt),
+        inArray(trips.stage, [...OPEN_STAGES]),
+        eq(trips.hiddenUntilPaid, false),
+        gte(tripBoats.startsAt, now)
+      )
+    )
+    .orderBy(asc(trips.id), asc(tripBoats.startsAt), asc(tripBoats.id));
 }
 
 /** What checkBoatWindow reads about each boat, rates included (inactive ones too: the rules skip them). */
@@ -212,7 +277,7 @@ export async function getCaptainFacts(
   return { ...profile, roles: parseRoles(role), banned: banned === true };
 }
 
-/** These logins, for setCrew's checks (crew-rules); an id with no login is left out. */
+/** These logins and their crew profile's status, for setCrew's checks (crew-rules); an id with no login is left out. */
 export async function getWorkerFacts(
   q: Queryable,
   userIds: readonly string[]
@@ -225,13 +290,16 @@ export async function getWorkerFacts(
       email: users.email,
       role: users.role,
       banned: users.banned,
+      crewStatus: crewProfiles.status,
     })
     .from(users)
+    .leftJoin(crewProfiles, eq(crewProfiles.userId, users.id))
     .where(inArray(users.id, [...userIds]));
   return rows.map((r) => ({
     userId: r.userId,
     name: r.name.trim() || r.email,
     roles: parseRoles(r.role),
     banned: r.banned === true,
+    crewStatus: r.crewStatus,
   }));
 }

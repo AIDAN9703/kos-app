@@ -107,14 +107,27 @@ variants, never through exported class-string constants.
 - **The person page** (`/admin/people/[id]`): the header is the name with
   its role chips, a meta line ("Joined Thu, May 15, 2025 · Owner of Test
   Owner", the owner links going to the owner page), then on the right the
-  gold New trip for {first name} (guests, full width on a phone) and ⋯ (people
-  with a login), a row that only shows when it has a button, then the
-  contact band. The body is `GlassColumns split="7/5" sideFirst sticky`:
-  Details, Login details, Consent, Captain details and Crew notes on the left,
-  each only when it applies; on the right one Activity panel (`PersonStory`)
-  whose pills switch to Trips (guests), Next 30 days (captains and crew, when
-  it has rows) or Assigned (staff, when it has rows). On a phone the Activity
-  panel comes first.
+  gold New trip for {first name} (guests, full width on a phone) and ⋯, a row
+  that only shows when it has a button, then the contact band. The body is
+  `GlassColumns split="7/5" sideFirst sticky`: Details, Login details, Broker
+  (`PersonBrokerPanel`, an outside broker's rate, Zelle, owed, paid this year
+  and clients), Consent, Captain details and Crew notes on the left, each only
+  when it applies; on the right one Activity panel (`PersonStory`) whose pills
+  switch to Trips (guests), Next 30 days (captains and crew, when it has rows),
+  Assigned (staff, when it has rows) or Clients (a broker's, when they have
+  some). On a phone the Activity panel comes first.
+- **A person's ⋯** is a login's `UserActionsMenu`, or, for a record with no
+  login, `RecordActionsMenu` (a guest record: Delete guest; a broker record:
+  Reactivate, or Deactivate, then Delete broker). The plain items come first
+  (the password email, Make a captain, Make crew, Reactivate); after a
+  separator the red ones: Stop being a captain, Stop being crew, Deactivate,
+  and Delete last. The separator shows only between the two kinds, never
+  first or last. Every red item opens a confirm dialog that says what happens
+  (Stop and Deactivate on a broker list the trips, the same hairline rows);
+  Reactivate runs straight away. The menu shows only what this viewer may do:
+  Delete only when nothing would be lost. When what keeps someone is
+  something a person can lift (an owner's team, a broker's client for an
+  admin), one muted line in Delete's place says so.
 
 ## Top bar
 
@@ -133,7 +146,7 @@ variants, never through exported class-string constants.
 - **The avatar opens `AccountMenu`, the same 256px menu in every portal.** From top to bottom:
   1. The name and email.
   2. The portal's own items (`children`, `AccountMenuLink` for a link). Admin and broker: Your profile (`YourProfileLink`). Owner: Team, Switch owner, Your profile, or Back to admin in a read-only view.
-  3. "Switch to …" for the person's other portals, then Captain dashboard for a captain: the one order sign-in uses too (`areasFor`: admin, broker, owner, captain).
+  3. "Switch to …" for the person's other portals, then Captain dashboard for a captain, or Crew trips for crew who aren't captains: the one order sign-in uses too (`areasFor`: admin, broker, owner, captain, crew).
   4. View the website.
   5. Sign out, in red.
 - The controls on the right are 40px circles with `hover:bg-glass-hover`. Every one has an `aria-label`.
@@ -248,7 +261,9 @@ instead of repeating classes:
 - **One gold button per area: its next step.** In a work list (Today > Needs
   you, Money > To pay, Commissions payroll) each row may have one gold
   button, that row's next step.
-- **Destructive** actions live in a ⋯ menu or a confirm dialog, in red text.
+- **Destructive** actions live in a ⋯ menu or a confirm dialog, in red text,
+  after a separator and last (Stop being a captain or crew, Deactivate, Delete
+  on a person's ⋯).
 - **Icon buttons** are round, `size="icon-round"` (size-9), and always have
   an `aria-label`. The list pages' gold + is `size="icon"` and round (see
   `ListTitle`).

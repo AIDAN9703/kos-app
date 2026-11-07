@@ -333,7 +333,7 @@ describe("a password, over HTTP", () => {
       { role: "customer", member: "OWNER", area: "/owner" },
       { role: "customer", member: "MANAGER", area: "/owner" },
       { role: "captain", captain: true, area: "/profile/captain" },
-      { role: "crew", area: "/profile" },
+      { role: "crew", area: "/profile/crew" },
       { role: "customer", area: "/profile" },
     ];
     for (const c of cases) {

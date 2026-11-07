@@ -18,16 +18,21 @@
  * the tests import the fixtures and the fakes from it ("./setup").
  */
 import { randomInt } from "node:crypto";
+import { hash } from "bcryptjs";
 import type Stripe from "stripe";
 import { and, asc, eq, like } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, vi } from "vitest";
 import { db, pool } from "@/database/client";
 import {
+  accounts,
   appSettings,
   boatRates,
   boats,
   brokers,
   busyTimes,
+  captainProfiles,
+  commissions,
+  crewProfiles,
   customers,
   events,
   messages,
@@ -481,6 +486,61 @@ export function sessionOf(id: string, roles: Role[]): SessionUser {
   };
 }
 
+/** The password of every fixture login made with `password: true`. */
+export const PASSWORD = "a-long-test-password-7";
+
+/**
+ * A login as a fixture: these roles (a guest's by default), a name and email
+ * no other fixture has, and no account rows unless it has a password.
+ */
+export async function makeLogin(
+  o: { roles?: Role[]; password?: boolean; banned?: boolean; emailVerified?: boolean } = {}
+): Promise<{ id: string; email: string; name: string }> {
+  const name = `Login ${unique("login")}`;
+  const email = `${name.slice(6)}@kos.test`;
+  const [row] = await inTransaction((tx) =>
+    tx
+      .insert(users)
+      .values({
+        email,
+        name,
+        firstName: "Test",
+        role: (o.roles ?? ["customer"]).join(","),
+        emailVerified: o.emailVerified ?? true,
+        banned: o.banned ?? false,
+      })
+      .returning({ id: users.id })
+  );
+  if (o.password) {
+    const stored = await hash(PASSWORD, 4);
+    await inTransaction((tx) =>
+      tx
+        .insert(accounts)
+        .values({ userId: row.id, providerId: "credential", accountId: row.id, password: stored })
+    );
+  }
+  return { id: row.id, email, name };
+}
+
+/**
+ * Signs a login made with `password: true` in through the app's real Better
+ * Auth: the request headers (its session cookie) that Better Auth's admin
+ * calls check. The test file's next/headers mock hands them out.
+ */
+export async function signInForReal(email: string): Promise<Headers> {
+  const { auth } = await import("@/shared/lib/auth/auth");
+  const { headers } = await auth.api.signInEmail({
+    body: { email, password: PASSWORD },
+    returnHeaders: true,
+  });
+  const cookie = headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  expect(cookie).toMatch(/session_token=/);
+  return new Headers({ cookie });
+}
+
 /** A broker login with no broker record: they have no clients and see nothing. */
 export async function brokerLogin(): Promise<{
   actor: StaffActor;
@@ -538,6 +598,21 @@ export async function linkClient(customerId: string, brokerId: string | null): P
 }
 
 /**
+ * The trip's guest becomes the broker's client, and a super admin gives the
+ * trip to them: the broker it's assigned to earns the commission.
+ */
+export async function assignToBroker(tripId: string, brokerId: string): Promise<void> {
+  const { assignTrip } = await import("@/features/trips/use-cases/assign-trip");
+  const [broker] = await db
+    .select({ userId: brokers.userId })
+    .from(brokers)
+    .where(eq(brokers.id, brokerId));
+  await linkClient((await tripRow(tripId))!.customerId, brokerId);
+  const founder = await makeStaff(["admin", "superadmin"]);
+  await runUseCase(assignTrip, { tripId, staffUserId: broker.userId }, founder.actor);
+}
+
+/**
  * A customer with no trip yet, the broker's client (`brokerId`) or KOS's
  * (null): a new email and phone, or the given ones, and the guest's own
  * login when `userId` is given.
@@ -579,6 +654,44 @@ export async function makeGuest(): Promise<{ actor: GuestActor; userId: string; 
       .returning({ id: users.id })
   );
   return { actor: { kind: "GUEST", userId: row.id }, userId: row.id, email };
+}
+
+/**
+ * A captain who can go on trips: the captain role (with any other `roles`),
+ * a phone, and an ACTIVE profile licensed for two more years. With "crew"
+ * among the roles, an ACTIVE crew profile too.
+ */
+export async function makeCaptain(
+  o: { roles?: Role[] } = {}
+): Promise<{ userId: string; email: string; phone: string }> {
+  const roles = o.roles ?? ["captain"];
+  const name = unique("captain");
+  const email = `${name}@kos.test`;
+  const phone = newPhone();
+  const userId = await inTransaction(async (tx) => {
+    const [user] = await tx
+      .insert(users)
+      .values({
+        email,
+        name: `Captain ${name}`,
+        role: roles.join(","),
+        emailVerified: true,
+        phoneNumber: phone,
+      })
+      .returning({ id: users.id });
+    await tx.insert(captainProfiles).values({
+      userId: user.id,
+      status: "ACTIVE",
+      uscgLicensed: true,
+      licenseExpiry: new Date(Date.now() + 2 * 365 * DAY_MS),
+      defaultTripCostCents: 25_000,
+    });
+    if (roles.includes("crew")) {
+      await tx.insert(crewProfiles).values({ userId: user.id, status: "ACTIVE" });
+    }
+    return user.id;
+  });
+  return { userId, email, phone };
 }
 
 /** An owner account that isn't KOS's (no Stripe account: paid by Zelle). */
@@ -686,6 +799,50 @@ export async function makeQuotedTrip(
   );
   const [tripBoat] = await tripBoatsOf(made.tripId);
   return { tripId: made.tripId, number: made.number, tripBoatId: tripBoat.id, customerEmail };
+}
+
+/** The trip paid in full by Zelle, as staff record it: booked (Reserved, or Confirmed with a captain). */
+export async function payInFull(staff: StaffActor, tripId: string): Promise<{ paymentId: string }> {
+  const { recordManualPayment } = await import(
+    "@/features/payments/use-cases/record-manual-payment"
+  );
+  const paid = await runUseCase(
+    recordManualPayment,
+    {
+      tripId,
+      amountCents: TOTAL_CENTS,
+      method: "ZELLE",
+      receivedAt: new Date(),
+      reference: unique("zelle"),
+      idempotencyKey: unique("pay"),
+    },
+    staff
+  );
+  return { paymentId: paid.paymentId };
+}
+
+/** A commission paid to the broker today by Zelle, on a quoted trip of its own. */
+export async function paidCommissionToday(
+  staff: StaffActor,
+  brokerId: string,
+  amountCents: number
+): Promise<void> {
+  const trip = await makeQuotedTrip(staff, (await makeBoat()).boatId);
+  const now = new Date();
+  await inTransaction((tx) =>
+    tx.insert(commissions).values({
+      tripId: trip.tripId,
+      brokerId,
+      role: "BROUGHT",
+      rateBps: 1000,
+      amountCents,
+      status: "PAID",
+      lockedAt: now,
+      payableOn: now.toISOString().slice(0, 10),
+      paidAt: now,
+      paidVia: "ZELLE",
+    })
+  );
 }
 
 /**

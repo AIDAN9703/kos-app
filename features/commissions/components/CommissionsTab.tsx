@@ -34,7 +34,8 @@ import { MarkCommissionsPaidButton } from "./MarkCommissionsPaidButton";
  * for a super admin (`canPay`); anyone else reads what's payable. Team
  * records earn nothing now, so the month's payroll list shows only their
  * older commissions, paid through payroll. Beside them (after them on a
- * phone), Broker rates: every broker's usual rate, #broker-rates. The Money
+ * phone), Broker rates: each broker's usual rate, read-only, each opening
+ * their page, where it's set (#broker-rates). The Money
  * page mounts it under ?tab=commissions; ?month=YYYY-MM picks the payroll
  * month.
  */

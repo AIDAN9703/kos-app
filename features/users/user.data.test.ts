@@ -52,8 +52,8 @@ vi.mock("@/shared/lib/auth/auth", () => ({ auth: {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/features/owner-accounts/owner-accounts.service", () => ({}));
 vi.mock("@/features/users/user-access.service", () => ({}));
-vi.mock("@/features/customers/use-cases", () => ({ linkCustomerToUser: {} }));
-vi.mock("@/features/users/use-cases", () => ({ recordRoleChange: {} }));
+vi.mock("@/features/customers/use-cases", () => ({ linkCustomerToUser: {}, deleteGuest: {} }));
+vi.mock("@/features/users/use-cases", () => ({ recordRoleChange: {}, deleteLogin: {} }));
 vi.mock("@/shared/lib/utils/auth-utils", async () => {
   const { rolesCan } = await import("@/shared/lib/auth/permissions");
   return {
@@ -227,7 +227,8 @@ describe("the team's logins", () => {
     await expect(setUserAccess(MARIA, ["broker"])).rejects.toThrow(
       "Only a super admin can change someone's access."
     );
-    for (const roles of [["admin"], ["broker"], ["admin", "superadmin"]] as const) {
+    // A broker is added through Add person > Broker (addBroker), never here.
+    for (const roles of [["admin"], ["admin", "superadmin"]] as const) {
       await expect(
         createUser({
           firstName: "Eve",
@@ -238,6 +239,16 @@ describe("the team's logins", () => {
         })
       ).rejects.toThrow("Only a super admin can add admins and brokers.");
     }
+  });
+
+  it("never deletes your own login, and a broker deletes no one", async () => {
+    mocks.user = { ...superAdmin, id: MARIA };
+    mocks.current!.role = "admin,superadmin";
+    await expect(deleteUser(MARIA)).rejects.toThrow("You can't delete your own account here.");
+    mocks.user = { ...admin, id: "broker-1", roles: ["broker"], isAdmin: false, isBroker: true };
+    mocks.current!.role = "customer";
+    await expect(deleteUser(MARIA)).rejects.toBeInstanceOf(AccessDenied);
+    expect(mocks.logEvent).not.toHaveBeenCalled();
   });
 
   it("never lets a super admin take away their own super admin, so one is always left", async () => {

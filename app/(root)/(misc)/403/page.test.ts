@@ -69,7 +69,7 @@ describe("the 403 page", () => {
       [{ isBroker: true, isCaptain: true }, "/brokers", "Broker portal"],
       [{ isOwner: true }, "/owner", "Owner portal"],
       [{ isCaptain: true }, "/profile/captain", "Captain dashboard"],
-      [{ isCrew: true }, "/profile", "Your profile"],
+      [{ isCrew: true }, "/profile/crew", "Crew trips"],
       [{}, "/profile", "Your profile"],
     ];
     for (const [flags, href, label] of cases) {

@@ -58,18 +58,18 @@ export const PEOPLE_FILTER_LABELS: Record<PeopleFilter, string> = {
 
 /**
  * The filters that mean something on each pill (none = Everyone). Consent
- * is a guest's; owner records have no login; every captain, crew member and
- * staff member signs in, so "Has a login" would match them all.
+ * is a guest's; owner records have no login; every captain, crew member,
+ * broker and staff member listed signs in, so "Has a login" would match
+ * them all.
  */
 export function peopleFiltersFor(pill: PeoplePill | null): readonly PeopleFilter[] {
   switch (pill) {
     case "owner":
       return [];
     case "crew":
+    case "broker":
     case "staff":
       return ["deactivated"];
-    case "broker":
-      return ["hasLogin", "deactivated"];
     default:
       return PEOPLE_FILTERS;
   }
@@ -286,11 +286,6 @@ export function monthOf(today: string): { first: string; next: string } {
     first: `${y}-${pad(m)}-01`,
     next: m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`,
   };
-}
-
-/** "2026-11-05" → "2026-01-01". */
-export function yearOf(today: string): string {
-  return `${today.slice(0, 4)}-01-01`;
 }
 
 // ── Broker commission ───────────────────────────────────────────────────────

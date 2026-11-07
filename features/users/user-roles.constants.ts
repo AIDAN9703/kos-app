@@ -4,6 +4,9 @@ import type { Role } from "@/shared/lib/auth/permissions";
 export const ASSIGNABLE_ROLES = ["admin", "superadmin", "broker"] as const;
 export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];
 
+/** Add person > Staff's roles: a broker is added as a Broker, with their rate. */
+export const STAFF_ROLES = ["admin", "superadmin"] as const satisfies readonly AssignableRole[];
+
 export const ASSIGNABLE_ROLE_LABELS: Record<
   AssignableRole,
   { label: string; description: string }

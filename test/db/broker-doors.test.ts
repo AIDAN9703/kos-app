@@ -5,6 +5,7 @@ import {
   addOns,
   boatRates,
   brokers,
+  commissions,
   customers,
   events,
   inquiries,
@@ -12,6 +13,7 @@ import {
   trips,
   users,
 } from "@/database/schema";
+import { listBrokers } from "@/features/commissions/queries/brokers.reads";
 import { ensureBrokerForUser } from "@/features/commissions/use-cases/ensure-broker-for-user";
 import { submitInquiry } from "@/features/inquiries/use-cases";
 import { alertTeam } from "@/features/messaging/alerts";
@@ -29,6 +31,7 @@ import {
   makeClient,
   makeGuest,
   makeOwner,
+  makeQuotedTrip,
   makeStaff,
   messagesKeyed,
   newPhone,
@@ -62,6 +65,10 @@ import {
  *   puts it back.
  * - Team alert emails reach them only about a job they can do; a trip or a
  *   lead they add alerts the team, not them.
+ * - A broker record with no login: a super admin deactivates it (off Broker
+ *   rates, logged), reactivates it, and deletes it only while it has no
+ *   commissions and no clients; a record with a login, an admin and a
+ *   broker are refused.
  */
 
 const session = vi.hoisted(() => ({ user: null as SessionUser | null }));
@@ -93,6 +100,9 @@ const { searchCustomersForComposer, updateCustomer } = await import(
 );
 const { getMyClients } = await import("@/features/customers/clients.data");
 const { addGuest, getAddPersonChoices } = await import("@/features/people/people.data");
+const { deleteBrokerRecord, setBrokerRecordActive } = await import(
+  "@/features/commissions/brokers.data"
+);
 
 const TEAM_ONLY = "Only the KOS team can do that.";
 const ALREADY_A_GUEST = "Already a KOS guest. Ask the team.";
@@ -818,6 +828,104 @@ describe("A new broker login", () => {
     await expect(
       addGuest({ name: "Someone", email: `${unique("g")}@guests.test` })
     ).rejects.toBeInstanceOf(AccessDenied);
+  });
+});
+
+describe("A broker record with no login", () => {
+  /** A record from before every broker signed in. */
+  async function loginlessRecord(): Promise<{ id: string; name: string }> {
+    const name = `Coastline ${unique("agency")}`;
+    const [row] = await inTransaction((tx) =>
+      tx.insert(brokers).values({ name }).returning({ id: brokers.id })
+    );
+    return { id: row.id, name };
+  }
+  const record = async (id: string) =>
+    (await db.select().from(brokers).where(eq(brokers.id, id)))[0] ?? null;
+  const onRates = async (id: string) => (await listBrokers(db)).some((b) => b.id === id);
+  const deletedLines = (by: string) =>
+    db
+      .select({ summary: events.summary, data: events.data })
+      .from(events)
+      .where(and(eq(events.subjectUserId, by), eq(events.type, EVENT_TYPES.PERSON_DELETED)));
+
+  it("is deactivated and reactivated by a super admin, off Broker rates meanwhile, and logged", async () => {
+    const founder = await makeStaff(["admin", "superadmin"]);
+    const { id, name } = await loginlessRecord();
+    session.user = sessionOf(founder.userId, ["admin", "superadmin"]);
+
+    await setBrokerRecordActive(id, false);
+    expect(await record(id)).toMatchObject({ isActive: false });
+    expect(await onRates(id)).toBe(false);
+    await setBrokerRecordActive(id, true);
+    expect(await record(id)).toMatchObject({ isActive: true });
+    expect(await onRates(id)).toBe(true);
+
+    const logged = await db
+      .select({ summary: events.summary, before: events.before, after: events.after })
+      .from(events)
+      .where(and(eq(events.subjectUserId, founder.userId), eq(events.type, EVENT_TYPES.BROKER_CHANGED)));
+    expect(logged.map((e) => e.summary).sort()).toEqual(
+      [`Broker changed on ${name}: deactivated`, `Broker changed on ${name}: reactivated`].sort()
+    );
+  });
+
+  it("is deleted by a super admin only while it has no commissions and no clients", async () => {
+    const founder = await makeStaff(["admin", "superadmin"]);
+    const empty = await loginlessRecord();
+    const withClient = await loginlessRecord();
+    await makeClient(withClient.id);
+    const withCommission = await loginlessRecord();
+    const staff = await makeStaff();
+    const trip = (await makeQuotedTrip(staff.actor, (await makeBoat()).boatId)).tripId;
+    await inTransaction((tx) =>
+      tx.insert(commissions).values({
+        tripId: trip,
+        brokerId: withCommission.id,
+        role: "BROUGHT",
+        rateBps: 1000,
+        amountCents: 2_000,
+        status: "CANCELLED",
+      })
+    );
+
+    session.user = sessionOf(founder.userId, ["admin", "superadmin"]);
+    await expect(deleteBrokerRecord(withClient.id)).rejects.toThrow(
+      "They have clients: move or unlink them first."
+    );
+    await expect(deleteBrokerRecord(withCommission.id)).rejects.toThrow(
+      "They have commissions, so their record stays. Deactivate them instead."
+    );
+    expect(await record(withClient.id)).not.toBeNull();
+    expect(await record(withCommission.id)).not.toBeNull();
+
+    await deleteBrokerRecord(empty.id);
+    expect(await record(empty.id)).toBeNull();
+    expect(await deletedLines(founder.userId)).toEqual([
+      { summary: `Deleted ${empty.name}`, data: { kind: "broker", brokerId: empty.id, name: empty.name } },
+    ]);
+  });
+
+  it("refuses an admin, a broker, and a record with a login", async () => {
+    const { id } = await loginlessRecord();
+    const admin = await makeStaff(["admin"]);
+    session.user = sessionOf(admin.userId, ["admin"]);
+    await expect(setBrokerRecordActive(id, false)).rejects.toBeInstanceOf(AccessDenied);
+    await expect(deleteBrokerRecord(id)).rejects.toBeInstanceOf(AccessDenied);
+    await signedInBroker();
+    await expect(deleteBrokerRecord(id)).rejects.toBeInstanceOf(AccessDenied);
+    expect(await record(id)).toMatchObject({ isActive: true });
+
+    const broker = await makeBroker();
+    const founder = await makeStaff(["admin", "superadmin"]);
+    session.user = sessionOf(founder.userId, ["admin", "superadmin"]);
+    await expect(setBrokerRecordActive(broker.brokerId, false)).rejects.toThrow(
+      "They sign in: deactivate their login instead."
+    );
+    await expect(deleteBrokerRecord(broker.brokerId)).rejects.toThrow(
+      "They sign in: delete their login instead."
+    );
+    expect(await record(broker.brokerId)).toMatchObject({ isActive: true, userId: broker.userId });
   });
 });
 

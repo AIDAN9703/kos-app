@@ -1,3 +1,4 @@
+import type { CrewStatus } from "@/database/types";
 import type { Role } from "@/shared/lib/auth/permissions";
 import type { RuleViolation } from "@/shared/lib/errors";
 
@@ -17,6 +18,8 @@ export interface WorkerFacts {
   name: string;
   roles: readonly Role[];
   banned: boolean;
+  /** Their crew profile's status; null with none. */
+  crewStatus: CrewStatus | null;
 }
 
 /**
@@ -46,9 +49,11 @@ export function jobViolation(
 
 /**
  * The people setCrew is putting on the boat, each checked against the logins
- * read for them (`people`). An id with no login is refused once, without a
- * name. Whoever is already on the crew isn't passed in, so staff can always
- * change a role or take someone off.
+ * read for them (`people`): the crew role and no ban (jobViolation), then a
+ * crew profile, when they have one, that's ACTIVE (Stop being crew sets it
+ * INACTIVE before the role goes). An id with no login is refused once,
+ * without a name. Whoever is already on the crew isn't passed in, so staff
+ * can always change a role or take someone off.
  */
 export function crewViolations(
   added: readonly string[],
@@ -65,6 +70,9 @@ export function crewViolations(
     }
     const problem = jobViolation(person, "crew");
     if (problem) v.push(problem);
+    else if (person.crewStatus !== null && person.crewStatus !== "ACTIVE") {
+      v.push({ code: "CREW_INACTIVE", message: `${person.name} isn't active crew.`, hard: true });
+    }
   }
   if (unknown) {
     v.push({ code: "NOT_CREW", message: "Someone on the crew list has no login.", hard: true });

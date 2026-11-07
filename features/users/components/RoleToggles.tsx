@@ -10,26 +10,30 @@ import {
 } from "@/features/users/user-roles.constants";
 
 /**
- * The admin / super admin / broker checklist (a super admin's Add person and
- * Access row): a soft card per role with a round check, neutral when on (gold
- * is the form's button). Super admin ticks Admin too, and unticking Admin
- * unticks it (toggleAssignableRole).
+ * The admin / super admin / broker checklist (a super admin's Access row; Add
+ * person > Staff offers Admin and Super admin only): a soft card per role
+ * with a round check, neutral when on (gold is the form's button). Super
+ * admin ticks Admin too, and unticking Admin unticks it
+ * (toggleAssignableRole).
  */
 export function RoleToggles({
   value,
   onChange,
   disabled,
   label,
+  options = ASSIGNABLE_ROLES,
 }: {
   value: AssignableRole[];
   onChange: (next: AssignableRole[]) => void;
   disabled?: boolean;
   /** Names the checklist for screen readers, e.g. "Access". */
   label?: string;
+  /** The roles offered, in this order (all three unless said). */
+  options?: readonly AssignableRole[];
 }) {
   return (
     <div role="group" aria-label={label} className="grid gap-2">
-      {ASSIGNABLE_ROLES.map((role) => {
+      {options.map((role) => {
         const on = value.includes(role);
         return (
           <button

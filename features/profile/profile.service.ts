@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, eq, gte, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/database/client";
 import {
   boats,
@@ -16,7 +16,7 @@ import type { AccountUser, CaptainAssignment, CaptainSummary } from "./profile.t
 
 /**
  * Queries for the profile section, each scoped to one user's id: the
- * account, its sessions, and (for captains) the trips they're on. Not
+ * account, its sessions, and (for captains and crew) the trips they're on. Not
  * access-checked: pages and actions go through profile.data.ts, which passes
  * the signed-in person's own id (never one from the URL). Trips and
  * consent are read through the trips and customers modules.
@@ -63,18 +63,65 @@ export async function updateAccount(
     .where(eq(users.id, userId));
 }
 
-// ── Captain ────────────────────────────────────────────────────────────────
+// ── Captain and crew ───────────────────────────────────────────────────────
 
 /** The trip boats this person is on: as the captain, or in the crew. Dropped boats don't count. */
 function assignedTo(userId: string) {
-  const crewOf = db
+  return and(
+    isNull(tripBoats.removedAt),
+    or(eq(tripBoats.captainUserId, userId), inArray(tripBoats.id, crewOf(userId)))
+  );
+}
+
+/** The trip boats this person is crew on. Dropped boats don't count. */
+function crewOn(userId: string) {
+  return and(isNull(tripBoats.removedAt), inArray(tripBoats.id, crewOf(userId)));
+}
+
+function crewOf(userId: string) {
+  return db
     .select({ id: tripBoatCrew.tripBoatId })
     .from(tripBoatCrew)
     .where(eq(tripBoatCrew.userId, userId));
-  return and(
-    isNull(tripBoats.removedAt),
-    or(eq(tripBoats.captainUserId, userId), inArray(tripBoats.id, crewOf))
-  );
+}
+
+/**
+ * Booked trips (Reserved or Confirmed) on the boats `on` picks that haven't
+ * started, soonest first, at most 10: the captain dashboard's and the crew
+ * page's list.
+ */
+async function upcomingOn(on: SQL | undefined): Promise<CaptainAssignment[]> {
+  const rows = await db
+    .select({
+      id: tripBoats.id,
+      boatName: boats.name,
+      boatImage: boats.mainImage,
+      startsAt: tripBoats.startsAt,
+      endsAt: tripBoats.endsAt,
+      timezone: regions.timezone,
+      guests: tripBoats.guestCount,
+      pickupLocation: tripBoats.pickupLocation,
+    })
+    .from(tripBoats)
+    .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
+    .leftJoin(regions, eq(regions.id, boats.regionId))
+    .where(
+      and(on, inArray(trips.stage, ["RESERVED", "CONFIRMED"]), gte(tripBoats.startsAt, new Date()))
+    )
+    .orderBy(asc(tripBoats.startsAt))
+    .limit(10);
+  return rows.map((row) => ({ ...row, boatName: row.boatName || "Charter" }));
+}
+
+/** The booked trips this person is on as the captain or crew, from now (the captain dashboard). */
+export function getUpcomingAssignments(userId: string): Promise<CaptainAssignment[]> {
+  return upcomingOn(assignedTo(userId));
+}
+
+/** The booked trips this person is on as crew, from now (the crew page). */
+export function getCrewTrips(userId: string): Promise<CaptainAssignment[]> {
+  return upcomingOn(crewOn(userId));
 }
 
 export async function getCaptainSummary(userId: string): Promise<CaptainSummary | null> {
@@ -92,39 +139,12 @@ export async function getCaptainSummary(userId: string): Promise<CaptainSummary 
     .limit(1);
   if (!profile) return null;
 
-  const upcoming = await db
-    .select({
-      id: tripBoats.id,
-      boatName: boats.name,
-      boatImage: boats.mainImage,
-      startsAt: tripBoats.startsAt,
-      endsAt: tripBoats.endsAt,
-      timezone: regions.timezone,
-      guests: tripBoats.guestCount,
-      pickupLocation: tripBoats.pickupLocation,
-    })
-    .from(tripBoats)
-    .innerJoin(trips, eq(trips.id, tripBoats.tripId))
-    .innerJoin(boats, eq(boats.id, tripBoats.boatId))
-    .leftJoin(regions, eq(regions.id, boats.regionId))
-    .where(
-      and(
-        assignedTo(userId),
-        inArray(trips.stage, ["RESERVED", "CONFIRMED"]),
-        gte(tripBoats.startsAt, new Date())
-      )
-    )
-    .orderBy(asc(tripBoats.startsAt))
-    .limit(10);
+  const upcoming = await getUpcomingAssignments(userId);
   const [completed] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
     .where(and(assignedTo(userId), eq(trips.stage, "COMPLETED")));
 
-  const assignments: CaptainAssignment[] = upcoming.map((row) => ({
-    ...row,
-    boatName: row.boatName || "Charter",
-  }));
-  return { profile, upcoming: assignments, completedCount: completed?.count ?? 0 };
+  return { profile, upcoming, completedCount: completed?.count ?? 0 };
 }

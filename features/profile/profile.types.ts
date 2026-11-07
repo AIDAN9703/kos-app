@@ -70,7 +70,7 @@ export interface ProfileCompletionItem {
   href: string;
 }
 
-/** A booked trip this captain is on (as the captain or in the crew). */
+/** A booked trip a captain or crew member is on (the captain dashboard, the crew page). */
 export interface CaptainAssignment {
   id: string;
   boatName: string;

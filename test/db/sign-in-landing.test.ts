@@ -59,6 +59,7 @@ const { requireOwnerPortal } = await import("@/features/owner-dashboard/owner.da
 const { default: AfterSignInPage } = await import("@/app/after-sign-in/page");
 const { default: AuthLayout } = await import("@/app/(auth)/layout");
 const { default: CaptainPage } = await import("@/app/(protected)/profile/captain/page");
+const { default: CrewPage } = await import("@/app/(protected)/profile/crew/page");
 
 const PASSWORD = "Harbour-Lights-2026!";
 let passwordHash = "";
@@ -221,12 +222,36 @@ describe("where each login lands after signing in", () => {
     await expect(CaptainPage()).rejects.toThrow(/^REDIRECT \/profile$/);
   });
 
-  it("crew and guests land on /profile", async () => {
-    for (const role of ["crew", "customer"]) {
-      const person = await login(role);
-      await signInWithPassword(person.email);
-      expect(await afterSignIn()).toBe("/profile");
-    }
+  it("crew land on their crew page, which sends anyone else to their own area", async () => {
+    const crew = await login("crew");
+    await signInWithPassword(crew.email);
+    expect(landingFor(await signedInUser())).toEqual({
+      href: "/profile/crew",
+      label: "Crew trips",
+    });
+    expect(await afterSignIn()).toBe("/profile/crew");
+    await expect(CrewPage()).resolves.toBeTruthy();
+
+    const guest = await login("customer");
+    await signInWithPassword(guest.email);
+    await expect(CrewPage()).rejects.toThrow(/^REDIRECT \/profile$/);
+    const captain = await login("captain");
+    await captainProfile(captain.userId);
+    await signInWithPassword(captain.email);
+    await expect(CrewPage()).rejects.toThrow(/^REDIRECT \/profile\/captain$/);
+  });
+
+  it("a captain who is crew too lands on the captain dashboard", async () => {
+    const both = await login("captain,crew");
+    await captainProfile(both.userId);
+    await signInWithPassword(both.email);
+    expect(await afterSignIn()).toBe("/profile/captain");
+  });
+
+  it("guests land on /profile", async () => {
+    const person = await login("customer");
+    await signInWithPassword(person.email);
+    expect(await afterSignIn()).toBe("/profile");
   });
 
   it("two roles: an admin who is also an owner lands on /admin, a broker who is also a captain on /brokers", async () => {

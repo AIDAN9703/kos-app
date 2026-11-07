@@ -5,9 +5,21 @@ import { afterSignInPath, landingFor, wrongDoorPath } from "./landing";
 
 /** Where signing in takes each person: the plan's table, two-role logins, and the callback rule. */
 
-type Flags = { isAdmin: boolean; isBroker: boolean; isOwner: boolean; isCaptain: boolean };
+type Flags = {
+  isAdmin: boolean;
+  isBroker: boolean;
+  isOwner: boolean;
+  isCaptain: boolean;
+  isCrew: boolean;
+};
 
-const NOBODY: Flags = { isAdmin: false, isBroker: false, isOwner: false, isCaptain: false };
+const NOBODY: Flags = {
+  isAdmin: false,
+  isBroker: false,
+  isOwner: false,
+  isCaptain: false,
+  isCrew: false,
+};
 const who = (flags: Partial<Flags>): Flags => ({ ...NOBODY, ...flags });
 
 const superAdmin = who({ isAdmin: true });
@@ -15,6 +27,7 @@ const admin = who({ isAdmin: true });
 const broker = who({ isBroker: true });
 const owner = who({ isOwner: true });
 const captain = who({ isCaptain: true });
+const crew = who({ isCrew: true });
 const guest = who({});
 
 describe("landingFor", () => {
@@ -25,14 +38,14 @@ describe("landingFor", () => {
     // Owners and managers alike: isOwner is membership of an owner account that isn't KOS's.
     expect(landingFor(owner)).toEqual({ href: "/owner", label: "Owner portal" });
     expect(landingFor(captain)).toEqual({ href: "/profile/captain", label: "Captain dashboard" });
+    expect(landingFor(crew)).toEqual({ href: "/profile/crew", label: "Crew trips" });
   });
 
-  it("sends crew and guests to their profile", () => {
-    // Crew have no flag of their own here: they have no page of their own.
+  it("sends guests to their profile", () => {
     expect(landingFor(guest)).toEqual({ href: "/profile", label: "Your profile" });
   });
 
-  it("takes admin first, then broker, then owner, then the captain dashboard", () => {
+  it("takes admin first, then broker, then owner, then the captain dashboard, then the crew page", () => {
     expect(landingFor(who({ isAdmin: true, isBroker: true }))).toMatchObject({ href: "/admin" });
     expect(landingFor(who({ isAdmin: true, isOwner: true }))).toMatchObject({ href: "/admin" });
     expect(landingFor(who({ isAdmin: true, isCaptain: true }))).toMatchObject({ href: "/admin" });
@@ -42,8 +55,14 @@ describe("landingFor", () => {
     });
     expect(landingFor(who({ isOwner: true, isCaptain: true }))).toMatchObject({ href: "/owner" });
     expect(
-      landingFor({ isAdmin: true, isBroker: true, isOwner: true, isCaptain: true })
+      landingFor({ isAdmin: true, isBroker: true, isOwner: true, isCaptain: true, isCrew: true })
     ).toMatchObject({ href: "/admin" });
+    // The captain dashboard lists the trips they're crew on too.
+    expect(landingFor(who({ isCaptain: true, isCrew: true }))).toMatchObject({
+      href: "/profile/captain",
+    });
+    expect(landingFor(who({ isBroker: true, isCrew: true }))).toMatchObject({ href: "/brokers" });
+    expect(landingFor(who({ isOwner: true, isCrew: true }))).toMatchObject({ href: "/owner" });
   });
 });
 
@@ -105,11 +124,14 @@ describe("wrongDoorPath", () => {
     expect(wrongDoorPath(admin, "/owner")).toBe("/admin");
     expect(wrongDoorPath(broker, "/profile/captain")).toBe("/brokers");
     expect(wrongDoorPath(guest, "/owner")).toBe("/profile");
+    expect(wrongDoorPath(crew, "/profile/captain")).toBe("/profile/crew");
+    expect(wrongDoorPath(captain, "/profile/crew")).toBe("/profile/captain");
   });
 
   it("never sends them back to the same door", () => {
     expect(wrongDoorPath(broker, "/brokers")).toBe("/profile");
     expect(wrongDoorPath(captain, "/profile/captain")).toBe("/profile");
+    expect(wrongDoorPath(crew, "/profile/crew")).toBe("/profile");
   });
 });
 

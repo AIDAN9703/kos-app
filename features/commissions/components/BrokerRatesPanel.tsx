@@ -1,33 +1,18 @@
 "use client";
 
 import { useEffect } from "react";
-import { parsePercentToBps } from "@/features/people/domain/people";
+import Link from "next/link";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
-import { SegmentedPills } from "@/shared/admin/filters";
-import { EditRow, RowField } from "@/shared/components/EditRow";
-import { Field } from "@/shared/components/ui/field";
-import { Input } from "@/shared/components/ui/input";
-import { updateBrokerAction } from "../brokers.actions";
 import type { BrokerRatesVM } from "../commissions.types";
 import { rateLine } from "../domain/broker-rates";
 
-type Broker = BrokerRatesVM["brokers"][number];
-type Team = "team" | "outside";
-
-interface Draft {
-  percent: string;
-  team: Team;
-}
-
 /**
- * Broker rates on Money > Commissions (PORTALS 9.9): every active broker
- * record's usual rate and whether it's on the team, one pencil row each, and
- * Save sends both. Only an outside broker who signs in, and isn't an admin,
- * has clients and earns, by Zelle; any other record says it doesn't earn
- * (rateLine), and the server refuses a switch that would break that. A
- * booked trip keeps the rate it was booked at. Staff without
- * commission:manage read.
+ * Broker rates on Money > Commissions (PORTALS 9.9), read-only: each broker
+ * who can earn (an outside broker who signs in, and isn't an admin) with
+ * their usual rate, by Zelle, and an older record with no login while it's
+ * still owed something. Each name opens the broker's page, where a super
+ * admin sets the rate. A booked trip keeps the rate it was booked at.
  */
 export function BrokerRatesPanel({ rates }: { rates: BrokerRatesVM }) {
   // A trip's link to #broker-rates (CommissionsTab's wrapper) lands on Money's skeleton
@@ -42,7 +27,7 @@ export function BrokerRatesPanel({ rates }: { rates: BrokerRatesVM }) {
   if (rates.brokers.length === 0) {
     return (
       <GlassPanel title="Broker rates">
-        <EmptyLine>No brokers yet. Add one from People, as staff with the Broker role.</EmptyLine>
+        <EmptyLine>No brokers yet. Add one from People: + then Broker.</EmptyLine>
       </GlassPanel>
     );
   }
@@ -50,79 +35,18 @@ export function BrokerRatesPanel({ rates }: { rates: BrokerRatesVM }) {
     <GlassPanel
       title="Broker rates"
       rows
-      aside={
-        rates.canEdit ? null : <span className="text-[13px] text-muted-foreground">Read-only</span>
-      }
+      aside={<span className="text-[13px] text-muted-foreground">Set on their page</span>}
     >
       {rates.brokers.map((b) => (
-        <RateRow key={b.brokerId} broker={b} canEdit={rates.canEdit} />
+        <Link
+          key={b.brokerId}
+          href={b.href}
+          className="-mx-2 flex flex-col gap-0.5 rounded-xl border-b border-border px-2 py-4 transition-colors last:border-b-0 hover:bg-glass-inset"
+        >
+          <span className="truncate text-[15px] font-medium text-foreground">{b.name}</span>
+          <span className="text-[13px] text-muted-foreground tabular-nums">{rateLine(b)}</span>
+        </Link>
       ))}
     </GlassPanel>
-  );
-}
-
-function RateRow({ broker, canEdit }: { broker: Broker; canEdit: boolean }) {
-  const inputId = `broker-rate-${broker.brokerId}`;
-  return (
-    <EditRow<Draft>
-      stacked
-      label={broker.name}
-      editLabel={`Edit rate for ${broker.name}`}
-      readOnly={!canEdit}
-      value={rateLine(broker)}
-      initial={{
-        percent: broker.rateBps === null ? "" : String(broker.rateBps / 100),
-        team: broker.isTeam ? "team" : "outside",
-      }}
-      onSave={async (draft) => {
-        // Checked here first, so a typo says so without a round trip; the server checks it again.
-        const parsed = parsePercentToBps(draft.percent);
-        if (!parsed.ok) {
-          return {
-            success: false,
-            error: parsed.message,
-            fieldErrors: { commissionPercent: [parsed.message] },
-          };
-        }
-        return updateBrokerAction(broker.brokerId, broker.brokerId, {
-          commissionPercent: draft.percent.trim(),
-          isTeam: draft.team === "team",
-        });
-      }}
-      edit={(draft, set) => (
-        <>
-          <RowField
-            label="Commission %, empty for none"
-            htmlFor={inputId}
-            hint="Of what KOS keeps. A booked trip keeps the rate it was booked at."
-          >
-            <Input
-              id={inputId}
-              inputMode="decimal"
-              placeholder="10"
-              value={draft.percent}
-              onChange={(e) => set({ ...draft, percent: e.target.value })}
-              aria-describedby={`${inputId}-message`}
-              className="max-w-32 tabular-nums"
-              autoFocus
-            />
-          </RowField>
-          <Field
-            label="Team or outside"
-            hint="Only an outside broker who signs in, and isn't an admin, has clients and earns."
-          >
-            <SegmentedPills<Team>
-              label="Team or outside"
-              options={[
-                { value: "team", label: "Team" },
-                { value: "outside", label: "Outside" },
-              ]}
-              value={draft.team}
-              onChange={(team) => set({ ...draft, team })}
-            />
-          </Field>
-        </>
-      )}
-    />
   );
 }

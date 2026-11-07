@@ -1,7 +1,9 @@
 import "server-only";
 
-import { linkCustomerToUser } from "@/features/customers/use-cases";
-import { recordRoleChange } from "@/features/users/use-cases";
+import { db } from "@/database/client";
+import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
+import { deleteGuest, linkCustomerToUser } from "@/features/customers/use-cases";
+import { deleteLogin, recordRoleChange } from "@/features/users/use-cases";
 import { recordDeactivation } from "@/features/users/use-cases/record-deactivation";
 import { recordLoginDetailsChange } from "@/features/users/use-cases/record-login-details-change";
 import type { PasswordEmail } from "@/features/users/sign-in-state";
@@ -67,6 +69,17 @@ async function assertMayChangeLogin(me: SessionUser, id: string): Promise<void> 
   if (id !== me.id && isTeamLogin(roles) && !can(me, { team: ["manage"] })) {
     throw new AccessDenied("Only a super admin can change a staff or broker login.");
   }
+}
+
+/**
+ * `me` may delete this login (with a guest record of theirs, customers.data.ts
+ * too): user:delete, someone else's staff or broker login only a super
+ * admin's (assertMayChangeLogin), and never their own.
+ */
+export async function assertMayDeleteLogin(me: SessionUser, id: string): Promise<void> {
+  if (!can(me, { user: ["delete"] })) throw new AccessDenied("Only the KOS team can do that.");
+  await assertMayChangeLogin(me, id);
+  if (id === me.id) throw new UserFacingError("You can't delete your own account here.");
 }
 
 // ============================================================================
@@ -179,10 +192,17 @@ export async function setUserDeactivated(id: string, deactivated: boolean): Prom
   await runUseCase(recordDeactivation, { userId: id, wasDeactivated, deactivated }, staffActor(me));
 }
 
-/** Delete an account outright — only one with no trips or history. */
+/**
+ * Delete a login outright: only one with no history (loginHasNoRecords) and
+ * not on an owner's team. Its guest record goes with it, by that record's
+ * rules (deleteGuest), and its broker record when that has nothing on it
+ * (deleteLogin), in one transaction with the login and its sessions. Logged
+ * once, on whoever deleted it (person.deleted).
+ */
 export async function deleteUser(id: string): Promise<void> {
   const me = await assertCan({ user: ["delete"] });
-  await assertMayChangeLogin(me, id);
-  if (id === me.id) throw new UserFacingError("You can't delete your own account here.");
-  await userService.deleteUser(id);
+  await assertMayDeleteLogin(me, id);
+  const guest = await findCustomerByUser(db, id);
+  if (guest) await runUseCase(deleteGuest, { customerId: guest.id, userId: id }, staffActor(me));
+  else await runUseCase(deleteLogin, { userId: id }, staffActor(me));
 }

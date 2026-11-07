@@ -1,17 +1,19 @@
 /**
- * What an edit to a broker changed (Broker rates, or their person page), for
- * their timeline (broker.changed): the rate, team or outside, their contact
- * (a broker with no login), and notes. Fields the edit left alone, or set to
- * what they already were, aren't changes. Pure.
+ * What an edit to a broker changed (their person page), for their timeline
+ * (broker.changed): the rate, their Zelle, their contact (a broker with no
+ * login), notes, and a record with no login deactivated or reactivated.
+ * Fields the edit left alone, or set to what they already were, aren't
+ * changes. Pure.
  */
 
 export interface BrokerFields {
   name: string;
   email: string | null;
   phone: string | null;
-  isTeam: boolean;
   defaultCommissionBps: number | null;
+  zelleContact: string | null;
   notes: string | null;
+  isActive: boolean;
 }
 
 export interface BrokerChange {
@@ -20,10 +22,18 @@ export interface BrokerChange {
   summary: string;
 }
 
-const FIELD_ORDER = ["defaultCommissionBps", "isTeam", "name", "email", "phone", "notes"] as const;
+const FIELD_ORDER = [
+  "isActive",
+  "defaultCommissionBps",
+  "zelleContact",
+  "name",
+  "email",
+  "phone",
+  "notes",
+] as const;
 
-/** A rate in basis points as Broker rates shows it: "12%", "12.5%". */
-function rateWords(bps: number): string {
+/** A rate in basis points as the person page shows it: "12%", "12.5%". */
+export function rateWords(bps: number): string {
   return `${Number((bps / 100).toFixed(2))}%`;
 }
 
@@ -33,12 +43,20 @@ function rateChange(was: number | null, now: number | null | undefined): string 
   return was == null ? `rate set to ${rateWords(now)}` : `rate ${rateWords(was)} → ${rateWords(now)}`;
 }
 
+/** "Zelle set", "Zelle changed", "Zelle cleared". */
+function zelleChange(was: string | null, now: string | null | undefined): string {
+  if (now == null) return "Zelle cleared";
+  return was == null ? "Zelle set" : "Zelle changed";
+}
+
 function part(field: (typeof FIELD_ORDER)[number], before: BrokerFields, after: Partial<BrokerFields>): string {
   switch (field) {
+    case "isActive":
+      return after.isActive ? "reactivated" : "deactivated";
     case "defaultCommissionBps":
       return rateChange(before.defaultCommissionBps, after.defaultCommissionBps);
-    case "isTeam":
-      return after.isTeam ? "now on the team" : "now an outside broker";
+    case "zelleContact":
+      return zelleChange(before.zelleContact, after.zelleContact);
     case "name":
       return "name";
     case "email":
@@ -62,7 +80,9 @@ export function brokerChanges(before: BrokerFields, patch: Partial<BrokerFields>
   }
   const contact = changed.filter((k) => k === "name" || k === "email" || k === "phone");
   const parts = [
-    ...changed.filter((k) => k === "defaultCommissionBps" || k === "isTeam").map((k) => part(k, before, now)),
+    ...changed
+      .filter((k) => k === "isActive" || k === "defaultCommissionBps" || k === "zelleContact")
+      .map((k) => part(k, before, now)),
     ...(contact.length > 0 ? [`contact (${contact.map((k) => part(k, before, now)).join(", ")})`] : []),
     ...(changed.includes("notes") ? ["notes"] : []),
   ];

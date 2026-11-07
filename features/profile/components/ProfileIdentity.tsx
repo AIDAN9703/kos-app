@@ -10,6 +10,7 @@ export interface ProfileRoles {
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;
+  isCrew: boolean;
 }
 
 interface ProfileIdentityProps {
@@ -27,6 +28,7 @@ export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
     roles.isOwner && "Owner",
     roles.isBroker && "Broker",
     roles.isCaptain && "Captain",
+    roles.isCrew && "Crew",
     roles.isAdmin && (roles.isSuperAdmin ? "Super admin" : "Admin"),
   ].filter((chip): chip is string => Boolean(chip));
 

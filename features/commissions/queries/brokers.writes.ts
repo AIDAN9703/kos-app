@@ -1,7 +1,8 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { brokers } from "@/database/schema";
-import { ConflictError, isUniqueViolation } from "@/shared/lib/errors";
+import { AccessDenied, ConflictError, isUniqueViolation } from "@/shared/lib/errors";
+import { brokerColumns, type BrokerRecord } from "./brokers.reads";
 
 /** A new broker. A user can be one broker only: ConflictError. */
 export async function insertBroker(
@@ -19,14 +20,14 @@ export async function insertBroker(
   }
 }
 
-/** The broker's own details (a broker with no login), their rate, team or outside, and notes. */
+/** The broker's own details (a broker with no login), their rate, Zelle, notes, and whether it's active. */
 export async function updateBroker(
   tx: Tx,
   id: string,
   patch: Partial<
     Pick<
       typeof brokers.$inferInsert,
-      "name" | "email" | "phone" | "isTeam" | "defaultCommissionBps" | "notes" | "isActive"
+      "name" | "email" | "phone" | "defaultCommissionBps" | "zelleContact" | "notes" | "isActive"
     >
   >
 ): Promise<boolean> {
@@ -61,4 +62,38 @@ export async function deactivateBrokerForUser(tx: Tx, userId: string): Promise<v
  */
 export async function lockBrokerForUser(tx: Tx, userId: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`broker:user:${userId}`}))`);
+}
+
+/** SELECT … FOR UPDATE on one broker record. AccessDenied (404) when there's none. */
+export async function lockBroker(tx: Tx, id: string): Promise<BrokerRecord> {
+  const [row] = await tx.select(brokerColumns).from(brokers).where(eq(brokers.id, id)).for("update");
+  if (!row) throw new AccessDenied("That broker doesn't exist.", 404);
+  return row;
+}
+
+/**
+ * A login takes over a broker record that has none: linked, active again,
+ * and named as the login, with the login's email, and its phone when it has
+ * one (else the record's stays). Only while it still has no login and isn't
+ * a team record (the WHERE), so it never moves a record from one login to
+ * another. False when it didn't match.
+ */
+export async function linkBrokerToUser(
+  tx: Tx,
+  brokerId: string,
+  userId: string,
+  login: { name: string; email: string | null; phone: string | null }
+): Promise<boolean> {
+  const { phone, ...rest } = login;
+  const rows = await tx
+    .update(brokers)
+    .set({ userId, isActive: true, ...rest, ...(phone ? { phone } : {}), updatedAt: sql`now()` })
+    .where(and(eq(brokers.id, brokerId), isNull(brokers.userId), eq(brokers.isTeam, false)))
+    .returning({ id: brokers.id });
+  return rows.length > 0;
+}
+
+/** Deletes a broker record. Commissions and clients restrict it: check brokerHistory under lockBroker first. */
+export async function removeBroker(tx: Tx, id: string): Promise<void> {
+  await tx.delete(brokers).where(eq(brokers.id, id));
 }

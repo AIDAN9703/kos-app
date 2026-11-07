@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CommissionLineRow } from "@/features/commissions/components/CommissionLineRow";
 import { getMyEarnings } from "@/features/commissions/commissions.data";
 import { earningsRate } from "@/features/commissions/domain/broker-rates";
+import { owedWords } from "@/features/commissions/domain/commission-words";
 import { money, MoneyList } from "@/features/money/components/MoneyRow";
 import { pageError } from "@/features/trips/components/trip-page/page-errors";
 import { EmptyState } from "@/shared/admin/components/EmptyState";
@@ -13,7 +14,8 @@ const PATH = "/brokers/earnings";
 
 /**
  * The broker's Earnings (PORTALS 5.1): owed to them, large, with paid this
- * year and their rate (paid by Zelle) beside it, laid out like the owner's
+ * year and their rate beside it (paid by Zelle, to where KOS has on file:
+ * a super admin enters it on their page), laid out like the owner's
  * Earnings; then a row per trip: Estimate until the trip is done, Owed once
  * it's locked, with the day it's payable, then Paid. A team record, or an
  * admin's, earns nothing (no rate, its older lines only). Behind
@@ -40,13 +42,7 @@ export default async function BrokerEarningsPage() {
   const opens = new Set(earnings.opensTripIds);
   const owed = totals.owedCents + totals.estimateCents;
   const paidTrips = lines.filter((l) => l.state === "PAID").length;
-  const owedLine =
-    [
-      totals.owedCents > 0 ? `${money(totals.owedCents)} locked` : null,
-      totals.estimateCents > 0 ? `${money(totals.estimateCents)} estimate` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ") || "Nothing owed right now";
+  const owedLine = owedWords(totals);
 
   return (
     <GlassPage>
@@ -76,7 +72,8 @@ export default async function BrokerEarningsPage() {
             <GlassFigure
               label="Your rate"
               value={rate.value}
-              line={rate.line}
+              // A long Zelle email breaks rather than run past a phone's half-width column.
+              line={<span className="wrap-anywhere">{rate.line}</span>}
               className="md:min-w-48"
             />
           </dl>
@@ -84,7 +81,9 @@ export default async function BrokerEarningsPage() {
 
         {lines.length === 0 ? (
           broker.notEarning ? (
-            <EmptyState title="No commissions">Only outside brokers earn commission.</EmptyState>
+            <EmptyState title="No commissions">
+              Only brokers earn commission: the KOS team doesn&apos;t.
+            </EmptyState>
           ) : (
             <EmptyState title="No commissions yet">
               When a trip for one of your clients is booked, what you earn on it shows here.

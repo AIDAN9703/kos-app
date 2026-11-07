@@ -320,30 +320,16 @@ function columnsFor(
         person,
         phone,
         col.display({
-          id: "team",
-          header: "Team or outside",
-          meta: WIDE,
-          cell: ({ row }) => (
-            <Muted>
-              {row.original.brokerInfo
-                ? row.original.brokerInfo.isTeam
-                  ? "Team"
-                  : "Outside"
-                : "—"}
-            </Muted>
-          ),
-        }),
-        col.display({
           id: "rate",
-          header: "Commission",
+          header: "Rate",
           meta: meta("commission"),
           // A record that can't earn says so rather than show a rate that pays nothing.
-          cell: ({ row }) =>
-            row.original.brokerInfo?.notEarning ? (
-              <Muted>Doesn&apos;t earn</Muted>
-            ) : (
-              <Num>{formatBps(row.original.brokerInfo?.commissionBps ?? null) ?? "—"}</Num>
-            ),
+          cell: ({ row }) => {
+            const b = row.original.brokerInfo;
+            if (b?.notEarning) return <Muted>Doesn&apos;t earn</Muted>;
+            const rate = formatBps(b?.commissionBps ?? null);
+            return rate ? <Num>{rate}</Num> : <Muted>Not set</Muted>;
+          },
         }),
         col.display({
           id: "owed",

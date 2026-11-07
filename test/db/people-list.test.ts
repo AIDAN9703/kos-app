@@ -20,9 +20,10 @@ import { makeBoat, makeQuotedTrip, makeStaff, unique } from "./setup";
  * People's union read (PORTALS 9.6) against real rows: one row per person,
  * the guest rule, an owner-only login listed with the Owner chip, a broker
  * record with no login, an owner member who is also a guest, the owner
- * record only under Owners (with its team's names), and Staff as the super
- * admins and admins only. Each row's chips are
- * compared with rolesOfPerson (the person page's chips) for the same facts,
+ * record only under Owners (with its team's names), Staff as the super
+ * admins and admins only, and Brokers as the outside brokers who sign in.
+ * Each row's chips are compared with rolesOfPerson (the person page's
+ * chips) for the same facts,
  * so the SQL and the TypeScript can't drift apart unnoticed. And
  * hasNoRecords, the person page's Delete.
  */
@@ -158,6 +159,57 @@ describe("listPeople", () => {
     ]);
     const numbers = (await ownerNumbers(db, [ownerId], new Date())).get(ownerId);
     expect(numbers).toMatchObject({ members: 2, people: [named("owner-only"), named("member-guest")] });
+  });
+});
+
+describe("The Brokers pill", () => {
+  it("lists the outside brokers who sign in, deactivated ones with their chip, and no one else", async () => {
+    const tag = `brk${Math.random().toString(36).replace(/[^a-z]/g, "")}`.slice(0, 14);
+    const email = (who: string) => `${tag}-${who}@people.test`;
+    const named = (who: string) => `${tag} ${who}`;
+
+    await inTransaction(async (tx) => {
+      const login = async (who: string, role: string, banned = false) => {
+        const [u] = await tx
+          .insert(users)
+          .values({ email: email(who), name: named(who), role, emailVerified: true, banned })
+          .returning({ id: users.id });
+        return u.id;
+      };
+      const record = async (who: string, userId: string | null, isTeam = false) => {
+        await tx.insert(brokers).values({ name: named(who), email: email(who), userId, isTeam });
+      };
+      await record("outside", await login("outside", "broker"));
+      // A broker whose login has a guest record: the customer row, still a broker.
+      const guestBroker = await login("guest-broker", "broker");
+      await record("guest-broker", guestBroker);
+      await tx.insert(customers).values({ name: named("guest-broker"), email: email("guest-broker"), source: "staff", userId: guestBroker });
+      await record("deactivated", await login("deactivated", "broker", true));
+      // Not brokers who earn: a record with no login, an admin with Broker, a team record.
+      await record("no-login", null);
+      await record("admin-broker", await login("admin-broker", "admin,broker"), true);
+      await record("team", await login("team", "broker"), true);
+    });
+
+    const pill = async (only: "deactivated"[] = []) =>
+      (await listPeople(db, { text: tag, pill: "broker", only, page: 1, pageSize: 100 })).rows.map(toPersonListRow);
+    const listed = await pill();
+    expect(listed.map((r) => r.name).sort()).toEqual(
+      [named("outside"), named("guest-broker"), named("deactivated")].sort()
+    );
+    expect(listed.find((r) => r.name === named("guest-broker"))).toMatchObject({ kind: "customer" });
+    expect(listed.find((r) => r.name === named("deactivated"))).toMatchObject({ deactivated: true });
+    expect((await pill(["deactivated"])).map((r) => r.name)).toEqual([named("deactivated")]);
+
+    // The record with no login is found under Everyone, with the Broker chip and No login.
+    const everyone = (await listPeople(db, { text: tag, pill: null, only: [], page: 1, pageSize: 100 })).rows.map(
+      toPersonListRow
+    );
+    expect(everyone.find((r) => r.name === named("no-login"))).toMatchObject({
+      kind: "broker",
+      noLogin: true,
+      roles: ["broker"],
+    });
   });
 });
 

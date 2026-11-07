@@ -13,6 +13,7 @@ import {
   User,
   UserPlus,
   Users,
+  UsersRound,
   type LucideIcon,
 } from "lucide-react";
 
@@ -398,16 +399,31 @@ export function portalsFor(user: {
  * The places one person's roles open, in one order everywhere: where signing
  * in lands them (the first, features/auth/landing.ts), the avatar menus and
  * the profile rail. Their portals in the switcher's order, then the captain
- * dashboard, which is part of their profile rather than a portal.
+ * dashboard and the crew page, which are part of their profile rather than
+ * portals.
  */
-export type AreaKey = PortalKey | "captain";
+export type AreaKey = PortalKey | ProfileAreaKey;
+
+/** The areas inside the profile: the captain dashboard and the crew page. */
+export type ProfileAreaKey = "captain" | "crew";
 
 export const AREA_LINKS: Record<AreaKey, { label: string; href: string; icon: LucideIcon }> = {
   admin: { label: PORTAL_LINKS.admin.label, href: PORTAL_LINKS.admin.href, icon: Crown },
   broker: { label: PORTAL_LINKS.broker.label, href: PORTAL_LINKS.broker.href, icon: Handshake },
   owner: { label: PORTAL_LINKS.owner.label, href: PORTAL_LINKS.owner.href, icon: Ship },
   captain: { label: "Captain dashboard", href: "/profile/captain", icon: Anchor },
+  crew: { label: "Crew trips", href: "/profile/crew", icon: UsersRound },
 };
+
+/**
+ * The captain dashboard for a captain; the crew page for crew who aren't
+ * captains, since the captain dashboard already lists the trips they're
+ * crew on.
+ */
+export function profileAreasFor(user: { isCaptain: boolean; isCrew: boolean }): ProfileAreaKey[] {
+  if (user.isCaptain) return ["captain"];
+  return user.isCrew ? ["crew"] : [];
+}
 
 /** The places this person may open (AREA_LINKS), in that order. */
 export function areasFor(user: {
@@ -415,6 +431,7 @@ export function areasFor(user: {
   isBroker: boolean;
   isOwner: boolean;
   isCaptain: boolean;
+  isCrew: boolean;
 }): AreaKey[] {
-  return user.isCaptain ? [...portalsFor(user), "captain"] : portalsFor(user);
+  return [...portalsFor(user), ...profileAreasFor(user)];
 }

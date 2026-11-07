@@ -1,6 +1,8 @@
 import type { CaptainStatus } from "@/database/types";
+import type { BrokerPanelVM } from "@/features/commissions/commissions.types";
 import type { NotEarning } from "@/features/commissions/domain/broker-rates";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
+import type { UpcomingJob } from "@/features/profiles/upcoming-jobs";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AdminUserAccount } from "@/features/users/user.types";
 import type { InquiryStatus, TripStage } from "@/shared/domain/values";
@@ -33,7 +35,6 @@ export interface PeopleListItem extends PersonListRow {
     licenseExpiresAt: Date | null;
   };
   brokerInfo?: {
-    isTeam: boolean;
     commissionBps: number | null;
     /** Why the record earns nothing (the team's, no login, an admin's), or null: it earns. */
     notEarning: NotEarning | null;
@@ -82,7 +83,11 @@ export interface PersonCustomer {
   broker: { id: string; name: string; working: boolean } | null;
 }
 
-/** A broker's record and their commissions. */
+/**
+ * A broker's record, as Details shows it for one with no login. Their rate,
+ * Zelle, what they're owed and their clients are the Broker panel's
+ * (PersonPageVM brokerPanel).
+ */
 export interface PersonBroker {
   id: string;
   /** No login: the record's own name and contact are edited here. */
@@ -90,13 +95,7 @@ export interface PersonBroker {
   name: string;
   email: string | null;
   phone: string | null;
-  isTeam: boolean;
-  commissionBps: number | null;
-  zelleContact: string | null;
-  isActive: boolean;
   notes: string | null;
-  owedCents: number;
-  paidThisYearCents: number;
   createdAt: Date;
 }
 
@@ -121,6 +120,15 @@ export interface PersonCrewTrip {
   endsAt: Date;
   timezone: string;
   as: "captain" | "crew";
+}
+
+/** An open trip assigned to a broker, as their Deactivate dialog lists it. */
+export interface PersonOpenTrip {
+  tripId: string;
+  tripRef: string;
+  customerName: string;
+  /** Its first boat's day, as the Stop dialog says a day (listedTripDay); null with no boat on it. */
+  day: string | null;
 }
 
 /** A captain's details on their page (PORTALS 9.7, schema review 4.1), edited row by row. */
@@ -167,6 +175,12 @@ export interface PersonPageVM {
   tripEmailLag: TripEmailLag | null;
   account: AdminUserAccount | null;
   broker: PersonBroker | null;
+  /**
+   * The Broker panel (loadBrokerPanel), and the Clients tab when it has
+   * clients: an outside broker who signs in, a record that can't earn, or a
+   * former broker still owed something or paid this year. Null: no panel.
+   */
+  brokerPanel: BrokerPanelVM | null;
   /** Their trips as the guest, newest first, and how many there are in all. */
   trips: BoardRow[];
   tripsTotal: number;
@@ -177,8 +191,19 @@ export interface PersonPageVM {
    * are in Trips already), soonest first, and how many are assigned in all.
    */
   assigned: { rows: BoardRow[]; total: number } | null;
+  /**
+   * A broker login: their open trips, soonest first, and how many in all.
+   * They stay assigned to them when they're deactivated, so the Deactivate
+   * dialog lists them (reassigning is the team's). Null for anyone else.
+   */
+  brokerOpenTrips: { trips: PersonOpenTrip[]; total: number } | null;
   /** Captains and crew: their trips in the next 30 days. */
   crewWork: { trips: PersonCrewTrip[] } | null;
+  /**
+   * The trips ⋯ Stop being a captain / Stop being crew would take them off
+   * (listUpcomingJobBoats): null for a job they don't hold.
+   */
+  jobs: { captain: UpcomingJob[] | null; crew: UpcomingJob[] | null };
   /** A captain's profile, when they're a captain. */
   captain: PersonCaptain | null;
   /** Crew's staff notes, when they're crew. */
@@ -204,6 +229,22 @@ export interface PersonPageVM {
     editCommission: boolean;
     /** It's the viewer's own login: no deactivate or delete. */
     isSelf: boolean;
+    /**
+     * The page's one Delete, only when nothing keeps them: a guest record
+     * (with its login, when it has one: the team's, a broker's client a super
+     * admin's), a login with no guest record (its empty broker record goes
+     * too), or a broker record with no login (a super admin's). Someone else's
+     * staff or broker login is a super admin's, and never your own.
+     */
+    delete: boolean;
+    /**
+     * When Delete isn't offered only because of something someone can lift
+     * (their place on an owner's team, or a broker's client for an admin):
+     * the sentence the ⋯ menu says in its place. Null otherwise.
+     */
+    deleteBlockedBy: string | null;
+    /** Deactivate or reactivate a broker record with no login (commission:manage, super admins). */
+    deactivateRecord: boolean;
   };
 }
 
@@ -212,9 +253,9 @@ export type PersonPageResult = { redirect: string } | { page: PersonPageVM };
 
 /** Who Add person may add besides guests, owners, captains and crew: a super admin's. */
 export interface AddPersonChoices {
-  /** A login with admin, super admin or broker access (team:manage). */
+  /** A login with admin or super admin access (team:manage). */
   staff: boolean;
-  /** A broker record with their rate (commission:manage). */
+  /** A broker: their login, broker record and rate (team:manage and commission:manage). */
   broker: boolean;
 }
 
