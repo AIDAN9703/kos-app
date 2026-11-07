@@ -1,10 +1,10 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-11-06, after waves 0
+work; this file is what we've decided to do later. Last updated 2026-11-07, after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
-pass, the People and sign-in pass, brokers and their clients, and signing in on branch
-`redesign`. Items the rebuild finished are listed at the end.
+pass, the People and sign-in pass, brokers and their clients, signing in, and messages
+on trips on branch `redesign`. Items the rebuild finished are listed at the end.
 
 ---
 
@@ -162,7 +162,9 @@ build, so nothing is blocked.
     so this changes that rule (it's marked for the lawyer).
   - **Offers by text** need a clear yes from the guest (rule 14.1).
   - **A live chat** on the website and in the app. (Luke's A13: replies to our texts
-    and messages in the app go to the main phone number.)
+    and messages in the app go to the main phone number.) Since 2026-11-07 each trip has
+    messages between its guest and the team on the website ("Left open by messaging"
+    below); there's no chat before a trip exists, and none in the app yet.
 - **From signing in (2026-11-06).** Each is built the way described until you say
   otherwise:
   - **One order in every menu:** Admin, Broker portal, Owner portal, Captain dashboard,
@@ -530,6 +532,50 @@ section 13.
 - **Still open from before:** L4 (Waiting on Aidan, a broker made an admin), a broker
   fixing a client's typo, SCHEMA-REVIEW 4.2 (with the money work), dropping the profile
   status columns (SCHEMA-REVIEW 4.6) and `trip_boat_crew.user_id` RESTRICT (4.7).
+
+### Left open by messaging (2026-11-07)
+Messages on a trip between its guest and the KOS team, with the trip's updates in the
+thread and an email when something waits (`docs/PORTALS.md` 3.6, ARCHITECTURE 7.1).
+- **Not tried by Aidan or Luke yet.** `docs/TRIAL-GUIDE.md` section 7.
+- **Realtime isn't on yet.** It needs Postgres 18 (until then an open thread or list
+  reads its messages again every 8 seconds, and the unread counts every minute). Once the trial is on a Postgres 18 project: `neon realtime enable` on it,
+  then its URL and secret in `.env.local`. Before prod: Realtime on prod's Postgres 18
+  project, the site's origins in `--allowed-origin` (16 at most, exact, so Vercel preview
+  URLs can't all be listed), and `NEON_REALTIME_URL` and `NEON_REALTIME_SECRET` on
+  Vercel.
+- **Later, each its own decision:**
+  - **A captain's thread with the guest** ("I'm your captain for today"), landing in the
+    guest's Messages with an email. A conversation belongs to a trip, so it's a `kind`
+    column and a unique (`trip_id`, `kind`) (SCHEMA §14).
+  - **Owners** joining a trip's conversation.
+  - **Texts** for the nudge, only to guests who agreed to texts (rule 14.1).
+  - **The iPhone app.** `/api/v1` has no messages yet. Its doors would be `getThread`,
+    `getInbox` and `sendMessage` on the guest's side over its bearer session, and
+    Realtime's client on React Native (the React hook isn't confirmed there).
+  - **Attachments**, editing or deleting a message, and typing indicators.
+- **Smaller ones, each built the way described until you say otherwise:**
+  - Updates email the guest too, as messages do: a quote or a payment can bring both its
+    own email and, if the trip page isn't opened within 10 minutes, "You have a new
+    message about your trip".
+  - The team's Messages lists a trip once someone has written on it; a trip with only
+    updates isn't there.
+  - "Tell the guest" unticked (a cancel, or a booked trip's new price) means the guest
+    hears nothing: no email, and no update line in the thread either.
+  - A payment recorded by mistake and then corrected leaves both lines in the guest's
+    thread, "Payment received" and then "Payment removed: … (recorded by mistake)", and
+    can bring a "new message" email: lines are never edited or deleted.
+  - Each Messages list shows the newest 100 conversations (no pager); older ones stay on
+    their trips' pages.
+  - The trip page keeps its email and text Reply box on the Timeline beside Messages:
+    Reply still emails or texts the guest; Messages writes in the app.
+  - A broker never reads another broker's messages: on a trip a super admin moves from
+    one broker to another, the new one doesn't see what the old one wrote, but sees the
+    guest's replies to it.
+  - A thread shows its newest 200 lines; older ones aren't shown (no "Show earlier" yet).
+  - Someone who loses a trip (a broker it's taken from) keeps an open page's live updates
+    for up to a minute (the next renewal refuses them).
+  - Realtime is a beta: its SDK (pinned at 0.2.0) and protocol may change, and pricing
+    after the beta isn't known.
 
 ### Check on prod after the cutover
 Wave 0's proof ran every job and the webhook on `redesign`, in Stripe test mode, by hand

@@ -652,6 +652,13 @@
       "when": 1793998848361,
       "tag": "0096_first_signed_in",
       "breakpoints": true
+    },
+    {
+      "idx": 97,
+      "version": "7",
+      "when": 1794034653454,
+      "tag": "0097_chat",
+      "breakpoints": true
     }
   ]
 }

@@ -1,8 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import { HelpCircle, LogOut, Settings } from "lucide-react";
+import { UnreadCount } from "@/features/chat/components/ChatRoot";
 import { Avatar, AvatarImage } from "@/shared/components/ui/avatar";
 import { Button } from "@/shared/components/ui/button";
 import {
@@ -15,7 +17,12 @@ import {
 } from "@/shared/components/ui/dropdown-menu";
 import { signOutAndGoHome } from "@/shared/lib/auth/auth-client";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
-import { AREA_LINKS, areasFor, NavigationData } from "@/shared/lib/constants/navigation-data";
+import {
+  AREA_LINKS,
+  areasFor,
+  NavigationData,
+  PROFILE_MESSAGES_HREF,
+} from "@/shared/lib/constants/navigation-data";
 import { DefaultUserAvatarFallback } from "@/shared/lib/utils/user-utils";
 
 interface UserMenuProps {
@@ -26,27 +33,48 @@ interface UserMenuProps {
 const ITEM =
   "cursor-pointer gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium text-slate-700 focus:bg-slate-100 focus:text-primary";
 
-function MenuLink({ href, icon: Icon, label }: { href: string; icon: LucideIcon; label: string }) {
+function MenuLink({
+  href,
+  icon: Icon,
+  label,
+  count,
+}: {
+  href: string;
+  icon: LucideIcon;
+  label: string;
+  /** After the label: Messages' unread count. */
+  count?: ReactNode;
+}) {
   return (
     <DropdownMenuItem asChild className={ITEM}>
       <Link href={href}>
         <Icon aria-hidden className="size-4 text-slate-500" />
         {label}
+        {count ? <span className="ml-auto">{count}</span> : null}
       </Link>
     </DropdownMenuItem>
   );
 }
+
+/**
+ * The avatar, and the menu it opens. Inside the profile, whose layout holds
+ * the guest's messages (ChatRoot), the avatar and Messages carry the unread
+ * count; elsewhere on the site they show none.
+ */
 
 export default function UserMenu({ user, navigationData }: UserMenuProps) {
   if (user) {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" className="h-11 w-11 rounded-full p-0" aria-label="User menu">
+          <Button variant="ghost" className="relative h-11 w-11 rounded-full p-0">
+            {/* Text, not an aria-label, which would hide the count's words ("User menu, 3 unread"). */}
+            <span className="sr-only">User menu</span>
             <Avatar className="h-11 w-11">
               <AvatarImage src={user.profileImage || ""} alt="User profile image" />
               <DefaultUserAvatarFallback size="md" />
             </Avatar>
+            <UnreadCount corner />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -62,7 +90,13 @@ export default function UserMenu({ user, navigationData }: UserMenuProps) {
 
           {navigationData.user.map((item) =>
             item.icon ? (
-              <MenuLink key={item.href} href={item.href} icon={item.icon} label={item.label} />
+              <MenuLink
+                key={item.href}
+                href={item.href}
+                icon={item.icon}
+                label={item.label}
+                count={item.href === PROFILE_MESSAGES_HREF ? <UnreadCount /> : undefined}
+              />
             ) : null
           )}
 

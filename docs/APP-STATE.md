@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-11-06** for signing in (sections 1, 4, 8, 10, 11 and 14), and
+_Last checked: **2026-11-07** for messages on trips (sections 1, 4, 8, 9, 11 and 14),
+**2026-11-06** for signing in (sections 1, 4, 8, 10, 11 and 14), and
 for adding brokers, captains and crew and deleting people (sections 1, 10, 11, 13 and 14),
 **2026-11-05** for brokers and their clients (sections 3, 5, 7, 8, 10, 11 and 13),
 **2026-10-27** for what waves 3, 4 and 5 of `docs/PORTALS.md` changed, **2026-10-26**
@@ -182,6 +183,35 @@ checked in the code, not assumed. Update the date when you check again._
     branch that already holds two full runs' rows).
   - **Not done:** Aidan and Luke haven't tried it (`docs/TRIAL-GUIDE.md` section 6,
     steps 14 to 20).
+- **Messages on trips** (2026-11-07, `docs/PORTALS.md` 3.6, 5.1 and 9.3, ARCHITECTURE
+  7.1; sections 4, 8, 9 and 11):
+  - each trip has a conversation between its guest and the KOS team: the admins, and the
+    broker the trip is assigned to. The guest writes on their trip's page in the profile;
+    the team on the trip page's Messages panel. Admins have Messages beside the bell,
+    brokers the same for their trips, guests Messages in their profile, each with an
+    unread count.
+  - the trip's key updates post into the thread for the guest: quote sent, a new price,
+    payment received, booking confirmed, a new time, a new boat, the captain, cancelled.
+  - an email when something waits 10 minutes unread, at most hourly per trip: "You have a
+    new message about your trip KOS-1005" for the guest; "New message about KOS-1005" for
+    the trip's assignee or the team alert address.
+  - live with Neon Realtime where the database branch has it; elsewhere an open thread
+    or list reads its messages again every 8 seconds (nothing else on the page) and
+    after each send, and the counts every minute.
+  - migration 0097 (two new tables), applied to a throwaway branch only; the trial's
+    database gets it next.
+  - The gate: typecheck passes (unused code: only `_PayloadsAreJson`), lint passes on
+    the changed files, 2,457 unit tests in 219 files pass, the build passes, the schema
+    check finds no drift, and 109 database tests in 9 files pass on a throwaway branch:
+    messages (19, `test/db/chat.test.ts`, the nudge job on a fixed clock, its claim, the
+    poll, and sealing with a made-up Realtime secret), the broker leak checks (with
+    messages), and the broker doors, automation, owner confirmation, money, cancel,
+    account email and broker trip page files. One automation test ("goes to every
+    admin") needed a longer timeout there: it emails every admin on the branch, and
+    repeated runs had left about 146 of them.
+  - **Not done:** Realtime isn't enabled on `redesign` yet, so nothing has streamed for
+    real. Nobody has opened it in a browser, and Aidan and Luke haven't tried it
+    (`docs/TRIAL-GUIDE.md` section 7).
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -367,6 +397,13 @@ trips (PORTALS 9.2).
     then on, and the balance once the trip is booked.
   - Coming back from Stripe shows the payment as received, or as clearing for a bank
     debit.
+- **Messages** (since 2026-11-07). A trip's page has Messages: the guest writes to the
+  KOS Yachts team there and reads the trip's updates (the quote, payments, the booking
+  confirmed, a new time, boat or captain, a cancel). `/profile/messages` lists their
+  trips with messages, and the avatar, its menu and the profile rail show their unread
+  count. When something waits 10 minutes unread, they get "You have a new message about
+  your trip", at most once an hour per trip; its link signs them in by code first, so a
+  guest with no login yet can read it (section 8).
 - **Old links still work.** Quote and draft links, the old payment success page and
   `/profile/bookings` all lead to the trip, after sign-in.
 - The notification settings in the profile set the customer's marketing consent.
@@ -660,13 +697,13 @@ review queue (3.4).
 
 | To | Messages |
 |---|---|
-| Guests | We got your question; we got your request; the quote with the trip link; payment received (the receipt); payment clearing; payment failed; trip confirmed; the balance went up; balance reminder; balance due; trip details 48 hours before, with "gratuity isn't included"; thank you, 1 to 3 days after (with a review link when `GUEST_REVIEW_URL` is set); trip cancelled; refund issued; account invite |
+| Guests | We got your question; we got your request; the quote with the trip link; payment received (the receipt); payment clearing; payment failed; trip confirmed; the balance went up; balance reminder; balance due; trip details 48 hours before, with "gratuity isn't included"; thank you, 1 to 3 days after (with a review link when `GUEST_REVIEW_URL` is set); trip cancelled; refund issued; account invite; since 2026-11-07, "You have a new message about your trip" (something in the trip's messages unread for 10 minutes, at most hourly) |
 | Sign-in | Sign-in code; the code to confirm an email; one password email, whichever fits (since 2026-11-06): set-up ("You've been added to KOS Yachts", to a login an admin added that hasn't signed in: what they were added as, sign in with a code, a smaller link to choose a password), choose a password (a login with no password), or reset password; change email (a code to the current address when it's confirmed, then one to the new address, both typed in the profile) |
 | Guests, from staff | Reply (staff's own words, by email or text, from a lead or a trip); the balance link, sent now |
 | Guests, since wave 4 | We got your request now says when they'll hear from the boat; the boat can't do it (a website request the owner said no to); your trip's time changed (a booked trip) |
 | Owners | You've been paid; portal invite; insurance expiring; monthly statement. Since wave 4: can you do this trip, and its reminder (email, and text if they agreed); new booking; trip changed; trip cancelled; what staff recorded for you; date released |
 | Captains | You're the captain (the trip sheet and an .ics invite, when assigned, and again on a new time); tomorrow's trip (the day before); since wave 4, the trip is cancelled or you're off it (the boat was dropped, and since wave 5, another captain was picked or you were removed) |
-| The team | One alert layout: new inquiries and requests, payments, trips not confirmed 48 hours before, overdue balances, calendar clashes, payout problems, refunds to review, disputes (rule 14.5). Since wave 5: an owner's no nobody handled in 4 working hours (to every admin), and a problem an owner reported with Tell KOS. Since 2026-11-05: a broker's new trip ("New trip from {broker}"), and a broker's new lead with Added by |
+| The team | One alert layout: new inquiries and requests, payments, trips not confirmed 48 hours before, overdue balances, calendar clashes, payout problems, refunds to review, disputes (rule 14.5). Since wave 5: an owner's no nobody handled in 4 working hours (to every admin), and a problem an owner reported with Tell KOS. Since 2026-11-05: a broker's new trip ("New trip from {broker}"), and a broker's new lead with Added by. Since 2026-11-07: "New message about KOS-1005" (a guest's message unread for 10 minutes, at most hourly), to the trip's assignee alone (the broker included), else `ADMIN_ALERT_EMAIL` |
 | Brokers | Nothing about commissions. They see them in Earnings. |
 
 **How it behaves**
@@ -707,6 +744,22 @@ review queue (3.4).
   - Texts go out only with `ALLOW_REAL_SMS=1`, texted sign-in codes included. Without
     it, the sign-in page says text codes are off and to sign in by email.
 
+**In-app messages on trips (since 2026-11-07).** Each trip's guest and the KOS team (its
+admins, and the broker it's assigned to) write to each other on the trip, and the trip's
+key updates post into the same thread for the guest; owners, captains and crew have
+none. A guest sees only their own trips', a broker only the trips assigned to them
+(another trip is "not found"), and a broker never reads another broker's messages on a
+trip moved to them. A message is plain text, up to 4,000 characters, never edited or
+deleted. Unread: the guest has their own read mark, and the team shares one, so one
+admin or the broker reading a thread clears it for everyone on the team; updates count
+for the guest only. A line unread for 10 minutes sends that side one email, at most once
+an hour per trip: the guest's goes to their email (off production, the test inbox), the
+team's to the trip's assignee, else ADMIN_ALERT_EMAIL. No texts yet. Where the database
+branch has Neon Realtime, messages and counts arrive live; elsewhere an open thread or
+list checks every 8 seconds, and the counts every minute. Updates the team chose not to
+tell the guest about ("Tell the guest" unticked) don't post. Deleting a trip deletes its messages; deleting a login
+keeps theirs with no writer.
+
 ---
 
 ## 9. Scheduled jobs
@@ -716,7 +769,7 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 
 | Job | When | What it does |
 |---|---|---|
-| `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Retries failed messages. |
+| `tick` | Every 15 minutes | Ends expired holds. Closes stale checkouts. Completes trips that have ended. Marks unpaid trips Lost once their date passes (paid ones are flagged instead). Alerts the team to replies due and trips not confirmed soon. Since wave 4, sends owner texts held through quiet hours, owner reminders, and marks owners who didn't answer by the deadline. Since wave 5, escalates an owner's no nobody handled in 4 working hours (9 AM to 6 PM Eastern) to every admin, once. Sends trip details, balance reminders and thank-yous. Since 2026-11-07, emails a trip's guest or team about a message unread for 10 minutes (at most hourly). Retries failed messages. |
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
 | `marketing-sync` | Hourly, at :30 | Sends consent changes to Resend. Nobody is added automatically. |
@@ -907,7 +960,7 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 
 **The top bar** (PORTALS 3.1)
 - **Six labelled pills:** Today, Trips, Calendar, Boats, People and Money. Then search,
-  +, the bell, the gear (Settings) and the account.
+  +, the bell, Messages (since 2026-11-07), the gear (Settings) and the account.
 - From `lg` it's one row. From `md` to `lg`, the pills take a second row. Below `md`,
   Today stays, and the other pills and Settings open from a round menu button.
 - **Search** (Cmd+K) finds trips by number, guest or amount, leads, people (one hit per
@@ -917,8 +970,14 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
   person.
 - **The bell** shows Needs you's Now and Today rows. Its badge is red when something is
   in Now.
+- **Messages** (since 2026-11-07), the speech-bubble circle beside the bell, with the
+  guests' messages the team hasn't read across every trip: `/admin/messages` lists the
+  trips someone has written on, newest first, each with its last line and its unread
+  count, and opens the trip's Messages panel (between Trip details and the Timeline).
+  The team can write first on any trip. Section 8 has how it behaves.
 - **The broker portal** (`/brokers`, since wave 5) has four pills (Clients since
-  2026-11-05), then search, + and the bell:
+  2026-11-05), then search, + and the bell, and Messages (since 2026-11-07: the trips
+  assigned to them, `/brokers/messages`, and the trip page's Messages panel):
   - **Trips:** the same list as the admin's, with only the leads and trips assigned to
     them: no scope pills, no Assigned column and no Claim (since 2026-11-03).
   - **A lead of theirs** whose guest a super admin has since moved or unlinked can still
@@ -1252,6 +1311,9 @@ Other things that aren't there yet:
 - The maintenance switch the cutover needs (section 16).
 - A "Send me offers and news" box at sign-up (Luke's A14). It waits for a talk with
   Aidan about messaging and marketing (BACKLOG, Waiting on Aidan).
+- More messaging: a captain's own thread with the guest, owners in a trip's
+  conversation, texts for guests who agreed to them, the iPhone app, attachments
+  (BACKLOG, "Left open by messaging").
 
 **Known gaps** (each is in `docs/BACKLOG.md`)
 - The public inquiry forms, checking a texted code and finishing a phone sign-up are

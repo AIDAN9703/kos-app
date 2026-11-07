@@ -24,6 +24,7 @@ const STEP_LABELS: Readonly<Record<string, string>> = {
   "trip-details": "Trip details emails",
   "balance-reminders": "Balance reminders",
   "thank-you": "Thank-you emails",
+  "chat-nudges": "New-message emails",
   "retry-messages": "Retry failed messages",
   "insurance-reminders": "Insurance reminders",
   "stripe-reconcile": "Stripe reconcile",

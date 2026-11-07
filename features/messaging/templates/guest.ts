@@ -679,6 +679,24 @@ export const guestTemplates = {
   }),
 
   "guest.reply": guestReply,
+
+  "guest.new_message": (d: TemplateData["guest.new_message"]): Built => ({
+    email: guestEmail(
+      d.name,
+      `You have a new message about your trip ${d.tripRef}`,
+      "Read it and reply on your trip's page.",
+      [
+        paragraph(
+          `You have a new message about your trip ${d.tripRef} from the KOS Yachts team. Read it and reply on your trip's page.`
+        ),
+        paragraph(
+          "If you're asked to sign in, use this email address. We'll email you a code, so there's no password to remember."
+        ),
+        { kind: "action", label: "Read the message", url: d.url },
+      ]
+    ),
+    sms: `KOS Yachts: you have a new message about your trip ${d.tripRef}. Read it here: ${d.url}`,
+  }),
 } satisfies {
   [K in keyof TemplateData as K extends `guest.${string}` ? K : never]: (
     d: TemplateData[K]

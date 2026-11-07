@@ -26,6 +26,7 @@ const m = vi.hoisted(() => {
     tripDetailsEmails: flow("tripDetails"),
     balanceReminders: flow("balance"),
     thankYouEmails: flow("thankYou"),
+    chatNudges: flow("chatNudges"),
     insuranceReminders: flow("insurance"),
     monthlyStatements: flow("statements"),
     captainTomorrowNotices: flow("captainTomorrow"),
@@ -71,6 +72,7 @@ vi.mock("@/features/trips/use-cases/lose-expired-trips", () => ({
 }));
 vi.mock("./jobs/balance-reminders", () => ({ balanceReminders: m.balanceReminders }));
 vi.mock("./jobs/captain-tomorrow", () => ({ captainTomorrowNotices: m.captainTomorrowNotices }));
+vi.mock("./jobs/chat-nudges", () => ({ chatNudges: m.chatNudges }));
 vi.mock("./jobs/insurance-reminders", () => ({ insuranceReminders: m.insuranceReminders }));
 vi.mock("./jobs/monthly-statements", () => ({ monthlyStatements: m.monthlyStatements }));
 vi.mock("./jobs/not-confirmed-alerts", () => ({ notConfirmedAlerts: m.notConfirmedAlerts }));
@@ -100,6 +102,7 @@ describe("JOBS", () => {
       "trip-details",
       "balance-reminders",
       "thank-you",
+      "chat-nudges",
       "retry-messages",
     ]);
     expect(names("daily")).toEqual([
@@ -198,6 +201,7 @@ describe("JOBS", () => {
       m.tripDetailsEmails,
       m.balanceReminders,
       m.thankYouEmails,
+      m.chatNudges,
       m.retryFailedMessagesFlow,
       m.insuranceReminders,
       m.reconcileStripeFlow,

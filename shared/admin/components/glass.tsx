@@ -260,8 +260,10 @@ export function ListTitle({
  *   EditableField), stacked with no gap and a thin bottom.
  * - `flush`: edge to edge (a photo, a table, a strip of GlassFigures),
  *   clipped to the corners; a title keeps the padding above it.
+ * An `id` makes it a link's target (a trip's #messages).
  */
 export function GlassPanel({
+  id,
   title,
   aside,
   flush = false,
@@ -269,6 +271,7 @@ export function GlassPanel({
   children,
   className,
 }: {
+  id?: string;
   title?: ReactNode;
   aside?: ReactNode;
   children: ReactNode;
@@ -276,6 +279,7 @@ export function GlassPanel({
 } & ({ flush?: boolean; rows?: never } | { rows?: boolean; flush?: never })) {
   return (
     <section
+      id={id}
       className={cn(
         "glass-panel flex min-w-0 flex-col",
         flush ? "overflow-hidden" : rows ? "px-5 pt-5 pb-1" : "gap-4 p-5",

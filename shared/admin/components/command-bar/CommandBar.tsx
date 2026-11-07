@@ -7,6 +7,7 @@ import {
   Inbox,
   KeyRound,
   Loader2,
+  MessageSquare,
   Route,
   Sailboat,
   Settings,
@@ -31,10 +32,12 @@ import {
 } from "@/shared/components/ui/dialog";
 import { cn } from "@/shared/lib/utils/general-utils";
 import {
+  ADMIN_MESSAGES_HREF,
   ADMIN_NAV_ITEMS,
   ADMIN_QUICK_ACTIONS,
   ADMIN_SETTINGS_HREF,
   ADMIN_SETTINGS_TABS,
+  BROKER_MESSAGES_HREF,
   BROKER_QUICK_ACTIONS,
   brokerNavItems,
   type AdminQuickAction,
@@ -67,7 +70,10 @@ interface PageRow {
   always?: boolean;
 }
 
-/** Every admin page the bar goes to: the six pills, Settings and its tabs, and the Assistant. */
+/**
+ * Every admin page the bar goes to: the six pills, Messages, Settings and its
+ * tabs, and the Assistant.
+ */
 const PAGES: PageRow[] = [
   ...ADMIN_NAV_ITEMS.map((p) => ({
     label: p.label,
@@ -76,6 +82,13 @@ const PAGES: PageRow[] = [
     keywords: p.keywords,
     always: true,
   })),
+  {
+    label: "Messages",
+    href: ADMIN_MESSAGES_HREF,
+    icon: MessageSquare,
+    keywords: "chat guests inbox unread",
+    always: true,
+  },
   { label: "Settings", href: ADMIN_SETTINGS_HREF, icon: Settings, keywords: "gear", always: true },
   ...ADMIN_SETTINGS_TABS.filter((t) => t.href !== ADMIN_SETTINGS_HREF).map((t) => ({
     label: t.label,
@@ -105,8 +118,8 @@ export type CommandBarPortal = "admin" | "broker";
 /**
  * What each portal's bar searches and offers. The broker's (PORTALS 5.1):
  * their own trips and leads, their pages (Clients only when they take
- * clients) and New trip or lead; no Ask KOS (the Assistant reads the whole
- * company).
+ * clients) and Messages, and New trip or lead; no Ask KOS (the Assistant
+ * reads the whole company).
  */
 const BARS: Record<
   CommandBarPortal,
@@ -131,14 +144,22 @@ const BARS: Record<
   },
   broker: {
     searchUrl: "/api/brokers/search",
-    pages: (showsClients) =>
-      brokerNavItems(showsClients).map((p) => ({
+    pages: (showsClients) => [
+      ...brokerNavItems(showsClients).map((p) => ({
         label: p.label,
         href: p.href,
         icon: p.icon,
         keywords: p.keywords,
         always: true,
       })),
+      {
+        label: "Messages",
+        href: BROKER_MESSAGES_HREF,
+        icon: MessageSquare,
+        keywords: "chat guests clients inbox unread",
+        always: true,
+      },
+    ],
     actions: BROKER_QUICK_ACTIONS,
     ask: false,
     placeholder: "Search your trips and leads",

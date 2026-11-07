@@ -134,7 +134,7 @@ variants, never through exported class-string constants.
 - **One bar for every portal: `PortalNav`** (`shared/admin/components/top-nav/PortalNav.tsx`) in a `TopBand`. `AdminTopNav` (admin, broker) and `OwnerHeader` only hand it the pages, the line under the name, the actions and the account menu. The owner's link pages (`OwnerGlassFrame`) use `TopBand` with the crest and the name alone.
 - **From lg, one 72px row.**
   - Left: the logo (`PortalLogo`: the badge for staff, the site's navy crest for owners), then the portal's name (`PortalSwitcher`: a switcher when the person has two portals, else a link home) with a line under it (today's date, or the owner's name), then every page as a labelled `NavPill`. The current pill is the primary.
-  - Right: the actions (search, the admin's + menu, the bell, the gear), then the avatar. The broker bar has no +: their one door, New trip or lead, is the Trips title's gold +.
+  - Right: the actions (search, the admin's + menu, the bell, Messages with its unread count, the admin's gear), then the avatar. The broker bar has no +: their one door, New trip or lead, is the Trips title's gold +.
 - **Below lg, a top row and a pill track.**
   - The top row is the logo and name, the actions and the avatar. Below sm a bar with actions (admin, broker) drops the logo and the date to make room; the owner's keeps both.
   - Under it, the pages sit in a frosted track across the full width and share it equally. When they don't fit (the admin's seven on a phone), the track scrolls sideways, fades at the end that has more, and keeps the current page in view.
@@ -149,7 +149,7 @@ variants, never through exported class-string constants.
   3. "Switch to …" for the person's other portals, then Captain dashboard for a captain, or Crew trips for crew who aren't captains: the one order sign-in uses too (`areasFor`: admin, broker, owner, captain, crew).
   4. View the website.
   5. Sign out, in red.
-- The controls on the right are 40px circles with `hover:bg-glass-hover`. Every one has an `aria-label`.
+- The controls on the right are 40px circles with `hover:bg-glass-hover`. Every one has a name for screen readers: an `aria-label`, or, on one that can carry a count in its corner (Messages, `CircleLink`; the site's avatar), the name as `sr-only` text, since an `aria-label` would hide the count's words ("Messages, 3 unread").
 
 ## Panels
 

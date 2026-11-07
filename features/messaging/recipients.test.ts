@@ -5,7 +5,7 @@ const reads = vi.hoisted(() => ({ staffOwnerEmails: vi.fn(), brokerOnlyAddresses
 vi.mock("./queries/messages.reads", () => reads);
 const { staffOwnerEmails, brokerOnlyAddresses } = reads;
 
-const { teamRecipients } = await import("./recipients");
+const { assigneeOrTeam, teamRecipients } = await import("./recipients");
 const q = { name: "db" } as unknown as Queryable;
 
 beforeEach(() => {
@@ -56,5 +56,21 @@ describe("teamRecipients", () => {
     // With nobody left, production still alerts the company inbox.
     vi.stubEnv("ADMIN_ALERT_EMAIL", "");
     expect(await teamRecipients(q, { tripId: "trip-1" })).toEqual(["contact@kosyachts.com"]);
+  });
+});
+
+describe("assigneeOrTeam", () => {
+  it("is the trip's assignee alone when there is one, lowercased", () => {
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "ops@kos.test");
+    expect(assigneeOrTeam(" Broker@KOS.test ")).toEqual(["broker@kos.test"]);
+  });
+
+  it("is ADMIN_ALERT_EMAIL with no assignee, else the company inbox in production only", () => {
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "ops@kos.test, OPS@kos.test, desk@kos.test");
+    expect(assigneeOrTeam(null)).toEqual(["ops@kos.test", "desk@kos.test"]);
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "");
+    expect(assigneeOrTeam(null)).toEqual(["contact@kosyachts.com"]);
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect(assigneeOrTeam(null)).toEqual([]);
   });
 });

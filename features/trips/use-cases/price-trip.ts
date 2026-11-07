@@ -30,7 +30,8 @@ import { retryReserve } from "./retry-reserve";
  * Lines through draftLines; owner pay from rates only while it was never set
  * (an amount already there changes only by hand); the discount rule. After
  * commit: open checkouts expire. A booked trip whose balance rose, with
- * notifyGuest, sends guest.balance_changed (rule 9.6).
+ * notifyGuest, sends guest.balance_changed (rule 9.6); without it, its new
+ * price posts nothing in the trip's messages either.
  *
  * Needs trip:price, and a broker prices only until the trip is booked
  * (assertMayChangeTrip). Owner pay by hand needs trip:owner-pay. Rule 13: a
@@ -89,8 +90,14 @@ export const priceTrip: UseCase<
   );
   assertNoHardViolations(warnings, input.acknowledgeWarnings ?? false);
 
-  // The discount rule (rule 13) is checked as the lines are written.
-  const written = await writePricedLines(ctx, trip, priced.lines, { was: current });
+  // The discount rule (rule 13) is checked as the lines are written. A booked
+  // trip's guest hears of the new price only with notifyGuest: by email
+  // below, and in the trip's messages (the event's notifyGuest).
+  const quiet = isBooked(trip.stage) && !input.notifyGuest;
+  const written = await writePricedLines(ctx, trip, priced.lines, {
+    was: current,
+    data: quiet ? { notifyGuest: false } : undefined,
+  });
   await writePricedBoats(ctx, boats, priced.boats, "trip priced");
 
   await retryReserve(ctx, trip.id);

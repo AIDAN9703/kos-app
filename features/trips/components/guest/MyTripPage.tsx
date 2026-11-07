@@ -4,6 +4,8 @@ import { formatInTimeZone } from "date-fns-tz";
 import { format, parseISO } from "date-fns";
 import { Anchor, CalendarDays, MapPin, MessageSquareText, Sparkles, Users } from "lucide-react";
 
+import type { ChatThread } from "@/features/chat/chat.types";
+import { ThreadView } from "@/features/chat/components/ThreadView";
 import { PayTripPanel } from "@/features/payments/components/guest/PayTripPanel";
 import { ArrowLink } from "@/features/profile/components/ArrowLink";
 import { BillingPortalButton } from "@/features/profile/components/BillingPortalButton";
@@ -23,7 +25,8 @@ import { guestNextStep } from "./guest-status";
  * - the header: the trip number above the boat's name, and one status line
  *   with the next step (no stepper);
  * - the trip on the left (each boat: when, guests, where to meet; the
- *   occasion and notes; what to know, gratuity not included, rule 4.3);
+ *   occasion and notes; the messages with the KOS team, the trip's updates
+ *   among them; what to know, gratuity not included, rule 4.3);
  * - the price in the right rail: every line, the service fee among them
  *   (rule 4.1), what's paid, the balance and when it's due, and Pay; then
  *   each payment and refund, adding up to what's paid.
@@ -32,11 +35,14 @@ import { guestNextStep } from "./guest-status";
 const STRIPE_METHODS: readonly PaymentMethod[] = STRIPE_PAYMENT_METHODS;
 export function MyTripPage({
   trip,
+  messages,
   viewer,
   checkout,
   requested = false,
 }: {
   trip: MyTripVM;
+  /** The trip's thread with the KOS team; null while the trip is still in checkout. */
+  messages: ChatThread | null;
   viewer: { email: string; emailVerified: boolean };
   /** Back from Stripe (?paid=): what the return found. */
   checkout: { sessionId: string; result: CheckoutReturn } | null;
@@ -158,6 +164,24 @@ export function MyTripPage({
             ) : null}
           </section>
 
+          {messages ? (
+            <section
+              id="messages"
+              aria-labelledby="messages-heading"
+              className="scroll-mt-28 space-y-4"
+            >
+              <h2 id="messages-heading" className="text-lg font-bold text-primary">
+                Messages
+              </h2>
+              <div className={`overflow-hidden pt-5 ${surface}`}>
+                <ThreadView
+                  thread={messages}
+                  empty="Questions about this trip? Message the KOS Yachts team here."
+                />
+              </div>
+            </section>
+          ) : null}
+
           <section aria-labelledby="know-heading" className="space-y-2">
             <h2 id="know-heading" className="text-lg font-bold text-primary">
               Good to know
@@ -170,13 +194,15 @@ export function MyTripPage({
               </li>
               <li>{trip.gratuityNote}</li>
             </ul>
-            <p className="pt-2 text-sm text-slate-500">
-              Questions about this trip?{" "}
-              <Link href="/contact" className="font-semibold text-primary hover:underline">
-                Contact us
-              </Link>
-              .
-            </p>
+            {messages ? null : (
+              <p className="pt-2 text-sm text-slate-500">
+                Questions about this trip?{" "}
+                <Link href="/contact" className="font-semibold text-primary hover:underline">
+                  Contact us
+                </Link>
+                .
+              </p>
+            )}
           </section>
         </div>
 

@@ -1,5 +1,16 @@
-import { CalendarDays, LayoutDashboard, Settings, Ship, type LucideIcon } from "lucide-react";
-import { AREA_LINKS, areasFor } from "@/shared/lib/constants/navigation-data";
+import {
+  CalendarDays,
+  LayoutDashboard,
+  MessageSquare,
+  Settings,
+  Ship,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  AREA_LINKS,
+  areasFor,
+  PROFILE_MESSAGES_HREF,
+} from "@/shared/lib/constants/navigation-data";
 
 /**
  * The profile section's own navigation — rendered as a stacked list beside the
@@ -17,6 +28,7 @@ export interface ProfileNavItem {
 export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
   { href: "/profile", label: "Overview", icon: LayoutDashboard, exact: true },
   { href: "/profile/trips", label: "My trips", icon: CalendarDays },
+  { href: PROFILE_MESSAGES_HREF, label: "Messages", icon: MessageSquare },
   { href: "/profile/settings", label: "Account settings", icon: Settings },
 ];
 

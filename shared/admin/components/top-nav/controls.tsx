@@ -13,7 +13,11 @@ export const circleClass =
 const circleActiveClass =
   "border-transparent bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground";
 
-/** An icon link in a circle (Settings). Pass the icon as children. */
+/**
+ * An icon link in a circle (Messages, Settings). Pass the icon as children,
+ * and any corner count after it: its screen-reader words join the label, so
+ * the label is text in the link rather than an aria-label, which would hide them.
+ */
 export function CircleLink({
   href,
   label,
@@ -30,11 +34,11 @@ export function CircleLink({
   return (
     <Link
       href={href}
-      aria-label={label}
       title={label}
       aria-current={active ? "page" : undefined}
       className={cn(circleClass, active && circleActiveClass, className)}
     >
+      <span className="sr-only">{label}</span>
       {children}
     </Link>
   );

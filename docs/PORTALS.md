@@ -90,7 +90,7 @@ every use, and the code's words match the screen's.
 
 ### 3.1 The top bar
 ```
-[logo  Admin · Thu Nov 5]   Today  Trips  Calendar  Boats  People  Money     (search) (+) (bell) (gear) (account)
+[logo  Admin · Thu Nov 5]   Today  Trips  Calendar  Boats  People  Money     (search) (+) (bell) (messages) (gear) (account)
 ```
 - **Six pills, always labelled.** Drop the icon-only hover in `NavPill.tsx`. Six labels
   fit at 1280px.
@@ -139,6 +139,10 @@ more often than that, Campaigns can come back as a seventh pill.
 - **The bell** shows the Now and Today groups of Needs you. It reads the same source;
   it isn't a second list. The badge turns red when something is in Now. Brokers see only
   their own items.
+- **Messages**, the speech-bubble circle beside the bell, opens `/admin/messages` (3.6).
+  Its corner bubble counts the guests' messages the team hasn't read, across every trip,
+  live, "9+" past nine. It's a circle, not a seventh pill: a seventh label would crowd the
+  bar at 1024px. Search finds it too.
 
 ### 3.4 Admin URL map
 
@@ -170,6 +174,7 @@ more often than that, Campaigns can come back as a seventh pill.
 | `/admin/assistant` | Kept, opened from search; no pill |
 | `/admin/settings` | `/admin/settings` (Business rules tab) |
 | *(new)* | `/admin/calendar`, `/admin/money?tab=collect\|pay\|commissions\|report`, `/admin/people/owners/[id]`, `/admin/trips/leads/[id]` |
+| *(new, 2026-11-07)* | `/admin/messages` (3.6) |
 | `/admin/bookings/**`, `/brokers/deals/[id]` | Legacy redirects stay, for old email links. An old link opens only a trip or lead the viewer can open; anyone else's is not found |
 
 ### 3.5 Admin and super admin
@@ -189,6 +194,56 @@ person's Broker row with no ⋯. Who holds which statement is ARCHITECTURE secti
 person: the customer id when there is one, otherwise the user id, otherwise the broker
 id. **Owner records have their own path**, `/admin/people/owners/[id]`, inside the same
 family. So an owner has one home, and no URL has to guess which table an id belongs to.
+
+### 3.6 Messages on a trip (2026-11-07)
+Each trip has one conversation: its guest on one side, the KOS team on the other. The
+team is the admins and super admins, plus the broker the trip is assigned to (their
+client's trip). Owners, captains and crew aren't in it. The trip's key updates post into
+the same thread. Plain text only: no attachments, no editing or deleting, no typing
+indicators. Live with Neon Realtime where the branch has it (ARCHITECTURE 7.1);
+elsewhere an open thread or list reads its messages again every 8 seconds (only those,
+not the rest of the page) and after each send, and the unread counts every minute.
+- **The trip page's Messages** (9.3), between Trip details and the Timeline, `#messages`:
+  the thread, oldest at the top. The team's messages sit on the right in gold, each with
+  who wrote it; the guest's on the left with their name; each with its time. The updates
+  run across the middle in small type. A sent message shows at once, faded and
+  "Sending…", until it's saved. Under it the composer, "Write a message", Enter to send
+  (Shift+Enter for a new line) and the gold Send. Empty: "No messages with {guest} yet.
+  Write to them here." The team can write first on any trip, even before the guest has
+  a login: the email they get signs them in by code and lands them on the messages.
+- **`/admin/messages`:** every trip a guest or the team has written on, newest first (the
+  newest 100; older ones stay on their trips' pages). A
+  row is the trip's number and guest, its last line and when ("2:14 PM" today, "Wed, Nov
+  5" before), with how many of the guest's messages the team hasn't read (bold while any
+  are). It opens the trip's Messages. A trip with only updates isn't listed. Empty: "No
+  messages yet. A guest's messages show here. Write to one from their trip's page."
+- **The guest** reads and writes on their trip's page in their profile,
+  `/profile/trips/[id]#messages`: a Messages section under Trip details, the thread and
+  composer in the site's colors (their own messages on the right in navy, the team's on
+  the left with the writer's name). Empty: "Questions about this trip? Message the KOS
+  Yachts team here." It replaces "Questions about this trip? Contact us", which stays only
+  while an Instant Book trip is still in checkout (no messages yet). `/profile/messages`
+  lists their trips with a conversation, newest first: the boat, the trip's number and
+  date, the last line and when, and an unread count. The avatar and its menu's Messages,
+  and Messages in the profile rail, carry their unread count inside the profile.
+  `/profile/messages/[tripId]` is the emails' link: it opens the trip at its messages,
+  through sign-in when they aren't signed in.
+- **Updates** the guest reads, posted by the trip's own changes: "Quote sent: $1,039.90",
+  "New price: $1,200.00" (once quoted), "Payment received: $519.95", "Payment removed:
+  $519.95 (recorded by mistake)" (an admin's correction), "Booking confirmed", "New time:
+  Sat, Nov 14 · 10:00 AM–2:00 PM EST" (on the trip's clock), "New boat: Kismet", "Your
+  captain: Dan", "Trip cancelled". Nothing internal: notes, owner pay, costs, commission,
+  holds and owners' answers never post. Nor does a change the team chose not to tell the
+  guest about: a cancel, or a booked trip's new price, with "Tell the guest" unticked
+  posts nothing, so no email follows either.
+- **Unread.** The guest has their own read mark. The team shares one: any admin or the
+  trip's broker opening the thread or answering it clears it for the whole team, so
+  admins don't each carry every trip's count. A line is unread for a side when the other
+  side posted it after the side's mark. Updates count for the guest, never for the team.
+- **Emails.** When a line has waited 10 minutes unread, its side is emailed, at most once
+  an hour per trip: the guest "You have a new message about your trip KOS-1005" with
+  Read the message; the team "New message about KOS-1005", to the trip's assignee (an
+  admin, or the broker), else the team alert address. No texts yet.
 
 ---
 
@@ -254,8 +309,9 @@ Team leaves the tab row (it's rarely used).
 
 ### 5.1 What's in it
 Four pills: **Trips · Clients · Calendar · Earnings**, plus search (their own trips and
-leads), **+ New trip or lead**, and a bell with their own to-dos. Clients shows only for
-a broker who adds clients: an admin who opens `/brokers` sees three.
+leads), **+ New trip or lead**, a bell with their own to-dos, and **Messages** (the
+speech-bubble circle, since 2026-11-07). Clients shows only for a broker who adds
+clients: an admin who opens `/brokers` sees three.
 
 | Item | What it is |
 |---|---|
@@ -265,6 +321,7 @@ a broker who adds clients: an admin who opens `/brokers` sees three.
 | **Trip page** | <ul><li>The same page. The money card shows the guest half and payments, then one line: **"Your commission $97.62 · estimate until the trip is done"**</li><li>No owner pay, no margin, no costs</li><li>Until it's booked (Requested or Quoted), the broker changes its details, boats and price (at the rate card or above; a new length is priced from its rate as it's saved) and adds notes; once booked, no pencils. The quote, the pay link and Email or Text to the guest go at any stage.</li><li>The team's, so not shown (2026-11-03): Record payment, Captain and Crew, Discount, and in ⋯ Mark lost, No-show, Reopen, Pay later and Cancel</li><li>The owner line shows the answer state ("Asked 40 min ago · answer by 6:00 PM") and "The KOS team confirms with the owner."; **Ask again** and **Answer for the owner** are the team's (`trip:confirm`)</li><li>**Owner contacts:** brokers see no owner's name or phone, so they can't go around KOS (2026-11-03).</li><li>**The timeline** has no team alerts, only their own commission's lines, and another broker who had the trip reads "another broker" (2026-11-05)</li></ul> |
 | **Lead page** | <ul><li>The admin's lead face for their own leads: Reply, Build the trip, Close</li><li>A lead whose guest a super admin has since moved or unlinked can still be read and answered, but not built: "This guest isn't your client any more. Ask the team."</li><li>A lead that became a trip they can't open reads only, names no trip, and says "This lead became a trip the KOS team handles now."</li></ul> |
 | **New trip or lead** | <ul><li>The admin's composer, without Discount, Assigned to (it's theirs) or "I already have the owner's OK"; an Ask boat reads "The owner is asked first."</li><li>The guest box finds only their own clients ("Pick a client"). A new guest typed in becomes their client. Another guest's email or phone is refused at save, shown at the guest box: "Already a KOS guest. Ask the team."</li><li>A charter typed under the boat's rate, or for a length with no rate, is a hard warning in the price panel</li><li>The channel list has no Boatsetter or GetMyBoat (no service fee: the team's), unless the lead came in by it</li><li>Saving alerts the team, never the broker</li></ul> |
+| **Messages** `/brokers/messages` (2026-11-07) | <ul><li>The admin's Messages (3.6) for the trips assigned to them: their clients' conversations, newest first, with what the team hasn't read. The circle beside the bell carries that count.</li><li>Each opens the trip page's Messages, the same panel as the admin's.</li><li>The read mark is the team's: an admin reading a thread clears it for the broker too, and the other way round.</li><li>**Never another broker's:** a trip a super admin moves to them shows the guest's messages, the admins' and the updates, but not what the broker before them wrote. It's listed only once someone they can see has written on it, and its row's last line and time are the newest they can see.</li></ul> |
 | **Earnings** `/brokers/earnings` | <ul><li>Owed to you, Paid this year</li><li>One row per trip: Estimate → Owed → Paid. A row opens its trip while the trip is assigned to them.</li><li>Your rate, paid by Zelle: "Paid by Zelle to (305) 555-0142" once a super admin has set their Zelle on their page (brokers don't enter it themselves; since 2026-11-06), else "Paid by Zelle". No rate yet reads "Not set", and a team or admin's record reads "None" (the team doesn't earn)</li><li>The first screen behind `commission:view-own`</li></ul> |
 
 ### 5.2 Broker URL map
@@ -276,6 +333,7 @@ a broker who adds clients: an admin who opens `/brokers` sees three.
 | `/brokers/inquiries/[id]` | → `/brokers/trips/leads/[id]` |
 | `/brokers/trips/new`, `/brokers/trips/[id]` | Unchanged |
 | *(new)* | `/brokers/calendar`, `/brokers/clients`, `/brokers/earnings` |
+| *(new, 2026-11-07)* | `/brokers/messages` (5.1) |
 | `/brokers/deals/[id]` | Legacy redirect stays: only to the broker's own trip or lead (a trip of someone else's, or one of its boats, is not found) |
 
 ---
@@ -820,8 +878,8 @@ Captain Dan is assigned (so it's Confirmed), and the balance is due Sat Oct 31.
 
 **Regions**
 - The header, full width.
-- Below it, 8 columns on the left (Trip details, then the Timeline) and a 4-column money
-  rail on the right that stays in place as you scroll.
+- Below it, 8 columns on the left (Trip details, then Messages with the guest, then the
+  Timeline) and a 4-column money rail on the right that stays in place as you scroll.
 
 **Header**
 - The boat's photo.
@@ -876,6 +934,9 @@ row, as in the September round 3 layout)
   full-width glass button at the bottom of Edit trip.
 - **Edit trip** turns this panel into the editor (`TripEditor`), and the money card
   previews live.
+
+**Left, below: Messages** (since 2026-11-07, 3.6): the trip's thread with Maria, the
+updates among it, and the composer.
 
 **Left, below: Timeline**
 - The reply box on top: **Email · Text · Log a call · Note**.

@@ -15,6 +15,7 @@ import { runUseCase, type UseCase } from "@/shared/lib/use-case";
 import type { JobName, JobResult, JobStep } from "./job.types";
 import { balanceReminders } from "./jobs/balance-reminders";
 import { captainTomorrowNotices } from "./jobs/captain-tomorrow";
+import { chatNudges } from "./jobs/chat-nudges";
 import { insuranceReminders } from "./jobs/insurance-reminders";
 import { monthlyStatements } from "./jobs/monthly-statements";
 import { notConfirmedAlerts } from "./jobs/not-confirmed-alerts";
@@ -67,6 +68,7 @@ export const JOBS: Record<JobName, JobStep[]> = {
     flowStep("trip-details", tripDetailsEmails),
     flowStep("balance-reminders", balanceReminders),
     flowStep("thank-you", thankYouEmails),
+    flowStep("chat-nudges", chatNudges),
     flowStep("retry-messages", retryFailedMessagesFlow),
   ],
   /** 13:00 UTC: the same date in every region. */

@@ -35,15 +35,21 @@ function poolConfig(databaseUrl: string) {
   };
 }
 
-export const pool: Pool =
-  globalForDb.kosDbPool ??
-  new Pool({
+function newPool(): Pool {
+  const created = new Pool({
     ...poolConfig(config.databaseUrl),
     // Vercel's guidance for functions: let idle connections go quickly.
     idleTimeoutMillis: 5_000,
     // Scripts and builds can exit once nothing is running.
     allowExitOnIdle: true,
   });
+  // An idle connection that drops (the compute restarting or scaling to zero) is
+  // logged instead of crashing the server; the next query opens a fresh one.
+  created.on("error", (error) => console.error("[db] idle connection lost", error));
+  return created;
+}
+
+export const pool: Pool = globalForDb.kosDbPool ?? newPool();
 // Dev reloads modules on every change: keep one pool instead of leaking one per reload.
 if (process.env.NODE_ENV !== "production") globalForDb.kosDbPool = pool;
 attachDatabasePool(pool);

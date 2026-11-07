@@ -177,7 +177,8 @@ imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existin
 (`trip_boat.owner_asked_at` to `owner_answered_via`), 0093 commission locking
 (`commission.locked_at`, `payable_on`, `paid_via`), 0094 dropped what nothing used, and
 0095 linked each guest to their broker (`customer.broker_id`) and took the broker off
-`trip` (§6). Regenerate this section from the files when a table changes.
+`trip` (§6). The chat tables (0097) are in §14. Regenerate this section from the files
+when a table changes.
 
 ```ts
 // regions.table.ts
@@ -860,6 +861,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0094_schema_cleanup.sql` | generated, checked by hand | tidy-up before Batch 3 | (none) | Drops what nothing reads or writes (SCHEMA-REVIEW section 5): the `two_factor` table (without CASCADE); `trip.currency` and `region.currency` with `trip_currency_usd` and `region_currency_usd`; `trip_boat.rate_id` (the CHARTER line's `rate_id` stays); the `user` and `session` columns in §5; `broker.payout_method` and `stripe_account_id` with `broker_payout_method_valid` and the unique key (`is_team` says payroll or Zelle); the seven `boat` columns in §5; `inbound_email.received_at`; `app_setting.broker_max_discount_bps` with `app_setting_broker_max_discount_range`; the `NotificationPreference` enum; and the indexes `email_idx`, `user_search_name_idx`, `user_search_username_idx`, `blog_post_slug_idx`, `blog_post_author_idx`, `blog_post_featured_idx`, `blog_post_category_idx` and `blog_post_created_idx`. It ships with the code that stopped using them (rule 8 below). |
 | `0095_customer_broker.sql` | generated, backfills added by hand | Batch 3 | (none) | Each client belongs to their broker: `customer.broker_id` (FK `broker` restrict, null = KOS's own guest) with the partial `customer_broker_idx`, and `trip.brought_by_broker_id` is dropped with its FK (a trip's commission follows who it is assigned to). A broker here is an outside record whose login isn't an admin's: the team, admins included, never earns. Between the column and its FK and index, in order: (1) who brought a trip stays in its history: each trip with a broker in that column and no `trip.brought_by_set` event naming them gets one (SYSTEM, "Brought in by <broker>", dated when the trip was made); (2) a guest is linked when exactly one broker's work names them (trips that broker brought, leads their login logged) and that broker has a login and isn't the guest. Only outside records whose login isn't an admin's count, on both trips and leads, so what the KOS team brought or logged never blocks a broker's client. An outside agent with no login still counts: they can't be linked, so a guest they also served stays KOS's. A broker who is no longer active keeps their clients; (3) a client's trips their broker brought, and the leads their login logged, are assigned to that broker; (4) any trip or lead assigned to someone who isn't an admin and isn't the guest's own broker becomes Unassigned, and so does a client's trip their broker didn't bring (KOS's older trips stay KOS's); (5) an OWED commission is cancelled when it is the team's (a team record, or a record whose login is an admin's), noted "Cancelled: the KOS team doesn't earn commission", or when the trip isn't assigned to that broker, noted "Cancelled: the trip isn't assigned to this broker". A PAID one is never touched, and nor is a fixed amount (`rate_bps` null: only the old spreadsheet wrote them): it stays owed, and the app locks it when its trip closes so staff can mark it paid. Together, (2), (4) and (5) mean a guest whose trips or leads name more than one broker stays KOS's: the trips each of those brokers brought become Unassigned and their unpaid commission is cancelled. A super admin can give such a trip back to a broker who still takes work: link the guest to them, then assign them the trip, and its commission comes back at the rate frozen on it. Apart from those events it logs nothing, as 0091 and 0093. Each step finds its rows by data and is safe to run again. Snapshot rebaselined with `schema-sync rebaseline 0095_customer_broker`. |
 | `0096_first_signed_in.sql` | generated, a backfill added by hand | Batch 5 | (none) | A login's first sign-in, kept for good: `user.first_signed_in_at` (timestamptz, null). The app writes it once, when Better Auth makes a login's first session any way in (`markFirstSignInHook` in `auth.ts`, skipped for an impersonated session), and nothing clears it; `features/users/sign-in-state.ts` reads it first, so a code-only guest whose confirmed email or phone is changed, with no session left, doesn't read "never signed in" again. It's kept out of Better Auth's `additionalFields`, so Better Auth's schema check, its sign-in answers and the iPhone app don't change. The backfill marks every login that reads today as having signed in (an account row of any kind, a confirmed email or phone, or a session), dated by its first session, else when it was made (a guess), so no login reads differently afterwards: on a branch of the trial, 288 logins, all marked, 0 changed. The trial has no login marked only by a confirmed phone or a session, so `test/db/first-sign-in-backfill.test.ts` runs the UPDATE as written on one login per mark (an account row, a confirmed email, a confirmed phone, a session, none) and one already marked, and rolls it back. Safe to run again. |
+| `0097_chat.sql` | generated | trip messaging (2026-11-07) | (none) | Messages on a trip (§14, ARCHITECTURE 7.1): `chat_conversation` (one per trip for now: `trip_id` unique, FK cascade; `created_at`, `last_message_at`; each side's read mark, `guest_read_at` and the team's shared `team_read_at`; and when each side was last emailed, `guest_nudged_at` and `team_nudged_at`) and `chat_message` (`conversation_id` FK cascade; `sender` GUEST, TEAM or UPDATE with the CHECK `chat_message_sender_valid`; `author_user_id` FK `user` set null, none on an update; `body` with the CHECK `chat_message_body_length` 1 to 4,000 characters; `created_at`; index `chat_message_conversation_idx` on (conversation_id, created_at)). New tables only: no backfill, nothing else changes. Every table has a primary key, which is all Neon Realtime needs. Deleting a trip deletes its conversation and lines; deleting a login keeps its messages with no author. |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it
@@ -1892,3 +1894,74 @@ Release B runs on the live app, with no maintenance mode, so run it at a quiet h
    the same command again. If it was 0089 that stopped, 0088 is already in.
 
 No deploy goes with it: the app stopped reading those tables at the cutover.
+
+## 14. Chat (0097)
+
+Each trip's messages between its guest and the KOS team, with the trip's key updates in
+the same thread (ARCHITECTURE 7.1, PORTALS 3.6), owned by `features/chat`. The file is
+`database/schema/tables/chat.table.ts`, word for word, with the imports left out. Unlike
+every other table, the keys are the snake_case column names: Neon Realtime's live rows
+carry Postgres's names, so the rows the server reads and the rows that arrive live have
+one shape, and the live queries alias only computed fields.
+
+```ts
+/**
+ * A trip's conversation: the guest on one side, the KOS team on the other
+ * (admins, and the broker the trip is assigned to). One per trip for now.
+ * Each side has one read mark, the team's shared by everyone on it, and the
+ * time that side was last emailed about what's waiting.
+ */
+export const chatConversations = pgTable("chat_conversation", {
+  id: pk(),
+  trip_id: uuid("trip_id")
+    .notNull()
+    .unique()
+    .references(() => trips.id, { onDelete: "cascade" }),
+  created_at: createdAt(),
+  /** When its newest line was posted: the inboxes' order. */
+  last_message_at: ts("last_message_at").notNull(),
+  /** What each side has read: everything posted by then. Null: never opened. */
+  guest_read_at: ts("guest_read_at"),
+  team_read_at: ts("team_read_at"),
+  /** When each side was last emailed that something is waiting (the chat-nudges job). */
+  guest_nudged_at: ts("guest_nudged_at"),
+  team_nudged_at: ts("team_nudged_at"),
+});
+
+/** A line in a thread, as posted. Lines are never edited or deleted. */
+export const chatMessages = pgTable(
+  "chat_message",
+  {
+    /** A message's id is made by the browser, so the row it shows while sending and the saved one share it. */
+    id: pk(),
+    conversation_id: uuid("conversation_id")
+      .notNull()
+      .references(() => chatConversations.id, { onDelete: "cascade" }),
+    /** GUEST or TEAM wrote it; UPDATE is a trip update the app posted (domain/trip-updates.ts). */
+    sender: text("sender", { enum: CHAT_SENDERS }).notNull(),
+    /** Who wrote it. Null for an update, and once the writer's login is deleted. */
+    author_user_id: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Trimmed, 1 to 4,000 characters (chat.validation.ts); an update's words as posted. */
+    body: text("body").notNull(),
+    created_at: createdAt(),
+  },
+  (t) => [
+    index("chat_message_conversation_idx").on(t.conversation_id, t.created_at),
+    check("chat_message_sender_valid", oneOf(t.sender, CHAT_SENDERS)),
+    check("chat_message_body_length", sql`char_length(${t.body}) BETWEEN 1 AND 4000`),
+  ]
+);
+```
+
+- **Times.** A message's `created_at` is the use case's clock (`ctx.now`); an update's is
+  its event's (`logEvent`'s time, so a use case's lines keep its events' order). The read
+  marks and `last_message_at` only move forward (`greatest`).
+- **Unread** for a side: the other side's lines after its read mark (all of them before
+  its first). For the guest that's the team's messages and the updates; for the team,
+  the guest's messages. It is never stored. The team's mark is one for everyone on the
+  team: any admin or the trip's broker reading it clears it for all of them.
+- **A second thread on a trip** (a captain and the guest, say) would add a `kind` column
+  and make the unique (`trip_id`, `kind`). Nothing else in the table assumes one.
+- **Realtime.** Enabling Neon Realtime on a branch needs no migration: no publication,
+  trigger or grant, only a primary key on each table a live query reads (`trip`,
+  `customer`, `trip_boat`, `boat` and `user` have theirs).

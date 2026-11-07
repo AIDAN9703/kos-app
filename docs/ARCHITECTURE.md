@@ -91,6 +91,7 @@ shared/
   domain/                   values.ts, policy.ts, local-time.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
   money/                    types, cents, lines, rates, paid, schedule, refunds, owner, revenue, receipt, trip-money, margin, money-card (+ *.test.ts)
   lib/use-case.ts           Ctx, UseCase, runUseCase, inTransaction, trySavepoint            (server)
+  lib/realtime.ts           getRealtime: Neon Realtime's sealing server, or null (7.1)       (server)
   lib/errors.ts             + SlotTakenError, StageError, RuleError, ConflictError, pg helpers
   lib/auth/                 auth.ts (+emailOTP), auth-client.ts, permissions.ts, actor.ts (new), session-user.ts, code-limit.ts
   lib/services/             stripe.service.ts, twilio.service.ts, resend.client.ts (new), email-transport.ts (new), imagekit-server.ts
@@ -98,6 +99,7 @@ features/
   customers/  inquiries/  trips/  payments/  availability/  owner-payouts/  history/
   messaging/  reports/    commissions/  jobs/                                        (new or rebuilt)
   people/  money/  settings/  pipeline/  crew/                                       (new in PORTALS waves 1–2; see 11.18)
+  chat/                                                                              (messages on a trip, guest and team; 7.1, 11.19)
   boats/  app-settings/  owner-accounts/                                             (kept, plus new queries/ and use-cases/)
   admin/  profile/  owner-dashboard/  owner-listing/  search/  listing/  marketing/
   users/  profiles/  auth/  blog/  add-ons/  boat-catalog/  media/  _marketing/  _validation/   (kept, rewired)
@@ -141,6 +143,7 @@ features/<area>/
 | owner-accounts | `owner_account` (other columns), `owner_account_member`, `owner_account_invite`, `boat.owner_account_id` |
 | history | `event` |
 | messaging | `message` |
+| chat | `chat_conversation`, `chat_message` |
 | jobs | `job_run`, written only by `runJob` (section 8) |
 | boats | `boat` (other columns), `boat_rate`, `boat_add_on` |
 | app-settings | `app_setting` |
@@ -790,6 +793,11 @@ off their upcoming trips, sets the profile `INACTIVE` and removes the role, so n
 - **Type names.** They live in `shared/domain/event-types.ts`. Migrated `booking.*`
   types render through their `summary`, and so do the older types nothing writes any
   more: who brought a trip in, from before 0095, which brokers never see.
+- **Updates in the trip's messages** (since 2026-11-07). `logEvent` hands every event to
+  `postTripUpdate` (features/chat), in the same transaction and at the event's time: the
+  few the guest should hear about post a line into the trip's messages (7.1, the one
+  mapping in `domain/trip-updates.ts`). The event stays the record; the line is what the
+  guest reads.
 - **The timeline.** `listTimeline` merges `event` and `message` rows for a trip, an
   inquiry, a customer or an owner, by time (rule 14.4). A broker has no subject column:
   their edits are `broker.changed` events carrying `data.brokerId` (on their login, or on
@@ -863,7 +871,7 @@ With a `dedupeKey`, it sends once.
 
 | Audience | Keys |
 |---|---|
-| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite` |
+| Guest | `guest.inquiry_received`, `guest.request_received`, `guest.trip_link`, `guest.payment_receipt`, `guest.payment_clearing`, `guest.payment_failed`, `guest.trip_confirmed`, `guest.balance_changed`, `guest.balance_reminder`, `guest.balance_due`, `guest.trip_details`, `guest.thank_you`, `guest.trip_cancelled`, `guest.refund_issued`, `guest.account_invite`, `guest.new_message` (7.1) |
 | Auth | `auth.sign_in_code` (purpose: sign in, confirm email, approve or make an email change), `auth.reset_password` (kind: setup, choose-password or reset, chosen when it's sent; section 9, Signing in) |
 | Owner | `owner.paid`, `owner.invite`, `owner.insurance_expiring`, `owner.monthly_statement` |
 | Team | `team.alert` (one layout: subject, heading, label/value lines, a note and a link) |
@@ -892,12 +900,178 @@ What the templates must say:
 | Cancelled | `trip_cancelled:<tripId>` |
 | Refund | `refund_issued:<refundId>` |
 | Account invite | `account_invite:<customerId>` |
+| New message (7.1) | `chat_nudge:<conversationId>:<guest\|team>:<run time ISO>` |
 | Owner paid | `owner_paid:<ownerAccountId>:<sha1 of payout ids>` |
 | Insurance | `insurance:<boatId>:<expiry date>:<owner\|team>` |
 | Monthly statement | `owner_statement:<ownerAccountId>:<yyyy-mm>` |
 | Team alerts | `team:<kind>:<subject id>[:<date>]`, e.g. `team:not_confirmed:<tripId>:<startsAt>`, `team:overdue:<tripId>:<dueDate>`, `team:reply_due:<inquiryId>`, `team:import_clash:<uid>:<start>:<tripBoatId>` |
 
 A message to several recipients adds `:to:<address>` to the key.
+
+### 7.1 Chat: messages on a trip, live with Neon Realtime
+
+`features/chat` is each trip's conversation between its guest and the KOS team, with the
+trip's key updates in the same thread (PORTALS 3.6, 5.1, 9.3). It is separate from the
+email and text `message` rows above: a chat line is its own record, written once, never
+edited or deleted, with no event row of its own.
+
+**Tables (SCHEMA §14, 0097).**
+- `chat_conversation`: one per trip for now (`trip_id` unique, cascade). Made with the
+  trip's first line, whichever comes first: a message from either side or an update
+  (`ensureConversation`). A second thread on a trip later (a captain and the guest, say)
+  is a `kind` column and a unique (`trip_id`, `kind`): the code finds a trip's
+  conversation in one place (`conversationIdFor`, `ensureConversation`). It holds
+  `last_message_at` (the inboxes' order), each side's read mark (`guest_read_at`,
+  `team_read_at`) and when each side was last emailed (`guest_nudged_at`,
+  `team_nudged_at`).
+- `chat_message`: `sender` is `GUEST`, `TEAM` or `UPDATE`. A message's `author_user_id`
+  is its writer (set null when the login is deleted); an update has none. `body` is
+  trimmed, 1 to 4,000 characters (zod and a CHECK); an update's words are stored as
+  posted, so the thread reads the same later. The browser makes a message's id, so the
+  row it shows while sending is the saved one; a replayed send writes nothing.
+- The keys in the TS schema are the snake_case column names (only these tables): a live
+  row carries Postgres's names, so the server's rows and the live ones have one shape.
+  A live query selects another table's column under its column name (`number`,
+  `starts_at`) and aliases anything computed.
+
+**The one rule** (`domain/chat-access.ts`). A side is the page someone is on: the guest's
+(their profile) or the team's (the admin and broker portals).
+- `chatAccess(viewer, side, trip)`: the team's side is admins and super admins on any
+  trip, and a broker on the trips assigned to them (their own clients', BUSINESS-RULES
+  13.3); anyone else asking for it gets "Only the KOS team can do that." (403). The
+  guest's side is the login the trip's customer is linked to, on that trip only. A trip
+  the rule keeps someone from, one that isn't there, or an Instant Book trip still in
+  checkout is not found (404), so trip ids can't be probed.
+- `inboxAccess(viewer, inbox)`: everyone signed in has their own guest inbox; every
+  trip's (`team`) is the admins'; the trips assigned to the viewer (`assigned`, the broker
+  portal's) are an admin's or a broker's.
+- Every door applies it first (`chat.data.ts`); the use cases check their actor's side
+  again (`chatAuthor`). Sealed live queries are built only after it, and the renewal route
+  applies it again.
+- **Other brokers' messages** (rule 13.4): read as a broker (not an admin), a thread and
+  an inbox's last line leave out the team's messages whose writer isn't an admin and
+  isn't the reader, in the SQL (`seenByBroker`), so it holds for live rows too. A trip a
+  super admin moves from one broker to another shows the new one the guest's messages,
+  the admins' and the updates, never what the old one wrote.
+
+**Unread** (`domain/unread.ts`). The guest has their own read mark; the team shares one,
+so any admin or the trip's broker opening or answering a thread clears it for the whole
+team, and admins don't each carry every trip's count. A side's unread lines are the other
+side's posted after its mark: for the guest, the team's messages and the updates; for
+the team, the guest's messages only. The inbox and count queries count the same in SQL.
+Opening a thread, each line that arrives while it's open, and writing in it move the
+side's mark (never back). A team inbox lists a trip once someone has written on it;
+updates alone don't. A broker's goes by the lines they see (rule 13.4): a trip moved to
+them that only the old broker wrote on isn't listed, and a row's last line and time are
+the newest they see. An inbox lists the newest 100 conversations; the rest stay on their
+trips' pages.
+
+**Updates** (`domain/trip-updates.ts`, `tripUpdateLine`): the one mapping from the event
+log to the thread. `logEvent` hands every event to `postTripUpdate`, in the event's
+transaction and at the event's own time (so a payment's line comes before "Booking
+confirmed", and a write that rolls back leaves no line). Only these post, read with the
+trip as it is after the change (`tripUpdateFacts`): `trip.quote_sent` ("Quote sent:
+$1,039.90"), `trip.priced` when the total moved and the trip is Quoted, Reserved or
+Confirmed ("New price: …"), `payment.received` and `payment.recorded` ("Payment
+received: …"), `payment.corrected` ("Payment removed: … (recorded by mistake)", since
+lines are never edited or deleted), `trip.stage_changed` to Confirmed or Cancelled
+("Booking confirmed", "Trip cancelled"), `trip.rescheduled` ("New time: …", on the trip's
+clock in the screen form with no spaces around the dash, naming the boat on a trip with
+several), `trip.boat_swapped` ("New boat: …") and `trip.captain_assigned` when a captain
+is put on ("Your captain: {first name}"). Nothing posts while an Instant Book trip is
+still in checkout, nor for a write where the team unticked "Tell the guest" (the event's
+`data.notifyGuest` is false: Cancel and refund, or a booked trip's new price in the price
+editor), so the guest hears of it neither by email nor here. Any other event type costs
+no read.
+
+**Doors** (`features/chat/chat.data.ts`): `getThread(tripId, side)`, `getInbox(inbox)`,
+`getChatRoot(inbox)` (a frame's unread count and the Realtime address; never throws),
+`sendMessage(raw)`, `markRead(raw)`, `renewLive(raw)` and `readFeed(raw)` (the page's
+query sealed again, or read again; both re-check the session and the rule). Use cases: `sendChatMessage`
+(starts the conversation, saves the message, moves `last_message_at` and the writer's
+side's mark, returns the txid), `markChatRead`, `claimChatNudge`, and `postTripUpdate`
+(logEvent's). Actions: `sendChatMessageAction`, `markChatReadAction`; both revalidate
+`/admin`, `/brokers` and `/profile`.
+
+**Screens.** The staff trip page's Messages panel (`TripMessagesPanel`), the guest's trip
+page's Messages section, `/admin/messages`, `/brokers/messages` (`InboxList`) and
+`/profile/messages` (`GuestInboxList`) all show `ThreadView` or a list over the same
+reads. `ChatRoot` wraps the admin, broker and profile layouts: the page's Realtime client
+and the person's unread count (`unreadQuery`: one row, one aggregate), which every count
+in the frame shows (`UnreadCount`: the Messages circle, the avatar and its menu, the
+profile rail).
+
+**The nudge emails** (`features/jobs/jobs/chat-nudges.ts`, the `tick` job's
+`chat-nudges` step). For each side, the conversations with a line that side hasn't seen
+posted since it was last emailed and in the last 48 hours (`nudgeCandidates`; the
+lookback keeps a first run from mailing history). `nudgeDue` decides: the oldest such
+line has waited 10 minutes, and the side wasn't emailed about the trip in the last hour.
+So a line read in time sends nothing, and a run of lines sends one email. The job claims
+the nudge first (`claimChatNudge`: the side's nudge time, unless it was set within the
+hour), then sends, keyed `chat_nudge:<conversationId>:<side>:<run time>`; a failed send is
+retried by `retry-messages`.
+- **The guest:** `guest.new_message` to the customer's email, "You have a new message
+  about your trip KOS-1005", with Read the message linking `/profile/messages/[tripId]`,
+  which opens the trip at `#messages` and signs a guest with no session in by code first
+  (`callbackUrl`). Off production it goes to Resend's test inbox, as all guest mail. No
+  email, no nudge (texts are later, BACKLOG).
+- **The team:** `team.alert` "New message about KOS-1005" to the trip's assignee (an
+  admin, or the broker, whose link goes to the broker portal), else every
+  ADMIN_ALERT_EMAIL address, else in production the company inbox (`assigneeOrTeam`).
+
+**Live updates.** The browser holds one WebSocket to Neon's Live SQL API; our server only
+seals queries and writes rows. No Neon Functions, no LISTEN/NOTIFY.
+1. **Seal.** A door reads a live query (`threadQuery`, `inboxQuery`, `unreadQuery` in
+   `queries/chat.reads.ts`: Drizzle selects, built once, awaited for the rows and sealed
+   as they are) and, after the rule, seals the same builder for that person
+   (`shared/lib/realtime.ts`: `createRealtime` with `drizzleAdapter`,
+   `NEON_REALTIME_SECRET`, the database from `DATABASE_URL`). Sealing is local
+   encryption, no network call. The page gets `{ rows, feed, userId, live }` (`live`:
+   the sealed query).
+2. **Subscribe.** `ChatRoot` holds the page's one Realtime client (`LiveRoot`,
+   `drizzleParsers`, so times stay Dates). `Live` renders the rows: with `live`, through
+   `useLiveQuery` with the server's rows as `initialData`, keeping the first sealed query
+   (each server render sends a new object for the same query). Once the stream has been
+   live its rows lead, kept while it reconnects. Until then, if it never comes up (an
+   origin Realtime doesn't allow stays "connecting" with no error), and once it stops for
+   good, it shows the server's latest rows instead; the thread and the lists then say
+   "Live updates stopped · Retry" (a reload).
+3. **Renew.** A sealed query lasts 60 seconds. The hook renews it through
+   `POST /api/chat/live` (a Route Handler: Next runs server actions one at a time), which
+   calls `renewLive`: the session must be the person the page was loaded for (else 401),
+   and the rule is applied again, so losing access (a trip given to another broker) ends
+   a page's live updates within a minute. A 401, 403 or 404 reloads the page, which drops
+   its rows. The response is `Cache-Control: private, no-store`: a sealed query is a
+   bearer token.
+4. **Write.** Sending is a normal server action. The message shows at once
+   (`useOptimistic`, faded) and, while the stream's rows lead, waits up to 10 seconds for
+   the send's transaction id (`pg_current_xact_id()` in the insert's `RETURNING`) to come
+   back on the live query (`awaitTxId`). The send and the read mark also revalidate the
+   portals: with a stream that's a wasted read of the same rows, kept on purpose so a page
+   whose stream isn't up is never behind for the person who wrote.
+
+**One switch.** `getRealtime()` is null where `NEON_REALTIME_URL` or
+`NEON_REALTIME_SECRET` is unset (other branches, the tests, a build): doors return
+`live: null`, `ChatRoot` holds no client, and `Live` shows the rows as read, refreshed by
+each write's revalidation. With `poll`, it also reads that one query again while the page
+is on screen, and as soon as it's back on screen: an open thread or list every 8 seconds,
+a frame's count every minute. It asks `POST /api/chat/rows` (`readFeed`: the same session
+and rule checks as a renewal, a 401, 403 or 404 reloads the page, superjson keeps the
+times as Dates), so nothing else on the page is read again: not the trip page's other
+reads, nor a guest's `?paid=` return, which would ask Stripe each time. Nothing else
+differs.
+
+**Safety.** Realtime is a beta. Enabling it on a branch turns on logical replication
+project-wide (one compute restart everywhere, `wal_level` stays `logical`), so it was
+Aidan's call (2026-11-07). It also needs Postgres 18, and the KOS project is on 17 with no
+in-place upgrade, so the trial polls until it moves to a Postgres 18 project (the KOS
+roadmap; the Neon organization's owner creates it). Our migrations build the whole schema
+on Postgres 18 (checked 2026-11-07, after `CREATE EXTENSION postgis, btree_gist`). Allowed
+origins: `neon realtime enable --allowed-origin http://localhost:3000`; a missing origin
+leaves a subscription connecting, never an error. `database/client.ts` logs a dropped
+idle connection (`pool.on("error")`) instead of crashing, which that restart, or any
+compute restart, would otherwise cause. The iPhone app (`/api/v1`) has no chat yet; its
+doors would be the same `getThread`, `getInbox` and `sendMessage` on the guest's side.
 
 ---
 
@@ -927,7 +1101,7 @@ A message to several recipients adds `:to:<address>` to the key.
 
 | `job` (vercel.json) | Schedule | Steps, in order |
 |---|---|---|
-| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`retry-messages`</li></ol> |
+| `tick` | `*/15 * * * *` | <ol><li>`sweep-holds`</li><li>`expire-checkouts`: stale `PENDING` Stripe payments past `checkout_expires_at` + 15 min, and hidden Instant Book trips</li><li>`complete-trips`: `RESERVED`/`CONFIRMED` trips whose active boats have all ended → `COMPLETED` (6.5)</li><li>`lose-expired`: `REQUESTED`/`QUOTED` trips with nothing received whose first start has passed → `LOST`/`NO_ANSWER` (6.6). Paid ones are flagged, not closed.</li><li>`reply-alerts`: `NEW` inquiries and `REQUEST` trips still `REQUESTED`, 20–48 hours old (5.3)</li><li>`not-confirmed-alerts`: `RESERVED` trips starting within `not_confirmed_alert_hours` (6.3)</li><li>`trip-details`: trips starting within 48 hours, after 9:00 region-local</li><li>`balance-reminders`: `balance_reminder_days` before the due date and on the day, after 9:00 local, with a staff alert the day after (8.1)</li><li>`thank-you`: completed trips (not no-shows) that ended 1–3 days ago, after 10:00 local</li><li>`chat-nudges`: a trip's guest or team with a message line unread for 10 minutes, at most hourly per trip and side (7.1)</li><li>`retry-messages`</li></ol> |
 | `daily` | `0 13 * * *` | <ol><li>`insurance-reminders`: expiry within 30 days, to staff and owner (3.7)</li><li>`stripe-reconcile` (4.10)</li><li>`monthly-statements`: on day 1 of the month, last month's trips, owner pay and payouts per owner (11.6). Not the house account.</li></ol> |
 | `calendar-sync` | `0 * * * *` | iCal import, then `flagImportClashes` |
 | `marketing-sync` | `30 * * * *` | Push customer consent changes to Resend (`resend_synced_at IS NULL`). Nothing is added automatically. |
@@ -2873,6 +3047,67 @@ export function tripsThatCanOwe(q: Queryable, limit: number, after?: OwingCursor
 // features/trips/domain/{owner-ask,owner-job,owner-link}.ts (wave 4, pure): planOwnerAsk, askSchedule, ownerAnswerState,
 //   ownerJob, ownerLineWords, ownerLinkToken; the use cases are in 11.7 (answer-owner.ts), the door in 11.15
 // features/owner-accounts/use-cases/set-boat-owner.ts (wave 3): setBoatOwner, in 11.10
+```
+
+### 11.19 Chat (`features/chat`, 2026-11-07)
+
+```ts
+// domain/chat-access.ts (pure): the one rule (7.1)
+export type ChatSide = "guest" | "team";
+export type ChatInbox = "guest" | "team" | "assigned";
+export function inboxSide(inbox: ChatInbox): ChatSide;
+export function chatAccess(viewer: { userId: string; isAdmin: boolean; isBroker: boolean }, side: ChatSide,
+  trip: { guestUserId: string | null; assigneeUserId: string | null; hidden: boolean } | null):
+  { ok: true } | { ok: false; status: 403 | 404; message: string };
+export function inboxAccess(viewer: ChatViewer, inbox: ChatInbox): ChatAccess;
+export function chatAuthor(actor: Actor, side: ChatSide): string | null;           // the writer's user id, or null
+// domain/unread.ts (pure)
+export function unreadSenders(side: ChatSide): readonly ChatSender[];             // guest: TEAM, UPDATE; team: GUEST
+export function isUnread(line: { sender: ChatSender; created_at: Date }, side: ChatSide, readAt: Date | null): boolean;
+export function unreadTotal(rows: readonly { unread: number }[]): number;
+export function unreadBadge(total: number): string | null;                        // "9+" past nine
+export function nudgeDue(s: { oldestUnseenAt: Date | null; nudgedAt: Date | null }, now: Date): boolean;
+// NUDGE_AFTER_MS (10 minutes), NUDGE_EVERY_MS (an hour), NUDGE_LOOKBACK_MS (48 hours)
+// domain/trip-updates.ts (pure): the one mapping from events to update lines (7.1)
+export const TRIP_UPDATE_TYPES: ReadonlySet<string>;
+export function tripUpdateLine(event: { type: string; before?: unknown; after?: unknown; data?: Record<string, unknown> },
+  facts: { stage: TripStage; hidden: boolean; timezone: string; boatCount: number; boatName: string | null;
+    captainFirstName: string | null }): string | null;
+// queries/chat.reads.ts
+export function chatTrip(q: Queryable, tripId: string): Promise<{ guestUserId; assigneeUserId; hidden; guestName;
+  timezone; guestReadAt; teamReadAt } | null>;
+export function conversationIdFor(q: Queryable, tripId: string): Promise<string | null>;
+export function threadQuery(q: Queryable, tripId: string, brokerId: string | null);            // live: ChatMessageRow, newest first, 200
+export function inboxQuery(q: Queryable, inbox: ChatInbox, userId: string, brokerId: string | null);   // live: ChatInboxRow, newest 100
+export function unreadQuery(q: Queryable, inbox: ChatInbox, userId: string);   // live: one ChatUnreadRow, the frame's count
+export function tripUpdateFacts(q: Queryable, tripId: string, tripBoatId: string | null): Promise<TripUpdateFacts | null>;
+export function nudgeCandidates(q: Queryable, side: ChatSide, since: Date);    // conversations with lines unseen since the last email
+// queries/chat.writes.ts
+export function ensureConversation(tx: Tx, tripId: string, at: Date): Promise<string>;
+export function insertMessage(tx: Tx, line: { id?: string; conversationId: string; sender: ChatSender;
+  authorUserId: string | null; body: string; at: Date }): Promise<{ txid: string } | null>;
+export function touchConversation(tx: Tx, conversationId: string, at: Date): Promise<void>;
+export function setReadMark(tx: Tx, conversationId: string, side: ChatSide, at: Date): Promise<void>;
+export function markNudged(tx: Tx, conversationId: string, side: ChatSide, at: Date, since: Date): Promise<boolean>;
+// use-cases
+export const sendChatMessage: UseCase<{ tripId: string; side: ChatSide; messageId: string; body: string }, { txid: string | null }>;
+export const markChatRead: UseCase<{ tripId: string; side: ChatSide }, void>;
+export const claimChatNudge: UseCase<{ conversationId: string; side: ChatSide }, { claimed: boolean }>;
+export function postTripUpdate(ctx: Ctx, event: EventInput, at: Date): Promise<void>;   // logEvent's
+// chat.data.ts (doors)
+export function getInbox(inbox: ChatInbox): Promise<LiveRows<ChatInboxRow>>;
+export function getChatRoot(inbox: ChatInbox): Promise<ChatRootData>;          // the frame's unread count; never throws
+export function getThread(tripId: string, side: ChatSide): Promise<ChatThread>;
+export function sendMessage(raw: unknown): Promise<{ txid: string | null }>;
+export function markRead(raw: unknown): Promise<void>;
+export function renewLive(raw: unknown): Promise<SealedLiveQuery<ChatMessageRow | ChatInboxRow | ChatUnreadRow>>;   // POST /api/chat/live
+export function readFeed(raw: unknown): Promise<ChatMessageRow[] | ChatInboxRow[] | ChatUnreadRow[]>;              // POST /api/chat/rows (the poll)
+// features/jobs/jobs/chat-nudges.ts (flow): the tick job's chat-nudges step
+export function chatNudges(now: Date): Promise<JobResult>;
+// features/messaging/recipients.ts
+export function assigneeOrTeam(assigneeEmail: string | null): string[];
+// shared/lib/realtime.ts
+export function getRealtime(): { url: string; server: RealtimeServer } | null;
 ```
 
 ---

@@ -1,3 +1,4 @@
+import { postTripUpdate } from "@/features/chat/use-cases/post-trip-update";
 import type { EventType } from "@/shared/domain/event-types";
 import type { ContactMethod } from "@/shared/domain/values";
 import { actorFields, type Actor } from "@/shared/lib/auth/actor";
@@ -67,7 +68,9 @@ function nextEventTime(now: Date): Date {
 
 /**
  * The one writer of event rows. It fills the actor from ctx, writes in the same
- * transaction (ctx.tx) at ctx.now (see nextEventTime), and returns the id.
+ * transaction (ctx.tx) at ctx.now (see nextEventTime), and returns the id. A
+ * trip event the guest should hear about also posts its line into the trip's
+ * messages, in the same transaction and at the same time (postTripUpdate).
  */
 export async function logEvent(ctx: Ctx, e: EventInput): Promise<string> {
   if (!hasSubject(e)) {
@@ -76,10 +79,13 @@ export async function logEvent(ctx: Ctx, e: EventInput): Promise<string> {
       `Event ${e.type} has no subject (trip, inquiry, customer, owner, boat or user)`
     );
   }
-  return insertEvent(ctx.tx, {
+  const createdAt = nextEventTime(ctx.now);
+  const id = await insertEvent(ctx.tx, {
     ...e,
     channel: e.channel === undefined ? defaultChannel(ctx.actor) : e.channel,
     ...actorFields(ctx.actor),
-    createdAt: nextEventTime(ctx.now),
+    createdAt,
   });
+  await postTripUpdate(ctx, e, createdAt);
+  return id;
 }

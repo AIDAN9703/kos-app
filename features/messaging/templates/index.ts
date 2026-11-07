@@ -34,6 +34,7 @@ export type TemplateName =
   | "guest.refund_issued"
   | "guest.account_invite"
   | "guest.reply"
+  | "guest.new_message"
   | "auth.sign_in_code"
   | "auth.reset_password"
   | "owner.paid"
@@ -225,6 +226,11 @@ export interface TemplateData {
   "owner.payout_details_changed": OwnerPayoutDetailsChanged;
   /** A staff member's reply from a lead or a trip (PORTALS 6.1 b): their words, as written. */
   "guest.reply": { text: string; tripRef: string | null };
+  /**
+   * Something new in a trip's messages has waited unread for 10 minutes (the chat-nudges job).
+   * `url` opens the trip's messages, through sign-in when they aren't signed in.
+   */
+  "guest.new_message": { name: string | null; tripRef: string; url: string };
   "team.alert": TeamAlert;
 }
 

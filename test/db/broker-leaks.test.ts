@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "@/database/client";
@@ -48,12 +49,13 @@ import {
  * - Broker A and broker B each have a client with a trip and leads (theirs,
  *   one the team logged for them, one from the website); KOS has a guest with
  *   trips and leads; A and B each have a booked trip with a commission.
- * - Every page A has reads through its own door, and each payload, written
- *   out, holds nothing of B's or KOS's: no guest, name, email, phone, id,
- *   trip number, lead, rate or commission. Their trips and holds are only
- *   Busy on the Calendar; their trips, leads and old deal links are "not
- *   found"; searches, the guest box and the composer find none of them; the
- *   alert emails A gets are about A's own work.
+ * - Every page A has reads through its own door (Messages and their trip's
+ *   messages among them), and each payload, written out, holds nothing of
+ *   B's or KOS's: no guest, name, email, phone, id, trip number, lead, rate
+ *   or commission. Their trips and holds are only Busy on the Calendar;
+ *   their trips, their messages, leads and old deal links are "not found";
+ *   searches, the guest box and the composer find none of them; the alert
+ *   emails A gets are about A's own work.
  * - Nothing A's own doors write to reaches B's or KOS's trips, boats,
  *   leads or guests; an admin in the broker portal, a retired broker and a
  *   login with no record see nothing of anyone's either.
@@ -65,7 +67,8 @@ import {
  * - A super admin moves A's client to B: A keeps the old trip and leads,
  *   and B sees nothing of them. A's lead the team then builds for B stays
  *   A's to read, naming no trip; their other one can't be built. A trip and
- *   lead the super admin moves to B show each side only their own.
+ *   lead the super admin moves to B show each side only their own (B reads
+ *   the trip's messages without A's).
  */
 
 const ALREADY_A_GUEST = "Already a KOS guest. Ask the team.";
@@ -124,6 +127,7 @@ const { deleteUser } = await import("@/features/users/user.data");
 const { searchBroker } = await import("@/features/admin/admin-search.data");
 const { getNeedsYou } = await import("@/features/reports/needs-you.data");
 const { assignTripFromBoard, getAssignChoices } = await import("@/features/trips/trips-board.data");
+const chatDoor = await import("@/features/chat/chat.data");
 
 const savedAlertEmail = process.env.ADMIN_ALERT_EMAIL;
 afterAll(() => {
@@ -394,6 +398,24 @@ async function world(o: { alerts: boolean }) {
   expect(commissionOf(b)).toHaveLength(1);
   expect(owed).toHaveLength(2);
 
+  // Each booked trip's messages: the team writes to its guest, and each broker to their own client.
+  const write = (tripId: string, body: string) =>
+    chatDoor.sendMessage({ tripId, side: "team", messageId: randomUUID(), body });
+  for (const [t, guest] of [
+    [aTrip, aClient],
+    [bTrip, bClient],
+    [kosTrip, kosGuest],
+  ] as const) {
+    await write(t.tripId, `Hello ${guest.name}, your boat is booked.`);
+  }
+  for (const [broker, t] of [
+    [a, aTrip],
+    [b, bTrip],
+  ] as const) {
+    signIn(broker);
+    await write(t.tripId, `It's ${broker.name} (${broker.email}), your broker.`);
+  }
+
   if (o.alerts) {
     // Every alert a broker can get, about each one's work, and one about A's own trip.
     const about = [
@@ -488,7 +510,11 @@ async function brokerPages(o: {
     pages[`Trips, ${lane ?? "first"} lane`] = await getPipeline({ lane, limit: 100 }, "broker");
   }
   pages["Trips filters"] = await getPipelineChoices("broker");
-  for (const id of o.tripIds) pages[`trip page ${id}`] = await tripDoor.getTripPage(id, "broker");
+  for (const id of o.tripIds) {
+    pages[`trip page ${id}`] = await tripDoor.getTripPage(id, "broker");
+    pages[`trip messages ${id}`] = await chatDoor.getThread(id, "team");
+  }
+  pages.Messages = await chatDoor.getInbox("assigned");
   for (const id of o.leadIds) pages[`lead page ${id}`] = await leadDoor.getInquiryPage(id);
   pages.Calendar = await getFleetCalendar({ from: o.from, range: "14", boatIds: null }, "broker");
   for (const date of o.findDates) {
@@ -507,10 +533,24 @@ async function brokerPages(o: {
   return pages;
 }
 
-/** Their trips, leads and old deal links don't open, and the composer doesn't start from them. */
+/**
+ * Their trips, their messages, leads and old deal links don't open, and the
+ * composer doesn't start from them.
+ */
 async function expectNothingOpens(them: Party): Promise<void> {
   for (const id of them.tripIds) {
     await expectNotFound(`trip page ${id}`, tripDoor.getTripPage(id, "broker"), them.secrets);
+    await expectNotFound(`trip messages ${id}`, chatDoor.getThread(id, "team"), them.secrets);
+    await expectNotFound(
+      `message on ${id}`,
+      chatDoor.sendMessage({ tripId: id, side: "team", messageId: randomUUID(), body: "Hi" }),
+      them.secrets
+    );
+    await expectNotFound(
+      `messages read on ${id}`,
+      chatDoor.markRead({ tripId: id, side: "team" }),
+      them.secrets
+    );
   }
   for (const id of them.leadIds) {
     await expectNotFound(`lead page ${id}`, leadDoor.getInquiryPage(id), them.secrets);
@@ -679,6 +719,16 @@ describe("Broker A's portal", () => {
     );
     expect(leaked(pages["Needs you"], w.aSide.secrets)).toContain("A's lead id");
     expect(leaked(pages["Trips, first lane"], w.aSide.secrets)).toContain("A's lead id");
+    expect(leaked(pages.Messages, w.aSide.secrets)).toEqual(
+      expect.arrayContaining([
+        "A's guest's name",
+        "A's trip id",
+        `A's ${formatTripRef(w.aTrip.number)}`,
+      ])
+    );
+    expect(leaked(pages[`trip messages ${w.aTrip.tripId}`], w.aSide.secrets)).toEqual(
+      expect.arrayContaining(["A's name", "A's email", "A's login id", "A's guest's name"])
+    );
   });
 
   it("lists, opens and earns on only A's own trip and leads", async () => {

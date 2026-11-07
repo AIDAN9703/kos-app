@@ -1,4 +1,5 @@
 import { requireSessionFor } from "@/features/auth/sign-in-redirect";
+import { getThread } from "@/features/chat/chat.data";
 import { MyTripPage } from "@/features/trips/components/guest/MyTripPage";
 import { TripAccessHelp } from "@/features/trips/components/guest/TripAccessHelp";
 import { getMyTrip, returnFromCheckout } from "@/features/trips/my-trips.data";
@@ -27,11 +28,13 @@ async function load(
 }
 
 /**
- * The guest's trip: what it is, where it stands, and Pay. Stripe sends the
- * guest back here with ?paid={session id}: that payment is recorded first
- * (the webhook's path; a reload records nothing twice), then the page shows
- * the receipt. ?requested=1 follows a request to book. A trip that isn't the
- * guest's (or not yet: an unverified email) gets help, never a hint it exists.
+ * The guest's trip: what it is, where it stands, Pay, and their messages
+ * with the KOS team (#messages; not while it's still in checkout). Stripe
+ * sends the guest back here with ?paid={session id}: that payment is
+ * recorded first (the webhook's path; a reload records nothing twice), then
+ * the page shows the receipt. ?requested=1 follows a request to book. A trip
+ * that isn't the guest's (or not yet: an unverified email) gets help, never
+ * a hint it exists.
  */
 export default async function MyTripRoute({
   params,
@@ -53,9 +56,12 @@ export default async function MyTripRoute({
   if (!loaded) {
     return <TripAccessHelp email={session.user.email} emailVerified={session.user.emailVerified} />;
   }
+  // After load: opening the trip links the guest's verified email to it first.
+  const messages = loaded.trip.inCheckout ? null : await getThread(loaded.trip.tripId, "guest");
   return (
     <MyTripPage
       trip={loaded.trip}
+      messages={messages}
       viewer={{ email: session.user.email, emailVerified: session.user.emailVerified }}
       checkout={loaded.checkout}
       requested={query.requested === "1"}

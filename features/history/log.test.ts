@@ -6,6 +6,8 @@ import type { Ctx } from "@/shared/lib/use-case";
 
 const insertEvent = vi.hoisted(() => vi.fn());
 vi.mock("./queries/events.writes", () => ({ insertEvent }));
+const postTripUpdate = vi.hoisted(() => vi.fn());
+vi.mock("@/features/chat/use-cases/post-trip-update", () => ({ postTripUpdate }));
 
 const { logEvent } = await import("./log");
 
@@ -18,6 +20,7 @@ const staff: Actor = { kind: "STAFF", userId: "user-1", roles: ["admin"] };
 beforeEach(() => {
   insertEvent.mockReset();
   insertEvent.mockResolvedValue("event-1");
+  postTripUpdate.mockReset();
 });
 
 describe("logEvent", () => {
@@ -86,5 +89,28 @@ describe("logEvent", () => {
       logEvent(ctx(staff), { tripBoatId: "tb-1", type: EVENT_TYPES.NOTE_ADDED, summary: "Note" })
     ).rejects.toThrow(/no subject/);
     expect(insertEvent).not.toHaveBeenCalled();
+    expect(postTripUpdate).not.toHaveBeenCalled();
+  });
+
+  it("hands each event to the trip's messages, in its ctx and at its own time", async () => {
+    const c = ctx(staff);
+    const paid = {
+      tripId: "trip-1",
+      type: EVENT_TYPES.PAYMENT_RECORDED,
+      summary: "Payment recorded",
+      after: { amountCents: 50_000 },
+    } as const;
+    const confirmed = {
+      tripId: "trip-1",
+      type: EVENT_TYPES.STAGE_CHANGED,
+      summary: "Reserved → Confirmed",
+      after: { stage: "CONFIRMED" },
+    } as const;
+    await logEvent(c, paid);
+    await logEvent(c, confirmed);
+    expect(postTripUpdate.mock.calls).toEqual([
+      [c, paid, new Date("2026-10-22T15:00:00.000Z")],
+      [c, confirmed, new Date("2026-10-22T15:00:00.001Z")],
+    ]);
   });
 });

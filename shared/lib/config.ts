@@ -18,6 +18,9 @@ const config = {
   stripeWebhookSecret: stripeLive
     ? process.env.STRIPE_LIVE_WEBHOOK_SECRET!
     : process.env.STRIPE_WEBHOOK_SECRET!,
+  /** Neon Realtime (`neon env pull --service realtime`); unset where the branch has none. */
+  realtimeUrl: process.env.NEON_REALTIME_URL || null,
+  realtimeSecret: process.env.NEON_REALTIME_SECRET || null,
 };
 
 export default config;

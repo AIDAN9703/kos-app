@@ -6,6 +6,7 @@ import {
   Crown,
   Handshake,
   KeyRound,
+  MessageSquare,
   Route,
   Sailboat,
   Ship,
@@ -35,6 +36,9 @@ export interface NavigationData {
   secondary: SimpleNavItem[];
   user: SimpleNavItem[];
 }
+
+/** The guest's Messages: their trips' conversations with the KOS team, with its unread count. */
+export const PROFILE_MESSAGES_HREF = "/profile/messages";
 
 export const navigationData: NavigationData = {
   main: [
@@ -203,6 +207,12 @@ export const navigationData: NavigationData = {
       icon: Calendar,
     },
     {
+      href: PROFILE_MESSAGES_HREF,
+      label: "Messages",
+      type: "link",
+      icon: MessageSquare,
+    },
+    {
       href: "/profile",
       label: "Your profile",
       type: "link",
@@ -259,6 +269,14 @@ export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
     keywords: "payments balances payouts zelle collect pay",
   },
 ];
+
+/**
+ * Messages, the circle beside the bell (PORTALS 3.6, 5.1): the trips the
+ * guests and the team are writing on, every one in the admin's and the
+ * broker's own in the broker portal's.
+ */
+export const ADMIN_MESSAGES_HREF = "/admin/messages";
+export const BROKER_MESSAGES_HREF = "/brokers/messages";
 
 /** The gear's page, and its tabs (PORTALS 3.3). */
 export const ADMIN_SETTINGS_HREF = "/admin/settings";

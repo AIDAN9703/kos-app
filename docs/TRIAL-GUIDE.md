@@ -62,7 +62,8 @@ Section 5 walks through it.
 
 ## 3. The admin
 
-**The top bar.** Six pills, then search, +, the bell, the gear and your account.
+**The top bar.** Six pills, then search, +, the bell, Messages (the speech bubble; section
+7), the gear and your account.
 Someone with more than one portal (admin and owner, say) gets a small arrow on the
 name next to the logo: it switches between their portals. The account menu has Your
 profile and the same switches.
@@ -88,7 +89,7 @@ Automations.
   because the automatic jobs run only on the live site.
 
 **+** has New trip or lead, New boat, New owner and New person. New owner still opens
-the old sheet (section 7).
+the old sheet (section 8).
 
 **Search** (Cmd+K). Try a trip number, a guest's name, a boat, or an amount like
 `$1,250`. Its last row, Ask KOS, opens the assistant with your question typed in.
@@ -384,7 +385,57 @@ broker.
 
 ---
 
-## 7. Not built, or waiting on a decision
+## 7. Try trip messaging
+
+Each trip has one conversation between its guest and the KOS team, with the trip's key
+updates in it (`docs/PORTALS.md` 3.6). You need two windows: the guest in a private
+window, and you, the admin, in a normal one.
+
+**Live updates.** Neon Realtime needs Postgres 18 and the trial's project is on 17, so
+for now an open thread or list checks for new messages every 8 seconds, and as soon as
+you come back to the tab. The counts in the top bar and the profile check every minute,
+and catch up at once when you send or open a thread. Messages appear instantly once the trial moves to a Postgres 18 project
+with Realtime on (the KOS roadmap).
+
+1. **A trip for a guest.** Yours: **+ → New trip or lead**, a new guest with a second
+   email of yours (like `you+guest@gmail.com`), a boat and a date → send the quote. The
+   trip page has **Messages** between Trip details and the Timeline, with "Quote sent:
+   $…" across the middle in small type.
+2. **The guest signs in.** In a private window, open the site → **Sign In** with that
+   email (the code is in the terminal). The avatar shows a 1, and so do **Messages** in
+   its menu and in the profile rail: the quote. **My trips** → the trip → **Messages**:
+   "Quote sent: $…". Opening it clears the 1.
+3. **The guest writes.** The private window: "Can we bring a cake?" → Enter. It shows at
+   once, faded with "Sending…", then with its time, on the right.
+4. **The team reads it.** Yours: the circle beside the bell shows a 1 (open any page).
+   Click it → **Messages**: the trip's number, the guest, "Can we bring a cake?", bold
+   with its count. Open it: the trip page, at Messages; the count goes. Another admin
+   would see it gone too: the team shares one read mark.
+5. **Answer.** Yours: "Of course!", Shift+Enter, "We'll have a cooler on board." →
+   **Send**. The private window: within 8 seconds it arrives on the left with your name.
+6. **Updates.** Yours: **Record payment** (the deposit, Zelle). The private window: the
+   trip's Messages shows "Payment received: $…". Add a note on the Timeline: nothing
+   shows to the guest. Change the price with **Tell the guest** unticked: nothing shows
+   either.
+7. **Their Messages.** The private window: **Messages** in the profile rail lists the
+   trip with its boat, number and date and the last line.
+8. **The email.** The 15-minute job sends "You have a new message about your trip
+   KOS-…" when a line has waited 10 minutes unread (at most once an hour per trip). It
+   runs only on the live site; here, write to the guest, close the private window, wait
+   10 minutes, then run it by hand in a terminal:
+   `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/tick`
+   (`CRON_SECRET` from `.env.local`). The terminal prints the email, held for Resend's
+   test inbox. Its **Read the message** link signs the guest in and opens the trip's
+   messages.
+9. **Nobody else.** The test broker sees Messages only for their own clients' trips,
+   and a guest only their own trips.
+
+There are no attachments, no editing or deleting, and no texts yet (BACKLOG, "Left open
+by messaging").
+
+---
+
+## 8. Not built, or waiting on a decision
 
 **Waiting on you** (BACKLOG, "Waiting on Aidan"):
 - whether the owner contact follows the main owner. Until then, the owner's Contact
@@ -435,7 +486,7 @@ late-job warnings) run only on the live site. Real texts are off.
 
 ---
 
-## 8. How to write notes
+## 9. How to write notes
 
 For each thing you notice, write down:
 - [ ] **the page** (the address, or "Money > To pay")

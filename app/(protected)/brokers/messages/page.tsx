@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import { getInbox } from "@/features/chat/chat.data";
+import { InboxList } from "@/features/chat/components/InboxList";
+import { pageError } from "@/features/trips/components/trip-page/page-errors";
+import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
+
+export const metadata: Metadata = { title: "Messages · Broker portal" };
+
+/**
+ * The broker's Messages (PORTALS 5.1): the trips assigned to them that a
+ * guest or the team has written on, newest first, with what the team
+ * hasn't read. Each opens the trip's Messages panel in the broker portal.
+ */
+export default async function BrokerMessagesPage() {
+  const inbox = await getInbox("assigned").catch(pageError("/brokers/messages"));
+  return (
+    <GlassPage>
+      <GlassHeader title="Messages" />
+      <InboxList inbox={inbox} readAt={new Date()} tripsBase="/brokers/trips" />
+    </GlassPage>
+  );
+}

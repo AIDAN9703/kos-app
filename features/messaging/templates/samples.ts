@@ -210,6 +210,11 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
     text: "Hi Maria, Kismet and Sundance are both free on the 7th for 10 guests.\n\nKismet is $3,026 all in for 4 hours. Want me to hold it?",
     tripRef: "KOS-1042",
   },
+  "guest.new_message": {
+    name: "Maria Lopez",
+    tripRef: "KOS-1042",
+    url: "https://kos.test/profile/messages/trip-1",
+  },
   "auth.sign_in_code": { code: "482913", expiresInMinutes: 10, purpose: "sign-in" },
   "auth.reset_password": {
     kind: "reset",

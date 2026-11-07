@@ -30,3 +30,19 @@ export async function teamRecipients(
   if (all.length === 0 && env.production) return [KOS_CONTACT_EMAIL];
   return [...new Set(all)];
 }
+
+/**
+ * Who on the team hears that a guest's message is waiting on a trip (the
+ * chat-nudges job): the person the trip is assigned to (an admin, or the
+ * guest's broker), else every ADMIN_ALERT_EMAIL address. In production,
+ * with neither, the company inbox, as team alerts; outside it, nobody.
+ * Lowercased, each once.
+ */
+export function assigneeOrTeam(assigneeEmail: string | null): string[] {
+  const assignee = assigneeEmail?.trim().toLowerCase();
+  if (assignee) return [assignee];
+  const env = messagingEnv();
+  const alerts = [...new Set(alertAddresses(env.adminAlertEmail))];
+  if (alerts.length === 0 && env.production) return [KOS_CONTACT_EMAIL];
+  return alerts;
+}
