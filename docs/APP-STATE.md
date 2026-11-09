@@ -186,10 +186,11 @@ checked in the code, not assumed. Update the date when you check again._
 - **Messages on trips** (2026-11-07, `docs/PORTALS.md` 3.6, 5.1 and 9.3, ARCHITECTURE
   7.1; sections 4, 8, 9 and 11):
   - each trip has a conversation between its guest and the KOS team: the admins, and the
-    broker the trip is assigned to. The guest writes on their trip's page in the profile;
-    the team on the trip page's Messages panel. Admins have Messages beside the bell,
-    brokers the same for their trips, guests Messages in their profile, each with an
-    unread count.
+    broker the trip is assigned to. The guest writes in Messages in their profile (two
+    panes on a computer, a full-screen thread on a phone; their trip's page shows the
+    newest message and links there); the team on the trip page's Messages panel or in
+    Messages. Admins have Messages beside the bell, brokers the same for their trips,
+    guests Messages in their profile, each with an unread count.
   - the trip's key updates post into the thread for the guest: quote sent, a new price,
     payment received, booking confirmed, a new time, a new boat, the captain, cancelled.
   - an email when something waits 10 minutes unread, at most hourly per trip: "You have a
@@ -397,11 +398,11 @@ trips (PORTALS 9.2).
     then on, and the balance once the trip is booked.
   - Coming back from Stripe shows the payment as received, or as clearing for a bank
     debit.
-- **Messages** (since 2026-11-07). A trip's page has Messages: the guest writes to the
-  KOS Yachts team there and reads the trip's updates (the quote, payments, the booking
-  confirmed, a new time, boat or captain, a cancel). `/profile/messages` lists their
-  trips with messages, and the avatar, its menu and the profile rail show their unread
-  count. When something waits 10 minutes unread, they get "You have a new message about
+- **Messages** (since 2026-11-07). `/profile/messages` lists their trips with messages
+  beside the open conversation: the guest writes to the KOS Yachts team there and reads
+  the trip's updates (the quote, payments, the booking confirmed, a new time, boat or
+  captain, a cancel). A trip's page shows its newest message and how many are new, with
+  Open messages. The avatar, its menu and the profile rail show their unread count. When something waits 10 minutes unread, they get "You have a new message about
   your trip", at most once an hour per trip; its link signs them in by code first, so a
   guest with no login yet can read it (section 8).
 - **Old links still work.** Quote and draft links, the old payment success page and
@@ -973,11 +974,13 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
 - **Messages** (since 2026-11-07), the speech-bubble circle beside the bell, with the
   guests' messages the team hasn't read across every trip: `/admin/messages` lists the
   trips someone has written on, newest first, each with its last line and its unread
-  count, and opens the trip's Messages panel (between Trip details and the Timeline).
+  count (pills: All, Awaiting reply, Unread), and opens `/admin/messages/[tripId]`, the
+  list beside the thread. The trip page's Messages panel sits above Trip details.
   The team can write first on any trip. Section 8 has how it behaves.
 - **The broker portal** (`/brokers`, since wave 5) has four pills (Clients since
   2026-11-05), then search, + and the bell, and Messages (since 2026-11-07: the trips
-  assigned to them, `/brokers/messages`, and the trip page's Messages panel):
+  assigned to them, `/brokers/messages` and its conversation pages, and the trip page's
+  Messages panel):
   - **Trips:** the same list as the admin's, with only the leads and trips assigned to
     them: no scope pills, no Assigned column and no Claim (since 2026-11-03).
   - **A lead of theirs** whose guest a super admin has since moved or unlinked can still

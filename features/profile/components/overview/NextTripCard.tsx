@@ -1,101 +1,87 @@
-import Image from "next/image";
 import Link from "next/link";
 import { Button } from "@/shared/components/ui/button";
 import type { MyTripCard } from "@/features/trips/my-trips.types";
+import { PROFILE_MESSAGES_HREF } from "@/shared/lib/constants/navigation-data";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 import {
-  TRIP_FALLBACK_IMAGE,
   guestsLabel,
+  moneyWords,
   myTripHref,
+  payHref,
   relativeDeparture,
-  tripDate,
-  tripDurationHours,
-  tripTimeRange,
+  tripWhen,
 } from "../../trip-presentation";
+import { ArrowLink } from "../ArrowLink";
+import { BoatPhoto } from "../BoatPhoto";
 import { surface } from "../surface";
 import { TripStatusBadge } from "../trips/TripStatusBadge";
 
-/** The soonest booked trip — a big photo with the essentials, first thing on the overview. */
+/**
+ * The trip the overview leads with: the photo with its countdown, when and
+ * who, what's owed, and the one thing to do next (pay, when the guest can).
+ */
 export function NextTripCard({ trip }: { trip: MyTripCard }) {
+  const href = myTripHref(trip.tripId);
   const countdown = relativeDeparture(trip);
-  const hours = tripDurationHours(trip);
+  const money = moneyWords(trip);
   const facts = [
-    { label: "Date", value: tripDate(trip) },
-    {
-      label: "Time",
-      value: tripTimeRange(trip) || "To be confirmed",
-      note: hours ? `${hours}h` : null,
-    },
-    {
-      label: "Guests",
-      value: guestsLabel(trip.guestCount),
-      note: "Captain included",
-    },
-    { label: "Pickup", value: trip.pickupLocation ?? "To be confirmed" },
-  ];
+    guestsLabel(trip.guestCount),
+    trip.boatCount > 1 ? `${trip.boatCount} boats` : null,
+    trip.pickupLocation,
+  ].filter(Boolean);
 
   return (
     <article
       aria-label={`Your next trip: ${trip.boatName}`}
-      className={`overflow-hidden lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] ${surface}`}
+      className={cn(surface, "overflow-hidden lg:grid lg:grid-cols-[44%_1fr]")}
     >
-      <Link
-        href={myTripHref(trip.tripId)}
-        aria-label={`${trip.boatName} — open trip`}
-        className="relative block aspect-[16/10] lg:aspect-auto lg:min-h-[320px]"
-      >
-        <Image
-          src={trip.image || TRIP_FALLBACK_IMAGE}
+      <Link href={href} tabIndex={-1} aria-hidden className="relative block">
+        <BoatPhoto
+          src={trip.image}
           alt={trip.boatName}
-          fill
+          sizes="(max-width: 1024px) 100vw, 420px"
           priority
-          className="object-cover"
-          sizes="(max-width: 1024px) 100vw, 520px"
+          className="aspect-[16/10] h-full w-full lg:aspect-auto lg:min-h-[280px]"
         />
+        {countdown ? (
+          <span className="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-semibold text-primary shadow-sm">
+            {countdown}
+          </span>
+        ) : null}
       </Link>
 
-      <div className="flex flex-col p-6 sm:p-7 lg:p-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-            Next trip{countdown ? ` · ${countdown}` : ""}
-          </span>
-          <TripStatusBadge trip={trip} />
-        </div>
-        <h3 className="mt-3 text-2xl font-semibold tracking-tight text-primary sm:text-[28px]">
-          {trip.boatName}
+      <div className="flex flex-col p-5 sm:p-6">
+        <TripStatusBadge trip={trip} className="self-start" />
+        <h3 className="mt-3 text-xl font-semibold tracking-tight text-primary">
+          <Link href={href} className="hover:underline">
+            {trip.boatName}
+          </Link>
         </h3>
+        <p className="mt-2 text-[15px] text-slate-800">{tripWhen(trip)}</p>
+        <p className="mt-0.5 text-[13px] text-slate-500">{facts.join(" · ")}</p>
 
-        <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 text-[15px]">
-          {facts.map((fact) => (
-            <div key={fact.label}>
-              <dt className="text-xs font-medium uppercase tracking-wide text-slate-400">
-                {fact.label}
-              </dt>
-              <dd className="mt-0.5 text-slate-800">
-                {fact.value}
-                {fact.note ? <span className="text-slate-500"> · {fact.note}</span> : null}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        {money ? (
+          <p
+            className={cn(
+              "mt-5 border-t border-slate-200/80 pt-4 text-[15px]",
+              money.overdue ? "font-semibold text-destructive" : "text-slate-800"
+            )}
+          >
+            {money.text}
+          </p>
+        ) : null}
 
-        <div className="mt-auto flex flex-wrap items-center gap-3 border-t border-gray-200 pt-5 lg:pt-6">
-          <Button asChild>
-            <Link href={myTripHref(trip.tripId)}>View trip</Link>
-          </Button>
-          {trip.boatId ? (
-            <Button asChild variant="ghost" className="text-primary">
-              <Link href={`/boats/${trip.boatId}`}>View boat</Link>
+        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-3 pt-5">
+          {trip.canPay && trip.payNow ? (
+            <Button asChild size="pill">
+              <Link href={payHref(trip.tripId)}>Pay {formatCents(trip.payNow.amountCents)}</Link>
             </Button>
           ) : null}
-          {trip.balanceCents > 0 ? (
-            <p className="ml-auto text-sm text-slate-500">
-              Balance{" "}
-              <span className="font-semibold tabular-nums text-primary">
-                {formatCents(trip.balanceCents)}
-              </span>
-            </p>
-          ) : null}
+          <Button asChild variant="soft" size="pill">
+            <Link href={`${PROFILE_MESSAGES_HREF}/${trip.tripId}`}>Messages</Link>
+          </Button>
+          <ArrowLink href={href}>View trip</ArrowLink>
         </div>
       </div>
     </article>

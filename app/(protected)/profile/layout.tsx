@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import Navigation from "@/shared/components/layouts/Navigation";
-import Footer from "@/shared/components/layouts/Footer";
 import { getSession } from "@/shared/lib/utils/auth-utils";
 import { getChatRoot } from "@/features/chat/chat.data";
 import { ChatRoot } from "@/features/chat/components/ChatRoot";
@@ -9,9 +8,9 @@ import { ProfileShell } from "@/features/profile/components/ProfileShell";
 import { getMyAccount } from "@/features/profile/profile.data";
 
 /**
- * /profile — the customer's own account area. Same site header and footer as
- * the rest of kosyachts.com; the section's own navigation sits beside the
- * content (see ProfileShell). proxy.ts redirects visitors with no session
+ * /profile: the customer's own account area. The site's header, then the
+ * section's own frame: its navigation, the page and a slim footer on the
+ * sand canvas (see ProfileShell). proxy.ts redirects visitors with no session
  * cookie. A stale cookie gets past it: the layout doesn't know the path, so
  * each page sends the visitor to sign in and back to it (requireSessionFor).
  * ChatRoot holds the guest's unread count for the avatar and the rail, and
@@ -39,7 +38,6 @@ export default async function ProfileLayout({ children }: { children: ReactNode 
       >
         {children}
       </ProfileShell>
-      <Footer />
     </ChatRoot>
   );
 }

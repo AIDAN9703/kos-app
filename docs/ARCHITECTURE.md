@@ -964,7 +964,11 @@ side's mark (never back). A team inbox lists a trip once someone has written on 
 updates alone don't. A broker's goes by the lines they see (rule 13.4): a trip moved to
 them that only the old broker wrote on isn't listed, and a row's last line and time are
 the newest they see. An inbox lists the newest 100 conversations; the rest stay on their
-trips' pages.
+trips' pages. Each row also carries the trip's stage, its first boat's photo, who wrote
+the last line (`last_sender`, "UPDATE" for an update) and who wrote the newest message
+(`last_writer`, updates aside, by the same broker filter). The team awaits a reply while
+that's the guest (`awaitingReply` on a thread's rows): an update after the guest's
+message, a payment say, isn't an answer.
 
 **Updates** (`domain/trip-updates.ts`, `tripUpdateLine`): the one mapping from the event
 log to the thread. `logEvent` hands every event to `postTripUpdate`, in the event's
@@ -993,10 +997,17 @@ side's mark, returns the txid), `markChatRead`, `claimChatNudge`, and `postTripU
 (logEvent's). Actions: `sendChatMessageAction`, `markChatReadAction`; both revalidate
 `/admin`, `/brokers` and `/profile`.
 
-**Screens.** The staff trip page's Messages panel (`TripMessagesPanel`), the guest's trip
-page's Messages section, `/admin/messages`, `/brokers/messages` (`InboxList`) and
-`/profile/messages` (`GuestInboxList`) all show `ThreadView` or a list over the same
-reads. `ChatRoot` wraps the admin, broker and profile layouts: the page's Realtime client
+**Screens.** One `ThreadView` serves both sides: the staff trip page's Messages panel
+(`TripMessagesPanel`, capped at 440px, reading the same live rows for its "Awaiting
+reply"), the team's conversation pages `/admin/messages/[tripId]` and
+`/brokers/messages/[tripId]` (`TeamConversation`: the inbox beside the thread, and the
+trip's facts from 1280px), and the guest's `/profile/messages/[tripId]`
+(`GuestConversation` beside `GuestInboxList`, full screen on a phone). The inboxes are
+`InboxList` (`/admin/messages`, `/brokers/messages`: All, Awaiting reply and Unread over
+`TeamInboxRow`s) and `GuestInboxList` (`/profile/messages`, `InboxRow`s; on a computer it
+opens the newest). The guest's trip page shows a `MessagesCard`: the newest message and
+how many are new, live, with a link into Messages; it writes nothing and marks nothing
+read. `ChatRoot` wraps the admin, broker and profile layouts: the page's Realtime client
 and the person's unread count (`unreadQuery`: one row, one aggregate), which every count
 in the frame shows (`UnreadCount`: the Messages circle, the avatar and its menu, the
 profile rail).
@@ -1012,7 +1023,7 @@ hour), then sends, keyed `chat_nudge:<conversationId>:<side>:<run time>`; a fail
 retried by `retry-messages`.
 - **The guest:** `guest.new_message` to the customer's email, "You have a new message
   about your trip KOS-1005", with Read the message linking `/profile/messages/[tripId]`,
-  which opens the trip at `#messages` and signs a guest with no session in by code first
+  which opens that conversation and signs a guest with no session in by code first
   (`callbackUrl`). Off production it goes to Resend's test inbox, as all guest mail. No
   email, no nudge (texts are later, BACKLOG).
 - **The team:** `team.alert` "New message about KOS-1005" to the trip's assignee (an
@@ -3064,6 +3075,7 @@ export function chatAuthor(actor: Actor, side: ChatSide): string | null;        
 // domain/unread.ts (pure)
 export function unreadSenders(side: ChatSide): readonly ChatSender[];             // guest: TEAM, UPDATE; team: GUEST
 export function isUnread(line: { sender: ChatSender; created_at: Date }, side: ChatSide, readAt: Date | null): boolean;
+export function awaitingReply(rows: readonly { sender: ChatSender }[]): boolean;  // newest first: the newest message, updates aside, is the guest's
 export function unreadTotal(rows: readonly { unread: number }[]): number;
 export function unreadBadge(total: number): string | null;                        // "9+" past nine
 export function nudgeDue(s: { oldestUnseenAt: Date | null; nudgedAt: Date | null }, now: Date): boolean;

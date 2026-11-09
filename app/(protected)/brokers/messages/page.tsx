@@ -8,15 +8,16 @@ export const metadata: Metadata = { title: "Messages · Broker portal" };
 
 /**
  * The broker's Messages (PORTALS 5.1): the trips assigned to them that a
- * guest or the team has written on, newest first, with what the team
- * hasn't read. Each opens the trip's Messages panel in the broker portal.
+ * guest or the team has written on, newest first, with what's awaiting a
+ * reply and what the team hasn't read. Each opens its conversation beside
+ * the inbox in the broker portal.
  */
 export default async function BrokerMessagesPage() {
   const inbox = await getInbox("assigned").catch(pageError("/brokers/messages"));
   return (
     <GlassPage>
       <GlassHeader title="Messages" />
-      <InboxList inbox={inbox} readAt={new Date()} tripsBase="/brokers/trips" />
+      <InboxList inbox={inbox} readAt={new Date()} base="/brokers/messages" />
     </GlassPage>
   );
 }

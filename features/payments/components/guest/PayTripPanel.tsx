@@ -5,7 +5,7 @@ import { format, parseISO } from "date-fns";
 import { CreditCard, Loader2 } from "lucide-react";
 
 import { VerifyEmailStep } from "@/features/auth/components/VerifyEmailStep";
-import { startMyCheckoutAction } from "@/features/payments/checkout.actions";
+import { useStartCheckout } from "@/features/trips/components/guest/useStartCheckout";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { CheckoutOption } from "@/shared/domain/values";
 import { Button } from "@/shared/components/ui/button";
@@ -46,28 +46,13 @@ export function PayTripPanel({
   const [choice, setChoice] = useState<CheckoutOption>(
     options.find((o) => o.option === initialOption)?.option ?? options[0]?.option ?? "FULL"
   );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [needsVerify, setNeedsVerify] = useState(!emailVerified);
+  const { start, busy, error, needsVerify, verified } = useStartCheckout(tripId, emailVerified);
   const chosen = options.find((o) => o.option === choice) ?? options[0];
   if (!chosen) return null;
   const choosing = options.length > 1;
 
-  const pay = async () => {
-    setBusy(true);
-    setError(null);
-    const result = await startMyCheckoutAction(tripId, chosen.option);
-    if (result.success && result.data) {
-      window.location.href = result.data.url;
-      return;
-    }
-    setBusy(false);
-    if (result.needsEmailVerification) setNeedsVerify(true);
-    setError(result.error ?? "We couldn't open checkout.");
-  };
-
   if (needsVerify) {
-    return <VerifyEmailStep email={email} reason="pay" onVerified={() => setNeedsVerify(false)} />;
+    return <VerifyEmailStep email={email} reason="pay" onVerified={verified} />;
   }
 
   return (
@@ -96,7 +81,12 @@ export function PayTripPanel({
           ))}
         </div>
       ) : null}
-      <Button type="button" onClick={pay} disabled={busy} className="h-12 w-full rounded-full">
+      <Button
+        type="button"
+        onClick={() => start(chosen.option)}
+        disabled={busy}
+        className="h-12 w-full rounded-full"
+      >
         {busy ? <Loader2 className="animate-spin" /> : <CreditCard />}
         {busy
           ? "Opening checkout…"
@@ -108,7 +98,7 @@ export function PayTripPanel({
         </p>
       ) : null}
       {error ? <p className="text-center text-sm text-destructive">{error}</p> : null}
-      <p className="text-center text-[11px] leading-5 text-slate-500">
+      <p className="text-center text-xs leading-5 text-slate-500">
         Card, Apple Pay, Google Pay or bank debit, handled securely by Stripe.
       </p>
     </div>

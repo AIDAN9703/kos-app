@@ -19,6 +19,7 @@ import {
   boatRates,
   boats,
   busyTimes,
+  captainProfiles,
   customers,
   disputes,
   ownerAccounts,
@@ -113,7 +114,22 @@ export interface TripPageData {
 export interface MyTripData {
   trip: TripRow;
   timezone: string;
-  boats: (TripBoatRow & { boatName: string; image: string | null; dockInfo: string | null })[];
+  boats: (TripBoatRow & {
+    boatName: string;
+    image: string | null;
+    dockInfo: string | null;
+    lengthFt: number;
+    capacity: number;
+    yearBuilt: number | null;
+    locationLabel: string | null;
+    parkingInfo: string | null;
+    fuelIncluded: boolean;
+    rules: string | null;
+    /** The captain's first name (their name's first word without one); null with no captain. */
+    captainFirstName: string | null;
+    captainPhoto: string | null;
+    captainYears: number | null;
+  })[];
   lines: TripLineRow[];
   moneyFacts: TripMoneyFacts;
   payments: PaymentRow[];
@@ -719,15 +735,31 @@ export async function getGuestTripData(
     .where(and(eq(trips.id, tripId), eq(trips.customerId, customerId)))
     .limit(1);
   if (!head) return null;
+  // The captain as a guest may see them: the first name, photo and years, never the
+  // phone or the last name (the first name is worked out here, so no last name leaves).
   const boatRows = await q
     .select({
       ...getTableColumns(tripBoats),
       boatName: boats.name,
       image: boats.mainImage,
       dockInfo: boats.dockInfo,
+      lengthFt: boats.lengthFt,
+      capacity: boats.capacity,
+      yearBuilt: boats.yearBuilt,
+      locationLabel: boats.locationLabel,
+      parkingInfo: boats.parkingInfo,
+      fuelIncluded: boats.fuelIncluded,
+      rules: boats.rules,
+      captainFirstName: sql<
+        string | null
+      >`coalesce(nullif(trim(${users.firstName}), ''), split_part(trim(${users.name}), ' ', 1))`,
+      captainPhoto: users.profileImage,
+      captainYears: captainProfiles.yearsExperience,
     })
     .from(tripBoats)
     .innerJoin(boats, eq(boats.id, tripBoats.boatId))
+    .leftJoin(users, eq(users.id, tripBoats.captainUserId))
+    .leftJoin(captainProfiles, eq(captainProfiles.userId, tripBoats.captainUserId))
     .where(and(eq(tripBoats.tripId, tripId), isNull(tripBoats.removedAt)))
     .orderBy(asc(tripBoats.sortOrder), asc(tripBoats.startsAt), asc(tripBoats.id));
   const lines = await q

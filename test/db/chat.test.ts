@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
-import { chatConversations, chatMessages, customers, trips, users } from "@/database/schema";
+import { boats, chatConversations, chatMessages, customers, trips, users } from "@/database/schema";
 import { claimChatNudge, markChatRead, sendChatMessage } from "@/features/chat/use-cases";
 import { chatNudges } from "@/features/jobs/jobs/chat-nudges";
 import { correctPayment } from "@/features/payments/use-cases/correct-payment";
@@ -227,6 +227,22 @@ describe("a trip's guest", () => {
     // Writing marks it read for the guest: the quote isn't unread any more.
     expect(after.readMark).toBeInstanceOf(Date);
     expect(await unreadIn("guest", trip.tripId)).toBe(0);
+
+    // Their Messages row: the trip's stage, its boat's photo, and that they wrote last.
+    const photo = "https://ik.imagekit.io/kos/chat-test-boat.jpg";
+    await inTransaction((tx) =>
+      tx.update(boats).set({ mainImage: photo }).where(eq(boats.id, trip.boatId))
+    );
+    expect((await chat.getInbox("guest")).rows).toEqual([
+      expect.objectContaining({
+        trip_id: trip.tripId,
+        stage: "QUOTED",
+        main_image: photo,
+        last_body: "Can we bring a cake?",
+        last_sender: "GUEST",
+        last_writer: "GUEST",
+      }),
+    ]);
   });
 
   it("never reaches another guest's trip (not found), nor the team's side", async () => {
@@ -358,6 +374,8 @@ describe("the team", () => {
     expect(rows.map((r) => r.trip_id)).toEqual([trip.tripId]);
     expect(rows[0]).toMatchObject({
       last_body: "Thanks for the quote!",
+      last_sender: "GUEST",
+      last_writer: "GUEST",
       last_message_at: thread.rows[0].created_at,
     });
     expect(JSON.stringify([thread, rows])).not.toMatch(
@@ -372,6 +390,24 @@ describe("the team", () => {
       signIn(who);
       expect((await chat.getThread(trip.tripId, side)).rows[0].author_user_id).toBe(first.userId);
     }
+  });
+
+  it("awaits a reply while the guest's message is the newest, an update after it aside", async () => {
+    const trip = await tripWithGuest();
+    signIn(trip.guest);
+    await send(trip.tripId, "guest", "Can we move to 2pm?");
+    // The payment posts its update after the question: nobody has answered it.
+    await payInFull(admin.actor, trip.tripId);
+    signIn(admin);
+    const rowOf = async () =>
+      (await chat.getInbox("team")).rows.find((r) => r.trip_id === trip.tripId);
+    expect(await rowOf()).toMatchObject({
+      last_body: "Payment received: $1,039.90",
+      last_sender: "UPDATE",
+      last_writer: "GUEST",
+    });
+    await send(trip.tripId, "team", "Yes, 2pm works.");
+    expect(await rowOf()).toMatchObject({ last_sender: "TEAM", last_writer: "TEAM" });
   });
 
   it("shares one read mark: anyone on the team opening or answering clears it for all", async () => {
@@ -433,6 +469,11 @@ describe("the team", () => {
     const trip = await tripWithGuest();
     signIn(trip.guest);
     expect(await unreadIn("guest", trip.tripId)).toBe(1);
+    // Nobody has written: the quote's update is the last line, and there's no writer.
+    expect((await chat.getInbox("guest")).rows[0]).toMatchObject({
+      last_sender: "UPDATE",
+      last_writer: null,
+    });
     expect((await chat.getChatRoot("guest")).unread?.rows).toEqual([{ unread: 1 }]);
     signIn(admin);
     expect((await chat.getInbox("team")).rows.map((r) => r.trip_id)).not.toContain(trip.tripId);

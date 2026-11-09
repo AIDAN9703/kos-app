@@ -1,5 +1,5 @@
 import type { SealedLiveQuery } from "@neon/realtime/client";
-import type { ChatSender } from "@/shared/domain/values";
+import type { ChatSender, TripStage } from "@/shared/domain/values";
 import type { ChatInbox, ChatSide } from "./domain/chat-access";
 
 /**
@@ -23,13 +23,23 @@ export interface ChatInboxRow {
   trip_id: string;
   /** The trip's number (KOS-1005). */
   number: number;
+  /** The trip's stage, for the team's chip. */
+  stage: TripStage;
   guest_name: string;
-  /** The first boat still on the trip, and when it starts (on `timezone`'s clock). */
+  /** The first boat still on the trip, its photo, and when it starts (on `timezone`'s clock). */
   boat_name: string | null;
+  main_image: string | null;
   starts_at: Date | null;
   timezone: string;
   last_message_at: Date;
   last_body: string;
+  /** Who wrote the last line (an update's is "UPDATE"): "You:" on the guest's row, "Team:" on the team's. */
+  last_sender: ChatSender;
+  /**
+   * Who wrote the newest message, updates aside (null: nobody has written):
+   * the guest's means the team owes them an answer ("Awaiting reply").
+   */
+  last_writer: Exclude<ChatSender, "UPDATE"> | null;
   /** Lines unread for the side looking (domain/unread.ts). */
   unread: number;
 }

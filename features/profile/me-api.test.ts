@@ -125,6 +125,17 @@ describe("toApiMe", () => {
     expect(toApiMe(account(), [trip()], NOW).nextTrip).toBeNull();
   });
 
+  it("never offers a request or a quote as the next trip, though /profile leads with one", () => {
+    const quoted = trip({
+      tripId: "q",
+      stage: "QUOTED",
+      startsAt: new Date("2026-11-20T14:00:00Z"),
+      endsAt: new Date("2026-11-20T18:00:00Z"),
+    });
+    const requested = trip({ tripId: "r", stage: "REQUESTED", startsAt: null, endsAt: null });
+    expect(toApiMe(account(), [quoted, requested], NOW).nextTrip).toBeNull();
+  });
+
   it("carries the profile checklist without the website's links", () => {
     const result = toApiMe(account({ bio: "Sunset person" }), [], NOW);
     expect(result.completion).toEqual([

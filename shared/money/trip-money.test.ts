@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tripMoney } from "./trip-money";
+import { payNowOf, tripMoney } from "./trip-money";
 import type { DisputeFact, LineFact, PaymentFact, RefundFact, TripMoneyFacts } from "./types";
 
 const line = (
@@ -225,5 +225,16 @@ describe("tripMoney", () => {
       requiredToReserveCents: 0,
       options: [],
     });
+  });
+});
+
+describe("payNowOf", () => {
+  it("asks for the deposit when it's offered, else the first option, else nothing", () => {
+    const deposit = { option: "DEPOSIT", amountCents: 51_995 } as const;
+    const full = { option: "FULL", amountCents: 103_990 } as const;
+    const balance = { option: "BALANCE", amountCents: 51_995 } as const;
+    expect(payNowOf([full, deposit])).toEqual(deposit);
+    expect(payNowOf([balance])).toEqual(balance);
+    expect(payNowOf([])).toBeNull();
   });
 });

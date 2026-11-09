@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Receipt } from "lucide-react";
+import { CreditCard, Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 
-/** Opens the Stripe customer portal: card payments and saved cards. */
+/** Opens the Stripe customer portal, where the guest manages their saved cards. */
 export function BillingPortalButton() {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
@@ -30,8 +30,8 @@ export function BillingPortalButton() {
 
   return (
     <Button type="button" variant="soft" size="sm" onClick={open} disabled={loading}>
-      {loading ? <Loader2 className="animate-spin" /> : <Receipt />}
-      Card payments
+      {loading ? <Loader2 className="animate-spin" /> : <CreditCard />}
+      Manage cards
     </Button>
   );
 }

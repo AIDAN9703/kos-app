@@ -18,6 +18,8 @@ const Navigation = () => {
   const user = session?.user;
   const isHome = pathname === "/";
   const showNavSearch = !isHome;
+  // The account area gives the phone's first screen to the guest's own trips, not a search.
+  const showPhoneSearch = showNavSearch && !pathname.startsWith("/profile");
 
   return (
     // On home the navbar scrolls away so the hero search can dock into a
@@ -68,7 +70,7 @@ const Navigation = () => {
           </div>
         </nav>
 
-        {showNavSearch ? (
+        {showPhoneSearch ? (
           <div className="pb-3 md:hidden">
             <Suspense fallback={<div className="h-10 w-full" />}>
               <SearchBar variant="compact" />

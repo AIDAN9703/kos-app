@@ -1,55 +1,45 @@
 import Link from "next/link";
-import { Check, ChevronRight } from "lucide-react";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { ChevronRight } from "lucide-react";
 import type { ProfileCompletionItem } from "../../profile.types";
-import { surface } from "../surface";
+import { ProfileCard } from "../ProfileCard";
 
-/** A short checklist that finishes the profile. Hidden once everything is done. */
+/** What's left to finish the profile, with a bar at the real share done. Hidden once it's all done. */
 export function ProfileCompletion({ items }: { items: ProfileCompletionItem[] }) {
   const done = items.filter((i) => i.done).length;
   if (done === items.length) return null;
   const percent = Math.round((done / items.length) * 100);
 
   return (
-    <section aria-labelledby="completion-heading" className={`flex flex-col p-6 ${surface}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 id="completion-heading" className="text-lg font-semibold tracking-tight text-primary">
-          Complete your profile
-        </h2>
-        <span className="text-sm font-semibold tabular-nums text-primary">{percent}%</span>
+    <ProfileCard
+      id="finish-profile"
+      title="Finish your profile"
+      aside={`${done} of ${items.length} done`}
+    >
+      <div
+        role="progressbar"
+        aria-label="Profile finished"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+      >
+        <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
       </div>
-      <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
-        <div
-          className="h-full rounded-full bg-success"
-          style={{ width: `${Math.max(4, percent)}%` }}
-        />
-      </div>
-      <ul className="mt-4 space-y-1">
-        {items.map((item) => (
-          <li key={item.key}>
-            {item.done ? (
-              <span className="flex items-center gap-2.5 py-1.5 text-sm text-slate-400 line-through">
-                <Check className="h-4 w-4 text-success" />
-                {item.label}
-              </span>
-            ) : (
+      <ul className="mt-3">
+        {items
+          .filter((item) => !item.done)
+          .map((item) => (
+            <li key={item.key} className="border-t border-slate-200/80 first:border-t-0">
               <Link
                 href={item.href}
-                className={cn(
-                  "group -mx-2 flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-primary",
-                  "transition-colors hover:bg-muted/60"
-                )}
+                className="group flex min-h-11 items-center justify-between gap-2 text-[15px] text-slate-800 transition-colors hover:text-primary"
               >
-                <span className="flex items-center gap-2.5">
-                  <span className="h-4 w-4 rounded-full border-2 border-gray-300" aria-hidden />
-                  {item.label}
-                </span>
+                {item.label}
                 <ChevronRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" />
               </Link>
-            )}
-          </li>
-        ))}
+            </li>
+          ))}
       </ul>
-    </section>
+    </ProfileCard>
   );
 }

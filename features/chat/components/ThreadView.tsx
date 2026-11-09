@@ -2,54 +2,88 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useOptimistic,
   useRef,
   useState,
-  useTransition,
-  type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { useNow } from "@/features/admin/hooks/useNow";
-import { EmptyLine } from "@/shared/admin/components/EmptyState";
+import { timeWords } from "@/features/trips/components/shared/when-words";
 import { RetryPill } from "@/shared/admin/components/RetryPill";
-import { Button } from "@/shared/components/ui/button";
-import { Textarea } from "@/shared/components/ui/textarea";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { markChatReadAction, sendChatMessageAction } from "../chat.actions";
 import type { ChatMessageRow, ChatThread } from "../chat.types";
-import { MESSAGE_MAX_LENGTH, messageBodySchema } from "../chat.validation";
+import type { ChatSide } from "../domain/chat-access";
 import { isUnread, unreadSenders } from "../domain/unread";
-import { sentWords } from "./chat-words";
+import { ChatAvatar } from "./ChatAvatar";
+import { ChatComposer } from "./ChatComposer";
+import { DayDivider } from "./DayDivider";
 import { Live, POLL_OPEN_MS, type Synced } from "./Live";
+import { firstName, threadItems, type ThreadItem } from "./thread-items";
+import { UpdateLine } from "./UpdateLine";
 
 /**
- * A trip's messages (PORTALS 3.6, 9.3; the guest's trip page), live, the
- * same for the guest and the team: the lines, oldest at the top, then the
- * composer. The reader's side sits on the right, the other side's on the
- * left with who wrote it, and the trip's updates run across the middle in
- * small type. A sent message shows at once, faded, until it's saved.
- * Opening the thread, and each line that arrives while it's open, marks it
- * read for the reader's side. It has no frame of its own: the trip page's
- * Messages panel holds it.
+ * A trip's messages, live, for the guest (the site's light theme) and the
+ * team (the portals' dark glass) alike: the lines, oldest at the top, then
+ * the composer. Days are split by dividers, and a gold "New" sits before
+ * the first line that was unread when it opened; opening scrolls there, or
+ * to the newest line. One writer's lines in a row group under one time
+ * (thread-items.ts). The reader's own sit on the right; the other side's on
+ * the left with a small mark and the writer's first name ("Ada · KOS
+ * Yachts" for the guest). The trip's updates run across the middle. A sent
+ * message shows at once, faded, until it's saved. Opening the thread, and
+ * each line that arrives while it's open, marks it read for the reader's
+ * side. Colors are the theme's tokens, so the primary is navy on the site
+ * and gold in the portals.
+ *
+ * `pane` fills its parent, the lines scrolling between a header and the
+ * composer (Messages); `panel` caps the lines at 440px (the staff trip
+ * page). `empty` is what an empty thread says.
  */
-export function ThreadView({ thread, empty }: { thread: ChatThread; empty: string }) {
+export function ThreadView({
+  thread,
+  empty,
+  layout,
+}: {
+  thread: ChatThread;
+  empty: ReactNode;
+  layout: "pane" | "panel";
+}) {
   return (
     <Live feed={thread} poll={POLL_OPEN_MS}>
-      {(synced) => <Thread thread={thread} synced={synced} empty={empty} />}
+      {(synced) => <ThreadBody thread={thread} synced={synced} empty={empty} layout={layout} />}
     </Live>
   );
 }
 
 const MINE = { guest: "GUEST", team: "TEAM" } as const;
 
-function Thread({
+/** How close to the bottom still counts as reading the newest lines. */
+const NEAR_BOTTOM_PX = 96;
+
+/** The id of the first line unread for `side` (oldest first), unless it's the very first line. */
+function firstUnread(rows: readonly ChatMessageRow[], side: ChatSide, mark: Date | null) {
+  const oldestFirst = [...rows].reverse();
+  const index = oldestFirst.findIndex((m) => isUnread(m, side, mark));
+  return index > 0 ? oldestFirst[index].id : null;
+}
+
+/**
+ * ThreadView inside a `Live` the caller holds, for a frame that reads the
+ * same live rows (TripMessagesPanel's "Awaiting reply").
+ */
+export function ThreadBody({
   thread,
   synced: { rows, settle, stopped },
   empty,
+  layout,
 }: {
   thread: ChatThread;
   synced: Synced<ChatMessageRow>;
-  empty: string;
+  empty: ReactNode;
+  layout: "pane" | "panel";
 }) {
   const now = useNow(thread.readAt);
   const [shown, addSending] = useOptimistic(
@@ -60,6 +94,9 @@ function Thread({
   const saved = useMemo(() => new Set(rows.map((m) => m.id)), [rows]);
   // The rows come newest first; the thread reads down to the newest.
   const lines = useMemo(() => [...shown].reverse(), [shown]);
+  // "New" stays where it was when the thread opened, as lines arrive and the mark moves.
+  const [newFrom] = useState(() => firstUnread(rows, thread.side, thread.readMark));
+  const items = threadItems(lines, { newFrom, now, timeZone: thread.timezone });
 
   // Read: the newest line from the other side, once it's past this side's mark.
   const readMark = useRef(thread.readMark);
@@ -70,148 +107,196 @@ function Thread({
     void markChatReadAction({ tripId: thread.tripId, side: thread.side });
   }, [newestUnread, thread.side, thread.tripId]);
 
-  // Keep the newest line in view.
+  // Opening shows "New", else the newest line; after that a new line scrolls into
+  // view while the reader is at the bottom, and always when it's their own.
   const scroller = useRef<HTMLOListElement>(null);
-  useEffect(() => {
+  const opened = useRef(false);
+  const atBottom = useRef(true);
+  const newestIsMine = lines.at(-1)?.sender === MINE[thread.side];
+  useLayoutEffect(() => {
     const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines.length]);
-
-  const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
-
-  function send() {
-    const body = messageBodySchema.safeParse(draft);
-    if (!body.success) {
-      setError(body.error.issues[0]?.message ?? null);
+    if (!el) return;
+    if (!opened.current) {
+      opened.current = true;
+      const fresh = el.querySelector<HTMLElement>("[data-new]");
+      el.scrollTop = fresh ? fresh.offsetTop - 16 : el.scrollHeight;
       return;
     }
+    if (atBottom.current || newestIsMine) el.scrollTop = el.scrollHeight;
+  }, [lines.length, newestIsMine]);
+
+  async function send(body: string): Promise<string | null> {
     const message: ChatMessageRow = {
       id: crypto.randomUUID(),
       sender: MINE[thread.side],
-      body: body.data,
+      body,
       created_at: new Date(),
-      author_user_id: null,
+      // The writer is the person the page was loaded for, so the line groups with theirs.
+      author_user_id: thread.userId,
       author_name: null,
     };
-    setDraft("");
-    setError(null);
-    startTransition(async () => {
-      addSending(message);
-      const result = await sendChatMessageAction({
-        tripId: thread.tripId,
-        side: thread.side,
-        messageId: message.id,
-        body: message.body,
-      });
-      if (!result.success) {
-        // Unsent: the words go back in the box, unless something new is being written there.
-        setDraft((current) => current || message.body);
-        setError(result.error ?? "Couldn't send the message.");
-        return;
-      }
-      if (result.data?.txid) await settle(result.data.txid);
+    addSending(message);
+    const result = await sendChatMessageAction({
+      tripId: thread.tripId,
+      side: thread.side,
+      messageId: message.id,
+      body: message.body,
     });
+    if (!result.success) return result.error ?? "Couldn't send the message.";
+    if (result.data?.txid) await settle(result.data.txid);
+    return null;
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    // Enter sends; Shift+Enter starts a new line.
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    send();
-  }
-
-  /** Who wrote a message, under it: not on the guest's own, which they know are theirs. */
-  const byline = (m: ChatMessageRow) => {
-    if (thread.side === "guest" && m.sender === "GUEST") return null;
-    return m.author_name ?? (m.sender === "GUEST" ? thread.guestName : "KOS Yachts");
-  };
+  const guestFirst = firstName(thread.guestName);
 
   return (
-    <div className="flex flex-col">
+    <div className={cn("flex flex-col", layout === "pane" && "min-h-0 flex-1")}>
       {lines.length === 0 ? (
-        <EmptyLine className="px-5 pb-5">{empty}</EmptyLine>
+        <div className={cn("px-4 py-5 sm:px-5", layout === "pane" && "min-h-0 flex-1")}>
+          <div className="rounded-2xl bg-muted px-4 py-3.5 text-sm text-muted-foreground">
+            {empty}
+          </div>
+        </div>
       ) : (
         <ol
           ref={scroller}
           aria-label="Messages"
-          className="flex max-h-[60svh] min-h-40 flex-col gap-4 overflow-y-auto px-5 pb-5"
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+          }}
+          className={cn(
+            "relative flex flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5",
+            layout === "pane" ? "min-h-0 flex-1" : "max-h-[440px]"
+          )}
         >
-          {lines.map((m) => {
-            const when = sentWords(m.created_at, now, thread.timezone);
-            if (m.sender === "UPDATE") {
-              return (
-                <li key={m.id} className="text-center text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground/80">{m.body}</span> · {when}
-                </li>
-              );
+          {items.map((item) => {
+            switch (item.kind) {
+              case "day":
+                return <DayDivider key={item.key}>{item.label}</DayDivider>;
+              case "new":
+                return (
+                  <DayDivider key={item.key} fresh>
+                    New
+                  </DayDivider>
+                );
+              case "update":
+                return (
+                  <UpdateLine
+                    key={item.key}
+                    body={item.line.body}
+                    time={timeWords(item.line.created_at, thread.timezone)}
+                  />
+                );
+              case "group":
+                return (
+                  <Group
+                    key={item.key}
+                    group={item}
+                    thread={thread}
+                    guestFirst={guestFirst}
+                    sending={(m) => !saved.has(m.id)}
+                  />
+                );
             }
-            const mine = m.sender === MINE[thread.side];
-            const sending = !saved.has(m.id);
-            const by = byline(m);
-            return (
-              <li
-                key={m.id}
-                className={cn("flex flex-col gap-1", mine ? "items-end" : "items-start")}
-              >
-                <p
-                  className={cn(
-                    "max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-sm",
-                    mine ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
-                    sending && "opacity-60"
-                  )}
-                >
-                  {m.body}
-                </p>
-                <p className="px-1 text-xs text-muted-foreground">
-                  {by && !sending ? `${by} · ` : null}
-                  {sending ? "Sending…" : when}
-                </p>
-              </li>
-            );
           })}
         </ol>
       )}
 
       {stopped ? (
-        <div className="px-5 pb-5">
+        <div className="px-4 pb-3 sm:px-5">
           <RetryPill onRetry={() => window.location.reload()}>Live updates stopped</RetryPill>
         </div>
       ) : null}
 
-      <form
-        className="flex flex-col gap-3 border-t border-glass-border p-5"
-        onSubmit={(event) => {
-          event.preventDefault();
-          send();
-        }}
-      >
-        <Textarea
-          aria-label="Message"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? `chat-error-${thread.tripId}` : undefined}
-          placeholder="Write a message"
-          value={draft}
-          maxLength={MESSAGE_MAX_LENGTH}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={onKeyDown}
-        />
-        <div className="flex items-center justify-end gap-3">
-          {error ? (
-            <p
-              id={`chat-error-${thread.tripId}`}
-              role="alert"
-              className="mr-auto text-[13px] text-destructive"
-            >
-              {error}
-            </p>
-          ) : null}
-          <Button type="submit" size="pill" disabled={draft.trim() === ""}>
-            Send
-          </Button>
-        </div>
-      </form>
+      <ChatComposer
+        placeholder={
+          thread.side === "guest" ? "Write a message" : `Write to ${guestFirst ?? "the guest"}`
+        }
+        onSend={send}
+      />
     </div>
+  );
+}
+
+/** One writer's lines in a row, under one time. */
+function Group({
+  group,
+  thread,
+  guestFirst,
+  sending,
+}: {
+  group: Extract<ThreadItem, { kind: "group" }>;
+  thread: ChatThread;
+  guestFirst: string | null;
+  sending: (m: ChatMessageRow) => boolean;
+}) {
+  const mine = group.sender === MINE[thread.side];
+  const first = group.lines[0];
+  const last = group.lines[group.lines.length - 1];
+  const time = sending(last) ? "Sending…" : timeWords(last.created_at, thread.timezone);
+
+  // Who wrote it, by first name: the other side, and on the team's side a teammate.
+  let name: string | null = null;
+  if (group.sender === "GUEST" && !mine) {
+    name = guestFirst ?? firstName(first.author_name) ?? "Guest";
+  } else if (group.sender === "TEAM" && thread.side === "guest") {
+    const writer = firstName(first.author_name);
+    name = writer ? `${writer} · KOS Yachts` : "KOS Yachts";
+  } else if (group.sender === "TEAM" && group.authorId !== thread.userId) {
+    name = firstName(first.author_name) ?? "KOS Yachts";
+  }
+
+  const bubble =
+    "max-w-[78%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2.5 text-[15px] leading-6";
+
+  if (mine) {
+    return (
+      <li className="flex flex-col items-end gap-1">
+        {name ? (
+          <p className="px-1 text-xs font-semibold text-muted-foreground">{name}</p>
+        ) : (
+          <p className="sr-only">You</p>
+        )}
+        {group.lines.map((m) => (
+          <p
+            key={m.id}
+            className={cn(
+              bubble,
+              "rounded-br-md bg-primary text-primary-foreground",
+              sending(m) && "opacity-60"
+            )}
+          >
+            {m.body}
+          </p>
+        ))}
+        <p className="px-1 text-xs text-muted-foreground">{time}</p>
+      </li>
+    );
+  }
+
+  return (
+    <li className="flex flex-col items-start gap-1">
+      <p className="ml-9 px-1 text-xs font-semibold text-muted-foreground">{name}</p>
+      {group.lines.map((m) => (
+        <div key={m.id} className="flex w-full items-end gap-2">
+          {m === last ? (
+            <ChatAvatar team={group.sender === "TEAM"} name={thread.guestName} />
+          ) : (
+            <span aria-hidden className="w-7 shrink-0" />
+          )}
+          <p
+            className={cn(
+              bubble,
+              "rounded-bl-md",
+              thread.side === "guest" ? "bg-slate-100 text-slate-900" : "bg-muted text-foreground"
+            )}
+          >
+            {m.body}
+          </p>
+        </div>
+      ))}
+      <p className="ml-9 px-1 text-xs text-muted-foreground">{time}</p>
+    </li>
   );
 }

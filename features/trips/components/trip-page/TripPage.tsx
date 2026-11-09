@@ -16,7 +16,7 @@ import { TripTimeline } from "./TripTimeline";
 /**
  * The staff trip page (PORTALS 9.3): one booking in one reading order. The
  * header across the top (the guest, the trip's stage and summary, the gold
- * next step); below it, Trip details, Messages with the guest and the
+ * next step); below it, Messages with the guest, Trip details and the
  * Timeline on the left (8 of 12 columns) and the money card on the right,
  * staying in place as you scroll when it fits (TripColumns). Below 1280px it's one column, the money card
  * first. Facts are edited a row at a time in Trip details; the pencil on
@@ -46,8 +46,15 @@ export function TripPage({
               <TripHeader trip={trip} assign={assign} />
               <TripColumns side={<MoneyCard trip={trip} />}>
                 <PriceEditor trip={trip} />
+                <TripMessagesPanel
+                  thread={messages}
+                  messagesBase={
+                    trip.viewer.basePath === "/brokers/trips"
+                      ? "/brokers/messages"
+                      : "/admin/messages"
+                  }
+                />
                 <TripDetailsPanel trip={trip} crew={crew} />
-                <TripMessagesPanel thread={messages} />
                 <TripTimeline trip={trip} />
               </TripColumns>
             </div>

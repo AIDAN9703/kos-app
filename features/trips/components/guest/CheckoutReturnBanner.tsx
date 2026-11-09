@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { CheckCircle2, Clock, Loader2, XCircle } from "lucide-react";
 
+import { ProfileCard } from "@/features/profile/components/ProfileCard";
 import { checkCheckoutReturnAction } from "@/features/trips/my-trips.actions";
 import type { CheckoutReturn } from "@/features/trips/my-trips.types";
 import { Button } from "@/shared/components/ui/button";
@@ -12,7 +13,7 @@ import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 
 /**
- * The trip page's ?paid= banner, after Stripe sends the guest back: the
+ * The trip page's ?paid= card, after Stripe sends the guest back: the
  * receipt once the payment has landed (rule 8.6: paid today, paid in total,
  * what's left and when it's due), a bank payment still clearing, a checkout
  * still finishing (check again), or one that didn't go through.
@@ -60,7 +61,9 @@ export function CheckoutReturnBanner({
             />
           </dl>
         ) : null}
-        <p className="mt-3 text-sm text-slate-600">A receipt is on its way to your inbox.</p>
+        <p className="mt-3 text-[15px] leading-6 text-slate-600">
+          A receipt is on its way to your inbox.
+        </p>
       </Banner>
     );
   }
@@ -71,7 +74,7 @@ export function CheckoutReturnBanner({
         icon={<Clock className="size-5" />}
         title="Your bank payment is clearing"
       >
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-[15px] leading-6 text-slate-600">
           Bank payments take a few days. Your date is held while it clears, and we&apos;ll email you
           when it lands.
         </p>
@@ -85,7 +88,7 @@ export function CheckoutReturnBanner({
         icon={<Clock className="size-5" />}
         title="Your payment is still finishing"
       >
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-[15px] leading-6 text-slate-600">
           Stripe hasn&apos;t confirmed it yet. This usually takes a few seconds.
         </p>
         <Button
@@ -108,7 +111,9 @@ export function CheckoutReturnBanner({
       icon={<XCircle className="size-5" />}
       title="That payment didn't go through"
     >
-      <p className="mt-1 text-sm text-slate-600">Nothing was charged. You can pay again below.</p>
+      <p className="mt-1 text-[15px] leading-6 text-slate-600">
+        Nothing was charged. You can pay again below.
+      </p>
     </Banner>
   );
 }
@@ -125,28 +130,22 @@ function Banner({
   children: React.ReactNode;
 }) {
   return (
-    <div
-      role="status"
-      className={cn(
-        "rounded-2xl px-5 py-4",
-        tone === "success" && "bg-success-soft",
-        tone === "accent" && "bg-slate-100",
-        tone === "destructive" && "bg-destructive-soft"
-      )}
-    >
-      <div className="flex items-center gap-2.5">
-        <span
-          className={cn(
-            tone === "success" && "text-success",
-            tone === "accent" && "text-primary",
-            tone === "destructive" && "text-destructive"
-          )}
-        >
-          {icon}
-        </span>
-        <p className="font-semibold text-primary">{title}</p>
-      </div>
-      {children}
+    <div role="status">
+      <ProfileCard>
+        <div className="flex items-center gap-2.5">
+          <span
+            className={cn(
+              tone === "success" && "text-success",
+              tone === "accent" && "text-primary",
+              tone === "destructive" && "text-destructive"
+            )}
+          >
+            {icon}
+          </span>
+          <p className="text-base font-semibold text-primary">{title}</p>
+        </div>
+        {children}
+      </ProfileCard>
     </div>
   );
 }

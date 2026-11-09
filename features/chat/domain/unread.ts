@@ -25,6 +25,15 @@ export function isUnread(
   return unreadSenders(side).includes(line.sender) && (readAt === null || line.created_at > readAt);
 }
 
+/**
+ * The team owes the guest an answer: of the people's messages (updates
+ * aside), the newest is the guest's. `rows` newest first, as a thread reads
+ * them; an inbox row works it out in SQL the same way (last_writer).
+ */
+export function awaitingReply(rows: readonly { sender: ChatSender }[]): boolean {
+  return rows.find((m) => m.sender !== "UPDATE")?.sender === "GUEST";
+}
+
 /** A count in a top bar or a menu: the unread lines across someone's conversations, added up. */
 export function unreadTotal(rows: readonly { unread: number }[]): number {
   return rows.reduce((total, row) => total + row.unread, 0);

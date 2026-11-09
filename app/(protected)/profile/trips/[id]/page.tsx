@@ -28,9 +28,9 @@ async function load(
 }
 
 /**
- * The guest's trip: what it is, where it stands, Pay, and their messages
- * with the KOS team (#messages; not while it's still in checkout). Stripe
- * sends the guest back here with ?paid={session id}: that payment is
+ * The guest's trip: what it is, where it stands, Pay (#pay), and their
+ * messages with the KOS team (#messages; not while it's still in
+ * checkout). Stripe sends the guest back here with ?paid={session id}: that payment is
  * recorded first (the webhook's path; a reload records nothing twice), then
  * the page shows the receipt. ?requested=1 follows a request to book. A trip
  * that isn't the guest's (or not yet: an unverified email) gets help, never
@@ -65,6 +65,7 @@ export default async function MyTripRoute({
       viewer={{ email: session.user.email, emailVerified: session.user.emailVerified }}
       checkout={loaded.checkout}
       requested={query.requested === "1"}
+      now={new Date()}
     />
   );
 }

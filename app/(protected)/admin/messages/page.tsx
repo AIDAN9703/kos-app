@@ -7,15 +7,15 @@ export const metadata: Metadata = { title: "Messages · Admin" };
 
 /**
  * Messages (PORTALS 3.6): every trip a guest or the team has written on,
- * newest first, with what the team hasn't read. Each opens the trip's
- * Messages panel.
+ * newest first, with what's awaiting a reply and what the team hasn't
+ * read. Each opens its conversation beside the inbox.
  */
 export default async function AdminMessagesPage() {
   const inbox = await getInbox("team");
   return (
     <GlassPage>
       <GlassHeader title="Messages" />
-      <InboxList inbox={inbox} readAt={new Date()} tripsBase="/admin/trips" />
+      <InboxList inbox={inbox} readAt={new Date()} base="/admin/messages" />
     </GlassPage>
   );
 }

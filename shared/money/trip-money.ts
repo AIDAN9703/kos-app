@@ -102,3 +102,12 @@ export function tripMoney(f: TripMoneyFacts, today: LocalDate): TripMoney {
           }),
   };
 }
+
+/**
+ * What a Pay button asks for when it names one amount: the deposit when it's
+ * offered, else the first option. Null with nothing to pay. Every screen that
+ * says "Pay $X" uses this, so a trip asks for the same amount everywhere.
+ */
+export function payNowOf(options: TripMoney["options"]): TripMoney["options"][number] | null {
+  return options.find((o) => o.option === "DEPOSIT") ?? options[0] ?? null;
+}

@@ -40,21 +40,17 @@ export interface ContactPreferences {
   hasCustomer: boolean;
 }
 
-/** A trip the customer needs to act on, shown as a to-do card on the overview. */
-export type AttentionItem =
-  | { kind: "pay_to_book"; trip: MyTripCard }
-  | { kind: "balance"; trip: MyTripCard };
-
 export interface ProfileOverview {
-  /** The soonest booked trip with a date, if any. */
+  /** The soonest booked trip with a date, else the soonest upcoming one: what the overview leads with. */
   nextTrip: MyTripCard | null;
   /** Every other upcoming trip, soonest first. */
   moreUpcoming: MyTripCard[];
-  attention: AttentionItem[];
+  /** Upcoming trips, other than the next one, waiting on the guest to pay (the overview's To do). */
+  attention: MyTripCard[];
   stats: TripStats;
 }
 
-/** Lifetime numbers from completed charters, for the overview stat tiles. */
+/** Lifetime numbers from completed charters: My trips' history line, and the app's profile. */
 export interface TripStats {
   tripsCompleted: number;
   hoursOnWater: number;

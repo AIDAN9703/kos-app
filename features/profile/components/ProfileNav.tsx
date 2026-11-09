@@ -3,97 +3,97 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UnreadCount } from "@/features/chat/components/ChatRoot";
+import { ScrollFade } from "@/shared/components/ScrollFade";
 import { PROFILE_MESSAGES_HREF } from "@/shared/lib/constants/navigation-data";
 import { cn } from "@/shared/lib/utils/general-utils";
 import {
   PROFILE_NAV_ITEMS,
   isProfileNavItemActive,
   roleNavItems,
-  LIST_YOUR_BOAT_ITEM,
   type ProfileNavItem,
 } from "../profile.nav";
+import { ArrowLink } from "./ArrowLink";
 import type { ProfileRoles } from "./ProfileIdentity";
 
-interface ProfileNavProps {
-  roles: ProfileRoles;
-}
-
-/**
- * Section navigation. Desktop: a stacked list under the identity card.
- * Phones: one scrollable tab strip with the same entries.
+/*
  * Items are resolved here (not passed in) because their icons are components,
  * which can't be serialised across the server → client boundary. Messages
  * carries the guest's unread count (the layout's ChatRoot).
  */
-export function ProfileNav({ roles }: ProfileNavProps) {
+
+/**
+ * The rail's navigation on desktop: the section's pages, then the places a
+ * person's roles open, then (for everyone who doesn't own a boat yet) one
+ * quiet line about listing a boat.
+ */
+export function ProfileNav({ roles }: { roles: ProfileRoles }) {
   const pathname = usePathname();
   const roleItems = roleNavItems(roles);
-  const invite = roles.isOwner ? null : LIST_YOUR_BOAT_ITEM;
 
   return (
-    <>
-      {/* Desktop — stacked */}
-      <nav aria-label="Profile" className="hidden border-t border-gray-200 pt-6 lg:block">
-        <ul className="space-y-0.5">
-          {PROFILE_NAV_ITEMS.map((item) => (
-            <li key={item.href}>
-              <RailLink item={item} active={isProfileNavItemActive(item, pathname)} />
-            </li>
-          ))}
-        </ul>
-        {roleItems.length > 0 ? (
-          <>
-            <p className="mt-6 mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-              Your roles
-            </p>
-            <ul className="space-y-0.5">
-              {roleItems.map((item) => (
-                <li key={item.href}>
-                  <RailLink item={item} active={isProfileNavItemActive(item, pathname)} />
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
-        {invite ? (
-          <>
-            <p className="mt-6 mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
-              Own a boat?
-            </p>
-            <RailLink item={invite} active={false} />
-          </>
-        ) : null}
-      </nav>
+    <nav aria-label="Profile">
+      <ul className="space-y-0.5">
+        {PROFILE_NAV_ITEMS.map((item) => (
+          <li key={item.href}>
+            <RailLink item={item} active={isProfileNavItemActive(item, pathname)} />
+          </li>
+        ))}
+      </ul>
+      {roleItems.length > 0 ? (
+        <>
+          <p className="mb-1.5 mt-6 px-3 text-[13px] text-slate-500">Your roles</p>
+          <ul className="space-y-0.5">
+            {roleItems.map((item) => (
+              <li key={item.href}>
+                <RailLink item={item} active={isProfileNavItemActive(item, pathname)} />
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {roles.isOwner ? null : (
+        <div className="mt-8 space-y-1 border-t border-black/5 px-3 pt-5">
+          <p className="text-[13px] text-slate-500">Own a boat?</p>
+          <ArrowLink href="/list-your-boat">List it with KOS Yachts</ArrowLink>
+        </div>
+      )}
+    </nav>
+  );
+}
 
-      {/* Phone / tablet — tab strip */}
-      <nav
-        aria-label="Profile"
-        className="-mx-4 border-b border-gray-200 px-4 sm:-mx-8 sm:px-8 lg:hidden"
-      >
-        <ul className="hide-scrollbar flex gap-6 overflow-x-auto">
-          {[...PROFILE_NAV_ITEMS, ...roleItems, ...(invite ? [invite] : [])].map((item) => {
-            const active = isProfileNavItemActive(item, pathname);
+/** The same pages as underline tabs on phones, each in one short word. */
+export function ProfileTabs({ roles }: { roles: ProfileRoles }) {
+  const pathname = usePathname();
+  const items = [...PROFILE_NAV_ITEMS, ...roleNavItems(roles)];
+  const current = items.find((item) => isProfileNavItemActive(item, pathname))?.href ?? null;
+
+  return (
+    <nav aria-label="Profile" className="-mx-4 border-b border-black/5 px-4 sm:-mx-8 sm:px-8">
+      <ScrollFade selected={current}>
+        <ul className="flex gap-6">
+          {items.map((item) => {
+            const active = item.href === current;
             return (
               <li key={item.href} className="shrink-0">
                 <Link
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "-mb-px flex items-center gap-2 border-b-2 py-3 text-sm font-semibold transition-colors",
+                    "-mb-px flex min-h-11 items-center gap-2 border-b-2 text-sm font-semibold transition-colors",
                     active
                       ? "border-gold text-primary"
                       : "border-transparent text-slate-500 hover:text-primary"
                   )}
                 >
-                  {item.label}
+                  {item.shortLabel ?? item.label}
                   {item.href === PROFILE_MESSAGES_HREF ? <UnreadCount /> : null}
                 </Link>
               </li>
             );
           })}
         </ul>
-      </nav>
-    </>
+      </ScrollFade>
+    </nav>
   );
 }
 
@@ -104,10 +104,10 @@ function RailLink({ item, active }: { item: ProfileNavItem; active: boolean }) {
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors",
+        "flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[15px] transition-colors",
         active
-          ? "bg-slate-100 font-semibold text-primary"
-          : "text-slate-600 hover:bg-slate-50 hover:text-primary"
+          ? "bg-white font-semibold text-primary shadow-sm"
+          : "text-slate-600 hover:bg-white/60 hover:text-primary"
       )}
     >
       <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={active ? 2.25 : 1.75} />

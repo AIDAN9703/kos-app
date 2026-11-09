@@ -5,7 +5,7 @@ interface SectionProps {
   id: string;
   title: string;
   description?: string;
-  /** Right-aligned header action, e.g. a "View all" link. */
+  /** Right of the heading: a link like "All trips", or a meta line. */
   action?: ReactNode;
   children: ReactNode;
 }
@@ -15,8 +15,11 @@ export function Section({ id, title, description, action, children }: SectionPro
   return (
     <section aria-labelledby={id} className="space-y-4">
       <header>
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 id={id} className="scroll-mt-28 text-xl font-semibold tracking-tight text-primary">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2
+            id={id}
+            className="scroll-mt-[calc(var(--header-h)+1.5rem)] text-xl font-semibold tracking-tight text-primary"
+          >
             {title}
           </h2>
           {action}

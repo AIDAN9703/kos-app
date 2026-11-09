@@ -14,7 +14,7 @@ import { guestActor } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
-import { sumCents, tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
+import { payNowOf, sumCents, tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
 import type { MyTripCard, MyTripVM } from "./my-trips.types";
 import { getTripBoats } from "./queries/trip-boats.reads";
 import { loadTripMoneyFacts } from "./queries/trip-money.reads";
@@ -52,12 +52,6 @@ function payable(stage: TripStage, money: TripMoney): boolean {
 /** Why Pay is locked on an Ask boat until its owner says yes (PORTALS 7.9), or null. */
 async function ownerLockOf(tripId: string, receivedCents: number): Promise<string | null> {
   return ownerPayLock(await getTripOwnerAskFacts(db, tripId), receivedCents);
-}
-
-/** What a card offers to pay now: the deposit when there is one, else the first option. */
-function payNowOf(money: TripMoney): MyTripCard["payNow"] {
-  const offer = money.options.find((o) => o.option === "DEPOSIT") ?? money.options[0];
-  return offer ? { option: offer.option, amountCents: offer.amountCents } : null;
 }
 
 /**
@@ -155,7 +149,8 @@ export async function listMyTrips(): Promise<MyTripCard[]> {
       boatCount: boats.length,
       paidCents: money?.paidCents ?? 0,
       canPay,
-      payNow: money && canPay ? payNowOf(money) : null,
+      payNow: money && canPay ? payNowOf(money.options) : null,
+      overdue: money?.overdue ?? false,
     });
   }
   return cards;
@@ -184,6 +179,7 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
     paymentStatus: money.status,
     dueDate: money.dueDate,
     boats: data.boats.map((b) => ({
+      tripBoatId: b.id,
       boatId: b.boatId,
       name: b.boatName,
       image: b.image,
@@ -192,12 +188,32 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
       guestCount: b.guestCount,
       dockInfo: b.dockInfo,
       pickupLocation: b.pickupLocation,
+      lengthFt: b.lengthFt,
+      capacity: b.capacity,
+      yearBuilt: b.yearBuilt,
+      locationLabel: b.locationLabel,
+      parkingInfo: b.parkingInfo,
+      fuelIncluded: b.fuelIncluded,
+      rules: b.rules,
+      captain: b.captainUserId
+        ? {
+            firstName: b.captainFirstName ?? "",
+            photo: b.captainPhoto,
+            yearsExperience: b.captainYears,
+          }
+        : null,
     })),
     lines: data.lines
       .filter((l) => l.amountCents !== 0)
       // The guest's wording, as on their emails: "Service fee", and no migration note.
-      .map((l) => ({ label: lineLabel(l.label), amountCents: l.amountCents })),
+      .map((l) => ({
+        kind: l.kind,
+        label: lineLabel(l.label),
+        amountCents: l.amountCents,
+        tripBoatId: l.tripBoatId,
+      })),
     money,
+    overdue: money.overdue,
     // What the guest paid, or is paying by bank: abandoned checkouts aren't payments.
     ...paymentList(data.payments, data.moneyFacts),
     // The open checkout's option, so "Finish paying" reuses its Stripe page.

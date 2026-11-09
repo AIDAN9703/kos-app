@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  awaitingReply,
   isUnread,
   NUDGE_AFTER_MS,
   NUDGE_EVERY_MS,
@@ -70,5 +71,15 @@ describe("nudgeDue", () => {
     const waiting = ago(30 * MINUTE);
     expect(nudgeDue({ oldestUnseenAt: waiting, nudgedAt: ago(59 * MINUTE) }, now)).toBe(false);
     expect(nudgeDue({ oldestUnseenAt: waiting, nudgedAt: ago(60 * MINUTE) }, now)).toBe(true);
+  });
+});
+
+describe("awaitingReply", () => {
+  it("is the guest's message newest, with the trip's updates after it left aside", () => {
+    expect(awaitingReply([{ sender: "GUEST" }, { sender: "TEAM" }])).toBe(true);
+    expect(awaitingReply([{ sender: "UPDATE" }, { sender: "GUEST" }])).toBe(true);
+    expect(awaitingReply([{ sender: "TEAM" }, { sender: "GUEST" }])).toBe(false);
+    expect(awaitingReply([{ sender: "UPDATE" }])).toBe(false);
+    expect(awaitingReply([])).toBe(false);
   });
 });

@@ -45,11 +45,14 @@ export interface MyTripCard extends MyTripSummary {
   canPay: boolean;
   /** What the card asks for when canPay: the deposit when it's offered, else the first option. */
   payNow: { option: CheckoutOption; amountCents: number } | null;
+  /** The balance is past its due date (money.overdue): a booked trip, with nothing to pay later. */
+  overdue: boolean;
 }
 
 /** The guest's trip page (/profile/trips/[id]). */
 export interface MyTripVM extends MyTripSummary {
   boats: {
+    tripBoatId: string;
     boatId: string;
     name: string;
     image: string | null;
@@ -58,9 +61,23 @@ export interface MyTripVM extends MyTripSummary {
     guestCount: number;
     dockInfo: string | null;
     pickupLocation: string | null;
+    lengthFt: number;
+    capacity: number;
+    yearBuilt: number | null;
+    /** The marina or area the boat runs from, before the exact dock is set. */
+    locationLabel: string | null;
+    parkingInfo: string | null;
+    fuelIncluded: boolean;
+    /** The boat's own rules, as its listing says them. */
+    rules: string | null;
+    /** The captain once assigned: first name, photo and years only, never a phone or last name. */
+    captain: { firstName: string; photo: string | null; yearsExperience: number | null } | null;
   }[];
-  lines: { label: string; amountCents: number }[];
+  /** The price lines, the guest's wording; a boat's lines name its trip boat. */
+  lines: { kind: LineKind; label: string; amountCents: number; tripBoatId: string | null }[];
   money: TripMoney;
+  /** money.overdue, beside the summary fields the status chip reads. */
+  overdue: boolean;
   /**
    * Payments received (less any correction) or still clearing. With refunds,
    * the listed amounts add up to money.paidCents.

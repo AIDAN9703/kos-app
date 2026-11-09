@@ -1,18 +1,25 @@
 import type { ApiMe } from "@/features/profile/me-api.types";
 import { REDEMPTION, summarizeLoyalty } from "@/features/profile/loyalty";
 import type { AccountUser } from "@/features/profile/profile.types";
-import { buildOverview, profileCompletion } from "@/features/profile/trip-presentation";
+import {
+  buildOverview,
+  firstBooked,
+  profileCompletion,
+  splitTrips,
+} from "@/features/profile/trip-presentation";
 import type { MyTripCard } from "@/features/trips/my-trips.types";
 
 /**
  * The app's view of the signed-in person (`GET /api/v1/me`), from the same
  * reads and helpers as /profile, so the two always agree. Fields are copied by
- * name: nothing on the user row reaches the app unless it's listed here.
+ * name: nothing on the user row reaches the app unless it's listed here. The
+ * next trip is the soonest booked one with a date: the app shows no status
+ * beside it, so a request or a quote isn't offered as a trip that's on.
  */
 export function toApiMe(account: AccountUser, trips: MyTripCard[], now: Date = new Date()): ApiMe {
   const loyalty = summarizeLoyalty(trips);
   const overview = buildOverview(trips, now);
-  const next = overview.nextTrip;
+  const next = firstBooked(splitTrips(trips, now).upcoming);
   return {
     id: account.id,
     firstName: account.firstName,

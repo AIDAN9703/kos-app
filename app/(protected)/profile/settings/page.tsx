@@ -3,13 +3,16 @@ import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { SignOutButton } from "@/features/auth/components/SignOutButton";
 import { updateAccountDetails } from "@/features/profile/actions/account.actions";
 import { BillingPortalButton } from "@/features/profile/components/BillingPortalButton";
+import { Chip } from "@/features/profile/components/Chip";
 import { PageHeader } from "@/features/profile/components/PageHeader";
 import { EmailChangeField } from "@/features/profile/components/settings/EmailChangeField";
 import { EditableField } from "@/shared/components/EditableField";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { NotificationPreferencesForm } from "@/features/profile/components/settings/NotificationPreferencesForm";
 import { PasswordSection } from "@/features/profile/components/settings/PasswordSection";
 import { ProfilePhotoField } from "@/features/profile/components/settings/ProfilePhotoField";
 import { SettingsSection } from "@/features/profile/components/settings/SettingsSection";
+import { surface } from "@/features/profile/components/surface";
 import {
   GoogleConnection,
   SignedInDevices,
@@ -40,13 +43,15 @@ export default async function AccountSettingsPage({
         description="Your details, how we reach you, and how you sign in."
       />
 
-      <div className="mt-8">
+      <div className="mt-8 space-y-5">
         <SettingsSection
           id="photo"
           title="Profile photo"
           description="Shown on your profile and to the crew."
         >
-          <ProfilePhotoField imageUrl={account.profileImage} />
+          <div className="py-4">
+            <ProfilePhotoField imageUrl={account.profileImage} />
+          </div>
         </SettingsSection>
 
         <SettingsSection
@@ -70,9 +75,7 @@ export default async function AccountSettingsPage({
             verified={account.emailVerified}
             aside={
               account.emailVerified ? (
-                <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
-                  Verified
-                </span>
+                <Chip tone="success">Verified</Chip>
               ) : (
                 <VerifyEmailButton email={account.email} startOpen={confirm === "code"} />
               )
@@ -92,9 +95,7 @@ export default async function AccountSettingsPage({
             description="Your captain uses this on the day of the trip."
             aside={
               account.phoneNumber && account.phoneVerified ? (
-                <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
-                  Verified
-                </span>
+                <Chip tone="success">Verified</Chip>
               ) : null
             }
             onSave={updateAccountDetails}
@@ -113,7 +114,7 @@ export default async function AccountSettingsPage({
                 label: "Bio",
                 type: "textarea",
                 placeholder:
-                  "Anything the crew should know — occasions, favourite spots, how you like to spend a day on the water.",
+                  "Anything the crew should know: occasions, favourite spots, how you like to spend a day on the water.",
               },
             ]}
             values={{ bio: account.bio }}
@@ -131,7 +132,7 @@ export default async function AccountSettingsPage({
 
         <SettingsSection
           id="security"
-          title="Login & security"
+          title="Sign-in and security"
           description="The ways you can sign in, and where you're signed in."
         >
           <PasswordSection hasPassword={hasPassword} />
@@ -142,16 +143,21 @@ export default async function AccountSettingsPage({
         <SettingsSection
           id="payments"
           title="Payments"
-          description="Card payments and saved cards, handled securely by Stripe. Every receipt is also emailed to you."
+          description="Saved cards for card payments, handled by Stripe. Every receipt is also emailed to you."
         >
-          <div className="border-b border-gray-200 py-4">
+          <div className="py-4">
             <BillingPortalButton />
           </div>
         </SettingsSection>
 
-        <section className="flex flex-col gap-4 border-t border-gray-200 py-8 sm:flex-row sm:items-center sm:justify-between">
+        <section
+          className={cn(
+            surface,
+            "flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+          )}
+        >
           <div>
-            <h2 className="text-lg font-bold text-primary">Sign out</h2>
+            <h2 className="text-lg font-semibold text-primary">Sign out</h2>
             <p className="mt-1 text-sm leading-6 text-slate-500">
               Sign back in any time with a code by email.
             </p>

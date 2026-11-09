@@ -10,7 +10,7 @@ import {
   users,
 } from "@/database/schema";
 import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
-import type { TripStage } from "@/shared/domain/values";
+import type { ChatSender, TripStage } from "@/shared/domain/values";
 import { inboxSide, type ChatInbox, type ChatSide } from "../domain/chat-access";
 import { unreadSenders } from "../domain/unread";
 
@@ -145,14 +145,16 @@ function inboxTrips(inbox: ChatInbox, userId: string): SQL | undefined {
 
 /**
  * Live: an inbox, the newest conversations first. Each row is a trip (its
- * number, guest, first boat still on it and when that starts, on the trip's
- * clock) with its last line, when that was, and how many lines are unread
- * for the side looking: the guest's own trips ("guest", by `userId`), every
- * trip ("team"), or the trips assigned to `userId` ("assigned"). A team
- * inbox lists a trip once someone has written on it; updates alone don't
- * make it a conversation for the team. A trip still in checkout is never
- * listed. A broker (`brokerId`) reads it without other brokers' messages
- * (rule 13.4): they neither list a trip nor make its last line.
+ * number, stage, guest, first boat still on it, that boat's photo and when
+ * it starts, on the trip's clock) with its last line, who wrote it, when
+ * that was, who wrote the newest message (updates aside: the guest's awaits
+ * the team's reply), and how many lines are unread for the side looking: the guest's
+ * own trips ("guest", by `userId`), every trip ("team"), or the trips
+ * assigned to `userId` ("assigned"). A team inbox lists a trip once someone
+ * has written on it; updates alone don't make it a conversation for the
+ * team. A trip still in checkout is never listed. A broker (`brokerId`)
+ * reads it without other brokers' messages (rule 13.4): they neither list a
+ * trip nor make its last line.
  */
 export function inboxQuery(
   q: Queryable,
@@ -176,23 +178,31 @@ export function inboxQuery(
     : sql``;
   const lines = sql`chat_message m LEFT JOIN "user" a ON a.id = m.author_user_id
     WHERE m.conversation_id = ${chatConversations.id}${seen}`;
-  const written = sql`EXISTS (SELECT 1 FROM ${lines} AND m.sender <> 'UPDATE')`;
-  const newest = (column: SQL) =>
-    sql`(SELECT ${column} FROM ${lines} ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
+  // People's messages: every line but the trip's updates.
+  const messages = sql` AND m.sender <> 'UPDATE'`;
+  const written = sql`EXISTS (SELECT 1 FROM ${lines}${messages})`;
+  const newest = (column: SQL, only: SQL = sql``) =>
+    sql`(SELECT ${column} FROM ${lines}${only} ORDER BY m.created_at DESC, m.id DESC LIMIT 1)`;
   // Every line moves the conversation's time; a broker's goes by the lines they see.
   const lastAt = brokerId ? newest(sql`m.created_at`) : sql`${chatConversations.last_message_at}`;
   return q
     .select({
       trip_id: chatConversations.trip_id,
       number: trips.number,
+      stage: trips.stage,
       guest_name: sql<string>`${customers.name}`.as("guest_name"),
       boat_name: sql<string | null>`${boats.name}`.as("boat_name"),
+      main_image: boats.mainImage,
       starts_at: tripBoats.startsAt,
       timezone: sql<string>`${tripTimezoneSql}`.as("timezone"),
       last_message_at: sql<Date>`${lastAt}`
         .mapWith(chatConversations.last_message_at)
         .as("last_message_at"),
       last_body: sql<string>`${newest(sql`m.body`)}`.as("last_body"),
+      last_sender: sql<ChatSender>`${newest(sql`m.sender`)}`.as("last_sender"),
+      last_writer: sql<Exclude<ChatSender, "UPDATE"> | null>`${newest(sql`m.sender`, messages)}`.as(
+        "last_writer"
+      ),
       unread: sql<number>`(
         SELECT count(*)::int FROM ${chatMessages}
         WHERE ${unreadLines(side, sql`coalesce(${readMark(side)}, '-infinity')`)}

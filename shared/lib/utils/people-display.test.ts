@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { adminInitials, initials, isPlaceholderEmail, mailableEmail } from "./people-display";
+import {
+  adminInitials,
+  initials,
+  isPlaceholderEmail,
+  mailableEmail,
+  personInitials,
+} from "./people-display";
 
 describe("initials", () => {
   it("takes the first letters of the first two words", () => {
@@ -13,6 +19,15 @@ describe("initials", () => {
   });
   it("skips punctuation", () => {
     expect(initials("(Dan) O'Neil")).toBe("DO");
+  });
+});
+
+describe("personInitials", () => {
+  it("takes two names' first letters, and one name's first letter alone", () => {
+    expect(personInitials("Ada Reyes")).toBe("AR");
+    expect(personInitials("Dan")).toBe("D");
+    expect(personInitials("(Dan) O'Neil")).toBe("DO");
+    expect(personInitials("  ")).toBe("?");
   });
 });
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { roleNavItems } from "./profile.nav";
+import {
+  PROFILE_NAV_ITEMS,
+  isProfileFocusRoute,
+  isProfileMessagesRoute,
+  roleNavItems,
+  showsProfileTabs,
+} from "./profile.nav";
 
 /** The profile rail lists a person's places in the one order the menus and the landing use. */
 
@@ -38,5 +44,40 @@ describe("roleNavItems", () => {
 
   it("lists nothing for guests", () => {
     expect(roleNavItems(nobody)).toEqual([]);
+  });
+});
+
+describe("the profile frame's routes", () => {
+  it("gives one trip's page the whole width", () => {
+    expect(isProfileFocusRoute("/profile/trips/0a1b2c3d")).toBe(true);
+    expect(isProfileFocusRoute("/profile/trips/0a1b2c3d/")).toBe(true);
+    expect(isProfileFocusRoute("/profile/trips")).toBe(false);
+    expect(isProfileFocusRoute("/profile")).toBe(false);
+    expect(isProfileFocusRoute("/profile/messages/0a1b2c3d")).toBe(false);
+  });
+
+  it("hides the phone tabs on a trip's page and in an open conversation", () => {
+    expect(showsProfileTabs("/profile")).toBe(true);
+    expect(showsProfileTabs("/profile/trips")).toBe(true);
+    expect(showsProfileTabs("/profile/messages")).toBe(true);
+    expect(showsProfileTabs("/profile/settings")).toBe(true);
+    expect(showsProfileTabs("/profile/trips/0a1b2c3d")).toBe(false);
+    expect(showsProfileTabs("/profile/messages/0a1b2c3d")).toBe(false);
+  });
+
+  it("knows Messages, the list and each conversation, and nothing that only starts like it", () => {
+    expect(isProfileMessagesRoute("/profile/messages")).toBe(true);
+    expect(isProfileMessagesRoute("/profile/messages/0a1b2c3d")).toBe(true);
+    expect(isProfileMessagesRoute("/profile/messagesx")).toBe(false);
+    expect(isProfileMessagesRoute("/profile/trips/0a1b2c3d")).toBe(false);
+  });
+
+  it("names the phone tabs in one short word each", () => {
+    expect(PROFILE_NAV_ITEMS.map((item) => item.shortLabel ?? item.label)).toEqual([
+      "Overview",
+      "Trips",
+      "Messages",
+      "Account",
+    ]);
   });
 });
