@@ -84,6 +84,7 @@ function trip(patch: Partial<MyTripVM> = {}): MyTripVM {
     guestNotes: null,
     gratuityNote: "",
     canPay: true,
+    termsNeeded: false,
     payLock: null,
     inCheckout: false,
     closed: null,
@@ -349,6 +350,8 @@ describe("tripBar", () => {
       note: "Due Nov 20",
       option: null,
     });
+    // Not agreed to the terms yet: Pay now goes to the price card's tick.
+    expect(tripBar(booked({ termsNeeded: true }), seen)).toMatchObject({ option: null });
     // A quote offers the deposit and the full price: Pay now goes to the price card.
     expect(tripBar(trip(), seen)).toMatchObject({
       amountCents: 100_000,

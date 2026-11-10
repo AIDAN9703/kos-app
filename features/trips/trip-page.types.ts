@@ -71,6 +71,8 @@ export interface TripPageVM {
   hold: { kind: BusyKind; expiresAt: Date | null } | null;
   /** When the trip was created (the header's "Created … ago"). */
   createdAt: Date;
+  /** When the guest agreed to the terms (the header's quiet "Terms accepted"); null before. */
+  termsAcceptedAt: Date | null;
   noShow: boolean;
   /**
    * The trip's own terms (snapshots taken when it was created), for the price

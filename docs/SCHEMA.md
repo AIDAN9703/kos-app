@@ -321,6 +321,12 @@ export const trips = pgTable("trip", {
   lostReason: text("lost_reason", { enum: LOST_REASONS }),
   cancelReason: text("cancel_reason", { enum: CANCEL_REASONS }),
   closeNote: text("close_note"),
+  // The guest's "I agree to the Terms" when they first commit (a request, Instant Book, a first payment): proof for a chargeback
+  termsAcceptedAt: ts("terms_accepted_at"),
+  termsVersion: text("terms_version"),   // TERMS_VERSION then: the terms page's effective date
+  termsAcceptedByUserId: uuid("terms_accepted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  termsAcceptedIp: text("terms_accepted_ip"),
+  termsAcceptedUserAgent: text("terms_accepted_user_agent"),
   createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -343,6 +349,7 @@ export const trips = pgTable("trip", {
   check("trip_confirmed_at", sql`${t.stage} <> 'CONFIRMED' OR ${t.confirmedAt} IS NOT NULL`),
   check("trip_no_show", sql`NOT ${t.noShow} OR ${t.stage} = 'COMPLETED'`),
   check("trip_hidden_instant_book", sql`NOT ${t.hiddenUntilPaid} OR (${t.bookedVia} = 'INSTANT_BOOK' AND ${t.stage} = 'QUOTED')`),
+  check("trip_terms_pair", sql`(${t.termsAcceptedAt} IS NULL) = (${t.termsVersion} IS NULL)`),
   check("trip_pay_later_pair", sql`(${t.payLaterReason} IS NULL) = (${t.payLaterSetAt} IS NULL)`),
   check("trip_policy_ranges", sql`${t.serviceFeeBps} BETWEEN 0 AND 2000 AND ${t.depositBps} BETWEEN 0 AND 10000
     AND ${t.balanceDueDays} BETWEEN 0 AND 365`),
@@ -865,6 +872,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0098_no_pre_approved.sql` | generated | Batch 8 (2026-11-10) | (none) | Every booking asks the owner (BUSINESS-RULES 6.3, Luke's B21, B22, B33, B36): drops `boat.owner_approval` with its checks `boat_owner_approval_valid` and `boat_instant_book_pre_approved`. No data moves: owner answers already on trips stay, `trip_boat.owner_answered_via = 'AUTO'` included (two trial trips, KOS-1006 and KOS-1007). Applied to the trial (`redesign`) 2026-11-10. |
 | `0099_payout_release.sql` | generated, the basis default set by hand | Batch 9 (2026-11-10) | (none) | Money out waits for a super admin (BUSINESS-RULES 2.6, 11.2, 11.9; Luke's B37, B39, B42). `trip_boat.owner_pay_released_at` (timestamptz) and `owner_pay_released_by_user_id` (FK `user` set null): a super admin's Release, which stands while `owner_pay_set_at` isn't later. `owner_account.approved_zelle_contact`, `approved_stripe_account_id`, `approved_bank_last4` (text), `payout_approved_at` (timestamptz) and `payout_approved_by_user_id` (FK `user` set null): what a super admin approved last; a Zelle or bank that differs waits. `commission.basis` (text NOT NULL, `TRIP_PRICE` or `KOS_KEEPS`, CHECK `commission_basis_valid`): what the rate is a share of. The column is added with default `KOS_KEEPS`, so every row already written keeps its basis, then the default becomes `TRIP_PRICE`. Nothing is released or approved by it. On a branch of the trial: the one commission row (cancelled) is `KOS_KEEPS`; `db:schema-check` no diff, no drift. Applied to the trial (`redesign`) 2026-11-10. |
 | `0100_unused_schema.sql` | generated, a data guard added by hand | the clean-up after the people and roles plan (2026-11-10) | (none) | Schema nothing reads or writes (SCHEMA-REVIEW section 5, "Your call"; Aidan's "get rid of ... any schema", 2026-11-09): the `review` table (without CASCADE), `boat.average_rating` and `total_reviews`, `user.terms_accepted_at` and `privacy_policy_accepted_at`, and the captain profile's wish-list fields with `captain_profile_location_idx` (§5). Its first statement refuses the whole run when any of them holds data (a review, a rating, a terms date, a captain detail), so a database with real data keeps it until someone decides. On the trial all of them were empty. Applied to the trial (`redesign`) 2026-11-10. |
+| `0101_terms_accepted.sql` | generated | terms acceptance (2026-11-10) | (none) | Agreeing to the terms is recorded per trip (SCHEMA-REVIEW 4.9, BUSINESS-RULES 8.7): `trip.terms_accepted_at` (timestamptz), `terms_version` (text: `TERMS_VERSION` in `shared/domain/terms.ts`, the terms page's effective date, `2025-05-22` today), `terms_accepted_by_user_id` (FK `user` set null), `terms_accepted_ip` and `terms_accepted_user_agent` (text, null when the request didn't carry them), with CHECK `trip_terms_pair` (a time has a version, and the other way round). Written once per trip by `recordTermsAccepted`, never overwritten. No backfill: no tick was ever kept, so existing trips stay empty and their guest is asked at the next payment. On a branch of the trial: `db:schema-check` no diff. Not yet applied to the trial (`redesign`). |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it

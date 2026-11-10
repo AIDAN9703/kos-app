@@ -43,6 +43,7 @@ export function PriceCard({
             emailVerified={viewer.emailVerified}
             initialOption={trip.openCheckoutOption}
             finishing={trip.inCheckout}
+            askTerms={trip.termsNeeded}
           />
         </div>
       ) : null}

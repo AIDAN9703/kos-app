@@ -44,6 +44,7 @@ import {
   users,
 } from "@/database/schema";
 import { startCheckoutFlow } from "@/features/payments/use-cases/start-checkout.flow";
+import type { TermsAgreed } from "@/features/trips/trip.types";
 import { createTrip } from "@/features/trips/use-cases/create-trip";
 import type { GuestActor, StaffActor } from "@/shared/lib/auth/actor";
 import type { Role } from "@/shared/lib/auth/permissions";
@@ -875,17 +876,21 @@ export async function paidCommissionToday(
   );
 }
 
+/** The guest's "I agree to the Terms" tick, as a request carries it. */
+export const TICKED: TermsAgreed = { ip: "203.0.113.7", userAgent: "Vitest" };
+
 /**
  * The guest opens a checkout on their trip page (startCheckoutFlow, against
- * the fake Stripe): a PENDING payment with its open session. Paying it is
- * payCheckoutSession; fulfilling it is the test's.
+ * the fake Stripe), ticking the terms if the trip asks: a PENDING payment
+ * with its open session. Paying it is payCheckoutSession; fulfilling it is
+ * the test's.
  */
 export async function openCheckout(
   tripId: string,
   guest: GuestActor,
   option: "DEPOSIT" | "FULL" | "BALANCE"
 ): Promise<{ sessionId: string; paymentId: string }> {
-  await startCheckoutFlow({ tripId, option }, guest);
+  await startCheckoutFlow({ tripId, option, terms: TICKED }, guest);
   const [pending] = await db
     .select({ id: payments.id, sessionId: payments.stripeCheckoutSessionId })
     .from(payments)

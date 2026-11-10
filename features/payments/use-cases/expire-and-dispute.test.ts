@@ -163,6 +163,29 @@ describe("syncDispute", () => {
     expect(m.alertTeam).toHaveBeenCalledWith(
       expect.objectContaining({ dedupeKey: "team:dispute:dp_1:OPEN" })
     );
+    // No tick on file (a trip from before terms were recorded): the alert says so.
+    expect(m.alertTeam.mock.calls[0][0].lines).toContainEqual({
+      label: "Terms accepted",
+      value: "Not recorded",
+    });
+  });
+
+  it("gives the team the guest's terms acceptance for an open dispute", async () => {
+    m.lockTrip.mockResolvedValue({
+      id: "trip1",
+      stage: "RESERVED",
+      hiddenUntilPaid: false,
+      termsAcceptedAt: new Date("2026-10-20T18:30:00Z"),
+      termsVersion: "2025-05-22",
+      termsAcceptedIp: "203.0.113.7",
+    });
+    const { ctx, run } = harness();
+    await syncDispute(ctx, { dispute: dispute() });
+    await run();
+    expect(m.alertTeam.mock.calls[0][0].lines).toContainEqual({
+      label: "Terms accepted",
+      value: "Oct 20, 2026 2:30 PM EDT, the terms of 5/22/25, from 203.0.113.7",
+    });
   });
 
   it("takes over a legacy placeholder for the same payment", async () => {

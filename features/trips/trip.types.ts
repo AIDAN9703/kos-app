@@ -83,6 +83,18 @@ export interface GuestTripInput {
   occasion?: string | null;
   guestNotes?: string | null;
   smsConsent?: boolean;
+  /** The guest ticked "I agree to the Terms" (the door requires it). */
+  terms: TermsAgreed;
+}
+
+/**
+ * Where a guest's "I agree to the Terms" came from, as the request carried it
+ * (null when it didn't). Recorded on the trip with the time, the login and
+ * TERMS_VERSION (recordTermsAccepted).
+ */
+export interface TermsAgreed {
+  ip: string | null;
+  userAgent: string | null;
 }
 
 /**

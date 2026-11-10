@@ -1,5 +1,6 @@
 import { Fragment } from "react";
 import { formatDistanceToNowStrict } from "date-fns";
+import { formatInTimeZone } from "date-fns-tz";
 import Image from "next/image";
 import Link from "next/link";
 import { Image as IKImage } from "@imagekit/next";
@@ -92,6 +93,19 @@ export function TripHeader({ trip, assign }: { trip: TripPageVM; assign: AssignC
                   {formatDistanceToNowStrict(trip.createdAt)} ago
                 </span>
               </span>
+              {trip.termsAcceptedAt ? (
+                <>
+                  <span aria-hidden className="hidden sm:inline">
+                    ·
+                  </span>
+                  <span>
+                    Terms accepted{" "}
+                    <span className="tabular-nums">
+                      {formatInTimeZone(trip.termsAcceptedAt, trip.timezone, "MMM d, yyyy")}
+                    </span>
+                  </span>
+                </>
+              ) : null}
             </>
           }
           title={

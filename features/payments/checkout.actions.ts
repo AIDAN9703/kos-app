@@ -27,13 +27,14 @@ function failed(error: unknown, fallback: string): CheckoutActionResult<never> {
   };
 }
 
-/** Pay for one of the guest's trips: returns Stripe's checkout page. */
+/** Pay for one of the guest's trips (`agreed`: the terms tick, when shown): returns Stripe's checkout page. */
 export async function startMyCheckoutAction(
   tripId: string,
-  option: unknown
+  option: unknown,
+  agreed?: boolean
 ): Promise<CheckoutActionResult<{ url: string }>> {
   try {
-    return { success: true, data: await checkout.startMyCheckout(tripId, option) };
+    return { success: true, data: await checkout.startMyCheckout(tripId, option, agreed) };
   } catch (error) {
     return failed(error, "We couldn't open checkout. Please try again, or contact us.");
   }

@@ -32,6 +32,7 @@ import {
   RATE,
   tripWindow,
   unique,
+  TICKED,
 } from "./setup";
 
 /**
@@ -270,7 +271,7 @@ async function askedRequest(boatId: string, days: number) {
   const guest = await makeGuest();
   const made = await runUseCase(
     requestToBook,
-    { boat: { boatId, ...tripWindow(days), guestCount: 6 }, addOns: [] },
+    { boat: { boatId, ...tripWindow(days), guestCount: 6 }, addOns: [], terms: TICKED },
     guest.actor
   );
   const [tb] = await db.select().from(tripBoats).where(eq(tripBoats.tripId, made.tripId));

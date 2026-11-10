@@ -2,6 +2,7 @@ import { db } from "@/database/client";
 import { alertTeam } from "@/features/messaging/alerts";
 import { getPayment, getPaymentTripContext } from "@/features/payments/queries/payments.reads";
 import { createCheckoutSession, expireSessions } from "@/features/payments/stripe/checkout";
+import type { TermsAgreed } from "@/features/trips/trip.types";
 import { localDate } from "@/shared/domain/local-time";
 import type { CheckoutOption } from "@/shared/domain/values";
 import { systemActor, type GuestActor } from "@/shared/lib/auth/actor";
@@ -22,7 +23,7 @@ import { prepareCheckout, type PreparedCheckout } from "./prepare-checkout";
  * reverted at once rather than left for the sweeper.
  */
 export async function startCheckoutFlow(
-  i: { tripId: string; option: CheckoutOption },
+  i: { tripId: string; option: CheckoutOption; terms: TermsAgreed | null },
   actor: GuestActor
 ): Promise<{ url: string }> {
   await ensureStripeCustomerFlow({ tripId: i.tripId });

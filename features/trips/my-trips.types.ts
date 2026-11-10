@@ -103,6 +103,8 @@ export interface MyTripVM extends MyTripSummary {
   /** "Gratuity isn't included" (rule 4.3). */
   gratuityNote: string;
   canPay: boolean;
+  /** The guest hasn't agreed to the terms on this trip yet (one staff made): Pay asks for the tick. */
+  termsNeeded: boolean;
   /** "The boat can't make this date. …": a boat's owner said no before anything was paid (ownerPayLock). */
   payLock: string | null;
   /** Still in Instant Book checkout: Stripe hasn't told us it's paid yet. */

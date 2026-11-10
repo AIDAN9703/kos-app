@@ -37,6 +37,7 @@ import {
   tripRow,
   tripWindow,
   unique,
+  TICKED,
 } from "./setup";
 
 /**
@@ -125,7 +126,11 @@ describe("A broker's client's new trips and leads", () => {
     const boat = await makeBoat();
     const request = await runUseCase(
       requestToBook,
-      { boat: { boatId: boat.boatId, ...tripWindow(30), guestCount: 6 }, addOns: [] },
+      {
+        boat: { boatId: boat.boatId, ...tripWindow(30), guestCount: 6 },
+        addOns: [],
+        terms: TICKED,
+      },
       guest.actor
     );
     expect(await tripRow(request.tripId)).toMatchObject({
@@ -139,6 +144,7 @@ describe("A broker's client's new trips and leads", () => {
         boat: { boatId: instant.boatId, ...tripWindow(31), guestCount: 4 },
         addOns: [],
         option: "FULL",
+        terms: TICKED,
       },
       guest.actor
     );

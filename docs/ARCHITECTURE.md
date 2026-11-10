@@ -331,7 +331,7 @@ export const recordManualPayment: UseCase<RecordManualPaymentInput, { paymentId:
 
 ```ts
 // features/payments/use-cases/start-checkout.flow.ts
-export async function startCheckoutFlow(input: { tripId: string; option: CheckoutOption }, actor: GuestActor) {
+export async function startCheckoutFlow(input: { tripId: string; option: CheckoutOption; terms: TermsAgreed | null }, actor: GuestActor) {
   await ensureStripeCustomerFlow({ tripId: input.tripId });                  // Stripe customer created once, stored by its own tx
   const prep = await runUseCase(prepareCheckout, input, actor);              // tx1: lock, hold, PENDING row
   if (prep.reuseUrl) return { url: prep.reuseUrl };
@@ -435,7 +435,10 @@ Signatures are in 11.3. These are the rules:
 ### 4.1 Checkout, one at a time per trip
 - **`prepareCheckout`** (one transaction):
   1. Lock the trip. Check the stage (`QUOTED`, `RESERVED`, `CONFIRMED` or `COMPLETED`) and
-     that the option is among `checkoutOptions`.
+     that the option is among `checkoutOptions`. A trip whose guest hasn't agreed to the
+     terms yet (`terms_accepted_at` null: one staff made) needs the trip page's tick
+     (`TERMS_NOT_AGREED` without it) and records it (`recordTermsAccepted`, BUSINESS-RULES
+     8.7); after that the page doesn't ask.
   2. If the trip isn't reserved yet, claim or extend `CHECKOUT_HOLD` with
      `holdTripDates`. A 23P01 becomes `SlotTakenError`: "These dates were just taken",
      and staff are alerted (6.6).
@@ -525,7 +528,9 @@ either paid ≥ needed to reserve or pay later is set. Then:
    - checks: `checkBoatWindow` in guest mode, a rate for the length, owner net set for a
      non-house boat, imported calendars refuse
    - finds the customer (`customerForGuest`)
-   - creates the trip: `QUOTED`, `booked_via = INSTANT_BOOK`, `hidden_until_paid = true`
+   - creates the trip: `QUOTED`, `booked_via = INSTANT_BOOK`, `hidden_until_paid = true`,
+     with the guest's terms tick (`recordTermsAccepted`; request to book records it the
+     same way)
    - prices it from rates, with owner pay from the net
    - claims `CHECKOUT_HOLD`
    - inserts a `PENDING` payment for the chosen option
@@ -587,7 +592,13 @@ A mistake is fixed with `correctPayment` (admin):
   `warning_under_review` → `OPEN`. `won`, `warning_closed` and `prevented` → `WON`.
   `lost` → `LOST`.
 - **Fields.** It records `evidence_due_at`, writes events, and after commit alerts the
-  team with the deadline.
+  team with the deadline. An open dispute's alert carries the guest's terms acceptance
+  ("Terms accepted": when, which terms, the address), or "Not recorded".
+- **Evidence.** Nothing is sent to Stripe from the app: the team responds in the
+  Dashboard. Stripe's evidence fields for it are `customer_purchase_ip`, the
+  acceptance time in `uncategorized_text` (or the terms disclosure), and the
+  `/terms-of-service` and `/cancellation-policy` pages, from `trip.terms_*`. Submitting
+  evidence through the API (`stripe.disputes.update`) isn't built.
 - **Payouts.** An open dispute holds the owner's waiting pay (9.8). A lost one is
   absorbed by KOS (Luke #14). Nothing is clawed back automatically.
 
@@ -2434,7 +2445,8 @@ export interface CreateTripInput { customer: CustomerRef; boats: TripBoatInput[]
   staffUserId?: string | null /* null: assigneeForNew's default */; occasion?: string | null; guestNotes?: string | null; staffNotes?: string | null;
   price?: Omit<PriceTripInput, "tripId" | "boats"> & { boats?: { boatIndex: number; charterUnitCents?: number; useRate?: boolean; cleaningCents?: number | null; ownerPayCents?: number | null }[] };
   send?: { email: boolean; sms: boolean; holdHours?: number } | null; acknowledgeWarnings?: boolean }
-export interface GuestTripInput { boat: TripBoatInput; addOns: AddOnSelection[]; occasion?: string | null; guestNotes?: string | null; smsConsent?: boolean }
+export interface GuestTripInput { boat: TripBoatInput; addOns: AddOnSelection[]; occasion?: string | null; guestNotes?: string | null; smsConsent?: boolean; terms: TermsAgreed }
+export interface TermsAgreed { ip: string | null; userAgent: string | null }   // where the terms tick came from; the door reads the request
 export type ReserveOutcome = "reserved" | "unchanged" | "slot_taken" | "not_enough" | "not_open";
 export interface TripListFilters { stages?: TripStage[]; staff?: "me" | "unassigned" | string; regionId?: RegionId; from?: Date; to?: Date;
   text?: string; boatId?: string; customerId?: string; attention?: AttentionFlag; sort?: "start" | "created" | "updated"; page: number; pageSize: number }
@@ -2473,6 +2485,7 @@ export function insertTrip(tx: Tx, row: typeof trips.$inferInsert): Promise<{ id
 export function lockTrip(tx: Tx, id: string): Promise<TripRow>;                                    // FOR UPDATE; AccessDenied 404
 export function updateTrip(tx: Tx, id: string, patch: Partial<typeof trips.$inferInsert>): Promise<void>;
 export function deleteHiddenTrip(tx: Tx, id: string): Promise<boolean>;      // only hidden_until_paid with no SUCCEEDED/PROCESSING payment; deletes its PENDING/CANCELLED payments first
+export function recordTermsAccepted(tx: Tx, id: string, a: TermsAgreed & { at: Date; userId: string }): Promise<boolean>;   // TERMS_VERSION; only while terms_accepted_at is null (false after)
 // queries/trip-boats.writes.ts
 export function insertTripBoat(tx: Tx, row: typeof tripBoats.$inferInsert): Promise<{ id: string }>;
 export function lockTripBoats(tx: Tx, tripId: string): Promise<TripBoatRow[]>;                     // FOR UPDATE, id order
@@ -2648,13 +2661,13 @@ export function verifyWebhookSignature(body: string, signature: string): Stripe.
 // use-cases
 export interface PreparedCheckout { paymentId: string; tripId: string; tripRef: string; option: CheckoutOption; amountCents: number;
   label: string; description: string; stripeCustomerId: string; expiresAt: Date; reuseUrl: string | null; expireSessionIds: string[] }
-export const prepareCheckout: UseCase<{ tripId: string; option: CheckoutOption }, PreparedCheckout>;
+export const prepareCheckout: UseCase<{ tripId: string; option: CheckoutOption; terms: TermsAgreed | null }, PreparedCheckout>;   // GUEST; TERMS_NOT_AGREED
 export const attachCheckoutSession: UseCase<{ paymentId: string; sessionId: string; url: string; expiresAt: Date }, void>;
 export function ensureStripeCustomerFlow(i: { tripId: string } | { customerId: string }): Promise<string>;   // Stripe call, then setStripeCustomerId
 export function expireCheckoutSessionsFlow(sessionIds: string[]): Promise<void>;                        // never throws; for ctx.after
 export function updateStripeCustomerEmailFlow(i: { customerId: string; stripeCustomerId: string; email: string }): Promise<void>;
   // for ctx.after (linkCustomerToUser, when the customer's email followed their login's); never throws; logs ids, never the address
-export function startCheckoutFlow(i: { tripId: string; option: CheckoutOption }, actor: GuestActor): Promise<{ url: string }>;
+export function startCheckoutFlow(i: { tripId: string; option: CheckoutOption; terms: TermsAgreed | null }, actor: GuestActor): Promise<{ url: string }>;
 export function startInstantBookFlow(i: GuestTripInput & { option: CheckoutOption }, actor: GuestActor): Promise<{ url: string; tripId: string }>;
 export const recordCheckoutPayment: UseCase<{ paymentId: string; facts: StripeFacts }, FulfillOutcome>;
 export function fulfillCheckoutFlow(sessionOrId: Stripe.Checkout.Session | string, source: FulfillSource): Promise<FulfillOutcome>;
@@ -2919,7 +2932,7 @@ Each door has a matching `*.actions.ts`.
 | `features/trips/trip.data.ts` (W3-2) | `getTripPage(id)`, `resolveLegacyAdminLink(id)`, `getComposerData(raw)`, `previewPrice(raw)`, `createTrip(raw)`, `priceTrip(raw)`, `updateTripDetails(raw)`, `addTripBoat(raw)`, `swapTripBoat(raw)`, `dropTripBoat(raw)`, `setOwnerPay(raw)`, `setTripCosts(raw)`, `setPaymentSchedule(raw)`, `sendQuote(raw)`, `extendQuoteHold(raw)`, `reserveWithoutPayment(raw)`, `answerForOwner(raw)`, `askOwnerAgain(raw)` (both since wave 4, replacing `confirmTripBoat`), `assignCaptain(raw)`, `setCrew(raw)`, `markTripLost(raw)`, `cancelTrip(raw)`, `reopenTrip(id)`, `markNoShow(id)`, `addTripNote(raw)`, `logTripContact(raw)` |
 | `features/payments/staff-payments.data.ts` (W3-2) | `recordManualPayment(raw)`, `correctPayment(raw)`, `refundPayment(raw)`, `getRefundSuggestion(raw)`, `classifyRefund(raw)` |
 | `features/trips/my-trips.data.ts` (W3-3) | `listMyTrips()`, `getMyTrip(id)`, `resolveLegacyQuoteLink(token)`, `returnFromCheckout(tripId, sessionId)` |
-| `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option)`, `startInstantBook(raw)`, `requestToBook(raw)`, `quoteBoatPrice(raw)`, `verifyLegacyCheckout(sessionId)` |
+| `features/payments/checkout.data.ts` (W3-3) | `startMyCheckout(tripId, option, agreed)`, `startInstantBook(raw)`, `requestToBook(raw)` (both need `termsAgreed: true`; the door adds the request's IP and user agent), `quoteBoatPrice(raw)`, `verifyLegacyCheckout(sessionId)` |
 | `features/inquiries/public-inquiry.data.ts` (W3-3) | `submitGeneralInquiry(raw)`, `submitTermCharterInquiry(raw)`, `submitContactForm(raw)`, `submitBoatQuestion(raw)` (rate-limited, no account) |
 | `features/owner-payouts/owner-payouts.data.ts` (W3-4) | today's `owner-payouts.data.ts` names, re-keyed to `tripBoatId`, plus `voidOwnerPayout(raw)` (replaces `removeZellePayout`) |
 | `features/owner-dashboard/owner.data.ts` (W3-4) | `getMyOwnerView()`, `getMyBoats()`, `getMyBoat(id)`, `getMyCharters(raw)`, `blockMyDates(raw)`, `unblockMyDates(id)`, `setMyNetRates(raw)`; since PORTALS wave 4: `getMyRequests()`, `getMyCharterView(tripBoatId)`, `answerMyRequest(raw)`, `getMyBoatMonth(boatId, month)`, `getMyOutlookBusy()`, `listMyCalendars(boatId)`, `connectMyCalendar(raw)`, `syncMyCalendar(id)`, `setMyCalendarEnabled(id, enabled)`, `removeMyCalendar(id)`, `setMyBoatApproval(raw)`, `updateMyBoatListing(boatId, raw)` |

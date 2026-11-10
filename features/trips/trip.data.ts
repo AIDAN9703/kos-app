@@ -429,6 +429,7 @@ function buildTripPage(
         : null,
     hold: data.hold,
     createdAt: trip.createdAt,
+    termsAcceptedAt: trip.termsAcceptedAt,
     noShow: trip.noShow,
     terms: {
       serviceFeeBps: trip.serviceFeeBps,

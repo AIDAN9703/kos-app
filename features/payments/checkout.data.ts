@@ -1,5 +1,6 @@
 import "server-only";
 
+import { headers } from "next/headers";
 import { cache } from "react";
 import { z } from "zod";
 
@@ -15,6 +16,7 @@ import type { BoatBookingOptions, BoatQuote, BookableRate } from "@/features/tri
 import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
 import { getAddOnPrices } from "@/features/trips/queries/trip-lines.reads";
 import { assertMyTrip } from "@/features/trips/trip-access";
+import type { TermsAgreed } from "@/features/trips/trip.types";
 import { guestTripSchema, instantBookSchema } from "@/features/trips/trip.validation";
 import * as tripUseCases from "@/features/trips/use-cases";
 import { localDate } from "@/shared/domain/local-time";
@@ -24,6 +26,7 @@ import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, parseOrThrow, RuleError, type RuleViolation } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
+import { getClientIp } from "@/shared/lib/utils/rate-limit";
 import {
   balanceDueDate,
   charterFromRates,
@@ -49,6 +52,10 @@ import {
  * decision W3-3): a customer links to an account only through a proven
  * email, so an unproven one could pay a stranger's trip. The pages ask for the
  * emailed code first; the doors refuse without it (EMAIL_NOT_VERIFIED).
+ *
+ * Booking needs the "I agree to the Terms" tick, and so does a trip's first
+ * payment when the guest hasn't agreed yet (prepareCheckout): it's recorded on
+ * the trip with the address and browser the request came from.
  */
 
 const HOUR_MS = 3_600_000;
@@ -69,6 +76,16 @@ function requireVerifiedEmail(user: SessionUser): void {
   ]);
 }
 
+/** Where the guest's tick came from, as the request says it (capped: they're the browser's to send). */
+async function termsAgreed(): Promise<TermsAgreed> {
+  const ip = await getClientIp();
+  const userAgent = (await headers()).get("user-agent")?.trim();
+  return {
+    ip: ip && ip !== "unknown" ? ip.slice(0, 100) : null,
+    userAgent: userAgent ? userAgent.slice(0, 500) : null,
+  };
+}
+
 const id = z.string().uuid("That link isn't valid.");
 const when = z.coerce.date({ invalid_type_error: "Pick a date and time." });
 
@@ -79,16 +96,28 @@ const when = z.coerce.date({ invalid_type_error: "Pick a date and time." });
 /**
  * Opens Stripe Checkout for one of the guest's own trips: the deposit or the
  * full price before the due date, then the balance (rule 8.1). The amount is
- * the money module's, never the browser's. Returns Stripe's page.
+ * the money module's, never the browser's. `agreed` is the terms tick, which
+ * the trip page shows until the trip has one. Returns Stripe's page.
  */
-export async function startMyCheckout(tripId: string, option: unknown): Promise<{ url: string }> {
-  const input = parseOrThrow(z.object({ tripId: id, option: z.enum(CHECKOUT_OPTIONS) }), {
-    tripId,
-    option,
-  });
+export async function startMyCheckout(
+  tripId: string,
+  option: unknown,
+  agreed: unknown
+): Promise<{ url: string }> {
+  const input = parseOrThrow(
+    z.object({ tripId: id, option: z.enum(CHECKOUT_OPTIONS), agreed: z.boolean().optional() }),
+    { tripId, option, agreed }
+  );
   const { user } = await assertMyTrip(input.tripId);
   requireVerifiedEmail(user);
-  return startCheckoutFlow(input, guestActor(user));
+  return startCheckoutFlow(
+    {
+      tripId: input.tripId,
+      option: input.option,
+      terms: input.agreed === true ? await termsAgreed() : null,
+    },
+    guestActor(user)
+  );
 }
 
 // ============================================================================
@@ -103,16 +132,20 @@ export async function startMyCheckout(tripId: string, option: unknown): Promise<
 export async function startInstantBook(raw: unknown): Promise<{ url: string; tripId: string }> {
   const user = await assertSignedIn("Sign in to book.");
   requireVerifiedEmail(user);
-  const input = parseOrThrow(instantBookSchema, raw);
-  return startInstantBookFlow(input, guestActor(user));
+  const { termsAgreed: _, ...input } = parseOrThrow(instantBookSchema, raw);
+  return startInstantBookFlow({ ...input, terms: await termsAgreed() }, guestActor(user));
 }
 
 /** Request to book (rule 5): a Requested trip that staff check with the owner, then quote. */
 export async function requestToBook(raw: unknown): Promise<{ tripId: string; number: number }> {
   const user = await assertSignedIn("Sign in to book.");
   requireVerifiedEmail(user);
-  const input = parseOrThrow(guestTripSchema, raw);
-  return runUseCase(tripUseCases.requestToBook, input, guestActor(user));
+  const { termsAgreed: _, ...input } = parseOrThrow(guestTripSchema, raw);
+  return runUseCase(
+    tripUseCases.requestToBook,
+    { ...input, terms: await termsAgreed() },
+    guestActor(user)
+  );
 }
 
 /** "4 hours", "1 day", "2 weeks". */

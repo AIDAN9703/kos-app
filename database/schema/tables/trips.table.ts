@@ -38,6 +38,12 @@ export const trips = pgTable("trip", {
   lostReason: text("lost_reason", { enum: LOST_REASONS }),
   cancelReason: text("cancel_reason", { enum: CANCEL_REASONS }),
   closeNote: text("close_note"),
+  // The guest's "I agree to the Terms" when they first commit (a request, Instant Book, a first payment): proof for a chargeback
+  termsAcceptedAt: ts("terms_accepted_at"),
+  termsVersion: text("terms_version"),   // TERMS_VERSION then: the terms page's effective date
+  termsAcceptedByUserId: uuid("terms_accepted_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  termsAcceptedIp: text("terms_accepted_ip"),
+  termsAcceptedUserAgent: text("terms_accepted_user_agent"),
   createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -60,6 +66,7 @@ export const trips = pgTable("trip", {
   check("trip_confirmed_at", sql`${t.stage} <> 'CONFIRMED' OR ${t.confirmedAt} IS NOT NULL`),
   check("trip_no_show", sql`NOT ${t.noShow} OR ${t.stage} = 'COMPLETED'`),
   check("trip_hidden_instant_book", sql`NOT ${t.hiddenUntilPaid} OR (${t.bookedVia} = 'INSTANT_BOOK' AND ${t.stage} = 'QUOTED')`),
+  check("trip_terms_pair", sql`(${t.termsAcceptedAt} IS NULL) = (${t.termsVersion} IS NULL)`),
   check("trip_pay_later_pair", sql`(${t.payLaterReason} IS NULL) = (${t.payLaterSetAt} IS NULL)`),
   check("trip_policy_ranges", sql`${t.serviceFeeBps} BETWEEN 0 AND 2000 AND ${t.depositBps} BETWEEN 0 AND 10000
     AND ${t.balanceDueDays} BETWEEN 0 AND 365`),

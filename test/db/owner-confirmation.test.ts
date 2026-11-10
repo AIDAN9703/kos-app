@@ -45,6 +45,7 @@ import {
   tripRow,
   tripWindow,
   unique,
+  TICKED,
 } from "./setup";
 
 const HOUR = 3_600_000;
@@ -87,7 +88,7 @@ async function websiteRequest(boatId: string, now: Date, window = tripWindow(30)
   const guest = await makeGuest();
   const made = await runUseCase(
     requestToBook,
-    { boat: { boatId, ...window, guestCount: 6 }, addOns: [] },
+    { boat: { boatId, ...window, guestCount: 6 }, addOns: [], terms: TICKED },
     guest.actor,
     { now }
   );

@@ -345,9 +345,28 @@ build, so nothing is blocked.
     `privacy_policy_accepted_at`, on your "get rid of ... any schema". All were empty on
     the trial. On prod (at the cutover) it stops if any of them holds data. Each can
     come back in one migration.
-  - **Terms acceptance still isn't recorded.** The booking forms' "I agree" tick is
-    thrown away, and Stripe wants proof of it for a chargeback (SCHEMA-REVIEW 4.9). Not
-    built; say if you want it logged at payment.
+  - **Terms acceptance is recorded now (2026-11-10, 0101; not committed or applied to
+    the trial yet).** Each trip keeps when the guest agreed, by which login, which terms
+    and the IP and browser (SCHEMA-REVIEW 4.9, BUSINESS-RULES 8.7). Calls made, each
+    done this way until you say otherwise:
+    - **Once per trip, at the first commit:** request to book, Instant Book, or the
+      first payment on a trip staff set up. Later payments don't ask, and a change to
+      the terms doesn't ask again on a trip already agreed (it keeps the terms it was
+      booked under). Trips from before keep nothing, so their guest ticks at their next
+      payment.
+    - **The booking page has a tick now** ("I agree to the Terms of Service and
+      Cancellation Policy"); it had none. The trip page's Pay shows it only while the
+      trip has no acceptance, and the phone's Pay now goes to it.
+    - **The version is the terms page's effective date** (`TERMS_VERSION` =
+      `2025-05-22` in `shared/domain/terms.ts`; the page shows it from there). Change
+      both together when the terms change. The cancellation page carries the same date
+      today but isn't versioned on its own.
+    - **Questions from the website forms aren't recorded:** they're not bookings, and
+      the forms already require the tick.
+    - **No evidence is sent to Stripe by the app;** there's no dispute-evidence code.
+      An open dispute's team alert carries "Terms accepted" (time, terms, IP) for the
+      reply in the Dashboard. Sending it through the API is a later step if you want it.
+    - **Payments staff record** (Zelle, cash) don't ask for the tick.
   - **Kept on purpose:** `/home-preview` (the landing concept: unlinked, but anyone with
     the address can open it; say if it should go), the old-URL redirect pages
     (`/admin/customers`, `/admin/bookings`, `/admin/users`, `/profile/bookings` and the

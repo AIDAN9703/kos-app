@@ -7,6 +7,7 @@ import { format, parseISO } from "date-fns";
 import { Calendar, Clock, Loader2, MapPin, Users, Zap } from "lucide-react";
 
 import { VerifyEmailStep } from "@/features/auth/components/VerifyEmailStep";
+import { TermsTick } from "@/features/trips/components/guest/TermsTick";
 import {
   AddOnsPicker,
   type BookingAddOn,
@@ -65,7 +66,8 @@ function Chip({ icon: Icon, children }: { icon: typeof Calendar; children: React
  * price, rule 8.2); any other boat sends a request, and the owner's yes sends
  * the link to pay (or staff send it sooner). The price is the server's (quoteBoatPrice),
  * re-asked when the add-ons change. An account whose email isn't verified
- * proves it here first, by an emailed code.
+ * proves it here first, by an emailed code. Booking needs the terms tick
+ * (recorded on the trip).
  */
 export function BookTripClient({
   boat,
@@ -86,6 +88,7 @@ export function BookTripClient({
   const [occasion, setOccasion] = useState("");
   const [notes, setNotes] = useState("");
   const [smsConsent, setSmsConsent] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [option, setOption] = useState<CheckoutOption>(
     initialQuote.options.find((o) => o.option === "DEPOSIT")?.option ?? "FULL"
   );
@@ -141,6 +144,10 @@ export function BookTripClient({
 
   const submit = async () => {
     if (needsVerify) return;
+    if (!agreed) {
+      setError("Tick the box to agree to the Terms of Service.");
+      return;
+    }
     setBusy(true);
     setError(null);
     const input = {
@@ -154,6 +161,7 @@ export function BookTripClient({
       occasion: occasion.trim() || null,
       guestNotes: notes.trim() || null,
       smsConsent,
+      termsAgreed: agreed,
     };
     if (instant && chosen) {
       const result = await startInstantBookAction({ ...input, option: chosen.option });
@@ -194,14 +202,17 @@ export function BookTripClient({
           }}
         />
       ) : (
-        <Button
-          type="button"
-          onClick={submit}
-          disabled={!canSubmit}
-          className="h-12 w-full rounded-full text-base font-semibold"
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : ctaLabel}
-        </Button>
+        <>
+          <TermsTick id="book-terms" checked={agreed} onChange={setAgreed} />
+          <Button
+            type="button"
+            onClick={submit}
+            disabled={!canSubmit}
+            className="h-12 w-full rounded-full text-base font-semibold"
+          >
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : ctaLabel}
+          </Button>
+        </>
       )}
       {error ? <p className="text-center text-sm text-destructive">{error}</p> : null}
       <p className="px-1 text-center text-[11px] leading-relaxed text-muted-foreground">
@@ -431,12 +442,15 @@ export function BookTripClient({
           </aside>
         </div>
 
-        <div className="mt-8 lg:hidden">
+        <div className="mt-8 space-y-3 lg:hidden">
           {needsVerify ? (
             action
-          ) : error ? (
-            <p className="text-center text-sm text-destructive">{error}</p>
-          ) : null}
+          ) : (
+            <>
+              <TermsTick id="book-terms-phone" checked={agreed} onChange={setAgreed} />
+              {error ? <p className="text-center text-sm text-destructive">{error}</p> : null}
+            </>
+          )}
         </div>
       </div>
 

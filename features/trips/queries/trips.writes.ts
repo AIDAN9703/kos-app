@@ -1,9 +1,10 @@
-import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { payments, trips } from "@/database/schema";
 import { AccessDenied } from "@/shared/lib/errors";
 import { isUuid } from "@/shared/lib/utils/general-utils";
-import type { TripRow } from "../trip.types";
+import { TERMS_VERSION } from "@/shared/domain/terms";
+import type { TermsAgreed, TripRow } from "../trip.types";
 
 export async function insertTrip(
   tx: Tx,
@@ -38,6 +39,31 @@ export async function updateTrip(
     .update(trips)
     .set({ updatedAt: sql`now()`, ...patch })
     .where(eq(trips.id, id));
+}
+
+/**
+ * The guest agreed to the terms (TERMS_VERSION) at `at`, by their login. Only
+ * the first time: a trip keeps the terms it was agreed under. False when it
+ * already had them.
+ */
+export async function recordTermsAccepted(
+  tx: Tx,
+  id: string,
+  a: TermsAgreed & { at: Date; userId: string }
+): Promise<boolean> {
+  const updated = await tx
+    .update(trips)
+    .set({
+      termsAcceptedAt: a.at,
+      termsVersion: TERMS_VERSION,
+      termsAcceptedByUserId: a.userId,
+      termsAcceptedIp: a.ip,
+      termsAcceptedUserAgent: a.userAgent,
+      updatedAt: sql`now()`,
+    })
+    .where(and(eq(trips.id, id), isNull(trips.termsAcceptedAt)))
+    .returning({ id: trips.id });
+  return updated.length > 0;
 }
 
 /**

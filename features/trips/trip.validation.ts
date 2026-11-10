@@ -326,6 +326,9 @@ export const guestTripSchema = z.object({
   occasion: note(200),
   guestNotes: note(2000),
   smsConsent: z.boolean().optional(),
+  termsAgreed: z.literal(true, {
+    errorMap: () => ({ message: "Agree to the Terms of Service to book." }),
+  }),
 });
 
 export const instantBookSchema = guestTripSchema.extend({ option: z.enum(CHECKOUT_OPTIONS) });
@@ -338,5 +341,6 @@ export type _SchemasFit = [
   Assert<Fits<z.output<typeof addOnSelectionSchema>, AddOnSelection>>,
   Assert<Fits<z.output<typeof priceTripSchema>, PriceTripInput>>,
   Assert<Fits<z.output<typeof createTripSchema>, CreateTripInput>>,
-  Assert<Fits<z.output<typeof guestTripSchema>, GuestTripInput>>,
+  // The door adds where the tick came from (terms).
+  Assert<Fits<z.output<typeof guestTripSchema>, Omit<GuestTripInput, "terms">>>,
 ];

@@ -15,6 +15,7 @@ import {
 } from "@/features/payments/queries/payments.writes";
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
+import { termsEffectiveLabel } from "@/shared/domain/terms";
 import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents } from "@/shared/money";
 import { mapDisputeStatus } from "../payment.types";
@@ -30,7 +31,9 @@ const STATUS_WORDS = { OPEN: "open", WON: "won", LOST: "lost" } as const;
  * A `legacy:<payment id>` placeholder from the migration takes the real
  * dispute's id the first time Stripe tells us about it. An open dispute holds
  * the owner's waiting pay (payoutHold); a lost one is absorbed by KOS, and
- * nothing is clawed back automatically.
+ * nothing is clawed back automatically. An open one's alert carries the
+ * guest's terms acceptance (when, which terms, from where): the proof the
+ * team gives Stripe.
  */
 export const syncDispute: UseCase<{ dispute: Stripe.Dispute }, void> = async (ctx, { dispute }) => {
   const intent =
@@ -121,14 +124,23 @@ export const syncDispute: UseCase<{ dispute: Stripe.Dispute }, void> = async (ct
   }
 
   const context = await getPaymentTripContext(ctx.tx, trip.id);
+  const zone = context?.timezone ?? "America/New_York";
   const due =
     status === "OPEN" && evidenceDueAt
-      ? formatInTimeZone(
-          evidenceDueAt,
-          context?.timezone ?? "America/New_York",
-          "EEE, MMM d, yyyy h:mm a zzz"
-        )
+      ? formatInTimeZone(evidenceDueAt, zone, "EEE, MMM d, yyyy h:mm a zzz")
       : null;
+  const terms =
+    status !== "OPEN"
+      ? null
+      : trip.termsAcceptedAt && trip.termsVersion
+        ? [
+            formatInTimeZone(trip.termsAcceptedAt, zone, "MMM d, yyyy h:mm a zzz"),
+            `the terms of ${termsEffectiveLabel(trip.termsVersion)}`,
+            trip.termsAcceptedIp ? `from ${trip.termsAcceptedIp}` : null,
+          ]
+            .filter(Boolean)
+            .join(", ")
+        : "Not recorded";
   ctx.after(() =>
     alertTeam({
       kind: "dispute",
@@ -147,6 +159,7 @@ export const syncDispute: UseCase<{ dispute: Stripe.Dispute }, void> = async (ct
         { label: "Reason", value: reason },
         { label: "Status", value: dispute.status.replaceAll("_", " ") },
         { label: "Evidence due", value: due },
+        { label: "Terms accepted", value: terms },
       ],
       note:
         status === "OPEN"

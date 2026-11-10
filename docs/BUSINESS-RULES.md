@@ -271,6 +271,16 @@ There are three ways, and all three make the same kind of record: a **trip**.
   each time and never keeps a second copy.
 - **8.6** Every receipt says what was paid today, what's been paid in total, and what's
   left and when it's due.
+- **8.7** **The guest agrees to the terms once per trip, when they first commit:** the
+  request to book, Instant Book, or, on a trip staff set up, the first payment from the
+  trip page. They tick "I agree to the Terms of Service and Cancellation Policy", and
+  the app won't book or open checkout without it. The trip keeps when, by which login,
+  which terms (the terms page's effective date) and the address and browser it came
+  from. That's the proof Stripe asks for in a chargeback: an open dispute's team alert
+  carries it, and the staff trip page shows "Terms accepted" with the date. A trip
+  keeps the terms it was agreed under, so later payments don't ask again. Payments staff
+  record (Zelle, cash) don't ask, and a question from a website form isn't a booking
+  (its tick is checked but not kept).
 
 ## 9. Changes, cancellations and refunds
 - **9.1** **Refunds are decided by a super admin, case by case**, for now. The boat's

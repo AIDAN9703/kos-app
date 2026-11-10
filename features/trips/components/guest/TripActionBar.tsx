@@ -12,7 +12,8 @@ import { useStartCheckout } from "./useStartCheckout";
  * The trip page's bar along the bottom of a phone (tripBar says what it
  * holds): the amount and Pay now, else the start with Messages and
  * Directions, else Book again. Pay now opens checkout itself when there's
- * one option and the email is verified; otherwise it goes to the price card.
+ * one option, the email is verified and the terms are agreed; otherwise it
+ * goes to the price card.
  * Its note is grey: the status says when something is overdue. A checkout
  * that fails to start is an error, so that one is said in red.
  */

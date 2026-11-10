@@ -2,6 +2,8 @@ import Link from "next/link";
 
 import { Mail, Phone, Globe, Shield, FileText, Anchor, Users, CreditCard, MessageCircle, AlertTriangle, Gavel } from "lucide-react";
 
+import { termsEffectiveLabel } from "@/shared/domain/terms";
+
 // Force static generation - this policy page has no dynamic content
 export const dynamic = "force-static";
 
@@ -28,7 +30,7 @@ export default function TermsOfServicePage() {
             <div className="p-8 border-b border-gray-200">
               <div className="bg-primary/5 rounded-lg p-4 mb-6">
                 <p className="text-primary font-medium text-sm">
-                  Effective Date: 5/22/25
+                  Effective Date: {termsEffectiveLabel()}
                 </p>
               </div>
               <p className="text-gray-600 leading-relaxed font-light">

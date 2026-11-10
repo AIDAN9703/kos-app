@@ -332,7 +332,7 @@ export type TripBar =
       amountCents: number;
       /** Grey: the trip's status says when it's overdue. */
       note: string | null;
-      /** Pay now opens checkout itself for this option (one option, a verified email). */
+      /** Pay now opens checkout itself for this option (one option, a verified email, the terms agreed). */
       option: CheckoutOption | null;
     }
   | {
@@ -367,7 +367,8 @@ export function tripBar(
           : due
             ? `${trip.overdue ? "Was due" : "Due"} ${due}`
             : null,
-      option: trip.money.options.length === 1 && i.emailVerified ? pay.option : null,
+      option:
+        trip.money.options.length === 1 && i.emailVerified && !trip.termsNeeded ? pay.option : null,
     };
   }
   if (trip.stage === "COMPLETED") {

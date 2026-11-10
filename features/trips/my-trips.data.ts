@@ -224,6 +224,7 @@ export async function getMyTrip(id: string): Promise<MyTripVM> {
     guestNotes: trip.guestNotes,
     gratuityNote: GRATUITY_NOTE,
     canPay: !payLock && payable(trip.stage, money),
+    termsNeeded: trip.termsAcceptedAt === null,
     payLock: PAYABLE_STAGES.includes(trip.stage) ? payLock : null,
     inCheckout: trip.hiddenUntilPaid,
     closed:

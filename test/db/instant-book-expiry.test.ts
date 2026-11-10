@@ -34,6 +34,7 @@ import {
   tripBoatsOf,
   tripRow,
   tripWindow,
+  TICKED,
 } from "./setup";
 
 const MINUTE_MS = 60_000;
@@ -88,7 +89,11 @@ describe("Instant Book expiry", () => {
     const { ownerAccountId } = await makeOwner();
     const boat = await makeBoat({ ownerAccountId, instantBook: true });
     const window = tripWindow(21);
-    const booking = { boat: { boatId: boat.boatId, ...window, guestCount: 4 }, addOns: [] };
+    const booking = {
+      boat: { boatId: boat.boatId, ...window, guestCount: 4 },
+      addOns: [],
+      terms: TICKED,
+    };
     // The desk's figures before the trip exists, read at the instant every read below uses.
     const now = new Date();
     const deskBefore = await deskNumbers(db, now, "miami");

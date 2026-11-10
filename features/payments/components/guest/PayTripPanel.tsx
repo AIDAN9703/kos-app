@@ -5,6 +5,7 @@ import { format, parseISO } from "date-fns";
 import { CreditCard, Loader2 } from "lucide-react";
 
 import { VerifyEmailStep } from "@/features/auth/components/VerifyEmailStep";
+import { TermsTick } from "@/features/trips/components/guest/TermsTick";
 import { useStartCheckout } from "@/features/trips/components/guest/useStartCheckout";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { CheckoutOption } from "@/shared/domain/values";
@@ -24,7 +25,9 @@ const OPTION_WORDS: Record<CheckoutOption, string> = {
  * (tripMoney's options), service fee included. A guest whose email isn't
  * verified proves it first, by an emailed code (rule 2.2). Back from an
  * Instant Book checkout they left (`finishing`), it picks the open
- * checkout's option, whose Stripe page the server reuses.
+ * checkout's option, whose Stripe page the server reuses. A trip whose guest
+ * hasn't agreed to the terms (one staff made) asks for the tick first
+ * (askTerms); the server records it and won't open checkout without it.
  */
 export function PayTripPanel({
   tripId,
@@ -34,6 +37,7 @@ export function PayTripPanel({
   emailVerified,
   initialOption = null,
   finishing = false,
+  askTerms = false,
 }: {
   tripId: string;
   options: { option: CheckoutOption; amountCents: number }[];
@@ -42,10 +46,12 @@ export function PayTripPanel({
   emailVerified: boolean;
   initialOption?: CheckoutOption | null;
   finishing?: boolean;
+  askTerms?: boolean;
 }) {
   const [choice, setChoice] = useState<CheckoutOption>(
     options.find((o) => o.option === initialOption)?.option ?? options[0]?.option ?? "FULL"
   );
+  const [agreed, setAgreed] = useState(false);
   const { start, busy, error, needsVerify, verified } = useStartCheckout(tripId, emailVerified);
   const chosen = options.find((o) => o.option === choice) ?? options[0];
   if (!chosen) return null;
@@ -81,10 +87,11 @@ export function PayTripPanel({
           ))}
         </div>
       ) : null}
+      {askTerms ? <TermsTick id={`terms-${tripId}`} checked={agreed} onChange={setAgreed} /> : null}
       <Button
         type="button"
-        onClick={() => start(chosen.option)}
-        disabled={busy}
+        onClick={() => start(chosen.option, askTerms ? agreed : undefined)}
+        disabled={busy || (askTerms && !agreed)}
         className="h-12 w-full rounded-full"
       >
         {busy ? <Loader2 className="animate-spin" /> : <CreditCard />}

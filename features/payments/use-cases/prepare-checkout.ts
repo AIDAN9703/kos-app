@@ -10,12 +10,13 @@ import {
   insertPendingStripePayment,
 } from "@/features/payments/queries/payments.writes";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
-import { lockTrip } from "@/features/trips/queries/trips.writes";
+import { lockTrip, recordTermsAccepted } from "@/features/trips/queries/trips.writes";
+import type { TermsAgreed } from "@/features/trips/trip.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { localDate } from "@/shared/domain/local-time";
 import { RULES } from "@/shared/domain/policy";
 import type { CheckoutOption, TripStage } from "@/shared/domain/values";
-import { ConflictError, StageError } from "@/shared/lib/errors";
+import { AccessDenied, ConflictError, RuleError, StageError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents, tripMoney } from "@/shared/money";
 import { describeCheckout } from "./payment-helpers";
@@ -47,7 +48,9 @@ const PAYABLE_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED",
  * tx1 of a checkout (4.1): lock the trip, check the stage and option, claim or
  * extend CHECKOUT_HOLD, then reuse an open PENDING payment or insert one.
  * A trip with an active boat that has no charter price can't be paid until
- * staff price it (a boat added after the quote).
+ * staff price it (a boat added after the quote). A trip whose guest hasn't
+ * agreed to the terms yet (one staff made) needs the tick now
+ * (TERMS_NOT_AGREED), and records it; after that the trip page doesn't ask.
  *
  * One checkout at a time per trip: an open one for the same option and amount
  * with more than 5 minutes left is reused, and every other open one is
@@ -55,14 +58,31 @@ const PAYABLE_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED",
  * customer must exist already (ensureStripeCustomerFlow runs first).
  */
 export const prepareCheckout: UseCase<
-  { tripId: string; option: CheckoutOption },
+  { tripId: string; option: CheckoutOption; terms: TermsAgreed | null },
   PreparedCheckout
 > = async (ctx, input) => {
+  if (ctx.actor.kind !== "GUEST") throw new AccessDenied("Sign in to pay.", 401);
   const trip = await lockTrip(ctx.tx, input.tripId);
   const context = await getPaymentTripContext(ctx.tx, trip.id);
   if (!context) throw new Error(`prepareCheckout: trip ${trip.id} has no context`);
   if (!PAYABLE_STAGES.includes(trip.stage)) {
     throw new StageError(trip.stage, trip.stage, `${context.tripRef} can't be paid right now.`);
+  }
+  if (trip.termsAcceptedAt === null) {
+    if (!input.terms) {
+      throw new RuleError([
+        {
+          code: "TERMS_NOT_AGREED",
+          message: "Agree to the Terms of Service to pay.",
+          hard: true,
+        },
+      ]);
+    }
+    await recordTermsAccepted(ctx.tx, trip.id, {
+      ...input.terms,
+      at: ctx.now,
+      userId: ctx.actor.userId,
+    });
   }
 
   const facts = (await loadTripMoneyFacts(ctx.tx, [trip.id])).get(trip.id);

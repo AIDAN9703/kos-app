@@ -20,7 +20,7 @@ import { charterFromRates } from "@/shared/money";
 import { checkBoatWindow, type BoatRuleFacts } from "../domain/boat-rules";
 import { getBoatRuleFacts } from "../queries/trip-boats.reads";
 import { insertTripBoat } from "../queries/trip-boats.writes";
-import { insertTrip } from "../queries/trips.writes";
+import { insertTrip, recordTermsAccepted } from "../queries/trips.writes";
 import type { GuestTripInput, TripBoatInput } from "../trip.types";
 import { tripEvent } from "./trip-helpers";
 import {
@@ -66,8 +66,9 @@ export async function boatsForNewTrip(
  * What a guest booking checks and creates, shared by request to book and
  * Instant Book: the guest's customer, the boat's rules in guest mode (every
  * broken rule is hard), the trip and its one boat, SMS consent when given,
- * and the lines priced from the boat's rates with the guest's add-ons (only
- * ones the boat offers, at its price). Owner pay comes from the rate's net.
+ * the guest's "I agree to the Terms" (recordTermsAccepted), and the lines
+ * priced from the boat's rates with the guest's add-ons (only ones the boat
+ * offers, at its price). Owner pay comes from the rate's net.
  * A broker's client's trip goes to their broker (assigneeForNew: the guest is
  * matched by their own login); any other is Unassigned.
  */
@@ -136,6 +137,7 @@ export async function createGuestTrip(
     guestNotes: input.guestNotes?.trim() || null,
     createdByUserId: userId,
   });
+  await recordTermsAccepted(ctx.tx, trip.id, { ...input.terms, at: ctx.now, userId });
   const { id: tripBoatId } = await insertTripBoat(ctx.tx, {
     tripId: trip.id,
     boatId: boat.boatId,
