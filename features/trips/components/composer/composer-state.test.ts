@@ -375,8 +375,9 @@ describe("leads and the guest", () => {
 });
 
 describe("sendLabel (PORTALS 9.4)", () => {
-  const boat = (asksOwner: boolean, ownerLabel: string) => ({ asksOwner, ownerLabel }) as PricePreview["boats"][number];
-  it("asks the owner first on an Ask boat, unless staff already have the OK", () => {
+  const boat = (asksOwner: boolean, ownerLabel: string) =>
+    ({ ownerIsHouse: !asksOwner, ownerLabel }) as PricePreview["boats"][number];
+  it("asks an owner's boat's owner with the quote, unless staff already have the OK; never KOS fleet", () => {
     expect(sendLabel({ boats: [boat(true, "Bayview")] }, false)).toBe("Ask Bayview and send");
     expect(sendLabel({ boats: [boat(true, "Bayview")] }, true)).toBe("Send the quote");
     expect(sendLabel({ boats: [boat(false, "KOS fleet")] }, false)).toBe("Send the quote");
@@ -398,7 +399,6 @@ describe("whereItGoes", () => {
         timezone: MIAMI,
         capacity: 12,
         ownerIsHouse: false,
-        asksOwner: true,
         ownerLabel: "Bayview",
         rate: null,
         charter: { unitCents: 276_000, quantity: 1, fromRate: true },

@@ -5,11 +5,8 @@ import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Loader2, MoreHorizontal, Plus, Search } from "lucide-react";
-import { OWNER_APPROVAL_CHOICES } from "@/features/boats/domain/owner-approval";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
-import { SegmentedPills } from "@/shared/admin/filters";
-import type { OwnerApproval } from "@/shared/domain/values";
 import { Button } from "@/shared/components/ui/button";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Field } from "@/shared/components/ui/field";
@@ -36,34 +33,6 @@ import { OwnerAccountPicker } from "../OwnerAccountPicker";
 const FALLBACK = "/images/boats/aerial6.jpg";
 
 type MoveMode = "sale" | "correction";
-
-/**
- * Ask before each booking, or Pre-approved (PORTALS 7.1): required, with no
- * default, unless the boats move to KOS fleet, which never asks.
- */
-function ApprovalChoice({
-  toHouse,
-  value,
-  onChange,
-}: {
-  toHouse: boolean;
-  value: OwnerApproval | null;
-  onChange: (v: OwnerApproval) => void;
-}) {
-  if (toHouse) {
-    return <p className="text-sm text-muted-foreground">KOS fleet boats never ask an owner.</p>;
-  }
-  return (
-    <Field label="Owner approval">
-      <SegmentedPills
-        label="Owner approval"
-        options={OWNER_APPROVAL_CHOICES}
-        value={value}
-        onChange={(v) => v && onChange(v)}
-      />
-    </Field>
-  );
-}
 
 /** Sold, or filed under the wrong owner (rule 11.8): which trips go with the boat. */
 function MoveModeChoice({
@@ -159,7 +128,6 @@ export function OwnerBoatsPanel({
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [modeIn, setModeIn] = useState<MoveMode>("correction");
-  const [approvalIn, setApprovalIn] = useState<OwnerApproval | null>(null);
   const candidates = useMemo(() => {
     const q = query.trim().toLowerCase();
     return movable
@@ -173,22 +141,10 @@ export function OwnerBoatsPanel({
   const [moving, setMoving] = useState<OwnerAccountBoat | null>(null);
   const [target, setTarget] = useState("");
   const [modeOut, setModeOut] = useState<MoveMode>("sale");
-  const [approvalOut, setApprovalOut] = useState<OwnerApproval | null>(null);
-  const targetIsHouse = owners.find((o) => o.id === target)?.isHouse ?? false;
 
-  function move(
-    toAccountId: string,
-    boatIds: string[],
-    mode: MoveMode,
-    ownerApproval: OwnerApproval | null,
-    done: () => void
-  ) {
+  function move(toAccountId: string, boatIds: string[], mode: MoveMode, done: () => void) {
     startTransition(async () => {
-      const result = await moveBoatsToOwnerAction(toAccountId, {
-        boatIds,
-        mode,
-        ownerApproval: ownerApproval ?? undefined,
-      });
+      const result = await moveBoatsToOwnerAction(toAccountId, { boatIds, mode });
       if (!result.success) {
         toast({ title: "That didn't work", description: result.error, variant: "destructive" });
         return;
@@ -228,7 +184,6 @@ export function OwnerBoatsPanel({
                 setPicked(new Set());
                 setQuery("");
                 setModeIn("correction");
-                setApprovalIn(null);
                 setPickOpen(true);
               }}
             >
@@ -284,7 +239,6 @@ export function OwnerBoatsPanel({
                       setMoving(b);
                       setTarget("");
                       setModeOut("sale");
-                      setApprovalOut(null);
                     }}
                   >
                     <ArrowRightLeft className="size-4" />
@@ -346,7 +300,6 @@ export function OwnerBoatsPanel({
             ) : null}
           </ul>
           <MoveModeChoice value={modeIn} onChange={setModeIn} />
-          <ApprovalChoice toHouse={isHouse} value={approvalIn} onChange={setApprovalIn} />
           <DialogFooter>
             <Button
               variant="glass"
@@ -358,10 +311,8 @@ export function OwnerBoatsPanel({
             </Button>
             <Button
               size="pill"
-              disabled={pending || picked.size === 0 || (!isHouse && approvalIn === null)}
-              onClick={() =>
-                move(accountId, [...picked], modeIn, approvalIn, () => setPickOpen(false))
-              }
+              disabled={pending || picked.size === 0}
+              onClick={() => move(accountId, [...picked], modeIn, () => setPickOpen(false))}
             >
               {pending ? <Loader2 className="size-4 animate-spin" /> : null}
               {picked.size === 0
@@ -388,19 +339,14 @@ export function OwnerBoatsPanel({
             />
           </Field>
           <MoveModeChoice value={modeOut} onChange={setModeOut} />
-          {target ? (
-            <ApprovalChoice toHouse={targetIsHouse} value={approvalOut} onChange={setApprovalOut} />
-          ) : null}
           <DialogFooter>
             <Button variant="glass" size="pill" onClick={() => setMoving(null)} disabled={pending}>
               Cancel
             </Button>
             <Button
               size="pill"
-              disabled={pending || !target || !moving || (!targetIsHouse && approvalOut === null)}
-              onClick={() =>
-                moving && move(target, [moving.id], modeOut, approvalOut, () => setMoving(null))
-              }
+              disabled={pending || !target || !moving}
+              onClick={() => moving && move(target, [moving.id], modeOut, () => setMoving(null))}
             >
               {pending ? <Loader2 className="size-4 animate-spin" /> : null}
               Move boat

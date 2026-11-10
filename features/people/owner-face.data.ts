@@ -31,7 +31,6 @@ export async function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceEx
     const status = ownerLineWords({
       job,
       ownerIsHouse: w.isHouse,
-      ownerApproval: w.ownerApproval,
       ownerConfirmedAt: null,
       ownerAnsweredVia: null,
       askedAt: w.askedAt,

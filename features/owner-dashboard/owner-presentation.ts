@@ -170,16 +170,16 @@ export const OWNER_BLOCK_KINDS = OWNER_BLOCK_OPTIONS.map((o) => o.kind) as [
   ...(typeof OWNER_BLOCK_OPTIONS)[number]["kind"][],
 ];
 
-/** The owner's boat page tabs (PORTALS 4.2, `?tab=`). Rates and rules is for the Owner role. */
+/** The owner's boat page tabs (PORTALS 4.2, `?tab=`). Rates is for the Owner role. */
 export const OWNER_BOAT_TABS = [
   { key: "calendar", label: "Calendar", ownersOnly: false },
-  { key: "rates", label: "Rates and rules", ownersOnly: true },
+  { key: "rates", label: "Rates", ownersOnly: true },
   { key: "listing", label: "Listing", ownersOnly: false },
 ] as const;
 
 export type OwnerBoatTab = (typeof OWNER_BOAT_TABS)[number]["key"];
 
-/** The tabs this viewer gets: managers see no Rates and rules (no money, 4.3). */
+/** The tabs this viewer gets: managers see no Rates (no money, 4.3). */
 export function ownerBoatTabs(role: "OWNER" | "MANAGER") {
   return OWNER_BOAT_TABS.filter((t) => !t.ownersOnly || role === "OWNER");
 }

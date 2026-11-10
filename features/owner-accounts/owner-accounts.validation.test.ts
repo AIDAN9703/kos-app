@@ -30,7 +30,6 @@ describe("a new owner's basic details", () => {
       ownerAccountId: null,
       name: "Bayview Marine",
       contactEmail: "office@bayview.test",
-      ownerApproval: "ASK",
       invite: true,
     });
     expect(parsed.success).toBe(true);
@@ -42,7 +41,6 @@ describe("a new owner's basic details", () => {
       ownerAccountId: null,
       name: "Bayview Marine",
       paidBy: "ZELLE",
-      ownerApproval: "ASK",
       invite: true,
     });
     expect(parsed.success).toBe(false);

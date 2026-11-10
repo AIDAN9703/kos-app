@@ -170,19 +170,20 @@ describe("guestStatus", () => {
     );
   });
 
-  it("waits for an Ask boat's owner before asking to pay", () => {
-    const status = guestStatus(
-      trip({ payLock: "Confirming your date with the boat.", canPay: false }),
-      NOW
-    );
-    expect(status).toEqual({
-      headline: "Confirming your date with the boat",
-      body: "We'll email you as soon as you can pay.",
+  it("holds Pay when a boat's owner said no", () => {
+    const lock = "The boat can't make this date. We're finding you options.";
+    expect(guestStatus(trip({ payLock: lock, canPay: false }), NOW)).toEqual({
+      headline: "The boat can't make this date",
+      body: "We're finding you options and will be in touch.",
     });
   });
 
   it("gives the balance once booked, and says when it's overdue", () => {
     expect(guestStatus(booked(), NOW)).toEqual({
+      headline: "Your date is reserved",
+      body: "We're confirming it with the boat. The balance of $1,000.00 is due Nov 20.",
+    });
+    expect(guestStatus(booked({ stage: "CONFIRMED" }), NOW)).toEqual({
       headline: "You're booked",
       body: "The balance of $1,000.00 is due Nov 20.",
     });

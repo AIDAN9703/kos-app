@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { OWNER_APPROVALS } from "@/shared/domain/values";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
-import { OWNER_APPROVAL_REQUIRED } from "@/features/boats/domain/owner-approval";
 
 const optionalText = (max: number) =>
   z
@@ -87,8 +85,6 @@ export const moveBoatsSchema = z.object({
   mode: z.enum(["sale", "correction"], {
     errorMap: () => ({ message: "Say whether the boat was sold or filed under the wrong owner" }),
   }),
-  /** Ask or Pre-approved (PORTALS 7.1): required unless the boats move to KOS fleet. */
-  ownerApproval: z.enum(OWNER_APPROVALS).optional(),
 });
 
 /** A calendar day (YYYY-MM-DD), kept as midday UTC so it reads as that day across US time zones. */
@@ -125,8 +121,7 @@ export const voidPayoutSchema = z.object({
 /**
  * The Set owner sheet (PORTALS 9.8): an existing owner, or a new one with
  * basic details (how they're paid is optional, and Zelle needs its contact);
- * Ask or Pre-approved with no default (7.1); sale or correction when the boat
- * changes owner (the use case asks for it then); the nets; and whether a new
+ * sale or correction when the boat changes owner (the use case asks for it then); the nets; and whether a new
  * owner is invited to the portal.
  */
 export const setBoatOwnerSchema = z
@@ -140,9 +135,6 @@ export const setBoatOwnerSchema = z
     paidBy: z.enum(["DIRECT_DEPOSIT", "ZELLE"]).nullable().optional(),
     zelleContact: zelleContactSchema,
     mode: z.enum(["sale", "correction"]).nullable().default(null),
-    ownerApproval: z.enum(OWNER_APPROVALS, {
-      errorMap: () => ({ message: OWNER_APPROVAL_REQUIRED }),
-    }),
     nets: z
       .array(
         z.object({

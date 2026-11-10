@@ -72,7 +72,6 @@ function gap(over: Partial<TripBoatGapFacts> = {}): TripBoatGapFacts {
     ownerOk: false,
     hasCaptain: true,
     assignee: LUKE,
-    ownerApproval: "ASK",
     askedAt: null,
     dueAt: null,
     declinedAt: null,
@@ -327,23 +326,25 @@ describe("buildNeedsYouRows: the owner's OK and the captain", () => {
     expect(r).toMatchObject({ type: "OWNER_OK", call: null, href: "/brokers/trips/t1" });
   });
 
-  it("asks about KOS fleet's OK only on a booked trip inside the window", () => {
+  it("asks staff to call a KOS fleet boat's owner once the trip is booked, however far off", () => {
     const fleet = { accountId: "house", name: "KOS fleet", isHouse: true, phone: "+1305" };
-    expect(buildNeedsYouRows(facts({ gaps: [gap({ owner: fleet })] }), OPTS)).toEqual([]);
     expect(
       buildNeedsYouRows(
         facts({ gaps: [gap({ owner: fleet, stage: "QUOTED", startsAt: at(H) })] }),
         OPTS
       )
     ).toEqual([]);
+    const [far] = buildNeedsYouRows(facts({ gaps: [gap({ owner: fleet })] }), OPTS);
+    expect(far).toMatchObject({ type: "OWNER_OK", at: at(7 * D) });
     const [r] = buildNeedsYouRows(
       facts({ gaps: [gap({ owner: fleet, startsAt: at(30 * H) })] }),
       OPTS
     );
     expect(r).toMatchObject({
-      title: "Waiting on KOS fleet's OK",
+      title: "Call Lady Grey's owner",
+      detail: "KOS-1051 · Lady Grey · Fri, Nov 6 · owner not set up",
       call: null,
-      action: { do: "answer-for-owner", label: "Answer for KOS fleet", fleet: true },
+      action: { do: "answer-for-owner", label: "Record their OK", fleet: true },
     });
   });
 
@@ -771,13 +772,10 @@ describe("buildNeedsYouRows: owner confirmation (PORTALS 7.7–7.10)", () => {
     });
   });
 
-  it("asks nothing of a pre-approved boat before it's booked", () => {
-    expect(
-      buildNeedsYouRows(
-        facts({ gaps: [gap({ stage: "QUOTED", ownerApproval: "PRE_APPROVED" })] }),
-        OPTS
-      )
-    ).toEqual([]);
+  it("asks for every owner's boat quoted without an ask: nothing is pre-approved", () => {
+    expect(buildNeedsYouRows(facts({ gaps: [gap({ stage: "QUOTED" })] }), OPTS)).toMatchObject([
+      { type: "OWNER_OK", title: "Waiting on Harbor Line's OK" },
+    ]);
   });
 });
 
@@ -786,18 +784,18 @@ describe("ownerOkDue", () => {
   const fleet = { stage: "RESERVED" as const, isHouse: true, startsAt: at(30 * H) };
 
   it("asks an owner's boat from the quote on, until it starts", () => {
-    expect(ownerOkDue(owner, NOW, 48)).toBe(true);
-    expect(ownerOkDue({ ...owner, stage: "CONFIRMED" }, NOW, 48)).toBe(true);
-    expect(ownerOkDue({ ...owner, stage: "REQUESTED" }, NOW, 48)).toBe(false);
-    expect(ownerOkDue({ ...owner, stage: "COMPLETED" }, NOW, 48)).toBe(false);
-    expect(ownerOkDue({ ...owner, startsAt: at(-H) }, NOW, 48)).toBe(false);
+    expect(ownerOkDue(owner, NOW)).toBe(true);
+    expect(ownerOkDue({ ...owner, stage: "CONFIRMED" }, NOW)).toBe(true);
+    expect(ownerOkDue({ ...owner, stage: "REQUESTED" }, NOW)).toBe(false);
+    expect(ownerOkDue({ ...owner, stage: "COMPLETED" }, NOW)).toBe(false);
+    expect(ownerOkDue({ ...owner, startsAt: at(-H) }, NOW)).toBe(false);
   });
 
-  it("asks a KOS fleet boat only on a booked trip inside the window", () => {
-    expect(ownerOkDue(fleet, NOW, 48)).toBe(true);
-    expect(ownerOkDue({ ...fleet, startsAt: at(49 * H) }, NOW, 48)).toBe(false);
-    expect(ownerOkDue({ ...fleet, stage: "QUOTED", startsAt: at(H) }, NOW, 48)).toBe(false);
-    expect(ownerOkDue({ ...fleet, startsAt: at(-H) }, NOW, 48)).toBe(false);
+  it("asks a KOS fleet boat once the trip is booked, until it starts", () => {
+    expect(ownerOkDue(fleet, NOW)).toBe(true);
+    expect(ownerOkDue({ ...fleet, startsAt: at(49 * D) }, NOW)).toBe(true);
+    expect(ownerOkDue({ ...fleet, stage: "QUOTED", startsAt: at(H) }, NOW)).toBe(false);
+    expect(ownerOkDue({ ...fleet, startsAt: at(-H) }, NOW)).toBe(false);
   });
 });
 

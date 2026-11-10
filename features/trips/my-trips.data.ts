@@ -49,7 +49,7 @@ function payable(stage: TripStage, money: TripMoney): boolean {
   return PAYABLE_STAGES.includes(stage) && money.options.length > 0 && money.clearingCents === 0;
 }
 
-/** Why Pay is locked on an Ask boat until its owner says yes (PORTALS 7.9), or null. */
+/** Why Pay is locked: a boat's owner said no and nothing is paid yet (ownerPayLock), or null. */
 async function ownerLockOf(tripId: string, receivedCents: number): Promise<string | null> {
   return ownerPayLock(await getTripOwnerAskFacts(db, tripId), receivedCents);
 }

@@ -12,9 +12,9 @@ import type { TemplateData } from "./index";
 
 /**
  * An owner's messages about one charter (PORTALS 7): the ask and its
- * reminder, the notice when a pre-approved boat is booked or a charter
- * changes, the cancel, an answer staff recorded for them, and a date given
- * back. Each email names the guest with their email and phone and the price
+ * reminder, the notice when the guest pays, the cancel, an answer staff
+ * recorded for them, and a date given back. Each email names the guest with
+ * their email and phone and the price
  * KOS charged (A2), for Owners and Managers alike; a manager's copy has no
  * pay (4.3). Texts keep to the boat, the time and the party. Also the notice
  * to every Owner when the account's payout details change
@@ -26,7 +26,6 @@ export type OwnerCharterTemplate =
   | "owner.confirm_request"
   | "owner.confirm_reminder"
   | "owner.new_booking"
-  | "owner.trip_changed"
   | "owner.trip_cancelled"
   | "owner.answer_recorded"
   | "owner.date_released"
@@ -46,6 +45,8 @@ export interface OwnerCharterNote {
   occasion: string | null;
   /** The pickup, else the boat's dock. */
   place: string | null;
+  /** The guest has paid (Reserved or Confirmed): an ask then waits only on the owner's yes. */
+  booked: boolean;
   /** The guest's name, email and phone ("+1 (305) 555-0142"), for the email (A2). */
   guest: { name: string; email: string | null; phone: string | null };
   /** What KOS charges the guest for the whole trip; null before it has a price. */
@@ -112,25 +113,25 @@ const bare = (url: string) => url.replace(/^https?:\/\/(www\.)?/, "");
 function ask(d: TemplateData["owner.confirm_request"], reminder: boolean): Built {
   const c = d.charter;
   const changed = d.changed ? `Changed: ${d.changed}.` : null;
+  // The guest may pay before the owner answers; KOS confirms the booking after their yes (B36).
+  const status = c.booked
+    ? "The guest has paid. KOS Yachts confirms the booking once you say yes."
+    : "Not booked yet: the guest hasn't paid.";
   const lead: Inline = reminder
     ? ["A reminder: can ", strong(c.boatName), " do ", strong(c.localWhen), "?"]
     : ["Can ", strong(c.boatName), " do ", strong(c.localWhen), "?"];
   return {
     email: ownerEmail(c, {
       subject: `${reminder ? "Reminder: " : ""}Can ${c.boatName} do ${c.shortWhen}?`,
-      previewText: `Answer by ${d.answerBy}. Not booked yet: the guest pays after you say yes.`,
+      previewText: `Answer by ${d.answerBy}. ${status}`,
       lead,
-      more: [
-        changed,
-        "Not booked yet: the guest pays after you say yes.",
-        `Please answer by ${d.answerBy}.`,
-      ],
+      more: [changed, status, `Please answer by ${d.answerBy}.`],
       button: "Answer",
       footnote: "The link works without signing in.",
     }),
     sms:
       `KOS Yachts: ${reminder ? "reminder, " : ""}can ${c.boatName} do ${c.shortWhen}, ${party(c)}?` +
-      `${changed ? ` ${changed}` : ""}${earn(c)} Not booked yet. Answer by ${d.answerBy}: ${bare(c.url)}`,
+      `${changed ? ` ${changed}` : ""}${earn(c)} ${c.booked ? "The guest has paid." : "Not booked yet."} Answer by ${d.answerBy}: ${bare(c.url)}`,
   };
 }
 
@@ -139,35 +140,30 @@ export const ownerTemplates = {
 
   "owner.confirm_reminder": (d: TemplateData["owner.confirm_request"]): Built => ask(d, true),
 
-  /** A guest booked a charter: told, with "Can't do it" for a pre-approved boat (7.11). */
+  /** A guest paid for a charter (7.11): booked on the owner's yes, or still waiting on it. */
   "owner.new_booking": (d: TemplateData["owner.new_booking"]): Built => {
     const c = d.charter;
+    if (d.answerBy) {
+      return {
+        email: ownerEmail(c, {
+          subject: `The guest paid: can ${c.boatName} do ${c.shortWhen}?`,
+          previewText: `The guest paid for ${c.tripRef}. Answer by ${d.answerBy}.`,
+          lead: ["The guest has paid for ", strong(c.boatName), " on ", strong(c.localWhen), "."],
+          more: ["KOS Yachts confirms the booking once you say yes.", `Please answer by ${d.answerBy}.`],
+          button: "Answer",
+          footnote: "The link works without signing in.",
+        }),
+        sms: `KOS Yachts: the guest has paid for ${c.boatName} ${c.shortWhen}, ${party(c)}. Answer by ${d.answerBy}: ${bare(c.url)}`,
+      };
+    }
     return {
       email: ownerEmail(c, {
         subject: `Booked: ${c.boatName}, ${c.shortWhen}`,
         previewText: `${c.tripRef} is booked: the guest paid.`,
         lead: [strong(c.boatName), " is booked for ", strong(c.localWhen), ": the guest paid."],
-        more: [d.canDecline ? "Can't do it after all? Tell us from the charter page right away." : null],
-        button: d.canDecline ? "Open the charter" : "See the charter",
+        button: "See the charter",
       }),
-      sms:
-        `KOS Yachts: ${c.boatName} is booked ${c.shortWhen}, ${party(c)}.` +
-        `${d.canDecline ? ` Can't do it? ${bare(c.url)}` : ""}`,
-    };
-  },
-
-  /** A booked charter's time or length changed on a pre-approved boat (7.11). */
-  "owner.trip_changed": (d: TemplateData["owner.trip_changed"]): Built => {
-    const c = d.charter;
-    return {
-      email: ownerEmail(c, {
-        subject: `Changed: ${c.boatName}, ${c.shortWhen}`,
-        previewText: `${c.tripRef} changed: ${d.changed}.`,
-        lead: ["The charter on ", strong(c.boatName), " changed: ", d.changed, "."],
-        more: ["Can't do the new time? Tell us from the charter page right away."],
-        button: "Open the charter",
-      }),
-      sms: `KOS Yachts: ${c.tripRef} on ${c.boatName} changed: ${d.changed}. Can't do it? ${bare(c.url)}`,
+      sms: `KOS Yachts: ${c.boatName} is booked ${c.shortWhen}, ${party(c)}.`,
     };
   },
 

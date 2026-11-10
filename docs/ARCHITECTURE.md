@@ -501,6 +501,10 @@ either paid ≥ needed to reserve or pay later is set. Then:
    it is flagged and alerted.
 3. Otherwise set stage `RESERVED` and `hidden_until_paid = false`, and write the event.
 4. Check imported calendars. A clash is flagged, never refused.
+5. `onTripReserved` (owner-answer-steps): every owner's boat with no answer is asked now
+   (unless an ask is running or they said no), and owners who said yes, or whose ask is
+   still running, get `owner.new_booking` (with `answerBy` for a running ask). Nothing is recorded on its own (since 2026-11-10, BUSINESS-RULES
+   6.3): a KOS fleet boat waits on staff's call. Then `confirmIfReady`.
 
 ### 4.3 Failed and expired checkouts
 - **`checkoutPaymentFailed`** (`async_payment_failed`):
@@ -2456,6 +2460,7 @@ export function replaceCosts(tx: Tx, tripId: string, costs: { kind: TripCostKind
 export const createTrip: UseCase<CreateTripInput, { tripId: string; number: number; warnings: RuleViolation[] }>;     // STAFF, REQUESTED (or sends)
   // Assigned to: assigneeForNew (section 9). After: a broker's trip alerts the team (broker_trip), never the broker.
 export const requestToBook: UseCase<GuestTripInput, { tripId: string; number: number }>;                            // GUEST, REQUESTED, booked_via REQUEST
+  // asks every owner's boat at once (askOwnerNow, holding the date), even with no owner pay yet; never KOS fleet
 export const createInstantBookTrip: UseCase<GuestTripInput & { option: CheckoutOption }, { tripId: string; paymentId: string; amountCents: number }>;  // internal (payments flow)
 export const priceTrip: UseCase<PriceTripInput, { totalCents: number; balanceCents: number; refundDueCents: number; warnings: RuleViolation[] }>;
   // lines via draftLines; owner pay from rates unless set by hand; discount rule; after: expire open checkouts;
@@ -2468,10 +2473,11 @@ export const dropTripBoat: UseCase<{ tripBoatId: string; reason: string }, void>
 export const setOwnerPay: UseCase<{ tripBoatId: string; ownerPayCents: number | null; note?: string | null }, void>;   // stamps owner_pay_set_at; after: settleTripBoatPayoutFlow
 export const setTripCosts: UseCase<{ tripId: string; costs: Parameters<typeof replaceCosts>[2]; captainCosts?: { tripBoatId: string; cents: number | null }[] }, void>;
 export const setPaymentSchedule: UseCase<{ tripId: string; depositBps?: number; balanceDueOn?: LocalDate | null }, void>;   // trip:set-schedule
-export const sendQuote: UseCase<QuoteInput & { ownerOk?: { via: StaffAnswerVia; note?: string | null } | null }, { holdExpiresAt: Date | null; askedOwners: string[] }>;
-  // QuoteInput = { tripId; email; sms; holdHours?; acknowledgeWarnings? }. PORTALS wave 4: a Requested trip with an
-  // Ask boat and no yes (and no ownerOk) asks the owners instead (holdExpiresAt null); the last yes quotes it.
-  // Otherwise quoteTrip: REQUESTED→QUOTED or re-send; priced; owner pay set on non-house boats; QUOTE_HOLD; after: guest.trip_link
+export const sendQuote: UseCase<QuoteInput & { ownerOk?: { via: StaffAnswerVia; note?: string | null } | null }, { holdExpiresAt: Date; askedOwners: string[] }>;
+  // QuoteInput = { tripId; email; sms; holdHours?; acknowledgeWarnings? }. Always quoteTrip: REQUESTED→QUOTED or re-send;
+  // priced; owner pay set on non-house boats; QUOTE_HOLD; after: guest.trip_link. On a Requested trip, ownerOk records
+  // the yes for every boat without one first (KOS fleet too); otherwise each owner's boat with no ask out is asked
+  // with the quote (askedOwners). The guest may pay before the yes (B36).
 // features/trips/use-cases/answer-owner.ts (PORTALS 7, wave 4); OwnerAnswer = { answer: "YES" } | { answer: "NO"; reason; blockDates? }
 export const answerByLink: UseCase<{ token: string } & OwnerAnswer, AnswerOutcome>;                                  // /o/[token], no login
 export const answerInPortal: UseCase<{ tripBoatId: string } & OwnerAnswer, AnswerOutcome>;                           // Owner or Manager
@@ -2707,7 +2713,7 @@ export const correctBoatOwner: UseCase<{ boatIds: string[]; toOwnerAccountId: st
 // features/owner-accounts/use-cases/set-boat-owner.ts (PORTALS 9.8, wave 3): the Set owner sheet's one save
 export const setBoatOwner: UseCase<{ boatId: string; ownerAccountId: string | null; newOwner: { name: string; kind: "INDIVIDUAL" | "BUSINESS";
   contactEmail: string | null; contactPhone: string | null; zelleContact: string | null } | null; mode: "sale" | "correction" | null;
-  ownerApproval: OwnerApproval; nets: { rateId: string; ownerNetCents: number | null }[] },
+  nets: { rateId: string; ownerNetCents: number | null }[] },
   { ownerAccountId: string; created: boolean; movedTripBoatIds: string[] }>;   // owner:edit + boat:edit; the invite is the door's, after commit
 ```
 
@@ -2800,8 +2806,7 @@ export function replaceRates(tx: Tx, boatId: string, rates: (typeof boatRates.$i
 export function updateBoatBookingColumns(tx: Tx, boatId: string, patch: BoatBookingPatch): Promise<{ before: BoatBookingPatch; after: BoatBookingPatch }>;
 export interface BoatBookingPatch { regionId?: RegionId | null; markupPercent?: number; cleaningFeeCents?: number | null; operatingStartMinute?: number | null;
   operatingEndMinute?: number | null; advanceNoticeHours?: number | null; turnaroundMinutes?: number; minRentalHours?: number | null;
-  insuranceExpiry?: Date | null; instantBook?: boolean; active?: boolean; capacity?: number; feedTokenVersion?: number;
-  ownerApproval?: OwnerApproval /* 0091; the use case saves PRE_APPROVED on KOS fleet and refuses ASK with Instant Book */ }
+  insuranceExpiry?: Date | null; instantBook?: boolean; active?: boolean; capacity?: number; feedTokenVersion?: number }
 // features/boats/use-cases
 export const setBoatRates: UseCase<{ boatId: string; rates: { id?: string; unit: RateUnit; quantity: number; ownerNetCents: number | null;
   guestPriceCents: number | null /* null = from net */; label?: string | null; isActive: boolean }[] }, void>;      // STAFF boat:edit

@@ -32,6 +32,7 @@ export function ownerCharterNote(
     guestCount: f.guestCount,
     occasion: f.occasion?.trim() || null,
     place: f.pickupLocation?.trim() || f.dockInfo?.trim() || null,
+    booked: f.stage === "RESERVED" || f.stage === "CONFIRMED",
     guest: {
       name: f.guestName,
       email: f.guestEmail,
@@ -91,10 +92,9 @@ export const ownerKeys = {
   ask: (tripBoatId: string, askedAt: Date) => `owner_ask:${tripBoatId}:${askedAt.toISOString()}`,
   reminder: (tripBoatId: string, askedAt: Date) =>
     `owner_reminder:${tripBoatId}:${askedAt.toISOString()}`,
-  /** Told when a guest pays; once per booking (a reschedule tells with trip_changed). */
+  /** Told when a guest pays; once per booking (a reschedule asks again). */
   newBooking: (tripBoatId: string, ownerAccountId: string) =>
     `owner_new_booking:${tripBoatId}:${ownerAccountId}`,
-  changed: (tripBoatId: string, at: Date) => `owner_trip_changed:${tripBoatId}:${at.toISOString()}`,
   cancelled: (tripBoatId: string, ownerAccountId: string) =>
     `owner_trip_cancelled:${tripBoatId}:${ownerAccountId}`,
   recorded: (tripBoatId: string, at: Date) => `owner_answer_recorded:${tripBoatId}:${at.toISOString()}`,

@@ -17,8 +17,8 @@ import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-util
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import {
   answeredLine,
+  askNote,
   canAnswer,
-  canDeclineOnly,
   charterStatusLine,
   lateLine,
   whatHappened,
@@ -90,7 +90,6 @@ export function OwnerCharterPage({
   const now = new Date();
   const status = charterStatusLine(v, { deciding, now });
   const answering = canAnswer(v);
-  const declineOnly = canDeclineOnly(v);
   const booked = v.stage === "RESERVED" || v.stage === "CONFIRMED" || v.stage === "COMPLETED";
   const over = v.endsAt.getTime() < now.getTime();
   const day = formatBoatLocal(v.startsAt, v.timezone, "MMM d");
@@ -209,20 +208,16 @@ export function OwnerCharterPage({
 
       {/* On a phone the pay comes first, right under the header: it's what an owner looks for. */}
       <GlassColumns side={earnings} sideLabel={earnings ? "Your earnings" : undefined} sideFirst>
-        {answering || declineOnly ? (
+        {answering ? (
           // The one decision this page is for, asked plainly.
-          <GlassPanel
-            title={declineOnly ? "Can you still do this charter?" : "Can you do this charter?"}
-          >
-            {answering && v.answer.state === "LATE" ? (
+          <GlassPanel title="Can you do this charter?">
+            {v.answer.state === "LATE" ? (
               <p className="text-sm text-muted-foreground">{lateLine(v)}</p>
             ) : null}
-            {answering && !booked ? (
-              <p className="flex items-start gap-2 text-sm text-muted-foreground">
-                <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-                Not booked yet: the guest pays after you say yes.
-              </p>
-            ) : null}
+            <p className="flex items-start gap-2 text-sm text-muted-foreground">
+              <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+              {askNote(booked)}
+            </p>
             <div className="sm:max-w-md">
               {frame.kind === "link" ? (
                 <LinkAnswerPanel
@@ -230,14 +225,14 @@ export function OwnerCharterPage({
                   boatName={v.boatName}
                   dayLabel={day}
                   textsOn={v.textsOn}
-                  declineOnly={declineOnly}
+                  booked={booked}
                 />
               ) : (
                 <AnswerButtons
                   via={via}
                   boatName={v.boatName}
                   dayLabel={day}
-                  declineOnly={declineOnly}
+                  booked={booked}
                   readOnly={readOnly}
                 />
               )}

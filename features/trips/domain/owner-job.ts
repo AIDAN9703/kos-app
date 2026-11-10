@@ -3,16 +3,16 @@ import { localDate } from "@/shared/domain/local-time";
 import {
   OPEN_STAGES,
   type OwnerAnswerVia,
-  type OwnerApproval,
   type OwnerDeclineReason,
   type TripStage,
 } from "@/shared/domain/values";
 import {
   ANSWER_VIA_WORDS,
   DECLINE_REASON_STAFF,
+  OWNER_NOT_SET_UP,
   answerByWords,
   answerCap,
-  ownerAskMode,
+  ownerAskable,
 } from "./owner-ask";
 
 /**
@@ -26,10 +26,10 @@ import {
  * - No answer by the deadline, a no, or a late yes that found the date taken
  *   are staff's: Answer for, Offer another boat.
  * - Under 3 hours to the start with no ask out, nothing goes by link: call.
- * - KOS fleet and pre-approved boats get their OK on their own when the trip
- *   is booked. One still missing it inside the not-confirmed window (a trip
- *   booked before wave 4) is staff's to record, as is an Ask boat quoted or
- *   booked without an ask.
+ * - Nothing is recorded on its own (Luke's B33). A boat quoted or booked
+ *   without an ask out is staff's to record: an owner's boat never asked, or
+ *   a KOS fleet boat once the trip is booked, whose owner nobody can ask by
+ *   link (OWNER_NOT_SET_UP).
  */
 
 const HOUR_MS = 3_600_000;
@@ -38,7 +38,6 @@ const BOOKED: readonly TripStage[] = ["RESERVED", "CONFIRMED"];
 export interface OwnerJobFacts {
   stage: TripStage;
   ownerIsHouse: boolean;
-  ownerApproval: OwnerApproval;
   startsAt: Date;
   removedAt?: Date | null;
   ownerOk: boolean;
@@ -59,7 +58,7 @@ export type OwnerJob =
   | { kind: "DATE_TAKEN"; at: Date }
   /** Under 3 hours to go with no ask out: call the owner (7.4). `dueAt` is the start. */
   | { kind: "CALL"; dueAt: Date }
-  /** No ask out (a fleet or pre-approved boat booked before wave 4, or an Ask boat never asked): staff record it. */
+  /** No ask out (an owner's boat never asked, or a booked KOS fleet boat): staff record it. */
   | { kind: "ANSWER"; dueAt: Date };
 
 export type OwnerJobKind = OwnerJob["kind"];
@@ -83,15 +82,13 @@ export function ownerJob(b: OwnerJobFacts, now: Date, notConfirmedAlertHours: nu
     };
   }
   const windowStart = new Date(b.startsAt.getTime() - notConfirmedAlertHours * HOUR_MS);
-  if (ownerAskMode(b) === "ASK") {
-    if (now.getTime() >= answerCap(b.startsAt).getTime())
-      return { kind: "CALL", dueAt: b.startsAt };
-    // A Requested trip not asked yet: staff send it (Ask {owner} and send), or set owner pay first.
-    return b.stage === "REQUESTED" ? NONE : { kind: "ANSWER", dueAt: windowStart };
+  if (!ownerAskable(b)) {
+    // KOS fleet: staff call the real owner once the guest has paid.
+    return BOOKED.includes(b.stage) ? { kind: "ANSWER", dueAt: windowStart } : NONE;
   }
-  return BOOKED.includes(b.stage) && now.getTime() >= windowStart.getTime()
-    ? { kind: "ANSWER", dueAt: windowStart }
-    : NONE;
+  if (now.getTime() >= answerCap(b.startsAt).getTime()) return { kind: "CALL", dueAt: b.startsAt };
+  // A Requested trip not asked yet: staff send it (Ask {owner} and send).
+  return b.stage === "REQUESTED" ? NONE : { kind: "ANSWER", dueAt: windowStart };
 }
 
 /** An owner's boat still waiting on the owner's answer: Trips' Waiting on Owner and Today's count. */
@@ -156,10 +153,9 @@ export type OwnerLineTone = "ok" | "wait" | "late" | "no" | "muted";
 export interface OwnerLineFacts {
   job: OwnerJob;
   ownerIsHouse: boolean;
-  ownerApproval: OwnerApproval;
   ownerConfirmedAt: Date | null;
   ownerAnsweredVia: OwnerAnswerVia | null;
-  /** When a pre-approved owner was told (owner_asked_at is set when they are). */
+  /** The latest ask (owner_asked_at). */
   askedAt: Date | null;
   /** The date's hold on a Requested trip: "date held until 8:00 PM". */
   holdExpiresAt: Date | null;
@@ -172,8 +168,8 @@ export interface OwnerLineFacts {
 /**
  * The owner line's words (PORTALS 9.3): "Said yes by link · Sun, Oct 18",
  * "Asked 40 min ago · answer by 6:00 PM", "No answer by 6:00 PM · date held
- * until 8:00 PM", "Said no: not at this price", "KOS fleet · no OK needed",
- * "Pre-approved · told Mon, Oct 19". The tone colours it.
+ * until 8:00 PM", "Said no: not at this price", "Owner not set up: call them
+ * and record their OK". The tone colours it.
  */
 export function ownerLineWords(f: OwnerLineFacts): { text: string; tone: OwnerLineTone } {
   // A day as the trip page says it ("Tue, Oct 27", the year only when it isn't this one); who
@@ -183,13 +179,7 @@ export function ownerLineWords(f: OwnerLineFacts): { text: string; tone: OwnerLi
     formatInTimeZone(d, f.timezone, year(d) === year(f.now) ? "EEE, MMM d" : "EEE, MMM d, yyyy");
   if (f.ownerConfirmedAt) {
     const via = f.ownerAnsweredVia;
-    if (via === "AUTO") {
-      if (f.ownerIsHouse) return { text: "KOS fleet · no OK needed", tone: "muted" };
-      return {
-        text: f.askedAt ? `Pre-approved · told ${day(f.askedAt)}` : "Pre-approved",
-        tone: "ok",
-      };
-    }
+    if (via === "AUTO") return { text: `OK recorded automatically · ${day(f.ownerConfirmedAt)}`, tone: "ok" };
     return {
       text: via
         ? `Said yes ${ANSWER_VIA_WORDS[via]} · ${day(f.ownerConfirmedAt)}`
@@ -222,15 +212,9 @@ export function ownerLineWords(f: OwnerLineFacts): { text: string; tone: OwnerLi
     case "CALL":
       return { text: "Starts within 3 hours · call them", tone: "late" };
     case "ANSWER":
-      return {
-        text: f.ownerIsHouse ? "KOS fleet · no OK recorded" : "Not asked yet",
-        tone: "wait",
-      };
+      return { text: f.ownerIsHouse ? OWNER_NOT_SET_UP : "Not asked yet", tone: "wait" };
     case "NONE":
-      if (f.ownerIsHouse) return { text: "KOS fleet · no OK needed", tone: "muted" };
       if (!f.open) return { text: "No OK recorded", tone: "muted" };
-      if (f.ownerApproval === "PRE_APPROVED")
-        return { text: "Pre-approved · told when it's booked", tone: "muted" };
-      return { text: "Asks the owner · not asked yet", tone: "muted" };
+      return { text: f.ownerIsHouse ? OWNER_NOT_SET_UP : "Not asked yet", tone: "muted" };
   }
 }

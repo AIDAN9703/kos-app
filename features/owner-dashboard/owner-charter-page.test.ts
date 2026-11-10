@@ -3,8 +3,8 @@ import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
 import {
   answerByLine,
   answeredLine,
+  askNote,
   canAnswer,
-  canDeclineOnly,
   charterParty,
   charterStatusLine,
   charterWhen,
@@ -100,17 +100,16 @@ describe("what can be answered (Waiting on you)", () => {
     expect(waitingOnYou([waiting, yes, late, closed])).toEqual([waiting, late]);
   });
 
-  it("lets a pre-approved owner told of a booking still say Can't do it (7.11)", () => {
-    const told = view({ stage: "RESERVED" }, { state: "YES", answeredAt: ASKED, via: "AUTO" });
-    expect(canDeclineOnly(told)).toBe(true);
-    expect(canAnswer(told)).toBe(false);
+  it("asks a booked charter's owner too, and an older automatic yes is just a yes", () => {
+    expect(canAnswer(view({ stage: "RESERVED" }))).toBe(true);
     expect(
-      canDeclineOnly(view({ stage: "RESERVED" }, { state: "YES", answeredAt: ASKED, via: "LINK" }))
+      canAnswer(view({ stage: "RESERVED" }, { state: "YES", answeredAt: ASKED, via: "AUTO" }))
     ).toBe(false);
-    expect(
-      canDeclineOnly(view({ stage: "RESERVED", closed: true }, { state: "YES", via: "AUTO" }))
-    ).toBe(false);
-    expect(canDeclineOnly(view({ stage: "RESERVED" }, { state: "NO", via: "LINK" }))).toBe(false);
+  });
+
+  it("says whether the guest has paid under the request (B36)", () => {
+    expect(askNote(false)).toBe("Not booked yet: the guest hasn't paid.");
+    expect(askNote(true)).toBe("The guest has paid. KOS confirms the booking once you say yes.");
   });
 });
 
@@ -129,6 +128,15 @@ describe("charterStatusLine (9.11)", () => {
   it("says where a booked charter stands", () => {
     expect(charterStatusLine(view({ stage: "RESERVED" }, { state: "YES" })).text).toBe(
       "Booked: the guest paid to hold the date"
+    );
+    // Asked after the guest paid: the answer is what's left (B33).
+    expect(charterStatusLine(view({ stage: "RESERVED" }))).toEqual({
+      text: "The guest paid · waiting on your answer · by Fri 2:15 PM",
+      tone: "warning",
+      answer: true,
+    });
+    expect(charterStatusLine(view({ stage: "RESERVED" }, { state: "LATE" })).text).toBe(
+      "The guest paid · waiting on your answer"
     );
     // Over, it's completed, as the Charters list says.
     expect(
@@ -213,11 +221,8 @@ describe("whatHappened is owner-safe", () => {
     ]);
   });
 
-  it("doesn't say KOS asked a pre-approved owner", () => {
+  it("keeps an older automatic yes as it was recorded", () => {
     const v = view({ stage: "RESERVED" }, { state: "YES", answeredAt: ASKED, via: "AUTO" });
-    expect(whatHappened(v).map((l) => l.text)).toEqual([
-      "Pre-approved: no answer needed",
-      "Booked",
-    ]);
+    expect(whatHappened(v).map((l) => l.text)).toEqual(["OK recorded automatically", "Booked"]);
   });
 });

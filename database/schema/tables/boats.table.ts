@@ -6,8 +6,7 @@ import { boatMakes } from "./boatMakes.table";
 import { boatModels } from "./boatModels.table";
 import { ownerAccounts } from "./ownerAccounts.table";
 import { regions } from "./regions.table";
-import { OWNER_APPROVALS } from "@/shared/domain/values";
-import { cents, oneOf } from "../columns";
+import { cents } from "../columns";
 
 
 export const boats = pgTable("boat",{
@@ -82,11 +81,6 @@ export const boats = pgTable("boat",{
     // Booking Options
     instantBook: boolean("instant_book").default(false).notNull(),
     /**
-     * Ask the owner before each booking, or Pre-approved: told when it's booked
-     * (PORTALS 7.1). Every Instant Book boat is pre-approved (a check). 0091.
-     */
-    ownerApproval: text("owner_approval").$type<(typeof OWNER_APPROVALS)[number]>().default("ASK").notNull(),
-    /**
      * Turnaround time between charters (cleaning, refuel, crew change) in
      * minutes. Only the end is padded: whatever holds the boat (a trip, a
      * hold, a block, an imported event) keeps it busy until its end plus the
@@ -156,7 +150,5 @@ export const boats = pgTable("boat",{
         AND 0 <= ${table.operatingStartMinute} AND ${table.operatingStartMinute} < ${table.operatingEndMinute}
         AND ${table.operatingEndMinute} <= 1440)`),
     check("boat_advance_notice", sql`coalesce(${table.advanceNoticeHours}, 0) >= 0`),
-    check("boat_owner_approval_valid", oneOf(table.ownerApproval, OWNER_APPROVALS)),
-    check("boat_instant_book_pre_approved", sql`NOT ${table.instantBook} OR ${table.ownerApproval} = 'PRE_APPROVED'`),
   ]
 );

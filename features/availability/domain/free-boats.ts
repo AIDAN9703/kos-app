@@ -1,5 +1,4 @@
 import { checkBoatWindow, type BoatRuleFacts } from "@/features/trips/domain/boat-rules";
-import type { OwnerApproval } from "@/shared/domain/values";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { BusyKind } from "@/shared/domain/values";
 import { serviceFeeCents } from "@/shared/money/lines";
@@ -30,8 +29,6 @@ import {
 
 /** A boat as Find reads it: the booking rules' facts, and what a card shows. */
 export interface FleetBoatFacts extends BoatRuleFacts {
-  /** boat.owner_approval (0091): ask before each booking, or pre-approved. */
-  ownerApproval: OwnerApproval;
   image: string | null;
   /** "Azimut 55", or null when the boat has no make. */
   model: string | null;
@@ -57,21 +54,18 @@ export interface ImportedStretch {
 }
 
 /**
- * Does the owner have to say yes first (PORTALS 7.1)? KOS fleet boats never
- * ask; every other boat as its owner_approval says (an Instant Book boat is
- * always pre-approved, a check in the database).
+ * Who says yes to a booking (PORTALS 7.1): an owner's boat asks its owner;
+ * a KOS fleet boat's owner isn't set up, so staff call them.
  */
-export type ApprovalKind = "fleet" | "pre-approved" | "asks";
+export type ApprovalKind = "fleet" | "asks";
 
 export const OWNER_APPROVAL_LABELS: Record<ApprovalKind, string> = {
   fleet: "KOS fleet",
-  "pre-approved": "Pre-approved",
   asks: "Asks owner",
 };
 
-export function ownerApproval(boat: Pick<FleetBoatFacts, "ownerIsHouse" | "ownerApproval">): ApprovalKind {
-  if (boat.ownerIsHouse) return "fleet";
-  return boat.ownerApproval === "PRE_APPROVED" ? "pre-approved" : "asks";
+export function ownerApproval(boat: Pick<FleetBoatFacts, "ownerIsHouse">): ApprovalKind {
+  return boat.ownerIsHouse ? "fleet" : "asks";
 }
 
 /** What the slot costs the guest on this boat, and what KOS keeps of it. */

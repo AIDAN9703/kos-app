@@ -12,7 +12,7 @@ export interface OwnerLinkSeed {
   tripBoatId: string;
   boatId: string;
   ownerAccountId: string;
-  /** owner_asked_at: the latest ask, or when a pre-approved owner was told. */
+  /** owner_asked_at: the latest ask. */
   askedAt: Date;
 }
 

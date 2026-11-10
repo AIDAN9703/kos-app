@@ -8,14 +8,12 @@ import {
   rateLength,
 } from "@/features/boats/boat-presentation";
 import type { BoatRatesEditorVM } from "@/features/boats/boat-rates.types";
-import { OWNER_APPROVAL_CHOICES } from "@/features/boats/domain/owner-approval";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { FormSheet } from "@/shared/components/FormSheet";
 import { Field, FieldGroup } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { MoneyInput } from "@/shared/components/ui/money-input";
 import { Switch } from "@/shared/components/ui/switch";
-import type { OwnerApproval } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { formatCents, suggestedNetFromPrice } from "@/shared/money";
 import { setBoatOwnerAction } from "../../owner-accounts.actions";
@@ -28,7 +26,6 @@ export interface SetOwnerBoat {
   id: string;
   name: string;
   ownerAccountId: string;
-  instantBook: boolean;
 }
 
 type Who = "existing" | "new";
@@ -56,7 +53,6 @@ const SHOWN = [
   "paidBy",
   "zelleContact",
   "mode",
-  "ownerApproval",
 ];
 
 const MODES: { value: Mode; label: string }[] = [
@@ -87,9 +83,8 @@ function startingNets(rates: BoatRatesEditorVM): Record<string, string> {
  * The Set owner sheet (PORTALS 9.8, 7.1), from the boat page's owner line
  * (the pencil). Pick an existing owner or create one with basic details
  * (name, email, phone; how they're paid is optional; Send invite, on once an
- * email is typed), say why the boat moves when it does,
- * choose Ask before each booking or Pre-approved (required, no default), and
- * check the owner's nets for each rate, suggested from today's guest prices.
+ * email is typed), say why the boat moves when it does, and check the
+ * owner's nets for each rate, suggested from today's guest prices.
  * One save does it all (setBoatOwner); the boat page refreshes.
  */
 export function SetOwnerSheet({
@@ -121,14 +116,13 @@ export function SetOwnerSheet({
   const [paidBy, setPaidBy] = useState<PaidBy | null>(null);
   const [invite, setInvite] = useState(true);
   const [mode, setMode] = useState<Mode | null>(null);
-  const [approval, setApproval] = useState<OwnerApproval | null>(null);
   const [nets, setNets] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string[] | undefined>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [wasOpen, setWasOpen] = useState(false);
 
-  // Each opening starts fresh: no owner picked, no approval chosen, nets suggested.
+  // Each opening starts fresh: no owner picked, nets suggested.
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
@@ -140,7 +134,6 @@ export function SetOwnerSheet({
       setInvite(true);
       // Boats KOS fleet only held were filed under it; any other move is the staff's call.
       setMode(currentIsHouse ? "correction" : null);
-      setApproval(null);
       setNets(startingNets(rates));
       setErrors({});
       setError(null);
@@ -184,7 +177,6 @@ export function SetOwnerSheet({
           }
         : {}),
       mode: moving ? mode : null,
-      ownerApproval: toHouse ? "PRE_APPROVED" : (approval ?? undefined),
       nets: netCents,
     });
     setSaving(false);
@@ -342,25 +334,6 @@ export function SetOwnerSheet({
           </Field>
         </FieldGroup>
       ) : null}
-
-      <FieldGroup>
-        {toHouse ? (
-          <p className="text-sm text-muted-foreground">KOS fleet boats never ask an owner.</p>
-        ) : (
-          <Field
-            label="Owner approval"
-            error={fieldError("ownerApproval")}
-            hint={boat.instantBook ? "Instant book is on, so only Pre-approved works." : undefined}
-          >
-            <SegmentedPills
-              label="Owner approval"
-              options={OWNER_APPROVAL_CHOICES}
-              value={approval}
-              onChange={setApproval}
-            />
-          </Field>
-        )}
-      </FieldGroup>
 
       {showNets ? (
         <FieldGroup

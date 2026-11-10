@@ -64,29 +64,21 @@ export interface DepartureDay {
   rows: DepartureRow[];
 }
 
-/** When a missing owner OK counts (Needs you's ownerOkDue): now, and the policy's not-confirmed window. */
-export interface OwnerOkWindow {
-  now: Date;
-  notConfirmedAlertHours: number;
-}
-
 /**
  * Owner OK or Waiting on owner; Capt. or No captain; Paid, $X overdue or $X
  * due. A KOS fleet boat reads "KOS fleet", and "KOS fleet, no OK" (amber)
- * only once Needs you asks for it (ownerOkDue): a booked trip inside the
- * not-confirmed window. The page and Needs you say the same thing.
+ * once Needs you asks for it (ownerOkDue): a booked trip whose owner nobody
+ * has called yet. The page and Needs you say the same thing.
  */
 export function readinessChips(
   d: Pick<
     DepartureFacts,
     "stage" | "startsAt" | "ownerIsHouse" | "ownerOk" | "captainName" | "balanceCents" | "overdue"
   >,
-  w: OwnerOkWindow
+  now: Date
 ): ReadinessChip[] {
   const fleetOkDue =
-    d.ownerIsHouse &&
-    !d.ownerOk &&
-    ownerOkDue({ stage: d.stage, isHouse: true, startsAt: d.startsAt }, w.now, w.notConfirmedAlertHours);
+    d.ownerIsHouse && !d.ownerOk && ownerOkDue({ stage: d.stage, isHouse: true, startsAt: d.startsAt }, now);
   const owner: ReadinessChip = d.ownerIsHouse
     ? { label: fleetOkDue ? "KOS fleet, no OK" : "KOS fleet", missing: fleetOkDue }
     : { label: d.ownerOk ? "Owner OK" : "Waiting on owner", missing: !d.ownerOk };
@@ -110,9 +102,8 @@ export function readinessChips(
 export function departureDays(
   rows: readonly DepartureFacts[],
   now: Date,
-  o: { days: number; notConfirmedAlertHours: number }
+  days: number
 ): DepartureDay[] {
-  const { days } = o;
   const byDay = new Map<LocalDate, { label: string; rows: (DepartureRow & { at: number })[] }>();
   for (const d of [...rows].sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())) {
     const today = localDate(now, d.timezone);
@@ -130,7 +121,7 @@ export function departureDays(
       boatName: d.boatName,
       customerName: d.customerName,
       guests: `${d.guestCount} guest${d.guestCount === 1 ? "" : "s"}`,
-      chips: readinessChips(d, { now, notConfirmedAlertHours: o.notConfirmedAlertHours }),
+      chips: readinessChips(d, now),
       at: d.startsAt.getTime(),
     });
     byDay.set(day, entry);

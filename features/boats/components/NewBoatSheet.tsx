@@ -7,7 +7,6 @@ import type { CatalogMake } from "@/features/boat-catalog/boat-catalog.types";
 import { MakePicker, ModelPicker } from "@/features/boat-catalog/components/CatalogPicker";
 import { createBoat } from "@/features/boats/boat.actions";
 import { categoryLabel } from "@/features/boats/boat-presentation";
-import { OWNER_APPROVAL_CHOICES } from "@/features/boats/domain/owner-approval";
 import { NewOwnerDialog } from "@/features/owner-accounts/components/admin/NewOwnerButton";
 import { OwnerAccountPicker } from "@/features/owner-accounts/components/OwnerAccountPicker";
 import type { OwnerAccountOption } from "@/features/owner-accounts/owner-accounts.types";
@@ -24,7 +23,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/shared/components/ui/select";
-import type { OwnerApproval, RegionId } from "@/shared/domain/values";
+import type { RegionId } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { boatSearchParams } from "../searchParams";
 
@@ -39,7 +38,6 @@ const EMPTY = {
   capacity: "",
   regionId: null as RegionId | null,
   ownerAccountId: "",
-  ownerApproval: null as OwnerApproval | null,
 };
 
 /**
@@ -47,8 +45,6 @@ const EMPTY = {
  * (with the owner filter's owner already picked): only what starts a boat. It's made hidden, and
  * the boat page opens to finish it: rates, photos, rules, then Live.
  * - The owner is required, with New owner in the picker.
- * - Ask before each booking or Pre-approved has no default (7.1). A KOS fleet
- *   boat never asks, so the choice is hidden and it's saved pre-approved.
  */
 export function NewBoatSheet({
   catalog,
@@ -100,8 +96,6 @@ export function NewBoatSheet({
       capacity: values.capacity === "" ? undefined : Number(values.capacity),
       regionId: values.regionId ?? undefined,
       ownerAccountId: values.ownerAccountId || undefined,
-      // KOS fleet never asks; the server saves it pre-approved either way.
-      ownerApproval: owner?.isHouse ? "PRE_APPROVED" : (values.ownerApproval ?? undefined),
     });
     setSaving(false);
     if (!result.success || !result.data) {
@@ -223,7 +217,7 @@ export function NewBoatSheet({
         <Field
           label="Owner"
           error={fieldError("ownerAccountId")}
-          hint={owner?.isHouse ? "A KOS fleet boat never asks an owner before a booking." : null}
+          hint={owner?.isHouse ? "The team calls a KOS fleet boat's owner to confirm each booking." : null}
         >
           <OwnerAccountPicker
             owners={owners}
@@ -233,17 +227,6 @@ export function NewBoatSheet({
             invalid={Boolean(fieldError("ownerAccountId"))}
           />
         </Field>
-
-        {owner?.isHouse ? null : (
-          <Field label="Owner approval" error={fieldError("ownerApproval")}>
-            <SegmentedPills
-              label="Owner approval"
-              options={OWNER_APPROVAL_CHOICES}
-              value={values.ownerApproval}
-              onChange={(next) => set("ownerApproval", next)}
-            />
-          </Field>
-        )}
       </FormSheet>
 
       <NewOwnerDialog

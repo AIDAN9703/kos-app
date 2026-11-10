@@ -1,8 +1,7 @@
 "use client";
 
 import { useQueryStates } from "nuqs";
-import { BadgeCheck, CircleDollarSign, MapPin, UserRound } from "lucide-react";
-import { OWNER_APPROVAL_CHOICES } from "@/features/boats/domain/owner-approval";
+import { CircleDollarSign, MapPin, UserRound } from "lucide-react";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import {
   FilterChips,
@@ -14,7 +13,7 @@ import {
   type FilterChipItem,
 } from "@/shared/admin/filters";
 import { ListTitle } from "@/shared/admin/components/glass";
-import type { OwnerApproval, RegionId } from "@/shared/domain/values";
+import type { RegionId } from "@/shared/domain/values";
 import { boatSearchParams } from "../searchParams";
 
 /** Live on the site or hidden. */
@@ -26,14 +25,10 @@ const VIEWS: { value: BoatView; label: string }[] = [
   { value: "hidden", label: "Hidden" },
 ];
 
-const APPROVAL_LABELS = Object.fromEntries(
-  OWNER_APPROVAL_CHOICES.map((c) => [c.value, c.label])
-) as Record<OwnerApproval, string>;
-
 /**
  * The Boats toolbar (PORTALS 9.8): the title with a round gold + (New boat),
  * the search, Live or Hidden, and in Filters the region, the owner (KOS
- * fleet first), Ask or Pre-approved, and boats with no rate.
+ * fleet first), and boats with no rate.
  */
 export function AdminBoatFilter({
   owners,
@@ -66,17 +61,11 @@ export function AdminBoatFilter({
       label: ownerLabel(filters.owner),
       onRemove: () => update({ owner: null }),
     });
-  if (filters.approval)
-    chips.push({
-      key: "approval",
-      label: APPROVAL_LABELS[filters.approval],
-      onRemove: () => update({ approval: null }),
-    });
   if (filters.noRate)
     chips.push({ key: "noRate", label: "No rate", onRemove: () => update({ noRate: null }) });
 
   const clearAll = () =>
-    update({ search: "", region: null, owner: null, approval: null, noRate: null });
+    update({ search: "", region: null, owner: null, noRate: null });
 
   return (
     <div className="flex flex-col gap-3 pb-5">
@@ -126,17 +115,6 @@ export function AdminBoatFilter({
               allLabel="Every owner"
               width="w-full"
               renderLabel={ownerLabel}
-            />
-          </FilterField>
-          <FilterField icon={BadgeCheck} label="Owner approval">
-            <FilterSelect
-              value={filters.approval ?? null}
-              onChange={(v) => update({ approval: v })}
-              options={OWNER_APPROVAL_CHOICES.map((c) => c.value)}
-              placeholder="Owner approval"
-              allLabel="Either"
-              width="w-full"
-              renderLabel={(v) => APPROVAL_LABELS[v]}
             />
           </FilterField>
           <FilterField icon={CircleDollarSign} label="Rates">

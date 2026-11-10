@@ -217,7 +217,7 @@ export async function sendQuoteAction(
     fallback: "Couldn't send the quote.",
     message: (d) =>
       d.askedOwners.length > 0
-        ? `Asked ${d.askedOwners.join(" and ")}. The quote goes to the guest on their yes.`
+        ? `Quote sent, and ${d.askedOwners.join(" and ")} asked. The dates are held for the guest.`
         : "Quote sent. The dates are held for the guest.",
     tripId: tripIdOf(raw),
   });

@@ -362,8 +362,8 @@ async function repriceMoved(
 
 /**
  * A new time (PORTALS 7.2.3, 10.1 row 16): each moved boat's owner is asked
- * again with what changed (or a pre-approved owner told), its captain gets
- * the trip sheet and invite again, and a booked trip's guest hears the new time.
+ * again with what changed (askAfterChange), its captain gets the trip sheet
+ * and invite again, and a booked trip's guest hears the new time.
  */
 async function tellAboutNewTimes(
   ctx: Ctx,

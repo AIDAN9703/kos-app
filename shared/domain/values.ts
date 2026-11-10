@@ -53,8 +53,7 @@ export const COMMISSION_ROLES = ["BROUGHT", "WORKED"] as const;
 export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
 export const COMMISSION_PAID_VIAS = ["ZELLE", "PAYROLL"] as const;                         // commission.paid_via
 // The owner's answer (PORTALS 7, 12.1).
-export const OWNER_APPROVALS = ["ASK", "PRE_APPROVED"] as const;                            // boat.owner_approval
-export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO only with a yes
+export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO: an older yes, never written now
 export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
 export const OWNER_DECLINE_REASONS = ["BOOKED_ELSEWHERE", "OWNER_USE", "MAINTENANCE", "PRICE", "OTHER"] as const;
 
@@ -94,7 +93,6 @@ export type ChatSender = (typeof CHAT_SENDERS)[number];
 export type CommissionRole = (typeof COMMISSION_ROLES)[number];
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
 export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
-export type OwnerApproval = (typeof OWNER_APPROVALS)[number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
 export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];
 export type OwnerDeclineReason = (typeof OWNER_DECLINE_REASONS)[number];

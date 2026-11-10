@@ -25,7 +25,6 @@ function boat(over: Partial<OwnerJobFacts> = {}): OwnerJobFacts {
   return {
     stage: "REQUESTED",
     ownerIsHouse: false,
-    ownerApproval: "ASK",
     // Sat Nov 28, 11 AM.
     startsAt: at(28, 11),
     removedAt: null,
@@ -89,22 +88,27 @@ describe("the owner's job as staff see it (PORTALS 7.7–7.10)", () => {
     expect(job({ ...asked, startsAt: at(26, 13) })).toEqual({ kind: "NONE" });
   });
 
-  it("KOS fleet and pre-approved boats are staff's only when booked without the OK, inside the window", () => {
+  it("a KOS fleet boat is staff's to call once the guest has paid, however far off (B33)", () => {
+    expect(job({ ownerIsHouse: true })).toEqual({ kind: "NONE" });
     expect(job({ ownerIsHouse: true, stage: "QUOTED" })).toEqual({ kind: "NONE" });
-    expect(job({ ownerApproval: "PRE_APPROVED", stage: "QUOTED" })).toEqual({ kind: "NONE" });
     expect(job({ ownerIsHouse: true, stage: "RESERVED" })).toEqual({
       kind: "ANSWER",
       dueAt: at(26, 11),
     });
-    expect(
-      job({ ownerApproval: "PRE_APPROVED", stage: "CONFIRMED", startsAt: at(30, 11) })
-    ).toEqual({
-      kind: "NONE",
+    expect(job({ ownerIsHouse: true, stage: "RESERVED", startsAt: at(30, 11) })).toEqual({
+      kind: "ANSWER",
+      dueAt: at(28, 11),
+    });
+    // Under 3 hours to go it's still a call to record, never a link.
+    expect(job({ ownerIsHouse: true, stage: "RESERVED", startsAt: at(26, 16) })).toEqual({
+      kind: "ANSWER",
+      dueAt: at(24, 16),
     });
   });
 
-  it("an Ask boat quoted or booked without an ask is staff's to record", () => {
+  it("an owner's boat quoted or booked without an ask is staff's to record", () => {
     expect(job({ stage: "QUOTED" })).toEqual({ kind: "ANSWER", dueAt: at(26, 11) });
+    expect(job({ stage: "RESERVED", startsAt: at(30, 11) })).toEqual({ kind: "ANSWER", dueAt: at(28, 11) });
   });
 
   it("sorts the jobs into who has the ball and what staff can do", () => {
@@ -128,7 +132,6 @@ describe("the owner line's words (PORTALS 9.3)", () => {
     ownerLineWords({
       job: { kind: "NONE" },
       ownerIsHouse: false,
-      ownerApproval: "ASK",
       ownerConfirmedAt: null,
       ownerAnsweredVia: null,
       askedAt: null,
@@ -147,17 +150,14 @@ describe("the owner line's words (PORTALS 9.3)", () => {
     expect(line({ ownerConfirmedAt: at(18, 16, 10), ownerAnsweredVia: "PHONE" }).text).toBe(
       "Said yes by phone · Wed, Nov 18"
     );
+    // An older yes recorded on its own keeps its day.
     expect(
       line({ ownerConfirmedAt: at(19, 9), ownerAnsweredVia: "AUTO", ownerIsHouse: true }).text
-    ).toBe("KOS fleet · no OK needed");
-    expect(
-      line({
-        ownerConfirmedAt: at(19, 9),
-        ownerAnsweredVia: "AUTO",
-        ownerApproval: "PRE_APPROVED",
-        askedAt: at(19, 9),
-      }).text
-    ).toBe("Pre-approved · told Thu, Nov 19");
+    ).toBe("OK recorded automatically · Thu, Nov 19");
+    expect(line({ ownerConfirmedAt: at(19, 9), ownerAnsweredVia: "AUTO", askedAt: at(19, 9) })).toEqual({
+      text: "OK recorded automatically · Thu, Nov 19",
+      tone: "ok",
+    });
   });
 
   it("counts down while asked, and says when the hold ends after", () => {
@@ -187,11 +187,17 @@ describe("the owner line's words (PORTALS 9.3)", () => {
     expect(declineWords("OWNER_USE")).toBe("owner using it");
   });
 
-  it("names fleet and pre-approved boats with no ask", () => {
-    expect(line({ ownerIsHouse: true }).text).toBe("KOS fleet · no OK needed");
-    expect(line({ ownerApproval: "PRE_APPROVED" }).text).toBe(
-      "Pre-approved · told when it's booked"
-    );
+  it("says a KOS fleet boat's owner isn't set up, and an owner's boat not asked yet", () => {
+    expect(line({ ownerIsHouse: true })).toEqual({
+      text: "Owner not set up: call them and record their OK",
+      tone: "muted",
+    });
+    expect(line({ ownerIsHouse: true, job: { kind: "ANSWER", dueAt: at(26, 11) } })).toEqual({
+      text: "Owner not set up: call them and record their OK",
+      tone: "wait",
+    });
+    expect(line({}).text).toBe("Not asked yet");
+    expect(line({ job: { kind: "ANSWER", dueAt: at(26, 11) } }).text).toBe("Not asked yet");
     expect(line({ open: false }).text).toBe("No OK recorded");
   });
 

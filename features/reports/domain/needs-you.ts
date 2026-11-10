@@ -21,7 +21,7 @@ import {
   addDays,
   type LocalDate,
 } from "@/shared/domain/local-time";
-import type { OwnerApproval, OwnerDeclineReason, TripStage } from "@/shared/domain/values";
+import type { OwnerDeclineReason, TripStage } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money";
 
 /**
@@ -241,8 +241,6 @@ export interface TripBoatGapFacts {
   ownerOk: boolean;
   hasCaptain: boolean;
   assignee: Assignee | null;
-  /** Where the owner's answer stands (ownerJob): Ask or Pre-approved, the ask and its deadline, a no. */
-  ownerApproval: OwnerApproval;
   askedAt: Date | null;
   dueAt: Date | null;
   declinedAt: Date | null;
@@ -707,20 +705,13 @@ const BOOKED: readonly TripStage[] = ["RESERVED", "CONFIRMED"];
  * behind Needs you, the hero's Waiting on owners, Today's Next 7 days chips
  * and the owner face's Waiting on them.
  * - An owner's boat: from the quote on, until it starts.
- * - A KOS fleet boat: only on a booked trip inside the not-confirmed window
- *   (`notConfirmedAlertHours` before the start), until wave 4 records the
- *   fleet's OK on its own.
+ * - A KOS fleet boat: once the trip is booked, until it starts. Nobody can be
+ *   asked by link, so staff call the real owner and record their OK.
  */
-export function ownerOkDue(
-  b: { stage: TripStage; isHouse: boolean; startsAt: Date },
-  now: Date,
-  notConfirmedAlertHours: number
-): boolean {
+export function ownerOkDue(b: { stage: TripStage; isHouse: boolean; startsAt: Date }, now: Date): boolean {
   const untilStart = b.startsAt.getTime() - now.getTime();
   if (untilStart <= 0) return false;
-  return b.isHouse
-    ? BOOKED.includes(b.stage) && untilStart <= notConfirmedAlertHours * HOUR_MS
-    : OWNER_OK_STAGES.includes(b.stage);
+  return b.isHouse ? BOOKED.includes(b.stage) : OWNER_OK_STAGES.includes(b.stage);
 }
 
 /** A gap's owner answer as ownerJob reads it. */
@@ -741,10 +732,11 @@ function sentence(s: string): string {
  *   with Offer another boat (the trip page opens Free boats for the slot)
  * - "Call Harbor Line now" under 3 hours to go, or "Short notice: call Harbor
  *   Line" for an ask due at the cap
- * And "Waiting on Harbor Line's OK" for a boat with no ask out (a KOS fleet
- * or pre-approved boat booked before wave 4), due the not-confirmed window
- * before the start. The Call button shows the owner's phone when the reads
- * gave it (admins only).
+ * And "Waiting on Harbor Line's OK" for an owner's boat quoted or booked with
+ * no ask out, or "Call Kismet's owner" for a booked KOS fleet boat, whose
+ * owner isn't set up (OWNER_NOT_SET_UP), due the not-confirmed window before
+ * the start. The Call button shows the owner's phone when the reads gave it
+ * (admins only).
  */
 function ownerRow(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow | null {
   const job = ownerJob(jobFacts(g), o.now, o.notConfirmedAlertHours);
@@ -818,10 +810,10 @@ function ownerRow(g: TripBoatGapFacts, o: NeedsYouOptions): NeedsYouRow | null {
     case "ANSWER":
       return row("OWNER_OK", g.tripBoatId, {
         ...base,
-        title: sentence(`Waiting on ${ownerName}'s OK`),
-        detail: where,
+        title: g.owner.isHouse ? `Call ${g.boatName}'s owner` : sentence(`Waiting on ${ownerName}'s OK`),
+        detail: g.owner.isHouse ? `${where} · owner not set up` : where,
         at: job.dueAt,
-        action: answer,
+        action: g.owner.isHouse ? { ...answer, label: "Record their OK" } : answer,
         call,
       });
   }

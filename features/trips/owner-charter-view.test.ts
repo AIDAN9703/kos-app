@@ -27,7 +27,6 @@ function facts(over: Partial<OwnerAskFacts> = {}): OwnerAskFacts {
     ownerAccountId: "owner-1",
     ownerName: "Bayview Charters LLC",
     ownerIsHouse: false,
-    ownerApproval: "ASK",
     ownerPhone: "+13055550101",
     ownerSmsConsentAt: null,
     startsAt: new Date("2026-11-28T16:00:00Z"),

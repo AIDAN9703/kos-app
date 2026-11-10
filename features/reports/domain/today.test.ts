@@ -14,9 +14,7 @@ const NY = "America/New_York";
 const CHI = "America/Chicago";
 /** Thu Nov 5, 2026, 12:00 PM in Miami (EST). */
 const NOW = new Date("2026-11-05T17:00:00Z");
-/** Needs you's window: a missing OK is late 48 hours before the start. */
-const W = { now: NOW, notConfirmedAlertHours: 48 };
-const DAYS = { days: 7, notConfirmedAlertHours: 48 };
+const DAYS = 7;
 
 function departure(over: Partial<DepartureFacts> = {}): DepartureFacts {
   return {
@@ -41,12 +39,12 @@ function departure(over: Partial<DepartureFacts> = {}): DepartureFacts {
 
 describe("readinessChips", () => {
   it("reads ready in words", () => {
-    expect(readinessChips(departure(), W)).toEqual([
+    expect(readinessChips(departure(), NOW)).toEqual([
       { label: "KOS fleet", missing: false },
       { label: "Capt. Luis", missing: false },
       { label: "Paid", missing: false },
     ]);
-    expect(readinessChips(departure({ ownerIsHouse: false }), W)[0]).toEqual({
+    expect(readinessChips(departure({ ownerIsHouse: false }), NOW)[0]).toEqual({
       label: "Owner OK",
       missing: false,
     });
@@ -62,36 +60,35 @@ describe("readinessChips", () => {
           balanceCents: 180422,
           overdue: true,
         }),
-        W
+        NOW
       )
     ).toEqual([
       { label: "Waiting on owner", missing: true },
       { label: "No captain", missing: true },
       { label: "$1,804 overdue", missing: true },
     ]);
-    // Fri 6:00 PM is 30 hours away: inside Needs you's window.
-    expect(readinessChips(departure({ ownerOk: false }), W)[0]).toEqual({
+    expect(readinessChips(departure({ ownerOk: false }), NOW)[0]).toEqual({
       label: "KOS fleet, no OK",
       missing: true,
     });
   });
 
-  it("reads a KOS fleet boat without its OK plainly until Needs you asks for it", () => {
-    // Mon Nov 9: outside the 48-hour window.
+  it("reads a booked KOS fleet boat without its OK as missing however far off, until it leaves", () => {
+    // Mon Nov 9: days away, still the team's to call (B33).
     const later = departure({ ownerOk: false, startsAt: new Date("2026-11-09T15:00:00Z") });
-    expect(readinessChips(later, W)[0]).toEqual({ label: "KOS fleet", missing: false });
+    expect(readinessChips(later, NOW)[0]).toEqual({ label: "KOS fleet, no OK", missing: true });
     // Already left: nothing to ask.
     const left = departure({ ownerOk: false, startsAt: new Date("2026-11-05T14:00:00Z") });
-    expect(readinessChips(left, W)[0]).toEqual({ label: "KOS fleet", missing: false });
+    expect(readinessChips(left, NOW)[0]).toEqual({ label: "KOS fleet", missing: false });
     // An owner's boat without its OK is always amber.
-    expect(readinessChips({ ...later, ownerIsHouse: false }, W)[0]).toEqual({
+    expect(readinessChips({ ...later, ownerIsHouse: false }, NOW)[0]).toEqual({
       label: "Waiting on owner",
       missing: true,
     });
   });
 
   it("a balance not yet due isn't missing", () => {
-    expect(readinessChips(departure({ balanceCents: 50050 }), W)[2]).toEqual({
+    expect(readinessChips(departure({ balanceCents: 50050 }), NOW)[2]).toEqual({
       label: "$501 due",
       missing: false,
     });

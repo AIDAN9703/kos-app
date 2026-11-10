@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { boats, customers, ownerAccounts, tripBoats, tripLines, trips } from "@/database/schema";
-import type { BookedVia, OwnerAnswerVia, OwnerApproval, TripStage } from "@/shared/domain/values";
+import type { BookedVia, OwnerAnswerVia, TripStage } from "@/shared/domain/values";
 import { tripTotalCents } from "@/shared/money";
 import { tripTimezoneSql, uniqueIds } from "./trip-sql";
 
@@ -35,7 +35,6 @@ export interface OwnerAskFacts {
   ownerAccountId: string;
   ownerName: string;
   ownerIsHouse: boolean;
-  ownerApproval: OwnerApproval;
   /** The owner's contact phone, for staff to call (never shown to brokers). */
   ownerPhone: string | null;
   /** The owner account agreed to texts (PORTALS 7.3). */
@@ -77,7 +76,6 @@ const columns = {
   ownerAccountId: tripBoats.ownerAccountId,
   ownerName: ownerAccounts.name,
   ownerIsHouse: ownerAccounts.isHouse,
-  ownerApproval: boats.ownerApproval,
   ownerPhone: ownerAccounts.contactPhone,
   ownerSmsConsentAt: ownerAccounts.smsConsentAt,
   startsAt: tripBoats.startsAt,

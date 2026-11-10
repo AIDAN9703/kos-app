@@ -93,11 +93,11 @@ export function guestStatus(trip: Trip, now: Date): { headline: string; body: st
         body: "We're checking the date with the boat. We'll email you a link to pay, usually within 24 hours. Nothing is charged until then.",
       };
     case "QUOTED": {
-      // PORTALS 7.9: on an Ask boat Pay waits for the owner's yes.
+      // A boat's owner said no: staff offer another boat before anything is paid.
       if (trip.payLock) {
         return {
-          headline: "Confirming your date with the boat",
-          body: "We'll email you as soon as you can pay.",
+          headline: "The boat can't make this date",
+          body: "We're finding you options and will be in touch.",
         };
       }
       if (money.clearingCents > 0) {
@@ -145,7 +145,13 @@ export function guestStatus(trip: Trip, now: Date): { headline: string; body: st
       }
       if (money.balanceCents > 0) {
         const due = money.dueDate ? dueDateLabel(money.dueDate) : "before the trip";
-        return { headline: "You're booked", body: `The balance of ${balance} is due ${due}.` };
+        // Confirmed only once KOS has confirmed with the boat (Luke's B21).
+        return trip.stage === "RESERVED"
+          ? {
+              headline: "Your date is reserved",
+              body: `We're confirming it with the boat. The balance of ${balance} is due ${due}.`,
+            }
+          : { headline: "You're booked", body: `The balance of ${balance} is due ${due}.` };
       }
       if (trip.stage === "RESERVED") {
         return {
@@ -224,7 +230,7 @@ export function guestTimeline(trip: Trip, now: Date): TimelineStep[] {
   let steps: { label: string; detail: string | null; done: boolean; late?: boolean }[];
 
   if (trip.stage === "REQUESTED" || trip.stage === "QUOTED") {
-    // A price the guest can pay; an Ask boat's owner hasn't said yes to the date yet.
+    // A price the guest can pay, unless a boat's owner said no to the date.
     const priced = trip.stage === "QUOTED" && !trip.payLock;
     const deposit = money.options.find((o) => o.option === "DEPOSIT");
     const full = money.options.find((o) => o.option === "FULL");

@@ -135,6 +135,7 @@ export function sampleCharter(over: Partial<OwnerCharterNote> = {}): OwnerCharte
     guestCount: 8,
     occasion: "Anniversary",
     place: "Miami Beach Marina",
+    booked: false,
     guest: { name: "Maria Lopez", email: "maria@example.com", phone: "+1 (305) 555-0142" },
     guestPriceCents: 310_000,
     payCents: 240_000,
@@ -265,11 +266,7 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
   "captain.trip_cancelled": { sheet: sampleSheet(), why: "CANCELLED" },
   "owner.confirm_request": { charter: sampleCharter(), answerBy: "Fri 2:15 PM", changed: null },
   "owner.confirm_reminder": { charter: sampleCharter(), answerBy: "Fri 2:15 PM", changed: null },
-  "owner.new_booking": { charter: sampleCharter(), canDecline: true },
-  "owner.trip_changed": {
-    charter: sampleCharter(),
-    changed: "was Sat 10 AM-2 PM, now Sat 11 AM-3 PM",
-  },
+  "owner.new_booking": { charter: sampleCharter({ booked: true }), answerBy: null },
   "owner.trip_cancelled": { charter: sampleCharter(), dropped: false, booked: true },
   "owner.answer_recorded": {
     charter: sampleCharter(),
@@ -323,14 +320,28 @@ export const VARIANTS: TemplateSample[] = [
     replyWithinHours: 24,
   }),
   sample("guest.request_received", "a party, no owner to wait on", { trip: PARTY_TRIP }),
-  sample("owner.confirm_request", "a manager's copy, asked again on a change", {
-    charter: sampleCharter({ ownerName: null, payCents: null, occasion: null, place: null }),
-    answerBy: "Fri 2:15 PM",
-    changed: "was Sat 10 AM-2 PM, now Sat 1-5 PM",
+  sample(
+    "owner.confirm_request",
+    "a manager's copy, asked again on a change after the guest paid",
+    {
+      charter: sampleCharter({
+        ownerName: null,
+        payCents: null,
+        occasion: null,
+        place: null,
+        booked: true,
+      }),
+      answerBy: "Fri 2:15 PM",
+      changed: "was Sat 10 AM-2 PM, now Sat 1-5 PM",
+    }
+  ),
+  sample("owner.new_booking", "a manager's copy", {
+    charter: sampleCharter({ payCents: null, booked: true }),
+    answerBy: null,
   }),
-  sample("owner.new_booking", "an Ask boat's owner, who already said yes", {
-    charter: sampleCharter({ payCents: null }),
-    canDecline: false,
+  sample("owner.new_booking", "paid while the ask is running", {
+    charter: sampleCharter({ booked: true }),
+    answerBy: "Fri 2:15 PM",
   }),
   sample("owner.trip_cancelled", "a boat dropped before it was booked", {
     charter: sampleCharter(),

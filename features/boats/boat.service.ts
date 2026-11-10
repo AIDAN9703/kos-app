@@ -37,7 +37,6 @@ import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import type { RegionId } from "@/shared/domain/values";
 import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
 import { InvalidFields, pgErrorCode, UserFacingError } from "@/shared/lib/errors";
-import { approvalToSave } from "./domain/owner-approval";
 import { inTransaction } from "@/shared/lib/use-case";
 import { allInFromCents, type RateFact } from "@/shared/money";
 
@@ -355,11 +354,10 @@ class BoatService {
     if (filters?.active !== undefined) where.push(eq(boats.active, filters.active));
     if (filters?.regionId) where.push(eq(boats.regionId, filters.regionId));
     if (filters?.ownerAccountId) where.push(eq(boats.ownerAccountId, filters.ownerAccountId));
-    if (filters?.ownerApproval) where.push(eq(boats.ownerApproval, filters.ownerApproval));
     if (filters?.noRate) where.push(sql`${cheapestRateSql} IS NULL`);
 
     const whereClause = and(...where);
-    const [rows, [{ value: totalCount, owners, approvals, fleetOnly }]] = await Promise.all([
+    const [rows, [{ value: totalCount, owners, fleetOnly }]] = await Promise.all([
       db
         .select({
           id: boats.id,
@@ -375,7 +373,6 @@ class BoatService {
           regionId: boats.regionId,
           ownerName: ownerAccounts.name,
           ownerIsHouse: ownerAccounts.isHouse,
-          ownerApproval: boats.ownerApproval,
           listingStatus: boats.listingStatus,
           fromCents: sql<number | null>`${cheapestRateSql}`.mapWith((v: unknown) => (v == null ? null : Number(v))),
         })
@@ -389,8 +386,6 @@ class BoatService {
         .select({
           value: count(),
           owners: sql<number>`count(distinct ${boats.ownerAccountId})`.mapWith(Number),
-          // A KOS fleet boat is never asked, so the fleet is its own kind (ownerApproval()).
-          approvals: sql<number>`count(distinct case when ${ownerAccounts.isHouse} then 'fleet' else ${boats.ownerApproval}::text end)`.mapWith(Number),
           fleetOnly: sql<boolean>`coalesce(bool_and(${ownerAccounts.isHouse}), true)`.mapWith(Boolean),
         })
         .from(boats)
@@ -409,11 +404,8 @@ class BoatService {
       page,
       limit,
       totalPages: Math.ceil(totalCount / limit),
-      // One owner's boats still name the owner and the approval, unless the filter already does.
-      columns: {
-        owner: owners > 1 || (!fleetOnly && !filters?.ownerAccountId),
-        approval: approvals > 1 || (!fleetOnly && !filters?.ownerApproval),
-      },
+      // One owner's boats still name the owner, unless the filter already does.
+      columns: { owner: owners > 1 || (!fleetOnly && !filters?.ownerAccountId) },
     };
   }
 
@@ -456,15 +448,15 @@ class BoatService {
   /**
    * A new boat from the New boat sheet. It starts hidden, at the default
    * markup and turnaround, with no rates: staff finish it on its boat page,
-   * then turn it on. A KOS fleet boat is saved as pre-approved (7.1).
+   * then turn it on.
    */
   async createBoat(input: CreateBoatInput): Promise<{ id: string }> {
-    const { make, model, ownerApproval, ...values } = input;
+    const { make, model, ...values } = input;
     // Admins pick or type names; new makes and models they add count as checked.
     const { makeId, modelId } = await resolveMakeAndModel({ make, model }, { canAdd: true });
     return inTransaction(async (tx) => {
       const [owner] = await tx
-        .select({ isHouse: ownerAccounts.isHouse })
+        .select({ id: ownerAccounts.id })
         .from(ownerAccounts)
         .where(eq(ownerAccounts.id, values.ownerAccountId))
         .limit(1);
@@ -477,7 +469,6 @@ class BoatService {
           modelId,
           features: [],
           active: false,
-          ownerApproval: approvalToSave(owner.isHouse, ownerApproval),
         })
         .returning({ id: boats.id });
       return row;

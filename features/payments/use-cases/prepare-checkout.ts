@@ -79,9 +79,9 @@ export const prepareCheckout: UseCase<
     );
   }
   const money = tripMoney(facts, localDate(ctx.now, context.timezone));
-  // On an Ask boat the guest pays only after the owner says yes (PORTALS 7, 14.1).
+  // The guest may pay before the owner answers, but not for a boat that said no (Luke's B36).
   const ownerLock = ownerPayLock(await getTripOwnerAskFacts(ctx.tx, trip.id), money.receivedCents);
-  if (ownerLock) throw new ConflictError(`${ownerLock} You can pay once the boat says yes.`);
+  if (ownerLock) throw new ConflictError(ownerLock);
   const offer = money.options.find((o) => o.option === input.option);
   if (!offer) {
     throw new ConflictError("That payment option isn't available any more. Reload the page.");

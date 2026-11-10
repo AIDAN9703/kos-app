@@ -6,7 +6,7 @@ import { GlassPanel } from "@/shared/admin/components/glass";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
-import { answerByLine, charterParty, charterWhen, lateLine } from "../owner-charter-page";
+import { answerByLine, askNote, charterParty, charterWhen, lateLine } from "../owner-charter-page";
 import { BOAT_FALLBACK_IMAGE } from "../owner-presentation";
 import { AnswerButtons } from "./AnswerButtons";
 
@@ -85,9 +85,7 @@ export function RequestCard({
         </div>
         <p className="flex items-start gap-2 text-[13px] leading-snug text-muted-foreground">
           <Info aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          {notBooked
-            ? "Not booked yet: the guest pays after you say yes"
-            : "Booked, and the charter changed: confirm you can still do it"}
+          {askNote(!notBooked)}
         </p>
         {v.payCents !== null || v.guestPriceCents !== null || late || v.answer.dueAt ? (
           <div className="flex flex-col gap-1.5 border-y border-glass-border py-3">
@@ -128,6 +126,7 @@ export function RequestCard({
           via={{ kind: "portal", tripBoatId: v.tripBoatId }}
           boatName={v.boatName}
           dayLabel={formatBoatLocal(v.startsAt, v.timezone, "MMM d")}
+          booked={!notBooked}
           readOnly={readOnly}
           className="sm:max-w-md"
         />

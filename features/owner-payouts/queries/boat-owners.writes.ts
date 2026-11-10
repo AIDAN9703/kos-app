@@ -1,7 +1,6 @@
 import { inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { boats } from "@/database/schema";
-import type { OwnerApproval } from "@/shared/domain/values";
 
 /**
  * boat.owner_account_id, for moving boats to another owner (rule 11.8).
@@ -24,19 +23,3 @@ export async function setBoatsOwner(
     .where(inArray(boats.id, boatIds));
 }
 
-/**
- * boat.owner_approval for boats moved to another owner (PORTALS 7.1): KOS
- * fleet always pre-approved, any other owner as staff chose. The table's
- * check refuses Ask on an Instant Book boat; the move checks it first.
- */
-export async function setBoatsApproval(
-  tx: Tx,
-  boatIds: string[],
-  ownerApproval: OwnerApproval
-): Promise<void> {
-  if (boatIds.length === 0) return;
-  await tx
-    .update(boats)
-    .set({ ownerApproval, updatedAt: sql`now()` })
-    .where(inArray(boats.id, boatIds));
-}

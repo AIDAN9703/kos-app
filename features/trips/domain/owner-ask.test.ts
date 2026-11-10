@@ -9,7 +9,7 @@ import {
   inQuietHours,
   needsOwnerYes,
   ownerAnswerState,
-  ownerAskMode,
+  ownerAskable,
   ownerOnCharter,
   ownerPayLock,
   ownerTextAllowed,
@@ -28,11 +28,10 @@ const ask = (now: Date, startsAt: Date, baseHours = 24) =>
   planOwnerAsk({ now, startsAt, timezone: MIAMI, baseHours });
 
 describe("which boats ask (PORTALS 7.1)", () => {
-  it("never asks KOS fleet or a pre-approved boat; asks an Ask boat until it says yes", () => {
-    expect(ownerAskMode({ ownerIsHouse: true, ownerApproval: "ASK" })).toBe("AUTO");
-    expect(ownerAskMode({ ownerIsHouse: false, ownerApproval: "PRE_APPROVED" })).toBe("AUTO");
-    expect(ownerAskMode({ ownerIsHouse: false, ownerApproval: "ASK" })).toBe("ASK");
-    const boat = { ownerIsHouse: false, ownerApproval: "ASK" as const, ownerConfirmedAt: null, removedAt: null };
+  it("needs every boat's yes, KOS fleet's too, and asks every owner's boat by link", () => {
+    expect(ownerAskable({ ownerIsHouse: false })).toBe(true);
+    expect(ownerAskable({ ownerIsHouse: true })).toBe(false);
+    const boat = { ownerConfirmedAt: null, removedAt: null };
     expect(needsOwnerYes(boat)).toBe(true);
     expect(needsOwnerYes({ ...boat, ownerConfirmedAt: at(1, 9) })).toBe(false);
     expect(needsOwnerYes({ ...boat, removedAt: at(1, 9) })).toBe(false);
@@ -161,17 +160,22 @@ describe("where an answer stands", () => {
   });
 });
 
-describe("pay after yes (7, 14.1)", () => {
-  const ask = { ownerIsHouse: false, ownerApproval: "ASK" as const, ownerConfirmedAt: null, removedAt: null };
-  it("locks the first payment while an Ask boat waits on its owner", () => {
-    expect(ownerPayLock([ask], 0)).toBe("Confirming your date with the boat.");
-    expect(ownerPayLock([{ ...ask, ownerConfirmedAt: at(2, 9) }], 0)).toBeNull();
-    expect(ownerPayLock([{ ...ask, ownerApproval: "PRE_APPROVED" }], 0)).toBeNull();
-    expect(ownerPayLock([{ ...ask, ownerIsHouse: true }], 0)).toBeNull();
+describe("paying before the owner answers (B36)", () => {
+  const waiting = { ownerDeclinedAt: null, removedAt: null };
+  const no = { ownerDeclinedAt: at(2, 9), removedAt: null };
+  it("lets the guest pay while the owner hasn't answered", () => {
+    expect(ownerPayLock([waiting], 0)).toBeNull();
   });
 
-  it("never locks a booked trip's balance after a change cleared the OK", () => {
-    expect(ownerPayLock([ask], 50_000)).toBeNull();
+  it("holds the first payment once an owner said no, unless that boat left the trip", () => {
+    expect(ownerPayLock([waiting, no], 0)).toBe(
+      "The boat can't make this date. We're finding you options."
+    );
+    expect(ownerPayLock([{ ...no, removedAt: at(2, 10) }], 0)).toBeNull();
+  });
+
+  it("never locks a booked trip's balance", () => {
+    expect(ownerPayLock([no], 50_000)).toBeNull();
   });
 });
 

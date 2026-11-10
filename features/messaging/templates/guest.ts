@@ -370,7 +370,7 @@ export const guestTemplates = {
               nextSteps([
                 confirmed
                   ? "Your trip is confirmed."
-                  : "We check your date with the boat and email your confirmation, usually the same day.",
+                  : "We're confirming your date with the boat and will email your confirmation, usually the same day.",
                 QUESTIONS,
                 NEED_US_SOONER,
               ]),

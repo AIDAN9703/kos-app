@@ -1,14 +1,15 @@
 /**
  * Owner confirmation, end to end (PORTALS 7, 10.1 rows 6–19), against a real
- * database: the ask and its hold, AUTO for KOS fleet and pre-approved boats,
- * the reminder and the deadline in the tick, a late yes, a no with blocks,
- * asking again, an owner's STOP, the cancel notice, and pay after the yes.
+ * database: the ask and its hold, the quote sent with the ask, paying before
+ * the yes, the ask after payment and nothing recorded on its own, the
+ * reminder and the deadline in the tick, a late yes, a no with blocks,
+ * asking again, an owner's STOP, and the cancel notice.
  * Mail goes to the outbox; texts never leave (ALLOW_REAL_SMS is never set).
  */
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { db } from "@/database/client";
-import { boats, ownerAccountMembers, ownerAccounts, tripBoats, users } from "@/database/schema";
+import { boatRates, ownerAccountMembers, ownerAccounts, tripBoats, users } from "@/database/schema";
 import { recordSmsKeyword } from "@/features/customers/use-cases";
 import { ownerAskJobs } from "@/features/jobs/jobs/owner-asks";
 import { ownerRecipients } from "@/features/owner-accounts/queries/owner-recipients.reads";
@@ -17,6 +18,7 @@ import { sweepExpiredHolds } from "@/features/availability/use-cases/sweep-expir
 import { ownerAnswerUrl, ownerLinkSeed } from "@/features/trips/owner-link";
 import {
   answerByLink,
+  answerForOwner,
   answerInPortal,
   askOwnerAgain,
 } from "@/features/trips/use-cases/answer-owner";
@@ -162,11 +164,37 @@ describe("the ask (7.2–7.5)", () => {
     const { paymentId } = await openCheckout(req.tripId, req.guest.actor, "DEPOSIT");
     expect(paymentId).toBeTruthy();
   });
+
+  it("asks at once even before the owner's pay is set, with no You'd earn (B33)", async () => {
+    const owner = await askingOwner();
+    await inTransaction((tx) =>
+      tx.update(boatRates).set({ ownerNetCents: null }).where(eq(boatRates.boatId, owner.boat.boatId))
+    );
+    const req = await websiteRequest(owner.boat.boatId, daytime());
+    const [tb] = await tripBoatsOf(req.tripId);
+    expect(tb.ownerPayCents).toBeNull();
+    expect(tb.ownerAskedAt?.getTime()).toBe(daytime().getTime());
+    const rows = await messagesKeyed(`owner_ask:${tb.id}:`);
+    expect(rows.map((r) => r.channel).sort()).toEqual(["EMAIL", "SMS"]);
+    for (const r of rows) {
+      expect((r.data as { payload: { charter: OwnerCharterNote } }).payload.charter.payCents).toBeNull();
+    }
+  });
+
+  it("asks nobody by link for a KOS fleet boat: staff call its owner", async () => {
+    const req = await websiteRequest((await makeBoat()).boatId, daytime());
+    const [tb] = await tripBoatsOf(req.tripId);
+    expect(tb).toMatchObject({ ownerAskedAt: null, ownerAnswerDueAt: null });
+    expect(await messagesKeyed(`owner_ask:${tb.id}:`)).toEqual([]);
+    const [received] = await messagesKeyed(`request_received:${req.tripId}`);
+    expect((received.data as { payload: { hearBy: string | null } }).payload.hearBy).toBeNull();
+  });
 });
 
-describe("Ask {owner} and send (7.2.2)", () => {
-  it("asks instead of quoting, and the owner's yes in the portal sends the quote", async () => {
+describe("Ask {owner} and send (7.2.2, B36)", () => {
+  it("sends the quote at once and asks the owner with it; the guest may pay before the yes", async () => {
     const staff = await makeStaff();
+    const guest = await makeGuest();
     const owner = await askingOwner();
     const window = tripWindow(30);
     const made = await runUseCase(
@@ -180,11 +208,17 @@ describe("Ask {owner} and send (7.2.2)", () => {
       staff.actor,
       { now: daytime() }
     );
-    expect((await tripRow(made.tripId))?.stage).toBe("REQUESTED");
+    expect((await tripRow(made.tripId))?.stage).toBe("QUOTED");
     const [tb] = await tripBoatsOf(made.tripId);
+    expect(tb.ownerAskedAt?.getTime()).toBe(daytime().getTime());
     expect(tb.ownerAnswerDueAt).toBeInstanceOf(Date);
+    expect(tb.ownerConfirmedAt).toBeNull();
+    // One hold, the quote's.
     expect(await busyRowsOf(owner.boat.boatId)).toEqual([expect.objectContaining({ kind: "QUOTE_HOLD" })]);
-    expect(await messagesKeyed(`trip_link:${made.tripId}:`)).toEqual([]);
+    expect(await messagesKeyed(`trip_link:${made.tripId}:`)).toHaveLength(1);
+    const ask = (await messagesKeyed(`owner_ask:${tb.id}:`)).find((m) => m.channel === "EMAIL");
+    expect((ask?.data as { payload: { charter: OwnerCharterNote } }).payload.charter.booked).toBe(false);
+    expect((await openCheckout(made.tripId, guest.actor, "DEPOSIT")).paymentId).toBeTruthy();
 
     // A manager in the portal may answer: confirming involves no money (4.3).
     const someone = await makeGuest();
@@ -200,17 +234,41 @@ describe("Ask {owner} and send (7.2.2)", () => {
     ).rejects.toThrow("That charter isn't there.");
     expect(await runUseCase(answerInPortal, { tripBoatId: tb.id, answer: "YES" }, manager)).toMatchObject({
       outcome: "YES",
-      quoteSent: true,
+      quoteSent: false,
     });
     expect((await tripRow(made.tripId))?.stage).toBe("QUOTED");
     const [after] = await tripBoatsOf(made.tripId);
     expect(after).toMatchObject({ ownerAnsweredVia: "PORTAL", ownerConfirmedByUserId: someone.userId });
     expect(await messagesKeyed(`trip_link:${made.tripId}:`)).toHaveLength(1);
   });
+
+  it("never asks a KOS fleet boat by link; staff's OK on the send covers it", async () => {
+    const staff = await makeStaff();
+    const fleet = await makeBoat();
+    const send = async (ownerOk?: { via: "PHONE" }) =>
+      runUseCase(
+        createTrip,
+        {
+          customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
+          boats: [{ boatId: fleet.boatId, ...tripWindow(30 + (ownerOk ? 1 : 0)), guestCount: 6 }],
+          channel: "PHONE",
+          send: { email: false, sms: false },
+          ownerOk,
+        },
+        staff.actor,
+        { now: daytime() }
+      );
+    const [unasked] = await tripBoatsOf((await send()).tripId);
+    expect(unasked).toMatchObject({ ownerAskedAt: null, ownerConfirmedAt: null });
+    expect(await messagesKeyed(`owner_ask:${unasked.id}:`)).toEqual([]);
+    const [recorded] = await tripBoatsOf((await send({ via: "PHONE" })).tripId);
+    expect(recorded).toMatchObject({ ownerAnsweredVia: "PHONE", ownerAskedAt: null });
+    expect(recorded.ownerConfirmedAt).toBeInstanceOf(Date);
+  });
 });
 
-describe("pay after the yes (7, 14.1)", () => {
-  it("locks a quoted trip's first payment while an Ask boat waits on its owner again", async () => {
+describe("paying before the owner answers (B36)", () => {
+  it("takes the deposit while the owner is asked again, and holds it once the owner says no", async () => {
     const staff = await makeStaff();
     const guest = await makeGuest();
     const owner = await askingOwner();
@@ -228,66 +286,168 @@ describe("pay after the yes (7, 14.1)", () => {
     expect(tb.ownerAskedAt?.getTime()).toBe(daytime().getTime());
     const asked = (await eventsOf(trip.tripId, EVENT_TYPES.OWNER_ASKED))[0];
     expect((asked.data as { changed: string }).changed).toMatch(/^was .*, now /);
-    await expect(openCheckout(trip.tripId, guest.actor, "DEPOSIT")).rejects.toThrow(
-      "Confirming your date with the boat."
-    );
-
-    await runUseCase(answerByLink, { token: await tokenOf(tb.id), answer: "YES" }, LINK);
-    expect((await tripRow(trip.tripId))?.stage).toBe("QUOTED");
     expect((await openCheckout(trip.tripId, guest.actor, "DEPOSIT")).paymentId).toBeTruthy();
+
+    // A no before anything is paid: the guest can't pay for a boat that can't go.
+    await runUseCase(
+      answerByLink,
+      { token: await tokenOf(tb.id), answer: "NO", reason: "OWNER_USE", blockDates: false },
+      LINK
+    );
+    await expect(openCheckout(trip.tripId, guest.actor, "DEPOSIT")).rejects.toThrow(
+      "The boat can't make this date. We're finding you options."
+    );
   });
 });
 
-describe("AUTO (7.1, 7.11)", () => {
-  it("records KOS fleet's and a pre-approved owner's OK when the trip is reserved, telling only the owner", async () => {
+describe("after payment (7.11, B33): nothing is recorded on its own", () => {
+  const pay = (staff: Awaited<ReturnType<typeof makeStaff>>, tripId: string, now?: Date) =>
+    runUseCase(
+      recordManualPayment,
+      {
+        tripId,
+        amountCents: DEPOSIT_CENTS,
+        method: "ZELLE",
+        receivedAt: new Date(),
+        reference: "zelle-ref",
+        idempotencyKey: unique("zelle"),
+      },
+      staff.actor,
+      now ? { now } : undefined
+    );
+
+  it("asks an owner who hasn't answered once the guest pays, and a no keeps the trip booked", async () => {
     const staff = await makeStaff();
     const owner = await askingOwner();
-    await inTransaction((tx) =>
-      tx.update(boats).set({ ownerApproval: "PRE_APPROVED" }).where(eq(boats.id, owner.boat.boatId))
+    const made = await runUseCase(
+      createTrip,
+      {
+        customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
+        boats: [{ boatId: owner.boat.boatId, ...tripWindow(30), guestCount: 6 }],
+        channel: "PHONE",
+        send: { email: false, sms: false },
+      },
+      staff.actor,
+      { now: daytime() }
     );
-    const fleetBoat = await makeBoat();
-    for (const boatId of [owner.boat.boatId, fleetBoat.boatId]) {
-      const trip = await makeQuotedTrip(staff.actor, boatId);
-      const [quoted] = await tripBoatsOf(trip.tripId);
-      expect(quoted.ownerConfirmedAt).toBeNull();
-      await runUseCase(
-        recordManualPayment,
-        {
-          tripId: trip.tripId,
-          amountCents: DEPOSIT_CENTS,
-          method: "ZELLE",
-          receivedAt: new Date(),
-          reference: "zelle-ref",
-          idempotencyKey: unique("zelle"),
-        },
-        staff.actor
-      );
-      const [tb] = await tripBoatsOf(trip.tripId);
-      expect((await tripRow(trip.tripId))?.stage).toBe("RESERVED");
-      expect(tb.ownerAnsweredVia).toBe("AUTO");
-      const told = await messagesKeyed(`owner_new_booking:${tb.id}:`);
-      if (boatId === fleetBoat.boatId) {
-        expect(told).toEqual([]);
-        expect(tb.ownerAskedAt).toBeNull();
-      } else {
-        expect(told).toEqual([
-          expect.objectContaining({ template: "owner.new_booking", toAddress: owner.email }),
-        ]);
-        // The notice's "Can't do it" link is seeded by the moment they were told.
-        expect(tb.ownerAskedAt).toBeInstanceOf(Date);
-        // Can't do it after payment: recorded, the trip stays booked, nothing blocked (7.11).
-        const no = await runUseCase(
-          answerByLink,
-          { token: await tokenOf(tb.id), answer: "NO", reason: "BOOKED_ELSEWHERE" },
-          LINK
-        );
-        expect(no).toEqual({ outcome: "NO", blocked: false });
-        expect((await tripRow(trip.tripId))?.stage).toBe("RESERVED");
-        expect((await busyRowsOf(owner.boat.boatId)).filter((b) => b.tripBoatId === null)).toEqual([]);
-        const [after] = await tripBoatsOf(trip.tripId);
-        expect(after).toMatchObject({ ownerConfirmedAt: null, ownerDeclineReason: "BOOKED_ELSEWHERE" });
-      }
+    const [first] = await tripBoatsOf(made.tripId);
+    // The ask ran out with no answer.
+    await inTransaction((tx) =>
+      tx
+        .update(tripBoats)
+        .set({ ownerAnswerDueAt: new Date(daytime().getTime() + 30 * 60_000) })
+        .where(eq(tripBoats.id, first.id))
+    );
+    const paidAt = new Date(daytime().getTime() + HOUR);
+    await pay(staff, made.tripId, paidAt);
+    expect((await tripRow(made.tripId))?.stage).toBe("RESERVED");
+    const [tb] = await tripBoatsOf(made.tripId);
+    expect(tb).toMatchObject({ ownerConfirmedAt: null, ownerAnsweredVia: null });
+    expect(tb.ownerAskedAt?.getTime()).toBe(paidAt.getTime());
+    const ask = (await messagesKeyed(`owner_ask:${tb.id}:${paidAt.toISOString()}`)).find(
+      (m) => m.channel === "EMAIL"
+    );
+    expect(ask).toMatchObject({ template: "owner.confirm_request", toAddress: owner.email });
+    expect((ask?.data as { payload: { charter: OwnerCharterNote } }).payload.charter.booked).toBe(true);
+    expect(await messagesKeyed(`owner_new_booking:${tb.id}:`)).toEqual([]);
+
+    // Can't do it after payment: recorded, the trip stays booked, nothing blocked (7.11).
+    const no = await runUseCase(
+      answerByLink,
+      { token: await tokenOf(tb.id), answer: "NO", reason: "BOOKED_ELSEWHERE" },
+      LINK,
+      { now: new Date(paidAt.getTime() + HOUR) }
+    );
+    expect(no).toEqual({ outcome: "NO", blocked: false });
+    expect((await tripRow(made.tripId))?.stage).toBe("RESERVED");
+    expect((await busyRowsOf(owner.boat.boatId)).filter((b) => b.tripBoatId === null)).toEqual([]);
+    expect((await eventsOf(made.tripId, EVENT_TYPES.OWNER_DECLINED))[0].summary).toMatch(
+      /can't do it: Booked elsewhere \(by link\)$/
+    );
+  });
+
+  it("tells an owner whose ask is still running that the guest paid, keeps their link, and takes their yes", async () => {
+    const staff = await makeStaff();
+    const owner = await askingOwner();
+    const made = await runUseCase(
+      createTrip,
+      {
+        customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
+        boats: [{ boatId: owner.boat.boatId, ...tripWindow(30), guestCount: 6 }],
+        channel: "PHONE",
+        send: { email: false, sms: false },
+      },
+      staff.actor,
+      { now: daytime() }
+    );
+    const [asked] = await tripBoatsOf(made.tripId);
+    const token = await tokenOf(asked.id);
+    const paidAt = new Date(daytime().getTime() + HOUR);
+    await pay(staff, made.tripId, paidAt);
+    expect((await tripRow(made.tripId))?.stage).toBe("RESERVED");
+    const [tb] = await tripBoatsOf(made.tripId);
+    // Not asked again: the first ask and its link stand.
+    expect(tb.ownerAskedAt?.getTime()).toBe(daytime().getTime());
+    const asks = await messagesKeyed(`owner_ask:${tb.id}:`);
+    expect(asks.length).toBeGreaterThan(0);
+    for (const m of asks) {
+      expect(m.dedupeKey.startsWith(`owner_ask:${tb.id}:${daytime().toISOString()}:to:`)).toBe(true);
     }
+    const told = await messagesKeyed(`owner_new_booking:${tb.id}:`);
+    expect(told).toEqual([
+      expect.objectContaining({ template: "owner.new_booking", channel: "EMAIL", toAddress: owner.email }),
+    ]);
+    const payload = (told[0].data as { payload: { charter: OwnerCharterNote; answerBy: string | null } })
+      .payload;
+    expect(payload.charter.booked).toBe(true);
+    expect(payload.answerBy).toBeTruthy();
+    expect(payload.charter.url).toContain(`/o/${token}`);
+
+    expect(
+      await runUseCase(answerByLink, { token, answer: "YES" }, LINK, {
+        now: new Date(paidAt.getTime() + HOUR),
+      })
+    ).toMatchObject({ outcome: "YES" });
+    expect((await tripBoatsOf(made.tripId))[0].ownerAnsweredVia).toBe("LINK");
+    expect(await messagesKeyed(`owner_new_booking:${tb.id}:`)).toHaveLength(1);
+  });
+
+  it("leaves a KOS fleet boat's OK to staff, and tells an owner who said yes it's booked", async () => {
+    const staff = await makeStaff();
+    const fleetTrip = await runUseCase(
+      createTrip,
+      {
+        customer: { name: "Test Guest", email: `${unique("customer")}@guests.test`, source: "staff" },
+        boats: [{ boatId: (await makeBoat()).boatId, ...tripWindow(30), guestCount: 6 }],
+        channel: "PHONE",
+        send: { email: false, sms: false },
+      },
+      staff.actor
+    );
+    await pay(staff, fleetTrip.tripId);
+    expect((await tripRow(fleetTrip.tripId))?.stage).toBe("RESERVED");
+    const [fleet] = await tripBoatsOf(fleetTrip.tripId);
+    expect(fleet).toMatchObject({ ownerConfirmedAt: null, ownerAnsweredVia: null, ownerAskedAt: null });
+    expect(await messagesKeyed(`owner_ask:${fleet.id}:`)).toEqual([]);
+    // Staff call the real owner and record it.
+    expect(
+      await runUseCase(
+        answerForOwner,
+        { tripBoatId: fleet.id, via: "PHONE", answer: "YES" },
+        staff.actor
+      )
+    ).toMatchObject({ outcome: "YES" });
+    expect((await tripBoatsOf(fleetTrip.tripId))[0].ownerAnsweredVia).toBe("PHONE");
+
+    const owner = await askingOwner();
+    const said = await makeQuotedTrip(staff.actor, owner.boat.boatId);
+    await pay(staff, said.tripId);
+    const [tb] = await tripBoatsOf(said.tripId);
+    expect(tb.ownerAnsweredVia).toBe("PHONE");
+    expect(await messagesKeyed(`owner_new_booking:${tb.id}:`)).toEqual([
+      expect.objectContaining({ template: "owner.new_booking", toAddress: owner.email }),
+    ]);
+    expect(await messagesKeyed(`owner_ask:${tb.id}:`)).toEqual([]);
   });
 });
 

@@ -4,7 +4,6 @@ import type {
 } from "@/features/owner-accounts/owner-accounts.types";
 import type {
   BlockKind,
-  OwnerApproval,
   PayoutMethod,
   PayoutStatus,
   RateUnit,
@@ -99,9 +98,6 @@ export interface OwnerBoatDetail extends OwnerBoat {
   insuranceInfo: string | null;
   /** The uploaded policy (PDF or photo). */
   insuranceDocumentUrl: string | null;
-  /** Ask before each booking, or pre-approved (Rates and rules, PORTALS 4.2). */
-  ownerApproval: OwnerApproval;
-  instantBook: boolean;
   rates: OwnerRate[];
   /** Blocks that haven't ended yet, soonest first. */
   blocks: OwnerBlock[];

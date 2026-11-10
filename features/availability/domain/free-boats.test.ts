@@ -24,8 +24,6 @@ function rate(p: Partial<RateFact> & Pick<RateFact, "guestPriceCents">): RateFac
 
 function boat(p: Partial<FleetBoatFacts> & Pick<FleetBoatFacts, "boatId" | "name">): FleetBoatFacts {
   return {
-    // As 0091 set them: an Instant Book boat is pre-approved, every other boat asks.
-    ownerApproval: p.instantBook ? "PRE_APPROVED" : "ASK",
     active: true,
     regionId: "miami",
     timezone: MIAMI,
@@ -118,7 +116,7 @@ describe("findFreeBoats", () => {
     });
     expect(byName.Sundance.quote).toMatchObject({ allInCents: 379_564, kosKeepsCents: 54_564, keepsPercent: "14.4%" });
     expect(byName["Sea Major"].quote).toMatchObject({ allInCents: 332_768, ownerPayCents: 0, kosKeepsCents: 307_768 });
-    expect(free.map((f) => f.approval)).toEqual(["asks", "fleet", "pre-approved"]);
+    expect(free.map((f) => f.approval)).toEqual(["asks", "fleet", "asks"]);
     expect(busy).toEqual([expect.objectContaining({ reason: "Busy 9 AM–3 PM" })]);
     expect(busy[0].boat.name).toBe("Wavelength");
   });
@@ -278,11 +276,9 @@ describe("nextFreeStart", () => {
 });
 
 describe("ownerApproval and unavailableReason", () => {
-  it("reads KOS fleet first, then Instant Book as pre-approved", () => {
-    expect(ownerApproval({ ownerIsHouse: true, ownerApproval: "ASK" })).toBe("fleet");
-    expect(ownerApproval({ ownerIsHouse: true, ownerApproval: "PRE_APPROVED" })).toBe("fleet");
-    expect(ownerApproval({ ownerIsHouse: false, ownerApproval: "PRE_APPROVED" })).toBe("pre-approved");
-    expect(ownerApproval({ ownerIsHouse: false, ownerApproval: "ASK" })).toBe("asks");
+  it("asks every owner's boat, Instant Book too; KOS fleet's owner isn't set up", () => {
+    expect(ownerApproval({ ownerIsHouse: true })).toBe("fleet");
+    expect(ownerApproval({ ownerIsHouse: false })).toBe("asks");
   });
 
   it("is null for a free boat", () => {

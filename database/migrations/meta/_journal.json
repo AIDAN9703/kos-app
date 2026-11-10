@@ -659,6 +659,13 @@
       "when": 1794034653454,
       "tag": "0097_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1794286849738,
+      "tag": "0098_no_pre_approved",
+      "breakpoints": true
     }
   ]
 }

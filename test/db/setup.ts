@@ -754,8 +754,6 @@ export async function makeBoat(
         regionId: "miami",
         active: true,
         instantBook: o.instantBook ?? false,
-        // As 0091 set them: KOS fleet and Instant Book boats are pre-approved; an owner's boat asks.
-        ownerApproval: o.instantBook || !o.ownerAccountId ? "PRE_APPROVED" : "ASK",
         turnaroundMinutes: 30,
       })
       .returning({ id: boats.id });

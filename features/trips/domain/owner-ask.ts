@@ -10,13 +10,12 @@ import {
   BOOKED_STAGES,
   type BlockKind,
   type OwnerAnswerVia,
-  type OwnerApproval,
   type OwnerDeclineReason,
   type TripStage,
 } from "@/shared/domain/values";
 
 /**
- * Owner confirmation (PORTALS 7): which boats ask, the answer window, quiet
+ * Owner confirmation (PORTALS 7): who can be asked, the answer window, quiet
  * hours, short notice, the hold, and what each viewer reads. Pure: the
  * clock and the time zone come in.
  */
@@ -24,40 +23,39 @@ import {
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** How a boat's OK is recorded (7.1): KOS fleet and pre-approved boats on their own. */
-export type OwnerAskMode = "AUTO" | "ASK";
+/**
+ * The words for a boat whose owner nobody can ask by link: a KOS fleet boat,
+ * whose real owner isn't set up on KOS yet. Staff call them and record the OK.
+ */
+export const OWNER_NOT_SET_UP = "Owner not set up: call them and record their OK";
 
-export function ownerAskMode(b: { ownerIsHouse: boolean; ownerApproval: OwnerApproval }): OwnerAskMode {
-  return b.ownerIsHouse || b.ownerApproval === "PRE_APPROVED" ? "AUTO" : "ASK";
+/**
+ * Every boat's owner confirms each booking (Luke's B33): nothing is recorded
+ * on its own. A boat still on the trip with no yes needs one.
+ */
+export function needsOwnerYes(b: { ownerConfirmedAt: Date | null; removedAt: Date | null }): boolean {
+  return b.removedAt === null && b.ownerConfirmedAt === null;
 }
 
-/** A boat still on the trip whose owner must say yes, and hasn't. */
-export function needsOwnerYes(b: {
-  ownerIsHouse: boolean;
-  ownerApproval: OwnerApproval;
-  ownerConfirmedAt: Date | null;
-  removedAt: Date | null;
-}): boolean {
-  return b.removedAt === null && b.ownerConfirmedAt === null && ownerAskMode(b) === "ASK";
+/** A boat whose owner can be asked by link and in the portal: any but KOS fleet (OWNER_NOT_SET_UP). */
+export function ownerAskable(b: { ownerIsHouse: boolean }): boolean {
+  return !b.ownerIsHouse;
 }
 
 /**
- * The pay-after-yes rule (7, 14.1): on an Ask boat the guest pays only after
- * the owner says yes. Only the first payment waits: a booked trip whose OK was
- * cleared by a change keeps taking the balance (7.2.3, the guest isn't
- * touched). The guest's words, or null when paying is fine.
+ * The guest may pay before the owner answers (Luke's B36), but not for a boat
+ * whose owner already said no: staff offer another boat first. Only the first
+ * payment waits: a booked trip keeps taking the balance. The guest's words,
+ * or null when paying is fine.
  */
 export function ownerPayLock(
-  boats: readonly {
-    ownerIsHouse: boolean;
-    ownerApproval: OwnerApproval;
-    ownerConfirmedAt: Date | null;
-    removedAt: Date | null;
-  }[],
+  boats: readonly { ownerDeclinedAt: Date | null; removedAt: Date | null }[],
   receivedCents: number
 ): string | null {
   if (receivedCents > 0) return null;
-  return boats.some(needsOwnerYes) ? "Confirming your date with the boat." : null;
+  return boats.some((b) => b.removedAt === null && b.ownerDeclinedAt !== null)
+    ? "The boat can't make this date. We're finding you options."
+    : null;
 }
 
 /** How long the owner has, by how soon the trip starts (7.4). */
@@ -250,7 +248,7 @@ export const ANSWER_VIA_WORDS: Record<OwnerAnswerVia, string> = {
   PORTAL: "in the portal",
   PHONE: "by phone",
   TEXT: "by text",
-  AUTO: "pre-approved",
+  AUTO: "automatically",
 };
 
 /** "11 AM", "11:30 AM". */

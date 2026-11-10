@@ -143,7 +143,7 @@ describe("the owner's OK and a captain first, then the payment", () => {
     const receipts = outside.emails.filter((e) => receiptIds.has(e.idempotencyKey));
     expect(receipts).toHaveLength(1);
     expect(receipts[0].text).toContain("Your trip is confirmed.");
-    expect(receipts[0].text).not.toContain("We check your date with the boat");
+    expect(receipts[0].text).not.toContain("We're confirming your date with the boat");
   });
 
   it("is Confirmed by a card deposit, once, however often Stripe's answer arrives", async () => {

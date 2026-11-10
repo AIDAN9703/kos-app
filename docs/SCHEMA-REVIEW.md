@@ -129,7 +129,7 @@ Two small fixes. The comment in `appSettings.table.ts` calls it a "Card processi
 - **What.** The house owner record should mean "KOS owns this boat, there's no owner to pay". Migration 0090 also parked every boat whose real owner isn't entered yet on that record. That's 223 of 225 boats (172 of 173 live); the other 2 belong to test owners. The real owners' names and phones are typed into `boat.owner_notes`, which the screen labels "Notes for staff" (112 boats).
 - **Why it matters.**
   - The app counts owner pay on a house boat as $0, and refuses to let staff enter any. So "KOS keeps" looks like the whole charter, reports overstate margins, and a broker's commission (a % of KOS keeps) comes out too high. Trial example: KOS-1003 has $4,500 of owner pay and a $4,500 payout recorded, but KOS keeps reads $5,692.50 instead of $1,192.50. A 10% broker would be owed about $569 instead of about $119.
-  - House boats are Pre-approved, so their real owners are never asked to confirm.
+  - Their real owners can't be asked by link. Since 2026-11-10 (0098) nothing is recorded on its own, so each booked fleet trip waits on staff to call the owner and record their OK ("Owner not set up").
   - Only 4 of 548 rates have an owner net, so the 15% markup does nothing on almost every boat.
 - **The change.**
   1. Build the "fleet share" you already decided (PORTALS open question 5, "Decided: yes"). Allow owner pay on house boats: lift the `HOUSE_OWNER_PAY` refusal in `price-boats.ts` and count it in `revenue.ts`. Statements and payouts keep skipping the house account, which `takesTransfers` already does. Fix the "house boats: always null" comment.

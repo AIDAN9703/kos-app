@@ -111,16 +111,6 @@ export async function removeMyCalendarAction(calendarId: string) {
   return run(() => ownerDoor.removeMyCalendar(calendarId), "Couldn't remove that calendar.", "Calendar removed.");
 }
 
-/** "Ask me before each booking", on or off. */
-export async function setMyBoatApprovalAction(raw: unknown) {
-  return run(
-    () => ownerDoor.setMyBoatApproval(raw),
-    "Couldn't save that.",
-    (r) => (r.changed ? "Saved. It applies to new requests." : "No change to save."),
-    boatIdOf(raw)
-  );
-}
-
 /** One listing row (photos, details, insurance): live at once, logged for the team. */
 export async function updateMyBoatListingAction(boatId: string, patch: unknown) {
   return run(

@@ -211,12 +211,12 @@ export async function moveBoatsToOwner(
 ): Promise<{ movedTrips: number }> {
   const me = await assertCan({ owner: ["edit"] });
   const toOwnerAccountId = id(accountId, "Owner");
-  const { boatIds, mode, ownerApproval } = parseOrThrow(moveBoatsSchema, input);
+  const { boatIds, mode } = parseOrThrow(moveBoatsSchema, input);
   const useCase =
     mode === "sale" ? accountUseCases.changeBoatOwner : accountUseCases.correctBoatOwner;
   const { movedTripBoatIds } = await runUseCase(
     useCase,
-    { boatIds, toOwnerAccountId, ownerApproval },
+    { boatIds, toOwnerAccountId },
     staffActor(me)
   );
   return { movedTrips: movedTripBoatIds.length };
@@ -239,7 +239,7 @@ export async function setOwnerTextsAgreed(
 
 /**
  * The Set owner sheet's save (PORTALS 9.8): the owner picked or created, the
- * boat moved, Ask or Pre-approved, and the nets, in one transaction
+ * boat moved, and the nets, in one transaction
  * (setBoatOwner). Then, for a new owner with Send invite on (and an email), the
  * invite email. `invited` is null when none was asked for.
  */
@@ -264,7 +264,6 @@ export async function setBoatOwner(
           }
         : null,
       mode: v.mode,
-      ownerApproval: v.ownerApproval,
       nets: v.nets,
     },
     staffActor(me)

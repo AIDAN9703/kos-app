@@ -133,7 +133,7 @@ export interface BoatForAdminSelect {
 /** A row in the admin boats table. */
 export type BoatListItem = Pick<
   BoatRow,
-  "id" | "name" | "category" | "capacity" | "lengthFt" | "active" | "featured" | "mainImage" | "createdAt" | "ownerAccountId" | "ownerApproval"
+  "id" | "name" | "category" | "capacity" | "lengthFt" | "active" | "featured" | "mainImage" | "createdAt" | "ownerAccountId"
 > & {
   regionId: RegionId | null;
   ownerName: string | null;
@@ -151,13 +151,12 @@ export interface PaginatedBoatsResponse {
   limit: number;
   totalPages: number;
   /**
-   * Whether the Owner and Owner approval columns say anything for the boats
-   * the filters find (every page, not just this one): they differ between
-   * them, or name one owner the filters don't already. Only KOS fleet boats,
-   * or one owner's boats filtered by that owner, would say the same on every
-   * row.
+   * Whether the Owner column says anything for the boats the filters find
+   * (every page, not just this one): it differs between them, or names one
+   * owner the filters don't already. Only KOS fleet boats, or one owner's
+   * boats filtered by that owner, would say the same on every row.
    */
-  columns: { owner: boolean; approval: boolean };
+  columns: { owner: boolean };
 }
 
 /** Everything about a boat for staff: its columns, rates with nets, add-ons, owner and map point. */

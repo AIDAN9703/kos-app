@@ -1,5 +1,5 @@
 import type { OwnerJobKind, OwnerLineTone } from "./domain/owner-job";
-import type { OwnerAnswerVia, OwnerApproval, OwnerDeclineReason } from "@/shared/domain/values";
+import type { OwnerAnswerVia, OwnerDeclineReason } from "@/shared/domain/values";
 import type { CustomerOption } from "@/features/customers/customer.types";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { Next } from "@/features/pipeline/domain/next-move";
@@ -106,11 +106,9 @@ export interface TripPageVM {
     captain: { userId: string; name: string } | null;
     crew: { userId: string; name: string; role: string | null }[];
     ownerConfirmedAt: Date | null;
-    /** How the owner answered (0091): link, portal, phone, text, or AUTO for KOS fleet and pre-approved boats. */
+    /** How the owner answered (0091): link, portal, phone or text (AUTO: an older yes recorded on its own). */
     ownerAnsweredVia: OwnerAnswerVia | null;
     ownerConfirmationNote: string | null;
-    /** Ask or Pre-approved (PORTALS 7.1). */
-    ownerApproval: OwnerApproval;
     /** Where the owner's OK stands as staff's job (ownerJob): what the owner line offers. */
     ownerJob: OwnerJobKind;
     ownerDeclineReason: OwnerDeclineReason | null;
@@ -287,9 +285,8 @@ export interface PricePreview {
     boatName: string;
     timezone: string;
     capacity: number;
+    /** KOS fleet: the owner isn't asked with the quote; staff record their OK (PORTALS 7.1). */
     ownerIsHouse: boolean;
-    /** The owner says yes before the quote goes (an Ask boat, PORTALS 7.1). */
-    asksOwner: boolean;
     /** The owner as this viewer says it: "Bayview", "KOS fleet", or "the owner" for brokers. */
     ownerLabel: string;
     /** What the boat's rates give for this length, or null (price it by hand). */

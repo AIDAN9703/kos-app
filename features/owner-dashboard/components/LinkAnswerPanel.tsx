@@ -18,14 +18,14 @@ export function LinkAnswerPanel({
   boatName,
   dayLabel,
   textsOn,
-  declineOnly = false,
+  booked,
 }: {
   token: string;
   boatName: string;
   dayLabel: string;
   textsOn: boolean;
-  /** A pre-approved owner told of a booking: Can't do it only (7.11). */
-  declineOnly?: boolean;
+  /** The guest has paid: nothing to block, and KOS confirms the booking after a yes. */
+  booked: boolean;
 }) {
   const [after, setAfter] = useState<{ outcome: AnswerOutcomeData; answer: "YES" | "NO" } | null>(
     null
@@ -40,7 +40,7 @@ export function LinkAnswerPanel({
         via={{ kind: "link", token }}
         boatName={boatName}
         dayLabel={dayLabel}
-        declineOnly={declineOnly}
+        booked={booked}
         onAnswered={(outcome, answer) => setAfter({ outcome, answer })}
       />
     );
@@ -51,7 +51,9 @@ export function LinkAnswerPanel({
     o.outcome === "YES"
       ? o.tripConfirmed
         ? "You said yes · the charter is confirmed"
-        : "You said yes · waiting on the guest to pay"
+        : booked
+          ? "You said yes · KOS confirms the booking"
+          : "You said yes · waiting on the guest to pay"
       : o.outcome === "NO"
         ? o.blocked
           ? "You said you can't do it · the dates are blocked"

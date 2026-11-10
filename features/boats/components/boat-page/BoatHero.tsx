@@ -3,8 +3,6 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink, Pencil, Plus } from "lucide-react";
-import { ApprovalChip } from "@/features/availability/components/FreeBoats";
-import { ownerApproval } from "@/features/availability/domain/free-boats";
 import type { BoatRatesEditorVM } from "@/features/boats/boat-rates.types";
 import { SetOwnerSheet } from "@/features/owner-accounts/components/admin/SetOwnerSheet";
 import type { OwnerAccountOption } from "@/features/owner-accounts/owner-accounts.types";
@@ -15,7 +13,6 @@ import {
   RecordTitle,
 } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
-import type { OwnerApproval } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money";
 import { BoatChip, BoatStatusChip } from "../BoatChips";
 import { BoatMenu } from "./BoatMenu";
@@ -32,7 +29,6 @@ export interface BoatHeroFacts {
   /** An owner's listing staff haven't put live yet. */
   awaitingSetup: boolean;
   instantBook: boolean;
-  ownerApproval: OwnerApproval;
   ownerAccountId: string;
   ownerName: string;
   ownerIsHouse: boolean;
@@ -46,10 +42,10 @@ const dollars = (cents: number) =>
 
 /**
  * The boat page's header (PORTALS 9.8), a GlassHero with the boat's photo
- * fading in on the right. RecordTitle: Live (or Hidden), Ask or Pre-approved
- * and Instant book over the name; the owner line under it (the pencil opens
- * the Set owner sheet). Then this year's booked and KOS keeps, each only
- * once there's money in it, and the actions: New trip on this boat (gold),
+ * fading in on the right. RecordTitle: Live (or Hidden) and Instant book
+ * over the name; the owner line under it (the pencil opens the Set owner
+ * sheet). Then this year's booked and KOS keeps, each only once there's
+ * money in it, and the actions: New trip on this boat (gold),
  * Public page while it's live (in ⋯ on a phone) and ⋯ (Hide, Delete).
  */
 export function BoatHero({
@@ -102,8 +98,6 @@ export function BoatHero({
           above={
             <>
               <BoatStatusChip active={boat.active} awaitingSetup={boat.awaitingSetup} />
-              {/* A KOS fleet boat is never asked; the owner line already says it's the fleet's. */}
-              {boat.ownerIsHouse ? null : <ApprovalChip approval={ownerApproval(boat)} />}
               {boat.instantBook ? <BoatChip tone="info">Instant book</BoatChip> : null}
             </>
           }
@@ -200,7 +194,6 @@ export function BoatHero({
           id: boat.id,
           name: boat.name,
           ownerAccountId: boat.ownerAccountId,
-          instantBook: boat.instantBook,
         }}
         rates={rates}
         owners={owners}

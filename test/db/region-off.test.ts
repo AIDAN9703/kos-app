@@ -44,7 +44,6 @@ beforeAll(async () => {
         ownerAccountId,
         regionId: OFF,
         active: false,
-        ownerApproval: "PRE_APPROVED",
       })
       .returning({ id: boats.id });
     return boat.id;

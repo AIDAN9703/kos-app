@@ -67,7 +67,6 @@ import { checkBoatWindow } from "./domain/boat-rules";
 import { confirmationGaps } from "./domain/confirmation";
 import { hideOtherBrokers } from "./domain/hide-brokers";
 import { hideOwnerNames } from "./domain/hide-owners";
-import { ownerAskMode } from "./domain/owner-ask";
 import { ownerJob, ownerLineWords } from "./domain/owner-job";
 import { moneyCardFacts } from "./domain/money-card-facts";
 import {
@@ -194,7 +193,6 @@ function ownerJobFacts(b: PageBoat, extras: TripPageExtras, stage: TripStage) {
   return {
     stage,
     ownerIsHouse: b.ownerIsHouse,
-    ownerApproval: x?.ownerApproval ?? ("ASK" as const),
     startsAt: b.startsAt,
     removedAt: b.removedAt,
     ownerOk: b.ownerConfirmedAt !== null,
@@ -467,13 +465,11 @@ function buildTripPage(
         ownerConfirmedAt: b.ownerConfirmedAt,
         ownerAnsweredVia: b.ownerAnsweredVia,
         ownerConfirmationNote: b.ownerConfirmationNote,
-        ownerApproval: answerFacts.ownerApproval,
         ownerJob: job.kind,
         ownerDeclineReason: b.ownerDeclinedAt ? b.ownerDeclineReason : null,
         ownerStatus: ownerLineWords({
           job,
           ownerIsHouse: b.ownerIsHouse,
-          ownerApproval: answerFacts.ownerApproval,
           ownerConfirmedAt: b.ownerConfirmedAt,
           ownerAnsweredVia: b.ownerAnsweredVia,
           askedAt: b.ownerAskedAt,
@@ -1027,7 +1023,6 @@ export async function previewPrice(
       timezone: f.timezone,
       capacity: f.capacity,
       ownerIsHouse: f.ownerIsHouse,
-      asksOwner: ask ? ownerAskMode(ask) === "ASK" : false,
       ownerLabel: ownerShortName(
         ownerNameFor(ask?.ownerName ?? "", f.ownerIsHouse, viewAll),
         f.ownerIsHouse

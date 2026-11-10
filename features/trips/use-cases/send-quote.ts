@@ -6,9 +6,9 @@ import type { RegionId, StaffAnswerVia } from "@/shared/domain/values";
 import { assertNoHardViolations, type RuleViolation } from "@/shared/lib/errors";
 import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import { requireActorCan } from "@/shared/lib/auth/actor";
-import { trySavepoint, type Ctx, type UseCase } from "@/shared/lib/use-case";
+import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { firstName } from "@/features/reports/domain/needs-you";
-import { needsOwnerYes } from "../domain/owner-ask";
+import { needsOwnerYes, ownerAskable } from "../domain/owner-ask";
 import { getTripOwnerAskFacts } from "../queries/owner-asks.reads";
 import { askOwnerNow, recordStaffYes } from "./owner-answer-steps";
 import { formatCents } from "@/shared/money";
@@ -189,54 +189,37 @@ export async function quoteTrip(
 
 /**
  * Staff press Send the quote, or Ask {owner} and send (PORTALS 7.2). Needs
- * trip:send. On a Requested trip with a boat whose owner must say yes first
- * (an Ask boat without a yes):
- * - with `ownerOk` ("I already have the owner's OK", by phone or text, trip:confirm),
- *   the yes is recorded for those owners and the quote goes now
- * - otherwise each of those owners is asked (unless an ask is already out)
- *   and the date held to their deadline; the quote, checked now, goes to the
- *   guest on the last yes (answerByLink and the other answers). `askedOwners`
- *   names them.
- * Everything else sends the quote as quoteTrip does.
+ * trip:send. The quote goes now: the guest may pay before the owner answers
+ * (Luke's B36). On a Requested trip, each boat without a yes:
+ * - with `ownerOk` ("I already have the owner's OK", by phone or text,
+ *   trip:confirm), the yes is recorded for every boat first, KOS fleet's too
+ * - otherwise each owner's boat is asked with the quote (unless an ask is
+ *   already out: Ask again is its own button, 7.2.4). The quote holds the
+ *   date. `askedOwners` names them. A KOS fleet boat's owner isn't asked by
+ *   link: staff record their OK.
  */
 export const sendQuote: UseCase<
   QuoteInput & { ownerOk?: { via: StaffAnswerVia; note?: string | null } | null },
-  { holdExpiresAt: Date | null; askedOwners: string[] }
+  { holdExpiresAt: Date; askedOwners: string[] }
 > = async (ctx, input) => {
   const userId = requireStaff(ctx, { trip: ["send"] });
   const trip = await lockTrip(ctx.tx, input.tripId);
-  if (trip.stage === "REQUESTED") {
-    await lockTripBoats(ctx.tx, trip.id);
-    const waiting = (await getTripOwnerAskFacts(ctx.tx, trip.id)).filter(needsOwnerYes);
-    if (waiting.length > 0 && input.ownerOk) {
-      requireActorCan(
-        ctx.actor,
-        { trip: ["confirm"] },
-        "Only the KOS team can record the owner's OK."
-      );
-      for (const f of waiting) {
-        await recordStaffYes(ctx, f, { userId, via: input.ownerOk.via, note: input.ownerOk.note });
-      }
-    } else if (waiting.length > 0) {
-      // The quote is checked now, so the owner's yes can send it: a dry run in a savepoint.
-      const dry = await trySavepoint(ctx, async (sp) => {
-        await quoteTrip(sp, input);
-        throw DRY_RUN;
-      });
-      if (!dry.ok && dry.error !== DRY_RUN) throw dry.error;
-      const askedOwners: string[] = [];
-      for (const f of waiting) {
-        // An ask already out stays as it is: Ask again is its own button (7.2.4).
-        const out = f.ownerAnswerDueAt !== null && f.ownerDeclinedAt === null;
-        if (!out) await askOwnerNow(ctx, f, { holdDates: true, changed: null });
-        askedOwners.push(ownerShortName(f.ownerName, f.ownerIsHouse));
-      }
-      const hold = await getTripHold(ctx.tx, trip.id);
-      return { holdExpiresAt: hold?.expiresAt ?? null, askedOwners: [...new Set(askedOwners)] };
+  if (trip.stage !== "REQUESTED") return { ...(await quoteTrip(ctx, input)), askedOwners: [] };
+  await lockTripBoats(ctx.tx, trip.id);
+  const waiting = (await getTripOwnerAskFacts(ctx.tx, trip.id)).filter(needsOwnerYes);
+  if (waiting.length > 0 && input.ownerOk) {
+    requireActorCan(ctx.actor, { trip: ["confirm"] }, "Only the KOS team can record the owner's OK.");
+    for (const f of waiting) {
+      await recordStaffYes(ctx, f, { userId, via: input.ownerOk.via, note: input.ownerOk.note });
     }
+    return { ...(await quoteTrip(ctx, input)), askedOwners: [] };
   }
-  return { ...(await quoteTrip(ctx, input)), askedOwners: [] };
+  const quoted = await quoteTrip(ctx, input);
+  const askedOwners: string[] = [];
+  for (const f of waiting.filter(ownerAskable)) {
+    const out = f.ownerAnswerDueAt !== null && f.ownerDeclinedAt === null;
+    if (!out) await askOwnerNow(ctx, f, { holdDates: false, changed: null });
+    askedOwners.push(ownerShortName(f.ownerName, f.ownerIsHouse));
+  }
+  return { ...quoted, askedOwners: [...new Set(askedOwners)] };
 };
-
-/** Thrown inside the dry run's savepoint so its writes roll back. */
-const DRY_RUN = new Error("dry run");

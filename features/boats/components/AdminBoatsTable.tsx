@@ -27,10 +27,8 @@ const wide = (width: string, align = "") => ({
  * The fleet. A row opens that boat's page, where it's edited or deleted.
  * Owner shows only when it says something about the boats the filters find
  * (`columns`, worked out over every page, so the columns stay put as you
- * page): for the KOS fleet alone it would say the same on every row. One
- * cell says whose boat it is and, for an owner's, whether KOS asks them
- * first ("Harbor Line · asks first", "· pre-approved"). Each boat's page has
- * both, and the Owner filter finds an owner's boats.
+ * page): for the KOS fleet alone it would say the same on every row. Each
+ * boat's page names its owner, and the Owner filter finds an owner's boats.
  */
 export function AdminBoatsTable({
   boats,
@@ -40,7 +38,7 @@ export function AdminBoatsTable({
   columns: PaginatedBoatsResponse["columns"];
 }) {
   const router = useRouter();
-  const visibility = { owner: shown.owner || shown.approval };
+  const visibility = { owner: shown.owner };
 
   const columns = useMemo(
     () => [
@@ -77,23 +75,13 @@ export function AdminBoatsTable({
         id: "owner",
         header: "Owner",
         meta: wide("md:w-60"),
-        // The fleet's boats quiet, so an owner's boat stands out among them; a KOS fleet boat is
-        // never asked, so only an owner's says whether KOS asks first.
+        // The fleet's boats quiet, so an owner's boat stands out among them.
         cell: ({ row }) => {
           const boat = row.original;
-          if (boat.ownerIsHouse) {
-            return (
-              <span className="line-clamp-1 text-sm text-muted-foreground">{boat.ownerName}</span>
-            );
-          }
-          return (
-            <span className="line-clamp-1 text-sm text-foreground/85">
-              {boat.ownerName || "No owner"}
-              <span className="text-muted-foreground">
-                {" "}
-                · {boat.ownerApproval === "PRE_APPROVED" ? "pre-approved" : "asks first"}
-              </span>
-            </span>
+          return boat.ownerIsHouse ? (
+            <span className="line-clamp-1 text-sm text-muted-foreground">{boat.ownerName}</span>
+          ) : (
+            <span className="line-clamp-1 text-sm text-foreground/85">{boat.ownerName || "No owner"}</span>
           );
         },
       }),

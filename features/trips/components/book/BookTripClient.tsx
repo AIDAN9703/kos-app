@@ -62,8 +62,8 @@ function Chip({ icon: Icon, children }: { icon: typeof Calendar; children: React
  * The booking page ("Complete your charter"): the picked boat and time, the
  * add-ons it offers, the guest's notes, and the price all in (rule 4.1) in the
  * right rail. An Instant Book boat books and pays now (the deposit or the full
- * price, rule 8.2); any other boat sends a request, and staff send the link to
- * pay once the owner says yes. The price is the server's (quoteBoatPrice),
+ * price, rule 8.2); any other boat sends a request, and the owner's yes sends
+ * the link to pay (or staff send it sooner). The price is the server's (quoteBoatPrice),
  * re-asked when the add-ons change. An account whose email isn't verified
  * proves it here first, by an emailed code.
  */

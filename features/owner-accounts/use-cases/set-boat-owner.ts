@@ -1,11 +1,8 @@
-import { approvalToSave, instantBookApprovalError } from "@/features/boats/domain/owner-approval";
 import { getRates } from "@/features/boats/queries/boat-rates.reads";
 import { setBoatRates } from "@/features/boats/use-cases/set-boat-rates";
-import { updateBoatBookingSettings } from "@/features/boats/use-cases/update-boat-booking-settings";
 import { getPayoutAccount } from "@/features/owner-payouts/queries/payouts.reads";
 import { saveZelle } from "@/features/owner-payouts/use-cases/save-zelle";
 import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
-import type { OwnerApproval } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
@@ -26,8 +23,6 @@ export interface SetBoatOwnerInput {
   } | null;
   /** Needed when the boat changes owner: a sale moves its upcoming trips, a correction every trip. */
   mode: "sale" | "correction" | null;
-  /** Required, with no default (PORTALS 7.1). A KOS fleet boat is saved pre-approved. */
-  ownerApproval: OwnerApproval;
   /** Owner's nets in cents for the boat's rates, by rate id; the rest keep theirs. */
   nets: { rateId: string; ownerNetCents: number | null }[];
 }
@@ -45,10 +40,7 @@ export interface SetBoatOwnerOutput {
  * 2. Moves the boat with changeBoatOwner (a sale) or correctBoatOwner (filed
  *    under the wrong owner, as with boats KOS fleet only held). Same owner:
  *    no move.
- * 3. Sets Ask or Pre-approved through the booking settings, so an Instant
- *    Book boat that would ask is refused (the CHECK) and the change is
- *    logged.
- * 4. Sets the owner's nets on the boat's rates (not on a KOS fleet boat,
+ * 3. Sets the owner's nets on the boat's rates (not on a KOS fleet boat,
  *    which has none). A guest price set by hand, or with no net before,
  *    stays; one that follows the net moves with it (rule 3.2).
  * The invite, when asked for, is the door's, after commit. Lock order: the
@@ -56,12 +48,11 @@ export interface SetBoatOwnerOutput {
  */
 export const setBoatOwner: UseCase<SetBoatOwnerInput, SetBoatOwnerOutput> = async (ctx, input) => {
   requireActorCan(ctx.actor, { owner: ["edit"], boat: ["edit"] });
-  // Read, not locked: the move locks trips first, then the boat (ARCHITECTURE 2),
-  // and the booking settings check Instant Book again under the boat's lock.
+  // Read, not locked: the move locks trips first, then the boat (ARCHITECTURE 2).
   const facts = await getBoatRuleFacts(ctx.tx, [input.boatId]);
   const boat = facts.get(input.boatId);
   if (!boat) throw new AccessDenied("That boat doesn't exist.", 404);
-  const current = { id: boat.boatId, name: boat.name, ownerAccountId: boat.ownerAccountId, instantBook: boat.instantBook };
+  const current = { id: boat.boatId, ownerAccountId: boat.ownerAccountId };
 
   let target: { id: string; name: string; isHouse: boolean };
   if (input.newOwner) {
@@ -81,11 +72,6 @@ export const setBoatOwner: UseCase<SetBoatOwnerInput, SetBoatOwnerOutput> = asyn
     target = { id: account.id, name: account.name, isHouse: account.isHouse };
   }
 
-  const ownerApproval = approvalToSave(target.isHouse, input.ownerApproval);
-  // Checked before anything moves, so the sheet shows it on the row it's about.
-  const clash = instantBookApprovalError({ instantBook: current.instantBook, ownerApproval });
-  if (clash) throw new InvalidFields({ ownerApproval: [clash] });
-
   let movedTripBoatIds: string[] = [];
   if (target.id !== current.ownerAccountId) {
     if (input.mode === null) {
@@ -97,11 +83,8 @@ export const setBoatOwner: UseCase<SetBoatOwnerInput, SetBoatOwnerOutput> = asyn
     ({ movedTripBoatIds } = await move(ctx, {
       boatIds: [current.id],
       toOwnerAccountId: target.id,
-      ownerApproval,
     }));
   }
-
-  await updateBoatBookingSettings(ctx, { boatId: current.id, patch: { ownerApproval } });
 
   if (!target.isHouse && input.nets.length > 0) {
     const rates = await getRates(ctx.tx, current.id, { includeInactive: true });

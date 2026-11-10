@@ -154,9 +154,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
 
 | Way | Who | What happens |
 |---|---|---|
-| Instant Book | A signed-in guest, on an Instant Book boat | They pick a time and pay. The time is held while they're in checkout, and it becomes a trip, already Reserved, once they've paid. An unfinished checkout leaves nothing behind. |
-| Request to book | A signed-in guest, on any other boat | They ask for a boat and a time. Staff check with the owner, then send the link to pay, or decline. |
-| Staff | A broker or an admin, after a call, a text or an inquiry | Staff set up the trip, set the price and send the guest the link. |
+| Instant Book | A signed-in guest, on an Instant Book boat | They pick a time and pay now. The time is held while they're in checkout, and it becomes a trip, already Reserved, once they've paid. An unfinished checkout leaves nothing behind. The owner is then asked, and the trip is Confirmed only once the owner's OK is in (6.3). |
+| Request to book | A signed-in guest, on any other boat | They ask for a boat and a time. The owner is asked at once; their yes sends the link to pay, or staff send it sooner, or decline. |
+| Staff | A broker or an admin, after a call, a text or an inquiry | Staff set up the trip, set the price and send the guest the link. The owner is asked with it. |
 
 - **5.1** **An inquiry is a question, not a booking.** Inquiries include:
   - the homepage and contact forms
@@ -190,7 +190,7 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | **Requested** | Someone asked for this boat and time, or staff saved a trip they haven't sent yet. | No |
 | **Quoted** | KOS set the price and sent the guest the link to pay. | Yes, for 48 hours ❓ (staff can extend it), for as long as the guest's checkout is open, and while a bank payment is clearing |
 | **Reserved** | The deposit (or the full price) is paid. | Yes |
-| **Confirmed** | For every boat, staff reconfirmed with the owner or company and assigned a captain. | Yes |
+| **Confirmed** | For every boat, the owner's OK is in (their own yes, or the team's after a call) and a captain is assigned. | Yes |
 | **Completed** | The trip happened. | No (it's over) |
 | **Lost** | Never paid: declined, no answer, or the date sold. | No |
 | **Cancelled** | Paid, then called off. | No (the date is released) |
@@ -201,16 +201,24 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **6.2** A trip isn't Reserved without money, unless an admin marks it **pay later**,
   with a reason (a corporate client paying by invoice, say).
 - **6.3** **Confirming.** For each boat, the owner's OK is recorded and a captain is
-  assigned. Each boat is **Ask** or **Pre-approved**, and the owner can switch it on
-  their boat in the portal:
-  - **Ask:** the owner is asked on every trip, and has a set time to answer yes or no,
-    by the link they're sent or in the portal. Staff can answer for them, saying
-    whether it came by phone or by text, with a note if they like. The guest can pay
-    only after the yes.
-  - **Pre-approved:** the owner isn't asked. The OK is recorded automatically when the
-    trip is Reserved, and the owner is told, with a way to say they can't do it. Every
-    Instant Book boat is Pre-approved.
-  - **KOS fleet** boats are always Pre-approved.
+  assigned. The trip is Confirmed only then: paying the deposit reserves it, and KOS
+  confirms with the owner (Luke's B21, B22, B33, B36, 2026-11-10).
+  - **Every booking asks the owner**, Instant Book included. Nothing is recorded on its
+    own, and there is no "pre-approved" setting.
+  - The owner is asked at once on a website request (even before their pay is set: the
+    request leaves out "You'd earn" until it is), with the quote on a staff trip, and
+    after the guest pays when they haven't answered yet (an owner whose ask is still
+    running is told the guest has paid and still answers by the same link and time).
+    They have a set time to answer yes or no, by the link they're sent or in the
+    portal. Staff can answer for them, saying whether it came by phone or by text, with
+    a note if they like.
+  - **The guest may pay the deposit before the owner answers.** Only a boat whose owner
+    already said no can't be paid for until staff offer another boat.
+  - **A KOS fleet boat's owner isn't set up** on KOS yet, so nobody is asked by link:
+    staff call them and record their OK ("Owner not set up: call them and record their
+    OK").
+  - **If an owner says no after the guest paid**, the trip stays booked: the team
+    offers another boat, or a super admin refunds (9.1).
 
   If a trip isn't Confirmed 48 hours before it starts ❓, staff are alerted. The
   alert is about the owner, and it stops once the trip has started (a trip that
@@ -315,8 +323,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 - **11.3** Every payment to an owner is recorded. That includes the ones made before the
   app tracked payouts, recorded as "paid outside the app", so no old trip ever shows as
   owed.
-- **11.4** Owners confirm each trip themselves, by the link they're sent or in the
-  portal, or staff record it for them (6.3).
+- **11.4** Owners confirm every trip themselves, by the link they're sent or in the
+  portal, or staff record it for them (6.3). There's no setting to skip it.
 - **11.5** **The owner portal** is optional. Owners see their boats, calendar, upcoming
   trips ❓, earnings and payouts. They edit their boat details and net rates (3.4) and
   block dates. Managers an owner adds see no payouts or earnings, but can answer
@@ -402,8 +410,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 |---|---|---|
 | We got your question or request | Right away | ✓ |
 | Your trip, with the link to pay | When staff send it | ✓ (the proposal email) |
-| Payment received, with the receipt | Each payment | ✓ |
-| Your trip is confirmed | When staff confirm | ✓ |
+| Payment received, with the receipt (the first one says we're confirming the date with the boat) | Each payment | ✓ |
+| Your trip is confirmed | Once the owner's OK and the captain are in (6.3) | ✓ |
 | Balance reminder, then balance due | 3 days before the due date, and on the day ❓ | New |
 | Trip details: where, when, what to bring, and that gratuity isn't included | 48 hours before | New (the FAQ promises it) |
 | Thank you, and a review request | The day after | New |

@@ -56,7 +56,6 @@ import {
   myListingSchema,
   reportProblemByLinkSchema,
   reportProblemSchema,
-  setMyBoatApprovalSchema,
   setMyNetRatesSchema,
   statementMonthSchema,
 } from "./owner.validation";
@@ -513,14 +512,6 @@ export async function removeMyCalendar(calendarId: string): Promise<void> {
   const ctx = await getMyOwnerContext();
   await myCalendar(ctx.current.accountId, calendarId);
   await runUseCase(availabilityUseCases.removeExternalCalendar, { calendarId }, ctx.actor);
-}
-
-/** "Ask me before each booking", on or off: the Owner role (Rates and rules). */
-export async function setMyBoatApproval(raw: unknown): Promise<{ changed: boolean }> {
-  const ctx = await assertMyOwnerRole();
-  const input = parseOrThrow(setMyBoatApprovalSchema, raw);
-  await myBoatFacts(ctx.current.accountId, input.boatId);
-  return runUseCase(boatUseCases.ownerSetApproval, input, ctx.actor);
 }
 
 /**

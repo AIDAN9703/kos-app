@@ -101,7 +101,6 @@ export function useFreeBoats(
 
 const APPROVAL_TONES: Record<ApprovalKind, string> = {
   asks: "bg-info-soft text-info ring-info/40",
-  "pre-approved": "bg-success-soft text-success ring-success/40",
   fleet: "bg-glass-strong text-foreground/85 ring-glass-border",
 };
 

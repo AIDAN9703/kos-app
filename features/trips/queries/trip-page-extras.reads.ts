@@ -12,7 +12,7 @@ import {
   tripBoats,
   users,
 } from "@/database/schema";
-import type { OwnerApproval, PayoutStatus } from "@/shared/domain/values";
+import type { PayoutStatus } from "@/shared/domain/values";
 import { isBrokerSql } from "@/features/commissions/queries/brokers.reads";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { ownerDateTakenAtSql } from "./trip-sql";
@@ -36,8 +36,6 @@ export interface TripPageExtras {
       payoutMethod: "STRIPE" | "ZELLE" | null;
       /** "Azimut 55", or null when the boat has no make on file. */
       model: string | null;
-      /** Ask or Pre-approved (PORTALS 7.1), as the boat is set now. */
-      ownerApproval: OwnerApproval;
       /** A late yes that found the date taken (trip.owner_date_taken), or null. */
       dateTakenAt: Date | null;
       payouts: { amountCents: number; reversedCents: number; status: PayoutStatus; paidAt: Date | null }[];
@@ -68,7 +66,6 @@ export async function getTripPageExtras(
       payoutMethod: ownerAccounts.payoutMethod,
       make: boatMakes.name,
       model: boatModels.name,
-      ownerApproval: boats.ownerApproval,
       dateTakenAt: ownerDateTakenAtSql,
     })
     .from(tripBoats)
@@ -98,7 +95,6 @@ export async function getTripPageExtras(
       ownerPhone: r.ownerPhone?.trim() || null,
       payoutMethod: r.payoutMethod ?? null,
       model: [r.make, r.model].filter(Boolean).join(" ") || null,
-      ownerApproval: r.ownerApproval,
       dateTakenAt: r.dateTakenAt,
       payouts: payouts
         .filter((p) => p.tripBoatId === r.tripBoatId)

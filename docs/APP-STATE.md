@@ -1,6 +1,8 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-11-09** for owner setup and invites (sections 1, 6 and 10), and
+_Last checked: **2026-11-10** for every booking asking the owner (sections 1, 4, 6, 7, 11
+and 13),
+**2026-11-09** for owner setup and invites (sections 1, 6 and 10), and
 for what owners see of the guest (sections 1 and 6),
 **2026-11-07** for messages on trips (sections 1, 4, 8, 9, 11 and 14),
 **2026-11-06** for signing in (sections 1, 4, 8, 10, 11 and 14), and
@@ -94,8 +96,8 @@ checked in the code, not assumed. Update the date when you check again._
   - one boat page with every block on it, and the old edit, calendar and create pages
     redirect (section 11)
   - the New boat and Set owner sheets, and ops filters on the Boats list
-  - Migration 0091 stores each boat's Ask or Pre-approved, and how an owner answered
-    (sections 6 and 13).
+  - Migration 0091 stores how an owner answered (sections 6 and 13). Its Ask or
+    Pre-approved setting was dropped by 0098 (2026-11-10).
   - **Not done:** the owner move. Luke's list isn't in, so no boat moved and no invite went
     out.
   - The gate: typecheck passes, lint has no errors (3 warnings), 1,667 unit tests in 125
@@ -430,12 +432,20 @@ trips (PORTALS 9.2).
     link), else to their profile (section 10).
 - **The boat page** shows the all-in "from" price: the cheapest rate, plus cleaning,
   plus the service fee (4.1). Busy times show with no names.
-- **Instant Book** (on boats that allow it). The guest picks a time and pays the deposit
-  or the full price. The time is held for 35 minutes while they're in checkout. Paying
-  enough makes the trip Reserved. A checkout they don't finish leaves nothing behind.
-- **Request to book** (every other boat). It makes a Requested trip. On an Ask boat
-  whose rate has a net, the owner is asked at once, and their yes sends the quote (since
-  wave 4, section 6). Otherwise staff send the quote or decline.
+- **Instant Book** (on boats that allow it) just means "pay now". The guest picks a time
+  and pays the deposit or the full price. The time is held for 35 minutes while they're
+  in checkout. Paying enough makes the trip Reserved; the owner is then asked, and it's
+  Confirmed only once the owner's OK is in (since 2026-11-10, section 6). A checkout they
+  don't finish leaves nothing behind.
+- **Request to book** (every other boat). It makes a Requested trip, and the owner is
+  asked at once, even before their pay is set; their yes sends the quote (section 6).
+  Staff can send the quote sooner, or decline. A KOS fleet boat's owner isn't asked by
+  link: staff call them.
+- **Paying before the owner answers** (since 2026-11-10, Luke's B36): any quoted trip
+  can be paid. The receipt says we're confirming the date with the boat, and a
+  Reserved trip reads "Your date is reserved: we're confirming it with the boat". Only a
+  boat whose owner said no can't be paid for ("The boat can't make this date. We're
+  finding you options.") until staff offer another boat.
 - **My trips** (`/profile/trips`). Each trip shows its boats and times, the price lines,
   the payments, what's left and when it's due, and that gratuity isn't included (4.3).
   - **Pay** offers the deposit or the full price before the due date, the full price from
@@ -571,7 +581,8 @@ disputes, and settles stuck owner transfers.
 - It's an amount on each boat of a trip, set from the rate's net when the trip is
   priced (11.1). Admins can change it. Brokers never see it.
 - A boat of another owner needs owner pay (or a net rate) before it can be quoted or
-  booked by Instant Book.
+  booked by Instant Book. Its owner is asked about a request before that (the ask leaves
+  out the pay until it's set).
 
 **How owners are paid** (rule 11.2)
 - **Direct deposit** (Stripe Connect). The owner's share of each card payment moves to
@@ -617,31 +628,29 @@ what's held, the extra is pulled back at once.
   - Either way, held pay is pulled back from the previous owner.
   - **The Set owner sheet** (since wave 3) does it from the boat page's Change, in one save:
     - an existing owner or a new one (how they're paid is optional since 2026-11-09)
-    - why it moves, Ask or Pre-approved (required, no default), and a net for each rate
-      (suggested from its guest price)
+    - why it moves, and a net for each rate (suggested from its guest price)
     - Send invite, for a new owner, once an email is typed
 
-    A guest price set by hand, or one with no net before, stays as it is. Since wave 4,
-    Move boats on the face asks for Ask or Pre-approved too, unless the boats move to
-    KOS fleet.
+    A guest price set by hand, or one with no net before, stays as it is.
 
-**Ask or Pre-approved** (`boat.owner_approval`, since 0091). Each boat says whether its
-owner is asked before a booking.
-- KOS fleet boats are always Pre-approved. So is every Instant Book boat: the database
-  checks it, and the boat page refuses Ask while Instant Book is on.
-- It's a booking rule on the boat page, and a required choice on the New boat and Set
-  owner sheets. Owners can switch it on their boat page's Rates and rules ("Ask me
-  before each booking").
-
-**Owner confirmation** (since wave 4, PORTALS section 7)
-- **KOS fleet and Pre-approved boats** are never asked. Their OK is recorded as
-  automatic when the trip is Reserved, and a Pre-approved owner is told by
-  `owner.new_booking`, with a "Can't do it" link.
-- **Ask boats** are asked on every trip:
-  - a website Request to book, at once
-  - a staff trip, when staff press Ask {owner} and send. Staff who already have the OK
-    tick "I already have the owner's OK" and the button reads Send the quote.
+**Owner confirmation** (since wave 4, PORTALS section 7; every booking since 2026-11-10,
+Luke's B21, B22, B33 and B36)
+- **Every booking asks the owner.** The boats' Ask or Pre-approved setting is gone
+  (0098), Instant Book included, and nothing is recorded on its own. The trip is
+  Confirmed only once each boat's OK is in and a captain is assigned.
+- **A KOS fleet boat's owner isn't set up** on KOS, so nobody is asked by link. The owner
+  line reads "Owner not set up: call them and record their OK", and once the trip is
+  booked Needs you shows "Call {boat}'s owner" with Record their OK.
+- **Owners' boats are asked:**
+  - a website Request to book, at once, even before their pay is set (no "You'd earn"
+    until it is)
+  - a staff trip, with the quote: Ask {owner} and send sends the quote now and asks the
+    owner with it. Staff who already have the OK (any boat, KOS fleet's too) tick "I
+    already have the owner's OK" and the button reads Send the quote.
+  - after the guest pays, when they haven't answered (no ask running and no no)
   - a booked trip whose time, length, boat or owner pay changes, and Ask again
+- **The ask says whether the guest has paid:** "Not booked yet: the guest hasn't paid."
+  or "The guest has paid. KOS Yachts confirms the booking once you say yes."
 - **Who:** email to the account's Owner and Manager members (not deactivated ones), and
   the contact email too (since 2026-11-09). A text to the contact phone only if the
   account agreed to texts and hasn't replied STOP. Managers' asks don't show the pay, and
@@ -656,18 +665,21 @@ owner is asked before a booking.
 - **The link** (`/o/[token]`) needs no login. It works until the trip starts and dies when
   the owner is asked again, or the boat or its owner changes. A bad link says "This link
   doesn't work." with KOS's phone.
-- **A yes** sends the quote to the guest, and Pay unlocks. Until then the guest's trip
-  page says "Confirming your date with the boat." A late yes takes the date only if it's
-  still free.
+- **A yes** on a website request sends the quote to the guest. On a booked trip it's the
+  OK that confirms it, with a captain. A late yes takes the date only if it's still free.
 - **A no** has a reason, and blocks the dates for Booked elsewhere, Using it myself and
-  Maintenance unless the owner unticks it. Staff get an email and a Needs you row, and a
-  website request's guest is told.
+  Maintenance unless the owner unticks it (not on a booked trip, which keeps its dates).
+  Staff get an email and a Needs you row, and a website request's guest is told. After
+  the guest paid, the trip stays booked: staff offer another boat, or a super admin
+  refunds.
 - **No answer** by the deadline is a Needs you row with Answer for, Ask again and Offer
   another boat.
 - **Staff answer for the owner** from the trip page, yes or no, saying whether it came by
   phone or by text. The note is optional.
-- **Owners are told** of a booking, a change, a cancel or a dropped boat, a date
-  released, and an answer staff recorded for them, by email.
+- **Owners are told** of a booking they said yes to, a cancel or a dropped boat, a date
+  released, and an answer staff recorded for them, by email. A change asks them again.
+- **The two trial trips** whose OK was recorded automatically before 2026-11-10 keep it
+  as history: their owner line reads "OK recorded automatically".
 
 **The owner portal** (`/owner`, rebuilt in the admin glass theme in wave 4)
 - Tabs: Overview, My boats and Charters, plus Earnings for the Owner role. Team, the
@@ -680,8 +692,8 @@ owner is asked before a booking.
   `/owner/charters/[tripBoatId]`, the same page the link opens. Since wave 5, **Tell
   KOS** there (and on the link) puts the owner's words on the trip's timeline and emails
   the assigned person and `ADMIN_ALERT_EMAIL`.
-- **The boat page:** Calendar (with Connect a calendar), Rates and rules (Owner role),
-  and Listing, where owners edit photos, specs, features, the description and insurance,
+- **The boat page:** Calendar (with Connect a calendar), Rates (Owner role; "Ask me
+  before each booking" is gone since 2026-11-10), and Listing, where owners edit photos, specs, features, the description and insurance,
   with the policy's document. Since wave 5 the policy is a private file: View the
   policy signs a 5-minute link for admins and the boat's owner people only.
 - **Earnings:** next payout, booked ahead, by month, by boat and the statement, with one
@@ -731,12 +743,11 @@ review queue (3.4).
   - A click on a free day starts a trip there. Dragging across a row opens Block dates
     for those days. An imported event that clashes with a trip is flagged.
   - **Find a free boat:** a date, a start, a length and guests. Each free boat's card
-    has the all-in price for that length, KOS keeps (admins), and whether its owner is
-    asked first. The busy boats are listed with why. With none free then, it says when
+    has the all-in price for that length, KOS keeps (admins), and "Asks owner" on an
+    owner's boat (KOS fleet's says KOS fleet). The busy boats are listed with why. With none free then, it says when
     some are: "3 boats are free at 2 PM".
   - The composer and the lead face use the same free-boat rule. For a broker, a busy
     boat's reason reads only "Busy" and its hours, blocks included (2026-11-05).
-  - **Owner asked first** reads the boat's Ask or Pre-approved (section 6).
   - A block or an imported event opens the boat page's calendar at that month.
 - **Regions.** Every boat is in Miami, Chicago, Connecticut or Greece, and its trips show
   in that region's time. A boat with no region is off the site until staff give it one.
@@ -1176,14 +1187,14 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
   money, team, details and history (section 6).
 
 **Boats** (`/admin/boats`, since wave 3, PORTALS 13.5)
-- **The list's filters:** search, Live or Hidden, region, owner (KOS fleet is one), Ask or
-  Pre-approved, and No rate. Each row shows its owner, Ask or Pre-approved, the cheapest
-  rate (an amber No rate chip when there's none) and its status.
-- **New boat** (+, or `?new=1`) is a sheet: name, owner, Ask or Pre-approved (not for
-  KOS fleet), region, type, make and model, length and guests. It opens the new boat's
+- **The list's filters:** search, Live or Hidden, region, owner (KOS fleet is one), and
+  No rate. Each row shows its owner, the cheapest rate (an amber No rate chip when
+  there's none) and its status.
+- **New boat** (+, or `?new=1`) is a sheet: name, owner, region, type, make and model,
+  length and guests. It opens the new boat's
   page, where its rates, photos and rules are added.
 - **The boat page** (`/admin/boats/[id]`) has the whole boat, each row saving itself:
-  - **The header:** Live or Hidden, Ask or Pre-approved, Instant Book, the owner with
+  - **The header:** Live or Hidden, Instant Book, the owner with
     Change (the Set owner sheet, section 6), how they're paid, and who runs the listing.
     It shows Booked this year and KOS keeps this year, New trip on this boat, Public
     page, and ⋯ with Hide and Delete.
@@ -1196,8 +1207,8 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
     margin, "Set by hand" and "Can't be quoted" chips, and the cleaning fee. Fill nets
     from guest prices sets every missing net in one confirm (price ÷ (1 + margin),
     rounded down to the business rules' price rounding).
-  - **Booking rules:** region, guests, minimum hours, notice, turnaround, hours, Instant
-    Book and Owner approval.
+  - **Booking rules:** region, guests, minimum hours, notice, turnaround, hours and
+    Instant Book.
   - **Listing:** photos, specs, features, description and add-ons.
   - **Trips:** the next 5, and All trips (Trips filtered by the boat).
   - **Insurance:** the end date (amber within 45 days), the policy details and its
@@ -1299,8 +1310,8 @@ This is the dev data after the move. It's small. Prod has never been read.
 | Users | 287 |
 | Boats | 224: 173 active (156 Miami, 10 Connecticut, 7 Chicago) and 43 with no region, all off the site |
 | Boats under KOS's own record (named KOS fleet since 0090) | 223 of 224 |
-| Ask or Pre-approved (since 0091) | 223 Pre-approved (KOS fleet and Instant Book), 1 asks |
-| Owner OKs recorded | 3, all saved as by phone (0091) |
+| Ask or Pre-approved (0091 to 0098) | Dropped by 0098 (2026-11-10, trial only): every boat's owner is asked |
+| Owner OKs recorded | 3 saved as by phone (0091); 2 automatic on KOS fleet trips KOS-1006 and KOS-1007 (Confirmed, Nov 12), kept as history |
 | Rates | 548, of which 4 have an owner net |
 | Payments | 4 succeeded, 2 cancelled (the pending one was a stale checkout, closed on 2026-10-26) |
 | Owner payouts | 2 (1 held, 1 paid) |
@@ -1339,6 +1350,12 @@ Since 2026-11-06: 0096 added `user.first_signed_in_at`, a login's first sign-in 
 §6). Its backfill marked all 288 logins: 2 dated by their first session, 286 by when they
 were made (a guess). No login reads differently: none was "Not signed in yet" before or
 after.
+
+Not applied here yet: 0098 (2026-11-10) drops the boats' Ask or Pre-approved setting
+(SCHEMA §6). It changes no trip: KOS-1006 and KOS-1007, both Confirmed on KOS fleet
+boats, keep the OK recorded automatically before it, as history. It was applied only to
+the throwaway test branch `b69-dbtests-8`; apply it to `redesign` with
+`npm run db:migrate:dev`.
 
 Test people (decided 2026-11-06, not run yet): `database/scripts/clear-trial-test-data.ts`
 deletes a list Aidan approved, kept outside the repo (it refuses production, dry-runs by

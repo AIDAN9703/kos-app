@@ -14,7 +14,6 @@ import {
 import type { Job } from "@/features/profiles/end-job.validation";
 import {
   OPEN_STAGES,
-  type OwnerApproval,
   type RegionId,
   type TripStage,
 } from "@/shared/domain/values";
@@ -223,15 +222,13 @@ export async function getBoatRuleFacts(
 }
 
 /**
- * Whose each boat is and whether its owner is asked (PORTALS 7.1), for the
- * composer's gold button: "Ask Bayview and send" or "Send the quote".
+ * Whose each boat is (PORTALS 7.1), for the composer's gold button: "Ask
+ * Bayview and send", or "Send the quote" for KOS fleet.
  */
 export async function getBoatAskFacts(
   q: Queryable,
   boatIds: string[]
-): Promise<
-  Map<string, { ownerName: string; ownerIsHouse: boolean; ownerApproval: OwnerApproval }>
-> {
+): Promise<Map<string, { ownerName: string; ownerIsHouse: boolean }>> {
   const ids = uniqueIds(boatIds);
   if (ids.length === 0) return new Map();
   const rows = await q
@@ -239,7 +236,6 @@ export async function getBoatAskFacts(
       boatId: boats.id,
       ownerName: ownerAccounts.name,
       ownerIsHouse: ownerAccounts.isHouse,
-      ownerApproval: boats.ownerApproval,
     })
     .from(boats)
     .innerJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))

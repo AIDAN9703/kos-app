@@ -21,7 +21,7 @@ import {
   DECLINE_REASON_LABELS,
   DECLINE_REASON_STAFF,
   needsOwnerYes,
-  ownerAskMode,
+  ownerAskable,
   ownerTextAllowed,
   planOwnerAsk,
   textWhen,
@@ -285,8 +285,8 @@ export async function alreadyAnswered(
  * A yes (7.6), from any answer path. On a Requested trip that was asked, the
  * date is taken again first: a late yes after the hold lapsed still goes
  * through while the date is free (7.8.4); taken, nothing is recorded, the
- * timeline says so and staff are alerted. Then the yes, and once every boat
- * that asks has one, the quote goes to the guest on its own (quoteTrip,
+ * timeline says so and staff are alerted. Then the yes, and once every
+ * owner's boat has one, the quote goes to the guest on its own (quoteTrip,
  * auto). A quote that can't go (no owner pay, not priced) alerts staff. On a
  * booked trip the yes may confirm it (confirmIfReady). An answer staff
  * recorded is mailed to the owner.
@@ -356,7 +356,7 @@ export async function recordYes(
   let quoteSent = false;
   if (ownerFirst) {
     const others = (await getTripOwnerAskFacts(ctx.tx, trip.id)).filter(
-      (b) => b.tripBoatId !== boat.id && needsOwnerYes(b)
+      (b) => b.tripBoatId !== boat.id && needsOwnerYes(b) && ownerAskable(b)
     );
     if (others.length === 0) {
       const sent = await trySavepoint(ctx, (sp) => sendQuote(sp, trip.id));
@@ -390,7 +390,8 @@ export async function recordYes(
  * released (a booked trip keeps its dates: it never cancels itself, 7.11);
  * for the first three reasons the slot is blocked on the owner's calendar
  * unless they untick it; a Confirmed trip goes back to Reserved. Staff get a
- * row and an email; a website request's guest gets guest.request_declined.
+ * row and an email: on a paid trip they offer another boat, or a super admin
+ * refunds. A website request's guest gets guest.request_declined.
  */
 export async function recordNo(
   ctx: Ctx,
@@ -459,7 +460,7 @@ export async function recordNo(
       { label: "Why", value: why },
     ],
     note: booked
-      ? "The trip isn't cancelled. Offer another boat, or cancel and refund."
+      ? "The guest has paid and the trip isn't cancelled. Offer another boat, or cancel it and a super admin refunds."
       : o.reason === "PRICE"
         ? "Change the owner pay and ask again, or offer another boat."
         : "Offer another boat, or mark the trip lost.",
@@ -513,79 +514,35 @@ async function tellAnswerRecorded(
 }
 
 /**
- * The OK recorded on its own (7.1): a KOS fleet or pre-approved boat on a
- * booked trip. A pre-approved owner is told (owner.new_booking with "Can't
- * do it", or owner.trip_changed after a change), so owner_asked_at is set to
- * seed their link. KOS fleet is told nothing.
- */
-async function autoOk(ctx: Ctx, f: OwnerAskFacts, changed: string | null): Promise<void> {
-  const told = f.ownerIsHouse ? null : ctx.now;
-  await updateTripBoat(ctx.tx, f.tripBoatId, {
-    ownerConfirmedAt: ctx.now,
-    ownerConfirmedByUserId: null,
-    ownerConfirmationNote: null,
-    ownerDeclinedAt: null,
-    ownerDeclineReason: null,
-    ownerAnsweredVia: "AUTO",
-    ownerAskedAt: told,
-    ownerAnswerDueAt: null,
-  });
-  await tripEvent(ctx, f.tripId, {
-    tripBoatId: f.tripBoatId,
-    type: EVENT_TYPES.OWNER_CONFIRMED,
-    summary: f.ownerIsHouse ? "KOS fleet: no OK needed" : `${ownerOf(f)} is pre-approved: OK recorded`,
-    after: { ownerConfirmedAt: ctx.now, via: "AUTO" },
-  });
-  if (told) {
-    const recipients = await ownerRecipients(ctx.tx, f.ownerAccountId);
-    const url = linkFor(f, told);
-    queueSends(
-      ctx,
-      changed
-        ? ownerMessages({
-            facts: f,
-            recipients,
-            template: "owner.trip_changed",
-            dedupeKey: ownerKeys.changed(f.tripBoatId, ctx.now),
-            url,
-            data: (charter) => ({ charter, changed }),
-            text: false,
-          })
-        : ownerMessages({
-            facts: f,
-            recipients,
-            template: "owner.new_booking",
-            dedupeKey: ownerKeys.newBooking(f.tripBoatId, f.ownerAccountId),
-            url,
-            data: (charter) => ({ charter, canDecline: true }),
-            text: false,
-          })
-    );
-  }
-}
-
-/**
- * The trip was just Reserved (7.11, 10.1 row 15): KOS fleet and pre-approved
- * boats get their OK on their own, and every owner whose boat said yes hears
- * it's booked (owner.new_booking). Call it before confirmIfReady.
+ * The trip was just Reserved (7.11, 10.1 row 15). Nothing is recorded on its
+ * own (Luke's B33): every owner's boat with no answer and no ask running is
+ * asked now, unless the owner said no. Every owner who said yes hears it's
+ * booked, and every owner whose ask is still running hears the guest paid
+ * and still has to answer (owner.new_booking with answerBy; the ask and its
+ * link stay as they are). A KOS fleet boat's owner isn't set up, so staff
+ * call them (ownerJob). Call it before confirmIfReady.
  */
 export async function onTripReserved(ctx: Ctx, tripId: string): Promise<void> {
   for (const f of await getTripOwnerAskFacts(ctx.tx, tripId)) {
-    if (f.ownerConfirmedAt === null) {
-      if (ownerAskMode(f) === "AUTO") await autoOk(ctx, f, null);
+    if (!ownerAskable(f) || f.ownerDeclinedAt !== null) continue;
+    const due =
+      f.ownerConfirmedAt === null && f.ownerAnswerDueAt !== null && f.ownerAnswerDueAt > ctx.now
+        ? f.ownerAnswerDueAt
+        : null;
+    if (f.ownerConfirmedAt === null && due === null) {
+      await askOwnerNow(ctx, f, { holdDates: false, changed: null });
       continue;
     }
-    if (f.ownerIsHouse) continue;
-    const recipients = await ownerRecipients(ctx.tx, f.ownerAccountId);
+    const answerBy = due ? answerByWords(due, f.timezone) : null;
     queueSends(
       ctx,
       ownerMessages({
         facts: f,
-        recipients,
+        recipients: await ownerRecipients(ctx.tx, f.ownerAccountId),
         template: "owner.new_booking",
         dedupeKey: ownerKeys.newBooking(f.tripBoatId, f.ownerAccountId),
         url: linkFor(f, f.ownerAskedAt),
-        data: (charter) => ({ charter, canDecline: f.ownerAnsweredVia === "AUTO" }),
+        data: (charter) => ({ charter, answerBy }),
         text: false,
       })
     );
@@ -603,14 +560,13 @@ export interface ChangedBoat {
 
 /**
  * After a boat is added, swapped, moved or its owner pay changes (7.2.3,
- * 10.1 row 16), the owner is asked again, or the OK recorded on its own:
- * - KOS fleet and pre-approved boats on a booked trip: AUTO again, and a
- *   pre-approved owner is told (owner.trip_changed, or owner.new_booking for
- *   a boat new to the trip)
- * - Ask boats on a Quoted or booked trip: asked again (the trip stays where it is)
- * - Ask boats on a Requested trip: asked again only while the trip's owners
- *   are being asked (Ask {owner} and send, or a website request)
- * Otherwise the ask is cleared, so no older link answers for the new slot.
+ * 10.1 row 16), the owner is asked again:
+ * - an owner's boat on a Quoted or booked trip: asked again (the trip stays
+ *   where it is)
+ * - an owner's boat on a Requested trip: asked again only while the trip's
+ *   owners are being asked (a website request)
+ * Otherwise the ask is cleared, so no older link answers for the new slot: a
+ * KOS fleet boat's owner isn't asked by link, and staff record their OK.
  */
 export async function askAfterChange(ctx: Ctx, tripId: string, changes: ChangedBoat[]): Promise<void> {
   if (changes.length === 0) return;
@@ -619,13 +575,7 @@ export async function askAfterChange(ctx: Ctx, tripId: string, changes: ChangedB
   for (const c of changes) {
     const f = all.find((b) => b.tripBoatId === c.tripBoatId);
     if (!f || !["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"].includes(f.stage)) continue;
-    const booked = BOOKED.includes(f.stage);
-    if (ownerAskMode(f) === "AUTO") {
-      if (booked) await autoOk(ctx, f, c.changed);
-      else await updateTripBoat(ctx.tx, f.tripBoatId, { ownerAskedAt: null, ownerAnswerDueAt: null });
-      continue;
-    }
-    if (f.stage !== "REQUESTED" || c.wasAsked || asking) {
+    if (ownerAskable(f) && (f.stage !== "REQUESTED" || c.wasAsked || asking)) {
       await askOwnerNow(ctx, f, { holdDates: f.stage === "REQUESTED", changed: c.changed });
     } else {
       await updateTripBoat(ctx.tx, f.tripBoatId, { ownerAskedAt: null, ownerAnswerDueAt: null });

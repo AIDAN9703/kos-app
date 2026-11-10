@@ -1,6 +1,6 @@
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { UseCase } from "@/shared/lib/use-case";
-import { needsOwnerYes } from "../domain/owner-ask";
+import { needsOwnerYes, ownerAskable } from "../domain/owner-ask";
 import { getOwnerAskFact, getTripOwnerAskFacts } from "../queries/owner-asks.reads";
 import type { GuestTripInput } from "../trip.types";
 import { createGuestTrip } from "./new-trip";
@@ -16,9 +16,10 @@ import { adminTripUrl, emailData, queueGuestMessage, queueTeamAlert } from "./tr
  * has one for the length; otherwise staff price it. After commit: the guest's
  * guest.request_received and a team alert.
  *
- * On an Ask boat whose rate has the owner's net, the owner is asked at once
- * and the date held to their deadline (PORTALS 7.2.1); the guest hears by
- * when. With no net, staff set the owner pay first (a Needs you row).
+ * Every new request goes to the owner at once (Luke's B33, PORTALS 7.2.1),
+ * even before their pay is set ("You'd earn" is left out until it is), and
+ * the date is held to their deadline; the guest hears by when. A KOS fleet
+ * boat's owner isn't set up, so staff call them.
  */
 export const requestToBook: UseCase<GuestTripInput, { tripId: string; number: number }> = async (
   ctx,
@@ -32,7 +33,7 @@ export const requestToBook: UseCase<GuestTripInput, { tripId: string; number: nu
   });
   let hearBy: string | null = null;
   for (const f of await getTripOwnerAskFacts(ctx.tx, made.tripId)) {
-    if (!needsOwnerYes(f) || f.ownerPayCents === null) continue;
+    if (!needsOwnerYes(f) || !ownerAskable(f)) continue;
     if ((await askOwnerNow(ctx, f, { holdDates: true, changed: null })) === "ASKED") {
       hearBy = (await getOwnerAskFact(ctx.tx, f.tripBoatId))?.ownerAnswerDueAt?.toISOString() ?? null;
     }
@@ -58,10 +59,12 @@ export const requestToBook: UseCase<GuestTripInput, { tripId: string; number: nu
       { label: "Guests", value: String(input.boat.guestCount) },
     ],
     note: hearBy
-      ? "The owner was asked. Their yes sends the guest the link to pay."
+      ? made.priced
+        ? "The owner was asked. Their yes sends the guest the link to pay, or send the quote sooner."
+        : "The owner was asked. It has no rate for this length: price it, then send the quote."
       : made.priced
-        ? "Check with the owner, then send the quote."
-        : "It has no rate for this length: price it, check with the owner, then send the quote.",
+        ? "Call the owner, record their OK, then send the quote."
+        : "It has no rate for this length: price it, call the owner, then send the quote.",
     link: adminTripUrl(made.tripId),
     tripId: made.tripId,
     dedupeKey: `team:request:${made.tripId}`,

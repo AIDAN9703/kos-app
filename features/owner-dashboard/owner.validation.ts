@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { boatCategoryEnum } from "@/database/schema/enums";
-import { OWNER_APPROVALS, RATE_UNITS } from "@/shared/domain/values";
+import { RATE_UNITS } from "@/shared/domain/values";
 import { REPORT_PROBLEM_MAX } from "./owner-charter-page";
 import { OWNER_BLOCK_KINDS } from "./owner-presentation";
 
@@ -34,12 +34,6 @@ export const connectMyCalendarSchema = z.object({
   boatId: uuid("Boat"),
   name: z.string().trim().min(1, "Give the calendar a name.").max(80, "Keep the name short."),
   icalUrl: z.string().trim().min(1, "Paste the calendar's iCal link.").max(2000),
-});
-
-/** "Ask me before each booking", on or off (PORTALS 4.2). */
-export const setMyBoatApprovalSchema = z.object({
-  boatId: uuid("Boat"),
-  ownerApproval: z.enum(OWNER_APPROVALS, { errorMap: () => ({ message: "Pick Ask me or Pre-approved." }) }),
 });
 
 const textOrNull = z

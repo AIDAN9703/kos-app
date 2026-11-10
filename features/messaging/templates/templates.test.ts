@@ -138,7 +138,7 @@ describe("what the guest templates must say", () => {
     expect(text).toContain("Paid in total: $1,040.00");
     expect(text).toContain("Left to pay: $1,040.00");
     expect(text).toContain("Due by: Friday, October 30");
-    expect(text).toContain("We check your date with the boat");
+    expect(text).toContain("We're confirming your date with the boat");
     expect(renderSms("guest.payment_receipt", SAMPLES["guest.payment_receipt"])).toBe(
       "KOS Yachts: we received $1,040.00 for KOS-1042. Paid in total: $1,040.00. Left to pay: $1,040.00, due Oct 30."
     );
@@ -150,7 +150,7 @@ describe("what the guest templates must say", () => {
     )!;
     const { text } = run(confirmed).email;
     expect(text).toContain("What happens next\n- Your trip is confirmed.");
-    expect(text).not.toContain("We check your date with the boat");
+    expect(text).not.toContain("We're confirming your date with the boat");
     // Rule 8.6 still holds.
     expect(text).toContain("Left to pay: $1,040.00\nDue by: Friday, October 30");
   });
@@ -163,7 +163,7 @@ describe("what the guest templates must say", () => {
     expect(email.text).toContain("Your date isn't reserved yet. Pay $540.00 more to reserve it.");
     expect(email.text).toContain("What happens next\n- Pay $540.00 more to reserve your date.");
     expect(email.text).toContain("Pay from your trip: https://kos.test/profile/trips/trip-1");
-    expect(email.text).not.toContain("We check your date with the boat");
+    expect(email.text).not.toContain("We're confirming your date with the boat");
     expect(email.text).not.toContain("The remaining");
     // Rule 8.6 still holds: what's left and when it's due.
     expect(email.text).toContain("Left to pay: $1,580.00\nDue by: Friday, October 30");
@@ -221,7 +221,7 @@ describe("what the guest templates must say", () => {
     expect(text).toContain("Left to pay: $0.00");
     expect(text).toContain("Your trip is paid in full.");
     expect(text).not.toContain("Due by");
-    expect(text).not.toContain("We check your date with the boat");
+    expect(text).not.toContain("We're confirming your date with the boat");
   });
 
   it("prices show every line and the full price, with the Service fee in it (rules 4.1, 4.2)", () => {
@@ -561,6 +561,43 @@ describe("the owner templates", () => {
     const sms = renderSms("owner.confirm_request", SAMPLES["owner.confirm_request"]);
     expect(sms).not.toContain("Maria");
     expect(sms).not.toContain("maria@example.com");
+  });
+
+  it("an ask says whether the guest has paid, never that the guest pays after a yes (B36)", () => {
+    const before = SAMPLES["owner.confirm_request"];
+    const email = renderEmail("owner.confirm_request", before);
+    expect(email.previewText).toBe("Answer by Fri 2:15 PM. Not booked yet: the guest hasn't paid.");
+    expect(email.text).toContain("Not booked yet: the guest hasn't paid.");
+    expect(renderSms("owner.confirm_request", before)).toContain(
+      "You'd earn $2,400.00. Not booked yet. Answer by"
+    );
+    const paid = { ...before, charter: sampleCharter({ booked: true }) };
+    expect(renderEmail("owner.confirm_reminder", paid).text).toContain(
+      "The guest has paid. KOS Yachts confirms the booking once you say yes."
+    );
+    expect(renderSms("owner.confirm_request", paid)).toContain("The guest has paid. Answer by");
+    // Before their pay is set, the owner is still asked, with no "You'd earn" (B33).
+    const noPay = { ...before, charter: sampleCharter({ payCents: null }) };
+    expect(renderEmail("owner.confirm_request", noPay).text).not.toContain("You earn");
+    expect(renderSms("owner.confirm_request", noPay)).not.toContain("earn");
+    for (const s of ALL_SAMPLES.filter((x) => x.name.startsWith("owner."))) {
+      const { email: e, sms } = run(s);
+      expect(`${e.text} ${sms ?? ""}`, title(s)).not.toContain("after you say yes");
+    }
+    // Told it's booked: nothing to answer.
+    const booked = renderEmail("owner.new_booking", SAMPLES["owner.new_booking"]);
+    expect(booked.text).not.toContain("Can't do it");
+    expect(booked.text).not.toContain("answer by");
+    // Paid while their ask is running: told the guest paid, and still asked to answer.
+    const waiting = VARIANTS.find(
+      (v) => v.name === "owner.new_booking" && v.label.startsWith("paid while")
+    )!;
+    const paidAsk = run(waiting);
+    expect(paidAsk.email.subject).toBe("The guest paid: can Kismet do Sat Nov 28, 11 AM-3 PM?");
+    expect(paidAsk.email.text).toContain("KOS Yachts confirms the booking once you say yes.");
+    expect(paidAsk.email.text).toContain("Please answer by Fri 2:15 PM.");
+    expect(paidAsk.email.text).not.toContain("Not booked yet");
+    expect(paidAsk.sms).toContain("the guest has paid for Kismet Sat Nov 28");
   });
 
   it("owner mail never repeats the phone number the footer already gives", () => {

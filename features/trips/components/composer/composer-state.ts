@@ -471,14 +471,14 @@ export function whereItGoes(
 
 export type SaveKind = "lead" | "quote" | "none";
 
-/** The owners who must say yes before the quote goes (Ask boats), as staff say them. */
+/** The owners asked with the quote (every owner's boat, not KOS fleet), as staff say them. */
 export function ownersToAsk(preview: Pick<PricePreview, "boats"> | null): string[] {
-  return [...new Set((preview?.boats ?? []).filter((b) => b.asksOwner).map((b) => b.ownerLabel))];
+  return [...new Set((preview?.boats ?? []).filter((b) => !b.ownerIsHouse).map((b) => b.ownerLabel))];
 }
 
 /**
  * The gold button's words for a quote (PORTALS 9.4): "Ask Bayview and send"
- * when a boat asks its owner, else "Send the quote", as it is once "I
+ * when an owner is asked with it, else "Send the quote", as it is once "I
  * already have the owner's OK" is ticked.
  */
 export function sendLabel(preview: Pick<PricePreview, "boats"> | null, haveOwnersOk: boolean): string {
@@ -490,7 +490,7 @@ export function sendLabel(preview: Pick<PricePreview, "boats"> | null, haveOwner
 /**
  * What the gold button does (PORTALS 9.4): "Save lead" with no boat yet
  * (not when the trip comes from a lead already), else send the quote
- * (sendLabel's words: asking the owner first on an Ask boat).
+ * (sendLabel's words: asking the owner with it).
  */
 export function saveKind(d: ComposerDraft, converting: boolean): SaveKind {
   if (d.boats.length > 0) return "quote";

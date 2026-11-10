@@ -46,8 +46,10 @@ const VIA_LABELS = {
  *   checked; a clash is logged and alerted, never refused (5.3). From
  *   Requested, each captain's other trips are checked too (5.5): a clash is
  *   recorded on the stage change and alerted, never refused.
- * - KOS fleet and pre-approved boats get their OK on their own (AUTO), and
- *   each owner with a yes is told it's booked (onTripReserved, PORTALS 7.11).
+ * - Every owner's boat that hasn't answered is asked now, and each owner
+ *   with a yes is told it's booked (onTripReserved, PORTALS 7.11). Nothing
+ *   is recorded on its own: the trip is Confirmed only once the owner's OK
+ *   is in (Luke's B21).
  * - Then confirmIfReady, under the same lock: when staff recorded every
  *   boat's owner OK and captain before the money landed, the trip is
  *   Confirmed now (rule 6.3), guest.trip_confirmed goes after commit, and
@@ -179,8 +181,7 @@ export const reserveIfPaid: UseCase<
   }
 
   // The owner's OK and the captains may have come first: reserving completes the
-  // confirmation, unless a captain is double-booked.
-  // KOS fleet and pre-approved boats get their OK now, and owners hear it's booked (PORTALS 7.11).
+  // confirmation, unless a captain is double-booked. Owners still to answer are asked now.
   await onTripReserved(ctx, trip.id);
   if (captainClashes.length === 0 && (await confirmIfReady(ctx, trip.id))) return "confirmed";
   return "reserved";

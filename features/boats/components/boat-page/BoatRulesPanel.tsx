@@ -6,14 +6,9 @@ import { Loader2 } from "lucide-react";
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
 import { minuteToTime, timeToMinute } from "@/features/boats/boat-presentation";
 import { hoursLabel, hoursText, minutesText } from "@/features/boats/domain/boat-page";
-import {
-  OWNER_APPROVAL_CHOICES,
-  instantBookApprovalError,
-} from "@/features/boats/domain/owner-approval";
 import { pickableRegions, regionNameIn } from "@/features/settings/domain/regions";
 import type { RegionChoice } from "@/features/settings/settings.types";
 import { GlassPanel } from "@/shared/admin/components/glass";
-import { SegmentedPills } from "@/shared/admin/filters";
 import { Input } from "@/shared/components/ui/input";
 import {
   Select,
@@ -23,7 +18,7 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 import { Switch } from "@/shared/components/ui/switch";
-import type { OwnerApproval, RegionId } from "@/shared/domain/values";
+import type { RegionId } from "@/shared/domain/values";
 import { EditRow, InfoRow, RowField, saveError } from "@/shared/components/EditRow";
 
 export interface BoatRulesValues {
@@ -35,7 +30,6 @@ export interface BoatRulesValues {
   operatingStartMinute: number | null;
   operatingEndMinute: number | null;
   instantBook: boolean;
-  ownerApproval: OwnerApproval;
 }
 
 /** A whole number typed in a row, or null when it's left empty; NaN for the door to refuse. */
@@ -43,21 +37,18 @@ const wholeOrNull = (text: string): number | null => (text.trim() === "" ? null 
 
 /**
  * Booking rules (PORTALS 9.8): region, guests, minimum, notice, turnaround,
- * hours, Instant book and Owner approval, each saved on its own through the
- * booking settings (checked and logged there). Instant book needs
- * Pre-approved (7.1); a KOS fleet boat is never asked, so it has no Owner
- * approval row.
+ * hours and Instant book, each saved on its own through the booking settings
+ * (checked and logged there). Instant book means the guest pays when they
+ * book; the owner is still asked (7.1).
  */
 export function BoatRulesPanel({
   boatId,
   values: v,
-  ownerIsHouse,
   regions,
   className,
 }: {
   boatId: string;
   values: BoatRulesValues;
-  ownerIsHouse: boolean;
   regions: RegionChoice[];
   className?: string;
 }) {
@@ -163,35 +154,7 @@ export function BoatRulesPanel({
             save({ operatingStartMinute: startMinute, operatingEndMinute: endMinute })
           }
         />
-        <InstantBookRow
-          boatId={boatId}
-          instantBook={v.instantBook}
-          ownerApproval={v.ownerApproval}
-        />
-        {ownerIsHouse ? null : (
-          <EditRow
-            label="Owner approval"
-            value={OWNER_APPROVAL_CHOICES.find((c) => c.value === v.ownerApproval)?.label}
-            initial={v.ownerApproval}
-            onSave={async (next) => {
-              const refused = instantBookApprovalError({
-                instantBook: v.instantBook,
-                ownerApproval: next,
-              });
-              return refused ? { success: false, error: refused } : save({ ownerApproval: next });
-            }}
-            edit={(draft, set) => (
-              <SegmentedPills
-                label="Owner approval"
-                size="sm"
-                className="w-fit"
-                options={OWNER_APPROVAL_CHOICES}
-                value={draft}
-                onChange={set}
-              />
-            )}
-          />
-        )}
+        <InstantBookRow boatId={boatId} instantBook={v.instantBook} />
       </div>
     </GlassPanel>
   );
@@ -288,19 +251,11 @@ function useInstantSave(boatId: string) {
       if (result.success) router.refresh();
       else setError(saveError(result));
     });
-  return { error, setError, pending, save };
+  return { error, pending, save };
 }
 
-function InstantBookRow({
-  boatId,
-  instantBook,
-  ownerApproval,
-}: {
-  boatId: string;
-  instantBook: boolean;
-  ownerApproval: OwnerApproval;
-}) {
-  const { error, setError, pending, save } = useInstantSave(boatId);
+function InstantBookRow({ boatId, instantBook }: { boatId: string; instantBook: boolean }) {
+  const { error, pending, save } = useInstantSave(boatId);
   return (
     <div className="border-b border-glass-border last:border-b-0">
       <InfoRow
@@ -318,11 +273,7 @@ function InstantBookRow({
               checked={instantBook}
               disabled={pending}
               aria-label="Instant book"
-              onCheckedChange={(on) => {
-                const refused = instantBookApprovalError({ instantBook: on, ownerApproval });
-                if (refused) setError(refused);
-                else save({ instantBook: on });
-              }}
+              onCheckedChange={(on) => save({ instantBook: on })}
             />
           </span>
         }

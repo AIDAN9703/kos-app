@@ -1,5 +1,5 @@
 import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
-import { ownerAskMode } from "@/features/trips/domain/owner-ask";
+import { ownerAskable } from "@/features/trips/domain/owner-ask";
 import { ownerJob } from "@/features/trips/domain/owner-job";
 import { OPEN_STAGES, type PaymentStatus, type TripStage } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
@@ -146,10 +146,10 @@ export function captainEmblem(
 type OwnerState = "waiting" | "yes" | "no" | "taken";
 
 /**
- * An owner's answer on an ask-first boat (an owner's boat, not pre-approved)
- * of an open trip, as ownerJob reads it: pink while the owner is waited on,
- * green once they said yes, red after a no (or a late yes that found the date
- * taken). Not asked yet shows nothing: the Next says "Ask {owner} and send".
+ * An owner's answer on an owner's boat (not KOS fleet, whose owner isn't
+ * asked by link) of an open trip, as ownerJob reads it: pink while the owner
+ * is waited on, green once they said yes, red after a no (or a late yes that
+ * found the date taken). Not asked yet shows nothing: the Next says "Ask {owner} and send".
  * Owners read as the viewer may see them ("the owner" for a broker).
  */
 export function ownerEmblem(
@@ -160,7 +160,7 @@ export function ownerEmblem(
 ): RowEmblem | null {
   if (!OPEN_STAGES.includes(stage)) return null;
   const states = boats
-    .filter((b) => ownerAskMode(b) === "ASK")
+    .filter(ownerAskable)
     .flatMap((b): { state: OwnerState; who: string; boat: string }[] => {
       const who = ownerShortName(b.ownerName, b.ownerIsHouse);
       const job = ownerJob({ ...b, stage }, now, notConfirmedAlertHours);

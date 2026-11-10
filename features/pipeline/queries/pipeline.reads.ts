@@ -11,7 +11,7 @@ import {
 } from "@/features/trips/queries/trip-sql";
 import { hasActiveBoat, listConditions } from "@/features/trips/queries/trips.reads";
 import { localDate } from "@/shared/domain/local-time";
-import type { BookedVia, Channel, OwnerApproval, OwnerDeclineReason, RegionId } from "@/shared/domain/values";
+import type { BookedVia, Channel, OwnerDeclineReason, RegionId } from "@/shared/domain/values";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { leadLane, tripLane, type ItemLane } from "../domain/lanes";
 
@@ -170,7 +170,6 @@ export interface TripNextExtras {
     captainName: string | null;
     ownerPayCents: number | null;
     /** Where the owner's answer stands (ownerJob). */
-    ownerApproval: OwnerApproval;
     askedAt: Date | null;
     dueAt: Date | null;
     declinedAt: Date | null;
@@ -210,7 +209,6 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
       captainName: users.name,
       captainEmail: users.email,
       ownerPayCents: tripBoats.ownerPayCents,
-      ownerApproval: boats.ownerApproval,
       askedAt: tripBoats.ownerAskedAt,
       dueAt: tripBoats.ownerAnswerDueAt,
       declinedAt: tripBoats.ownerDeclinedAt,
@@ -245,7 +243,6 @@ export async function loadTripNextExtras(q: Queryable, tripIds: string[]): Promi
           hasCaptain: b.captainUserId !== null,
           captainName: b.captainUserId === null ? null : b.captainName?.trim() || b.captainEmail || null,
           ownerPayCents: b.ownerPayCents,
-          ownerApproval: b.ownerApproval,
           askedAt: b.askedAt,
           dueAt: b.dueAt,
           declinedAt: b.declinedAt,

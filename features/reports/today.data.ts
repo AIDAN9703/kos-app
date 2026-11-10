@@ -2,7 +2,6 @@ import "server-only";
 
 import { cache } from "react";
 import { db } from "@/database/client";
-import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
 import { departureDays, moneyLines, nextDepartureLabel } from "./domain/today";
 import { departures, departureWindow, recentMoneyMoves } from "./queries/today.reads";
@@ -24,9 +23,8 @@ export const getNextSevenDays = cache(async (): Promise<NextSevenDaysVM> => {
   const now = new Date();
   const { from, to } = departureWindow(now, DAYS);
   const rows = await departures(db, from, to, now);
-  const { notConfirmedAlertHours } = await getPolicy(db);
   return {
-    days: departureDays(rows, now, { days: DAYS, notConfirmedAlertHours }),
+    days: departureDays(rows, now, DAYS),
     nextDeparture: nextDepartureLabel(rows, now),
   };
 });

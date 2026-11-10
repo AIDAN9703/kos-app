@@ -44,7 +44,6 @@ export type TemplateName =
   | "owner.confirm_request"
   | "owner.confirm_reminder"
   | "owner.new_booking"
-  | "owner.trip_changed"
   | "owner.trip_cancelled"
   | "owner.answer_recorded"
   | "owner.date_released"
@@ -206,10 +205,12 @@ export interface TemplateData {
    */
   "owner.confirm_request": { charter: OwnerCharterNote; answerBy: string; changed: string | null };
   "owner.confirm_reminder": { charter: OwnerCharterNote; answerBy: string; changed: string | null };
-  /** A guest paid (7.11). `canDecline`: a pre-approved boat, told with "Can't do it". */
-  "owner.new_booking": { charter: OwnerCharterNote; canDecline: boolean };
-  /** A pre-approved boat's booked charter changed (7.11). */
-  "owner.trip_changed": { charter: OwnerCharterNote; changed: string };
+  /**
+   * A guest paid for a charter (7.11). `answerBy` is set when the owner's ask is
+   * still running: they still have to answer, by then ("Fri 2:15 PM"); null
+   * when they already said yes.
+   */
+  "owner.new_booking": { charter: OwnerCharterNote; answerBy: string | null };
   /** Cancelled, or the boat dropped (10.1 row 17). `booked`: the guest had paid. */
   "owner.trip_cancelled": { charter: OwnerCharterNote; dropped: boolean; booked: boolean };
   /** Staff answered for the owner from a call or a text. `reason`: the no's, in the owner's words. */

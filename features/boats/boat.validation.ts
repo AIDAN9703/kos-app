@@ -1,7 +1,6 @@
 import * as z from "zod";
 import { boatCategoryEnum } from "@/database/schema";
-import { OWNER_APPROVALS, REGION_IDS } from "@/shared/domain/values";
-import { OWNER_APPROVAL_REQUIRED } from "./domain/owner-approval";
+import { REGION_IDS } from "@/shared/domain/values";
 
 /**
  * The boat form's listing details: what the boat is and how it's shown.
@@ -94,8 +93,7 @@ const boatBaseSchema = z.object({
 /**
  * A new boat, from the New boat sheet (PORTALS 9.8, wave 3): only what starts
  * it. It starts hidden; rates, photos and the rest are set on its boat page.
- * The owner and Ask or Pre-approved have no default (7.1); a KOS fleet boat is
- * saved as pre-approved whatever is sent (approvalToSave).
+ * The owner has no default (7.1).
  */
 export const createBoatSchema = z.object({
   name: z.string().trim().min(2, "Give the boat a name").max(120, "Keep the name under 120 characters"),
@@ -114,7 +112,6 @@ export const createBoatSchema = z.object({
     .max(1000, "Check the guest limit"),
   regionId: z.enum(REGION_IDS, { errorMap: () => ({ message: "Pick the region" }) }),
   ownerAccountId: boatBaseSchema.shape.ownerAccountId,
-  ownerApproval: z.enum(OWNER_APPROVALS, { errorMap: () => ({ message: OWNER_APPROVAL_REQUIRED }) }),
 });
 
 /**
@@ -132,7 +129,6 @@ export interface BoatFilterInput {
   active?: boolean;
   regionId?: (typeof REGION_IDS)[number];
   ownerAccountId?: string;
-  ownerApproval?: (typeof OWNER_APPROVALS)[number];
   /** Only boats with no active, priced rate: they can't be quoted. */
   noRate?: boolean;
 }

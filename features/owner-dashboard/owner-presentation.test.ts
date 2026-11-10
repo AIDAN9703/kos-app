@@ -188,7 +188,7 @@ describe("charterStatus and payoutAmount", () => {
 });
 
 describe("the owner's boat page tabs (PORTALS 4.2)", () => {
-  it("gives Rates and rules to the Owner role only", () => {
+  it("gives Rates to the Owner role only", () => {
     expect(ownerBoatTabs("OWNER").map((t) => t.key)).toEqual(["calendar", "rates", "listing"]);
     expect(ownerBoatTabs("MANAGER").map((t) => t.key)).toEqual(["calendar", "listing"]);
   });

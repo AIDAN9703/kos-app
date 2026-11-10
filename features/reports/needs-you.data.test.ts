@@ -81,7 +81,6 @@ function leakyFacts(): NeedsYouFacts {
     owner: { accountId: "o1", name: "Harbor Line", isHouse: false, phone: "+13055550142" },
     ownerOk: false,
     hasCaptain: true,
-    ownerApproval: "ASK" as const,
     askedAt: null,
     dueAt: null,
     declinedAt: null,

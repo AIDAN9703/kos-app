@@ -41,11 +41,13 @@ export function canAnswer(v: Pick<OwnerCharterView, "answer" | "closed">): boole
 }
 
 /**
- * A pre-approved owner told of a booking or a change may still say Can't do
- * it (PORTALS 7.11): owner.new_booking and owner.trip_changed link here.
+ * What an ask means for the booking, under the request (Luke's B36): the
+ * guest may pay before the owner answers, and KOS confirms it after their yes.
  */
-export function canDeclineOnly(v: Pick<OwnerCharterView, "answer" | "closed">): boolean {
-  return !v.closed && v.answer.state === "YES" && v.answer.via === "AUTO";
+export function askNote(booked: boolean): string {
+  return booked
+    ? "The guest has paid. KOS confirms the booking once you say yes."
+    : "Not booked yet: the guest hasn't paid.";
 }
 
 /** Waiting on you (Overview) and Requests (Charters): the asks still to answer. */
@@ -99,6 +101,13 @@ export function charterStatusLine(
   if (v.stage === "RESERVED") {
     if (a.state === "NO")
       return { text: "You said you can't do it. KOS is on it.", tone: "warning", answer: false };
+    if (a.state === "WAITING" || a.state === "LATE") {
+      return {
+        text: `The guest paid · waiting on your answer${a.state === "WAITING" && a.answerBy ? ` · by ${a.answerBy}` : ""}`,
+        tone: "warning",
+        answer: true,
+      };
+    }
     return { text: "Booked: the guest paid to hold the date", tone: "info", answer: false };
   }
   if (v.stage === "LOST" || v.closed) {
@@ -171,7 +180,7 @@ export function whatHappened(
       key: "yes",
       text:
         a.via === "AUTO"
-          ? "Pre-approved: no answer needed"
+          ? "OK recorded automatically"
           : a.via === "PHONE" || a.via === "TEXT"
             ? "KOS recorded your yes"
             : "You said yes",

@@ -9,7 +9,6 @@ import { categoryLabel } from "@/features/boats/boat-presentation";
 import { BoatInsurancePanel } from "@/features/boats/components/boat-page/BoatInsurancePanel";
 import { BoatListingPanel } from "@/features/boats/components/boat-page/BoatListingPanel";
 import { boatPageMonth } from "@/features/boats/domain/boat-page";
-import { AskMeRow } from "@/features/owner-dashboard/components/AskMePanel";
 import { NeedsAttention } from "@/features/owner-dashboard/components/NeedsAttention";
 import { OwnerBoatCalendar } from "@/features/owner-dashboard/components/OwnerBoatCalendar";
 import { OwnerRatesPanel } from "@/features/owner-dashboard/components/OwnerRatesPanel";
@@ -59,9 +58,8 @@ export async function generateMetadata({
 /**
  * One of the owner's boats (PORTALS 4.2): its header with the photo framed
  * beside it (this year's charters and hours, the next charter), then tabs: Calendar (holds,
- * blocks, imports, Connect a calendar), Rates and rules (the Owner role:
- * nets and "Ask me before each booking") and Listing (photos, details and
- * insurance, live at once, on every boat they own).
+ * blocks, imports, Connect a calendar), Rates (the Owner role: the nets) and
+ * Listing (photos, details and insurance, live at once, on every boat they own).
  *
  * In an admin's "Open as owner" (view.viewOnly) every write is refused on
  * the server, so the tabs show the same panels read-only (no pencils,
@@ -228,15 +226,6 @@ export default async function OwnerBoatPage({
             rates={boat.rates}
             canEdit={view.canSeeMoney}
             readOnly={readOnly}
-            // The one booking setting is the panel's last row, not a panel of its own.
-            extra={
-              <AskMeRow
-                boatId={boat.id}
-                ownerApproval={boat.ownerApproval}
-                instantBook={boat.instantBook}
-                readOnly={readOnly}
-              />
-            }
           />
         ) : null}
 

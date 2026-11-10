@@ -80,7 +80,7 @@ export function NextButton({ trip, className }: { trip: TripPageVM; className?: 
       }
       case "SEND_QUOTE":
       case "SEND_QUOTE_AGAIN":
-      // The send asks the owner first; the quote goes to the guest on their yes (PORTALS 7.2.2).
+      // The quote goes now and the owner is asked with it (PORTALS 7.2.2).
       case "ASK_AND_SEND":
         if (!rights.canSend || (!channels.email && !channels.sms)) return null;
         return async () => {

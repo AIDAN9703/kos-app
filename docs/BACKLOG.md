@@ -1,10 +1,11 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-11-09, after waves 0
+work; this file is what we've decided to do later. Last updated 2026-11-10, after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
 pass, the People and sign-in pass, brokers and their clients, signing in, messages
-on trips, and owner setup and invites on branch `redesign`. Items the rebuild finished are listed at the end.
+on trips, owner setup and invites, what owners see of the guest, and every booking
+asking the owner on branch `redesign`. Items the rebuild finished are listed at the end.
 
 ---
 
@@ -107,9 +108,8 @@ build, so nothing is blocked.
     phone, which may not be theirs
   - the owner's **Contact details** and **Notifications** (text consent) in the account
     menu aren't built, since both depend on it
-- **+ → New owner** still opens the old New owner sheet, with no boat and no Ask or
-  Pre-approved choice. PORTALS 9.8 says it should be the Set owner sheet, but that choice
-  is per boat. Keep it, drop it, or make it the sheet?
+- **+ → New owner** still opens the old New owner sheet, with no boat. PORTALS 9.8 says
+  it should be the Set owner sheet. Keep it, drop it, or make it the sheet?
 - **Fill nets marks every rate it fills "Set by hand",** since it keeps today's guest
   price, so later margin changes won't move those prices. Is that what you want?
 - **The extra code renames** from wave 2: `monthly_summary`, `getMonthlyTrend`,
@@ -120,8 +120,7 @@ build, so nothing is blocked.
   Luke #20).
 - **Luke's list.** Nothing moves until it's in:
   - **The owner move.** Apply it with the Set owner sheet, from each boat page's Change:
-    the owner, why it moves, Ask or Pre-approved, the nets, and the invite for a new
-    owner. No boat has moved and no invite has gone out; KOS fleet still holds 223 of
+    the owner, why it moves, the nets, and the invite for a new owner. No boat has moved and no invite has gone out; KOS fleet still holds 223 of
     224 boats.
   - **Trip 1003's $4,500 payout.** KOS-1003 (Completed, Aug 24, on the 92ft Leopard w/
     Jacuzzi & Club) carries $4,500 of owner pay, and a $4,500 "paid outside the app"
@@ -227,6 +226,45 @@ build, so nothing is blocked.
     in its body, so forwarding the email passes on what the link holds back. Keep the
     details in the email, or move them behind sign-in too (the email would then say
     "a guest of 8 for your boat" and link to the portal)?
+- **From every booking asking the owner (Batch 8, 2026-11-10, Luke's B21, B22, B33,
+  B36).** Each is built the way described until you say otherwise:
+  - **"The team confirms with the owner" means the owner's OK is in:** the owner's own
+    yes (link or portal) or the team's after a call (phone or text), and nothing on its
+    own. The trip is Confirmed, as before, once every boat has that OK and a captain,
+    without a separate Confirm press. If Luke wants the team to press Confirm even after
+    the owner's own yes (B22's "second confirmation"), that's a Confirm booking button
+    and a Needs you row: say so.
+  - **Ask {owner} and send now sends the quote at once** and asks the owner with it, so
+    the guest may pay before the yes (B36). A website request still sends the guest the
+    link on the owner's yes, or when staff send the quote sooner; only Instant Book
+    takes payment at the moment of booking ("pay now").
+  - **The guest can't pay for a boat whose owner said no** (before anything is paid):
+    "The boat can't make this date. We're finding you options." Everything else can be
+    paid before the owner answers.
+  - **A KOS fleet boat is "Owner not set up"**: nobody is asked by link (its real owner
+    has no account). It becomes a Needs you row, "Call {boat}'s owner" with Record their
+    OK, once the trip is booked (not while it's only quoted), due the not-confirmed
+    window before the start like an owner's unasked boat. With 223 of 225 boats on KOS
+    fleet, every booked trip makes one of these rows until the owners move.
+  - **"I already have the owner's OK" covers every boat**, KOS fleet too, on the send.
+  - **After payment, an owner is asked again only when no ask is running** and they
+    haven't said no. One whose ask ran out unanswered is asked afresh, with "The guest
+    has paid." One whose ask is still running (Ask {owner} and send, a website request)
+    isn't asked again, so their link keeps working: they get one email, "The guest paid:
+    can {boat} do {when}?", with the same link and deadline. Email only, no text.
+  - **An owner who said yes before the guest paid** gets "Booked: … the guest paid"
+    (`owner.new_booking`), with no Can't do it link. The pre-approved "Can't do it"
+    path is gone; an owner who can't do a booked charter after all calls KOS.
+  - **A no on a booked charter** offers no "Block these dates" (it never blocked
+    anything there): the trip keeps its dates, and staff offer another boat or a super
+    admin refunds.
+  - **The two trial trips with an automatic OK** (KOS-1006 and KOS-1007, both Confirmed
+    on KOS fleet boats, Nov 12) keep it as history; their owner line reads "OK recorded
+    automatically".
+  - **Small words:** the owner's boat page tab "Rates and rules" is now "Rates"; a
+    Reserved trip with a balance reads "Your date is reserved: we're confirming it with
+    the boat" (Confirmed still reads "You're booked"); the receipt says "We're
+    confirming your date with the boat".
 - **Smaller ones from wave 5** (each built the way described, until you say otherwise):
   - Should an owner's own calendar read "Waiting on you" for their asks, instead of
     "Owner asked"?
@@ -377,8 +415,8 @@ section 13.
   - Fill nets
   - the New boat sheet, and the Set owner sheet opened from Change
   - the Boats list's filters
-- **Docs still to update:** BUSINESS-RULES now has Ask or Pre-approved and how an owner
-  answers (6.3, 11.4, 11.5, since wave 4). The rest of PORTALS 12.6 isn't in yet: the
+- **Docs still to update:** BUSINESS-RULES has how an owner answers (6.3, 11.4, 11.5,
+  since wave 4; every booking since 2026-11-10). The rest of PORTALS 12.6 isn't in yet: the
   Request to book row in §5, the Requested row in §6, 6.7, 10.1, 11.2, §14's owner and
   captain messages, and §16 (the answer window, the fleet share, the cleaning fee).
 - **How 0091 would reach prod** (PORTALS 13.2) wasn't worked out: the redesign is a
@@ -395,7 +433,7 @@ section 13.
   - the owner line's wrapping, and the Offer another boat dialog
   - the composer's "I already have the owner's OK" tick on the phone's bottom bar
   - Overview's request cards on a phone, and the outlook's sideways scroll
-  - the charter page, including Can't do it alone on a booked Pre-approved charter
+  - the charter page, including an ask on a booked charter (no Block these dates)
   - `/o/[token]` on a phone, and the glass invite page with the sign-in form inside it
   - the owner boat page's calendar, and its Listing tab
 - **The charter page's "Time changed" and booked-date lines** aren't shown. What

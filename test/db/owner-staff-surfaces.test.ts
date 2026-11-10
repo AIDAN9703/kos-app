@@ -109,13 +109,13 @@ describe("what staff see while an owner decides (7.10)", () => {
 
     const view = await staffView(req.tripId, later);
     expect(view.gaps).toHaveLength(1);
-    expect(view.gaps[0]).toMatchObject({ ownerApproval: "ASK", declinedAt: null, dateTakenAt: null });
+    expect(view.gaps[0]).toMatchObject({ declinedAt: null, dateTakenAt: null });
     expect(view.gaps[0].dueAt).not.toBeNull();
     expect(view.rows).toEqual([]);
     expect(view.waiting).toBe(1);
 
     const extras = (await loadTripNextExtras(db, [req.tripId])).get(req.tripId)!;
-    expect(extras.boats[0]).toMatchObject({ ownerApproval: "ASK", askedAt: expect.any(Date) });
+    expect(extras.boats[0]).toMatchObject({ askedAt: expect.any(Date) });
     const facts: TripNextFacts = {
       kind: "trip",
       stage: "REQUESTED",
@@ -202,7 +202,7 @@ describe("what staff see while an owner decides (7.10)", () => {
     expect(view.gaps[0].dateTakenAt).toBeInstanceOf(Date);
     expect(view.rows[0]).toMatchObject({ type: "OWNER_DATE_TAKEN", action: { label: "Offer another boat" } });
     const extras = await getTripPageExtras(db, req.tripId, null);
-    expect(extras.boats.get(req.tripBoatId)).toMatchObject({ ownerApproval: "ASK", dateTakenAt: expect.any(Date) });
+    expect(extras.boats.get(req.tripBoatId)).toMatchObject({ dateTakenAt: expect.any(Date) });
   });
 });
 

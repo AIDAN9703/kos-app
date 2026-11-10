@@ -46,8 +46,8 @@ function outcomeWords(o: AnswerOutcomeData): string {
  * Yes, I can (the primary pill: gold for staff, navy in the owner theme)
  * and Can't do it (glass), side by side (PORTALS 9.10–9.11). Can't do it opens the reason chips and "Block these
  * dates on my calendar", ticked for the first three reasons. `onAnswered`
- * gets the outcome (the answer link shows its own thanks). `declineOnly`: a
- * pre-approved owner told of a booking has only Can't do it (7.11).
+ * gets the outcome (the answer link shows its own thanks). `booked`: the
+ * guest paid, so the charter keeps its dates and there's nothing to block.
  * `readOnly` (an admin's "Open as owner") shows the buttons turned off.
  */
 export function AnswerButtons({
@@ -55,7 +55,7 @@ export function AnswerButtons({
   boatName,
   dayLabel,
   onAnswered,
-  declineOnly = false,
+  booked = false,
   readOnly = false,
   className,
 }: {
@@ -64,7 +64,7 @@ export function AnswerButtons({
   /** "Nov 28", for the block line. */
   dayLabel: string;
   onAnswered?: (outcome: AnswerOutcomeData, answer: Answer["answer"]) => void;
-  declineOnly?: boolean;
+  booked?: boolean;
   readOnly?: boolean;
   className?: string;
 }) {
@@ -135,7 +135,7 @@ export function AnswerButtons({
               </button>
             ))}
           </div>
-          {reason && !declineOnly ? (
+          {reason && !booked ? (
             <label className="flex items-start gap-2.5 text-sm text-foreground">
               <Checkbox
                 checked={block}
@@ -170,7 +170,7 @@ export function AnswerButtons({
               className="w-full"
               disabled={pending || !reason}
               onClick={() =>
-                reason && answer({ answer: "NO", reason, blockDates: block && !declineOnly })
+                reason && answer({ answer: "NO", reason, blockDates: block && !booked })
               }
             >
               {pending ? <Loader2 className="animate-spin" /> : "Send"}
@@ -178,19 +178,17 @@ export function AnswerButtons({
           </div>
         </fieldset>
       ) : (
-        <div className={cn("grid gap-2.5", declineOnly ? "grid-cols-1" : "grid-cols-2")}>
-          {declineOnly ? null : (
-            <Button
-              type="button"
-              size="pill"
-              className="w-full"
-              disabled={pending || readOnly}
-              onClick={() => answer({ answer: "YES" })}
-            >
-              {pending ? <Loader2 className="animate-spin" /> : <Check aria-hidden />}
-              Yes, I can
-            </Button>
-          )}
+        <div className="grid grid-cols-2 gap-2.5">
+          <Button
+            type="button"
+            size="pill"
+            className="w-full"
+            disabled={pending || readOnly}
+            onClick={() => answer({ answer: "YES" })}
+          >
+            {pending ? <Loader2 className="animate-spin" /> : <Check aria-hidden />}
+            Yes, I can
+          </Button>
           <Button
             type="button"
             variant="glass"

@@ -3,13 +3,12 @@ import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import { firstName } from "@/features/reports/domain/needs-you";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
-import { ownerAskMode } from "@/features/trips/domain/owner-ask";
+import { ownerAskable } from "@/features/trips/domain/owner-ask";
 import { awaitsOwner, ownerJob, type OwnerJob } from "@/features/trips/domain/owner-job";
 import { diffDays, localDate, startOfLocalDay, type LocalDate } from "@/shared/domain/local-time";
 import type {
   BookedVia,
   InquiryStatus,
-  OwnerApproval,
   OwnerDeclineReason,
   TripStage,
 } from "@/shared/domain/values";
@@ -106,8 +105,7 @@ export interface TripBoatNextFacts {
   hasCaptain: boolean;
   /** An owner's boat with no owner pay set (a KOS fleet boat never has any). */
   ownerPayMissing: boolean;
-  /** Where the owner's answer stands (ownerJob): Ask or Pre-approved, the ask and its deadline, a no. */
-  ownerApproval: OwnerApproval;
+  /** Where the owner's answer stands (ownerJob): the ask and its deadline, a no. */
   askedAt: Date | null;
   dueAt: Date | null;
   declinedAt: Date | null;
@@ -239,7 +237,9 @@ function ownerStep(f: TripNextFacts, o: NextOptions): Next | null {
     if (job.kind === "NONE") continue;
     const ownerName = ownerShortName(b.ownerName, b.ownerIsHouse);
     const boat: NextBoat = { tripBoatId: b.tripBoatId, boatName: b.boatName, ownerName, fleet: b.ownerIsHouse };
-    const answer = (dueAt: Date) => act("ANSWER_FOR_OWNER", `Answer for ${ownerName}`, { dueAt, boat });
+    // KOS fleet: the real owner isn't set up, so staff call them and record it.
+    const label = b.ownerIsHouse ? "Record the owner's OK" : `Answer for ${ownerName}`;
+    const answer = (dueAt: Date) => act("ANSWER_FOR_OWNER", label, { dueAt, boat });
     switch (job.kind) {
       case "DECLINED":
       case "DATE_TAKEN":
@@ -264,12 +264,12 @@ function ownerStep(f: TripNextFacts, o: NextOptions): Next | null {
 }
 
 /**
- * A Requested trip's send when a boat's owner must say yes first and hasn't
- * been asked (7.2.2): "Ask Bayview and send". The quote goes on the last yes.
+ * A Requested trip's send when a boat's owner hasn't been asked (7.2.2): "Ask
+ * Bayview and send". The quote goes now, and the owner is asked with it.
  */
 function askAndSend(f: TripNextFacts, dueAt: Date | null): Next | null {
   const asks = f.boats.filter(
-    (b) => !b.ownerOk && b.askedAt === null && b.declinedAt === null && ownerAskMode(b) === "ASK"
+    (b) => !b.ownerOk && b.askedAt === null && b.declinedAt === null && ownerAskable(b)
   );
   if (asks.length === 0) return null;
   const names = [...new Set(asks.map((b) => ownerShortName(b.ownerName, b.ownerIsHouse)))];

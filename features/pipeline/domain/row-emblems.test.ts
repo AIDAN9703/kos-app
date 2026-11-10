@@ -36,7 +36,6 @@ function boat(over: Partial<EmblemBoat> = {}): EmblemBoat {
     hasCaptain: true,
     captainName: "Aaron Weltz",
     ownerPayMissing: false,
-    ownerApproval: "ASK",
     askedAt: null,
     dueAt: null,
     declinedAt: null,
@@ -219,11 +218,10 @@ describe("ownerEmblem (ask-first boats)", () => {
     });
   });
 
-  it("nothing for KOS fleet, pre-approved boats, an ask not sent yet, or a trip that's over", () => {
+  it("nothing for KOS fleet, an ask not sent yet, or a trip that's over", () => {
     expect(
       ownerEmblem("CONFIRMED", [boat({ ownerIsHouse: true, ownerName: "KOS fleet" })], now, 48)
     ).toBeNull();
-    expect(ownerEmblem("CONFIRMED", [boat({ ownerApproval: "PRE_APPROVED" })], now, 48)).toBeNull();
     expect(ownerEmblem("REQUESTED", [boat({ ownerOk: false })], now, 48)).toBeNull();
     expect(ownerEmblem("COMPLETED", [boat()], now, 48)).toBeNull();
   });

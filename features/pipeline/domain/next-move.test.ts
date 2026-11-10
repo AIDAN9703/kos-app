@@ -32,7 +32,6 @@ function boat(over: Partial<TripBoatNextFacts> = {}): TripBoatNextFacts {
     ownerOk: true,
     hasCaptain: true,
     ownerPayMissing: false,
-    ownerApproval: "ASK",
     askedAt: null,
     dueAt: null,
     declinedAt: null,
@@ -281,12 +280,17 @@ describe("nextFor: Booked", () => {
     expect(nextFor(trip(), admin)).toEqual({ kind: "ready", label: "Ready" });
   });
 
-  it("answers for KOS fleet inside the not-confirmed window, and leaves a boat that already left", () => {
+  it("records a KOS fleet boat's OK once booked, however far off, and leaves a boat that already left", () => {
     const fleet = boat({ ownerOk: false, ownerIsHouse: true, ownerName: "KOS fleet", startsAt: new Date("2026-11-06T15:00:00Z") });
     expect(nextFor(trip({ stage: "RESERVED", boats: [fleet] }), admin)).toMatchObject({
       verb: "ANSWER_FOR_OWNER",
-      label: "Answer for KOS fleet",
+      label: "Record the owner's OK",
       boat: { fleet: true },
+    });
+    const later = { ...fleet, startsAt: new Date("2026-12-06T15:00:00Z") };
+    expect(nextFor(trip({ stage: "RESERVED", boats: [later] }), admin)).toMatchObject({
+      verb: "ANSWER_FOR_OWNER",
+      label: "Record the owner's OK",
     });
     const sailed = boat({ ownerOk: false, hasCaptain: false, startsAt: new Date(now.getTime() - HOUR) });
     expect(nextFor(trip({ boats: [sailed] }), admin)).toEqual({ kind: "ready", label: "Ready" });
@@ -409,16 +413,17 @@ describe("nextFor: owner confirmation (PORTALS 7.2, 7.10)", () => {
   const requested = trip({ stage: "REQUESTED", balanceCents: 333_808, dueDate: null });
   const unasked = boat({ ownerOk: false });
 
-  it("sends a Requested trip on an Ask boat as Ask {owner} and send", () => {
+  it("sends a Requested trip on an owner's boat as Ask {owner} and send", () => {
     expect(nextFor({ ...requested, boats: [unasked] }, admin)).toMatchObject({
       kind: "do",
       verb: "ASK_AND_SEND",
       label: "Ask Bayview and send",
     });
-    // A pre-approved boat, or the OK already in hand: Send the quote.
-    expect(nextFor({ ...requested, boats: [boat({ ownerOk: false, ownerApproval: "PRE_APPROVED" })] }, admin)).toMatchObject({
+    // A KOS fleet boat (nobody to ask by link), or the OK already in hand: Send the quote.
+    expect(nextFor({ ...requested, boats: [boat({ ownerOk: false, ownerIsHouse: true })] }, admin)).toMatchObject({
       verb: "SEND_QUOTE",
     });
+    expect(nextFor({ ...requested, boats: [boat()] }, admin)).toMatchObject({ verb: "SEND_QUOTE" });
     const two = [unasked, boat({ tripBoatId: "tb-2", ownerOk: false, ownerName: "Harbor Line" })];
     expect(nextFor({ ...requested, boats: two }, admin)).toMatchObject({ label: "Ask the owners and send" });
   });

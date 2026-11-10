@@ -25,7 +25,6 @@ export default async function BoatsPage({ searchParams }: { searchParams: Promis
       active: params.active ?? undefined,
       regionId: params.region ?? undefined,
       ownerAccountId: params.owner && isUuid(params.owner) ? params.owner : undefined,
-      ownerApproval: params.approval ?? undefined,
       noRate: params.noRate ?? undefined,
       page: params.page,
       limit: params.limit,

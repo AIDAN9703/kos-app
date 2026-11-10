@@ -5,13 +5,12 @@ import { boatExternalCalendars, boats, events } from "@/database/schema";
 import { addExternalCalendar } from "@/features/availability/use-cases/add-external-calendar";
 import { removeExternalCalendar } from "@/features/availability/use-cases/remove-external-calendar";
 import { setExternalCalendarEnabled } from "@/features/availability/use-cases/set-external-calendar-enabled";
-import { ownerSetApproval } from "@/features/boats/use-cases/owner-set-approval";
 import { ownerUpdateListing } from "@/features/boats/use-cases/owner-update-listing";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { OwnerActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { houseOwnerAccountId, makeBoat, makeGuest, makeOwner } from "./setup";
+import { makeBoat, makeGuest, makeOwner } from "./setup";
 
 // The first sync after Connect a calendar would fetch the feed: the network is off here.
 vi.mock("@/features/availability/ical", async (load) => ({
@@ -21,8 +20,8 @@ vi.mock("@/features/availability/ical", async (load) => ({
 
 /**
  * The owner portal's own writes (PORTALS 4.2): the Listing tab (live at once,
- * logged on the boat's timeline, no review queue), "Ask me before each
- * booking" on Rates and rules, and Connect a calendar moved to owners.
+ * logged on the boat's timeline, no review queue) and Connect a calendar
+ * moved to owners.
  */
 
 async function ownerOf(ownerAccountId: string, role: "OWNER" | "MANAGER" = "OWNER"): Promise<OwnerActor> {
@@ -101,46 +100,6 @@ describe("ownerUpdateListing: the Listing tab", () => {
       runUseCase(ownerUpdateListing, { boatId, patch: { description: "Mine now" } }, stranger)
     ).rejects.toBeInstanceOf(AccessDenied);
     expect((await boatRow(boatId)).description).not.toBe("Mine now");
-  });
-});
-
-describe("ownerSetApproval: Ask me before each booking", () => {
-  it("lets the Owner role switch between Ask and Pre-approved", async () => {
-    const { boatId } = await makeBoat({ ownerAccountId: owner.ownerAccountId });
-    const me = await ownerOf(owner.ownerAccountId);
-    expect((await boatRow(boatId)).ownerApproval).toBe("ASK");
-    expect(await runUseCase(ownerSetApproval, { boatId, ownerApproval: "PRE_APPROVED" }, me)).toEqual({ changed: true });
-    expect((await boatRow(boatId)).ownerApproval).toBe("PRE_APPROVED");
-    expect(await runUseCase(ownerSetApproval, { boatId, ownerApproval: "PRE_APPROVED" }, me)).toEqual({ changed: false });
-    expect(await runUseCase(ownerSetApproval, { boatId, ownerApproval: "ASK" }, me)).toEqual({ changed: true });
-    const logged = await boatEvents(boatId, EVENT_TYPES.BOAT_SETTINGS_CHANGED);
-    expect(logged.map((e) => e.summary)).toEqual(
-      expect.arrayContaining([expect.stringMatching(/^The owner pre-approved bookings on /)])
-    );
-  });
-
-  it("refuses a manager, another owner, an Instant Book boat and KOS fleet", async () => {
-    const { boatId } = await makeBoat({ ownerAccountId: owner.ownerAccountId });
-    const manager = await ownerOf(owner.ownerAccountId, "MANAGER");
-    await expect(runUseCase(ownerSetApproval, { boatId, ownerApproval: "PRE_APPROVED" }, manager)).rejects.toBeInstanceOf(
-      AccessDenied
-    );
-    await expect(runUseCase(ownerSetApproval, { boatId, ownerApproval: "PRE_APPROVED" }, stranger)).rejects.toBeInstanceOf(
-      AccessDenied
-    );
-
-    const instant = await makeBoat({ ownerAccountId: owner.ownerAccountId, instantBook: true });
-    const me = await ownerOf(owner.ownerAccountId);
-    await expect(runUseCase(ownerSetApproval, { boatId: instant.boatId, ownerApproval: "ASK" }, me)).rejects.toBeInstanceOf(
-      InvalidFields
-    );
-    expect((await boatRow(instant.boatId)).ownerApproval).toBe("PRE_APPROVED");
-
-    const fleet = await makeBoat();
-    const kos = await ownerOf(await houseOwnerAccountId());
-    await expect(runUseCase(ownerSetApproval, { boatId: fleet.boatId, ownerApproval: "ASK" }, kos)).rejects.toBeInstanceOf(
-      AccessDenied
-    );
   });
 });
 

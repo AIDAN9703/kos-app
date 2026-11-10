@@ -82,7 +82,6 @@ export function tripNextFacts(
       ownerOk: b.ownerOk,
       hasCaptain: b.hasCaptain,
       ownerPayMissing: !b.ownerIsHouse && b.ownerPayCents === null,
-      ownerApproval: b.ownerApproval,
       askedAt: b.askedAt,
       dueAt: b.dueAt,
       declinedAt: b.declinedAt,
@@ -132,7 +131,7 @@ interface CellContext {
 const SENDS: Partial<Record<NextVerb, "quote" | "balance">> = {
   SEND_QUOTE: "quote",
   SEND_QUOTE_AGAIN: "quote",
-  // The send asks the owner first; the quote goes on their yes (PORTALS 7.2.2).
+  // The quote goes now and the owner is asked with it (PORTALS 7.2.2).
   ASK_AND_SEND: "quote",
   SEND_BALANCE_LINK: "balance",
 };

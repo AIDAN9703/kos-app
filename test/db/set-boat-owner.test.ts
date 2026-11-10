@@ -20,8 +20,8 @@ import {
 
 /**
  * The Set owner sheet's save (PORTALS 9.8, 7.1): the owner made or picked,
- * the boat moved, Ask or Pre-approved, and the nets, in one transaction; and
- * the rule that every Instant Book boat is pre-approved.
+ * the boat moved, and the nets, in one transaction. Every boat's owner is
+ * asked, Instant Book's too (B22): there's no setting to choose.
  */
 
 let staff: StaffActor;
@@ -31,7 +31,7 @@ beforeAll(async () => {
 
 async function boatRow(boatId: string) {
   const [row] = await db
-    .select({ ownerAccountId: boats.ownerAccountId, ownerApproval: boats.ownerApproval })
+    .select({ ownerAccountId: boats.ownerAccountId, instantBook: boats.instantBook })
     .from(boats)
     .where(eq(boats.id, boatId));
   return row;
@@ -53,7 +53,6 @@ function input(over: Partial<SetBoatOwnerInput> & Pick<SetBoatOwnerInput, "boatI
     ownerAccountId: null,
     newOwner: null,
     mode: "correction",
-    ownerApproval: "ASK",
     nets: [],
     ...over,
   };
@@ -95,7 +94,7 @@ describe("setBoatOwner", () => {
     expect(out.created).toBe(true);
     const [owner] = await db.select().from(ownerAccounts).where(eq(ownerAccounts.id, out.ownerAccountId));
     expect(owner).toMatchObject({ name, kind: "BUSINESS", payoutMethod: "ZELLE", isHouse: false });
-    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId: out.ownerAccountId, ownerApproval: "ASK" });
+    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId: out.ownerAccountId, instantBook: false });
     // A correction moves every trip on the boat.
     expect(out.movedTripBoatIds).toEqual([trip.tripBoatId]);
     expect((await tripBoatsOf(trip.tripId))[0].ownerAccountId).toBe(out.ownerAccountId);
@@ -105,28 +104,11 @@ describe("setBoatOwner", () => {
     ]);
   });
 
-  it("refuses Ask on an Instant Book boat, and nothing moves", async () => {
+  it("moves an Instant Book boat to an owner with nothing more to choose (B22)", async () => {
     const boat = await makeBoat({ instantBook: true });
     const { ownerAccountId } = await makeOwner();
-    const errors = await fieldErrorsOf(
-      runUseCase(setBoatOwner, input({ boatId: boat.boatId, ownerAccountId }), staff)
-    );
-    expect(errors.ownerApproval?.[0]).toMatch(/pre-approved/);
-    expect(await boatRow(boat.boatId)).toEqual({
-      ownerAccountId: await houseOwnerAccountId(),
-      ownerApproval: "PRE_APPROVED",
-    });
-  });
-
-  it("moves an Instant Book boat when its owner is pre-approved", async () => {
-    const boat = await makeBoat({ instantBook: true });
-    const { ownerAccountId } = await makeOwner();
-    await runUseCase(
-      setBoatOwner,
-      input({ boatId: boat.boatId, ownerAccountId, ownerApproval: "PRE_APPROVED" }),
-      staff
-    );
-    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId, ownerApproval: "PRE_APPROVED" });
+    await runUseCase(setBoatOwner, input({ boatId: boat.boatId, ownerAccountId }), staff);
+    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId, instantBook: true });
   });
 
   it("asks why when the boat changes owner", async () => {
@@ -140,7 +122,7 @@ describe("setBoatOwner", () => {
     expect((await boatRow(boat.boatId)).ownerAccountId).toBe(from);
   });
 
-  it("saves a boat moved to KOS fleet as pre-approved and leaves its nets", async () => {
+  it("moves a boat to KOS fleet and leaves its nets", async () => {
     const { ownerAccountId: from } = await makeOwner();
     const boat = await makeBoat({ ownerAccountId: from });
     const [rate] = await ratesOf(boat.boatId);
@@ -150,47 +132,38 @@ describe("setBoatOwner", () => {
       input({
         boatId: boat.boatId,
         ownerAccountId: house,
-        ownerApproval: "ASK",
         nets: [{ rateId: rate.id, ownerNetCents: 1_000 }],
       }),
       staff
     );
-    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId: house, ownerApproval: "PRE_APPROVED" });
+    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId: house, instantBook: false });
     expect((await ratesOf(boat.boatId))[0].ownerNetCents).toBe(RATE.ownerNetCents);
-    // Nor can the booking settings make a KOS fleet boat ask.
-    const errors = await fieldErrorsOf(
-      runUseCase(updateBoatBookingSettings, { boatId: boat.boatId, patch: { ownerApproval: "ASK" } }, staff)
-    );
-    expect(errors.ownerApproval?.[0]).toMatch(/KOS fleet/);
-    expect((await boatRow(boat.boatId)).ownerApproval).toBe("PRE_APPROVED");
   });
 
-  it("sets only the approval when the owner stays", async () => {
+  it("sets only the nets when the owner stays", async () => {
     const { ownerAccountId } = await makeOwner();
     const boat = await makeBoat({ ownerAccountId });
+    const [rate] = await ratesOf(boat.boatId);
     const out = await runUseCase(
       setBoatOwner,
-      input({ boatId: boat.boatId, ownerAccountId, mode: null, ownerApproval: "PRE_APPROVED" }),
+      input({ boatId: boat.boatId, ownerAccountId, mode: null, nets: [{ rateId: rate.id, ownerNetCents: 75_000 }] }),
       staff
     );
     expect(out.movedTripBoatIds).toEqual([]);
-    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId, ownerApproval: "PRE_APPROVED" });
+    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId, instantBook: false });
+    expect((await ratesOf(boat.boatId))[0].ownerNetCents).toBe(75_000);
   });
 });
 
-describe("Instant Book needs a pre-approved owner (PORTALS 7.1)", () => {
-  it("refuses turning Instant Book on for a boat that asks", async () => {
+describe("Instant Book just means pay now (B22)", () => {
+  it("turns on for an owner's boat; the owner is still asked after payment", async () => {
     const { ownerAccountId } = await makeOwner();
     const boat = await makeBoat({ ownerAccountId });
-    const errors = await fieldErrorsOf(
-      runUseCase(updateBoatBookingSettings, { boatId: boat.boatId, patch: { instantBook: true } }, staff)
-    );
-    expect(errors.instantBook?.[0]).toMatch(/pre-approved/);
     await runUseCase(
       updateBoatBookingSettings,
-      { boatId: boat.boatId, patch: { ownerApproval: "PRE_APPROVED", instantBook: true } },
+      { boatId: boat.boatId, patch: { instantBook: true } },
       staff
     );
-    expect((await boatRow(boat.boatId)).ownerApproval).toBe("PRE_APPROVED");
+    expect(await boatRow(boat.boatId)).toEqual({ ownerAccountId, instantBook: true });
   });
 });

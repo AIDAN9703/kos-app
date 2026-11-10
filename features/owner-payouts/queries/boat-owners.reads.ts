@@ -12,7 +12,7 @@ import { OPEN_STAGES } from "@/shared/domain/values";
 export async function boatOwners(
   q: Queryable,
   boatIds: string[]
-): Promise<{ boatId: string; name: string; ownerAccountId: string; instantBook: boolean }[]> {
+): Promise<{ boatId: string; name: string; ownerAccountId: string }[]> {
   if (boatIds.length === 0) return [];
   const rows = await q
     .select({
@@ -20,7 +20,6 @@ export async function boatOwners(
       name: boats.name,
       title: boats.displayTitle,
       ownerAccountId: boats.ownerAccountId,
-      instantBook: boats.instantBook,
     })
     .from(boats)
     .where(inArray(boats.id, boatIds))
@@ -29,7 +28,6 @@ export async function boatOwners(
     boatId: r.boatId,
     name: r.title || r.name,
     ownerAccountId: r.ownerAccountId,
-    instantBook: r.instantBook,
   }));
 }
 

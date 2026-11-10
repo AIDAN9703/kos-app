@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { boatMakes, boatModels, boats, regions } from "@/database/schema";
 import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
-import type { OwnerApproval, RegionId } from "@/shared/domain/values";
+import type { RegionId } from "@/shared/domain/values";
 import type { OwnerBoat, OwnerBoatDetail } from "../owner.types";
 
 /**
@@ -79,8 +79,6 @@ export async function getOwnerBoat(
       bathrooms: boats.bathrooms,
       insuranceInfo: boats.insuranceInfo,
       insuranceDocumentUrl: boats.insuranceDocumentUrl,
-      ownerApproval: boats.ownerApproval,
-      instantBook: boats.instantBook,
     })
     .from(boats)
     .leftJoin(regions, eq(regions.id, boats.regionId))
@@ -98,8 +96,6 @@ export async function getOwnerBoat(
     bathrooms,
     insuranceInfo,
     insuranceDocumentUrl,
-    ownerApproval,
-    instantBook,
     ...boat
   } = row;
   return {
@@ -113,8 +109,6 @@ export async function getOwnerBoat(
     bathrooms,
     insuranceInfo,
     insuranceDocumentUrl,
-    ownerApproval: ownerApproval as OwnerApproval,
-    instantBook,
   };
 }
 

@@ -88,7 +88,6 @@ export default async function BoatPage({
             active: boat.active,
             awaitingSetup,
             instantBook: boat.instantBook,
-            ownerApproval: boat.ownerApproval,
             ownerAccountId: boat.ownerAccountId,
             ownerName: boat.ownerAccountName ?? "No owner",
             ownerIsHouse: boat.ownerIsHouse,
@@ -198,7 +197,6 @@ export default async function BoatPage({
           <div id="rules" className="scroll-mt-4">
             <BoatRulesPanel
               boatId={boat.id}
-              ownerIsHouse={boat.ownerIsHouse}
               regions={regions}
               values={{
                 regionId: boat.regionId,
@@ -209,7 +207,6 @@ export default async function BoatPage({
                 operatingStartMinute: boat.operatingStartMinute,
                 operatingEndMinute: boat.operatingEndMinute,
                 instantBook: boat.instantBook,
-                ownerApproval: boat.ownerApproval,
               }}
             />
           </div>

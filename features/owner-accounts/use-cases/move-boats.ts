@@ -1,30 +1,17 @@
 import { logEvent } from "@/features/history/log";
 import { boatOwners, tripBoatsToMove } from "@/features/owner-payouts/queries/boat-owners.reads";
-import {
-  approvalToSave,
-  instantBookApprovalError,
-  OWNER_APPROVAL_REQUIRED,
-} from "@/features/boats/domain/owner-approval";
-import { setBoatsApproval, setBoatsOwner } from "@/features/owner-payouts/queries/boat-owners.writes";
+import { setBoatsOwner } from "@/features/owner-payouts/queries/boat-owners.writes";
 import { getPayoutAccount } from "@/features/owner-payouts/queries/payouts.reads";
 import { reclaimFromPreviousOwnersFlow } from "@/features/owner-payouts/use-cases/reclaim-from-previous-owners.flow";
 import { lockTripBoat, updateTripBoat } from "@/features/trips/queries/trip-boats.writes";
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { OPEN_STAGES, type OwnerApproval, type TripStage } from "@/shared/domain/values";
+import { OPEN_STAGES, type TripStage } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
-import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
+import { AccessDenied } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 
-type MoveInput = {
-  boatIds: string[];
-  toOwnerAccountId: string;
-  /**
-   * Ask or Pre-approved for the moved boats (PORTALS 7.1), required unless
-   * they move to KOS fleet, which is always pre-approved.
-   */
-  ownerApproval?: OwnerApproval;
-};
+type MoveInput = { boatIds: string[]; toOwnerAccountId: string };
 type MoveOutput = { movedTripBoatIds: string[] };
 
 /**
@@ -46,14 +33,6 @@ async function moveBoats(
   if (!target) throw new AccessDenied("Owner not found", 404);
   const before = await boatOwners(ctx.tx, boatIds);
   if (before.length !== boatIds.length) throw new AccessDenied("A boat isn't there any more.", 404);
-  if (!target.isHouse && input.ownerApproval === undefined) {
-    throw new InvalidFields({ ownerApproval: [OWNER_APPROVAL_REQUIRED] });
-  }
-  const ownerApproval = approvalToSave(target.isHouse, input.ownerApproval ?? "PRE_APPROVED");
-  for (const b of before) {
-    const clash = instantBookApprovalError({ instantBook: b.instantBook, ownerApproval });
-    if (clash) throw new InvalidFields({ ownerApproval: [`${b.name}: ${clash}`] });
-  }
 
   const toMove = await tripBoatsToMove(ctx.tx, {
     boatIds,
@@ -94,7 +73,6 @@ async function moveBoats(
   }
   const movedBoatIds = before.filter((b) => b.ownerAccountId !== target.id).map((b) => b.boatId);
   await setBoatsOwner(ctx.tx, movedBoatIds, target.id);
-  await setBoatsApproval(ctx.tx, movedBoatIds, ownerApproval);
 
   const names = new Map<string, string>([[target.id, target.name]]);
   for (const id of new Set([

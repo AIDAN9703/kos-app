@@ -288,11 +288,12 @@ function ComposerForm({
   const canSend =
     canSave && !unpriced && (shown?.totalCents ?? 0) > 0 && ((send.email && hasEmail) || send.sms);
   const firstName = draft.customer.name.trim().split(/\s+/)[0] || "the guest";
-  /** The owners asked before the quote goes (Ask boats). */
+  /** The owners asked with the quote (every owner's boat, not KOS fleet). */
   const asks = ownersToAsk(shown);
-  // "Bayview", or a broker's "the owner", to start a sentence.
-  const asksWho =
-    asks.length === 1 ? `${asks[0].charAt(0).toUpperCase()}${asks[0].slice(1)}` : "The owners";
+  // "Bayview", or a broker's "the owner", inside a sentence.
+  const asksWho = asks.length === 1 ? asks[0] : "the owners";
+  // Every boat needs its owner's OK, KOS fleet's too, so staff can say they have it already.
+  const needsOk = (shown?.boats.length ?? 0) > 0;
 
   const assignPicker = v.canAssign && assign !== null && assign.admins.length > 0;
   const knownBroker = draft.customer.kind === "known" ? (draft.customer.broker ?? null) : null;
@@ -311,7 +312,7 @@ function ComposerForm({
         send: andSend
           ? { email: send.email && hasEmail, sms: send.sms, holdHours: send.holdHours }
           : null,
-        ownerOk: ownerOk.on && asks.length > 0 ? { via: ownerOk.via, note: ownerOk.note } : null,
+        ownerOk: ownerOk.on && needsOk ? { via: ownerOk.via, note: ownerOk.note } : null,
         acknowledgeWarnings: ack,
       });
     // "Already a KOS guest" shows at the guest box, not as a toast too.
@@ -434,7 +435,7 @@ function ComposerForm({
               onChange={(h) => setSend((s) => ({ ...s, holdHours: Number(h) }))}
             />
           </Field>
-          {asks.length > 0 ? (
+          {needsOk ? (
             <div className="flex flex-col gap-3">
               {/* Recording the owner's yes is the team's (trip:confirm). */}
               {v.canConfirm ? (
@@ -468,8 +469,9 @@ function ComposerForm({
                 </>
               ) : (
                 <p className="text-[13px] leading-relaxed text-muted-foreground">
-                  {asksWho} {asks.length === 1 ? "is" : "are"} asked first. On a yes, {firstName}{" "}
-                  gets the quote and the hold starts.
+                  {asks.length > 0
+                    ? `${firstName} gets the quote now, and ${asksWho} ${asks.length === 1 ? "is" : "are"} asked with it. KOS confirms the booking once they say yes.`
+                    : `${firstName} gets the quote now. The boat's owner isn't set up: call them and record their OK on the trip.`}
                 </p>
               )}
             </div>

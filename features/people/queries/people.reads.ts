@@ -20,7 +20,6 @@ import {
   BOOKED_STAGES,
   OPEN_STAGES,
   type InquiryStatus,
-  type OwnerApproval,
   type OwnerDeclineReason,
   type TripStage,
 } from "@/shared/domain/values";
@@ -711,7 +710,6 @@ export interface OwnerWaitingRow {
   timezone: string;
   guestCount: number;
   occasion: string | null;
-  ownerApproval: OwnerApproval;
   askedAt: Date | null;
   dueAt: Date | null;
   declinedAt: Date | null;
@@ -747,7 +745,6 @@ export async function listOwnerWaiting(
         'America/New_York')`,
       guestCount: tripBoats.guestCount,
       occasion: trips.occasion,
-      ownerApproval: boats.ownerApproval,
       askedAt: tripBoats.ownerAskedAt,
       dueAt: tripBoats.ownerAnswerDueAt,
       declinedAt: tripBoats.ownerDeclinedAt,

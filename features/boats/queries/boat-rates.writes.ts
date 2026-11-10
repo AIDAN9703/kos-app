@@ -1,7 +1,7 @@
 import { and, asc, eq, exists, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
-import { boatRates, boats, ownerAccounts, tripLines } from "@/database/schema";
-import type { OwnerApproval, RateUnit, RegionId } from "@/shared/domain/values";
+import { boatRates, boats, tripLines } from "@/database/schema";
+import type { RateUnit, RegionId } from "@/shared/domain/values";
 import { AccessDenied, ConflictError, InvalidFields, isUniqueViolation } from "@/shared/lib/errors";
 
 /** The boat columns the booking rules read. */
@@ -16,8 +16,6 @@ export interface BoatBookingPatch {
   minRentalHours?: number | null;
   insuranceExpiry?: Date | null;
   instantBook?: boolean;
-  /** Ask the owner before each booking, or pre-approved (0091). */
-  ownerApproval?: OwnerApproval;
   active?: boolean;
   capacity?: number;
   feedTokenVersion?: number;
@@ -37,7 +35,6 @@ const BOOKING_COLUMNS = {
   minRentalHours: boats.minRentalHours,
   insuranceExpiry: boats.insuranceExpiry,
   instantBook: boats.instantBook,
-  ownerApproval: boats.ownerApproval,
   active: boats.active,
   capacity: boats.capacity,
   feedTokenVersion: boats.feedTokenVersion,
@@ -49,7 +46,6 @@ export interface LockedBoat extends BookingColumns {
   id: string;
   name: string;
   ownerAccountId: string;
-  ownerIsHouse: boolean;
   listingStatus: "DRAFT" | "IN_REVIEW" | "CHANGES_REQUESTED" | "APPROVED";
 }
 
@@ -65,14 +61,12 @@ export async function lockBoat(tx: Tx, boatId: string): Promise<LockedBoat> {
       id: boats.id,
       name: boats.name,
       ownerAccountId: boats.ownerAccountId,
-      ownerIsHouse: ownerAccounts.isHouse,
       listingStatus: boats.listingStatus,
       ...BOOKING_COLUMNS,
     })
     .from(boats)
-    .innerJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
     .where(eq(boats.id, boatId))
-    .for("no key update", { of: boats });
+    .for("no key update");
   if (!row) throw new AccessDenied("That boat doesn't exist.", 404);
   return { ...row, regionId: row.regionId as RegionId | null };
 }

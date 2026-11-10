@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
 import { rateLength } from "@/features/boats/boat-presentation";
@@ -55,14 +55,12 @@ const NOT_AN_AMOUNT = "Enter what you earn, in dollars.";
  * The rows keep a list's width (26rem), so a length and its amount read
  * together on a wide page; the note about them sits beside them there.
  * `readOnly` (an admin's "Open as owner") shows the nets without pencils.
- * `extra` is a last row under them (the owner's "Ask me before each booking").
  */
 export function OwnerRatesPanel({
   boatId,
   rates,
   canEdit,
   readOnly = false,
-  extra,
   className,
 }: {
   boatId: string;
@@ -70,7 +68,6 @@ export function OwnerRatesPanel({
   /** The Owner role: managers see no money. */
   canEdit: boolean;
   readOnly?: boolean;
-  extra?: ReactNode;
   className?: string;
 }) {
   const { toast } = useToast();
@@ -160,7 +157,6 @@ export function OwnerRatesPanel({
             {canEdit && !readOnly && addable.length > 0 ? (
               <AddLength addable={addable} save={saveNet} />
             ) : null}
-            {extra ? <div className="border-t border-glass-border">{extra}</div> : null}
           </div>
 
           {/* Beside the rows on a wide panel: level with the first row's words. */}
