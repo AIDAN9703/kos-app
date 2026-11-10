@@ -18,10 +18,6 @@ const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
-        /** @deprecated There are no outlined buttons: use `secondary`. */
-        outline: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
-        /** @deprecated Use `secondary`. */
-        soft: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
         ghost: "text-foreground hover:bg-muted",
         link: "text-foreground underline decoration-1 underline-offset-4 hover:decoration-2",
         /** Frosted, for glass pages: the portals' secondary button (no border, see UI-GUIDE). */

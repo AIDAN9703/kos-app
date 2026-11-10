@@ -122,9 +122,8 @@ headings, badges or text buttons.
 
 - **Button** variants: `default` (filled navy, gold in the admin),
   `secondary` (grey fill), `ghost`, `link`, `destructive`, `glass` (portals).
-  `outline` and `soft` are deprecated aliases of `secondary`. Sizes:
-  `default` (44), `sm` (36), `lg` (48), `icon` (40 round), `chip` (36 round,
-  "Details"), and the portals' `pill`, `pill-sm`, `icon-round`.
+  Sizes: `default` (44), `sm` (36), `lg` (48), `icon` (40 round), `chip` (36
+  round, "Details"), and the portals' `pill`, `pill-sm`, `icon-round`.
 - **Badge** `tone`: `neutral`, `info`, `success`, `warning`, `destructive`,
   `count` (the round unread number).
 - **Avatar** `size`: `xs` 24, `sm` 32, `md` 40, `lg` 48, `xl` 64; initials

@@ -139,7 +139,7 @@ export default async function NewsPage() {
                     </p>
 
                     <Button
-                      variant="outline"
+                      variant="secondary"
                       className="border-primary text-primary hover:bg-primary hover:text-white group-hover:bg-primary group-hover:text-white w-fit text-sm"
                     >
                       Read More

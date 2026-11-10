@@ -1,5 +1,4 @@
 import { getBoatBookingOptions } from "@/features/payments/checkout.data";
-import type { BookingPickerLayout } from "../shared/booking-picker-layout";
 import { BoatQuestionCard } from "./BoatQuestionCard";
 import { BookingFormClient } from "./BookingFormClient";
 
@@ -9,18 +8,10 @@ import { BookingFormClient } from "./BookingFormClient";
  * the client form. A boat that can't be booked online yet gets the question
  * form instead.
  */
-export async function BookingForm({
-  boat,
-  layout = "popover",
-  bare = false,
-}: {
-  boat: { id: string; name: string };
-  layout?: BookingPickerLayout;
-  bare?: boolean;
-}) {
+export async function BookingForm({ boat }: { boat: { id: string; name: string } }) {
   const options = await getBoatBookingOptions(boat.id);
   if (!options || !options.bookable) {
-    return <BoatQuestionCard boatId={boat.id} boatName={options?.name ?? boat.name} bare={bare} />;
+    return <BoatQuestionCard boatId={boat.id} boatName={options?.name ?? boat.name} />;
   }
-  return <BookingFormClient options={options} layout={layout} bare={bare} />;
+  return <BookingFormClient options={options} />;
 }

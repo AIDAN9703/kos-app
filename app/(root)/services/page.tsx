@@ -99,7 +99,7 @@ export default function ServicesPage() {
               <div className="flex flex-wrap gap-3 animate-fade-in-up [animation-delay:300ms]">
                 <Button
                   size="default"
-                  variant="outline"
+                  variant="secondary"
                   className="text-white border-white/40 hover:bg-white/10 px-6 py-2.5 text-sm font-medium"
                   asChild
                 >
@@ -272,7 +272,7 @@ export default function ServicesPage() {
               </Button>
               <Button
                 size="lg"
-                variant="outline"
+                variant="secondary"
                 className="border-primary text-primary hover:bg-primary hover:text-white font-medium px-8 py-3"
                 asChild
               >

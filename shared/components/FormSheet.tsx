@@ -29,7 +29,6 @@ export function FormSheet({
   submitDisabled = false,
   error,
   onSubmit,
-  footerStart,
   size = "md",
   children,
 }: {
@@ -45,8 +44,6 @@ export function FormSheet({
   submitDisabled?: boolean;
   error?: ReactNode;
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
-  /** Left side of the footer, e.g. a delete link. */
-  footerStart?: ReactNode;
   size?: "md" | "lg";
   children: ReactNode;
 }) {
@@ -76,7 +73,6 @@ export function FormSheet({
           <div className="space-y-3 border-t border-border px-6 py-4">
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <div className="flex items-center gap-2">
-              {footerStart}
               <div className="ml-auto flex items-center gap-2">
                 <Button
                   type="button"

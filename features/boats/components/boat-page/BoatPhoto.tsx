@@ -8,19 +8,17 @@ export function BoatPhoto({
   context,
   sizes,
   className,
-  alt = "",
 }: {
   url: string;
   context: "hero" | "thumb";
   sizes: string;
   className?: string;
-  alt?: string;
 }) {
   const props = getImageKitProps(url, context);
   return (
     <IKImage
       src={props.src}
-      alt={alt}
+      alt=""
       width={props.width}
       height={props.height}
       sizes={sizes}

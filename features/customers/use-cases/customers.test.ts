@@ -138,16 +138,16 @@ vi.mock("@/features/payments/use-cases/update-stripe-customer-email.flow", () =>
 
 const {
   addClient,
-  customerForGuest,
   findOrCreateCustomer,
   linkCustomerToUser,
   recordConsent,
   recordMarketingUnsubscribe,
   recordSmsKeyword,
   setClientBroker,
-  setStripeCustomerId,
   updateCustomerDetails,
 } = await import("./index");
+const { customerForGuest } = await import("./customer-for-guest");
+const { setStripeCustomerId } = await import("./set-stripe-customer-id");
 
 const now = new Date("2026-10-22T15:00:00.000Z");
 const tx = { name: "tx" } as unknown as Tx;

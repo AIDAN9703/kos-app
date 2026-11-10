@@ -87,7 +87,7 @@ const ServicePageTemplate: React.FC<ServicePageProps> = ({
                 <Link href="/contact" aria-label="Contact">
                   <Button
                     size="default"
-                    variant="outline"
+                    variant="secondary"
                     className="text-white border-white/40 hover:bg-white/10 px-6 py-2.5 text-sm font-medium"
                   >
                     <Phone className="mr-2 h-4 w-4" /> Contact
@@ -160,7 +160,7 @@ const ServicePageTemplate: React.FC<ServicePageProps> = ({
 
               <Link href="https://api.leadconnectorhq.com/widget/bookings/kos-calendars">
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   className="group border-primary text-primary hover:bg-primary hover:text-white px-6 py-3 font-medium relative overflow-hidden"
                 >
                   <span className="relative z-10">Book a Meeting</span>
@@ -347,7 +347,7 @@ const ServicePageTemplate: React.FC<ServicePageProps> = ({
               </p>
               <Link href="/contact" onClick={scrollToContact}>
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   className="group border-primary text-primary hover:bg-primary hover:text-white px-6 py-3 font-medium"
                 >
                   Contact Our Support Team

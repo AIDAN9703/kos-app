@@ -215,7 +215,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - **Blog "Scheduled" never publishes,** and a future publish date shows the post at once. Remove the Scheduled option, and add `published_at <= now()` to the public queries. Later, convert the status to text + CHECK, require `published_at` on PUBLISHED, and drop `scheduled_for`. (Separately, news posts aren't in the sitemap at all.)
 - **`trip.confirmed_at` stays set when a Confirmed trip drops back to Reserved.** Clear it in `moveStage`. Nothing displays it today.
 - **Migrated open trips keep the old $0.99 fixed fee** in their fee line, but not in their fee rate. A reprice drops the 99 cents, and a fully paid guest then shows as "Overpaid $0.99". In the trial this is KOS-1005: its fee line is $185.33, while 3.99% of the charter is $184.34. Log these trips in 0087 (`fee_fixed_part`) so staff know. Don't add a 99-cent OTHER line: it would shift the fee by 4 cents.
-- **Agreeing to the terms is never recorded.** Booking forms make the guest tick "I agree", then throw the tick away, and `user.terms_accepted_at` is never written. For a chargeback, Stripe wants proof the guest accepted the terms for *that* charge. Log an event at payment (which terms, when) and on inquiries. Then drop the two user columns.
+- **Agreeing to the terms is never recorded.** Booking forms make the guest tick "I agree", then throw the tick away, and `user.terms_accepted_at` is never written. For a chargeback, Stripe wants proof the guest accepted the terms for *that* charge. Log an event at payment (which terms, when) and on inquiries. **The two user columns went in 0100 (2026-11-10)**, empty on the trial; recording the terms is still to build.
 - **A scheduled marketing campaign still says SCHEDULED after it's sent;** the screen fakes "Sent". Have the hourly marketing-sync job set SENT and `sent_at`, and drop the never-used CANCELLED. A campaign's audience is also just `customer.source`, so a person is on one list only, and an import skips people who are already customers. The simplest fix for a business this size: send to everyone subscribed.
 - **Reopening a lead sets it back to NEW but keeps `first_replied_at`.** Reopen to REPLIED when there was a reply, and add the matching CHECK.
 
@@ -239,9 +239,9 @@ _Status 2026-11-04: the drops, the duplicate and unused indexes, the stale comme
 - `trip.confirmed_by_user_id`: 0 of 5 filled, never read. Optional. **Kept (2026-11-04):** confirming a trip writes it (who confirmed: staff, or none for Stripe), and the confirm tests check it. 2 of 7 trial trips have it now.
 
 **Your call: you chose to keep these on 2026-10-06; they're still empty and unread**
-_Not in the 2026-11-04 cleanup: still your call (section 7, questions for Aidan 1 and 2)._
-- The `review` table (0 rows, no code). The site uses Google reviews, the table needs reviewers to have a login, and its RESTRICT key would block deleting a reviewer. Plus `boat.average_rating` and `total_reviews`. Recommendation: drop them, and build a small trip-based review table if KOS ever collects its own.
-- `captain_profile` wish-list fields: city/state/zip, license image, certifications, specialties, languages, bio, preferred boat types, availability, the agreement fields, `total_trips_completed` (always 0; the dashboard counts real trips) and the location index. Recommendation: drop them. Each can come back in one migration.
+_Dropped in 0100 (2026-11-10), the clean-up after the people and roles plan, on Aidan's "get rid of ... any schema" (2026-11-09). All were empty on the trial, and 0100 refuses to run where any holds data. Each can come back in one migration._
+- The `review` table (0 rows, no code). The site uses Google reviews, the table needs reviewers to have a login, and its RESTRICT key would block deleting a reviewer. Plus `boat.average_rating` and `total_reviews`. Recommendation: drop them, and build a small trip-based review table if KOS ever collects its own. **Done 2026-11-10 (0100).** The delete guard and the trial clean-up script stopped checking it in the same change.
+- `captain_profile` wish-list fields: city/state/zip, license image, certifications, specialties, languages, bio, preferred boat types, availability, the agreement fields, `total_trips_completed` (always 0; the dashboard counts real trips) and the location index. Recommendation: drop them. Each can come back in one migration. **Done 2026-11-10 (0100).** `bio` here was the captain's own; the login's `bio` stays.
 
 **Add database checks: all current data passes, except where noted**
 _Not in the 2026-11-04 cleanup: it dropped only. The checks go with the rest of step 2._
@@ -321,7 +321,7 @@ _2026-11-04: the stale comments, SCHEMA.md §2 and §3 and DATA-MODEL.md are don
 | boat_make | Boat makes | 181 | Good |
 | boat_model | Models under each make | 144 | Good |
 | region | The 4 areas: time zone and on/off switch | 4 | Good (currency dropped in 0094) |
-| review | Meant for KOS's own reviews; nothing uses it | 0 | Questionable (your call) |
+| review | Meant for KOS's own reviews; nothing used it | 0 | Dropped in 0100 (2026-11-10) |
 | user | A login: Better Auth fields plus profile, and its first sign-in (`first_signed_in_at`, 0096 on 2026-11-06; not one of Better Auth's fields) | 288 | Small fixes (4.6, section 5) |
 | session | Signed-in devices | 6 | Good |
 | account | Sign-in methods (password or Google) | 288 | Good |
@@ -374,7 +374,7 @@ That's one migration file plus the matching code edits. You run it on the trial 
 
 **Step 3: data work with Luke (no schema change).** Work through the owner list (4.2). Add the Chicago packages and hide the DR boats (4.4). Enter captain license dates (4.1), add-on costs (4.3) and the mailing address.
 
-**Step 4: after a decision.** The `review` table and rating columns, and the captain wish-list fields (yours). The commission lock timing, Greece, the Hamptons region, the license types and the rest of the questions below (Luke's).
+**Step 4: after a decision.** The `review` table and rating columns, and the captain wish-list fields (yours; dropped in 0100, 2026-11-10). The commission lock timing, Greece, the Hamptons region, the license types and the rest of the questions below (Luke's).
 
 **About 0087.** 0087 is the migration that copies old data into the new tables, and it has already run on the trial DB. Two small edits to it only matter if it's ever run again on a fresh copy of the old data: log the `fee_fixed_part` trips, and optionally start trip numbers from a non-round base.
 
@@ -395,7 +395,7 @@ That's one migration file plus the matching code edits. You run it on the trial 
 14. Are there week-only boats (keep `day_charter`)?
 
 **Questions for Aidan**
-1. Drop the `review` table and the boat rating columns now, reversing your 2026-10-06 choice?
-2. Drop the captain wish-list fields, same question?
-3. Record terms acceptance at payment, and drop the two user columns?
+1. Drop the `review` table and the boat rating columns now, reversing your 2026-10-06 choice? (Dropped in 0100, 2026-11-10.)
+2. Drop the captain wish-list fields, same question? (Dropped in 0100.)
+3. Record terms acceptance at payment, and drop the two user columns? (The columns went in 0100; recording the terms is still open.)
 4. Turn off Neon Auth? It's set per branch: on for the trial branch since Oct 21 (1 settings row, 0 users, linked to nothing), and production and development need a look (section 5, and BACKLOG's Waiting on Aidan).

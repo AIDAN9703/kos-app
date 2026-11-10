@@ -46,10 +46,6 @@ import * as accountUseCases from "./use-cases";
  * paid lives in features/owner-payouts (owner-payouts.data.ts).
  */
 
-// The owner portal's access checks moved to owner-access.ts; kept here for the old payout code.
-export { assertMyOwnerRole, getMyOwnerContext };
-export type { OwnerContext } from "./owner-access";
-
 function id(value: string, what: string): string {
   if (!isUuid(value)) throw new UserFacingError(`${what} not found`, 404);
   return value;

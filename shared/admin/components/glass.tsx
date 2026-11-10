@@ -1,19 +1,16 @@
 import type { ReactNode } from "react";
-import Image from "next/image";
 import Link from "next/link";
-import { Image as IKImage } from "@imagekit/next";
 import { Plus } from "lucide-react";
 import { BackButton } from "@/shared/admin/components/BackButton";
 import { Button } from "@/shared/components/ui/button";
-import { getImageKitProps } from "@/shared/lib/utils/imagekit";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
- * The admin's glass look: frosted panels on the admin canvas, or over a
- * page's own photo, blurred and veiled. Colors come from the theme tokens
- * (--glass*, see globals.css), so the same pieces work in either theme.
+ * The admin's glass look: frosted panels on the admin canvas. Colors come
+ * from the theme tokens (--glass*, see globals.css), so the same pieces work
+ * in either theme.
  *
- *   <GlassPage backdrop={boat.mainImage}>
+ *   <GlassPage>
  *     <GlassHeader title="…" meta={…} actions={…} />
  *     <GlassColumns side={<GlassPanel title="Money">…</GlassPanel>}>
  *       <GlassPanel title="Specs">…</GlassPanel>
@@ -21,32 +18,12 @@ import { cn } from "@/shared/lib/utils/general-utils";
  *   </GlassPage>
  */
 
-function Backdrop({ src }: { src: string }) {
-  const className = "absolute inset-0 h-full w-full scale-110 object-cover blur-2xl saturate-125";
-  if (src.includes("ik.imagekit.io/")) {
-    const props = getImageKitProps(src, "secondary");
-    return (
-      <IKImage
-        src={props.src}
-        alt=""
-        width={props.width}
-        height={props.height}
-        sizes="100vw"
-        transformation={props.transformation}
-        className={className}
-      />
-    );
-  }
-  return <Image src={src} alt="" fill sizes="640px" className={className} />;
-}
-
 /**
- * The page shell, one frame for every page. With a `backdrop` photo, the
- * photo (blurred and veiled) is the page background edge to edge; without
- * one the page sits on the plain canvas. It bleeds over the page area's
- * padding (the shells' <main>: px-4 py-4 md:px-6 md:py-6 xl:px-12, the top
- * bar's gutters) to the screen's edges, then caps its content the way the
- * top bar caps its row, so the content's left edge is always the logo's:
+ * The page shell, one frame for every page, on the plain canvas. It bleeds
+ * over the page area's padding (the shells' <main>: px-4 py-4 md:px-6
+ * md:py-6 xl:px-12, the top bar's gutters) to the screen's edges, then caps
+ * its content the way the top bar caps its row, so the content's left edge
+ * is always the logo's:
  * - `width="app"` (the default; the admin and broker portals, lists and
  *   records alike): the same gutters back, at most 1680px wide.
  * - `width="site"` (the owner portal and the owner's links): the website's
@@ -56,22 +33,18 @@ function Backdrop({ src }: { src: string }) {
  *
  * By default it grows with its content so the page scrolls. `fill` makes it
  * exactly the page area's height instead, for list pages whose table scrolls
- * inside (see AdminListShell). overflow-clip, not hidden: it trims the
- * blurred photo without trapping the scroll.
+ * inside (see AdminListShell).
  *
  * Inside it, the theme's border and muted colors become their glass
  * versions, so existing components (rows, chips, hovers) turn translucent
  * on their own. Menus and dialogs render outside it and stay solid.
  */
 export function GlassPage({
-  backdrop,
   width = "app",
   fill = false,
   children,
   className,
 }: {
-  /** A photo URL (ImageKit or a local /images path). */
-  backdrop?: string | null;
   width?: "app" | "site";
   fill?: boolean;
   children: ReactNode;
@@ -88,12 +61,6 @@ export function GlassPage({
         className
       )}
     >
-      {backdrop ? (
-        <div aria-hidden className="absolute inset-0 -z-10">
-          <Backdrop src={backdrop} />
-          <div className="absolute inset-0 [background:var(--glass-veil)]" />
-        </div>
-      ) : null}
       <div
         className={cn(
           "mx-auto w-full",
@@ -171,20 +138,17 @@ export function GlassColumns({
 }
 
 /**
- * Title row: a back arrow on pages you click into, an optional leading
- * visual (an avatar or photo), a meta line under the title, actions on the
- * right. 20px from the content under it, as between panels.
+ * Title row: a back arrow on pages you click into, a meta line under the
+ * title, actions on the right. 20px from the content under it, as between panels.
  */
 export function GlassHeader({
   back,
-  leading,
   title,
   meta,
   actions,
 }: {
   /** The page above (e.g. "/admin/trips"); see BackButton. */
   back?: string;
-  leading?: ReactNode;
   title: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
@@ -193,7 +157,6 @@ export function GlassHeader({
     // min-h-10: the title sits on the same line with or without a 40px back arrow, + or pills.
     <header className="mb-5 flex min-h-10 flex-wrap items-center gap-4">
       {back ? <BackButton href={back} /> : null}
-      {leading}
       {/* basis-60: on a phone the actions wrap under the title instead of squeezing it. */}
       <div className="min-w-0 flex-1 basis-60">
         <h1 className="line-clamp-2 text-2xl font-semibold tracking-tight break-words text-title">

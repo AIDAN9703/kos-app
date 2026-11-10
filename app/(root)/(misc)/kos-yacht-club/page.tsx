@@ -58,7 +58,7 @@ export default function KOSYachtClubPage() {
             {/* Borderless pill — the site's quiet-button style, dark-surface flavor. */}
             <Button
               asChild
-              variant="outline"
+              variant="secondary"
               size="lg"
               className="h-11 rounded-full border-0 bg-white/10 px-7 text-[15px] font-medium text-white backdrop-blur-sm hover:bg-white/15 hover:text-white"
             >

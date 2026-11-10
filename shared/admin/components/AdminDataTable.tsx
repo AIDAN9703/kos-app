@@ -24,8 +24,6 @@ interface AdminDataTableProps<TData> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   columns: ColumnDef<TData, any>[];
   columnVisibility?: VisibilityState;
-  loading?: boolean;
-  loadingLabel?: string;
   /** The empty panel's title, what's missing ("No boats match"). */
   emptyTitle: string;
   /** The line under it: what fills the list, or what to try. */
@@ -58,8 +56,6 @@ export function AdminDataTable<TData>({
   data,
   columns,
   columnVisibility,
-  loading,
-  loadingLabel = "Loading…",
   emptyTitle,
   emptyDescription,
   onRowClick,
@@ -70,17 +66,6 @@ export function AdminDataTable<TData>({
     getCoreRowModel: getCoreRowModel(),
     state: columnVisibility ? { columnVisibility } : undefined,
   });
-
-  if (loading) {
-    return (
-      <div className="glass-panel flex min-h-0 flex-1 items-center justify-center">
-        <div className="text-center">
-          <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-4 border-border border-t-primary" />
-          <p className="text-sm text-muted-foreground">{loadingLabel}</p>
-        </div>
-      </div>
-    );
-  }
 
   if (!data || data.length === 0) {
     return <EmptyState title={emptyTitle}>{emptyDescription}</EmptyState>;

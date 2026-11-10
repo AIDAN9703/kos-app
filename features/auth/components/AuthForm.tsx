@@ -46,8 +46,6 @@ interface Props<T extends FieldValues> {
   type: "SIGN_IN" | "SIGN_UP";
   /** Used when the form is embedded (e.g. booking flow modal) so callback returns to this URL */
   embeddedCallbackUrl?: string;
-  embeddedPrefillEmail?: string;
-  embeddedPrefillPhone?: string;
   /** Hide the card header when the dialog already has a title */
   hideHeading?: boolean;
   /** Lighter chrome for use inside a Dialog */
@@ -57,12 +55,6 @@ interface Props<T extends FieldValues> {
   onSwitchToSignIn?: () => void;
   /** Leave out the Google button and the footer (SignInPanel shows its own). */
   hideGoogle?: boolean;
-  /**
-   * After a password sign-up, show the code step that confirms the email
-   * (default), with "Later" to go straight on. Off where something else
-   * proves the email (accepting an owner invite).
-   */
-  confirmEmailAfterSignUp?: boolean;
 }
 
 const noSubscription = () => () => {};
@@ -82,14 +74,11 @@ const AuthForm = <T extends FieldValues>({
   defaultValues,
   onSubmit,
   embeddedCallbackUrl,
-  embeddedPrefillEmail,
-  embeddedPrefillPhone,
   hideHeading = false,
   variant = "page",
   onSwitchToSignUp,
   onSwitchToSignIn,
   hideGoogle = false,
-  confirmEmailAfterSignUp = true,
 }: Props<T>) => {
   const searchParams = useSearchParams();
   const isSignIn = type === "SIGN_IN";
@@ -99,8 +88,8 @@ const AuthForm = <T extends FieldValues>({
 
   // The page to come back to; with none, signing in ends in the person's own area.
   const callbackUrl = embeddedCallbackUrl ?? searchParams.get("callbackUrl") ?? undefined;
-  const prefilledEmail = embeddedPrefillEmail ?? searchParams.get("email") ?? "";
-  const prefilledPhone = embeddedPrefillPhone ?? searchParams.get("phone") ?? "";
+  const prefilledEmail = searchParams.get("email") ?? "";
+  const prefilledPhone = searchParams.get("phone") ?? "";
 
   const mergedDefaultValues = {
     ...defaultValues,
@@ -113,7 +102,8 @@ const AuthForm = <T extends FieldValues>({
     defaultValues: mergedDefaultValues,
   });
 
-  const askToConfirm = !isSignIn && confirmEmailAfterSignUp;
+  // After a password sign-up, the code step that confirms the email, with "Later" to go straight on.
+  const askToConfirm = !isSignIn;
 
   const handleSubmit: SubmitHandler<T> = async (data) => {
     const successMessage = isSignIn

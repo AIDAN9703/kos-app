@@ -37,7 +37,6 @@ function licenseDayLabel(at: Date): string {
 export function CaptainDashboard({ summary }: { summary: CaptainSummary }) {
   const { profile, upcoming, completedCount } = summary;
   const status = STATUS_COPY[profile.status];
-  const completed = Math.max(completedCount, profile.totalTripsCompleted ?? 0);
   // The license type says which ("USCG Master"); a profile with none but the USCG flag reads "USCG licensed".
   const license = profile.licenseType || (profile.uscgLicensed ? "USCG licensed" : null);
 
@@ -64,7 +63,7 @@ export function CaptainDashboard({ summary }: { summary: CaptainSummary }) {
       <StatStrip
         stats={[
           { label: "Upcoming trips", value: upcoming.length },
-          { label: "Trips completed", value: completed },
+          { label: "Trips completed", value: completedCount },
         ]}
       />
 

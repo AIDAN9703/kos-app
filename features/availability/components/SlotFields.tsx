@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 import { Minus, Plus } from "lucide-react";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { Button } from "@/shared/components/ui/button";
@@ -36,20 +36,16 @@ import {
 export function DateField({
   value,
   onChange,
-  label = "Date",
-  placeholder = "Pick a day",
   className,
 }: {
   value: LocalDate | null;
   onChange: (date: LocalDate) => void;
-  label?: string;
-  placeholder?: string;
   className?: string;
 }) {
   const id = useId();
   return (
-    <Field label={label} htmlFor={id} className={className}>
-      <DatePicker id={id} value={value} onChange={onChange} placeholder={placeholder} />
+    <Field label="Date" htmlFor={id} className={className}>
+      <DatePicker id={id} value={value} onChange={onChange} placeholder="Pick a day" />
     </Field>
   );
 }
@@ -93,15 +89,12 @@ export function LengthField({
   value,
   onChange,
   style,
-  aside,
   className,
 }: {
   value: SlotLength;
   onChange: (length: SlotLength) => void;
   /** "4h" in the calendar's bar, "4 hours" in the composer. */
   style: "short" | "long";
-  /** Beside the pills: the composer's "10:00 AM–2:00 PM". */
-  aside?: ReactNode;
   className?: string;
 }) {
   const lengths = SLOT_LENGTHS.includes(value) ? SLOT_LENGTHS : [...SLOT_LENGTHS, value];
@@ -121,7 +114,6 @@ export function LengthField({
             label: slotLengthLabel(l, style),
           }))}
         />
-        {aside}
       </div>
     </Field>
   );

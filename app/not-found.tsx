@@ -23,7 +23,7 @@ export default function NotFound() {
           <p className="mt-1 text-sm text-white/80">Head back to safer waters while we chart the right route.</p>
 
           <div className="mt-6 flex justify-start gap-3">
-            <Button asChild variant="outline" className="border-white/70 text-white hover:bg-white/10">
+            <Button asChild variant="secondary" className="border-white/70 text-white hover:bg-white/10">
               <Link href="/boats/search">Browse boats</Link>
             </Button>
             <Button asChild className="bg-white hover:bg-white/90 text-[#1E293B]">

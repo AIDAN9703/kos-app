@@ -13,8 +13,6 @@ interface ProfileCardProps {
    * "card": a Card, for a real object only (the price, a booking summary).
    */
   variant?: "section" | "card";
-  /** A card with no padding: rows that run edge to edge. */
-  flush?: boolean;
   /** Layout only. */
   className?: string;
   children?: ReactNode;
@@ -30,7 +28,6 @@ export function ProfileCard({
   title,
   aside,
   variant = "section",
-  flush = false,
   className,
   children,
 }: ProfileCardProps) {
@@ -39,10 +36,7 @@ export function ProfileCard({
   const header =
     title || aside ? (
       <header
-        className={cn(
-          "flex items-center justify-between gap-3",
-          card && flush ? "px-6 pb-4 pt-6" : children ? "mb-4" : undefined
-        )}
+        className={cn("flex items-center justify-between gap-3", children ? "mb-4" : undefined)}
       >
         {title ? (
           <h2 id={titleId} className="text-lead font-semibold">
@@ -69,7 +63,7 @@ export function ProfileCard({
       id={id}
       role={titleId ? "region" : undefined}
       aria-labelledby={titleId}
-      className={cn(anchor, flush ? "overflow-hidden p-0" : "p-6", className)}
+      className={cn(anchor, "p-6", className)}
     >
       {header}
       {children}

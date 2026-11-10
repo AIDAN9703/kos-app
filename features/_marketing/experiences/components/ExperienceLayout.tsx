@@ -12,7 +12,6 @@ interface ExperienceLayoutProps {
   heroImage: string;
   buttonText: string;
   buttonLink: string;
-  heroAlt?: string;
   faqs?: Array<{
     question: string;
     answer: string;
@@ -26,7 +25,6 @@ export default function ExperienceLayout({
   heroImage,
   buttonText,
   buttonLink,
-  heroAlt = "Experience image",
   faqs = [],
   children,
 }: ExperienceLayoutProps) {
@@ -37,7 +35,7 @@ export default function ExperienceLayout({
         <div className="absolute inset-0 z-0">
           <Image
             src={heroImage}
-            alt={heroAlt}
+            alt="Experience image"
             fill
             className="object-cover"
             priority
@@ -61,7 +59,7 @@ export default function ExperienceLayout({
               </p>
               <div className="flex justify-center animate-fade-in-up [animation-delay:300ms]">
                 <Link href={buttonLink} aria-label={buttonText}>
-                  <Button size="default" variant="outline" className="text-white border-white/40 hover:bg-white/10 px-6 py-2.5 text-sm font-medium">
+                  <Button size="default" variant="secondary" className="text-white border-white/40 hover:bg-white/10 px-6 py-2.5 text-sm font-medium">
                     {buttonText}
                   </Button>
                 </Link>
@@ -116,7 +114,7 @@ export default function ExperienceLayout({
             <div className="mt-8 lg:mt-10 text-left animate-fade-in-up [animation-delay:600ms]">
               <p className="text-gray-600 mb-3 lg:mb-4 font-light text-sm lg:text-base">Still have questions?</p>
               <Link href="/contact">
-                <Button variant="outline" className="group border-primary text-primary hover:bg-primary hover:text-white px-4 lg:px-6 py-2 lg:py-3 font-medium text-sm lg:text-base">
+                <Button variant="secondary" className="group border-primary text-primary hover:bg-primary hover:text-white px-4 lg:px-6 py-2 lg:py-3 font-medium text-sm lg:text-base">
                   Contact Our Support Team
                   <ArrowRight className="ml-2 h-3 w-3 lg:h-4 lg:w-4 transition-transform group-hover:translate-x-1" />
                 </Button>

@@ -2,13 +2,7 @@ import { Fragment } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import {
-  charterStatus,
-  guestsLabel,
-  ownerDay,
-  payoutAmount,
-  tripTimeRange,
-} from "../owner-presentation";
+import { charterStatus, guestsLabel, payoutAmount, tripTimeRange } from "../owner-presentation";
 import type { OwnerCharter } from "../owner.types";
 import { ToneChip } from "./ToneChip";
 
@@ -21,13 +15,10 @@ import { ToneChip } from "./ToneChip";
  */
 export function CharterList({
   charters,
-  hideBoat = false,
   showMoney,
   now = new Date(),
 }: {
   charters: OwnerCharter[];
-  /** Show the date instead of the boat name (on a single boat's page). */
-  hideBoat?: boolean;
   showMoney: boolean;
   now?: Date;
 }) {
@@ -52,23 +43,19 @@ export function CharterList({
               </span>
 
               <span className="min-w-0 flex-1">
-                <span className="block font-medium text-foreground sm:truncate">
-                  {hideBoat ? ownerDay(c.startsAt, c.timezone, now) : c.boatName}
-                </span>
+                <span className="block font-medium text-foreground sm:truncate">{c.boatName}</span>
                 <span className="block text-sm text-muted-foreground sm:truncate">
                   {/* Each part keeps to one line on a phone, so "1 guest" never splits. */}
                   {[
                     // The weekday, and the year when it isn't this one.
-                    hideBoat
-                      ? null
-                      : formatBoatLocal(
-                          c.startsAt,
-                          c.timezone,
-                          formatBoatLocal(c.startsAt, c.timezone, "yyyy") ===
-                            formatBoatLocal(now, c.timezone, "yyyy")
-                            ? "EEE"
-                            : "EEE, yyyy"
-                        ),
+                    formatBoatLocal(
+                      c.startsAt,
+                      c.timezone,
+                      formatBoatLocal(c.startsAt, c.timezone, "yyyy") ===
+                        formatBoatLocal(now, c.timezone, "yyyy")
+                        ? "EEE"
+                        : "EEE, yyyy"
+                    ),
                     tripTimeRange(c),
                     c.guestName,
                     guestsLabel(c.guests),

@@ -1,13 +1,7 @@
 import type Stripe from "stripe";
 import { describe, expect, it } from "vitest";
-import {
-  chargeFacts,
-  idOf,
-  mapDisputeStatus,
-  mapRefundStatus,
-  methodOf,
-  stripeFacts,
-} from "./facts";
+import { mapDisputeStatus, mapRefundStatus } from "../payment.types";
+import { chargeFacts, idOf, methodOf, stripeFacts } from "./facts";
 
 /** Just the fields stripeFacts reads, cast to Stripe's types. */
 function intent(p: {

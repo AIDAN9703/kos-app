@@ -126,7 +126,7 @@ export function ActivityStory({
 }
 
 /**
- * The panel: the title (and `actions` on its right), the reply box when
+ * The panel: the title, the reply box when
  * there is one, then the entries. From lg it's at most a screen tall and
  * its entries scroll inside, under sticky day labels.
  */
@@ -134,32 +134,26 @@ export function ActivityTimeline({
   items,
   now,
   title = "Activity",
-  actions,
   composer,
-  emptyText = DEFAULT_EMPTY,
   className,
 }: {
   items: TimelineItem[];
   now: Date;
   title?: string;
-  /** Header controls, top right. */
-  actions?: ReactNode;
   /** The reply box, above the entries (the lead face). */
   composer?: ReactNode;
-  emptyText?: string;
   className?: string;
 }) {
   return (
     <GlassPanel
       title={title}
-      aside={actions}
       className={cn(
         "overflow-hidden [--glass-fade:var(--glass)] lg:max-h-[calc(100svh-8rem)]",
         className
       )}
     >
       {composer}
-      <ActivityStory items={items} now={now} emptyText={emptyText} />
+      <ActivityStory items={items} now={now} />
     </GlassPanel>
   );
 }

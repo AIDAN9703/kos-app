@@ -14,7 +14,6 @@ import type { AssignableRole } from "./user-roles.constants";
  * checks the caller may do it (user:set-role).
  */
 
-export { ASSIGNABLE_ROLES, type AssignableRole } from "./user-roles.constants";
 
 /** WHERE clause: the user holds `role`. */
 export function hasRoleSql(role: Role): SQL {

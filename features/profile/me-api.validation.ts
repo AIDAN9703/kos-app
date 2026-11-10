@@ -16,5 +16,3 @@ export const meUpdateSchema = z
   .partial()
   .strict("The app can change your name, phone, city and about you.")
   .refine((v) => Object.keys(v).length > 0, "Nothing to change.");
-
-export type MeUpdate = z.infer<typeof meUpdateSchema>;

@@ -4,8 +4,7 @@ import type { CommissionTotals } from "@/shared/money";
 import type { NotEarning } from "./domain/broker-rates";
 import type { BrokerCommissions, CommissionLine, PayrollMonth } from "./domain/commission-lines";
 
-export type { BrokerCommissions, CommissionLine, PayrollMonth, PayrollRow } from "./domain/commission-lines";
-export type { CommissionTotals } from "@/shared/money";
+export type { BrokerCommissions, CommissionLine, PayrollRow } from "./domain/commission-lines";
 
 /** Money > Commissions (PORTALS 9.9): by broker, and the month's payroll list. */
 export interface CommissionsBoardVM {

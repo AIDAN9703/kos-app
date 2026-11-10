@@ -131,7 +131,6 @@ export async function getCaptainSummary(userId: string): Promise<CaptainSummary 
       uscgLicensed: captainProfiles.uscgLicensed,
       licenseType: captainProfiles.licenseType,
       licenseExpiry: captainProfiles.licenseExpiry,
-      totalTripsCompleted: captainProfiles.totalTripsCompleted,
       yearsExperience: captainProfiles.yearsExperience,
     })
     .from(captainProfiles)

@@ -6,5 +6,5 @@ export {
   releaseCampaignSend,
   unscheduleCampaign,
 } from "./campaign-sending";
-export { importContacts, type ImportContactsInput } from "./import-contacts";
+export { importContacts } from "./import-contacts";
 export { recordResendSync, recordResendUnsubscribes } from "./resend-sync";

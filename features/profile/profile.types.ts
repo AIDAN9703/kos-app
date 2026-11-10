@@ -81,12 +81,7 @@ export interface CaptainAssignment {
 export interface CaptainSummary {
   profile: Pick<
     CaptainProfileRow,
-    | "status"
-    | "uscgLicensed"
-    | "licenseType"
-    | "licenseExpiry"
-    | "totalTripsCompleted"
-    | "yearsExperience"
+    "status" | "uscgLicensed" | "licenseType" | "licenseExpiry" | "yearsExperience"
   >;
   upcoming: CaptainAssignment[];
   completedCount: number;

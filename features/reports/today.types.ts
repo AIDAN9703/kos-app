@@ -13,7 +13,7 @@ export type {
   NeedsYouRow,
   NeedsYouScope,
 } from "./domain/needs-you";
-export type { DepartureDay, DepartureRow, MoneyLine, ReadinessChip } from "./domain/today";
+export type { ReadinessChip } from "./domain/today";
 
 /** Needs you for one viewer: every row they may see, soonest first. */
 export interface NeedsYouVM {

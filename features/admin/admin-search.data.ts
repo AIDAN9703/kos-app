@@ -42,7 +42,6 @@ import { assertCan } from "@/shared/lib/utils/auth-utils";
  * The hits come back ranked (admin-search.rank.ts).
  */
 
-export type { AdminSearchHit } from "@/features/admin/admin-search.types";
 
 const PER_KIND = 5;
 const MAX_QUERY = 200;

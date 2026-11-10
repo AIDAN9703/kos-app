@@ -25,9 +25,6 @@ interface BoatSelectProps {
   selectedBoat?: BoatForAdminSelect | null;
   onChange: (boatId: string, boat: BoatForAdminSelect | null) => void;
   placeholder?: string;
-  disabled?: boolean;
-  /** When false, hides the X control (e.g. booking must always have a boat). Default true. */
-  showClearButton?: boolean;
 }
 
 export function BoatSelect({
@@ -35,8 +32,6 @@ export function BoatSelect({
   selectedBoat,
   onChange,
   placeholder = "Select boat",
-  disabled,
-  showClearButton = true,
 }: BoatSelectProps) {
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -74,11 +69,10 @@ export function BoatSelect({
             role="combobox"
             aria-expanded={open}
             aria-controls={listId}
-            disabled={disabled}
             chevron="updown"
             empty={!displayBoat}
             // Room for the clear button laid over the trigger.
-            valueClassName={showClearButton && displayBoat && !disabled ? "pr-6" : undefined}
+            valueClassName={displayBoat ? "pr-6" : undefined}
           >
             {displayBoat?.name ?? placeholder}
           </FieldButton>
@@ -155,7 +149,7 @@ export function BoatSelect({
         </PopoverContent>
       </Popover>
 
-      {showClearButton && displayBoat && !disabled && (
+      {displayBoat && (
         <button
           type="button"
           className="absolute right-9 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-glass-strong hover:text-foreground"

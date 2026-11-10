@@ -38,7 +38,7 @@
  *   - a guest record: guestHistory and guestDeleteBlock
  *     (features/customers/queries/customers.reads.ts, domain/guest-delete.ts),
  *     a broker's client refused here too;
- *   - a boat: its trips, leads, events and reviews;
+ *   - a boat: its trips, leads and events;
  *   - an owner: KOS's own, boats not on the list, trips, payouts, its team.
  * Keep the SQL below the same as those when they change.
  *
@@ -252,7 +252,6 @@ const LOGIN_HISTORY_SQL = `
                OR ($2::uuid IS NOT NULL AND e.customer_id = $2::uuid
                 AND num_nonnulls(e.trip_id, e.trip_boat_id, e.inquiry_id, e.owner_account_id, e.boat_id) = 0)))
     )::int AS "events",
-    (SELECT count(*) FROM review WHERE reviewer_id = $1)::int AS "reviews",
     (SELECT count(*) FROM owner_account_member om JOIN owner_account oa ON oa.id = om.owner_account_id
       WHERE om.user_id = $1 AND NOT oa.is_house)::int AS "owner teams",
     (SELECT count(*) FROM broker WHERE user_id = $1)::int AS "broker record",
@@ -276,8 +275,7 @@ const BOAT_HISTORY_SQL = `
   SELECT
     (SELECT count(*) FROM trip_boat WHERE boat_id = $1)::int AS "trips",
     (SELECT count(*) FROM inquiry WHERE boat_id = $1)::int AS "leads",
-    (SELECT count(*) FROM event WHERE boat_id = $1)::int AS "events",
-    (SELECT count(*) FROM review WHERE reviewed_boat_id = $1)::int AS "reviews"`;
+    (SELECT count(*) FROM event WHERE boat_id = $1)::int AS "events"`;
 
 /** An owner ($1; $2 the listed boats): as deleteOwnerAccount, and its team. */
 const OWNER_HISTORY_SQL = `

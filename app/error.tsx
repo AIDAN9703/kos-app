@@ -63,7 +63,7 @@ export default function GlobalError({
             </Button>
             <Button
               onClick={() => (window.location.href = "/")}
-              variant="outline"
+              variant="secondary"
               className="px-6 py-2"
             >
               Return Home

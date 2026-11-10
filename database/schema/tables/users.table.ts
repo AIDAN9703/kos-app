@@ -41,11 +41,6 @@ export const users = pgTable(
     // Home city (the profile checklist asks for it)
     city: text("city"),
 
-    // Terms & Agreements
-    termsAcceptedAt: timestamp("terms_accepted_at", { mode: "date", withTimezone: true }),
-    privacyPolicyAcceptedAt: timestamp("privacy_policy_accepted_at", { mode: "date", withTimezone: true }),
-
-
     // Timestamps
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),

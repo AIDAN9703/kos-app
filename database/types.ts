@@ -4,14 +4,7 @@
  * what each screen needs.
  */
 
-import { users } from "./schema/tables";
 import { captainStatusEnum, crewStatusEnum } from "./schema/enums";
-
-// ========================================
-// USERS
-// ========================================
-
-export type User = typeof users.$inferSelect;
 
 // ========================================
 // PROFILES (captain, crew)

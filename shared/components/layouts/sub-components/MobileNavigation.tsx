@@ -183,7 +183,7 @@ const MobileNavigation: React.FC<MobileNavigationProps> = ({ navigationData, use
             {user ? (
               <Button
                 onClick={() => signOutAndGoHome()}
-                variant="soft"
+                variant="secondary"
                 className="w-full h-12 text-base font-semibold"
               >
                 Sign out

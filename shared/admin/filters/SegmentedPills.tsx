@@ -111,7 +111,6 @@ export function SegmentedNav({
   label,
   links,
   activeHref,
-  size = "md",
   fill = false,
   className,
 }: {
@@ -119,7 +118,6 @@ export function SegmentedNav({
   /** `count` shows dimmed after the label, as in SegmentedPills. */
   links: { href: string; label: string; count?: number }[];
   activeHref: string;
-  size?: Size;
   fill?: boolean;
   className?: string;
 }) {
@@ -127,7 +125,7 @@ export function SegmentedNav({
   // so a save or a refresh never pulls the page back up to the tabs.
   const { ref, style } = useScrollFade<HTMLDivElement>(activeHref);
   return (
-    <nav aria-label={label} className={trackClass(size, fill, className)}>
+    <nav aria-label={label} className={trackClass("md", fill, className)}>
       <div ref={ref} style={style} className={scrollerClass}>
         {links.map((link) => {
           const active = link.href === activeHref;
@@ -136,7 +134,7 @@ export function SegmentedNav({
               key={link.href}
               href={link.href}
               aria-current={active ? "page" : undefined}
-              className={cn(pillClass(active, size, fill), "px-4")}
+              className={cn(pillClass(active, "md", fill), "px-4")}
             >
               {link.label}
               {link.count != null ? (

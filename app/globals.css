@@ -218,13 +218,6 @@
   --glass-border: rgb(15 23 42 / 0.08);
   --glass-highlight: rgb(255 255 255 / 0.9);
   --glass-shadow: 0 24px 60px -34px rgb(15 23 42 / 0.35);
-  /* The veil over a GlassPage backdrop photo: light at the top, deeper below. */
-  --glass-veil: radial-gradient(
-    ellipse at top,
-    rgb(255 255 255 / 0.2),
-    rgb(255 255 255 / 0.7) 70%,
-    rgb(255 255 255 / 0.85)
-  );
   /* glass-panel's corners and frost. */
   --panel-radius: 1.5rem;
   --glass-blur: 40px;
@@ -302,12 +295,6 @@ html:has([data-admin-theme]) {
   --glass-border: rgb(255 255 255 / 0.1);
   --glass-highlight: rgb(255 255 255 / 0.1);
   --glass-shadow: 0 24px 60px -34px rgb(0 0 0 / 0.75);
-  --glass-veil: radial-gradient(
-    ellipse at top,
-    rgb(14 27 39 / 0.15),
-    rgb(14 27 39 / 0.72) 70%,
-    rgb(14 27 39 / 0.88)
-  );
 
   /* A glass band over the canvas, a soft shadow under it. */
   --bar: var(--glass);
@@ -371,12 +358,6 @@ html:has([data-owner-theme]) {
   --glass-highlight: transparent;
   /* The site's card (/profile). */
   --glass-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 14px 36px -18px rgb(15 23 42 / 0.28);
-  --glass-veil: radial-gradient(
-    ellipse at top,
-    rgb(247 244 238 / 0.2),
-    rgb(247 244 238 / 0.7) 70%,
-    rgb(247 244 238 / 0.85)
-  );
   --panel-radius: 1rem;
   --glass-blur: 0px;
 

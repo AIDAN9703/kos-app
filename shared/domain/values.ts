@@ -22,8 +22,6 @@ export const CONTACT_METHODS = ["EMAIL", "PHONE", "SMS", "IN_PERSON", "OTHER"] a
 
 export const LINE_KINDS = ["CHARTER", "CLEANING", "ADD_ON", "SERVICE_FEE", "DISCOUNT", "REFUND_CREDIT", "TAX", "OTHER"] as const;
 export const CREDIT_LINE_KINDS = ["DISCOUNT", "REFUND_CREDIT"] as const;                   // amount ≤ 0
-export const BOAT_LINE_KINDS = ["CHARTER", "CLEANING"] as const;                           // need a trip boat
-export const TRIP_LEVEL_LINE_KINDS = ["SERVICE_FEE", "DISCOUNT", "REFUND_CREDIT"] as const; // never on a trip boat
 export const FEE_BASE_KINDS = ["CHARTER", "CLEANING", "ADD_ON", "OTHER", "DISCOUNT"] as const;
 export const TRIP_COST_KINDS = ["FUEL", "DOCKAGE", "CREW", "OTHER"] as const;
 
@@ -91,7 +89,6 @@ export type ActorKind = (typeof ACTOR_KINDS)[number];
 export type MessageChannel = (typeof MESSAGE_CHANNELS)[number];
 export type MessageStatus = (typeof MESSAGE_STATUSES)[number];
 export type ChatSender = (typeof CHAT_SENDERS)[number];
-export type CommissionRole = (typeof COMMISSION_ROLES)[number];
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
 export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
 export type CommissionBasis = (typeof COMMISSION_BASES)[number];

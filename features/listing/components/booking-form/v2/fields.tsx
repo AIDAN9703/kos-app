@@ -80,7 +80,6 @@ export function DisclosureRow({
   onOpenChange,
   disabled = false,
   layout,
-  popoverClassName,
   children,
 }: {
   icon: React.ReactNode;
@@ -91,7 +90,6 @@ export function DisclosureRow({
   onOpenChange: (open: boolean) => void;
   disabled?: boolean;
   layout: BookingPickerLayout;
-  popoverClassName?: string;
   children: React.ReactNode;
 }) {
   if (disabled) {
@@ -130,10 +128,7 @@ export function DisclosureRow({
         side="bottom"
         sideOffset={10}
         onOpenAutoFocus={(e) => e.preventDefault()}
-        className={cn(
-          "w-[var(--radix-popover-trigger-width)] rounded-2xl border-border p-3 shadow-xl",
-          popoverClassName
-        )}
+        className="w-[var(--radix-popover-trigger-width)] rounded-2xl border-border p-3 shadow-xl"
       >
         {children}
       </PopoverContent>

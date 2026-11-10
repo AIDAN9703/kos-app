@@ -38,8 +38,6 @@ export {
   priceBoats,
   priceInputFromLines,
   pricingWarnings,
-  type PricedBoat,
-  type PricingBoat,
 } from "./price-boats";
 
 /**

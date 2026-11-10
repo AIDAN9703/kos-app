@@ -12,7 +12,6 @@ export function StepFooter({
   error,
   type = "submit",
   onClick,
-  disabled,
 }: {
   backHref?: string | null;
   pending?: boolean;
@@ -20,7 +19,6 @@ export function StepFooter({
   error?: string;
   type?: "submit" | "button";
   onClick?: () => void;
-  disabled?: boolean;
 }) {
   return (
     <div className="sticky bottom-0 -mx-5 mt-10 rounded-b-3xl border-t border-gray-200 bg-white/95 px-5 py-4 backdrop-blur sm:static sm:mx-0 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
@@ -39,7 +37,7 @@ export function StepFooter({
         <Button
           type={type}
           onClick={onClick}
-          disabled={pending || disabled}
+          disabled={pending}
           size="lg"
           className="h-11 min-w-36 rounded-full px-7"
         >

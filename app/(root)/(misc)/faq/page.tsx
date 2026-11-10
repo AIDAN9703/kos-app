@@ -140,7 +140,7 @@ export default function FAQPage() {
                 </Button>
               </Link>
               <Link href="mailto:contact@kosyachts.com">
-                <Button variant="outline" className="border-primary text-primary hover:bg-primary hover:text-white px-8 py-3 font-medium">
+                <Button variant="secondary" className="border-primary text-primary hover:bg-primary hover:text-white px-8 py-3 font-medium">
                   <Mail className="mr-2 h-5 w-5" />
                   Email Us
                 </Button>

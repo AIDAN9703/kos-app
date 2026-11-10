@@ -14,7 +14,7 @@ export function SignOutButton() {
   return (
     <Button
       type="button"
-      variant="soft"
+      variant="secondary"
       disabled={busy}
       onClick={() => {
         setBusy(true);

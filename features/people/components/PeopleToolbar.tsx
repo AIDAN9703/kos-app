@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { useQueryStates } from "nuqs";
 import { ListTitle } from "@/shared/admin/components/glass";
 import {
@@ -47,9 +46,8 @@ const FILTER_HINTS: Record<PeopleFilter, string> = {
  * filters that apply to the pill, the ones on as chips under the row. On
  * the mailing list the search reads the contacts (the same ?search=), and
  * its own toolbar under this one holds its pills, Filters and actions.
- * `actions` sit at the end of the row.
  */
-export function PeopleToolbar({ actions }: { actions?: ReactNode }) {
+export function PeopleToolbar() {
   const [filters, setFilters] = useQueryStates(peopleSearchParams, {
     clearOnDefault: true,
     shallow: false,
@@ -145,9 +143,6 @@ export function PeopleToolbar({ actions }: { actions?: ReactNode }) {
             </FilterPopover>
           ) : null}
         </div>
-        {actions ? (
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>
-        ) : null}
       </div>
       <FilterChips chips={chips} onClearAll={clearAll} />
     </div>

@@ -44,15 +44,12 @@ export function PersonTag({
 /**
  * A person's roles as chips, with Deactivated first when it applies. `hide`
  * leaves out a role every row already has (the Owners pill's "Owner").
- * `trailing` (the person page's access pencil) is glued to the last chip,
- * so on a phone it never wraps onto a line of its own.
  */
 export function PersonRoleChips({
   roles,
   deactivated = false,
   hide,
   children,
-  trailing,
   className,
 }: {
   roles: readonly PersonRole[];
@@ -60,7 +57,6 @@ export function PersonRoleChips({
   hide?: PersonRole | null;
   /** Neutral tags after the roles. */
   children?: React.ReactNode;
-  trailing?: React.ReactNode;
   className?: string;
 }) {
   const shown = hide ? roles.filter((role) => role !== hide) : roles;
@@ -76,17 +72,6 @@ export function PersonRoleChips({
     ...shown.map((role) => <PersonRoleChip key={role} role={role} />),
     ...Children.toArray(children),
   ].filter(Boolean);
-  if (chips.length === 0 && !trailing) return null;
-  const last = trailing ? chips.pop() : null;
-  return (
-    <span className={cn("inline-flex flex-wrap items-center gap-1", className)}>
-      {chips}
-      {trailing ? (
-        <span className="inline-flex items-center gap-1">
-          {last}
-          {trailing}
-        </span>
-      ) : null}
-    </span>
-  );
+  if (chips.length === 0) return null;
+  return <span className={cn("inline-flex flex-wrap items-center gap-1", className)}>{chips}</span>;
 }

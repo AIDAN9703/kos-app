@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, integer, smallint, boolean, doublePrecision, uuid, timestamp, index, geometry, check, foreignKey } from "drizzle-orm/pg-core";
+import { pgTable, text, integer, smallint, boolean, uuid, timestamp, index, geometry, check, foreignKey } from "drizzle-orm/pg-core";
 import { boatCategoryEnum, boatListingStatusEnum, boatManagedByEnum } from "@/database/schema/enums";
 import { users } from "@/database/schema/tables";
 import { boatMakes } from "./boatMakes.table";
@@ -114,10 +114,7 @@ export const boats = pgTable("boat",{
     advanceNoticeHours: integer("advance_notice_hours"),
     /** Bumped to retire the boat's calendar feed links (the version is in the feed token). */
     feedTokenVersion: integer("feed_token_version").default(1).notNull(),
-    
-    averageRating: doublePrecision("average_rating"),
-    totalReviews: integer("total_reviews").default(0),
-    
+
     // Timestamps
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),

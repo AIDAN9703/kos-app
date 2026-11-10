@@ -21,8 +21,8 @@ const OWN_ACCESS_TYPES = [
  * True when nothing points at this login, so deleting it loses no history:
  * no trips or inquiries as a customer, none worked by them, no boat they
  * captained or crewed, no payment they recorded, no commission or client on
- * their broker record, no event they did or that's about them, no review
- * they wrote. False when there's no such login. (Owner memberships go with
+ * their broker record, no event they did or that's about them. False when
+ * there's no such login. (Owner memberships go with
  * them; the owner and its boats stay. The delete doors refuse a member of an
  * owner's team themselves: onOwnerTeam.) Events about them matter because
  * event.subject_user_id cascades: deleting the login would take rows like
@@ -87,7 +87,6 @@ export async function loginHasNoRecords(
               )
             )
         )
-        OR EXISTS (SELECT 1 FROM review WHERE reviewer_id = ${userId})
       )`,
     })
     .from(users)

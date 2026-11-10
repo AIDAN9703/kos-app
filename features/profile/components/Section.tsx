@@ -4,14 +4,13 @@ interface SectionProps {
   /** Heading id, also the anchor target (e.g. /profile/trips#past). */
   id: string;
   title: string;
-  description?: string;
   /** Right of the heading: a link like "All trips", or a meta line. */
   action?: ReactNode;
   children: ReactNode;
 }
 
 /** One titled block of a profile page. Pages stack them with space-y-12. */
-export function Section({ id, title, description, action, children }: SectionProps) {
+export function Section({ id, title, action, children }: SectionProps) {
   return (
     <section aria-labelledby={id} className="space-y-4">
       <header>
@@ -24,7 +23,6 @@ export function Section({ id, title, description, action, children }: SectionPro
           </h2>
           {action}
         </div>
-        {description ? <p className="mt-1 text-meta text-muted-foreground">{description}</p> : null}
       </header>
       {children}
     </section>

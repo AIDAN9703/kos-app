@@ -39,7 +39,7 @@ export default function SearchResultsFallback() {
           Clear all filters
         </Button>
         <Button
-          variant="outline"
+          variant="secondary"
           onClick={() => window.history.back()}
           className="rounded-full"
         >

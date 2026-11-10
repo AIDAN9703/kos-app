@@ -33,7 +33,7 @@ export default function CTASection() {
               <Link href="/boats/search">Explore the fleet</Link>
             </Button>
             {/* Borderless pill — soft grey fill, the site's quiet-button style. */}
-            <Button asChild variant="soft" size="lg" className="h-11 rounded-full px-7">
+            <Button asChild variant="secondary" size="lg" className="h-11 rounded-full px-7">
               <Link href="/contact">Contact our team</Link>
             </Button>
           </div>

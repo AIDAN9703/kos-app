@@ -3,9 +3,9 @@ import type { StripeFacts } from "../payment.types";
 
 /**
  * Stripe's objects in our terms. Pure: no SDK calls, safe to test with plain
- * objects. The status maps live in payment.types.ts (use cases need them too).
+ * objects. The status maps (mapRefundStatus, mapDisputeStatus) live in
+ * payment.types.ts, since use cases need them too.
  */
-export { mapDisputeStatus, mapRefundStatus } from "../payment.types";
 
 type StripeMethod = StripeFacts["method"];
 

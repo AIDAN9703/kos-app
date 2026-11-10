@@ -32,7 +32,6 @@ export * from "./jobRuns.table";
 export * from "./legacyQuoteLinks.table";
 
 // Other tables
-export * from "./reviews.table";
 export * from "./blogPosts.table";
 export * from "./boatMakes.table";
 export * from "./boatModels.table";

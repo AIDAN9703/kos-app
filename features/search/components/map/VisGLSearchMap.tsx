@@ -175,7 +175,7 @@ function MapContent({
         <div className="absolute bottom-8 left-2 flex justify-center z-10">
           <Button
             onClick={handleSearchThisArea}
-            variant="outline"
+            variant="secondary"
             className="bg-white hover:bg-gray-50 text-primary border-gray-200 shadow-md flex items-center gap-2 py-2 px-4 rounded-2xl"
           >
             <Search className="h-4 w-4" />

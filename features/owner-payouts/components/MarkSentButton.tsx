@@ -68,11 +68,9 @@ type Method = (typeof METHODS)[number];
 export function MarkSentButton({
   target,
   className,
-  label = "Mark sent",
 }: {
   target: MarkSentTarget;
   className?: string;
-  label?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -154,7 +152,7 @@ export function MarkSentButton({
         size="pill"
         className={className}
       >
-        {label}
+        Mark sent
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
         <DialogContent>

@@ -1390,7 +1390,7 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
 - **What counts as a login's history** is `loginHasNoRecords`
   (`features/users/queries/login-history.reads.ts`; `userService.hasNoRecords` wraps it
   for the page): trips or leads as a guest, trips or leads assigned to them, a boat they
-  captained or crewed, a payment they recorded, a review, their broker record's
+  captained or crewed, a payment they recorded, their broker record's
   commissions or clients, and any event they did or that's about them, except their
   own access and details lines on nothing but the login, `broker.changed` about their own
   (then empty) record, and, with `apartFromCustomer`, their guest record's own rows. So a
@@ -1745,8 +1745,8 @@ Brokers never see economics or owner pay. Views drop those fields without
   - **The sign-up form** (`AuthForm`, after `signUpWithEmail`) shows the code step,
     "Confirm your email", with a quiet Later. It doesn't refresh the page before moving
     on, since the sign-up page sends a signed-in visitor on (Signing in, above). An owner
-    invite's sign-up skips the step (`confirmEmailAfterSignUp={false}`): accepting the
-    invite with that email confirms it.
+    invite's sign-up has its own form (`InviteCreateAccount`) and no code step: accepting
+    the invite with that email confirms it.
   - Don't use emailOTP's `overrideDefaultEmailVerification`: it gives Better Auth a
     `sendVerificationEmail` again (sending codes from its link paths, outside these
     rules), and that alone turns its link-based email change back on for server calls.
@@ -2926,7 +2926,6 @@ Each door has a matching `*.actions.ts`.
 | `features/trips/owner-answer.data.ts` (PORTALS wave 4) | `getOwnerAnswerPage(token)`, `answerByLink(token, raw)`, `agreeToTextsByLink(token)`: the `/o/[token]` door, no session; a bad or old token is a 404 |
 | `features/auth/reset-link.data.ts` (2026-11-06) | `getResetLink(token)`: the `/reset-password` door, no session (the token is the key; no actions file, the browser finishes the link through Better Auth); a wrong, used or expired token, or a deactivated login's, is null |
 | `features/reports/reports.data.ts` (W3-5) | `getDeskNumbers(raw)`, `getMonthlyTrend(raw)`, `getFleetLeaders()`. Today and the bell read `needs-you.data.ts` and `today.data.ts` (11.18). |
-| `features/trips/calendar.data.ts` (W3-5) | `getStaffCalendar(raw)` → `{ trips: CalendarItem[]; busy: BusyRow[]; imports: ImportClash[] }` |
 | `features/availability/availability.data.ts` (W3-6, rewritten) | `getMonthCalendar(boatId, month)`, `getBusyWindows(raw)`, the external calendar CRUD (today's names), `addBoatBlock(raw)`, `removeBoatBlock(id)`, `getCalendarFeed(token)` |
 | `features/boats/boat-rates.data.ts` (W3-6) | `getBoatRatesEditor(boatId)`, `saveBoatRates(raw)`, `saveBoatBookingSettings(raw)` |
 | `features/app-settings/app-settings.data.ts` (W3-6, rewritten) | `getPolicyForAdmin()`, `updatePolicy(raw)` |
