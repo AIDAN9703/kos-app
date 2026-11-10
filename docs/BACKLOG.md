@@ -345,8 +345,8 @@ build, so nothing is blocked.
     `privacy_policy_accepted_at`, on your "get rid of ... any schema". All were empty on
     the trial. On prod (at the cutover) it stops if any of them holds data. Each can
     come back in one migration.
-  - **Terms acceptance is recorded now (2026-11-10, 0101; not committed or applied to
-    the trial yet).** Each trip keeps when the guest agreed, by which login, which terms
+  - **Terms acceptance is recorded now (2026-11-10, 0101, committed b16e4a48 and
+    applied to the trial).** Each trip keeps when the guest agreed, by which login, which terms
     and the IP and browser (SCHEMA-REVIEW 4.9, BUSINESS-RULES 8.7). Calls made, each
     done this way until you say otherwise:
     - **Once per trip, at the first commit:** request to book, Instant Book, or the
