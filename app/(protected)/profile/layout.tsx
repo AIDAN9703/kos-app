@@ -10,7 +10,7 @@ import { getMyAccount } from "@/features/profile/profile.data";
 /**
  * /profile: the customer's own account area. The site's header, then the
  * section's own frame: its navigation, the page and a slim footer on the
- * sand canvas (see ProfileShell). proxy.ts redirects visitors with no session
+ * white page (see ProfileShell). proxy.ts redirects visitors with no session
  * cookie. A stale cookie gets past it: the layout doesn't know the path, so
  * each page sends the visitor to sign in and back to it (requireSessionFor).
  * ChatRoot holds the guest's unread count for the avatar and the rail, and

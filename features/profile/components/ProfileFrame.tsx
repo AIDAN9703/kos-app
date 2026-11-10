@@ -16,46 +16,62 @@ interface ProfileFrameProps {
 }
 
 /**
- * The profile section's frame on the sand canvas, chosen by the path: the
- * rail beside the page on desktop and underline tabs over it on phones,
- * except on a focus route (one trip's page), which takes the whole width.
- * An open conversation keeps the rail but drops the phone tabs: it fills
- * the phone's screen. A trip's page leaves room under the footer for the
- * phone's bar along the bottom (TripActionBar), and Messages has no footer
- * from 1024px, where its panes fill the screen.
+ * The profile section's frame on the white page, chosen by the path:
+ * - most pages: the rail beside the page on desktop, underline tabs over it
+ *   on phones, the footer under it;
+ * - one trip's page (a focus route): the whole width, no rail or tabs, and
+ *   room under the footer for the phone's bar (TripActionBar);
+ * - Messages: full bleed. From 1024px its panes fill the screen under the
+ *   site header and scroll on their own, with no rail or footer. On a phone
+ *   the list keeps the tabs; an open conversation fills the screen.
  */
 export function ProfileFrame({ roles, identity, footer, children }: ProfileFrameProps) {
   const pathname = usePathname();
   const focus = isProfileFocusRoute(pathname);
+  const tabs = showsProfileTabs(pathname);
+
+  if (isProfileMessagesRoute(pathname)) {
+    return (
+      <div className="flex min-h-[calc(100svh-var(--header-h))] flex-col bg-background">
+        {tabs ? (
+          <div className="lg:hidden">
+            <ProfileTabs roles={roles} className="px-4" />
+          </div>
+        ) : null}
+        <main className="min-w-0 flex-1 lg:h-[calc(100svh-var(--header-h))]">{children}</main>
+        <div className="px-4 lg:hidden">{footer}</div>
+      </div>
+    );
+  }
 
   return (
-    <div className="bg-sand">
+    <div className="bg-background">
       <div
         className={cn(
-          "mx-auto flex min-h-[calc(100svh-var(--header-h))] max-w-[1200px] flex-col px-4 sm:px-8",
+          "mx-auto flex min-h-[calc(100svh-var(--header-h))] max-w-[1120px] flex-col px-4 sm:px-6 lg:px-10",
           focus && "max-lg:pb-[calc(5rem+env(safe-area-inset-bottom))]"
         )}
       >
+        {tabs ? (
+          <div className="-mx-4 sm:-mx-6 lg:hidden">
+            <ProfileTabs roles={roles} className="px-4 sm:px-6" />
+          </div>
+        ) : null}
         <div
           className={cn(
-            "flex-1 py-6 sm:py-10",
-            !focus && "lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12"
+            "flex-1 py-8 lg:py-12",
+            !focus && "lg:grid lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-16"
           )}
         >
           {focus ? null : (
-            <aside className="hidden space-y-6 lg:sticky lg:top-[calc(var(--header-h)+2.5rem)] lg:block lg:self-start">
+            <aside className="hidden lg:sticky lg:top-[calc(var(--header-h)+3rem)] lg:block lg:self-start">
               {identity}
               <ProfileNav roles={roles} />
             </aside>
           )}
-          {showsProfileTabs(pathname) ? (
-            <div className="-mt-6 mb-6 sm:-mt-10 sm:mb-8 lg:hidden">
-              <ProfileTabs roles={roles} />
-            </div>
-          ) : null}
           <main className="min-w-0">{children}</main>
         </div>
-        <div className={cn(isProfileMessagesRoute(pathname) && "lg:hidden")}>{footer}</div>
+        {footer}
       </div>
     </div>
   );

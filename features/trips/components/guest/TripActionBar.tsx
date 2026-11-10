@@ -4,7 +4,6 @@ import Link from "next/link";
 import { Loader2 } from "lucide-react";
 
 import { Button } from "@/shared/components/ui/button";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 import type { TripBar } from "./guest-status";
 import { useStartCheckout } from "./useStartCheckout";
@@ -14,22 +13,24 @@ import { useStartCheckout } from "./useStartCheckout";
  * holds): the amount and Pay now, else the start with Messages and
  * Directions, else Book again. Pay now opens checkout itself when there's
  * one option and the email is verified; otherwise it goes to the price card.
+ * Its note is grey: the status says when something is overdue. A checkout
+ * that fails to start is an error, so that one is said in red.
  */
 export function TripActionBar({ tripId, bar }: { tripId: string; bar: TripBar }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/80 bg-white/95 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 backdrop-blur lg:hidden">
-      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3">
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 lg:hidden">
+      <div className="mx-auto flex max-w-[1120px] items-center justify-between gap-3">
         {bar.kind === "pay" ? (
           <PayNow tripId={tripId} bar={bar} />
         ) : bar.kind === "upcoming" ? (
           <>
             <Words main={bar.when ?? "Date to be confirmed"} note={bar.countdown} />
             <div className="flex shrink-0 gap-2">
-              <Button asChild variant="soft" size="pill" className="px-4">
+              <Button asChild variant="secondary">
                 <Link href={bar.messagesHref}>Messages</Link>
               </Button>
               {bar.directionsHref ? (
-                <Button asChild variant="soft" size="pill" className="px-4">
+                <Button asChild variant="secondary">
                   <a href={bar.directionsHref} target="_blank" rel="noopener noreferrer">
                     Directions
                   </a>
@@ -40,7 +41,7 @@ export function TripActionBar({ tripId, bar }: { tripId: string; bar: TripBar })
         ) : (
           <>
             <Words main="Thanks for sailing" note={null} />
-            <Button asChild size="pill" className="shrink-0">
+            <Button asChild>
               <Link href={bar.bookHref}>Book again</Link>
             </Button>
           </>
@@ -54,16 +55,11 @@ function PayNow({ tripId, bar }: { tripId: string; bar: Extract<TripBar, { kind:
   const { start, busy, error } = useStartCheckout(tripId, true);
   return (
     <>
-      <Words
-        main={formatCents(bar.amountCents)}
-        note={error ?? bar.note}
-        late={bar.late || error !== null}
-      />
+      <Words main={formatCents(bar.amountCents)} note={bar.note} error={error} />
       {bar.option && !error ? (
         <Button
           type="button"
-          size="pill"
-          className="shrink-0"
+          size="lg"
           disabled={busy}
           onClick={() => bar.option && start(bar.option)}
         >
@@ -71,7 +67,7 @@ function PayNow({ tripId, bar }: { tripId: string; bar: Extract<TripBar, { kind:
           Pay now
         </Button>
       ) : (
-        <Button asChild size="pill" className="shrink-0">
+        <Button asChild size="lg">
           <a href="#pay">Pay now</a>
         </Button>
       )}
@@ -82,24 +78,21 @@ function PayNow({ tripId, bar }: { tripId: string; bar: Extract<TripBar, { kind:
 function Words({
   main,
   note,
-  late = false,
+  error = null,
 }: {
   main: string;
   note: string | null;
-  late?: boolean;
+  error?: string | null;
 }) {
   return (
     <div className="min-w-0">
-      <p className="truncate text-[15px] font-semibold text-primary tabular-nums">{main}</p>
-      {note ? (
-        <p
-          className={cn(
-            "truncate text-[13px]",
-            late ? "font-semibold text-destructive" : "text-slate-500"
-          )}
-        >
-          {note}
+      <p className="truncate text-body font-semibold tabular-nums">{main}</p>
+      {error ? (
+        <p role="alert" className="line-clamp-2 text-meta text-destructive">
+          {error}
         </p>
+      ) : note ? (
+        <p className="truncate text-meta text-muted-foreground">{note}</p>
       ) : null}
     </div>
   );

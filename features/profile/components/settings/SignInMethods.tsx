@@ -6,11 +6,10 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
 import { VerifyEmailStep } from "@/features/auth/components/VerifyEmailStep";
+import { Badge } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-
-const actionClass =
-  "text-sm font-semibold text-primary underline-offset-4 hover:underline disabled:opacity-50";
 
 /** Google row: connect it as a second way in, or disconnect it. */
 export function GoogleConnection({
@@ -61,33 +60,33 @@ export function GoogleConnection({
   };
 
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-gray-200 py-4">
+    <div className="flex items-start justify-between gap-4 border-b border-border py-4">
       <div className="flex items-start gap-3">
         <Image src="/icons/google.svg" alt="" width={18} height={18} className="mt-0.5 shrink-0" />
         <div>
-          <p className="text-sm font-medium text-primary">Google</p>
-          <p className="mt-0.5 text-[15px] text-slate-600">
+          <p className="text-meta text-muted-foreground">Google</p>
+          <p className="mt-0.5 text-body">
             {connected ? "Connected. You can sign in with Google." : "Not connected."}
           </p>
           {connected && !canDisconnect ? (
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-caption text-muted-foreground">
               Set a password before disconnecting, so you can still sign in.
             </p>
           ) : null}
         </div>
       </div>
       {busy ? (
-        <Loader2 className="size-4 animate-spin text-slate-400" />
+        <Loader2 className="size-4 animate-spin text-muted-foreground" />
       ) : connected ? (
         canDisconnect ? (
-          <button type="button" onClick={disconnect} className={actionClass}>
+          <Button type="button" variant="link" size="sm" onClick={disconnect}>
             Disconnect
-          </button>
+          </Button>
         ) : null
       ) : (
-        <button type="button" onClick={connect} className={actionClass}>
+        <Button type="button" variant="link" size="sm" onClick={connect}>
           Connect
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -117,10 +116,10 @@ export function SignedInDevices({ count }: { count: number }) {
   };
 
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-gray-200 py-4">
+    <div className="flex items-start justify-between gap-4 border-b border-border py-4">
       <div>
-        <p className="text-sm font-medium text-primary">Devices</p>
-        <p className="mt-0.5 text-[15px] text-slate-600">
+        <p className="text-meta text-muted-foreground">Devices</p>
+        <p className="mt-0.5 text-body">
           {others === 0
             ? "Signed in on this device only."
             : `Signed in here and on ${others} other device${others === 1 ? "" : "s"}.`}
@@ -128,11 +127,11 @@ export function SignedInDevices({ count }: { count: number }) {
       </div>
       {others > 0 ? (
         busy ? (
-          <Loader2 className="size-4 animate-spin text-slate-400" />
+          <Loader2 className="size-4 animate-spin text-muted-foreground" />
         ) : (
-          <button type="button" onClick={signOutOthers} className={actionClass}>
+          <Button type="button" variant="link" size="sm" onClick={signOutOthers}>
             Sign out others
-          </button>
+          </Button>
         )
       ) : null}
     </div>
@@ -140,7 +139,7 @@ export function SignedInDevices({ count }: { count: number }) {
 }
 
 /**
- * The email row's "Unverified · Verify". Verify opens the code step under the
+ * The email row's "Unverified" tag and Verify. Verify opens the code step under the
  * row (VerifyEmailStep): an email is confirmed by a code typed here, signed
  * in, never by a link. Nothing is sent until the person asks for the code.
  * `startOpen`: arrived from an old "Confirm my email" link (?confirm=code).
@@ -163,18 +162,11 @@ export function VerifyEmailButton({
 
   return (
     <>
-      {open ? (
-        <span className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning">
-          Unverified
-        </span>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="rounded-full bg-warning-soft px-2 py-0.5 text-[11px] font-semibold text-warning hover:underline"
-        >
-          Unverified · Verify
-        </button>
+      <Badge tone="warning">Unverified</Badge>
+      {open ? null : (
+        <Button type="button" variant="link" size="sm" onClick={() => setOpen(true)}>
+          Verify
+        </Button>
       )}
       {open ? (
         <div ref={stepRef} className="mt-2 basis-full">

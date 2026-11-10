@@ -1,21 +1,22 @@
 import type { ReactNode } from "react";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { Badge, type BadgeTone } from "@/shared/components/ui/badge";
 
 /**
- * The guest side's one chip: a short word on a soft tint, never an icon.
- * Tones are semantic (globals.css), so a chip reads the same on every card.
+ * The guest side's status tag: a short word on a soft fill, never an icon.
+ * The tones are the guest's names for the Badge tones.
  */
 export type ChipTone = "neutral" | "accent" | "info" | "success" | "destructive" | "muted";
 
-const TONE_CLASSES: Record<ChipTone, string> = {
-  neutral: "bg-slate-100 text-slate-700",
-  accent: "bg-gold-soft text-gold-deep",
-  info: "bg-primary-soft text-primary",
-  success: "bg-success-soft text-success",
-  destructive: "bg-destructive-soft text-destructive",
-  muted: "bg-muted text-muted-foreground",
+const BADGE_TONES: Record<ChipTone, BadgeTone> = {
+  neutral: "neutral",
+  info: "neutral",
+  muted: "neutral",
+  accent: "info",
+  success: "success",
+  destructive: "destructive",
 };
 
+/** className is for layout only. */
 export function Chip({
   tone,
   children,
@@ -26,14 +27,8 @@ export function Chip({
   className?: string;
 }) {
   return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold",
-        TONE_CLASSES[tone],
-        className
-      )}
-    >
+    <Badge tone={BADGE_TONES[tone]} className={className}>
       {children}
-    </span>
+    </Badge>
   );
 }

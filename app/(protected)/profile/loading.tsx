@@ -1,10 +1,15 @@
-/** While a profile page loads: two soft blocks where its cards will be, inside the frame. */
+import { Skeleton } from "@/shared/components/ui/skeleton";
+
+/** While a profile page loads: its title, then a block where its first card or section will be. */
 export default function ProfileLoading() {
   return (
-    <div className="space-y-5" aria-busy="true">
+    <div className="space-y-12" aria-busy="true">
       <span className="sr-only">Loading</span>
-      <div className="h-48 animate-pulse rounded-2xl bg-white/70" />
-      <div className="h-32 animate-pulse rounded-2xl bg-white/70" />
+      <Skeleton className="h-9 w-64" />
+      <div className="space-y-4">
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-60 w-full rounded-card" />
+      </div>
     </div>
   );
 }

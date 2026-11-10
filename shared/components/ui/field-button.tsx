@@ -46,7 +46,7 @@ const FieldButton = React.forwardRef<HTMLButtonElement, FieldButtonProps>(
         type={type}
         id={id}
         aria-describedby={id ? [valueId, describedBy].filter(Boolean).join(" ") : describedBy}
-        className={cn(fieldClass, "h-10 items-center gap-2 text-left", className)}
+        className={cn(fieldClass, "h-11 items-center gap-2 text-left", className)}
         {...props}
       >
         {Icon ? <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : null}

@@ -1,63 +1,61 @@
 import Image from "next/image";
 
 import { Monogram } from "@/features/profile/components/Monogram";
-import { ProfileCard } from "@/features/profile/components/ProfileCard";
 import type { MyTripVM } from "@/features/trips/my-trips.types";
+import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
 
 /**
- * Who's at the helm: the captain's first name, photo and years once one is
- * assigned, else the promise of one. A trip of several boats names each
- * boat's captain.
+ * Who's at the helm, as a plain block: the captain's first name, photo and
+ * years once one is assigned, else the promise of one. A trip of several
+ * boats names each boat's captain.
  */
 export function CaptainCard({
   boats,
   className,
 }: {
   boats: MyTripVM["boats"];
+  /** Layout only. */
   className?: string;
 }) {
   const several = boats.length > 1;
   const anyAssigned = boats.some((b) => b.captain !== null);
   return (
-    <ProfileCard title={several ? "Your captains" : "Your captain"} className={className}>
-      <ul className="space-y-4">
+    <div className={className}>
+      <h3 className="text-lead font-semibold">{several ? "Your captains" : "Your captain"}</h3>
+      <ul className="mt-4 flex flex-col gap-4">
         {boats.map((boat) => (
           <li key={boat.tripBoatId} className="flex items-center gap-4">
             {boat.captain ? (
-              <Monogram name={boat.captain.firstName} src={boat.captain.photo} size={56} />
+              <Monogram name={boat.captain.firstName} src={boat.captain.photo} size="lg" />
             ) : (
-              <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary">
-                <Image
-                  src="/icons/transparent-white-newer-logo.png"
-                  alt=""
-                  width={32}
-                  height={32}
-                  className="w-8"
-                />
-              </span>
+              <Avatar size="lg">
+                <AvatarFallback tone="plain">
+                  <Image src="/icons/transparent-logo.png" alt="" width={24} height={24} />
+                </AvatarFallback>
+              </Avatar>
             )}
             <div className="min-w-0">
-              <p className="text-base font-semibold text-primary">
+              <p className="text-body font-semibold">
                 {boat.captain
                   ? `Captain ${boat.captain.firstName}`.trim()
                   : "Captain to be assigned"}
               </p>
               {boat.captain?.yearsExperience ? (
-                <p className="text-[13px] text-slate-500">
+                <p className="text-meta text-muted-foreground">
                   {boat.captain.yearsExperience}{" "}
                   {boat.captain.yearsExperience === 1 ? "year" : "years"} on the water
                 </p>
               ) : null}
-              {several ? <p className="text-[13px] text-slate-500">{boat.name}</p> : null}
+              {several ? <p className="text-meta text-muted-foreground">{boat.name}</p> : null}
             </div>
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-[15px] leading-6 text-slate-600">
+      <p className="mt-4 text-body text-muted-foreground">
         {anyAssigned
           ? "Every KOS Yachts charter has a licensed captain on board. Reach your captain through the team in Messages."
           : "We'll assign your licensed captain before the trip. Their name shows here."}
       </p>
-    </ProfileCard>
+    </div>
   );
 }

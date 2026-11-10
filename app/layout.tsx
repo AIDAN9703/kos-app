@@ -2,13 +2,16 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { ReactNode } from "react";
 import { Toaster } from "@/shared/components/ui/toaster";
-import { Montserrat } from "next/font/google";
+import { Figtree, Montserrat } from "next/font/google";
 import GoogleMapsScript from "@/shared/lib/providers/GoogleMapsScript";
 import { ImageKitProvider } from "@imagekit/next";
 import CookiesConsent from "@/shared/components/CookiesConsent";
 import ConsentedAnalytics from "@/shared/components/ConsentedAnalytics";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
 
+// Figtree is the product's one face (--font-sans); Montserrat is only the
+// display face (--font-display: marketing hero h1s, the logo).
+const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree", display: "swap" });
 const montserrat = Montserrat({
   subsets: ["latin"],
   variable: "--font-montserrat",
@@ -127,7 +130,7 @@ const RootLayout = async ({ children }: { children: ReactNode }) => {
     <html lang="en">
       <head>
       </head>
-      <body className={`${montserrat.className} ${montserrat.variable} antialiased`}>
+      <body className={`${figtree.className} ${figtree.variable} ${montserrat.variable} antialiased`}>
         <GoogleMapsScript />
         <ImageKitProvider
           urlEndpoint={process.env.NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT || ""}

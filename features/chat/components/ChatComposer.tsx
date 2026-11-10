@@ -3,22 +3,27 @@
 import { ArrowUp } from "lucide-react";
 import { useId, useLayoutEffect, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { Button } from "@/shared/components/ui/button";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { MESSAGE_MAX_LENGTH, messageBodySchema } from "../chat.validation";
 
 /**
- * Where a thread's next message is written: one line that grows as it
- * fills (up to 160px, then it scrolls), and the round Send beside it.
+ * Where a thread's next message is written: a rounded box holding one line
+ * that grows as it fills (up to 160px, then it scrolls) and the round Send,
+ * faded until there are words. On a phone it's docked above the home bar.
  * Enter sends and Shift+Enter starts a new line; on a touch screen Enter
  * starts a new line and Send sends. `onSend` gets the trimmed words and
  * says what went wrong, if anything: an unsent message goes back in the
- * field with the error under it.
+ * field with the error under it. `glass` draws the phone's rule in the
+ * staff panel's hairline.
  */
 export function ChatComposer({
   placeholder,
   onSend,
+  glass = false,
 }: {
   placeholder: string;
   onSend: (body: string) => Promise<string | null>;
+  glass?: boolean;
 }) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -61,17 +66,20 @@ export function ChatComposer({
 
   return (
     <form
-      className="shrink-0 border-t border-border p-3"
+      className={cn(
+        "shrink-0 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] max-lg:border-t lg:px-8 lg:pb-6",
+        glass ? "max-lg:border-glass-border" : "max-lg:border-border"
+      )}
       onSubmit={(event) => {
         event.preventDefault();
         send();
       }}
     >
-      <div className="flex items-end gap-2">
-        <div className="flex min-w-0 flex-1 rounded-3xl bg-muted px-4 py-2 focus-within:ring-1 focus-within:ring-primary/40">
+      <div className="mx-auto max-w-[720px]">
+        <div className="flex items-end gap-2 rounded-bubble border border-input bg-field py-1.5 pl-4 pr-1.5 focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground">
           {/*
             A bare textarea, not the shared Textarea: a chat line is one row that grows,
-            with no outline, resize grip or fixed height. 16px on phones, so iOS doesn't
+            with no outline, resize grip or fixed height. 16px everywhere, so iOS doesn't
             zoom in on focus.
           */}
           <textarea
@@ -85,28 +93,24 @@ export function ChatComposer({
             maxLength={MESSAGE_MAX_LENGTH}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={onKeyDown}
-            className="block max-h-40 w-full resize-none bg-transparent text-base leading-6 text-foreground outline-none placeholder:text-muted-foreground lg:text-[15px]"
+            className="block max-h-40 min-h-9 w-full resize-none bg-transparent py-1.5 text-body text-foreground outline-none placeholder:text-muted-foreground"
           />
+          <Button
+            type="submit"
+            size="icon"
+            aria-label="Send"
+            disabled={draft.trim() === ""}
+            className="size-9"
+          >
+            <ArrowUp strokeWidth={1.75} />
+          </Button>
         </div>
-        <Button
-          type="submit"
-          size="icon-round"
-          aria-label="Send"
-          disabled={draft.trim() === ""}
-          className="mb-0.5 max-lg:size-10"
-        >
-          <ArrowUp />
-        </Button>
+        {error ? (
+          <p id={errorId} role="alert" className="px-4 pt-2 text-meta text-destructive">
+            {error}
+          </p>
+        ) : null}
       </div>
-      {error ? (
-        <p id={errorId} role="alert" className="px-4 pt-1.5 text-[13px] text-destructive">
-          {error}
-        </p>
-      ) : (
-        <p className="hidden px-4 pt-1.5 text-xs text-muted-foreground lg:block">
-          Enter to send · Shift+Enter for a new line
-        </p>
-      )}
     </form>
   );
 }

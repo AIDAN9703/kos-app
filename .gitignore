@@ -63,3 +63,6 @@ skills-lock.json
 .claude/skills/neon/
 .claude/skills/neon-postgres/
 .claude/skills/neon-postgres-branches/
+
+# The design reference shots show real people and account details; the repo is public (docs/DESIGN.md).
+docs/design/refs/

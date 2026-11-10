@@ -1,11 +1,4 @@
 import {
-  CalendarDays,
-  LayoutDashboard,
-  MessageSquare,
-  Settings,
-  type LucideIcon,
-} from "lucide-react";
-import {
   AREA_LINKS,
   areasFor,
   PROFILE_MESSAGES_HREF,
@@ -22,16 +15,15 @@ export interface ProfileNavItem {
   label: string;
   /** The phone tab's word, so the four tabs fit at 375px; the label otherwise. */
   shortLabel?: string;
-  icon: LucideIcon;
   /** Only highlight on an exact path match (the overview would otherwise match everything). */
   exact?: boolean;
 }
 
 export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
-  { href: "/profile", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/profile/trips", label: "My trips", shortLabel: "Trips", icon: CalendarDays },
-  { href: PROFILE_MESSAGES_HREF, label: "Messages", icon: MessageSquare },
-  { href: "/profile/settings", label: "Account settings", shortLabel: "Account", icon: Settings },
+  { href: "/profile", label: "Overview", exact: true },
+  { href: "/profile/trips", label: "My trips", shortLabel: "Trips" },
+  { href: PROFILE_MESSAGES_HREF, label: "Messages" },
+  { href: "/profile/settings", label: "Account settings", shortLabel: "Account" },
 ];
 
 /** The places a person's roles open up, in the one order the menus use too (areasFor). */
@@ -42,7 +34,10 @@ export function roleNavItems(roles: {
   isCaptain: boolean;
   isCrew: boolean;
 }): ProfileNavItem[] {
-  return areasFor(roles).map((key) => AREA_LINKS[key]);
+  return areasFor(roles).map((key) => {
+    const { href, label } = AREA_LINKS[key];
+    return { href, label };
+  });
 }
 
 export function isProfileNavItemActive(item: ProfileNavItem, pathname: string): boolean {

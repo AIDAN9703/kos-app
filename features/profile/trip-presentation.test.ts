@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MyTripCard } from "@/features/trips/my-trips.types";
-import {
-  buildOverview,
-  moneyWords,
-  totalWords,
-  tripDay,
-  tripStatus,
-  tripWhen,
-} from "./trip-presentation";
+import { buildOverview, moneyWords, tripDay, tripStatus, tripWhen } from "./trip-presentation";
 
 /** The guest's words for a trip on the overview and My trips: status, money, when. */
 
@@ -77,34 +70,20 @@ describe("moneyWords", () => {
   it("says what reserving takes on a trip ready to book", () => {
     expect(
       moneyWords(trip({ stage: "QUOTED", payNow: { option: "DEPOSIT", amountCents: 51_995 } }))
-    ).toEqual({ text: "Pay $519.95 to reserve your date", overdue: false });
+    ).toBe("Pay $519.95 to reserve your date");
     expect(moneyWords(trip({ stage: "QUOTED", payNow: null }))).toBeNull();
   });
 
   it("says the balance and its due date, in the past tense once overdue", () => {
-    expect(moneyWords(trip())).toEqual({ text: "$519.95 due Nov 5", overdue: false });
-    expect(moneyWords(trip({ overdue: true }))).toEqual({
-      text: "$519.95 was due Nov 5",
-      overdue: true,
-    });
-    expect(moneyWords(trip({ dueDate: null }))).toEqual({
-      text: "$519.95 due before your trip",
-      overdue: false,
-    });
+    expect(moneyWords(trip())).toBe("$519.95 due Nov 5");
+    expect(moneyWords(trip({ overdue: true }))).toBe("$519.95 was due Nov 5");
+    expect(moneyWords(trip({ dueDate: null }))).toBe("$519.95 due before your trip");
   });
 
   it("says nothing when nothing is owed or there's no price yet", () => {
     expect(moneyWords(trip({ balanceCents: 0 }))).toBeNull();
     expect(moneyWords(trip({ stage: "REQUESTED", totalCents: 0, balanceCents: 0 }))).toBeNull();
     expect(moneyWords(trip({ stage: "COMPLETED" }))).toBeNull();
-  });
-});
-
-describe("totalWords", () => {
-  it("gives the total and what's been paid", () => {
-    expect(totalWords(trip())).toBe("Total $1,039.90 · $519.95 paid");
-    expect(totalWords(trip({ paidCents: 0 }))).toBe("Total $1,039.90");
-    expect(totalWords(trip({ totalCents: 0 }))).toBe("");
   });
 });
 

@@ -297,7 +297,7 @@ describe("guestTimeline", () => {
     expect(states(booked({ overdue: true }))[1]).toEqual([
       "Balance paid",
       "late",
-      "$1,000.00 overdue since Nov 20",
+      "$1,000.00 was due Nov 20",
     ]);
   });
 
@@ -341,13 +341,11 @@ describe("tripBar", () => {
     expect(tripBar(booked({ overdue: true }), seen)).toEqual({
       kind: "pay",
       amountCents: 100_000,
-      note: "Overdue since Nov 20",
-      late: true,
+      note: "Was due Nov 20",
       option: "BALANCE",
     });
     expect(tripBar(booked(), { ...seen, emailVerified: false })).toMatchObject({
       note: "Due Nov 20",
-      late: false,
       option: null,
     });
     // A quote offers the deposit and the full price: Pay now goes to the price card.

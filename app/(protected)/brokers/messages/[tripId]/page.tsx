@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getInbox, getThread } from "@/features/chat/chat.data";
-import { TeamConversation } from "@/features/chat/components/TeamConversation";
+import { TeamMessages } from "@/features/chat/components/TeamMessages";
 import { pageError } from "@/features/trips/components/trip-page/page-errors";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 
@@ -22,8 +22,8 @@ export default async function BrokerConversationPage({
   ]).catch(pageError(`/brokers/messages/${encodeURIComponent(tripId)}`));
   return (
     <GlassPage fill>
-      <GlassHeader back="/brokers/messages" title="Messages" />
-      <TeamConversation
+      <GlassHeader title="Messages" />
+      <TeamMessages
         inbox={inbox}
         thread={thread}
         readAt={thread.readAt}

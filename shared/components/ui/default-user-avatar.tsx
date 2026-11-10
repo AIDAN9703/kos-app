@@ -21,7 +21,7 @@ export function DefaultUserAvatarFallback({
 
   return (
     <AvatarFallback
-      className={cn("bg-gray-100 flex items-center justify-center", className)}
+      className={cn("bg-muted flex items-center justify-center", className)}
     >
       <Image
         src="/icons/user.svg"

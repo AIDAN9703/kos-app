@@ -999,13 +999,16 @@ side's mark, returns the txid), `markChatRead`, `claimChatNudge`, and `postTripU
 
 **Screens.** One `ThreadView` serves both sides: the staff trip page's Messages panel
 (`TripMessagesPanel`, capped at 440px, reading the same live rows for its "Awaiting
-reply"), the team's conversation pages `/admin/messages/[tripId]` and
-`/brokers/messages/[tripId]` (`TeamConversation`: the inbox beside the thread, and the
-trip's facts from 1280px), and the guest's `/profile/messages/[tripId]`
-(`GuestConversation` beside `GuestInboxList`, full screen on a phone). The inboxes are
-`InboxList` (`/admin/messages`, `/brokers/messages`: All, Awaiting reply and Unread over
-`TeamInboxRow`s) and `GuestInboxList` (`/profile/messages`, `InboxRow`s; on a computer it
-opens the newest). The guest's trip page shows a `MessagesCard`: the newest message and
+reply"), the team's Messages and the guest's. Both Messages are the same panes (docs/DESIGN.md,
+the Airbnb/Boatsetter split view): the list, the open thread under a `ThreadHeader`, and
+from 1280px the trip's details in a rail (below that, a chip in the header opens them in
+`TripDetailsSheet`). The team's is `TeamMessages` (`/admin/messages`, `/brokers/messages`
+and their `[tripId]` pages, in one glass panel: All, Awaiting reply and Unread over
+`TeamInboxRow`s, the trip from the conversation's row; the list page never opens a
+thread). The guest's is `GuestInboxList` (`/profile/messages`, All and Unread over
+`InboxRow`s; on a computer it opens the newest) with `GuestConversation` and
+`TripDetailsRail` (`/profile/messages/[tripId]`, full screen on a phone). The guest's trip
+page shows a `MessagesCard`: the newest message and
 how many are new, live, with a link into Messages; it writes nothing and marks nothing
 read. `ChatRoot` wraps the admin, broker and profile layouts: the page's Realtime client
 and the person's unread count (`unreadQuery`: one row, one aggregate), which every count
@@ -1046,7 +1049,7 @@ seals queries and writes rows. No Neon Functions, no LISTEN/NOTIFY.
    live its rows lead, kept while it reconnects. Until then, if it never comes up (an
    origin Realtime doesn't allow stays "connecting" with no error), and once it stops for
    good, it shows the server's latest rows instead; the thread and the lists then say
-   "Live updates stopped · Retry" (a reload).
+   "Live updates stopped." with a Reload link (`LiveStopped`).
 3. **Renew.** A sealed query lasts 60 seconds. The hook renews it through
    `POST /api/chat/live` (a Route Handler: Next runs server actions one at a time), which
    calls `renewLive`: the session must be the person the page was loaded for (else 401),

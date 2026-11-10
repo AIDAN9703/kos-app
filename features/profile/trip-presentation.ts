@@ -105,39 +105,24 @@ type MoneyTrip = Pick<MyTripCard, "stage" | "balanceCents" | "dueDate" | "payNow
 };
 
 /**
- * What a trip card says about money, under its hairline: what reserving
- * takes, or the balance and when it's due ("$519.95 was due Nov 5" once
- * overdue, said in red). Null when nothing is owed or there's no price yet.
+ * What a To do row says about money: what reserving takes, or the balance and
+ * when it's due ("$519.95 was due Nov 5" once overdue; the status tag is what
+ * says overdue in red). Null when nothing is owed or there's no price yet.
  */
-export function moneyWords(trip: MoneyTrip): { text: string; overdue: boolean } | null {
+export function moneyWords(trip: MoneyTrip): string | null {
   if (trip.stage === "QUOTED") {
-    return trip.payNow
-      ? { text: `Pay ${formatCents(trip.payNow.amountCents)} to reserve your date`, overdue: false }
-      : null;
+    return trip.payNow ? `Pay ${formatCents(trip.payNow.amountCents)} to reserve your date` : null;
   }
   if ((trip.stage !== "RESERVED" && trip.stage !== "CONFIRMED") || trip.balanceCents <= 0) {
     return null;
   }
   const amount = formatCents(trip.balanceCents);
   if (trip.overdue) {
-    return {
-      text: trip.dueDate ? `${amount} was due ${dueDateLabel(trip.dueDate)}` : `${amount} overdue`,
-      overdue: true,
-    };
+    return trip.dueDate ? `${amount} was due ${dueDateLabel(trip.dueDate)}` : `${amount} overdue`;
   }
-  return {
-    text: trip.dueDate
-      ? `${amount} due ${dueDateLabel(trip.dueDate)}`
-      : `${amount} due before your trip`,
-    overdue: false,
-  };
-}
-
-/** "Total $1,039.90 · $519.95 paid": the card's price line; empty before there's a price. */
-export function totalWords(trip: Pick<MyTripCard, "totalCents" | "paidCents">): string {
-  if (trip.totalCents <= 0) return "";
-  const paid = trip.paidCents > 0 ? ` · ${formatCents(trip.paidCents)} paid` : "";
-  return `Total ${formatCents(trip.totalCents)}${paid}`;
+  return trip.dueDate
+    ? `${amount} due ${dueDateLabel(trip.dueDate)}`
+    : `${amount} due before your trip`;
 }
 
 /** Where a trip's Pay button goes: the trip's price card. */

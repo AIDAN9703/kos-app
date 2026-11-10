@@ -1,15 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button } from "@/shared/components/ui/button";
-import { displayName } from "@/shared/lib/auth/session-user";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { ArrowLink } from "@/features/profile/components/ArrowLink";
-import { Monogram } from "@/features/profile/components/Monogram";
 import { PageHeader } from "@/features/profile/components/PageHeader";
 import { ProfileCard } from "@/features/profile/components/ProfileCard";
 import { Section } from "@/features/profile/components/Section";
 import { LoyaltyCard } from "@/features/profile/components/overview/LoyaltyCard";
-import { NextTripCard } from "@/features/profile/components/overview/NextTripCard";
 import { ProfileCompletion } from "@/features/profile/components/overview/ProfileCompletion";
 import { TodoCard } from "@/features/profile/components/overview/TodoCard";
 import { UpcomingTripCard } from "@/features/profile/components/trips/UpcomingTripCard";
@@ -20,7 +18,8 @@ import { listMyTrips } from "@/features/trips/my-trips.data";
 
 /**
  * The guest's overview: the next trip and what it needs first, then anything
- * else to pay, later trips, and last their points and profile.
+ * else to pay, later trips, and last their points and profile. Pay on the
+ * next trip is the page's one filled button, so Book a charter is secondary.
  */
 export default async function ProfileOverviewPage() {
   await requireSessionFor("/profile");
@@ -33,26 +32,13 @@ export default async function ProfileOverviewPage() {
   const profileIncomplete = completion.some((item) => !item.done);
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-12">
       <PageHeader
-        leading={
-          <Monogram
-            name={displayName(account.firstName, account.lastName, account.email)}
-            src={account.profileImage}
-            size={56}
-            className="lg:hidden"
-          />
-        }
         title={`Welcome back${account.firstName ? `, ${account.firstName}` : ""}`}
         action={
-          <>
-            <Button asChild size="pill" className="hidden h-11 sm:inline-flex">
-              <Link href="/#request-to-book">Book a charter</Link>
-            </Button>
-            <Button asChild variant="soft" size="pill" className="h-11 w-full sm:hidden">
-              <Link href="/#request-to-book">Book a charter</Link>
-            </Button>
-          </>
+          <Button asChild variant="secondary" className="max-sm:w-full">
+            <Link href="/#request-to-book">Book a charter</Link>
+          </Button>
         }
       />
 
@@ -62,14 +48,14 @@ export default async function ProfileOverviewPage() {
           title="Your next trip"
           action={<ArrowLink href="/profile/trips">All trips</ArrowLink>}
         >
-          <NextTripCard trip={overview.nextTrip} />
+          <UpcomingTripCard trip={overview.nextTrip} priority />
         </Section>
       ) : (
         <ProfileCard title="No upcoming trips">
-          <p className="text-[15px] text-slate-600">
+          <p className="text-body text-muted-foreground">
             Find a boat for your next day out on the water.
           </p>
-          <Button asChild size="pill" className="mt-5">
+          <Button asChild className="mt-6">
             <Link href="/boats/search">Explore boats</Link>
           </Button>
         </ProfileCard>
@@ -79,13 +65,20 @@ export default async function ProfileOverviewPage() {
 
       {overview.moreUpcoming.length > 0 ? (
         <Section id="later-trips" title="Later trips">
-          {overview.moreUpcoming.map((trip) => (
-            <UpcomingTripCard key={trip.tripId} trip={trip} />
-          ))}
+          <div className="flex flex-col gap-6">
+            {overview.moreUpcoming.map((trip) => (
+              <UpcomingTripCard key={trip.tripId} trip={trip} quiet />
+            ))}
+          </div>
         </Section>
       ) : null}
 
-      <div className={profileIncomplete ? "grid gap-5 md:grid-cols-2 md:items-start" : undefined}>
+      <div
+        className={cn(
+          "grid gap-12 border-t border-border pt-10",
+          profileIncomplete && "md:grid-cols-2"
+        )}
+      >
         <LoyaltyCard loyalty={loyalty} />
         <ProfileCompletion items={completion} />
       </div>

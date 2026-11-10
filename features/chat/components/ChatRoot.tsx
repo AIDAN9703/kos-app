@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import { Badge } from "@/shared/components/ui/badge";
 import type { ChatRootData } from "../chat.types";
 import { unreadBadge, unreadTotal } from "../domain/unread";
 import { Live, LiveRoot, POLL_COUNT_MS } from "./Live";
@@ -33,28 +34,27 @@ export function ChatRoot({
 }
 
 /**
- * The frame's unread count, or nothing at none: in the corner of an icon
- * (`corner`: the Messages circle, the avatar), or as a chip after a label
- * (a menu's or the profile rail's Messages). A screen reader hears it with
- * the link's label ("Messages, 3 unread").
+ * The frame's unread count, or nothing at none: the round count badge, in
+ * the corner of an icon (`corner`: the Messages circle, the avatar, ringed
+ * in the page's color so it stands off the icon) or after a label (a menu's
+ * or the profile rail's Messages). A screen reader hears it with the link's
+ * label ("Messages, 3 unread").
  */
 export function UnreadCount({ corner = false }: { corner?: boolean }) {
   const shown = unreadBadge(useContext(Unread));
   if (!shown) return null;
   const count = (
-    <>
+    <Badge tone="count">
       <span className="sr-only">, </span>
       {shown}
       <span className="sr-only"> unread</span>
-    </>
+    </Badge>
   );
   return corner ? (
-    <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1 text-[10px] font-bold tabular-nums text-background ring-2 ring-background">
+    <span className="absolute -right-1 -top-1 flex rounded-full ring-2 ring-background">
       {count}
     </span>
   ) : (
-    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold tabular-nums text-primary-foreground">
-      {count}
-    </span>
+    count
   );
 }

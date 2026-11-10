@@ -205,41 +205,48 @@ elsewhere an open thread or list reads its messages again every 8 seconds (only 
 not the rest of the page) and after each send, and the unread counts every minute.
 - **The trip page's Messages** (9.3), at the top of the left column (under the price
   editor while it's open, above Trip details), `#messages`: the thread, oldest at the
-  top, split by day ("Today", "Yesterday", "Wed, Nov 4"). The team's messages sit on the
-  right in gold; the guest's on the left with their initials and first name. One
-  writer's messages in a row, under 10 minutes apart, share one time under the last. The
-  updates run across the middle as small pills with their time. A gold "New" sits before
-  the first message that was unread when it opened. A sent message shows at once, faded
-  and "Sending…", until it's saved. Under it the composer, "Write to {guest first name}",
-  Enter to send (Shift+Enter for a new line) and the round gold Send. Empty: "No
-  messages with {guest} yet." The panel's corner says "Awaiting reply" while the guest's
+  top, with each day named in the middle ("Today", "Yesterday", "Wed, Nov 4"). The team's
+  messages sit on the right in a gold-tinted bubble; the guest's on the left in a grey one
+  with their initials by the last. One writer's messages in a row, under 10 minutes apart,
+  share one meta line above them (the writer's first name for the guest or a teammate,
+  then the time). The updates are centred grey text with their time. A gold "New" sits
+  before the first message that was unread when it opened. A sent message shows at once,
+  faded and "Sending…", until it's saved. Under it the composer box, "Write to {guest
+  first name}…", with the round gold Send inside; Enter sends, Shift+Enter is a new line.
+  Empty: "No messages yet. No messages with {guest} yet." The panel's corner says "Awaiting reply" while the guest's
   message is the newest (an update after it, a payment say, isn't an answer), live as
   lines arrive, beside Open in Messages. The team can write first on any trip, even
   before the guest has a login: the email they get signs them in by code and lands them
   on the messages.
 - **`/admin/messages`:** every trip a guest or the team has written on, newest first (the
-  newest 100; older ones stay on their trips' pages). Pills narrow it, each with its
-  count: All, Awaiting reply (the guest's message is the newest, updates aside) and
-  Unread. A row is the boat's photo, the guest and when the last line came ("2:14 PM"
-  today, "Wed, Nov 5" before), "KOS-1007 · {boat} · Thu, Nov 12", the last line ("Team: "
-  when the team wrote it), the trip's stage, "Awaiting reply" and how many of the guest's
-  messages the team hasn't read (bold while any are). A trip with only updates isn't
-  listed. Empty: "No messages yet. A guest's messages show here. Write to one from their
-  trip's page."; a pill with nothing in it: "Nothing awaiting a reply." or "Nothing
-  unread." A row opens `/admin/messages/[tripId]`: the list beside the thread, its header
-  "KOS-1007 · Gia Rivera" with Open trip, and from 1280px a column with the trip (its
-  photo, boat, date and time, stage and guest). A phone shows the thread alone. The list
+  newest 100; older ones stay on their trips' pages), in one panel of panes: the list,
+  the thread and from 1280px the trip. Tabs narrow the list, each with its count: All,
+  Awaiting reply (the guest's message is the newest, updates aside) and Unread. A row is
+  the boat's photo, the guest and when the last line came ("2:14 PM" today, "Wed, Nov 5"
+  before), the last line ("Team: " when the team wrote it; ink while any is unread),
+  "{boat} · Thu, Nov 12" with how many of the guest's messages the team hasn't read, then
+  the trip's stage and "Awaiting reply". A trip with only updates isn't listed. Empty: "No
+  messages yet. A guest's messages show here. Write to one from their trip's page."; a
+  tab with nothing in it: "Nothing awaiting a reply." or "You're all caught up." Until a
+  row is picked the middle says "Select a conversation". A row opens
+  `/admin/messages/[tripId]`: the thread's header names the guest over "{boat} · Thu, Nov
+  12, 6:00 AM", and from 1280px a column holds the trip (its photo, boat, the gold Open
+  trip, then guest, status, date, time and number); below 1280px a Trip chip opens it in
+  a sheet. A phone shows the list, then the thread alone with a back button. The list
   never opens a conversation by itself: the team shares one read mark.
-- **The guest** reads and writes in `/profile/messages`. On a computer it's two panes:
-  their trips' conversations on the left (the boat's photo, the boat, "KOS-1007 · Thu,
-  Nov 12", the last line, "You: " when they wrote it, and an unread count) and the open
-  thread on the right, in the site's colors (their own messages on the right in navy,
-  the team's on the left as "Ada · KOS Yachts", never a full name); it opens the newest.
-  On a phone it's the list, and a thread fills the screen with a back button. The
-  thread's header names the trip (photo, boat, number, day and time, status) with View
-  trip and, while there's something to pay, the amount and when it's due with Pay.
-  Empty: "No messages yet. Each trip has its own conversation with the KOS Yachts team.
-  Open a trip to ask anything about it." with My trips. Their trip's page
+- **The guest** reads and writes in `/profile/messages`. On a computer it fills the
+  screen under the site's header as flat panes: their trips' conversations on the left
+  under All and Unread tabs (the boat's photo, the boat, the last line, "You: " when they
+  wrote it, the trip's day and an unread count), the open thread (their own messages on
+  the right in a light blue-grey bubble, the team's on the left in grey as "Ada · KOS
+  Yachts", never a full name, after a line asking them to keep messages and payments on
+  KOS Yachts), and from 1280px the trip's details: photo, boat, Pay (while there's
+  something to pay) and View trip, then status, date, time, duration, captain, guests and
+  number, and the price. It opens the newest. The thread's header is the boat and when;
+  below 1280px its Details chip opens the trip's details in a sheet. On a phone it's the
+  list, and a thread fills the screen with a back button. Empty: "No messages yet. Each
+  trip has its own conversation with the KOS Yachts team. Open a trip to ask anything
+  about it." with Go to My trips. Their trip's page
   (`/profile/trips/[id]`) has a Messages card, `#messages`: the newest message from
   either side and when, how many are new, and Open messages; with none yet, "Questions
   about this trip? Message the KOS Yachts team." and Message the team. While an Instant

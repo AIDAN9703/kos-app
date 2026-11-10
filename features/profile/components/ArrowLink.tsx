@@ -1,37 +1,41 @@
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import type { ReactNode } from "react";
+import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 interface ArrowLinkProps {
   href: string;
   children: ReactNode;
-  /** "back" puts the arrow before the label, pointing left. */
+  /** "back" leads with a chevron ("My trips"); "forward" is a plain text link ("All trips"). */
   direction?: "forward" | "back";
+  /** Layout only. */
   className?: string;
 }
 
 /**
- * The flat text link with an arrow used for "View all", card actions and
- * "back" links. Its tap area reaches 10px above and below the line, so a
- * finger gets 40px without the link taking more room.
+ * A text link to another page. Forward, it's the link button with no arrow;
+ * back, a small chevron before the label. Its tap area reaches 10px above
+ * and below the line, so a finger gets 40px without the link taking room.
  */
 export function ArrowLink({ href, children, direction = "forward", className }: ArrowLinkProps) {
+  if (direction === "forward") {
+    return (
+      <Button asChild variant="link" size="sm" className={className}>
+        <Link href={href}>{children}</Link>
+      </Button>
+    );
+  }
   return (
     <Link
       href={href}
       className={cn(
-        "group/arrow relative inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-sm font-semibold text-primary underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:underline",
+        "relative inline-flex items-center gap-1 text-meta font-semibold underline-offset-4 after:absolute after:inset-x-0 after:-inset-y-2.5 hover:underline",
         className
       )}
     >
-      {direction === "back" ? (
-        <ArrowLeft className="h-3.5 w-3.5 transition-transform group-hover/arrow:-translate-x-0.5" />
-      ) : null}
+      <ChevronLeft aria-hidden className="size-4" strokeWidth={1.75} />
       {children}
-      {direction === "forward" ? (
-        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/arrow:translate-x-0.5" />
-      ) : null}
     </Link>
   );
 }

@@ -1,15 +1,18 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 
 import type { ChatMessageRow, ChatThread } from "@/features/chat/chat.types";
-import { sentWords } from "@/features/chat/components/chat-words";
+import { lastWords } from "@/features/chat/components/chat-words";
 import { Live, POLL_OPEN_MS } from "@/features/chat/components/Live";
 import { firstName } from "@/features/chat/components/thread-items";
 import { isUnread } from "@/features/chat/domain/unread";
-import { Chip } from "@/features/profile/components/Chip";
 import { ProfileCard } from "@/features/profile/components/ProfileCard";
+import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
+import { personInitials } from "@/shared/lib/utils/people-display";
 
 /**
  * The trip's conversation with the KOS Yachts team, at a glance: the newest
@@ -43,36 +46,47 @@ function Snapshot({
     <ProfileCard
       id="messages"
       title="Messages"
-      aside={fresh > 0 ? <Chip tone="info">{fresh} new</Chip> : null}
+      aside={fresh > 0 ? <Badge tone="info">{fresh} new</Badge> : null}
       className={className}
     >
       {latest ? (
-        <>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <p className="text-[15px] font-semibold text-primary">{byline(latest)}</p>
-            <p className="text-[13px] text-slate-500">
+        <div className="flex gap-3">
+          <LineAvatar line={latest} />
+          <div className="min-w-0">
+            <p className="text-meta text-muted-foreground">
               {/* The server's clock, so the words match on both sides of hydration. */}
-              {sentWords(latest.created_at, thread.readAt, thread.timezone)}
+              {byline(latest)}, {lastWords(latest.created_at, thread.readAt, thread.timezone)}
             </p>
+            <p className="mt-1 line-clamp-2 whitespace-pre-line text-body">{latest.body}</p>
           </div>
-          <p className="mt-1 line-clamp-2 whitespace-pre-line text-[15px] leading-6 text-slate-700">
-            {latest.body}
-          </p>
-          <Button asChild size="pill" className="mt-4">
-            <Link href={href}>Open messages</Link>
-          </Button>
-        </>
+        </div>
       ) : (
-        <>
-          <p className="text-[15px] leading-6 text-slate-600">
-            Questions about this trip? Message the KOS Yachts team.
-          </p>
-          <Button asChild size="pill" className="mt-4">
-            <Link href={href}>Message the team</Link>
-          </Button>
-        </>
+        <p className="text-body text-muted-foreground">
+          Questions about this trip? Message the KOS Yachts team.
+        </p>
       )}
+      <Button asChild variant="secondary" className="mt-4">
+        <Link href={href}>{latest ? "Open messages" : "Message the team"}</Link>
+      </Button>
     </ProfileCard>
+  );
+}
+
+/** The team's mark, or the guest's own initials. */
+function LineAvatar({ line }: { line: ChatMessageRow }) {
+  if (line.sender === "TEAM") {
+    return (
+      <Avatar size="sm">
+        <AvatarFallback tone="plain">
+          <Image src="/icons/transparent-logo.png" alt="" width={20} height={20} />
+        </AvatarFallback>
+      </Avatar>
+    );
+  }
+  return (
+    <Avatar size="sm">
+      <AvatarFallback>{personInitials(line.author_name ?? "You")}</AvatarFallback>
+    </Avatar>
   );
 }
 

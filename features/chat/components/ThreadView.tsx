@@ -1,46 +1,42 @@
 "use client";
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useOptimistic,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import Image from "next/image";
+import { useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { timeWords } from "@/features/trips/components/shared/when-words";
-import { RetryPill } from "@/shared/admin/components/RetryPill";
+import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
 import { cn } from "@/shared/lib/utils/general-utils";
+import { personInitials } from "@/shared/lib/utils/people-display";
 import { markChatReadAction, sendChatMessageAction } from "../chat.actions";
 import type { ChatMessageRow, ChatThread } from "../chat.types";
 import type { ChatSide } from "../domain/chat-access";
 import { isUnread, unreadSenders } from "../domain/unread";
-import { ChatAvatar } from "./ChatAvatar";
 import { ChatComposer } from "./ChatComposer";
 import { DayDivider } from "./DayDivider";
 import { Live, POLL_OPEN_MS, type Synced } from "./Live";
+import { LiveStopped } from "./LiveStopped";
+import { SafetyLine } from "./SafetyLine";
 import { firstName, threadItems, type ThreadItem } from "./thread-items";
 import { UpdateLine } from "./UpdateLine";
 
 /**
  * A trip's messages, live, for the guest (the site's light theme) and the
  * team (the portals' dark glass) alike: the lines, oldest at the top, then
- * the composer. Days are split by dividers, and a gold "New" sits before
- * the first line that was unread when it opened; opening scrolls there, or
- * to the newest line. One writer's lines in a row group under one time
- * (thread-items.ts). The reader's own sit on the right; the other side's on
- * the left with a small mark and the writer's first name ("Ada · KOS
- * Yachts" for the guest). The trip's updates run across the middle. A sent
- * message shows at once, faded, until it's saved. Opening the thread, and
- * each line that arrives while it's open, marks it read for the reader's
- * side. Colors are the theme's tokens, so the primary is navy on the site
- * and gold in the portals.
+ * the composer, in a column at most 720px wide. The guest's thread opens
+ * with the safety line. Days are named between the lines, and "New" sits
+ * before the first line that was unread when it opened; opening scrolls
+ * there, or to the newest line. One writer's lines in a row group under one
+ * meta line (thread-items.ts): the reader's own on the right with the time,
+ * the other side's on the left with the writer's name ("Ada · KOS Yachts"
+ * for the guest) and an avatar by the last bubble. The trip's updates are
+ * centred text. A sent message shows at once, faded, until it's saved.
+ * Opening the thread, and each line that arrives while it's open, marks it
+ * read for the reader's side. The bubbles are the theme's tokens, light
+ * greys on the site and dark ones in the portals.
  *
  * `pane` fills its parent, the lines scrolling between a header and the
  * composer (Messages); `panel` caps the lines at 440px (the staff trip
- * page). `empty` is what an empty thread says.
+ * page). `empty` is the sentence under "No messages yet".
  */
 export function ThreadView({
   thread,
@@ -48,7 +44,7 @@ export function ThreadView({
   layout,
 }: {
   thread: ChatThread;
-  empty: ReactNode;
+  empty: string;
   layout: "pane" | "panel";
 }) {
   return (
@@ -82,7 +78,7 @@ export function ThreadBody({
 }: {
   thread: ChatThread;
   synced: Synced<ChatMessageRow>;
-  empty: ReactNode;
+  empty: string;
   layout: "pane" | "panel";
 }) {
   const now = useNow(thread.readAt);
@@ -151,75 +147,72 @@ export function ThreadBody({
 
   return (
     <div className={cn("flex flex-col", layout === "pane" && "min-h-0 flex-1")}>
-      {lines.length === 0 ? (
-        <div className={cn("px-4 py-5 sm:px-5", layout === "pane" && "min-h-0 flex-1")}>
-          <div className="rounded-2xl bg-muted px-4 py-3.5 text-sm text-muted-foreground">
-            {empty}
-          </div>
-        </div>
-      ) : (
-        <ol
-          ref={scroller}
-          aria-label="Messages"
-          onScroll={(event) => {
-            const el = event.currentTarget;
-            atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
-          }}
-          className={cn(
-            "relative flex flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-5",
-            layout === "pane" ? "min-h-0 flex-1" : "max-h-[440px]"
-          )}
-        >
-          {items.map((item) => {
-            switch (item.kind) {
-              case "day":
-                return <DayDivider key={item.key}>{item.label}</DayDivider>;
-              case "new":
-                return (
-                  <DayDivider key={item.key} fresh>
-                    New
-                  </DayDivider>
-                );
-              case "update":
-                return (
-                  <UpdateLine
-                    key={item.key}
-                    body={item.line.body}
-                    time={timeWords(item.line.created_at, thread.timezone)}
-                  />
-                );
-              case "group":
-                return (
-                  <Group
-                    key={item.key}
-                    group={item}
-                    thread={thread}
-                    guestFirst={guestFirst}
-                    sending={(m) => !saved.has(m.id)}
-                  />
-                );
-            }
-          })}
-        </ol>
-      )}
+      <ol
+        ref={scroller}
+        aria-label="Messages"
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+        }}
+        className={cn(
+          "relative flex flex-col gap-6 overflow-y-auto overscroll-contain px-4 py-6 *:mx-auto *:w-full *:max-w-[720px] lg:px-8",
+          layout === "pane" ? "min-h-0 flex-1" : "max-h-[440px]"
+        )}
+      >
+        {thread.side === "guest" ? <SafetyLine /> : null}
+        {lines.length === 0 ? (
+          <li className="py-10 text-center">
+            <p className="text-body font-semibold">No messages yet</p>
+            <p className="mt-1 text-meta text-muted-foreground">{empty}</p>
+          </li>
+        ) : null}
+        {items.map((item) => {
+          switch (item.kind) {
+            case "day":
+              return <DayDivider key={item.key}>{item.label}</DayDivider>;
+            case "new":
+              return (
+                <DayDivider key={item.key} fresh>
+                  New
+                </DayDivider>
+              );
+            case "update":
+              return (
+                <UpdateLine
+                  key={item.key}
+                  body={item.line.body}
+                  time={timeWords(item.line.created_at, thread.timezone)}
+                />
+              );
+            case "group":
+              return (
+                <Group
+                  key={item.key}
+                  group={item}
+                  thread={thread}
+                  guestFirst={guestFirst}
+                  sending={(m) => !saved.has(m.id)}
+                />
+              );
+          }
+        })}
+      </ol>
 
-      {stopped ? (
-        <div className="px-4 pb-3 sm:px-5">
-          <RetryPill onRetry={() => window.location.reload()}>Live updates stopped</RetryPill>
-        </div>
-      ) : null}
+      {stopped ? <LiveStopped className="px-4 py-3 lg:px-8" /> : null}
 
       <ChatComposer
         placeholder={
-          thread.side === "guest" ? "Write a message" : `Write to ${guestFirst ?? "the guest"}`
+          thread.side === "guest" ? "Write a message…" : `Write to ${guestFirst ?? "the guest"}…`
         }
         onSend={send}
+        // The team writes from the portals' glass panels.
+        glass={thread.side === "team"}
       />
     </div>
   );
 }
 
-/** One writer's lines in a row, under one time. */
+/** One writer's lines in a row, under one meta line. */
 function Group({
   group,
   thread,
@@ -234,69 +227,96 @@ function Group({
   const mine = group.sender === MINE[thread.side];
   const first = group.lines[0];
   const last = group.lines[group.lines.length - 1];
-  const time = sending(last) ? "Sending…" : timeWords(last.created_at, thread.timezone);
+  const time = sending(first) ? "Sending…" : timeWords(first.created_at, thread.timezone);
 
   // Who wrote it, by first name: the other side, and on the team's side a teammate.
   let name: string | null = null;
+  let org: string | null = null;
   if (group.sender === "GUEST" && !mine) {
     name = guestFirst ?? firstName(first.author_name) ?? "Guest";
   } else if (group.sender === "TEAM" && thread.side === "guest") {
     const writer = firstName(first.author_name);
-    name = writer ? `${writer} · KOS Yachts` : "KOS Yachts";
+    name = writer ?? "KOS Yachts";
+    org = writer ? "KOS Yachts" : null;
   } else if (group.sender === "TEAM" && group.authorId !== thread.userId) {
     name = firstName(first.author_name) ?? "KOS Yachts";
   }
 
-  const bubble =
-    "max-w-[78%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2.5 text-[15px] leading-6";
+  const meta = (
+    <p className={cn("text-caption text-muted-foreground", mine ? "text-right" : "ml-10")}>
+      {name ? (
+        <>
+          <span className="font-semibold">{name}</span>
+          {org ? ` · ${org}` : null}{" "}
+        </>
+      ) : (
+        <span className="sr-only">You </span>
+      )}
+      {time}
+    </p>
+  );
+  const bubble = (m: ChatMessageRow, side: string) => (
+    <p
+      key={m.id}
+      className={cn(
+        "max-w-[min(80%,36rem)] whitespace-pre-wrap break-words rounded-bubble px-4 py-2.5 text-body text-foreground",
+        side,
+        sending(m) && "opacity-60"
+      )}
+    >
+      {m.body}
+    </p>
+  );
 
   if (mine) {
     return (
-      <li className="flex flex-col items-end gap-1">
-        {name ? (
-          <p className="px-1 text-xs font-semibold text-muted-foreground">{name}</p>
-        ) : (
-          <p className="sr-only">You</p>
+      <li className="flex flex-col gap-1">
+        {meta}
+        {group.lines.map((m) =>
+          bubble(m, cn("self-end bg-bubble-mine", m === last && "rounded-br-md"))
         )}
-        {group.lines.map((m) => (
-          <p
-            key={m.id}
-            className={cn(
-              bubble,
-              "rounded-br-md bg-primary text-primary-foreground",
-              sending(m) && "opacity-60"
-            )}
-          >
-            {m.body}
-          </p>
-        ))}
-        <p className="px-1 text-xs text-muted-foreground">{time}</p>
       </li>
     );
   }
 
   return (
-    <li className="flex flex-col items-start gap-1">
-      <p className="ml-9 px-1 text-xs font-semibold text-muted-foreground">{name}</p>
+    <li className="flex flex-col gap-1">
+      {meta}
       {group.lines.map((m) => (
-        <div key={m.id} className="flex w-full items-end gap-2">
+        <div key={m.id} className="flex items-end gap-2">
           {m === last ? (
-            <ChatAvatar team={group.sender === "TEAM"} name={thread.guestName} />
+            <SenderAvatar team={group.sender === "TEAM"} name={thread.guestName} />
           ) : (
-            <span aria-hidden className="w-7 shrink-0" />
+            <span aria-hidden className="w-8 shrink-0" />
           )}
-          <p
-            className={cn(
-              bubble,
-              "rounded-bl-md",
-              thread.side === "guest" ? "bg-slate-100 text-slate-900" : "bg-muted text-foreground"
-            )}
-          >
-            {m.body}
-          </p>
+          {bubble(m, cn("bg-bubble", m === last && "rounded-bl-md"))}
         </div>
       ))}
-      <p className="ml-9 px-1 text-xs text-muted-foreground">{time}</p>
     </li>
+  );
+}
+
+/**
+ * The 32px mark by the other side's last bubble: the KOS Yachts logo in a
+ * hairline circle for the team (as the guest reads it), the guest's
+ * initials for the team. Decorative: the meta line says who wrote it.
+ */
+function SenderAvatar({ team, name }: { team: boolean; name: string }) {
+  return (
+    <Avatar size="sm" aria-hidden>
+      {team ? (
+        <AvatarFallback tone="plain">
+          <Image
+            src="/icons/transparent-logo.png"
+            alt=""
+            width={20}
+            height={20}
+            className="size-5"
+          />
+        </AvatarFallback>
+      ) : (
+        <AvatarFallback>{personInitials(name)}</AvatarFallback>
+      )}
+    </Avatar>
   );
 }

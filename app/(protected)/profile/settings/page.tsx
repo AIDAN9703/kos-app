@@ -7,12 +7,10 @@ import { Chip } from "@/features/profile/components/Chip";
 import { PageHeader } from "@/features/profile/components/PageHeader";
 import { EmailChangeField } from "@/features/profile/components/settings/EmailChangeField";
 import { EditableField } from "@/shared/components/EditableField";
-import { cn } from "@/shared/lib/utils/general-utils";
 import { NotificationPreferencesForm } from "@/features/profile/components/settings/NotificationPreferencesForm";
 import { PasswordSection } from "@/features/profile/components/settings/PasswordSection";
 import { ProfilePhotoField } from "@/features/profile/components/settings/ProfilePhotoField";
 import { SettingsSection } from "@/features/profile/components/settings/SettingsSection";
-import { surface } from "@/features/profile/components/surface";
 import {
   GoogleConnection,
   SignedInDevices,
@@ -43,7 +41,7 @@ export default async function AccountSettingsPage({
         description="Your details, how we reach you, and how you sign in."
       />
 
-      <div className="mt-8 space-y-5">
+      <div className="mt-10 space-y-8">
         <SettingsSection
           id="photo"
           title="Profile photo"
@@ -150,15 +148,10 @@ export default async function AccountSettingsPage({
           </div>
         </SettingsSection>
 
-        <section
-          className={cn(
-            surface,
-            "flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
-          )}
-        >
+        <section className="flex flex-col gap-4 border-t border-border pt-8 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-primary">Sign out</h2>
-            <p className="mt-1 text-sm leading-6 text-slate-500">
+            <h2 className="text-lead font-semibold">Sign out</h2>
+            <p className="mt-1 text-meta text-muted-foreground">
               Sign back in any time with a code by email.
             </p>
           </div>

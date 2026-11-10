@@ -1,57 +1,78 @@
 import type { ReactNode } from "react";
+import { Card } from "@/shared/components/ui/card";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { surface } from "./surface";
 
 interface ProfileCardProps {
-  /** The card's anchor (e.g. "pay" for /profile/trips/[id]#pay). */
+  /** The block's anchor (e.g. "pay" for /profile/trips/[id]#pay). */
   id?: string;
   title?: string;
-  /** Right of the title: a chip, a count or a small link. */
+  /** Right of the title: a tag, a count or a small link. */
   aside?: ReactNode;
-  /** No padding around the content: rows that run edge to edge. */
+  /**
+   * "section" (the default): a plain titled block in the page's flow, no box.
+   * "card": a Card, for a real object only (the price, a booking summary).
+   */
+  variant?: "section" | "card";
+  /** A card with no padding: rows that run edge to edge. */
   flush?: boolean;
+  /** Layout only. */
   className?: string;
   children?: ReactNode;
 }
 
 /**
- * The guest side's white card: one surface, one padding, and a title row
- * (title left, aside right). Rows inside split with a hairline
- * (border-t border-slate-200/80); never another box inside it.
+ * A titled block of the guest side: the title (18px semibold) with an
+ * optional aside, then the content. Rows inside split with a hairline
+ * (divide-y divide-border); never a card inside a card.
  */
-export function ProfileCard({ id, title, aside, flush, className, children }: ProfileCardProps) {
+export function ProfileCard({
+  id,
+  title,
+  aside,
+  variant = "section",
+  flush = false,
+  className,
+  children,
+}: ProfileCardProps) {
   const titleId = id && title ? `${id}-title` : undefined;
-  const hasHeader = Boolean(title || aside);
+  const card = variant === "card";
+  const header =
+    title || aside ? (
+      <header
+        className={cn(
+          "flex items-center justify-between gap-3",
+          card && flush ? "px-6 pb-4 pt-6" : children ? "mb-4" : undefined
+        )}
+      >
+        {title ? (
+          <h2 id={titleId} className="text-lead font-semibold">
+            {title}
+          </h2>
+        ) : (
+          <span />
+        )}
+        {aside ? <div className="shrink-0 text-meta text-muted-foreground">{aside}</div> : null}
+      </header>
+    ) : null;
+  const anchor = "scroll-mt-[calc(var(--header-h)+1.5rem)]";
 
+  if (!card) {
+    return (
+      <section id={id} aria-labelledby={titleId} className={cn(anchor, className)}>
+        {header}
+        {children}
+      </section>
+    );
+  }
   return (
-    <section
+    <Card
       id={id}
+      role={titleId ? "region" : undefined}
       aria-labelledby={titleId}
-      className={cn(
-        surface,
-        "scroll-mt-[calc(var(--header-h)+1.5rem)]",
-        !flush && "p-5 sm:p-6",
-        className
-      )}
+      className={cn(anchor, flush ? "overflow-hidden p-0" : "p-6", className)}
     >
-      {hasHeader ? (
-        <header
-          className={cn(
-            "flex items-center justify-between gap-3",
-            flush ? "px-5 pb-4 pt-5 sm:px-6 sm:pt-6" : children ? "mb-4" : undefined
-          )}
-        >
-          {title ? (
-            <h2 id={titleId} className="text-base font-semibold text-primary">
-              {title}
-            </h2>
-          ) : (
-            <span />
-          )}
-          {aside ? <div className="shrink-0 text-[13px] text-slate-500">{aside}</div> : null}
-        </header>
-      ) : null}
+      {header}
       {children}
-    </section>
+    </Card>
   );
 }

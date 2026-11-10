@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Label } from "@/shared/components/ui/label";
 import { Switch } from "@/shared/components/ui/switch";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ContactPreferencesInput } from "@/features/profile/profile.data";
@@ -32,23 +31,23 @@ export function NotificationPreferencesForm({ initial }: { initial: ContactPrefe
   };
 
   return (
-    <div className="divide-y divide-gray-200 border-b border-gray-200">
+    <div className="divide-y divide-border border-b border-border">
       <div className="flex items-center justify-between gap-4 py-4">
         <div>
-          <p className="text-sm font-medium text-primary">Trip emails</p>
-          <p className="mt-0.5 text-xs leading-5 text-slate-500">
+          <p className="text-body">Trip emails</p>
+          <p className="mt-0.5 text-meta text-muted-foreground">
             Your link to pay, receipts, trip details and reminders. Always on: they&apos;re your
             trip.
           </p>
         </div>
-        <span className="shrink-0 text-xs font-semibold text-slate-500">Always on</span>
+        <span className="shrink-0 text-meta text-muted-foreground">Always on</span>
       </div>
       <div className="flex items-center justify-between gap-4 py-4">
         <div>
-          <Label htmlFor="sms-consent" className="text-sm font-medium text-primary">
+          <label htmlFor="sms-consent" className="text-body">
             Texts about your trips
-          </Label>
-          <p className="mt-0.5 text-xs leading-5 text-slate-500">
+          </label>
+          <p className="mt-0.5 text-meta text-muted-foreground">
             {prefs.textsStopped
               ? "You replied STOP, so texts are off. Text START to (305) 521-8877 to turn them back on."
               : "Reminders and day-of updates from the KOS Yachts team. Reply STOP to any text to opt out."}
@@ -63,10 +62,10 @@ export function NotificationPreferencesForm({ initial }: { initial: ContactPrefe
       </div>
       <div className="flex items-center justify-between gap-4 py-4">
         <div>
-          <Label htmlFor="marketing-consent" className="text-sm font-medium text-primary">
+          <label htmlFor="marketing-consent" className="text-body">
             News and offers
-          </Label>
-          <p className="mt-0.5 text-xs leading-5 text-slate-500">
+          </label>
+          <p className="mt-0.5 text-meta text-muted-foreground">
             Occasional emails about new boats, destinations and offers. Every one has an unsubscribe
             link.
           </p>

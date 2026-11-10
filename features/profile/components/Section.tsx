@@ -10,7 +10,7 @@ interface SectionProps {
   children: ReactNode;
 }
 
-/** One titled block of a profile page. Every section heading looks the same. */
+/** One titled block of a profile page. Pages stack them with space-y-12. */
 export function Section({ id, title, description, action, children }: SectionProps) {
   return (
     <section aria-labelledby={id} className="space-y-4">
@@ -18,15 +18,13 @@ export function Section({ id, title, description, action, children }: SectionPro
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2
             id={id}
-            className="scroll-mt-[calc(var(--header-h)+1.5rem)] text-xl font-semibold tracking-tight text-primary"
+            className="scroll-mt-[calc(var(--header-h)+1.5rem)] text-heading font-semibold"
           >
             {title}
           </h2>
           {action}
         </div>
-        {description ? (
-          <p className="mt-1 text-sm leading-6 text-slate-500">{description}</p>
-        ) : null}
+        {description ? <p className="mt-1 text-meta text-muted-foreground">{description}</p> : null}
       </header>
       {children}
     </section>

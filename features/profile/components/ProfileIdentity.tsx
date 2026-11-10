@@ -1,4 +1,3 @@
-import { format } from "date-fns";
 import { displayName } from "@/shared/lib/auth/session-user";
 import type { AccountUser } from "../profile.types";
 import { Chip } from "./Chip";
@@ -18,7 +17,7 @@ interface ProfileIdentityProps {
   roles: ProfileRoles;
 }
 
-/** Who's signed in, at the top of the desktop rail: photo or initials, name, tenure, roles. */
+/** Who's signed in, at the top of the desktop rail: photo or initials, the name, and their roles. */
 export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
   const name = displayName(account.firstName, account.lastName, account.email);
   const roleChips = [
@@ -32,19 +31,14 @@ export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
   return (
     <div className="px-3">
       <div className="flex items-center gap-3">
-        <Monogram name={name} src={account.profileImage} size={48} />
-        <div className="min-w-0">
-          <p className="truncate text-base font-semibold text-primary">{name}</p>
-          <p className="text-[13px] text-slate-500">
-            Member since {format(account.createdAt, "MMMM yyyy")}
-          </p>
-        </div>
+        <Monogram name={name} src={account.profileImage} size="lg" />
+        <p className="min-w-0 truncate text-body font-semibold">{name}</p>
       </div>
       {roleChips.length > 0 ? (
         <ul className="mt-3 flex flex-wrap gap-1.5">
           {roleChips.map((chip) => (
             <li key={chip}>
-              <Chip tone="accent">{chip}</Chip>
+              <Chip tone="neutral">{chip}</Chip>
             </li>
           ))}
         </ul>

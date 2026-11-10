@@ -8,12 +8,12 @@ const LINKS = [
 ];
 
 const linkClass =
-  "inline-flex min-h-10 items-center transition-colors hover:text-primary sm:min-h-0";
+  "inline-flex min-h-11 items-center transition-colors duration-150 hover:text-foreground sm:min-h-0";
 
 /** The account area's slim footer: one line of help and legal links, not the marketing footer. */
 export function ProfileFooter() {
   return (
-    <footer className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-black/5 py-8 text-[13px] text-slate-500">
+    <footer className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border py-6 text-meta text-muted-foreground">
       <span>KOS Yachts</span>
       {LINKS.map((link) => (
         <Link key={link.href} href={link.href} className={linkClass}>

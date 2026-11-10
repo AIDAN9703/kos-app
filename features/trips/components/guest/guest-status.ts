@@ -276,7 +276,7 @@ export function guestTimeline(trip: Trip, now: Date): TimelineStep[] {
                 money.balanceCents === 0
                   ? "Paid in full"
                   : trip.overdue && due
-                    ? `${balance} overdue since ${due}`
+                    ? `${balance} was due ${due}`
                     : `${balance} due ${due ?? "before your trip"}`,
               done: money.balanceCents === 0,
               late: trip.overdue,
@@ -324,8 +324,8 @@ export type TripBar =
   | {
       kind: "pay";
       amountCents: number;
+      /** Grey: the trip's status says when it's overdue. */
       note: string | null;
-      late: boolean;
       /** Pay now opens checkout itself for this option (one option, a verified email). */
       option: CheckoutOption | null;
     }
@@ -352,19 +352,15 @@ export function tripBar(
   const pay = trip.canPay ? payNowOf(trip.money.options) : null;
   if (pay) {
     const due = trip.money.dueDate ? dueDateLabel(trip.money.dueDate) : null;
-    const late = trip.overdue && due !== null;
     return {
       kind: "pay",
       amountCents: pay.amountCents,
       note:
         trip.stage === "QUOTED"
           ? "To reserve your date"
-          : late
-            ? `Overdue since ${due}`
-            : due
-              ? `Due ${due}`
-              : null,
-      late,
+          : due
+            ? `${trip.overdue ? "Was due" : "Due"} ${due}`
+            : null,
       option: trip.money.options.length === 1 && i.emailVerified ? pay.option : null,
     };
   }

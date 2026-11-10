@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MailCheck, Pencil } from "lucide-react";
+import { Loader2, Pencil } from "lucide-react";
 
 import { changeEmailWithCode, requestEmailChangeCode } from "@/features/auth/client/email-code";
 import { authPrimaryButtonClass } from "@/features/auth/components/auth-ui";
@@ -16,9 +16,6 @@ import { emailSchema } from "@/shared/lib/validation/common";
 
 /** Where the change is: the new address, then the code from the current inbox (a confirmed account), then the new inbox's. */
 type Step = "address" | "current" | "new";
-
-const quietButtonClass =
-  "w-full text-center text-sm font-medium text-muted-foreground hover:text-foreground disabled:opacity-50";
 
 /**
  * The profile's Email row. Read, it's an EditableField row (the same label,
@@ -124,13 +121,14 @@ export function EmailChangeField({
     return (
       <div className="flex items-start justify-between gap-4 border-b border-border py-4 last:border-b-0">
         <div className="min-w-0">
-          <p className="text-[13px] text-muted-foreground">Email</p>
+          <p className="text-meta text-muted-foreground">Email</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-2">
-            <p className="min-w-0 text-[15px] break-words text-foreground">{email}</p>
+            <p className="min-w-0 text-body break-words">{email}</p>
             {aside}
           </div>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>
+          <p className="mt-1 text-caption text-muted-foreground">{description}</p>
         </div>
+        {/* The same pencil as every EditableField row. */}
         <button
           type="button"
           onClick={begin}
@@ -164,19 +162,20 @@ export function EmailChangeField({
             onChange={(e) => setDraft(e.target.value)}
           />
         </Field>
-        <p className="mt-2 text-xs leading-5 text-muted-foreground">
+        <p className="mt-2 text-caption text-muted-foreground">
           {verified ? (
             <>
               We&apos;ll email a code to{" "}
-              <span className="font-medium text-foreground">{email}</span> to check it&apos;s you,
+              <span className="font-semibold text-foreground">{email}</span> to check it&apos;s you,
               then one to the new address. Nothing changes until you enter both.
             </>
           ) : (
             "We'll email a code to the new address. Your email changes once you enter it."
           )}
         </p>
-        {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
+        {error ? <p className="mt-3 text-meta text-destructive">{error}</p> : null}
         <div className="mt-4 flex items-center gap-2">
+          {/* The same Save and Cancel as an open EditableField row. */}
           <Button
             type="submit"
             size="pill-sm"
@@ -196,24 +195,19 @@ export function EmailChangeField({
   const fromCurrent = step === "current";
   return (
     <div className="border-b border-border py-4 last:border-b-0">
-      <div className="space-y-4 rounded-2xl bg-slate-50 p-5">
-        <div className="flex items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-            <MailCheck className="size-4" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <p className="font-semibold text-foreground">
-              {fromCurrent ? "First, check it's you" : "Confirm your new email"}
-            </p>
-            <p className="mt-0.5 text-sm leading-6 break-words text-muted-foreground">
-              We emailed a code to{" "}
-              <span className="font-medium text-foreground">{fromCurrent ? email : newEmail}</span>.
-              It works for 10 minutes.{" "}
-              {fromCurrent
-                ? `Then we'll send one to ${newEmail}.`
-                : "Your email changes once you enter it."}
-            </p>
-          </div>
+      <div className="space-y-4 rounded-card bg-muted p-5">
+        <div className="min-w-0">
+          <p className="text-body font-semibold">
+            {fromCurrent ? "First, check it's you" : "Confirm your new email"}
+          </p>
+          <p className="mt-0.5 text-meta break-words text-muted-foreground">
+            We emailed a code to{" "}
+            <span className="font-semibold text-foreground">{fromCurrent ? email : newEmail}</span>.
+            It works for 10 minutes.{" "}
+            {fromCurrent
+              ? `Then we'll send one to ${newEmail}.`
+              : "Your email changes once you enter it."}
+          </p>
         </div>
 
         <form
@@ -226,7 +220,7 @@ export function EmailChangeField({
         >
           {/* A new key per step, so the code boxes start empty and take the focus. */}
           <OtpInput key={step} value={code} onChange={setCode} disabled={busy} />
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {error ? <p className="text-meta text-destructive">{error}</p> : null}
           <Button
             type="submit"
             className={authPrimaryButtonClass}
@@ -240,23 +234,26 @@ export function EmailChangeField({
               "Change email"
             )}
           </Button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void ask(newEmail)}
-            className="w-full text-center text-sm font-medium text-primary hover:underline disabled:opacity-50"
-          >
-            Send a new code
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-x-6">
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              disabled={busy}
+              onClick={() => void ask(newEmail)}
+            >
+              Send a new code
+            </Button>
+            <Button type="button" variant="link" size="sm" disabled={busy} onClick={cancel}>
+              Cancel
+            </Button>
+          </div>
           {fromCurrent ? null : (
-            <p className="text-center text-xs leading-5 text-muted-foreground">
+            <p className="text-center text-caption text-muted-foreground">
               No code after a few minutes? Check your spam folder and the address. We don&apos;t
               send one to an address that&apos;s already used by a KOS Yachts account.
             </p>
           )}
-          <button type="button" disabled={busy} onClick={cancel} className={quietButtonClass}>
-            Cancel
-          </button>
         </form>
       </div>
     </div>

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UnreadCount } from "@/features/chat/components/ChatRoot";
 import { ScrollFade } from "@/shared/components/ScrollFade";
+import { Button } from "@/shared/components/ui/button";
+import { Tab, TabList } from "@/shared/components/ui/tabs";
 import { PROFILE_MESSAGES_HREF } from "@/shared/lib/constants/navigation-data";
 import { cn } from "@/shared/lib/utils/general-utils";
 import {
@@ -12,13 +14,11 @@ import {
   roleNavItems,
   type ProfileNavItem,
 } from "../profile.nav";
-import { ArrowLink } from "./ArrowLink";
 import type { ProfileRoles } from "./ProfileIdentity";
 
 /*
- * Items are resolved here (not passed in) because their icons are components,
- * which can't be serialised across the server → client boundary. Messages
- * carries the guest's unread count (the layout's ChatRoot).
+ * Both navs read the path, so they're client components. Messages carries
+ * the guest's unread count (the layout's ChatRoot). Words only: no icons.
  */
 
 /**
@@ -31,8 +31,8 @@ export function ProfileNav({ roles }: { roles: ProfileRoles }) {
   const roleItems = roleNavItems(roles);
 
   return (
-    <nav aria-label="Profile">
-      <ul className="space-y-0.5">
+    <nav aria-label="Profile" className="mt-6">
+      <ul className="flex flex-col gap-1">
         {PROFILE_NAV_ITEMS.map((item) => (
           <li key={item.href}>
             <RailLink item={item} active={isProfileNavItemActive(item, pathname)} />
@@ -41,8 +41,10 @@ export function ProfileNav({ roles }: { roles: ProfileRoles }) {
       </ul>
       {roleItems.length > 0 ? (
         <>
-          <p className="mb-1.5 mt-6 px-3 text-[13px] text-slate-500">Your roles</p>
-          <ul className="space-y-0.5">
+          <p className="mb-2 mt-8 px-3 text-caption font-semibold text-muted-foreground">
+            Your roles
+          </p>
+          <ul className="flex flex-col gap-1">
             {roleItems.map((item) => (
               <li key={item.href}>
                 <RailLink item={item} active={isProfileNavItemActive(item, pathname)} />
@@ -52,66 +54,60 @@ export function ProfileNav({ roles }: { roles: ProfileRoles }) {
         </>
       ) : null}
       {roles.isOwner ? null : (
-        <div className="mt-8 space-y-1 border-t border-black/5 px-3 pt-5">
-          <p className="text-[13px] text-slate-500">Own a boat?</p>
-          <ArrowLink href="/list-your-boat">List it with KOS Yachts</ArrowLink>
+        <div className="mt-8 border-t border-border px-3 pt-6">
+          <p className="text-meta text-muted-foreground">Own a boat?</p>
+          <Button asChild variant="link" size="sm" className="mt-1">
+            <Link href="/list-your-boat">List it with KOS Yachts</Link>
+          </Button>
         </div>
       )}
     </nav>
   );
 }
 
-/** The same pages as underline tabs on phones, each in one short word. */
-export function ProfileTabs({ roles }: { roles: ProfileRoles }) {
+/**
+ * The same pages as underline tabs on phones, each in one short word. The
+ * hairline runs the tab row's full width; className is its gutter (layout).
+ */
+export function ProfileTabs({ roles, className }: { roles: ProfileRoles; className?: string }) {
   const pathname = usePathname();
   const items = [...PROFILE_NAV_ITEMS, ...roleNavItems(roles)];
   const current = items.find((item) => isProfileNavItemActive(item, pathname))?.href ?? null;
 
   return (
-    <nav aria-label="Profile" className="-mx-4 border-b border-black/5 px-4 sm:-mx-8 sm:px-8">
+    <nav aria-label="Profile">
       <ScrollFade selected={current}>
-        <ul className="flex gap-6">
+        <TabList className={cn("min-w-max", className)}>
           {items.map((item) => {
             const active = item.href === current;
             return (
-              <li key={item.href} className="shrink-0">
-                <Link
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "-mb-px flex min-h-11 items-center gap-2 border-b-2 text-sm font-semibold transition-colors",
-                    active
-                      ? "border-gold text-primary"
-                      : "border-transparent text-slate-500 hover:text-primary"
-                  )}
-                >
+              <Tab key={item.href} asChild active={active}>
+                <Link href={item.href} aria-current={active ? "page" : undefined}>
                   {item.shortLabel ?? item.label}
                   {item.href === PROFILE_MESSAGES_HREF ? <UnreadCount /> : null}
                 </Link>
-              </li>
+              </Tab>
             );
           })}
-        </ul>
+        </TabList>
       </ScrollFade>
     </nav>
   );
 }
 
 function RailLink({ item, active }: { item: ProfileNavItem; active: boolean }) {
-  const Icon = item.icon;
   return (
     <Link
       href={item.href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex min-h-10 items-center gap-3 rounded-xl px-3 py-2 text-[15px] transition-colors",
+        "flex h-10 items-center rounded-control px-3 text-body transition-colors duration-150",
         active
-          ? "bg-white font-semibold text-primary shadow-sm"
-          : "text-slate-600 hover:bg-white/60 hover:text-primary"
+          ? "bg-muted font-semibold text-foreground"
+          : "text-muted-foreground hover:bg-muted hover:text-foreground"
       )}
     >
-      <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={active ? 2.25 : 1.75} />
-      <span>{item.label}</span>
+      {item.label}
       {item.href === PROFILE_MESSAGES_HREF ? (
         <span className="ml-auto">
           <UnreadCount />

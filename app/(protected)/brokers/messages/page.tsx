@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getInbox } from "@/features/chat/chat.data";
-import { InboxList } from "@/features/chat/components/InboxList";
+import { TeamMessages } from "@/features/chat/components/TeamMessages";
 import { pageError } from "@/features/trips/components/trip-page/page-errors";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 
@@ -15,9 +15,14 @@ export const metadata: Metadata = { title: "Messages · Broker portal" };
 export default async function BrokerMessagesPage() {
   const inbox = await getInbox("assigned").catch(pageError("/brokers/messages"));
   return (
-    <GlassPage>
+    <GlassPage fill>
       <GlassHeader title="Messages" />
-      <InboxList inbox={inbox} readAt={new Date()} base="/brokers/messages" />
+      <TeamMessages
+        inbox={inbox}
+        readAt={new Date()}
+        base="/brokers/messages"
+        tripsBase="/brokers/trips"
+      />
     </GlassPage>
   );
 }

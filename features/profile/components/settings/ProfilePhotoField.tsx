@@ -31,14 +31,14 @@ export function ProfilePhotoField({ imageUrl }: { imageUrl: string | null }) {
 
   return (
     <div className="flex items-center gap-5">
-      <Avatar className="h-20 w-20 border border-gray-200">
+      <Avatar size="xl">
         <AvatarImage src={imageUrl || undefined} alt="" />
         <DefaultUserAvatarFallback size="lg" />
       </Avatar>
       <div className="flex flex-wrap items-center gap-2">
         <ImageUpload
           type="profile"
-          variant="soft"
+          variant="secondary"
           size="sm"
           buttonText={imageUrl ? "Change photo" : "Upload photo"}
           onUploadComplete={(url) => void setImage(url)}

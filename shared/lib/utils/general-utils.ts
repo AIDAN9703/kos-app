@@ -1,6 +1,21 @@
 import { clsx, type ClassValue } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
 import { unstable_cache } from "next/cache";
+
+/**
+ * tailwind-merge told about the theme's own scales (app/globals.css), so it
+ * knows `text-body` is a size, not a color, and `rounded-card` a radius.
+ * Without this, cn("text-body", "text-foreground") drops one of them.
+ */
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: {
+      text: ["caption", "meta", "body", "lead", "heading", "display"],
+      radius: ["thumb", "control", "card", "bubble", "sheet", "panel"],
+      shadow: ["overlay", "raised"],
+    },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));

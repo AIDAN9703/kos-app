@@ -10,6 +10,9 @@ The theme itself (colors, glass tokens, two themes) is in `app/globals.css`;
 this file is about using it. Styling is shared through components and their
 variants, never through exported class-string constants.
 
+The product design system (tokens, type, primitives, the guest app's look)
+is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
+
 ## Themes
 
 - **Two themes, chosen by who the screen is for.** The staff portals (admin, broker) are dark glass: `data-admin-theme` on `AdminShell`. The owner portal and the owner's links (`/o/[token]`, `/owner-invite`) use the website's light theme, made warm: `data-owner-theme` on the owner layout and `OwnerGlassFrame`. Both match on `<html>` in `app/globals.css`, so dialogs, sheets, menus and toasts follow with no per-component code.
@@ -173,12 +176,14 @@ variants, never through exported class-string constants.
 
 - **Controls are `Input`, `Textarea`, `Select` (`SelectTrigger`),
   `MoneyInput`, `DatePicker`, `DateTimePicker` and `Checkbox`, unstyled.**
-  Their look (fill, visible outline, rounded-xl, gold focus ring, red when
-  `aria-invalid`) lives in the components (`shared/components/ui`). Don't
-  pass classes that change height, radius, border, background or padding;
-  pass only width or grid placement (`className="sm:col-span-2"`) or
-  `text-right`. Default height is `h-10`. If one really must differ, say why
-  in a comment.
+  Their look (`fieldClass`: the field fill, a visible outline,
+  `rounded-control`, a 1px focus ring in `--ring`, gold in the admin, red
+  when `aria-invalid`, 16px text) lives in the components
+  (`shared/components/ui`). Don't pass classes that change height, radius,
+  border, background or padding; pass only width or grid placement
+  (`className="sm:col-span-2"`) or `text-right`. Default height is `h-11`,
+  pickers (`FieldButton`) included. If one really must differ, say why in a
+  comment. The tokens are in `docs/DESIGN.md`.
 - **A picker's trigger is `FieldButton`** (`shared/components/ui/field-button.tsx`):
   a button with the field look, the words in the placeholder color while
   `empty`, a chevron (`"down"`, or `"updown"` for a searchable list). Put it
@@ -315,12 +320,14 @@ instead of repeating classes:
 
 ## Chips
 
-- Status chips use the per-domain chip components (ring style, soft fill).
-  Role chips are colored per role. No emojis or icons on chips.
+- A trip's stage is `StageBadge`, a `Badge` tag (`docs/DESIGN.md`). Other
+  status chips still use the per-domain chip components (ring style, soft
+  fill) until they move to `Badge`. Role chips are colored per role. No
+  emojis or icons on chips.
 
 ## Menus and overlays
 
-- **One overlay surface.** `DropdownMenuContent` (and sub-menus), `PopoverContent`, `SelectContent`, `DialogContent`, `SheetContent` and the command palette are `bg-popover` with one `border`, `shadow-xl` and 16px corners (`rounded-2xl`), in both themes. A sheet rounds only the corners that don't meet the screen's edge. Behind a dialog or a sheet is `bg-scrim`.
+- **One overlay surface.** `DropdownMenuContent` (and sub-menus), `PopoverContent`, `SelectContent`, `DialogContent`, `SheetContent` and the command palette are `bg-popover` with one `border`, `shadow-overlay` and 16px corners (`rounded-card`), in both themes (`docs/DESIGN.md`). A sheet rounds only the corners that don't meet the screen's edge. Behind a dialog or a sheet is `bg-scrim`.
 - **Don't restyle the surface.** Pass only:
   - a width (`w-64`, `w-[400px] max-w-[calc(100vw-2rem)]`)
   - `p-0` for edge-to-edge content (a list with search, a table)

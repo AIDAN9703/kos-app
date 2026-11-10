@@ -1,8 +1,8 @@
 import type { ChatThread } from "@/features/chat/chat.types";
 import { ArrowLink } from "@/features/profile/components/ArrowLink";
-import { ProfileCard } from "@/features/profile/components/ProfileCard";
 import { relativeDeparture } from "@/features/profile/trip-presentation";
 import type { CheckoutReturn, MyTripVM } from "@/features/trips/my-trips.types";
+import { Notice } from "@/shared/components/blocks/notice";
 import { BeforeYouGoCard } from "./BeforeYouGoCard";
 import { BoatCard } from "./BoatCard";
 import { CaptainCard } from "./CaptainCard";
@@ -17,13 +17,20 @@ import { TripFactsCard } from "./TripFactsCard";
 import { TripHero } from "./TripHero";
 import { TripStatusCard } from "./TripStatusCard";
 
+/** A section of the main column after the first: a hairline over it, then room. */
+const ruled = "border-t border-border pt-8";
+
 /**
- * The guest's trip page (/profile/trips/[id]), a reservation:
- * - the photo header: the trip number, the boat, when and how many;
- * - the main column: where it stands and what happens next, the trip's
- *   facts, its messages with the KOS team, the captain and where to meet,
- *   what to know before the day (gratuity not included, rule 4.3), the boat;
- * - the side, sticky: the price as a receipt with Pay (#pay), then help.
+ * The guest's trip page (/profile/trips/[id]), a reservation on the white
+ * page:
+ * - the header: the boat's photo, then the boat with its status tag, when
+ *   and how many;
+ * - the main column, in sections split by hairlines: where it stands and
+ *   what happens next, the trip's facts, its messages with the KOS team, the
+ *   captain and where to meet, what to know before the day (gratuity not
+ *   included, rule 4.3), the boat;
+ * - the side, sticky: the price card with Pay (#pay, the page's one card),
+ *   then help.
  * On a phone it's one column in that order, the price after the messages,
  * with a bar along the bottom for the one thing to do next. Just after a
  * request is sent, a thank-you sits above it all.
@@ -56,8 +63,8 @@ export function MyTripPage({
 
   return (
     // The frame leaves room under the footer for the phone's bar (ProfileFrame).
-    <article className="flex flex-col gap-5 lg:pb-12">
-      <ArrowLink href="/profile/trips" direction="back" className="self-start">
+    <article>
+      <ArrowLink href="/profile/trips" direction="back">
         My trips
       </ArrowLink>
 
@@ -66,48 +73,49 @@ export function MyTripPage({
           tripId={trip.tripId}
           sessionId={checkout.sessionId}
           initial={checkout.result}
+          className="mt-6"
         />
       ) : null}
       {requested && trip.stage === "REQUESTED" ? (
-        // A thank-you only: the status card below says what happens next.
-        <div role="status">
-          <ProfileCard>
-            <p className="text-base font-semibold text-primary">Thanks, your request is in</p>
-          </ProfileCard>
-        </div>
+        // A thank-you only: the status below says what happens next.
+        <Notice role="status" tone="success" title="Thanks, your request is in" className="mt-6" />
       ) : null}
 
-      <TripHero trip={trip} countdown={countdown} />
+      <TripHero trip={trip} countdown={countdown} className="mt-6" />
 
-      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-8">
-        <div className="max-lg:contents lg:flex lg:flex-col lg:gap-5">
+      <div className="mt-10 flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-16">
+        <div className="max-lg:contents lg:flex lg:flex-col lg:gap-8">
           <TripStatusCard
             trip={trip}
             now={now}
             messagesHref={messagesHref}
             className="max-lg:order-1"
           />
-          <TripFactsCard trip={trip} className="max-lg:order-2" />
-          {messages ? <MessagesCard thread={messages} className="max-lg:order-3" /> : null}
+          <TripFactsCard trip={trip} className={`${ruled} max-lg:order-2`} />
+          {messages ? (
+            <MessagesCard thread={messages} className={`${ruled} max-lg:order-3`} />
+          ) : null}
           {done ? (
             // After the trip, the captain who sailed it; never a dock or a promise.
             trip.stage === "COMPLETED" && captained ? (
-              <CaptainCard boats={trip.boats} className="max-lg:order-5" />
+              <section className={`${ruled} max-lg:order-5`}>
+                <CaptainCard boats={trip.boats} />
+              </section>
             ) : null
           ) : (
-            <div className="grid gap-5 max-lg:order-5 md:grid-cols-2">
+            <section className={`${ruled} grid gap-8 max-lg:order-5 md:grid-cols-2`}>
               <CaptainCard boats={trip.boats} />
               <GettingThereCard trip={trip} now={now} />
-            </div>
+            </section>
           )}
-          {done ? null : <BeforeYouGoCard trip={trip} className="max-lg:order-6" />}
+          {done ? null : <BeforeYouGoCard trip={trip} className={`${ruled} max-lg:order-6`} />}
           {trip.boats.length > 0 ? (
-            <BoatCard boats={trip.boats} className="max-lg:order-7" />
+            <BoatCard boats={trip.boats} className={`${ruled} max-lg:order-7`} />
           ) : null}
         </div>
-        <div className="max-lg:contents lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:flex lg:flex-col lg:gap-5">
+        <div className="max-lg:contents lg:sticky lg:top-[calc(var(--header-h)+2rem)]">
           <PriceCard trip={trip} viewer={viewer} className="max-lg:order-4" />
-          <HelpCard messagesHref={messagesHref} className="max-lg:order-8" />
+          <HelpCard messagesHref={messagesHref} className="max-lg:order-8 lg:mt-8" />
         </div>
       </div>
 

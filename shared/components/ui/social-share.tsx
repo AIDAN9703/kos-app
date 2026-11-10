@@ -43,20 +43,20 @@ export default function SocialShare({ title, url }: SocialShareProps) {
   };
 
   return (
-    <div className="border-t border-gray-200 pt-8 mb-12">
-      <h3 className="text-lg font-semibold text-gray-900 mb-4">
+    <div className="border-t border-border pt-8 mb-12">
+      <h3 className="text-lg font-semibold text-foreground mb-4">
         Share this post
       </h3>
       <div className="flex items-center space-x-4">
-        <Button variant="outline" size="sm" onClick={handleFacebookShare}>
+        <Button variant="secondary" size="sm" onClick={handleFacebookShare}>
           <Facebook className="h-4 w-4 mr-2" />
           Facebook
         </Button>
-        <Button variant="outline" size="sm" onClick={handleTwitterShare}>
+        <Button variant="secondary" size="sm" onClick={handleTwitterShare}>
           <Twitter className="h-4 w-4 mr-2" />
           Twitter
         </Button>
-        <Button variant="outline" size="sm" onClick={handleCopyLink}>
+        <Button variant="secondary" size="sm" onClick={handleCopyLink}>
           <Share2 className="h-4 w-4 mr-2" />
           Copy Link
         </Button>

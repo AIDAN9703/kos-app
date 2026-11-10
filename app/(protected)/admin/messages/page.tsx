@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getInbox } from "@/features/chat/chat.data";
-import { InboxList } from "@/features/chat/components/InboxList";
+import { TeamMessages } from "@/features/chat/components/TeamMessages";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 
 export const metadata: Metadata = { title: "Messages · Admin" };
@@ -13,9 +13,14 @@ export const metadata: Metadata = { title: "Messages · Admin" };
 export default async function AdminMessagesPage() {
   const inbox = await getInbox("team");
   return (
-    <GlassPage>
+    <GlassPage fill>
       <GlassHeader title="Messages" />
-      <InboxList inbox={inbox} readAt={new Date()} base="/admin/messages" />
+      <TeamMessages
+        inbox={inbox}
+        readAt={new Date()}
+        base="/admin/messages"
+        tripsBase="/admin/trips"
+      />
     </GlassPage>
   );
 }

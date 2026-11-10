@@ -297,7 +297,7 @@ export function CustomPlacesAutocomplete({
 
       {/* Themed like a Select's list, so it's right on the site and in the dark admin. */}
       {isOpen && predictions.length > 0 && (
-        <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-xl border bg-popover p-1 text-popover-foreground shadow-xl">
+        <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-card border bg-popover p-1 text-popover-foreground shadow-overlay">
           <ul>
             {predictions.map((prediction) => (
               <li

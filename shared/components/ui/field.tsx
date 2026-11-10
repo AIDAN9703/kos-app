@@ -42,7 +42,7 @@ export function Field({
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <div className="flex min-h-5 items-center justify-between gap-2">
-        <Tag htmlFor={htmlFor} className="text-[13px] font-medium text-foreground/85">
+        <Tag htmlFor={htmlFor} className="text-meta font-medium text-foreground/85">
           {label}
           {required ? <span className="ml-0.5 text-destructive">*</span> : null}
           {optional ? (

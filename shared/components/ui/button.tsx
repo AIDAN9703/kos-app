@@ -4,39 +4,46 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/shared/lib/utils/general-utils";
 
+/**
+ * Flat fills, no gradients, no shadows, no outlines. One `default` (filled
+ * primary) per view; every other button is `secondary`, `ghost` or `link`
+ * (docs/DESIGN.md). Pass only layout classes in `className`: a missing look
+ * is a new variant here.
+ */
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-300 focus-visible:outline-hidden focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control font-semibold transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-98 disabled:pointer-events-none disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default:
-          "bg-linear-to-b from-primary to-primary/90 text-primary-foreground hover:brightness-105",
-        destructive:
-          "bg-linear-to-b from-destructive to-destructive/90 text-destructive-foreground hover:brightness-105",
-        outline:
-          "border-2 border-primary bg-transparent text-primary-strong hover:bg-primary/5 shadow-xs",
-        secondary:
-          "bg-linear-to-b from-secondary to-secondary/90 text-secondary-foreground shadow-lg shadow-secondary/20 hover:shadow-xl hover:shadow-secondary/30 hover:brightness-105",
-        ghost: "hover:bg-accent hover:text-accent-foreground",
-        /** The site's secondary action: a quiet fill, no border. */
-        soft: "bg-foreground/10 text-primary hover:bg-foreground/15",
-        link: "text-primary-strong underline-offset-4 hover:underline",
+        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
+        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
+        /** @deprecated There are no outlined buttons: use `secondary`. */
+        outline: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
+        /** @deprecated Use `secondary`. */
+        soft: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
+        ghost: "text-foreground hover:bg-muted",
+        link: "text-foreground underline decoration-1 underline-offset-4 hover:decoration-2",
         /** Frosted, for glass pages: the portals' secondary button (no border, see UI-GUIDE). */
         glass: "rounded-full bg-glass-strong text-foreground hover:bg-glass-hover",
       },
       size: {
-        default: "h-10 px-4 py-2",
-        sm: "h-8 px-3 text-xs",
-        lg: "h-12 px-8 text-base",
-        icon: "h-10 w-10",
-        /** The portals' round, fat button: gold with the default variant, or `glass`. */
-        pill: "h-10 rounded-full px-5 font-semibold",
-        /** A smaller pill inside a panel row (the trip page's owner line). */
-        "pill-sm": "h-9 rounded-full px-4 text-[13px] font-semibold",
+        default: "h-11 px-5 text-body",
+        sm: "h-9 px-3.5 text-meta",
+        lg: "h-12 px-6 text-body",
         /** A round icon button; give it an aria-label. */
+        icon: "size-10 rounded-full",
+        /** A small round filter or action chip ("Details"). */
+        chip: "h-9 rounded-full px-4 text-meta",
+        /** Portals only: the round, fat button, gold with `default`, or `glass`. */
+        pill: "h-10 rounded-full px-5 text-meta",
+        /** Portals only: a smaller pill inside a panel row. */
+        "pill-sm": "h-9 rounded-full px-4 text-meta",
+        /** Portals only: a round icon button; give it an aria-label. */
         "icon-round": "size-9 rounded-full p-0",
       },
     },
+    compoundVariants: [{ variant: "link", className: "h-auto px-0 active:scale-100" }],
     defaultVariants: {
       variant: "default",
       size: "default",
@@ -44,20 +51,20 @@ const buttonVariants = cva(
   }
 );
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
-    VariantProps<typeof buttonVariants> {
-  asChild?: boolean;
-}
+export type ButtonProps = React.ComponentProps<"button"> &
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+  };
 
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button";
-    return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props} />
-    );
-  }
-);
-Button.displayName = "Button";
+function Button({ className, variant, size, asChild = false, ...props }: ButtonProps) {
+  const Comp = asChild ? Slot : "button";
+  return (
+    <Comp
+      data-slot="button"
+      className={cn(buttonVariants({ variant, size, className }))}
+      {...props}
+    />
+  );
+}
 
 export { Button, buttonVariants };

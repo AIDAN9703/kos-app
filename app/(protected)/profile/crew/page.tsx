@@ -11,7 +11,7 @@ export default async function CrewTripsPage() {
   const trips = await getMyCrewTrips();
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-12">
       <PageHeader title="Crew trips" description="The charters you're on as crew." />
       <UpcomingAssignments trips={trips} />
     </div>

@@ -1,5 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { dayWords, timeWords } from "@/features/trips/components/shared/when-words";
+import { formatBoatWhen } from "@/features/trips/trip-presentation";
 
 /**
  * When a line was posted, on the trip's clock, the same on the server and in
@@ -16,12 +17,6 @@ function dayBefore(day: string): string {
   return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
 }
 
-/** Under a line: "2:14 PM" today, "Wed, Nov 5 · 2:14 PM" before. */
-export function sentWords(at: Date, now: Date, timeZone: string): string {
-  const time = timeWords(at, timeZone);
-  return sameDay(at, now, timeZone) ? time : `${dayWords(at, timeZone, now)} · ${time}`;
-}
-
 /** In an inbox: "2:14 PM" today, "Wed, Nov 5" before. */
 export function lastWords(at: Date, now: Date, timeZone: string): string {
   return sameDay(at, now, timeZone) ? timeWords(at, timeZone) : dayWords(at, timeZone, now);
@@ -34,4 +29,24 @@ export function dayDividerWords(at: Date, now: Date, timeZone: string): string {
   if (day === today) return "Today";
   if (day === dayBefore(today)) return "Yesterday";
   return dayWords(at, timeZone, now);
+}
+
+/**
+ * Under a conversation's title: "Thu, Nov 12, 6:00–10:00 AM", the meridiem
+ * once when both ends share it ("Thu, Nov 12, 11:00 AM–1:00 PM" when they
+ * don't). A trip into another day reads as formatBoatWhen says it.
+ */
+export function whenWords(startsAt: Date, endsAt: Date, timeZone: string, now: Date): string {
+  if (!sameDay(startsAt, endsAt, timeZone)) {
+    return formatBoatWhen(startsAt, endsAt, timeZone, { tight: true });
+  }
+  const half = (at: Date) => formatInTimeZone(at, timeZone, "a");
+  const start = formatInTimeZone(startsAt, timeZone, "h:mm");
+  const from = half(startsAt) === half(endsAt) ? start : `${start} ${half(startsAt)}`;
+  return `${dayWords(startsAt, timeZone, now)}, ${from}–${timeWords(endsAt, timeZone)}`;
+}
+
+/** When a trip starts, for the team's conversation: "Thu, Nov 12, 6:00 AM". */
+export function startWords(at: Date, timeZone: string, now: Date): string {
+  return `${dayWords(at, timeZone, now)}, ${timeWords(at, timeZone)}`;
 }

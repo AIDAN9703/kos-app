@@ -16,7 +16,7 @@ const Command = React.forwardRef<
     ref={ref}
     className={cn(
       // Its overlay's corners (a popover, the dialog), so its fill never pokes past them.
-      "flex h-full w-full flex-col overflow-hidden rounded-[inherit] bg-popover text-popover-foreground",
+      "flex h-full w-full flex-col overflow-hidden [border-radius:inherit] bg-popover text-popover-foreground",
       className
     )}
     {...props}

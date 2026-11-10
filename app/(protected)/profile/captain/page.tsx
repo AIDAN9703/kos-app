@@ -14,7 +14,7 @@ export default async function CaptainPage() {
   if (!summary) redirect("/profile");
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-12">
       <PageHeader
         title="Captain dashboard"
         description="Your standing with KOS and the charters you're assigned to."

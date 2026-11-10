@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { licenseExpiryDay } from "@/features/profiles/captain-license";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { Badge, type BadgeTone } from "@/shared/components/ui/badge";
+import { Button } from "@/shared/components/ui/button";
 import type { CaptainSummary } from "../../profile.types";
 import { Section } from "../Section";
 import { StatStrip } from "./StatStrip";
@@ -8,17 +9,17 @@ import { UpcomingAssignments } from "./UpcomingAssignments";
 
 const STATUS_COPY: Record<
   CaptainSummary["profile"]["status"],
-  { label: string; className: string; note?: string }
+  { label: string; tone: BadgeTone; note?: string }
 > = {
-  ACTIVE: { label: "Active", className: "bg-success-soft text-success" },
+  ACTIVE: { label: "Active", tone: "success" },
   PENDING: {
     label: "Under review",
-    className: "bg-warning-soft text-warning",
+    tone: "warning",
     note: "The team is verifying your details. You'll be assignable once that's done.",
   },
-  INACTIVE: { label: "Inactive", className: "bg-muted text-muted-foreground" },
-  ON_LEAVE: { label: "On leave", className: "bg-muted text-muted-foreground" },
-  SUSPENDED: { label: "Suspended", className: "bg-destructive-soft text-destructive" },
+  INACTIVE: { label: "Inactive", tone: "neutral" },
+  ON_LEAVE: { label: "On leave", tone: "neutral" },
+  SUSPENDED: { label: "Suspended", tone: "destructive" },
 };
 
 /** "Jan 22, 2027": the day the license runs out, as staff picked it. */
@@ -41,28 +42,20 @@ export function CaptainDashboard({ summary }: { summary: CaptainSummary }) {
   const license = profile.licenseType || (profile.uscgLicensed ? "USCG licensed" : null);
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-12">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <span
-            className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", status.className)}
-          >
-            {status.label}
-          </span>
-          {license ? (
-            <span className="rounded-full bg-gold-soft px-2.5 py-0.5 text-xs font-semibold text-gold-deep">
-              {license}
-            </span>
-          ) : null}
+          <Badge tone={status.tone}>{status.label}</Badge>
+          {license ? <Badge>{license}</Badge> : null}
           {profile.licenseExpiry ? (
-            <span className="text-sm text-slate-500">
+            <span className="text-meta text-muted-foreground">
               License runs out {licenseDayLabel(profile.licenseExpiry)}
             </span>
           ) : null}
         </div>
-        {status.note ? <p className="text-[15px] leading-7 text-slate-600">{status.note}</p> : null}
+        {status.note ? <p className="text-body text-muted-foreground">{status.note}</p> : null}
         {profile.licenseExpiry ? null : (
-          <p className="text-[15px] leading-7 text-slate-600">
+          <p className="text-body text-muted-foreground">
             Your license expiry isn&apos;t on file yet. The team adds it before you go on a trip.
           </p>
         )}
@@ -79,12 +72,11 @@ export function CaptainDashboard({ summary }: { summary: CaptainSummary }) {
         <UpcomingAssignments trips={upcoming} />
       </Section>
 
-      <p className="text-sm leading-6 text-slate-500">
+      <p className="text-meta text-muted-foreground">
         Need to update your license or availability?{" "}
-        <Link href="/contact" className="font-semibold text-primary hover:underline">
-          Contact the team
-        </Link>
-        .
+        <Button asChild variant="link" size="sm">
+          <Link href="/contact">Contact the team</Link>
+        </Button>
       </p>
     </div>
   );
