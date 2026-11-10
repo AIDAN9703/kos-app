@@ -6,8 +6,7 @@ import type { LastPayout } from "./payout-words";
 /**
  * The owner's charter page and answer link (PORTALS 9.10–9.11): the status
  * line, the answer states and the owner-safe "What happened". Pure,
- * client-safe. Nothing here reads a guest's contact or price: the view has
- * neither.
+ * client-safe.
  */
 
 /**

@@ -319,8 +319,13 @@ There are three ways, and all three make the same kind of record: a **trip**.
   portal, or staff record it for them (6.3).
 - **11.5** **The owner portal** is optional. Owners see their boats, calendar, upcoming
   trips ❓, earnings and payouts. They edit their boat details and net rates (3.4) and
-  block dates. Managers an owner adds see no money, but can answer requests. The
-  company's contact email gets every request too (2.3).
+  block dates. Managers an owner adds see no payouts or earnings, but can answer
+  requests. The company's contact email gets every request too (2.3).
+  - **What owners and managers see about a booking** (Luke's A2): date, time, guest
+    count, occasion, the guest's name, email and phone, and the price KOS charged, on
+    the charters they're part of (asked, answered or booked). The answer link in a
+    request email works without signing in and can be forwarded, so it names the guest
+    by first name only; the rest is in the owner portal.
 - **11.6** Each owner gets a monthly statement. 1099s go through Stripe ⚖️.
 - **11.7** An owner agreement (rates, payout timing, cancellations, insurance) comes
   later. Until then, these rules apply.
@@ -450,7 +455,7 @@ Nothing here blocks the data model, and each item has a default.
 | 9 | Greece | Sold in euros? Are Greek owners paid in euros? |
 | 10 | Big yachts and charter companies with their own crew | Does a KOS captain still go? |
 | 11 | Bookings made on Boatsetter or GetMyBoat | Entered as a KOS trip, paid by the platform |
-| 12 | What owners see about a trip | Date, time, boat, guest count, occasion. No guest contact details, no guest price. |
+| 12 | What owners see about a trip | Superseded by A2 (2026-11-09): date, time, boat, guest count, occasion, the guest's name, email and phone, and the price KOS charged. Managers too. The answer link shows the first name only (11.5). |
 | 13 | Affirm and Klarna | Luke's call. They cost KOS about 6%, and the service fee stays the same. |
 | 14 | A chargeback after the owner was paid | KOS absorbs it |
 | 15 | Reminder and alert timing | Balance reminders 3 days before the due date and on the day; "not confirmed" alert 48 hours before the trip |

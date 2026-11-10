@@ -3,8 +3,10 @@ import type { OwnerAnswerVia, OwnerDeclineReason, TripStage } from "@/shared/dom
 
 /**
  * One charter as its owner reads it (PORTALS 9.11): the answer link
- * (/o/[token]) and the owner portal's request cards and charter page. Never a
- * guest's contact or price (Luke #12).
+ * (/o/[token]) and the owner portal's request cards and charter page. In the
+ * portal, Owners and Managers see the guest's name, email and phone and the
+ * price KOS charged (A2); the answer link, which works without signing in
+ * and can be forwarded, shows the guest's first name only.
  */
 export interface OwnerCharterView {
   tripBoatId: string;
@@ -24,6 +26,16 @@ export interface OwnerCharterView {
   place: string | null;
   /** The KOS captain's first name, once one is on the boat. */
   captainFirstName: string | null;
+  /**
+   * The guest: the full name, email and phone (E.164) in the portal; the
+   * first name only (email and phone null) on the answer link.
+   */
+  guest: { name: string; email: string | null; phone: string | null };
+  /**
+   * What KOS charges the guest for the whole trip, in the portal. Null on
+   * the answer link, and before the trip has a price.
+   */
+  guestPriceCents: number | null;
   /**
    * What the owner earns: the Owner role only. Null for a manager, and always
    * null on the answer link, which anyone the email reached can open (4.3).

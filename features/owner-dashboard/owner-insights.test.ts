@@ -48,6 +48,7 @@ function charter(over: Partial<OwnerCharter> = {}): OwnerCharter {
     confirmed: false,
     startsAt: new Date("2026-11-07T15:00:00Z"),
     endsAt: new Date("2026-11-07T19:00:00Z"),
+    guestName: "Maria Lopez",
     guests: 10,
     occasion: "Birthday",
     payoutCents: 2_400_00,

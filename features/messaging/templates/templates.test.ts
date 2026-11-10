@@ -11,7 +11,7 @@ import {
   type TemplateName,
 } from "./index";
 import { draftToHtml, escapeHtml } from "./layout";
-import { ALL_SAMPLES, PARTY_TRIP, sampleTrip, SAMPLES, VARIANTS } from "./samples";
+import { ALL_SAMPLES, PARTY_TRIP, sampleCharter, sampleTrip, SAMPLES, VARIANTS } from "./samples";
 
 /** The text a reader sees in the HTML: no head, no tags, entities decoded, spaces collapsed. */
 function visibleText(html: string): string {
@@ -534,6 +534,33 @@ describe("the owner templates", () => {
     expect(zelle.email.text).toContain("by Zelle for 2 charters");
     expect(zelle.email.text).toContain("Zelle usually arrives within minutes.");
     expect(zelle.email.text).not.toContain("See your earnings");
+  });
+
+  it("a charter email names the guest with their email and phone and the trip price (A2); the text doesn't", () => {
+    const owner = renderEmail("owner.confirm_request", SAMPLES["owner.confirm_request"]);
+    expect(owner.text).toContain("Guest: Maria Lopez");
+    expect(owner.text).toContain("Email: maria@example.com");
+    expect(owner.text).toContain("Phone: +1 (305) 555-0142");
+    expect(owner.text).toContain("Trip price: $3,100.00");
+    expect(owner.text).toContain("You earn: $2,400.00");
+    // A manager's copy: the guest and the price, no pay.
+    const manager = renderEmail("owner.new_booking", {
+      ...SAMPLES["owner.new_booking"],
+      charter: sampleCharter({ payCents: null }),
+    });
+    expect(manager.text).toContain("Guest: Maria Lopez");
+    expect(manager.text).toContain("Trip price: $3,100.00");
+    expect(manager.text).not.toContain("You earn");
+    // Not priced yet: no price row.
+    expect(
+      renderEmail("owner.confirm_request", {
+        ...SAMPLES["owner.confirm_request"],
+        charter: sampleCharter({ guestPriceCents: null }),
+      }).text
+    ).not.toContain("Trip price");
+    const sms = renderSms("owner.confirm_request", SAMPLES["owner.confirm_request"]);
+    expect(sms).not.toContain("Maria");
+    expect(sms).not.toContain("maria@example.com");
   });
 
   it("owner mail never repeats the phone number the footer already gives", () => {

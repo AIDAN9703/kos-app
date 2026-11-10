@@ -40,7 +40,8 @@ export const metadata: Metadata = { title: "Overview · Owner portal" };
  * outlook in the main column; from xl a rail beside it with the next payout
  * (the Owner role), anything that needs attention and the year so far
  * (charters and hours, no money). Money stays on
- * Earnings apart from that one figure and "You'd earn" on a request card.
+ * Earnings apart from that one figure, and "You'd earn" and the trip price
+ * on a request card.
  */
 export default async function OwnerOverviewPage() {
   const session = await requireOwnerPortal();

@@ -24,8 +24,9 @@ export const OWNER_BLOCK_DOOR: BlockDoor = { save: blockMyDatesAction, kinds: OW
 
 /**
  * The owner's boat Calendar tab (PORTALS 4.2): the staff boat page's month
- * grid and Connect a calendar, through the owner portal's doors. Trips open
- * the owner's charter page; there are no guest names on it. The tab already
+ * grid and Connect a calendar, through the owner portal's doors. Trips show
+ * the guest's first name on charters the owner is part of (A2) and open the
+ * owner's charter page. The tab already
  * says Calendar, so the panel is titled with the month. `readOnly` is an
  * admin's "Open as owner": nothing to block, lift or connect.
  */

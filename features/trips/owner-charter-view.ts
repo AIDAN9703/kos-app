@@ -19,15 +19,21 @@ export const DECLINE_CHOICES: DeclineChoice[] = OWNER_DECLINE_REASONS.map((value
   blocksByDefault: blocksByDefault(value),
 }));
 
+/** The first word of a name, or null for a blank one. */
+const firstName = (name: string | null) => name?.trim().split(/\s+/)[0] || null;
+
 /**
  * One charter as its owner reads it (OwnerCharterView). Pure but for the
  * names, which the door reads. `seesPay`: the Owner role in the portal only.
+ * `seesGuest`: the portal (the guest's contact and price, A2); the answer
+ * link gets the guest's first name only.
  */
 export function ownerCharterView(
   f: OwnerAskFacts,
   o: {
     now: Date;
     seesPay: boolean;
+    seesGuest: boolean;
     captainName: string | null;
     answeredBy: string | null;
   }
@@ -49,7 +55,11 @@ export function ownerCharterView(
     guestCount: f.guestCount,
     occasion: f.occasion?.trim() || null,
     place: f.pickupLocation?.trim() || f.dockInfo?.trim() || null,
-    captainFirstName: o.captainName?.trim().split(/\s+/)[0] || null,
+    captainFirstName: firstName(o.captainName),
+    guest: o.seesGuest
+      ? { name: f.guestName, email: f.guestEmail, phone: f.guestPhone }
+      : { name: firstName(f.guestName) ?? "", email: null, phone: null },
+    guestPriceCents: o.seesGuest ? f.guestPriceCents : null,
     payCents: o.seesPay ? f.ownerPayCents : null,
     answer: {
       state,
@@ -60,7 +70,7 @@ export function ownerCharterView(
         state === "WAITING" && dueAt !== null && dueAt.getTime() - o.now.getTime() <= HOUR_MS,
       answeredAt: f.ownerConfirmedAt ?? f.ownerDeclinedAt,
       via: f.ownerAnsweredVia,
-      answeredBy: o.answeredBy?.trim().split(/\s+/)[0] || null,
+      answeredBy: firstName(o.answeredBy),
       declineReason: (f.ownerDeclineReason as OwnerCharterView["answer"]["declineReason"]) ?? null,
     },
     closed:

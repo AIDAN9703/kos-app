@@ -3,6 +3,7 @@ import type { OutgoingMessage } from "@/features/messaging/send";
 import type { TemplateData } from "@/features/messaging/templates";
 import type { OwnerCharterNote, OwnerCharterTemplate } from "@/features/messaging/templates/owner";
 import { formatTripRef } from "@/shared/domain/trip-ref";
+import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { textWhen } from "./domain/owner-ask";
 import type { OwnerAskFacts } from "./queries/owner-asks.reads";
 import { formatBoatWhen } from "./trip-presentation";
@@ -14,7 +15,10 @@ import { formatBoatWhen } from "./trip-presentation";
  * it may go. Keys follow section 7: `<key>:to:<address>`.
  */
 
-/** The charter as this recipient reads it: a manager sees no pay (PORTALS 4.3). */
+/**
+ * The charter as this recipient reads it: the guest and their price for
+ * everyone the owner's mail goes to (A2), the pay only where seesPay (4.3).
+ */
 export function ownerCharterNote(
   f: OwnerAskFacts,
   o: { name: string | null; seesPay: boolean; url: string }
@@ -28,6 +32,12 @@ export function ownerCharterNote(
     guestCount: f.guestCount,
     occasion: f.occasion?.trim() || null,
     place: f.pickupLocation?.trim() || f.dockInfo?.trim() || null,
+    guest: {
+      name: f.guestName,
+      email: f.guestEmail,
+      phone: f.guestPhone ? formatPhoneNumberForDisplay(f.guestPhone) : null,
+    },
+    guestPriceCents: f.guestPriceCents,
     payCents: o.seesPay ? f.ownerPayCents : null,
     url: o.url,
   };

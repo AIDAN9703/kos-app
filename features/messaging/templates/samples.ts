@@ -135,6 +135,8 @@ export function sampleCharter(over: Partial<OwnerCharterNote> = {}): OwnerCharte
     guestCount: 8,
     occasion: "Anniversary",
     place: "Miami Beach Marina",
+    guest: { name: "Maria Lopez", email: "maria@example.com", phone: "+1 (305) 555-0142" },
+    guestPriceCents: 310_000,
     payCents: 240_000,
     url: "https://kos.test/o/x7KqAbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd",
     ...over,

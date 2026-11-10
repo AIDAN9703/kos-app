@@ -203,6 +203,30 @@ build, so nothing is blocked.
     shows no boats until the team moves them.
   - **New owner keeps an optional Zelle field.** Until money out changes (Batch 9), only
     a super admin can add it later on the owner's page.
+- **From what owners see of the guest (Batch 7, 2026-11-09, Luke's A2).** Each is built
+  the way described until you say otherwise:
+  - **"The price KOS charged" is the trip's total:** every line (charter, cleaning,
+    add-ons, the service fee, less any discount or refund credit), labelled "Trip
+    price". On a trip with more than one boat it's the whole trip's total, so each
+    owner sees the other boats' share of it too.
+  - **Only on charters the owner is part of:** asked, answered, or booked (and maybe
+    cancelled since). A quote on their boat they were never asked about shows the
+    guest's first name only, and the boat's calendar never names the guest of a charter
+    that was its earlier owner's.
+  - **The charter list and the calendar name the guest** (the list the full name, the
+    calendar the first name on the box and the full name in its screen-reader label,
+    as the staff calendar does). Email, phone and the price
+    are one tap away on the charter page: list rows are links, and an Owner's row
+    already shows their pay.
+  - **Every request email carries the guest's name, email and phone and the trip
+    price,** to everyone it goes to, the company's contact email included. Texts carry
+    none of them.
+  - **The answer link shows the first name only, and no price either**, since it can be
+    forwarded. It points to the owner portal for the rest. Note the request email that
+    carries the link already has the guest's full name, email, phone and the trip price
+    in its body, so forwarding the email passes on what the link holds back. Keep the
+    details in the email, or move them behind sign-in too (the email would then say
+    "a guest of 8 for your boat" and link to the portal)?
 - **Smaller ones from wave 5** (each built the way described, until you say otherwise):
   - Should an owner's own calendar read "Waiting on you" for their asks, instead of
     "Owner asked"?

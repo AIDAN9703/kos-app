@@ -62,10 +62,14 @@ import {
 } from "./owner.validation";
 import * as ownerUseCases from "./use-cases";
 import type { OutlookBusy } from "./owner-insights";
-import { ownerAnswerState } from "@/features/trips/domain/owner-ask";
+import { ownerAnswerState, ownerOnCharter } from "@/features/trips/domain/owner-ask";
 import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
 import { ownerCharterView } from "@/features/trips/owner-charter-view";
-import { getOwnerAskFact, listOwnerRequests } from "@/features/trips/queries/owner-asks.reads";
+import {
+  getOwnerAskFact,
+  getOwnerAskFacts,
+  listOwnerRequests,
+} from "@/features/trips/queries/owner-asks.reads";
 import { getUserName } from "@/features/trips/queries/trips.reads";
 import { answerInPortalSchema } from "@/features/trips/trip.validation";
 import * as tripUseCases from "@/features/trips/use-cases";
@@ -73,9 +77,10 @@ import * as tripUseCases from "@/features/trips/use-cases";
 /**
  * The owner portal's doors: one owner's fleet, charters, blocks and net
  * rates. The owner comes from the session (one the person belongs to, never
- * one from the URL). Per trip owners see date, time, boat, guest count and
- * occasion, never the guest's contact or price (Luke #12). Managers get the
- * same boats and charters with every money figure left out (rule 11.5).
+ * one from the URL). Per trip, Owners and Managers see the date, time, boat,
+ * guest count and occasion, and on charters they're part of the guest's
+ * name, email and phone and the price KOS charged (A2). Managers get no
+ * owner pay, payouts or earnings (rule 11.5).
  */
 
 /**
@@ -245,6 +250,7 @@ export async function getMyCharters(raw?: unknown): Promise<OwnerCharter[]> {
       confirmed: status === "BOOKED" && r.stage === "CONFIRMED",
       startsAt: r.startsAt,
       endsAt: r.endsAt,
+      guestName: r.guestName,
       guests: r.guestCount,
       occasion: r.occasion,
       payoutCents: canSeeMoney && payState !== "DECIDING" ? r.ownerPayCents : null,
@@ -319,7 +325,11 @@ export async function setMyNetRates(raw: unknown): Promise<{ staffNotified: bool
 
 // ── Owner confirmation (PORTALS 7, 9.10–9.11) ──
 
-/** The view of one charter for whoever is looking: pay for the Owner role only (4.3). */
+/**
+ * The view of one charter for whoever is looking: pay for the Owner role
+ * only (4.3); the guest's contact and price once the owner is part of the
+ * charter (ownerOnCharter, A2).
+ */
 async function charterViewFor(
   f: NonNullable<Awaited<ReturnType<typeof getOwnerAskFact>>>,
   seesPay: boolean,
@@ -330,7 +340,13 @@ async function charterViewFor(
     f.ownerConfirmedByUserId ? getUserName(db, f.ownerConfirmedByUserId) : null,
     boatTitles(db, [f.boatId]),
   ]);
-  const view = ownerCharterView(f, { now, seesPay, captainName, answeredBy });
+  const view = ownerCharterView(f, {
+    now,
+    seesPay,
+    seesGuest: ownerOnCharter(f),
+    captainName,
+    answeredBy,
+  });
   // The boat by its public title, as My boats, Charters and Earnings name it.
   return { ...view, boatName: titles.get(f.boatId) ?? view.boatName };
 }
@@ -384,8 +400,10 @@ const GRID_KINDS = { TRIP: "trip", HOLD: "hold", BLOCK: "block", IMPORTED: "impo
 
 /**
  * The boat's month for its Calendar tab: trips gold, holds dashed, blocks
- * hatched, imports outlined. No guest names (Luke #12): a trip opens the
- * owner's charter page.
+ * hatched, imports outlined. A trip or hold carries the guest's name only on
+ * a charter this owner is part of (ownerOnCharter, A2): never one of the
+ * boat's earlier owner's, nor one they haven't been asked about yet. A trip
+ * opens the owner's charter page.
  */
 export async function getMyBoatMonth(
   boatId: string,
@@ -398,6 +416,15 @@ export async function getMyBoatMonth(
   const notes = new Map(
     (await listBusy(db, [boat.boatId], gridReadRange(days))).map((b) => [b.id, b.note])
   );
+  const charters = await getOwnerAskFacts(
+    db,
+    items.flatMap((i) => (i.tripId ? [i.id] : []))
+  );
+  const guests = new Map(
+    charters
+      .filter((f) => f.ownerAccountId === current.accountId && ownerOnCharter(f))
+      .map((f) => [f.tripBoatId, f.guestName])
+  );
   return {
     days,
     items: items.map((i) => ({
@@ -408,7 +435,7 @@ export async function getMyBoatMonth(
       endsAt: i.endsAt,
       tripId: i.tripId,
       tripRef: i.tripRef,
-      guestName: null,
+      guestName: i.tripId ? (guests.get(i.id) ?? null) : null,
       busyKind: i.busyKind,
       note: i.kind === "BLOCK" ? (notes.get(i.id) ?? null) : i.kind === "IMPORTED" ? i.label : null,
       clash: false,

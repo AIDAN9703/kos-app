@@ -18,7 +18,9 @@ import * as tripUseCases from "./use-cases";
  * token is the key. It names the trip boat and is checked against it as it is
  * now, so a link from an older ask, a swap or an owner move is "not found"
  * (the page shows KOS's phone). Pay never shows here: every recipient of the
- * email has the same link, managers too (4.3).
+ * email has the same link, managers too (4.3). It works without signing in
+ * and can be forwarded, so it names the guest by first name only, with no
+ * contact or price (A2: those are in the portal).
  */
 
 const LINK = systemActor("owner-link");
@@ -47,7 +49,13 @@ export async function getOwnerAnswerPage(token: string): Promise<OwnerCharterVie
     f.ownerConfirmedByUserId ? getUserName(db, f.ownerConfirmedByUserId) : null,
     getBoatTitle(db, f.boatId),
   ]);
-  const view = ownerCharterView(f, { now: new Date(), seesPay: false, captainName, answeredBy });
+  const view = ownerCharterView(f, {
+    now: new Date(),
+    seesPay: false,
+    seesGuest: false,
+    captainName,
+    answeredBy,
+  });
   // The boat by its public title, as the owner portal's charter page names it.
   return { ...view, boatName: title ?? view.boatName };
 }

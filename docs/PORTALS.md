@@ -288,7 +288,7 @@ Team leaves the tab row (it's rarely used).
 
 | Tab | What it holds | What changed |
 |---|---|---|
-| **Overview** `/owner` | <ol><li>**Waiting on you:** request cards with **Yes, I can** and **Can't do it**, shown only when there are any</li><li>**Coming up:** the next charter featured, then 3 rows; every row opens</li><li>**Needs attention:** problems only (no payout method, payout failed, insurance ending, a rate with no net, a calendar that stopped syncing)</li><li>**4-week outlook:** boats × 28 days, now counting blocks and holds; tap a day to block it</li></ol> | <ul><li>**No money stats.** Earned, Owed, Paid and Booked ahead live only on Earnings.</li><li>The only money is "You'd earn $2,400" on a request card, because you need it to decide.</li><li>Per-boat money leaves the boat rows.</li></ul> |
+| **Overview** `/owner` | <ol><li>**Waiting on you:** request cards with **Yes, I can** and **Can't do it**, shown only when there are any</li><li>**Coming up:** the next charter featured, then 3 rows; every row opens</li><li>**Needs attention:** problems only (no payout method, payout failed, insurance ending, a rate with no net, a calendar that stopped syncing)</li><li>**4-week outlook:** boats × 28 days, now counting blocks and holds; tap a day to block it</li></ol> | <ul><li>**No money stats.** Earned, Owed, Paid and Booked ahead live only on Earnings.</li><li>The only money is on a request card: "You'd earn $2,400" (Owner role), because you need it to decide, and the trip price (A2).</li><li>Per-boat money leaves the boat rows.</li></ul> |
 | **My boats** `/owner/boats`, `/owner/boats/[id]` | Boat cards. The boat page has tabs (4.2). | <ul><li>**Owners of KOS-managed boats can now edit details, photos and insurance** (rule 3.4). Changes go live, the assigned staff member gets a notice on the boat's timeline, and there's no review queue.</li><li>"Request a change → /contact" is removed.</li><li>The cream listing flow is used only for a brand-new boat.</li></ul> |
 | **Charters** `/owner/charters`, `/owner/charters/[tripBoatId]` (new) | Pills: **Requests · Upcoming · Past · Cancelled**. Every row opens a charter page. | <ul><li>New: Requests (asks waiting on this owner)</li><li>New: the charter page: dock or pickup, time, guests, occasion, captain, earnings and how they're worked out</li></ul> |
 | **Earnings** `/owner/earnings` (Owner role) | <ul><li>"How you're paid", at the top until it's set up</li><li>Next payout, Paid this year, Booked ahead</li><li>Chart, by boat, and a statement by month</li></ul> | <ul><li>**One set of payout words** (8.7)</li><li>Help sits in a visible line under each state, not in `title` tooltips (they don't show on phones)</li></ul> |
@@ -312,12 +312,23 @@ Team leaves the tab row (it's rarely used).
 ### 4.3 Who sees what
 - **Owner role:** everything, including pay, rates and Team.
 - **Managers:** Overview, My boats (Calendar and Listing) and Charters.
-  - They **can answer requests**, because confirming involves no money.
-  - They see no pay anywhere, request cards and texts included.
+  - They **can answer requests**.
+  - **No payouts or earnings** (the role's label): no owner pay anywhere, request cards
+    and texts included, no Earnings tab, no nets.
 - **The contact email** (no login) gets every request, and once someone has joined it
   gets them like a Manager, with no pay (since 2026-11-09, 7.3). So does the text to the
   contact phone.
-- **Owners never see** guest contact details or the guest's price (Luke #12).
+- **The guest** (since 2026-11-09, Luke's A2): Owners and Managers see the guest's name,
+  email and phone and the price KOS charged (the trip's total, every line) on the charter
+  page, the request cards and the request emails. The charter list and the boat's
+  calendar name the guest; the charter page has the rest.
+  - Only on charters the owner is part of: asked or answered, or booked (and maybe
+    cancelled since) (`ownerOnCharter`). A quote on their boat they haven't been asked
+    about shows the guest's first name only, and the calendar never names the guest of a
+    charter that was the boat's earlier owner's.
+  - **The answer link** works without signing in and can be forwarded, so it shows the
+    guest's first name only, and points to the owner portal for the email, phone and
+    price. Texts keep to the boat, the time and the party.
 
 ### 4.4 Owner URL map
 
@@ -468,11 +479,14 @@ only after the owner says yes, and the date is held while they decide.
   pay. An address that is also a member's gets one email, as the member. The text goes
   to the contact phone, and follows the contact email's rule: the pay only while nobody
   has joined.
+- **The email** lists the charter: the boat, when, guests, occasion, where, then the
+  guest's name, email and phone and the trip price (A2, for Owners and Managers alike),
+  and "You earn" for those who see the pay.
 - **The text:**
   > KOS Yachts: can Kismet do Sat Nov 28, 11 AM–3 PM, 8 guests (anniversary)? You'd earn
   > $2,400. Not booked yet. Answer by Fri 2:15 PM: kosyachts.com/o/x7Kq…
 
-  Managers get the same text without the pay.
+  Managers get the same text without the pay. No guest details in a text.
 - **The link** opens `/o/[token]`, the charter page in answer mode, with no login.
   - The token is an HMAC over (trip boat id, `owner_asked_at`). Asking again changes
     `owner_asked_at`, so old links die. No token table.
@@ -1505,10 +1519,10 @@ boat photo, then one column (max width 3xl).
 1. **Hero:** "Next charter · **Sat Nov 7 · 10:00 AM · Kismet**", with two chips:
    **Charters, next 90 days 6** · **Open weekend days, next 4 weeks 3**.
 2. **Waiting on you** (only when there are requests). One card each:
-   - the boat photo, "Sat Nov 28 · 11:00 AM–3:00 PM", 8 guests, Anniversary, Miami Beach
-     Marina
+   - the boat photo, "Sat Nov 28 · 11:00 AM–3:00 PM", "Maria Lopez · 8 guests ·
+     Anniversary", her email and phone (tap to write or call), Miami Beach Marina
    - "Not booked yet: the guest pays after you say yes"
-   - "**You'd earn $2,400**" (Owner role only)
+   - "**You'd earn $2,400**" (Owner role only), and "Trip price $3,100" (A2)
    - "**Answer by tomorrow 2:15 PM**", red in the last hour
    - a gold **Yes, I can** and a glass **Can't do it** (which opens the reason chips and
      the "Block these dates" tick)
@@ -1544,7 +1558,10 @@ component, two frames.
    - "Done"
    - "Cancelled Nov 2 · KOS is settling your share"
 2. **The charter:** boat, time, dock or pickup, guests, occasion, the KOS captain's first
-   name, notes for the boat. No guest contact, no guest price.
+   name, notes for the boat.
+2a. **The guest** (A2, Owners and Managers): name, email and phone (tap to write or call),
+   and the trip price. On the answer link: the first name only, with "Their email and
+   phone, and the trip price, are in the owner portal."
 3. **Your earnings** (Owner role): "**You earn $2,400** = 4 hours at your $2,400 net, set
    when booked on Nov 5", plus the payout word and its sentence (8.7).
 4. **What happened:** owner-safe lines only, for example "KOS asked you · Nov 5", "You

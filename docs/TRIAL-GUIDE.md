@@ -415,6 +415,23 @@ The terminal prints the ask twice: to the person who joined, with "You earn", an
 the contact email, without the pay (a text to the contact phone, if the company agreed
 to texts, leaves the pay out too).
 
+**What owners see of the guest** (since 2026-11-09)
+
+**24. The guest's details, for Owners and Managers.** After step 23, both asks list the
+guest (name, email, phone if they gave one) and **Trip price** under The charter. The
+text has none of them.
+- Open the ask's **Answer** link in a private window (no sign-in): The guest shows the
+  first name only, with "Their email and phone, and the trip price, are in the owner
+  portal."
+- **Open as owner** on Trial Owner Co → Overview: the request card shows the guest's
+  name, their email and phone (tap to write or call) and **Trip price**, beside "You'd
+  earn". The charter page has **The guest** (name, email, phone, Trip price). Charters
+  lists the guest's name on the row, and the boat's Calendar shows their first name
+  (a screen reader hears the full name).
+- As a Manager (invite one from Team, accept in another private window): the same guest
+  and Trip price, and no "You'd earn", no Earnings tab. Team describes the role as
+  "Boats, calendar and charters. No payouts or earnings."
+
 Afterwards, delete the test owner and logins (their **⋯**), as in step 18.
 
 ---

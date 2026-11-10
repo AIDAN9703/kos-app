@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-11-09** for owner setup and invites (sections 1, 6 and 10),
+_Last checked: **2026-11-09** for owner setup and invites (sections 1, 6 and 10), and
+for what owners see of the guest (sections 1 and 6),
 **2026-11-07** for messages on trips (sections 1, 4, 8, 9, 11 and 14),
 **2026-11-06** for signing in (sections 1, 4, 8, 10, 11 and 14), and
 for adding brokers, captains and crew and deleting people (sections 1, 10, 11, 13 and 14),
@@ -238,6 +239,24 @@ checked in the code, not assumed. Update the date when you check again._
   - **Not done:** nobody has opened the new invite page in a browser, and Aidan and Luke
     haven't tried it (`docs/TRIAL-GUIDE.md`). The data move (boats from KOS fleet to
     their real owners) is still a task for the team, with no code.
+- **What owners see of the guest** (2026-11-09, Batch 7 of the people and roles plan;
+  Luke's A2; BUSINESS-RULES 11.5, PORTALS 4.3, 7.3, 9.10 and 9.11; section 6):
+  - Owners and Managers see the guest's name, email and phone and the trip price on the
+    charter page (a new The guest panel), the request cards and every request email;
+    the charter list and the boat's calendar name the guest. Only on charters the owner
+    is part of (`ownerOnCharter`: asked, answered or booked).
+  - The answer link shows the guest's first name only, with no contact or price. Texts
+    are unchanged.
+  - The Manager role reads "Boats, calendar and charters. No payouts or earnings."
+  - No migration.
+  - The gate: typecheck passes, lint passes on the changed files, 2,522 unit tests in
+    225 files pass, the build passes, the schema check finds no drift. The full database suite on a
+    throwaway branch: 330 of 332 tests in 47 files passed. The other 2 (the 4-hour
+    automation test and a guest-box search that matched an earlier run's client) passed
+    alone on a fresh branch. New: what owners see of the guest in
+    `test/db/owner-portal-doors.test.ts` (3 tests), and the guest in the owner emails in
+    `test/db/owner-confirmation.test.ts`.
+  - **Not done:** nobody has opened it in a browser (`docs/TRIAL-GUIDE.md` step 24).
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -626,7 +645,8 @@ owner is asked before a booking.
 - **Who:** email to the account's Owner and Manager members (not deactivated ones), and
   the contact email too (since 2026-11-09). A text to the contact phone only if the
   account agreed to texts and hasn't replied STOP. Managers' asks don't show the pay, and
-  nor do the contact email's or the text's once someone has joined.
+  nor do the contact email's or the text's once someone has joined. Every email names
+  the guest with their email and phone and the trip price (since 2026-11-09, A2).
 - **The deadline:** the Settings value "Owner's answer window" (default 24 hours) more
   than 7 days out, 8 hours from 2 to 7 days, 2 hours under 48 hours, and never later
   than 3 hours before the start. A reminder goes halfway. Texts wait for 8 AM to 9 PM,
@@ -667,9 +687,16 @@ owner is asked before a booking.
 - **Earnings:** next payout, booked ahead, by month, by boat and the statement, with one
   set of payout words. Since wave 5, **Download a monthly statement** saves the 1st's
   statement for a month that's over, as an `.html` file to print.
-- Owners see each trip's date, time, boat, guest count and occasion. No guest contact
-  details and no guest price (Luke #12). Managers see no money (11.5), but can answer
-  requests.
+- Owners see each trip's date, time, boat, guest count and occasion, and since
+  2026-11-09 (Luke's A2) the guest's name, email and phone and the price KOS charged
+  (the trip's total): on the charter page, the request cards and the request emails.
+  The charter list and the boat's calendar name the guest. Only on charters the owner
+  is part of (asked, answered or booked); a quote they weren't asked about shows the
+  first name only, and the calendar never names the guest of a charter that was the
+  boat's earlier owner's. The answer link works without signing in, so it shows the
+  first name only and points to the portal. Texts carry no guest details.
+- Managers see the same guest details and price, and no owner pay, payouts or earnings
+  (11.5; the role reads "No payouts or earnings"). They can answer requests.
 - Owners block dates, and remove only the blocks their own people made.
 - Owners set their net rates. Staff get a notice asking them to check the margin (3.4).
 - Each owner gets a monthly statement on the 1st (not KOS fleet), and insurance

@@ -37,6 +37,8 @@ function view(
     occasion: "Anniversary",
     place: "Miami Beach Marina",
     captainFirstName: null,
+    guest: { name: "Maria Lopez", email: "maria@example.com", phone: "+13055550142" },
+    guestPriceCents: 310_000,
     payCents: null,
     answer: {
       state: "WAITING",

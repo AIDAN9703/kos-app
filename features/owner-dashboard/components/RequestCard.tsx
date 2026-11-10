@@ -4,15 +4,16 @@ import { Clock, Info, MapPin } from "lucide-react";
 import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import { answerByLine, charterParty, charterWhen, lateLine } from "../owner-charter-page";
 import { BOAT_FALLBACK_IMAGE } from "../owner-presentation";
 import { AnswerButtons } from "./AnswerButtons";
 
 /**
- * One request waiting on the owner (PORTALS 9.10): the boat, when, who and
- * where, what they'd earn (the Owner role only: payCents is null for a
+ * One request waiting on the owner (PORTALS 9.10): the boat, when, the
+ * guest with their email and phone, the party and where, the trip price
+ * (A2), what they'd earn (the Owner role only: payCents is null for a
  * manager), the deadline (red in the last hour), and Yes, I can / Can't do
  * it. The date opens the charter page. The boat's photo is framed beside
  * the words (across the top on a phone), with nothing laid over it.
@@ -55,7 +56,26 @@ export function RequestCard({
               {charterWhen(v, now)}
             </Link>
           </h3>
-          <p className="text-sm text-foreground/85">{charterParty(v)}</p>
+          <p className="text-sm text-foreground/85">
+            {[v.guest.name, charterParty(v)].filter(Boolean).join(" · ")}
+          </p>
+          {v.guest.email || v.guest.phone ? (
+            <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+              {v.guest.email ? (
+                <a
+                  href={`mailto:${v.guest.email}`}
+                  className="break-all underline-offset-4 hover:underline"
+                >
+                  {v.guest.email}
+                </a>
+              ) : null}
+              {v.guest.phone ? (
+                <a href={`tel:${v.guest.phone}`} className="underline-offset-4 hover:underline">
+                  {formatPhoneNumberForDisplay(v.guest.phone)}
+                </a>
+              ) : null}
+            </p>
+          ) : null}
           {v.place ? (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <MapPin aria-hidden className="size-3.5 shrink-0" />
@@ -69,13 +89,21 @@ export function RequestCard({
             ? "Not booked yet: the guest pays after you say yes"
             : "Booked, and the charter changed: confirm you can still do it"}
         </p>
-        {v.payCents !== null || late || v.answer.dueAt ? (
+        {v.payCents !== null || v.guestPriceCents !== null || late || v.answer.dueAt ? (
           <div className="flex flex-col gap-1.5 border-y border-glass-border py-3">
             {v.payCents !== null ? (
               <p className="text-[15px] font-semibold text-foreground">
                 You&apos;d earn{" "}
                 <span className="text-lg text-success tabular-nums">
                   {formatCentsAsWholeDollars(v.payCents)}
+                </span>
+              </p>
+            ) : null}
+            {v.guestPriceCents !== null ? (
+              <p className="text-sm text-muted-foreground">
+                Trip price{" "}
+                <span className="font-medium text-foreground tabular-nums">
+                  {formatCentsAsWholeDollars(v.guestPriceCents)}
                 </span>
               </p>
             ) : null}

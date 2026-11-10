@@ -6,11 +6,13 @@ import {
   minutesAfterLocalMidnight,
 } from "@/shared/domain/local-time";
 import { RULES } from "@/shared/domain/policy";
-import type {
-  BlockKind,
-  OwnerAnswerVia,
-  OwnerApproval,
-  OwnerDeclineReason,
+import {
+  BOOKED_STAGES,
+  type BlockKind,
+  type OwnerAnswerVia,
+  type OwnerApproval,
+  type OwnerDeclineReason,
+  type TripStage,
 } from "@/shared/domain/values";
 
 /**
@@ -188,6 +190,25 @@ export function ownerAnswerState(
   if (b.ownerDeclinedAt) return "NO";
   if (!b.ownerAnswerDueAt) return "NOT_ASKED";
   return now.getTime() >= b.ownerAnswerDueAt.getTime() ? "LATE" : "WAITING";
+}
+
+/**
+ * The owner is part of this charter: they were asked or answered, or it was
+ * booked (and maybe cancelled since). Only then does their portal show the
+ * guest's contact and price (A2). The owner's charter list
+ * (listOwnerTripBoats) uses the same rule, leaving out Lost trips.
+ */
+export function ownerOnCharter(b: {
+  stage: TripStage;
+  ownerAskedAt: Date | null;
+  ownerAnsweredVia: OwnerAnswerVia | null;
+}): boolean {
+  return (
+    BOOKED_STAGES.includes(b.stage) ||
+    b.stage === "CANCELLED" ||
+    b.ownerAskedAt !== null ||
+    b.ownerAnsweredVia !== null
+  );
 }
 
 /** The reason chips, as the owner reads them (9.11). */

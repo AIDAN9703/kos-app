@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { CalendarPlus, Info } from "lucide-react";
 import type { OwnerCharterView } from "@/features/trips/owner-answer.types";
 import {
@@ -12,7 +13,7 @@ import {
 import { Button } from "@/shared/components/ui/button";
 import { buildIcs } from "@/shared/lib/calendar/ics";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import {
   answeredLine,
@@ -58,13 +59,16 @@ const TONE_DOT: Record<ChipTone, string> = {
  * frames. In the portal (`/owner/charters/[tripBoatId]`) it answers through
  * the portal door; on the answer link (`/o/[token]`, no login) through the
  * token. A portal frame with `readOnly` (an admin's "Open as owner") shows
- * the answer buttons turned off and nothing to send KOS. No guest contact
- * and no guest price, ever (Luke #12): the view has neither. Pay shows for
- * the Owner role in the portal only, in a rail beside the charter from xl.
+ * the answer buttons turned off and nothing to send KOS. The guest's name,
+ * email and phone and the price KOS charged show in the portal, to Owners
+ * and Managers alike (A2); the answer link shows the guest's first name and
+ * points to the portal for the rest. Pay shows for the Owner role in the
+ * portal only, in a rail beside the charter from xl.
  *
  * The header says when, on which boat, and where it stands (the status
  * line); under it the question when there's one to answer, the charter's
- * facts, and what happened, with "Problem with this charter?" at its foot.
+ * facts, the guest, and what happened, with "Problem with this charter?" at
+ * its foot.
  */
 export function OwnerCharterPage({
   view: v,
@@ -252,6 +256,50 @@ export function OwnerCharterPage({
               {captain ? <Fact label="Captain">{captain}</Fact> : null}
             </dl>
           </div>
+        </GlassPanel>
+
+        <GlassPanel title="The guest">
+          <div className="@container">
+            <dl className="grid grid-cols-1 gap-x-6 text-sm @md:grid-cols-2 @md:gap-y-4 @3xl:grid-cols-4">
+              <Fact label="Name">{v.guest.name || "Not given"}</Fact>
+              {v.guest.email ? (
+                <Fact label="Email">
+                  <a
+                    href={`mailto:${v.guest.email}`}
+                    className="break-all underline-offset-4 hover:underline"
+                  >
+                    {v.guest.email}
+                  </a>
+                </Fact>
+              ) : null}
+              {v.guest.phone ? (
+                <Fact label="Phone">
+                  <a href={`tel:${v.guest.phone}`} className="underline-offset-4 hover:underline">
+                    {formatPhoneNumberForDisplay(v.guest.phone)}
+                  </a>
+                </Fact>
+              ) : null}
+              {v.guestPriceCents !== null ? (
+                <Fact label="Trip price">
+                  <span className="tabular-nums">
+                    {formatCentsAsWholeDollars(v.guestPriceCents)}
+                  </span>
+                </Fact>
+              ) : null}
+            </dl>
+          </div>
+          {frame.kind === "link" ? (
+            <p className="text-sm text-muted-foreground">
+              Their email and phone, and the trip price, are in the{" "}
+              <Link
+                href={`/owner/charters/${v.tripBoatId}`}
+                className="font-medium text-foreground underline-offset-4 hover:underline"
+              >
+                owner portal
+              </Link>
+              .
+            </p>
+          ) : null}
         </GlassPanel>
 
         {lines.length > 0 ? (

@@ -4,7 +4,7 @@ import type { OwnerAccountKind, OwnerAccountRole, OwnerPayoutMethod } from "./ow
 
 export const OWNER_ROLE_LABELS: Record<OwnerAccountRole, { label: string; description: string }> = {
   OWNER: { label: "Owner", description: "Everything, including earnings and how they're paid." },
-  MANAGER: { label: "Manager", description: "Boats, calendar and charters. No money." },
+  MANAGER: { label: "Manager", description: "Boats, calendar and charters. No payouts or earnings." },
 };
 
 export const OWNER_KIND_LABELS: Record<OwnerAccountKind, string> = {

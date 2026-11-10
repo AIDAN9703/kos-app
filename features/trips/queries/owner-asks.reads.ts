@@ -1,13 +1,15 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { boats, ownerAccounts, tripBoats, trips } from "@/database/schema";
+import { boats, customers, ownerAccounts, tripBoats, tripLines, trips } from "@/database/schema";
 import type { BookedVia, OwnerAnswerVia, OwnerApproval, TripStage } from "@/shared/domain/values";
+import { tripTotalCents } from "@/shared/money";
 import { tripTimezoneSql, uniqueIds } from "./trip-sql";
 
 /**
  * What owner confirmation reads about a trip boat (PORTALS 7): its owner and
- * how they're asked, the slot, what they'd earn and where their answer
- * stands. Not access-checked: the use cases and doors decide who sees it.
+ * how they're asked, the slot, the guest and their price, what the owner
+ * would earn and where their answer stands. Not access-checked: the use
+ * cases and doors decide who sees it.
  */
 export interface OwnerAskFacts {
   tripBoatId: string;
@@ -20,6 +22,12 @@ export interface OwnerAskFacts {
   timezone: string;
   occasion: string | null;
   guestNotes: string | null;
+  /** The guest as KOS has them (A2: owners and managers see these). */
+  guestName: string;
+  guestEmail: string | null;
+  guestPhone: string | null;
+  /** What KOS charges the guest for the whole trip (every line); null before it has a price. */
+  guestPriceCents: number | null;
   boatId: string;
   boatName: string;
   boatImage: string | null;
@@ -59,6 +67,9 @@ const columns = {
   timezone: tripTimezoneSql,
   occasion: trips.occasion,
   guestNotes: trips.guestNotes,
+  guestName: customers.name,
+  guestEmail: customers.email,
+  guestPhone: customers.phone,
   boatId: tripBoats.boatId,
   boatName: boats.name,
   boatImage: boats.mainImage,
@@ -85,15 +96,26 @@ const columns = {
   ownerAnsweredVia: tripBoats.ownerAnsweredVia,
 };
 
-function select(q: Queryable, where: SQL | undefined) {
-  return q
+/** The rows, each with its trip's price summed from its lines (shared/money, never in SQL). */
+async function select(q: Queryable, where: SQL | undefined): Promise<OwnerAskFacts[]> {
+  const rows = await q
     .select(columns)
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .innerJoin(customers, eq(customers.id, trips.customerId))
     .innerJoin(boats, eq(boats.id, tripBoats.boatId))
     .innerJoin(ownerAccounts, eq(ownerAccounts.id, tripBoats.ownerAccountId))
     .where(where)
     .orderBy(asc(tripBoats.startsAt), asc(tripBoats.id));
+  if (rows.length === 0) return [];
+  const lines = await q
+    .select({ tripId: tripLines.tripId, amountCents: tripLines.amountCents })
+    .from(tripLines)
+    .where(inArray(tripLines.tripId, uniqueIds(rows.map((r) => r.tripId))));
+  return rows.map((r) => {
+    const own = lines.filter((l) => l.tripId === r.tripId);
+    return { ...r, guestPriceCents: own.length > 0 ? tripTotalCents(own) : null } as OwnerAskFacts;
+  });
 }
 
 /** The facts of these trip boats (removed ones too), in start order. */
@@ -103,7 +125,7 @@ export async function getOwnerAskFacts(
 ): Promise<OwnerAskFacts[]> {
   const ids = uniqueIds(tripBoatIds);
   if (ids.length === 0) return [];
-  return (await select(q, inArray(tripBoats.id, ids))) as OwnerAskFacts[];
+  return select(q, inArray(tripBoats.id, ids));
 }
 
 export async function getOwnerAskFact(
@@ -125,10 +147,7 @@ export async function getBoatTitle(q: Queryable, boatId: string): Promise<string
 
 /** The trip's boats still on it. */
 export async function getTripOwnerAskFacts(q: Queryable, tripId: string): Promise<OwnerAskFacts[]> {
-  return (await select(
-    q,
-    and(eq(tripBoats.tripId, tripId), isNull(tripBoats.removedAt))
-  )) as OwnerAskFacts[];
+  return select(q, and(eq(tripBoats.tripId, tripId), isNull(tripBoats.removedAt)));
 }
 
 /**
@@ -136,7 +155,7 @@ export async function getTripOwnerAskFacts(q: Queryable, tripId: string): Promis
  * visible trip that hasn't started, asked with a deadline and not answered.
  */
 export async function listOpenOwnerAsks(q: Queryable, now: Date): Promise<OwnerAskFacts[]> {
-  return (await select(
+  return select(
     q,
     and(
       inArray(trips.stage, ["REQUESTED", "QUOTED", "RESERVED", "CONFIRMED"]),
@@ -147,7 +166,7 @@ export async function listOpenOwnerAsks(q: Queryable, now: Date): Promise<OwnerA
       isNull(tripBoats.ownerDeclinedAt),
       gt(tripBoats.startsAt, now)
     )
-  )) as OwnerAskFacts[];
+  );
 }
 
 /**
@@ -159,7 +178,7 @@ export async function listOwnerRequests(
   ownerAccountId: string,
   now: Date
 ): Promise<OwnerAskFacts[]> {
-  return (await select(
+  return select(
     q,
     and(
       eq(tripBoats.ownerAccountId, ownerAccountId),
@@ -171,5 +190,5 @@ export async function listOwnerRequests(
       isNull(tripBoats.ownerDeclinedAt),
       gt(tripBoats.startsAt, now)
     )
-  )) as OwnerAskFacts[];
+  );
 }

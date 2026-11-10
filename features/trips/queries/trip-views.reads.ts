@@ -798,10 +798,11 @@ const OWNER_STAGES: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCEL
 const ASK_STAGES: TripStage[] = ["REQUESTED", "QUOTED"];
 
 /**
- * Owner portal rows: date, time, boat, guest count and occasion, and the
- * owner's answer. No guest contact or guest price (Luke #12); a MANAGER sees
- * no money. Booked and cancelled trips, and asks (a Requested or Quoted trip
- * the owner was asked about or answered), never a dropped boat or a hidden trip.
+ * Owner portal rows: date, time, boat, the guest's name, guest count and
+ * occasion, and the owner's answer (A2: the contact and price are on the
+ * charter page). A MANAGER gets no owner pay or payouts. Booked and cancelled
+ * trips, and asks (a Requested or Quoted trip the owner was asked about or
+ * answered: ownerOnCharter), never a dropped boat or a hidden trip.
  */
 export async function listOwnerTripBoats(
   q: Queryable,
@@ -820,6 +821,7 @@ export async function listOwnerTripBoats(
       startsAt: tripBoats.startsAt,
       endsAt: tripBoats.endsAt,
       timezone: tripTimezoneSql,
+      guestName: customers.name,
       guestCount: tripBoats.guestCount,
       occasion: trips.occasion,
       ownerAccountId: tripBoats.ownerAccountId,
@@ -833,6 +835,7 @@ export async function listOwnerTripBoats(
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .innerJoin(customers, eq(customers.id, trips.customerId))
     .innerJoin(boats, eq(boats.id, tripBoats.boatId))
     .where(
       and(
@@ -887,6 +890,7 @@ export async function listOwnerTripBoats(
       startsAt: r.startsAt,
       endsAt: r.endsAt,
       timezone: r.timezone,
+      guestName: r.guestName,
       guestCount: r.guestCount,
       occasion: r.occasion,
       ownerPayCents: seesMoney ? r.ownerPayCents : null,

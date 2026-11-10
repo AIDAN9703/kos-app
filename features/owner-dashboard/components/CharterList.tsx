@@ -14,9 +14,10 @@ import { ToneChip } from "./ToneChip";
 
 /**
  * Charters on the owner's boats, as rows inside a flush panel: date, time,
- * boat, guests and occasion. Every row opens its charter page. No guest
- * details, by design (Luke #12). `showMoney`: the Owner role sees what each
- * one pays. An empty list is the caller's EmptyState.
+ * boat, the guest's name, guests and occasion. Every row opens its charter
+ * page, which has the guest's email and phone and the trip price (A2).
+ * `showMoney`: the Owner role sees what each one pays. An empty list is the
+ * caller's EmptyState.
  */
 export function CharterList({
   charters,
@@ -69,6 +70,7 @@ export function CharterList({
                             : "EEE, yyyy"
                         ),
                     tripTimeRange(c),
+                    c.guestName,
                     guestsLabel(c.guests),
                     c.occasion,
                   ]

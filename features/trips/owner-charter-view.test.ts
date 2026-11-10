@@ -16,6 +16,10 @@ function facts(over: Partial<OwnerAskFacts> = {}): OwnerAskFacts {
     timezone: "America/New_York",
     occasion: "Anniversary",
     guestNotes: "Call me at 305-555-0000",
+    guestName: "Maria Lopez",
+    guestEmail: "maria@example.com",
+    guestPhone: "+13055550142",
+    guestPriceCents: 310_000,
     boatId: "boat-1",
     boatName: "Kismet",
     boatImage: null,
@@ -44,8 +48,8 @@ function facts(over: Partial<OwnerAskFacts> = {}): OwnerAskFacts {
   };
 }
 
-const view = (f: OwnerAskFacts, seesPay: boolean) =>
-  ownerCharterView(f, { now: NOW, seesPay, captainName: "Dan Smith", answeredBy: null });
+const view = (f: OwnerAskFacts, seesPay: boolean, seesGuest = true) =>
+  ownerCharterView(f, { now: NOW, seesPay, seesGuest, captainName: "Dan Smith", answeredBy: null });
 
 describe("an owner's charter, as each viewer sees it (PORTALS 4.3, 9.11)", () => {
   it("shows the Owner role what they'd earn, and a manager or the link nothing", () => {
@@ -53,7 +57,31 @@ describe("an owner's charter, as each viewer sees it (PORTALS 4.3, 9.11)", () =>
     expect(view(facts(), false).payCents).toBeNull();
   });
 
-  it("carries no guest contact or guest price", () => {
+  it("shows the portal the guest's name, email and phone and the price KOS charged (A2)", () => {
+    for (const seesPay of [true, false]) {
+      const v = view(facts(), seesPay);
+      expect(v.guest).toEqual({
+        name: "Maria Lopez",
+        email: "maria@example.com",
+        phone: "+13055550142",
+      });
+      expect(v.guestPriceCents).toBe(310_000);
+    }
+    expect(view(facts({ guestPriceCents: null }), true).guestPriceCents).toBeNull();
+  });
+
+  it("gives the answer link the guest's first name only: no contact, no price, no pay", () => {
+    const link = view(facts(), false, false);
+    expect(link.guest).toEqual({ name: "Maria", email: null, phone: null });
+    expect(link.guestPriceCents).toBeNull();
+    expect(link.payCents).toBeNull();
+    const shown = JSON.stringify(link);
+    expect(shown).not.toContain("Lopez");
+    expect(shown).not.toContain("maria@example.com");
+    expect(shown).not.toContain("5550142");
+  });
+
+  it("never carries the guest's notes", () => {
     const shown = JSON.stringify(view(facts(), true));
     expect(shown).not.toContain("305-555-0000");
     expect(Object.keys(view(facts(), true))).not.toContain("guestNotes");

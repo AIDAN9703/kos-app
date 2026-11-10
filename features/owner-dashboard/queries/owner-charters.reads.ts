@@ -1,6 +1,6 @@
 import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import { boats, ownerPayouts, tripBoats, trips } from "@/database/schema";
+import { boats, customers, ownerPayouts, tripBoats, trips } from "@/database/schema";
 import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { TripStage } from "@/shared/domain/values";
@@ -9,7 +9,7 @@ import type { OwnerTripRow } from "../owner.types";
 /**
  * The owner portal's money-side charter reads (the Owner role only; the door
  * checks). Not access-checked: owner.data.ts passes an account the signed-in
- * person belongs to. Nothing here reads a guest price or guest contact.
+ * person belongs to. The guest only by name, as the charter list shows it.
  */
 
 const OWNER_STAGES: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
@@ -36,12 +36,14 @@ export async function droppedOwnerTripBoats(
       startsAt: tripBoats.startsAt,
       endsAt: tripBoats.endsAt,
       timezone: tripTimezoneSql,
+      guestName: customers.name,
       guestCount: tripBoats.guestCount,
       occasion: trips.occasion,
       ownerPayCents: tripBoats.ownerPayCents,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
+    .innerJoin(customers, eq(customers.id, trips.customerId))
     .innerJoin(boats, eq(boats.id, tripBoats.boatId))
     .where(
       and(
@@ -65,6 +67,7 @@ export async function droppedOwnerTripBoats(
     startsAt: r.startsAt,
     endsAt: r.endsAt,
     timezone: r.timezone,
+    guestName: r.guestName,
     guestCount: r.guestCount,
     occasion: r.occasion,
     ownerPayCents: r.ownerPayCents,

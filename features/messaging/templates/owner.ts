@@ -14,9 +14,11 @@ import type { TemplateData } from "./index";
  * An owner's messages about one charter (PORTALS 7): the ask and its
  * reminder, the notice when a pre-approved boat is booked or a charter
  * changes, the cancel, an answer staff recorded for them, and a date given
- * back. No guest contact and no guest price, ever (Luke #12); a manager's
- * copy has no pay (4.3). Also the notice to every Owner when the account's
- * payout details change (payoutDetailsChangedEmail). Pure.
+ * back. Each email names the guest with their email and phone and the price
+ * KOS charged (A2), for Owners and Managers alike; a manager's copy has no
+ * pay (4.3). Texts keep to the boat, the time and the party. Also the notice
+ * to every Owner when the account's payout details change
+ * (payoutDetailsChangedEmail). Pure.
  */
 
 /** The templates in this file (account.ts holds the other owner mail). */
@@ -44,6 +46,10 @@ export interface OwnerCharterNote {
   occasion: string | null;
   /** The pickup, else the boat's dock. */
   place: string | null;
+  /** The guest's name, email and phone ("+1 (305) 555-0142"), for the email (A2). */
+  guest: { name: string; email: string | null; phone: string | null };
+  /** What KOS charges the guest for the whole trip; null before it has a price. */
+  guestPriceCents: number | null;
   /** What the owner earns; null on a manager's copy. */
   payCents: number | null;
   /** The answer link (/o/…) or the portal's charter page. */
@@ -59,6 +65,10 @@ function charterRows(c: OwnerCharterNote): DraftRow[] {
   ];
   if (c.occasion) rows.push({ label: "Occasion", value: c.occasion });
   if (c.place) rows.push({ label: "Where", value: c.place });
+  rows.push({ label: "Guest", value: c.guest.name });
+  if (c.guest.email) rows.push({ label: "Email", value: c.guest.email });
+  if (c.guest.phone) rows.push({ label: "Phone", value: c.guest.phone });
+  if (c.guestPriceCents !== null) rows.push({ label: "Trip price", value: money(c.guestPriceCents) });
   if (c.payCents !== null) rows.push({ label: "You earn", value: money(c.payCents), strong: true });
   return rows;
 }

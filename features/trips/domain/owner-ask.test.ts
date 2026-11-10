@@ -10,6 +10,7 @@ import {
   needsOwnerYes,
   ownerAnswerState,
   ownerAskMode,
+  ownerOnCharter,
   ownerPayLock,
   ownerTextAllowed,
   planOwnerAsk,
@@ -194,5 +195,19 @@ describe("the words", () => {
       changedWords({ startsAt: at(7, 10), endsAt: at(7, 14) }, { startsAt: at(7, 13), endsAt: at(7, 17) }, MIAMI)
     ).toBe("was Sat Nov 7, 10 AM–2 PM, now Sat Nov 7, 1 PM–5 PM");
     expect(changedWords({ startsAt: at(7, 10), endsAt: at(7, 14) }, { startsAt: at(7, 10), endsAt: at(7, 14) }, MIAMI)).toBeNull();
+  });
+});
+
+describe("when the owner is part of a charter (A2)", () => {
+  const base = { ownerAskedAt: null, ownerAnsweredVia: null } as const;
+  it("is once they're asked or answered, or it's booked or cancelled", () => {
+    expect(ownerOnCharter({ ...base, stage: "QUOTED" })).toBe(false);
+    expect(ownerOnCharter({ ...base, stage: "REQUESTED" })).toBe(false);
+    expect(ownerOnCharter({ ...base, stage: "LOST" })).toBe(false);
+    expect(ownerOnCharter({ ...base, stage: "QUOTED", ownerAskedAt: new Date() })).toBe(true);
+    expect(ownerOnCharter({ ...base, stage: "REQUESTED", ownerAnsweredVia: "AUTO" })).toBe(true);
+    for (const stage of ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"] as const) {
+      expect(ownerOnCharter({ ...base, stage })).toBe(true);
+    }
   });
 });

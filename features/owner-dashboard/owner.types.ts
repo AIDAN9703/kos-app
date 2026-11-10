@@ -15,10 +15,10 @@ import type { PayoutPosition } from "@/shared/money";
 
 /**
  * The owner portal (/owner): what a boat owner sees about their own fleet.
- * Per trip: date, time, boat, guest count and occasion. Never the guest's
- * contact details or what the guest pays (Luke #12). Money here is only the
- * owner's own pay, and only the Owner role sees it: managers see no money
- * (rule 11.5).
+ * Per trip: date, time, boat, guest count and occasion, and on charters
+ * they're part of, the guest's name, email and phone and the price KOS
+ * charged (A2). The owner's own pay, payouts and earnings are for the Owner
+ * role only: managers see none of them (rule 11.5).
  */
 
 /** Which owner the portal shows, and what this person may see of it. */
@@ -26,7 +26,7 @@ export interface OwnerView {
   accountId: string;
   accountName: string;
   role: OwnerAccountRole;
-  /** Owners see earnings and payout details; managers don't. */
+  /** Owners see their pay, payouts and earnings; managers don't (the guest's price they both see). */
   canSeeMoney: boolean;
   /** Every owner they belong to, for the switcher. */
   memberships: OwnerMembership[];
@@ -146,7 +146,7 @@ export type OwnerPayState =
   | "ON_HOLD"
   | "NONE";
 
-/** One of the owner's boats on a trip. No guest fields beyond the count and occasion, by design. */
+/** One of the owner's boats on a trip: the guest by name (the charter page has their contact). */
 export interface OwnerCharter {
   /** The trip boat. */
   id: string;
@@ -160,6 +160,7 @@ export interface OwnerCharter {
   confirmed: boolean;
   startsAt: Date;
   endsAt: Date;
+  guestName: string;
   guests: number;
   occasion: string | null;
   /**
@@ -272,9 +273,9 @@ export interface OwnerAnalytics {
 }
 
 /**
- * One of the owner's boats on a trip, for the rebuilt owner portal
- * (listOwnerTripBoats). Date, time, boat, guest count and occasion only: no
- * guest contact details and no guest price (Luke #12).
+ * One of the owner's boats on a trip, for the owner portal
+ * (listOwnerTripBoats): date, time, boat, the guest's name, guest count and
+ * occasion. The guest's contact and price are on the charter page (A2).
  */
 export interface OwnerTripRow {
   tripBoatId: string;
@@ -285,9 +286,10 @@ export interface OwnerTripRow {
   startsAt: Date;
   endsAt: Date;
   timezone: string;
+  guestName: string;
   guestCount: number;
   occasion: string | null;
-  /** Null for a MANAGER, who sees no money. */
+  /** Null for a MANAGER, who sees no owner pay. */
   ownerPayCents: number | null;
   payout: PayoutPosition | null;
   /** The owner's answer columns (0091). Null on rows that don't read them. */

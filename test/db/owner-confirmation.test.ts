@@ -24,6 +24,7 @@ import { createTrip } from "@/features/trips/use-cases/create-trip";
 import { cancelTrip } from "@/features/trips/use-cases/cancel-trip";
 import { requestToBook } from "@/features/trips/use-cases/request-to-book";
 import { updateTripDetails } from "@/features/trips/use-cases/update-trip-details";
+import type { OwnerCharterNote } from "@/features/messaging/templates/owner";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { systemActor, type OwnerActor } from "@/shared/lib/auth/actor";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
@@ -320,7 +321,7 @@ describe("who is asked (7.3)", () => {
 });
 
 describe("the contact email after someone joins (A11)", () => {
-  it("still gets the ask, without the pay; the Owner who joined sees it", async () => {
+  it("still gets the ask, without the pay; the Owner who joined sees it; both name the guest and the price (A2)", async () => {
     const owner = await askingOwner({ texts: false });
     const joined = await makeGuest();
     await inTransaction((tx) =>
@@ -338,6 +339,11 @@ describe("the contact email after someone joins (A11)", () => {
     expect(asks.map((m) => m.toAddress).sort()).toEqual([joined.email, owner.email].sort());
     expect(payTo(owner.email)).toBeNull();
     expect(payTo(joined.email)).toEqual(expect.any(Number));
+    for (const row of asks) {
+      const { charter } = (row.data as { payload: { charter: OwnerCharterNote } }).payload;
+      expect(charter.guest).toMatchObject({ name: expect.any(String), email: req.guest.email });
+      expect(charter.guestPriceCents).toBeGreaterThan(0);
+    }
   });
 });
 

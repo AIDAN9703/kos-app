@@ -1,7 +1,15 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "@/database/client";
-import { boats, busyTimes, ownerAccountMembers, tripBoats } from "@/database/schema";
+import {
+  boats,
+  busyTimes,
+  customers,
+  ownerAccountMembers,
+  tripBoats,
+  tripLines,
+  trips,
+} from "@/database/schema";
 import { ownerAnswerUrl, ownerLinkSeed } from "@/features/trips/owner-link";
 import { requestToBook } from "@/features/trips/use-cases/request-to-book";
 import { reserveWithoutPayment } from "@/features/trips/use-cases/reserve-without-payment";
@@ -32,6 +40,10 @@ import {
  * stand-ins, everything below them is real.
  * - blockMyDates, updateMyBoatListing and the answer doors: only the owner's
  *   own boats and charters, managers too.
+ * - What owners see of the guest (A2): the name, email, phone and trip price
+ *   in the portal for Owners and Managers, on charters they're part of; the
+ *   first name only on the answer link and the calendar of a boat's earlier
+ *   owner.
  * - "Open as owner": admins only, the owner's portal as its Owner sees it,
  *   and every write refused, in a server action or out of one.
  * - "Problem with this charter? Tell KOS": an event on the trip's timeline
@@ -300,6 +312,100 @@ describe("the answer doors", () => {
     ).toMatchObject({ outcome: "NO" });
     await denied(getOwnerAnswerPage(`${ask.token}x`), 404);
     await expect(answerByLinkDoor(ask.token, { answer: "MAYBE" })).rejects.toBeInstanceOf(InvalidFields);
+  });
+});
+
+/** The trip's guest, with a phone on file, and what KOS charges for the trip. */
+async function guestAndPrice(tripId: string) {
+  const [trip] = await db.select({ customerId: trips.customerId }).from(trips).where(eq(trips.id, tripId));
+  await inTransaction((tx) =>
+    tx.update(customers).set({ phone: "+13055550142" }).where(eq(customers.id, trip.customerId))
+  );
+  const [guest] = await db.select().from(customers).where(eq(customers.id, trip.customerId));
+  const lines = await db.select({ amountCents: tripLines.amountCents }).from(tripLines).where(eq(tripLines.tripId, tripId));
+  return { guest, priceCents: lines.reduce((sum, l) => sum + l.amountCents, 0) };
+}
+
+describe("what owners see of the guest (A2)", () => {
+  it("shows Owners and Managers the guest's name, email and phone and the trip price; the link the first name only", async () => {
+    const ask = await askedRequest(mine.boatId, 90);
+    const { guest, priceCents } = await guestAndPrice(ask.tripId);
+    expect(priceCents).toBeGreaterThan(RATE.guestPriceCents);
+    const [tb] = await db.select().from(tripBoats).where(eq(tripBoats.id, ask.tripBoatId));
+
+    signIn(mine.owner);
+    const asOwner = await ownerDoor.getMyCharterView(ask.tripBoatId);
+    expect(asOwner.guest).toEqual({ name: guest.name, email: guest.email, phone: "+13055550142" });
+    expect(asOwner.guestPriceCents).toBe(priceCents);
+    expect(asOwner.payCents).toBe(tb.ownerPayCents);
+
+    // A Manager: the same guest and price, and no owner pay.
+    signIn(mine.manager);
+    const card = (await ownerDoor.getMyRequests()).find((r) => r.tripBoatId === ask.tripBoatId);
+    expect(card?.guest).toEqual(asOwner.guest);
+    expect(card?.guestPriceCents).toBe(priceCents);
+    expect(card?.payCents).toBeNull();
+    expect((await ownerDoor.getMyCharters()).find((c) => c.id === ask.tripBoatId)?.guestName).toBe(guest.name);
+
+    // The link works without signing in and can be forwarded: the first name only.
+    signIn(null);
+    const link = await getOwnerAnswerPage(ask.token);
+    expect(link.guest).toEqual({ name: guest.name.split(" ")[0], email: null, phone: null });
+    expect(link.guestPriceCents).toBeNull();
+    expect(link.payCents).toBeNull();
+    expect(JSON.stringify(link)).not.toContain(guest.email!);
+    expect(JSON.stringify(link)).not.toContain("5550142");
+  });
+
+  it("keeps the contact and price for charters the owner is part of", async () => {
+    const quoted = await makeQuotedTrip(staff.actor, mine.boatId, { window: tripWindow(91) });
+    // Never asked and never answered: not the owner's charter yet.
+    await inTransaction((tx) =>
+      tx
+        .update(tripBoats)
+        .set({
+          ownerAskedAt: null,
+          ownerAnswerDueAt: null,
+          ownerConfirmedAt: null,
+          ownerConfirmedByUserId: null,
+          ownerAnsweredVia: null,
+        })
+        .where(eq(tripBoats.id, quoted.tripBoatId))
+    );
+    signIn(mine.owner);
+    const view = await ownerDoor.getMyCharterView(quoted.tripBoatId);
+    expect(view.guest).toEqual({ name: "Test", email: null, phone: null });
+    expect(view.guestPriceCents).toBeNull();
+    expect((await ownerDoor.getMyCharters()).map((c) => c.id)).not.toContain(quoted.tripBoatId);
+    const month = localDate(tripWindow(91).startsAt, "America/New_York");
+    const hold = (await ownerDoor.getMyBoatMonth(mine.boatId, month)).items.find(
+      (i) => i.id === quoted.tripBoatId
+    );
+    expect(hold?.tripId).toBe(quoted.tripId);
+    expect(hold?.guestName).toBeNull();
+  });
+
+  it("names the guest on the owner's calendar, never on a charter of the boat's earlier owner", async () => {
+    const ask = await askedRequest(mine.boatId, 92);
+    const { guest } = await guestAndPrice(ask.tripId);
+    signIn(mine.manager);
+    const month = localDate(tripWindow(92).startsAt, "America/New_York");
+    const items = (await ownerDoor.getMyBoatMonth(mine.boatId, month)).items;
+    expect(items.find((i) => i.id === ask.tripBoatId)?.guestName).toBe(guest.name);
+
+    // A boat whose charter was asked of its earlier owner, then moved to this one.
+    const moved = await makeBoat({ ownerAccountId: theirs.ownerAccountId });
+    const earlier = await askedRequest(moved.boatId, 93);
+    await inTransaction((tx) =>
+      tx.update(boats).set({ ownerAccountId: mine.ownerAccountId }).where(eq(boats.id, moved.boatId))
+    );
+    const movedMonth = localDate(tripWindow(93).startsAt, "America/New_York");
+    const theirCharter = (await ownerDoor.getMyBoatMonth(moved.boatId, movedMonth)).items.find(
+      (i) => i.id === earlier.tripBoatId
+    );
+    expect(theirCharter?.tripId).toBe(earlier.tripId);
+    expect(theirCharter?.guestName).toBeNull();
+    await denied(ownerDoor.getMyCharterView(earlier.tripBoatId), 404);
   });
 });
 
