@@ -85,8 +85,9 @@ function startingNets(rates: BoatRatesEditorVM): Record<string, string> {
 
 /**
  * The Set owner sheet (PORTALS 9.8, 7.1), from the boat page's owner line
- * (the pencil). Pick an existing owner or create one (name, email, phone, how
- * they're paid, Invite to the portal), say why the boat moves when it does,
+ * (the pencil). Pick an existing owner or create one with basic details
+ * (name, email, phone; how they're paid is optional; Send invite, on once an
+ * email is typed), say why the boat moves when it does,
  * choose Ask before each booking or Pre-approved (required, no default), and
  * check the owner's nets for each rate, suggested from today's guest prices.
  * One save does it all (setBoatOwner); the boat page refreshes.
@@ -179,7 +180,7 @@ export function SetOwnerSheet({
             zelleContact: paidBy === "ZELLE" ? details.zelleContact : null,
             kind,
             paidBy,
-            invite,
+            invite: invite && details.contactEmail.trim() !== "",
           }
         : {}),
       mode: moving ? mode : null,
@@ -276,11 +277,12 @@ export function SetOwnerSheet({
             </div>
             <Field
               label="How they're paid"
+              optional
               error={fieldError("paidBy")}
               hint={
                 paidBy === "DIRECT_DEPOSIT"
                   ? "They connect their bank in the owner portal."
-                  : undefined
+                  : "It can wait: they can choose in the owner portal."
               }
             >
               <SegmentedPills
@@ -308,15 +310,17 @@ export function SetOwnerSheet({
                 />
               </Field>
             ) : null}
-            <label className="flex items-center justify-between gap-3 border-t border-border pt-4">
-              <span className="flex flex-col">
-                <span className="text-sm font-medium text-foreground">Invite to the portal</span>
-                <span className="text-xs text-muted-foreground">
-                  We email them an invite to the owner portal.
+            {details.contactEmail.trim() ? (
+              <label className="flex items-center justify-between gap-3 border-t border-border pt-4">
+                <span className="flex flex-col">
+                  <span className="text-sm font-medium text-foreground">Send invite</span>
+                  <span className="text-xs text-muted-foreground">
+                    We email them an invite to the owner portal.
+                  </span>
                 </span>
-              </span>
-              <Switch checked={invite} onCheckedChange={setInvite} />
-            </label>
+                <Switch checked={invite} onCheckedChange={setInvite} aria-label="Send invite" />
+              </label>
+            ) : null}
           </>
         )}
       </FieldGroup>

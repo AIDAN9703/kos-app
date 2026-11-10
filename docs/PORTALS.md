@@ -314,6 +314,9 @@ Team leaves the tab row (it's rarely used).
 - **Managers:** Overview, My boats (Calendar and Listing) and Charters.
   - They **can answer requests**, because confirming involves no money.
   - They see no pay anywhere, request cards and texts included.
+- **The contact email** (no login) gets every request, and once someone has joined it
+  gets them like a Manager, with no pay (since 2026-11-09, 7.3). So does the text to the
+  contact phone.
 - **Owners never see** guest contact details or the guest's price (Luke #12).
 
 ### 4.4 Owner URL map
@@ -327,7 +330,7 @@ Team leaves the tab row (it's rarely used).
 | `/owner/earnings` | Unchanged |
 | `/owner/team` | Unchanged URL, reached from the account menu |
 | *(new)* | `/o/[token]` (answer link, no login) |
-| `/owner-invite/[token]` | Unchanged flow, in the glass theme, with no eyebrow label |
+| `/owner-invite/[token]` | In the glass theme, with no eyebrow label. Since 2026-11-09 (Batch 6) it offers every way in: a code to the invited email (the default), Google, a code by text, a new password, or a password sign-in with Forgot password. A new password and the emailed code use the invited email, shown partly hidden ("j•••@gmail.com"); it never reaches the browser. Each way in comes back through `/after-sign-in` to the invite with `?join=1`, which joins straight away. Signed in as someone else: "You're signed in as …" and **Not you? Sign out**, which stays on the invite. Forgot password's link comes back to the invite too. |
 | `/list-your-boat/[id]/[step]` | Brand-new boats only. Editing a live boat → `/owner/boats/[id]?tab=listing` |
 
 ---
@@ -388,7 +391,7 @@ traced in the admin audit.
 | **k. See what KOS makes** | Admins scroll to Economics. Commission is never shown. | The money card at the top of the right rail; a KOS keeps column on Trips; Money → Report | 2 + scroll → **0** |
 | **l. What an owner is owed or was paid** | Boats → Owners → owner → Payouts. Nothing on the trip. | <ul><li>On the trip: "Owner gets $2,400 · direct deposit · releases Sun Nov 8"</li><li>All owners: Money → To pay</li><li>One owner: the owner's name on the trip → the owner face</li></ul> | 4 → **0** (1 across owners) |
 | **m. Add a boat and its rates** | Long create form → edit page with 3 separate saves → another page for the calendar | + → **New boat** sheet (name, owner (required), region, category, guests, first rate's net) → Create. You land on the boat page with a "To go live" checklist. Each rate is a row: tap → net → Save; the guest price fills in from the margin. | 15+ over 3 pages → **6**, then 2–3 per row |
-| **n. Invite an owner** | Boats → Owners → New owner → form → Save → Move boats here → pick → Team → invite → role → Send | Boat page → Owner row → **Change** → New owner (name, email, phone, how they're paid, **Ask or Pre-approved**, "Invite to the portal" on) → Save. One save moves the boat, suggests and sets the nets, and sends the invite. | About 12 → **5** |
+| **n. Invite an owner** | Boats → Owners → New owner → form → Save → Move boats here → pick → Team → invite → role → Send | Boat page → Owner row → **Change** → New owner (name, email, phone, how they're paid (optional since 2026-11-09), **Ask or Pre-approved**, **Send invite**, on once an email is typed) → Save. One save moves the boat, suggests and sets the nets, and sends the invite. | About 12 → **5** |
 
 ### 6.2 The owner's jobs
 
@@ -459,8 +462,12 @@ only after the owner says yes, and the date is held while they decide.
 ### 7.3 How they're asked
 - **An email**, plus **a text** if the owner account agreed to texts
   (`owner_account.sms_consent_at`) and hasn't replied STOP (`sms_opted_out_at`).
-- **To whom:** the account's Owner and Manager members, or, with no members, the
-  account's contact email and phone (the existing `ownerPayRecipients` fallback).
+- **To whom:** the account's Owner and Manager members, and its contact email too
+  (since 2026-11-09, Luke's A11: everyone gets every request). The contact email sees
+  the pay only while nobody has joined; after that it reads like a Manager's, with no
+  pay. An address that is also a member's gets one email, as the member. The text goes
+  to the contact phone, and follows the contact email's rule: the pay only while nobody
+  has joined.
 - **The text:**
   > KOS Yachts: can Kismet do Sat Nov 28, 11 AM–3 PM, 8 guests (anniversary)? You'd earn
   > $2,400. Not booked yet. Answer by Fri 2:15 PM: kosyachts.com/o/x7Kq…
@@ -1230,7 +1237,9 @@ plus what only admins can do.
    links to that person's page (`TeamPanel memberHrefBase="/admin/people/"`); the owner
    portal's own Team page has no links.
 5. **Details:** row editing for kind, contact email and phone, how they're paid, Zelle
-   contact, **Agreed to texts** (with the date), admin notes.
+   contact, **Agreed to texts** (with the date), admin notes. The contact email's line
+   says it "Gets every booking request. Once someone has joined, it gets them without
+   the pay." (since 2026-11-09).
 6. **Timeline:** asks, answers, payouts, listing edits ("Rob updated Kismet's photos ·
    Nov 2").
 
@@ -1242,7 +1251,8 @@ month. No Team, no payout setup, no invite.
   for OKs".
 - A new owner: "No boats yet · Move a boat here".
 
-**Mobile:** one column, in the order above.
+**Mobile:** one column, in the order above, except that until someone joins the Team
+block (with the invite) comes first (since 2026-11-09).
 
 **The person page,** `/admin/people/[id]`, follows the same pattern (rebuilt 2026-10-30):
 - **Header** (glass, no photo)
@@ -1395,10 +1405,16 @@ uses.
 **The Set owner sheet** (from Change, or + → New owner): pick an existing owner, or
 create one. It asks for:
 - name, email and phone
-- how they're paid (direct deposit or Zelle)
+- how they're paid (direct deposit or Zelle), optional since 2026-11-09 (Luke's D1:
+  basic details first); Zelle still needs its contact
 - **Ask before each booking / Pre-approved** (required, no default)
-- "Invite to the portal" (on)
+- **Send invite** (on), shown once an email is typed
 - the suggested nets for each rate
+
+**New owner** (Add person, the + menu, the New boat form's owner picker) asks for the
+same basic details: name, type, contact email and phone, Zelle (optional) and notes.
+Since 2026-11-09 **Send invite** (on) shows once an email is typed, and the owner is
+invited straight away.
 
 One save moves the boat with `correctBoatOwner` or `changeBoatOwner`, sets the nets and
 sends the invite.
@@ -2538,8 +2554,8 @@ them:
 - **The Set owner sheet** opens from Change in the header. It takes an existing owner or
   a new one.
   - A new owner: name, person or business, email, phone, and how they're paid (direct
-    deposit, or Zelle with their Zelle). Invite to the portal is offered for a new owner
-    only.
+    deposit, or Zelle with their Zelle; optional since 2026-11-09). Send invite is
+    offered for a new owner only, once an email is typed.
   - Why it moves: a sale or a correction.
   - Owner approval, required with no default.
   - A net for each rate, suggested from its guest price.
@@ -2587,8 +2603,8 @@ them:
   NOT NULL. Type starts at Yacht. It doesn't ask for the first rate's net (9.13): rates
   are set on the boat page.
 - **The Set owner sheet**
-  - It offers Invite to the portal only for a new owner. An existing owner is invited
-    from the Team block on their owner face.
+  - It offers Send invite only for a new owner with an email. An existing owner is
+    invited from the Team block on their owner face.
   - Why it moves is required whenever the boat changes owner. It starts on "Filed under
     the wrong owner" for a boat with KOS fleet now, and has no default otherwise.
 - **Setting nets keeps a guest price set by hand, or one that had no net before.** So no
@@ -2644,10 +2660,12 @@ lists them:
 - **Who is asked (7.3)** is one function, `ownerRecipients`
   (`features/owner-accounts/queries/owner-recipients.reads.ts`, with the pure
   `pickOwnerRecipients`):
-  - Email goes to the account's Owner and Manager members, leaving out deactivated ones.
-    With nobody left, it goes to the account's contact email.
+  - Email goes to the account's Owner and Manager members, leaving out deactivated ones,
+    and to the account's contact email (since 2026-11-09), which sees the pay only when
+    nobody is left.
   - A text goes to the contact phone, only when `sms_consent_at` is set and
-    `sms_opted_out_at` isn't.
+    `sms_opted_out_at` isn't. It shows the pay only while nobody has joined
+    (`textSeesPay`), like the contact email.
   - Managers get the ask without the pay.
 - **The window (7.4):** `owner_answer_hours` more than 7 days out (Settings > Quotes and
   alerts, "Owner's answer window", default 24), 8 hours from 2 to 7 days, 2 hours under

@@ -43,6 +43,8 @@ export async function generateMetadata({
  * no team or payout setup. Two independent columns (GlassColumns): the boats,
  * the money and an owner's details (the long panel), then their team and
  * activity beside them. KOS fleet's short details take the team's place.
+ * On a phone the team comes first until someone joins, so the invite is the
+ * first thing there.
  */
 export default async function OwnerFacePage({ params }: { params: Promise<{ id: string }> }) {
   const [{ id }, session] = await Promise.all([params, requireAuth()]);
@@ -76,6 +78,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
 
         <GlassColumns
           split="7/5"
+          sideFirst={!account.isHouse && account.members.length === 0}
           side={
             <>
               {account.isHouse ? (

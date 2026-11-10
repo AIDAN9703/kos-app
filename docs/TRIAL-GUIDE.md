@@ -383,6 +383,40 @@ broker.
 → **⋯ → Deactivate**: the dialog lists their open trips, which "stay assigned to them".
 **Cancel**: keep the test broker active for the rest of this guide.
 
+**Owner setup and invites** (since 2026-11-09)
+
+**21. A new owner, invited with one save.** Yours: **+ → New owner** → Name `Trial
+Owner Co`, Type Business, Contact email a spare address of yours (like
+`you+owner@gmail.com`), nothing else. **Send invite** appears, on, once the email is
+typed → **Create owner**: "Owner created. Invite sent." The terminal prints the invite
+email. With no email there's no Send invite, and nobody is emailed.
+- The owner's page on a phone (or a narrow window): **Team**, with the open invite,
+  comes first; it moves back once someone joins.
+- The Contact email row reads "Gets every booking request. Once someone has joined, it
+  gets them without the pay."
+- A boat's **Change** (Set owner) → **New owner**: How they're paid says optional, and
+  saves left empty.
+
+**22. Accept it every way.** Open the invite's **Accept** link in a private window.
+- It says "The invite is for y•••@gmail.com", with **Email me a code** first. The code
+  goes to that address (the terminal prints it) → you're signed in, back on the invite,
+  and joined straight away, landing in **/owner**.
+- Try the others on more invites (Resend from the owner's Team, or a new owner each):
+  **Create a password** (name, phone optional, password; the email is the invited one,
+  partly hidden), **Continue with Google**, **Code by text**, **Sign in with a
+  password** and its **Forgot password?** (the emailed link's password form comes back
+  to the invite and joins).
+- Signed in as someone else (your own login) and opening an invite: "You're signed in
+  as …" and **Not you? Sign out**, which leaves you on the invite, signed out.
+
+**23. The contact email still gets requests.** With someone joined (step 22), move a
+test boat to Trial Owner Co (**Set owner**, Ask), then make a website request on it.
+The terminal prints the ask twice: to the person who joined, with "You earn", and to
+the contact email, without the pay (a text to the contact phone, if the company agreed
+to texts, leaves the pay out too).
+
+Afterwards, delete the test owner and logins (their **⋯**), as in step 18.
+
 ---
 
 ## 7. Try trip messaging

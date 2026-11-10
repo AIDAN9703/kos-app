@@ -268,7 +268,7 @@ const AuthForm = <T extends FieldValues>({
           {isSignIn && (
             <div className="-mt-1 text-right">
               <Link
-                href="/forgot-password"
+                href={withCallback("/forgot-password", callbackUrl)}
                 className="text-sm font-medium text-primary hover:underline"
               >
                 Forgot password?

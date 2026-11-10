@@ -1,6 +1,6 @@
 # KOS Yachts business rules
 
-_Status: **For Luke's sign-off** (updated 2026-11-06). Written from Aidan's answers in
+_Status: **For Luke's sign-off** (updated 2026-11-09). Written from Aidan's answers in
 `BUSINESS-MODEL.md`. The new app is built on these rules and is being tested; it isn't
 live yet. Where a rule is still open, the app uses the default shown, and section 16
 lists every one for Luke to confirm or change._
@@ -48,6 +48,13 @@ lists every one for Luke to confirm or change._
 - **2.3** **Owners.** Every boat has its real owner on record, a person or a company.
   - Most owners will never log in: KOS manages their boats. Any owner can be invited to
     the portal at any time.
+  - Setting up an owner asks for basic details only (2026-11-09, Luke's D1): a name, a
+    contact email and phone. How they're paid can come later. With an email, they're
+    invited straight away, and they can join by any way of signing in.
+  - Everyone at the owner gets every booking request (Luke's A11): its Owners and
+    Managers, and the company's contact email even after people join. Only Owners see
+    the pay; the contact email and the text to the contact phone see it only while
+    nobody has joined.
   - KOS is the owner of record for its own 2 boats, which have no owner pay.
 - **2.4** **Staff.** Super admins (Aidan and Luke), admins (the team) and brokers
   (sales, for their own clients). One person can hold several roles, and can also be a
@@ -312,7 +319,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
   portal, or staff record it for them (6.3).
 - **11.5** **The owner portal** is optional. Owners see their boats, calendar, upcoming
   trips ❓, earnings and payouts. They edit their boat details and net rates (3.4) and
-  block dates. Managers an owner adds see no money, but can answer requests.
+  block dates. Managers an owner adds see no money, but can answer requests. The
+  company's contact email gets every request too (2.3).
 - **11.6** Each owner gets a monthly statement. 1099s go through Stripe ⚖️.
 - **11.7** An owner agreement (rates, payout timing, cancellations, insurance) comes
   later. Until then, these rules apply.

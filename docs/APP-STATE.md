@@ -1,6 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-11-07** for messages on trips (sections 1, 4, 8, 9, 11 and 14),
+_Last checked: **2026-11-09** for owner setup and invites (sections 1, 6 and 10),
+**2026-11-07** for messages on trips (sections 1, 4, 8, 9, 11 and 14),
 **2026-11-06** for signing in (sections 1, 4, 8, 10, 11 and 14), and
 for adding brokers, captains and crew and deleting people (sections 1, 10, 11, 13 and 14),
 **2026-11-05** for brokers and their clients (sections 3, 5, 7, 8, 10, 11 and 13),
@@ -213,6 +214,30 @@ checked in the code, not assumed. Update the date when you check again._
   - **Not done:** Realtime isn't enabled on `redesign` yet, so nothing has streamed for
     real. Nobody has opened it in a browser, and Aidan and Luke haven't tried it
     (`docs/TRIAL-GUIDE.md` section 7).
+- **Owner setup and invites** (2026-11-09, Batch 6 of the people and roles plan;
+  BUSINESS-RULES 2.3, PORTALS 4.4, 7.3, 9.7 and 9.8; sections 6 and 10):
+  - New owner and Set owner ask for basic details only: how the owner is paid is
+    optional (Luke's D1). **Send invite** (on) shows once an email is typed, so the
+    owner is invited straight away; New owner invites too now.
+  - the company's contact email gets every request even after people join, without the
+    pay once someone has (Luke's A11)
+  - on a phone, the owner face shows Team first until someone joins
+  - the invite page offers every way in: a code to the invited email (the default),
+    Google, a code by text, a new password with the invited email (shown partly
+    hidden), or a password sign-in with Forgot password, whose link comes back to the
+    invite. Each comes back to the invite and joins straight away. Signed in as someone
+    else: "Not you? Sign out".
+  - No migration.
+  - The gate: typecheck passes, lint passes on the changed files, 2,518 unit tests in
+    225 files pass, the build passes, and the full database suite (47 files, 329 tests)
+    passes on a throwaway branch (`test/db/owner-invite.test.ts` new: New owner's invite,
+    a password sign-up and an emailed code from the invite that then join, someone else
+    signed in, and Forgot password's link back to the invite). The owner, money and
+    sign-in files (12 files, 112 tests) passed again after the contact phone's text
+    stopped showing the pay once someone has joined.
+  - **Not done:** nobody has opened the new invite page in a browser, and Aidan and Luke
+    haven't tried it (`docs/TRIAL-GUIDE.md`). The data move (boats from KOS fleet to
+    their real owners) is still a task for the team, with no code.
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -553,7 +578,11 @@ what's held, the extra is pulled back at once.
 **Owner records** are People's Owners pill. Each opens on its owner face,
 `/admin/people/owners/[id]` (section 11).
 - The face has the owner's boats, who's waiting on their OK, their payouts, their team
-  and invites, and their details, with how they're paid.
+  and invites, and their details, with how they're paid. On a phone, the team (with the
+  invite) comes first until someone joins (since 2026-11-09).
+- **New owner** (Add person, the + menu, the New boat form) asks for the name, type,
+  contact email and phone, Zelle (optional) and notes. Since 2026-11-09 Send invite (on)
+  shows once an email is typed, and the invite goes out with the save.
 - **Its Money** (since wave 5): the next payout, a row per trip in the same payout words
   owners see (8.7), Mark sent, Use $X or Set for owner pay to decide, and the payout
   history. KOS fleet's reads "Kept by KOS", with this month's fleet figures.
@@ -568,10 +597,10 @@ what's held, the extra is pulled back at once.
   - "It was filed under the wrong owner" fixes a mistake: every trip moves.
   - Either way, held pay is pulled back from the previous owner.
   - **The Set owner sheet** (since wave 3) does it from the boat page's Change, in one save:
-    - an existing owner or a new one (with how they're paid)
+    - an existing owner or a new one (how they're paid is optional since 2026-11-09)
     - why it moves, Ask or Pre-approved (required, no default), and a net for each rate
       (suggested from its guest price)
-    - Invite to the portal, for a new owner
+    - Send invite, for a new owner, once an email is typed
 
     A guest price set by hand, or one with no net before, stays as it is. Since wave 4,
     Move boats on the face asks for Ask or Pre-approved too, unless the boats move to
@@ -594,9 +623,10 @@ owner is asked before a booking.
   - a staff trip, when staff press Ask {owner} and send. Staff who already have the OK
     tick "I already have the owner's OK" and the button reads Send the quote.
   - a booked trip whose time, length, boat or owner pay changes, and Ask again
-- **Who:** email to the account's Owner and Manager members (not deactivated ones), or
-  the contact email with none. A text to the contact phone only if the account agreed to
-  texts and hasn't replied STOP. Managers' asks don't show the pay.
+- **Who:** email to the account's Owner and Manager members (not deactivated ones), and
+  the contact email too (since 2026-11-09). A text to the contact phone only if the
+  account agreed to texts and hasn't replied STOP. Managers' asks don't show the pay, and
+  nor do the contact email's or the text's once someone has joined.
 - **The deadline:** the Settings value "Owner's answer window" (default 24 hours) more
   than 7 days out, 8 hours from 2 to 7 days, 2 hours under 48 hours, and never later
   than 3 hours before the start. A reminder goes halfway. Texts wait for 8 AM to 9 PM,
@@ -912,7 +942,13 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
   only KOS fleet's own account isn't an owner here.
 - **A page they were on the way to comes first:** a booking, a trip email's link, an
   admin page opened while signed out, the owner invite, List your boat. The header's
-  Sign in lands in their area. The home page stays the home page.
+  Sign in lands in their area. The home page stays the home page. Forgot password keeps
+  that page too (since 2026-11-09): the emailed link's password form goes on to it.
+- **The owner invite** (since 2026-11-09) has its own ways in, on its page: a code to
+  the invited email, Google, a code by text, a new password with the invited email, a
+  password sign-in. The invited email stays on the server; the page shows it partly
+  hidden. Each comes back to the invite and joins at once; someone signed in with
+  another email gets "Not you? Sign out".
 - **Signed in already,** the sign-in, sign-up and forgot-password pages send them to
   the same place.
 - **A door that isn't theirs** (the broker portal, the owner portal, the captain

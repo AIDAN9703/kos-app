@@ -47,6 +47,16 @@ describe("finishLink", () => {
     ]);
   });
 
+  it("goes on to the page the link was asked from (an owner invite)", async () => {
+    const better = client({ error: null });
+    expect(
+      await finishLink(better, LINK, "Harbour-1!", "/owner-invite/tok123456789012345678?join=1")
+    ).toEqual({
+      kind: "signed-in",
+      href: "/after-sign-in?callbackUrl=%2Fowner-invite%2Ftok123456789012345678%3Fjoin%3D1",
+    });
+  });
+
   it("a used or expired link shows the expired card, and nothing signs in", async () => {
     const better = client({ error: { code: "INVALID_TOKEN", message: "Invalid token" } });
     expect(await finishLink(better, LINK, "Harbour-1!")).toEqual({ kind: "expired" });

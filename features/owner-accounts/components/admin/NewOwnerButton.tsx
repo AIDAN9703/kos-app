@@ -53,7 +53,7 @@ export function NewOwnerDialog({
       }
       toast({ title: result.message ?? "Owner created" });
       onOpenChange(false);
-      onCreated({ id: result.data, name: values.name.trim(), isHouse: false });
+      onCreated({ id: result.data.ownerAccountId, name: values.name.trim(), isHouse: false });
     });
   }
 
@@ -62,7 +62,7 @@ export function NewOwnerDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="New owner"
-      description="Someone (or a business) whose boats KOS manages. Nobody needs a login yet: invite them once their boats are moved over."
+      description="Someone (or a business) whose boats KOS manages. Basic details are enough; with an email, they're invited to the owner portal straight away."
       submitLabel="Create owner"
       savingLabel="Creating…"
       saving={pending}

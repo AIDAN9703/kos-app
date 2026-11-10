@@ -291,7 +291,7 @@ describe("AUTO (7.1, 7.11)", () => {
 });
 
 describe("who is asked (7.3)", () => {
-  it("leaves a deactivated member out, and falls back to the contact when no one is left", async () => {
+  it("leaves a deactivated member out; the contact email and text get the pay only when no one is left", async () => {
     const owner = await askingOwner();
     const active = await makeGuest();
     const gone = await makeGuest();
@@ -303,11 +303,41 @@ describe("who is asked (7.3)", () => {
       await tx.update(users).set({ banned: true }).where(eq(users.id, gone.userId));
     });
     const both = await ownerRecipients(db, owner.ownerAccountId);
-    expect(both.emails).toEqual([expect.objectContaining({ address: active.email, role: "MANAGER", seesPay: false })]);
+    expect(both.emails).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ address: active.email, role: "MANAGER", seesPay: false }),
+        expect.objectContaining({ address: owner.email, role: "CONTACT", seesPay: false }),
+      ])
+    );
+    expect(both.emails).toHaveLength(2);
+    expect(both.textSeesPay).toBe(false);
 
     await inTransaction((tx) => tx.update(users).set({ banned: true }).where(eq(users.id, active.userId)));
     const none = await ownerRecipients(db, owner.ownerAccountId);
     expect(none.emails).toEqual([expect.objectContaining({ address: owner.email, role: "CONTACT", seesPay: true })]);
+    expect(none.textSeesPay).toBe(true);
+  });
+});
+
+describe("the contact email after someone joins (A11)", () => {
+  it("still gets the ask, without the pay; the Owner who joined sees it", async () => {
+    const owner = await askingOwner({ texts: false });
+    const joined = await makeGuest();
+    await inTransaction((tx) =>
+      tx
+        .insert(ownerAccountMembers)
+        .values({ ownerAccountId: owner.ownerAccountId, userId: joined.userId, role: "OWNER" })
+    );
+    const req = await websiteRequest(owner.boat.boatId, daytime());
+    const asks = await messagesKeyed(`owner_ask:${req.tripBoatId}:`);
+    const payTo = (address: string) => {
+      const row = asks.find((m) => m.toAddress === address);
+      return (row?.data as { payload: { charter: { payCents: number | null } } } | undefined)?.payload
+        .charter.payCents;
+    };
+    expect(asks.map((m) => m.toAddress).sort()).toEqual([joined.email, owner.email].sort());
+    expect(payTo(owner.email)).toBeNull();
+    expect(payTo(joined.email)).toEqual(expect.any(Number));
   });
 });
 

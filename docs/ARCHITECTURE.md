@@ -1768,7 +1768,24 @@ Brokers never see economics or owner pay. Views drop those fields without
     opens the form, and setting a password with it proves the inbox it went to.
     `onPasswordReset` marks the email confirmed and turns the phone off.
   - The owner invite (`owner.invite`, `/owner-invite/<token>`): accepting needs a
-    sign-in with the invited address.
+    sign-in with the invited address. Since 2026-11-09 (Batch 6) its page signs in with
+    that address without showing it: `features/owner-accounts/invite-sign-in.data.ts`
+    reads the invited email from the token and calls Better Auth on the server
+    (`auth.api.sendVerificationOTP` and `signInEmailOTP` for a code, `signUpEmail` for a
+    new password), so the app's hooks run (3 codes per address per 10 minutes, the
+    breached-password check, the deactivated check) and `nextCookies` sets the session.
+    The HTTP route's per-caller limits don't apply to a server call, so the doors keep
+    their own per caller and per invite (`checkRateLimit`). Google, a code by text and a
+    password sign-in go through the browser as everywhere else. Every way in ends at
+    `/after-sign-in` with the invite (`?join=1`) as the page to come back to, and the
+    page joins at once when the signed-in email is the invited one. A sign-up there
+    skips the confirm-email step: joining confirms the email.
+  - Forgot password keeps `?callbackUrl=` (`withCallback`): the reset email's link
+    (Better Auth's `redirectTo`) lands on `/reset-password?callbackUrl=…`, and choosing
+    the password goes on through `/after-sign-in` to that page.
+  - The error words for Better Auth's codes (`authErrorMessage`, `codeErrorMessage`)
+    live in `features/auth/auth-errors.ts`, plain functions, so the browser's forms and
+    these server doors say the same thing.
   - Opening either signs nobody in. Choosing a password does: the form signs in with it
     straight after (Signing in, above).
 - Tests: `email-proof.test.ts` runs the app's own hooks, email settings, disabled paths

@@ -101,6 +101,8 @@ export interface OwnerInvitePreview {
   /** "j•••@gmail.com": enough to know which login to use. */
   maskedEmail: string;
   state: "OPEN" | "ACCEPTED" | "EXPIRED";
+  /** Whoever is signed in has the invited email (false signed out). */
+  forViewer: boolean;
 }
 
 /** What a payout line or history row was for: the trip, the boat and the day. */

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 import type { ActionResponse } from "@/shared/lib/types/types";
+import * as inviteSignIn from "./invite-sign-in.data";
 import * as ownersData from "./owner-accounts.data";
 
 /**
@@ -47,7 +48,7 @@ export async function createOwnerAccountAction(input: unknown) {
   return run(
     () => ownersData.createOwnerAccount(input),
     "Couldn't create the owner.",
-    "Owner created."
+    ({ invited }) => (invited === null ? "Owner created." : `Owner created. ${inviteMessage(invited)}`)
   );
 }
 
@@ -180,6 +181,29 @@ export async function removeMyMemberAction(memberId: string) {
 }
 
 // ── Invites ─────────────────────────────────────────────────────────────────
+
+/** Signing in from the invite page changes no owner, so nothing is refreshed. */
+async function signIn(work: () => Promise<void>, fallback: string): Promise<ActionResponse<null>> {
+  try {
+    await work();
+    return { success: true, data: null };
+  } catch (error) {
+    unstable_rethrow(error);
+    return actionError(error, fallback);
+  }
+}
+
+export async function sendInviteCodeAction(token: string) {
+  return signIn(() => inviteSignIn.sendInviteCode(token), "We couldn't send a code.");
+}
+
+export async function signInWithInviteCodeAction(token: string, code: string) {
+  return signIn(() => inviteSignIn.signInWithInviteCode(token, code), "We couldn't sign you in.");
+}
+
+export async function signUpFromInviteAction(token: string, input: unknown) {
+  return signIn(() => inviteSignIn.signUpFromInvite(token, input), "Couldn't create your account.");
+}
 
 export async function acceptOwnerInviteAction(token: string) {
   return run(

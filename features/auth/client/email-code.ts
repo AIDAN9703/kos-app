@@ -1,7 +1,7 @@
 "use client";
 
 import { authClient } from "@/shared/lib/auth/auth-client";
-import { DEACTIVATED_CODE, DEACTIVATED_MESSAGE } from "../deactivated";
+import { codeErrorMessage, type AuthError } from "../auth-errors";
 
 /**
  * Codes by email, from the browser (Better Auth's emailOTP, rate-limited on
@@ -10,28 +10,6 @@ import { DEACTIVATED_CODE, DEACTIVATED_MESSAGE } from "../deactivated";
  * in, or to change it. Each returns null on success, else what to tell the
  * person.
  */
-
-type AuthError = { code?: string; message?: string; status: number };
-
-/** What to tell the person for a code's error, by its code (exported for its test). */
-export function codeErrorMessage(error: AuthError, fallback: string): string {
-  if (error.status === 429)
-    return "Too many tries. Please wait a few minutes, then ask for a new code.";
-  switch (error.code) {
-    case "INVALID_OTP":
-      return "That code isn't right. Check the email and try again.";
-    case "OTP_EXPIRED":
-      return "That code has expired. Ask for a new one.";
-    case "TOO_MANY_ATTEMPTS":
-      return "Too many wrong codes. Ask for a new one.";
-    case "INVALID_EMAIL":
-      return "That email doesn't look right.";
-    case DEACTIVATED_CODE:
-      return DEACTIVATED_MESSAGE;
-    default:
-      return error.message || fallback;
-  }
-}
 
 /** The email change's answers, then the code's. */
 function emailChangeErrorMessage(error: AuthError, fallback: string): string {

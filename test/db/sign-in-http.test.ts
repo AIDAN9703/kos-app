@@ -100,8 +100,7 @@ const { default: AuthLayout } = await import("@/app/(auth)/layout");
 const { default: PasswordLinkLayout } = await import("@/app/(password-link)/layout");
 const { default: ResetPasswordPage } = await import("@/app/(password-link)/reset-password/page");
 const { afterSignInHref } = await import("@/features/auth/client/safe-redirect");
-const { authErrorMessage } = await import("@/features/auth/client/email-auth");
-const { codeErrorMessage } = await import("@/features/auth/client/email-code");
+const { authErrorMessage, codeErrorMessage } = await import("@/features/auth/auth-errors");
 const { signInHref } = await import("@/features/auth/sign-in-redirect");
 const { completeBookingPhoneProfile, verifyBookingPhoneCode } = await import(
   "@/features/auth/actions/booking-phone-auth"

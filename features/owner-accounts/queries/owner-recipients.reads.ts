@@ -19,7 +19,9 @@ export async function ownerRecipients(q: Queryable, ownerAccountId: string): Pro
     })
     .from(ownerAccounts)
     .where(eq(ownerAccounts.id, ownerAccountId));
-  if (!account || account.isHouse) return { emails: [], textTo: null, callPhone: null };
+  if (!account || account.isHouse) {
+    return { emails: [], textTo: null, textSeesPay: false, callPhone: null };
+  }
   const members = await q
     .select({
       email: users.email,

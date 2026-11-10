@@ -1,10 +1,10 @@
 # KOS — what's left to do
 
 The parked list, in rough priority order. `docs/APP-STATE.md` describes how things
-work; this file is what we've decided to do later. Last updated 2026-11-07, after waves 0
+work; this file is what we've decided to do later. Last updated 2026-11-09, after waves 0
 to 5 of the portal redesign (`docs/PORTALS.md` 13.1 and 13.3 to 13.7), the night UI
-pass, the People and sign-in pass, brokers and their clients, signing in, and messages
-on trips on branch `redesign`. Items the rebuild finished are listed at the end.
+pass, the People and sign-in pass, brokers and their clients, signing in, messages
+on trips, and owner setup and invites on branch `redesign`. Items the rebuild finished are listed at the end.
 
 ---
 
@@ -98,9 +98,11 @@ build, so nothing is blocked.
     the guest, not by adding +1. Say go and it gets written; you run it on the trial DB
     the usual way.
 
-- **The owner contact.** Should `owner_account.contact_email` and `contact_phone` follow
-  the main owner once they sign in? Until you decide:
-  - every email recipient, Managers too, gets the same answer link
+- **The owner contact.** The contact email is settled (Luke's A11, built 2026-11-09): it
+  keeps getting every request after people join, without the pay, and so does the text
+  to the contact phone. Still open: should
+  `contact_phone` follow the main owner once they sign in? Until you decide:
+  - every email recipient, Managers and the contact email too, gets the same answer link
   - whoever ticks "Text me future requests" turns texts on for the account's contact
     phone, which may not be theirs
   - the owner's **Contact details** and **Notifications** (text consent) in the account
@@ -175,6 +177,32 @@ build, so nothing is blocked.
     One line in `auth.ts` puts it back.
   - **Google's "This email already has an account"** on the sign-up page now says to
     sign in with a code by email, as the sign-in page does, not with a password.
+- **From owner setup and invites (Batch 6, 2026-11-09).** Each is built the way
+  described until you say otherwise:
+  - **The contact email sees the pay only until someone joins.** Before that it's the
+    only address the requests go to, as before; after, it reads like a Manager's.
+  - **The text to the contact phone follows the same rule.** It used to always show
+    "You'd earn"; now it leaves the pay out once someone has joined, so the contact's
+    email and text agree.
+  - **A new password made on the invite page skips the confirm-email code.** The invite
+    link counts as proof of the email (it is only ever emailed to that address), and
+    joining confirms it. So anyone holding the link can make a password login for the
+    invited email and join, without the inbox. If they leave before joining, the login
+    stays unconfirmed, like a normal sign-up's "Later".
+  - **The invite page starts on "Email me a code"** to the invited email, with Google,
+    Create a password, Sign in with a password and Code by text under it.
+  - **The invited email never reaches the browser.** The code and a new password are
+    sent from the server with the invite's link as the key; the page shows only
+    "j•••@gmail.com". Their per-caller limits are kept in each server's memory, like the
+    text sign-in's (Better Auth's per-address code limit still applies).
+  - **Joining is automatic only when coming back from signing in.** Someone already
+    signed in with the invited email who opens the link presses Join.
+  - **Google, a text code or a password with another email** lands on "Not you? Sign
+    out": the invite still works only for the invited email.
+  - **New owner invites straight away**, before any boat is moved to them: their portal
+    shows no boats until the team moves them.
+  - **New owner keeps an optional Zelle field.** Until money out changes (Batch 9), only
+    a super admin can add it later on the owner's page.
 - **Smaller ones from wave 5** (each built the way described, until you say otherwise):
   - Should an owner's own calendar read "Waiting on you" for their asks, instead of
     "Owner asked"?

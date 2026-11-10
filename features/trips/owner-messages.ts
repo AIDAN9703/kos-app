@@ -64,8 +64,9 @@ export function ownerMessages<T extends OwnerCharterTemplate>(i: {
       dedupeKey: `${i.dedupeKey}:to:${phone}`,
       channel: "SMS",
       template: i.template,
-      // The contact phone is the account's own: it sees the pay.
-      data: i.data(ownerCharterNote(i.facts, { name: null, seesPay: true, url: i.url })),
+      data: i.data(
+        ownerCharterNote(i.facts, { name: null, seesPay: i.recipients.textSeesPay, url: i.url })
+      ),
       to: { address: phone, name: null },
       audience: "owner",
       links,

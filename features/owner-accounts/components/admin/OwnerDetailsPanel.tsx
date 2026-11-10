@@ -269,7 +269,11 @@ export function OwnerDetailsPanel({
         label="Contact email"
         fields={[{ key: "contactEmail", label: "Contact email", type: "email" }]}
         values={{ contactEmail: account.contactEmail }}
-        description={account.isHouse ? undefined : "Where invites and requests go."}
+        description={
+          account.isHouse
+            ? undefined
+            : "Gets every booking request. Once someone has joined, it gets them without the pay."
+        }
         onSave={save}
       />
       <EditableField

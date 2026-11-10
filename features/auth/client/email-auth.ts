@@ -3,31 +3,13 @@
 import { authClient } from "@/shared/lib/auth/auth-client";
 import type { SignInData, SignUpData } from "@/features/_validation/validations";
 import type { ActionResponse } from "@/shared/lib/types/types";
-import { DEACTIVATED_CODE, DEACTIVATED_MESSAGE } from "../deactivated";
+import { authErrorMessage } from "../auth-errors";
 import { afterSignInHref, withCallback } from "./safe-redirect";
 
 /**
  * Email sign-in, sign-up and Google, called from the browser so every attempt
  * goes through Better Auth's endpoint and its shared rate limit.
  */
-
-type AuthError = { code?: string; message?: string; status: number };
-
-/** What to tell the person for a password sign-in or sign-up error, by its code (exported for its test). */
-export function authErrorMessage(error: AuthError, fallback: string): string {
-  if (error.status === 429) return "Too many attempts. Please wait a minute and try again.";
-  switch (error.code) {
-    case "INVALID_EMAIL_OR_PASSWORD":
-      return "That email and password don't match.";
-    case "USER_ALREADY_EXISTS":
-    case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
-      return "An account with this email already exists. Sign in instead.";
-    case DEACTIVATED_CODE:
-      return DEACTIVATED_MESSAGE;
-    default:
-      return error.message || fallback;
-  }
-}
 
 /** A password sign-in. */
 export async function signInWithEmail(

@@ -9,7 +9,13 @@ import * as payoutUseCases from "@/features/owner-payouts/use-cases";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { assertCan, assertSignedIn, can, type SessionUser } from "@/shared/lib/utils/auth-utils";
+import {
+  assertCan,
+  assertSignedIn,
+  can,
+  getSession,
+  type SessionUser,
+} from "@/shared/lib/utils/auth-utils";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { assertMyOwnerRole, getMyOwnerContext, isMyOwner } from "./owner-access";
@@ -26,6 +32,7 @@ import type {
 import {
   inviteSchema,
   moveBoatsSchema,
+  newOwnerSchema,
   ownerAccountSchema,
   ownerRoleSchema,
   setBoatOwnerSchema,
@@ -142,14 +149,31 @@ async function readOwnerAccount(accountId: string): Promise<OwnerAccountDetail |
 /** One read per request: the page and its tab title share it. */
 export const getOwnerAccount = cache(readOwnerAccount);
 
-export async function createOwnerAccount(input: unknown): Promise<string> {
+/**
+ * The New owner sheet's save: the owner, their Zelle if typed, then the
+ * invite to their contact email when it's asked for. `invited` is null when
+ * none was asked for, else whether the email went.
+ */
+export async function createOwnerAccount(
+  input: unknown
+): Promise<{ ownerAccountId: string; invited: boolean | null }> {
   const me = await assertCan({ owner: ["edit"] });
-  const { zelleContact, ...details } = parseOrThrow(ownerAccountSchema, input);
-  const accountId = await accountsService.createAccount(details);
-  if (await zelleChanged(accountId, zelleContact)) {
-    await saveZelle(me, accountId, zelleContact ?? null);
+  const { zelleContact, invite, ...details } = parseOrThrow(newOwnerSchema, input);
+  const ownerAccountId = await accountsService.createAccount(details);
+  if (await zelleChanged(ownerAccountId, zelleContact)) {
+    await saveZelle(me, ownerAccountId, zelleContact ?? null);
   }
-  return accountId;
+  const invited =
+    invite && details.contactEmail
+      ? await sendInvite({
+          accountId: ownerAccountId,
+          email: details.contactEmail,
+          role: "OWNER",
+          inviter: me,
+          fromKos: true,
+        })
+      : null;
+  return { ownerAccountId, invited };
 }
 
 /** Changing an existing owner's Zelle is a super admin's (payout:manage); checked before anything saves. */
@@ -216,7 +240,7 @@ export async function setOwnerTextsAgreed(
 /**
  * The Set owner sheet's save (PORTALS 9.8): the owner picked or created, the
  * boat moved, Ask or Pre-approved, and the nets, in one transaction
- * (setBoatOwner). Then, for a new owner with "Invite to the portal" on, the
+ * (setBoatOwner). Then, for a new owner with Send invite on (and an email), the
  * invite email. `invited` is null when none was asked for.
  */
 export async function setBoatOwner(
@@ -342,9 +366,14 @@ export async function removeMyMember(memberId: string): Promise<void> {
 
 // ── Invites ─────────────────────────────────────────────────────────────────
 
-/** What the invite page shows; anyone with the link may see it. */
+/**
+ * What the invite page shows; anyone with the link may see it. It says
+ * whether whoever is signed in has the invited email, never what it is.
+ */
 export async function previewOwnerInvite(token: string): Promise<OwnerInvitePreview | null> {
-  return token.length >= 20 ? accountsService.previewInvite(token) : null;
+  if (token.length < 20) return null;
+  const session = await getSession();
+  return accountsService.previewInvite(token, session?.user.email ?? null);
 }
 
 export async function acceptOwnerInvite(token: string): Promise<void> {

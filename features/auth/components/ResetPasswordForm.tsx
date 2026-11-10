@@ -10,7 +10,7 @@ import { Label } from "@/shared/components/ui/label";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { passwordSchema } from "@/shared/lib/validation/common";
 import { toast } from "@/shared/lib/hooks/use-toast";
-import { afterSignInHref } from "../client/safe-redirect";
+import { afterSignInHref, withCallback } from "../client/safe-redirect";
 import { DEACTIVATED_MESSAGE, isDeactivatedCode } from "../deactivated";
 import { AuthCard } from "./AuthCard";
 
@@ -47,12 +47,13 @@ type LinkOutcome =
  * Better Auth's resetPassword saves the password (and signs the login out
  * everywhere), then signIn.email with it signs this browser in, both from
  * the browser so their rate limits count; /after-sign-in then takes the
- * person to their own area.
+ * person on to `callbackUrl` (same site only), else their own area.
  */
 export async function finishLink(
   client: LinkClient,
   link: ResetLinkProps,
-  password: string
+  password: string,
+  callbackUrl: string | null = null
 ): Promise<LinkOutcome> {
   const reset = await client.resetPassword({ newPassword: password, token: link.token });
   if (reset.error) {
@@ -63,7 +64,7 @@ export async function finishLink(
     };
   }
   const signIn = await client.signIn.email({ email: link.email, password });
-  if (!signIn.error) return { kind: "signed-in", href: afterSignInHref() };
+  if (!signIn.error) return { kind: "signed-in", href: afterSignInHref(callbackUrl) };
   if (isDeactivatedCode(signIn.error.code)) return { kind: "message", text: DEACTIVATED_MESSAGE };
   return { kind: "saved" };
 }
@@ -76,10 +77,13 @@ export async function finishLink(
 export default function ResetPasswordForm({
   link,
   signedInAs = null,
+  callbackUrl = null,
 }: {
   link: ResetLinkProps | null;
   /** Someone else signed in in this browser: their email. */
   signedInAs?: string | null;
+  /** The page to go on to once signed in (an owner invite's Forgot password). */
+  callbackUrl?: string | null;
 }) {
   const router = useRouter();
   const [password, setPassword] = useState("");
@@ -96,12 +100,18 @@ export default function ResetPasswordForm({
           Reset links work once, for one hour. Request a new one and use the latest email.
         </p>
         <p className="mt-6 text-center text-sm">
-          <Link href="/forgot-password" className="font-medium text-primary hover:underline">
+          <Link
+            href={withCallback("/forgot-password", callbackUrl)}
+            className="font-medium text-primary hover:underline"
+          >
             Send a new link
           </Link>
         </p>
         <p className="mt-2 text-center text-sm">
-          <Link href="/sign-in" className="font-medium text-primary hover:underline">
+          <Link
+            href={withCallback("/sign-in", callbackUrl)}
+            className="font-medium text-primary hover:underline"
+          >
             Sign in with a code instead
           </Link>
         </p>
@@ -123,7 +133,7 @@ export default function ResetPasswordForm({
 
     setIsSubmitting(true);
     setError(null);
-    const outcome = await finishLink(authClient, link, password);
+    const outcome = await finishLink(authClient, link, password, callbackUrl);
     if (outcome.kind === "signed-in") {
       // Stays busy while /after-sign-in sends them on.
       router.push(outcome.href);
@@ -135,7 +145,7 @@ export default function ResetPasswordForm({
     else if (outcome.kind === "message") setError(outcome.text);
     else {
       toast({ title: "Password saved", description: "Sign in with your new password." });
-      router.push("/sign-in");
+      router.push(withCallback("/sign-in", callbackUrl));
     }
   };
 

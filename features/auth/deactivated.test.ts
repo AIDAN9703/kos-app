@@ -1,12 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { isClientModule, modulesReachedFrom } from "@/test/module-graph";
 import { DEACTIVATED_CODE, DEACTIVATED_MESSAGE, isDeactivatedCode } from "./deactivated";
 
-// The browser's code and password calls: only their error maps are read here.
-vi.mock("@/shared/lib/auth/auth-client", () => ({ authClient: {} }));
-
-const { codeErrorMessage } = await import("./client/email-code");
-const { authErrorMessage } = await import("./client/email-auth");
+const { authErrorMessage, codeErrorMessage } = await import("./auth-errors");
 const { googleErrorMessage } = await import("./client/google-error");
 
 /**

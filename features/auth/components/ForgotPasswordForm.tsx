@@ -7,9 +7,19 @@ import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
 import { authClient } from "@/shared/lib/auth/auth-client";
+import { withCallback } from "../client/safe-redirect";
 import { AuthCard } from "./AuthCard";
 
-export default function ForgotPasswordForm() {
+/**
+ * Asks for the password email. The link in it keeps `callbackUrl` (same
+ * site only), so choosing the password ends back on that page.
+ */
+export default function ForgotPasswordForm({
+  callbackUrl = null,
+}: {
+  callbackUrl?: string | null;
+}) {
+  const signInHref = withCallback("/sign-in", callbackUrl);
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +31,7 @@ export default function ForgotPasswordForm() {
     setError(null);
     const result = await authClient.requestPasswordReset({
       email: email.trim().toLowerCase(),
-      redirectTo: "/reset-password",
+      redirectTo: withCallback("/reset-password", callbackUrl),
     });
     setIsSubmitting(false);
     if (result.error?.status === 429) {
@@ -40,7 +50,7 @@ export default function ForgotPasswordForm() {
           sent a link to choose a new password. It works for one hour.
         </p>
         <p className="mt-6 text-center text-sm">
-          <Link href="/sign-in" className="font-medium text-primary hover:underline">
+          <Link href={signInHref} className="font-medium text-primary hover:underline">
             Back to sign in
           </Link>
         </p>
@@ -77,7 +87,7 @@ export default function ForgotPasswordForm() {
       </form>
       <p className="mt-6 text-center text-sm text-gray-500">
         Remembered it?{" "}
-        <Link href="/sign-in" className="font-medium text-primary hover:underline">
+        <Link href={signInHref} className="font-medium text-primary hover:underline">
           Sign in
         </Link>
       </p>

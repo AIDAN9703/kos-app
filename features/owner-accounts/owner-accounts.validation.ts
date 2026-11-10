@@ -63,6 +63,14 @@ export const ownerAccountSchema = z.object({
   adminNotes: optionalText(2000),
 });
 
+/**
+ * The New owner sheet: who they are, with their Zelle optional (how they're
+ * paid can wait), and whether the invite goes out now (it needs the email).
+ */
+export const newOwnerSchema = ownerAccountSchema.extend({
+  invite: z.boolean().default(false),
+});
+
 export const inviteSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter their email"),
   role: ownerRoleSchema,
@@ -115,10 +123,11 @@ export const voidPayoutSchema = z.object({
 });
 
 /**
- * The Set owner sheet (PORTALS 9.8): an existing owner, or a new one with how
- * they're paid; Ask or Pre-approved with no default (7.1); sale or correction
- * when the boat changes owner (the use case asks for it then); the nets; and
- * whether a new owner is invited to the portal.
+ * The Set owner sheet (PORTALS 9.8): an existing owner, or a new one with
+ * basic details (how they're paid is optional, and Zelle needs its contact);
+ * Ask or Pre-approved with no default (7.1); sale or correction when the boat
+ * changes owner (the use case asks for it then); the nets; and whether a new
+ * owner is invited to the portal.
  */
 export const setBoatOwnerSchema = z
   .object({
@@ -149,7 +158,6 @@ export const setBoatOwnerSchema = z
     if (v.ownerAccountId !== null) return;
     const add = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
     if (!v.name || v.name.length < 2) add("name", "Give the owner a name");
-    if (!v.paidBy) add("paidBy", "Say how they're paid");
     if (v.paidBy === "ZELLE" && !v.zelleContact) add("zelleContact", "Enter the email or phone their Zelle uses");
     if (v.invite && !v.contactEmail) add("contactEmail", "The invite goes to this email");
   });

@@ -477,7 +477,22 @@ function maskEmail(email: string): string {
   return `${local.slice(0, 1)}•••@${domain ?? ""}`;
 }
 
-export async function previewInvite(token: string): Promise<OwnerInvitePreview | null> {
+/** What an invite's state is now. */
+function inviteState(invite: {
+  acceptedAt: Date | null;
+  expiresAt: Date;
+}): OwnerInvitePreview["state"] {
+  return invite.acceptedAt ? "ACCEPTED" : invite.expiresAt < new Date() ? "EXPIRED" : "OPEN";
+}
+
+/**
+ * What the invite page shows. `viewerEmail` is the signed-in person's (null
+ * signed out): the page learns only whether it's the invited one.
+ */
+export async function previewInvite(
+  token: string,
+  viewerEmail: string | null
+): Promise<OwnerInvitePreview | null> {
   const invite = await inviteByToken(token);
   if (!invite) return null;
   return {
@@ -491,8 +506,28 @@ export async function previewInvite(token: string): Promise<OwnerInvitePreview |
       : null,
     role: invite.role,
     maskedEmail: maskEmail(invite.email),
-    state: invite.acceptedAt ? "ACCEPTED" : invite.expiresAt < new Date() ? "EXPIRED" : "OPEN",
+    state: inviteState(invite),
+    forViewer: viewerEmail !== null && invite.email === viewerEmail.trim().toLowerCase(),
   };
+}
+
+/**
+ * The invited email of an open invite, for signing in from its page. It
+ * never goes to the browser: the page shows it partly hidden.
+ */
+export async function openInviteEmail(token: string): Promise<string> {
+  const invite = await inviteByToken(token);
+  if (!invite) throw new UserFacingError("This invite link isn't valid.", 404);
+  refuseClosed(invite);
+  return invite.email;
+}
+
+/** Refuses an invite that's been used or has run out. */
+function refuseClosed(invite: { acceptedAt: Date | null; expiresAt: Date }): void {
+  const state = inviteState(invite);
+  if (state === "ACCEPTED") throw new UserFacingError("This invite has already been used.", 409);
+  if (state === "EXPIRED")
+    throw new UserFacingError("This invite has expired. Ask for a new one.", 409);
 }
 
 /**
@@ -508,10 +543,7 @@ export async function acceptInvite(
 ): Promise<string> {
   const invite = await inviteByToken(token);
   if (!invite) throw new UserFacingError("This invite link isn't valid.", 404);
-  if (invite.acceptedAt) throw new UserFacingError("This invite has already been used.", 409);
-  if (invite.expiresAt < new Date()) {
-    throw new UserFacingError("This invite has expired. Ask for a new one.", 409);
-  }
+  refuseClosed(invite);
   if (invite.email !== user.email.trim().toLowerCase()) {
     throw new UserFacingError(
       `This invite is for ${maskEmail(invite.email)}. Sign in with that email to accept it.`,

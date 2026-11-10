@@ -3,6 +3,7 @@
 import { SegmentedPills } from "@/shared/admin/filters";
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
+import { Switch } from "@/shared/components/ui/switch";
 import { Textarea } from "@/shared/components/ui/textarea";
 import { OWNER_KIND_LABELS } from "../../owner-accounts.constants";
 import type { OwnerAccountKind } from "../../owner-accounts.types";
@@ -14,6 +15,8 @@ export interface OwnerFormValues {
   contactPhone: string;
   zelleContact: string;
   adminNotes: string;
+  /** Email them an invite to the owner portal (only with a contact email). */
+  invite: boolean;
 }
 
 export const EMPTY_OWNER: OwnerFormValues = {
@@ -23,11 +26,12 @@ export const EMPTY_OWNER: OwnerFormValues = {
   contactPhone: "",
   zelleContact: "",
   adminNotes: "",
+  invite: true,
 };
 
-/** The form values as the server expects them. */
+/** The form values as the server expects them: the invite goes only with an email. */
 export function ownerInput(v: OwnerFormValues) {
-  return v;
+  return { ...v, invite: v.invite && v.contactEmail.trim() !== "" };
 }
 
 const KINDS = (Object.keys(OWNER_KIND_LABELS) as OwnerAccountKind[]).map((k) => ({
@@ -35,7 +39,10 @@ const KINDS = (Object.keys(OWNER_KIND_LABELS) as OwnerAccountKind[]).map((k) => 
   label: OWNER_KIND_LABELS[k],
 }));
 
-/** Who the owner is, how to reach them, and how KOS pays them. */
+/**
+ * Who the owner is and how to reach them, basic details only: their Zelle is
+ * optional, and Send invite (on) shows once an email is typed.
+ */
 export function OwnerForm({
   values,
   onChange,
@@ -77,7 +84,7 @@ export function OwnerForm({
           label="Contact email"
           htmlFor="owner-email"
           optional
-          hint="Where invites and requests go."
+          hint="Gets every booking request, and the invite."
           error={errors.contactEmail?.[0]}
         >
           <Input
@@ -105,11 +112,26 @@ export function OwnerForm({
           />
         </Field>
       </div>
+      {values.contactEmail.trim() ? (
+        <label className="flex items-center justify-between gap-3">
+          <span className="flex flex-col">
+            <span className="text-sm font-medium text-foreground">Send invite</span>
+            <span className="text-xs text-muted-foreground">
+              We email them an invite to the owner portal.
+            </span>
+          </span>
+          <Switch
+            checked={values.invite}
+            onCheckedChange={(invite) => onChange({ ...values, invite })}
+            aria-label="Send invite"
+          />
+        </label>
+      ) : null}
       <Field
         label="Zelle"
         htmlFor="owner-zelle"
         optional
-        hint="The email or phone their Zelle uses, if they're paid by Zelle. Direct deposit is set up by the owner in their portal, on Stripe's site."
+        hint="The email or phone their Zelle uses, if they're paid by Zelle. It can wait: direct deposit is set up by the owner in their portal, on Stripe's site."
         error={errors.zelleContact?.[0]}
       >
         <Input
