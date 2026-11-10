@@ -20,6 +20,8 @@ export const tripBoats = pgTable("trip_boat", {
   ownerPayCents: cents("owner_pay_cents"),                    // null = not set; the app never sets it on a house boat, and a house boat's counts as 0
   ownerPaySetAt: ts("owner_pay_set_at"),                      // last decision on owner pay; gates payouts (phase 0 semantics)
   ownerPaySetByUserId: uuid("owner_pay_set_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  ownerPayReleasedAt: ts("owner_pay_released_at"),            // a super admin released it (B37); stands while owner_pay_set_at isn't later
+  ownerPayReleasedByUserId: uuid("owner_pay_released_by_user_id").references(() => users.id, { onDelete: "set null" }),
   captainUserId: uuid("captain_user_id").references(() => users.id, { onDelete: "set null" }),
   captainCostCents: cents("captain_cost_cents"),
   ownerConfirmedAt: ts("owner_confirmed_at"),

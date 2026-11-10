@@ -42,6 +42,8 @@ import {
   type PayoutFact,
   type PayoutHold,
 } from "@/shared/money";
+import { bankApproval, payoutSetupFrom, zelleApproval } from "../domain/payout-approval";
+import { standingRelease } from "../domain/release";
 import type { OwnerPayoutSetup, PayoutLine, PayoutRecord } from "../payout.types";
 
 /**
@@ -92,6 +94,10 @@ export interface PayoutAccount {
   stripePayoutsEnabled: boolean;
   stripeBankLast4: string | null;
   directDepositSince: Date | null;
+  approvedZelleContact: string | null;
+  approvedStripeAccountId: string | null;
+  approvedBankLast4: string | null;
+  payoutApprovedAt: Date | null;
 }
 
 const accountColumns = {
@@ -106,6 +112,10 @@ const accountColumns = {
   stripePayoutsEnabled: ownerAccounts.stripePayoutsEnabled,
   stripeBankLast4: ownerAccounts.stripeBankLast4,
   directDepositSince: ownerAccounts.directDepositSince,
+  approvedZelleContact: ownerAccounts.approvedZelleContact,
+  approvedStripeAccountId: ownerAccounts.approvedStripeAccountId,
+  approvedBankLast4: ownerAccounts.approvedBankLast4,
+  payoutApprovedAt: ownerAccounts.payoutApprovedAt,
 };
 
 export async function getPayoutAccount(q: Queryable, id: string): Promise<PayoutAccount | null> {
@@ -133,23 +143,6 @@ export function canReceive(o: {
   return Boolean(o.stripeAccountId) && o.stripePayoutsEnabled && !o.isHouse;
 }
 
-/** How an owner gets paid, as the owner portal and the admin owner page show it. */
-export function payoutSetupFrom(row: {
-  payoutMethod: "STRIPE" | "ZELLE" | null;
-  zelleContact: string | null;
-  stripeAccountId: string | null;
-  stripePayoutsEnabled: boolean;
-  stripeBankLast4: string | null;
-}): OwnerPayoutSetup {
-  return {
-    payoutMethod: row.payoutMethod,
-    zelleContact: row.zelleContact,
-    stripeStarted: Boolean(row.stripeAccountId),
-    stripeReady: Boolean(row.stripeAccountId) && row.stripePayoutsEnabled,
-    stripeBankLast4: row.stripeBankLast4,
-  };
-}
-
 /** The owner's payout setup. AccessDenied 404 when there's no such owner. */
 export async function getPayoutSetup(
   q: Queryable,
@@ -158,6 +151,32 @@ export async function getPayoutSetup(
   const account = await getPayoutAccount(q, ownerAccountId);
   if (!account) throw new AccessDenied("Owner not found", 404);
   return payoutSetupFrom(account);
+}
+
+/**
+ * Owners with a Zelle or a ready bank a super admin hasn't approved as it
+ * stands (payout-approval.ts says the same in code), with when the account
+ * last changed. KOS fleet is never paid out.
+ */
+export async function accountsAwaitingApproval(
+  q: Queryable
+): Promise<(PayoutAccount & { updatedAt: Date })[]> {
+  return q
+    .select({ ...accountColumns, updatedAt: ownerAccounts.updatedAt })
+    .from(ownerAccounts)
+    .where(
+      and(
+        eq(ownerAccounts.isHouse, false),
+        sql`(
+          (${ownerAccounts.zelleContact} is not null and (${ownerAccounts.payoutApprovedAt} is null
+            or ${ownerAccounts.approvedZelleContact} is distinct from ${ownerAccounts.zelleContact}))
+          or (${ownerAccounts.stripeAccountId} is not null and ${ownerAccounts.stripePayoutsEnabled}
+            and (${ownerAccounts.payoutApprovedAt} is null
+              or ${ownerAccounts.approvedStripeAccountId} is distinct from ${ownerAccounts.stripeAccountId}
+              or ${ownerAccounts.approvedBankLast4} is distinct from ${ownerAccounts.stripeBankLast4})))`
+      )
+    )
+    .orderBy(asc(ownerAccounts.name));
 }
 
 /** Owners that can receive direct deposit (method chosen or not: held money still goes out). */
@@ -347,11 +366,19 @@ async function loadLines(q: Queryable, where: SQL | undefined, now: Date): Promi
       endsAt: tripBoats.endsAt,
       timezone: tripTimezoneSql,
       ownerPayCents: tripBoats.ownerPayCents,
+      ownerPaySetAt: tripBoats.ownerPaySetAt,
+      ownerPayReleasedAt: tripBoats.ownerPayReleasedAt,
       isHouse: ownerAccounts.isHouse,
       payoutMethod: ownerAccounts.payoutMethod,
+      zelleContact: ownerAccounts.zelleContact,
       stripeAccountId: ownerAccounts.stripeAccountId,
       stripePayoutsEnabled: ownerAccounts.stripePayoutsEnabled,
+      stripeBankLast4: ownerAccounts.stripeBankLast4,
       directDepositSince: ownerAccounts.directDepositSince,
+      approvedZelleContact: ownerAccounts.approvedZelleContact,
+      approvedStripeAccountId: ownerAccounts.approvedStripeAccountId,
+      approvedBankLast4: ownerAccounts.approvedBankLast4,
+      payoutApprovedAt: ownerAccounts.payoutApprovedAt,
     })
     .from(tripBoats)
     .innerJoin(trips, eq(trips.id, tripBoats.tripId))
@@ -394,6 +421,8 @@ async function loadLines(q: Queryable, where: SQL | undefined, now: Date): Promi
 
   return rows.map((r) => {
     const hold = holds.get(r.tripBoatId) ?? null;
+    const autoPaid = autoPaidFor(r);
+    const bankApproved = bankApproval(r) === "APPROVED";
     return {
       tripBoatId: r.tripBoatId,
       tripId: r.tripId,
@@ -411,7 +440,10 @@ async function loadLines(q: Queryable, where: SQL | undefined, now: Date): Promi
       }),
       hold,
       payable: hold === null && payoutReleasable({ boatEndsAt: r.endsAt, now }),
-      autoPaid: autoPaidFor(r),
+      autoPaid,
+      releasedAt: standingRelease(r),
+      payeeApproved: autoPaid ? bankApproved : zelleApproval(r) === "APPROVED",
+      bankApproved,
       isHouse: r.isHouse,
       suggestedAfterCancelCents: suggestionFor(hold, r.ownerPayCents, money.get(r.tripId)),
     };

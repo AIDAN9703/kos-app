@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
 import { Field } from "@/shared/components/ui/field";
 import {
@@ -37,9 +38,12 @@ import {
   payoutLineWords,
   type AdminPayoutWords,
 } from "../domain/admin-payout-words";
+import { toReleaseCents } from "../domain/release";
 import { voidOwnerPayoutAction } from "../owner-payouts.actions";
 import type { OwnerPayoutSetup, PayoutLine, PayoutRecord } from "../payout.types";
+import { ApprovePayoutButton } from "./ApprovePayoutButton";
 import { MarkSentButton } from "./MarkSentButton";
+import { ReleasePayButton } from "./ReleasePayButton";
 
 const money = (cents: number) => formatCentsAsCurrency(cents);
 /** Payouts are recorded on KOS's home clock. */
@@ -89,8 +93,9 @@ interface Row {
 
 /**
  * The next payout that's coming: the soonest day, today or later, owner pay
- * goes out (set, held, releasing or Zelle due), and what goes out that day.
- * Null with none. A Zelle already late is its own row, with Mark sent.
+ * goes out (set, held, released or Zelle due), and what goes out that day.
+ * Null with none. A Zelle already late is its own row, with Mark sent;
+ * direct deposit not released yet has no day.
  */
 function nextPayout(rows: readonly Row[], now: Date): { on: LocalDate; cents: number } | null {
   const coming = rows.filter(
@@ -109,28 +114,32 @@ function nextPayout(rows: readonly Row[], now: Date): { on: LocalDate; cents: nu
 }
 
 /**
- * The owner face's Money (PORTALS 9.7): the next payout, then a row per trip
- * boat whose pay is still in play, each in the payout words (8.7), then the
- * payouts so far. Each sum is said once: the next payout only when there's
- * more than one row for it to pick from, and money held in their Stripe or
- * on its way stays on its trip's row above until it lands, so Payouts lists
- * what has left (paid, failed, reversed). A Zelle that's due has Mark sent
- * (the one Zelle dialog); pay waiting on a decision has Use $480 and Set.
- * Direct deposit goes out on its own. A payout recorded by mistake is voided
- * with a correcting row: the history keeps both. Mark sent and Void are a
- * super admin's (`payouts.canManage`). Every owner's list of what's due
- * lives in Money > To pay.
+ * The owner face's Money (PORTALS 9.7): a new or changed Zelle or bank
+ * waiting for approval, with Approve (B39); the next payout, then a row per
+ * trip boat whose pay is still in play, each in the payout words (8.7), then
+ * the payouts so far. Each sum is said once: the next payout only when
+ * there's more than one row for it to pick from, and money held in their
+ * Stripe or on its way stays on its trip's row above until it lands, so
+ * Payouts lists what has left (paid, failed, reversed). A Zelle that's due
+ * has Mark sent (the one Zelle dialog); direct deposit to release has
+ * Release (B37), once their bank is approved; pay waiting on a decision has
+ * Use $480 and Set. A payout recorded by mistake is voided with a
+ * correcting row: the history keeps both. Approve, Release, Mark sent and
+ * Void are a super admin's (`payouts.canManage`). Every owner's list of
+ * what's due lives in Money > To pay.
  *
  * KOS fleet isn't paid out: its Money is "Kept by KOS", what KOS keeps on
  * fleet boats this month (Money > Report's KOS fleet column).
  */
 export function OwnerPayoutsPanel({
+  ownerAccountId,
   ownerName,
   isHouse,
   setup,
   payouts,
   keptByKos,
 }: {
+  ownerAccountId: string;
   ownerName: string;
   isHouse: boolean;
   setup: OwnerPayoutSetup;
@@ -238,6 +247,30 @@ export function OwnerPayoutsPanel({
         )
       ) : (
         <>
+          {setup.waiting.length > 0 ? (
+            // One message and one button: what waits, and Approve for a super admin.
+            <Notice title="Waiting for a super admin's approval" className="text-sm">
+              <div className="mt-1 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+                <div className="min-w-0">
+                  {setup.waiting.map((line) => (
+                    <p key={line} className="text-muted-foreground">
+                      {line}
+                    </p>
+                  ))}
+                  <p className="text-xs text-muted-foreground">Nothing is paid to it until then.</p>
+                </div>
+                {payouts.canManage ? (
+                  <ApprovePayoutButton
+                    ownerAccountId={ownerAccountId}
+                    ownerName={ownerName}
+                    waiting={setup.waiting}
+                    seen={{ zelleContact: setup.zelleContact, bankLast4: setup.stripeBankLast4 }}
+                    className="max-sm:flex-1"
+                  />
+                ) : null}
+              </div>
+            </Notice>
+          ) : null}
           {next ? (
             <p className="text-sm text-muted-foreground">
               Next payout{" "}
@@ -261,8 +294,10 @@ export function OwnerPayoutsPanel({
                   ended(line) &&
                   line.hold === null &&
                   leftToPay(line) > 0;
+                const toRelease = payouts.canManage ? toReleaseCents(line) : 0;
                 const suggested = words?.key === "DECIDE" ? line.suggestedAfterCancelCents : null;
-                const hasActions = zelleDue || words?.key === "DECIDE";
+                const hasActions = zelleDue || toRelease > 0 || words?.key === "DECIDE";
+                const label = `${ref?.tripRef ?? line.tripRef} · ${line.boatName}, ${tripDate(line)}`;
                 return (
                   // Narrow: the trip and the amount on top, the date and words across the row under
                   // them, the buttons at the bottom (full width on a phone). Wide: the trip over its
@@ -296,17 +331,42 @@ export function OwnerPayoutsPanel({
                     {hasActions ? (
                       <div className="col-span-2 mt-1.5 flex flex-wrap items-center gap-2 max-sm:*:flex-1 @xl:col-span-1 @xl:col-start-3 @xl:row-span-2 @xl:row-start-1 @xl:mt-0">
                         {zelleDue ? (
-                          <MarkSentButton
-                            target={{
-                              ownerAccountId: line.ownerAccountId,
-                              ownerName,
-                              tripBoatId: line.tripBoatId,
-                              tripLabel: `${ref?.tripRef ?? line.tripRef} · ${line.boatName}, ${tripDate(line)}`,
-                              zelleContact: setup.zelleContact,
-                              amountCents: leftToPay(line),
-                            }}
-                          />
-                        ) : (
+                          // A Zelle still to approve can't be paid; with none on file, it's paid another way.
+                          !setup.zelleContact || line.payeeApproved ? (
+                            <MarkSentButton
+                              target={{
+                                ownerAccountId: line.ownerAccountId,
+                                ownerName,
+                                tripBoatId: line.tripBoatId,
+                                tripLabel: label,
+                                zelleContact: setup.zelleContact,
+                                amountCents: leftToPay(line),
+                              }}
+                            />
+                          ) : (
+                            <span className="text-xs font-medium text-warning">
+                              Approve their Zelle to mark it sent
+                            </span>
+                          )
+                        ) : null}
+                        {toRelease > 0 ? (
+                          line.bankApproved ? (
+                            <ReleasePayButton
+                              target={{
+                                tripBoatId: line.tripBoatId,
+                                ownerName,
+                                tripLabel: label,
+                                amountCents: toRelease,
+                                bankLast4: setup.stripeBankLast4,
+                              }}
+                            />
+                          ) : (
+                            <span className="text-xs font-medium text-warning">
+                              Approve their bank to release
+                            </span>
+                          )
+                        ) : null}
+                        {!zelleDue && toRelease === 0 ? (
                           <>
                             <Button asChild variant="glass" size="pill">
                               <Link href={`/admin/trips/${line.tripId}`}>Set</Link>
@@ -319,7 +379,7 @@ export function OwnerPayoutsPanel({
                               />
                             ) : null}
                           </>
-                        )}
+                        ) : null}
                       </div>
                     ) : null}
                   </li>

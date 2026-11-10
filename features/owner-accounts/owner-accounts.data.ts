@@ -12,7 +12,6 @@ import { runUseCase } from "@/shared/lib/use-case";
 import {
   assertCan,
   assertSignedIn,
-  can,
   getSession,
   type SessionUser,
 } from "@/shared/lib/utils/auth-utils";
@@ -176,15 +175,12 @@ export async function createOwnerAccount(
   return { ownerAccountId, invited };
 }
 
-/** Changing an existing owner's Zelle is a super admin's (payout:manage); checked before anything saves. */
+/** A new Zelle saves for anyone with owner:edit; nothing is paid to it until a super admin approves it (B39). */
 export async function updateOwnerAccount(accountId: string, input: unknown): Promise<void> {
   const me = await assertCan({ owner: ["edit"] });
   const ownerId = id(accountId, "Owner");
   const { zelleContact, ...details } = parseOrThrow(ownerAccountSchema, input);
   const newZelle = await zelleChanged(ownerId, zelleContact);
-  if (newZelle && !can(me, { payout: ["manage"] })) {
-    throw new AccessDenied("Only a super admin can change where an owner is paid.");
-  }
   await accountsService.updateAccount(ownerId, details);
   if (newZelle) await saveZelle(me, ownerId, zelleContact ?? null);
 }

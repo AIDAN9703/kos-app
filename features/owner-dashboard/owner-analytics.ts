@@ -253,7 +253,8 @@ const STILL_TO_PAY = new Set<OwnerCharter["payState"]>(["BOOKED", "TO_BE_PAID", 
 
 /**
  * The next payout (PORTALS 9.12): the earliest payout day among charters
- * still to be paid, and what it pays in all. Days are on each boat's clock.
+ * still to be paid that a super admin has released (B37: before that there's
+ * no day to promise), and what it pays in all. Days are on each boat's clock.
  */
 export function nextPayout(
   charters: OwnerCharter[],
@@ -261,7 +262,7 @@ export function nextPayout(
 ): { amountCents: number; on: Date; timezone: string } | null {
   const due = new Map<string, { on: Date; timezone: string; cents: number[] }>();
   for (const c of charters) {
-    if (!STILL_TO_PAY.has(c.payState) || c.payoutCents === null) continue;
+    if (!STILL_TO_PAY.has(c.payState) || !c.released || c.payoutCents === null) continue;
     const left = c.payoutCents - c.paidOutCents;
     if (left <= 0) continue;
     const on = autoPayoutDate(c.endsAt, c.timezone, now);

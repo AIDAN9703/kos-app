@@ -1,5 +1,6 @@
 import type { LocalDate } from "@/shared/domain/local-time";
 import type {
+  CommissionBasis,
   CommissionStatus,
   DisputeStatus,
   LineKind,
@@ -80,6 +81,8 @@ export interface CommissionFact {
   status: CommissionStatus;
   /** The broker's rate, frozen on the trip when it was booked; null (or absent) for a fixed amount. */
   rateBps?: Bps | null;
+  /** What the rate is a share of, frozen with it; absent reads as the trip price. */
+  basis?: CommissionBasis;
   /** When the trip's close (Completed or Cancelled) locked it. */
   lockedAt?: Date | null;
   /** The region-local day it's payable, set when it's locked. */

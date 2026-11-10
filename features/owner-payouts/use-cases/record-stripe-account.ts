@@ -1,5 +1,5 @@
 import type { UseCase } from "@/shared/lib/use-case";
-import { payoutSetupFrom } from "../queries/payouts.reads";
+import { payoutSetupFrom } from "../domain/payout-approval";
 import { lockOwnerPayoutAccount, setOwnerPayoutColumns } from "../queries/payouts.writes";
 import type { OwnerPayoutSetup } from "../payout.types";
 import { directDepositStart } from "./payout-rules";

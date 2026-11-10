@@ -13,9 +13,9 @@ import { notifyPayoutDetailsChangedFlow } from "./notify-payout-details-changed.
  * choosePayoutMethod), in the same transaction: the change on the owner's
  * timeline, with the details before and after and who saved them (rule
  * 13.1). A change an Owner made from the portal also alerts the team after
- * commit (notifyPayoutDetailsChangedFlow), since staff send the next Zelle
- * payout to whatever contact is saved; a staff edit is only logged. Nothing
- * about payouts is held. True when something changed.
+ * commit (notifyPayoutDetailsChangedFlow); a staff edit is only logged.
+ * Either way, nothing is paid to a new Zelle until a super admin approves it
+ * (payout-approval.ts). True when something changed.
  */
 export async function recordPayoutDetailsChange(
   ctx: Ctx,

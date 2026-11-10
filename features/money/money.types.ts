@@ -66,11 +66,25 @@ export interface ZelleRow extends PayRowBase {
   /** Days past dueOn: 0 is due today, negative is not due yet. */
   daysLate: number;
   zelleContact: string | null;
+  /** A super admin approved this Zelle (B39): Mark sent can record a Zelle to it. */
+  approved: boolean;
   /** What's left to send: owner pay less what's paid, held or on its way. */
   amountCents: number;
 }
 
-/** Direct deposit: the daily run pays it, nobody has to. */
+/** Trip over, direct deposit: waiting for a super admin's Release (B37). */
+export interface ReleaseRow extends PayRowBase {
+  kind: "RELEASE";
+  tripBoatId: string;
+  /** The trip's last local day. */
+  endedOn: LocalDate;
+  amountCents: number;
+  bankLast4: string | null;
+  /** A super admin approved their bank (B39): Release can go to it. */
+  approved: boolean;
+}
+
+/** Direct deposit a super admin released: the daily run pays it. */
 export interface AutoRow extends PayRowBase {
   kind: "AUTO";
   amountCents: number;
@@ -131,9 +145,16 @@ export interface ProblemRow extends PayRowBase {
   sentOn: LocalDate;
 }
 
-export type PayRow = ZelleRow | RefundRow | AutoRow | DecisionRow | ProblemRow | StripeShortRow;
+export type PayRow =
+  | ZelleRow
+  | RefundRow
+  | ReleaseRow
+  | AutoRow
+  | DecisionRow
+  | ProblemRow
+  | StripeShortRow;
 
-export type PayGroupKey = "ZELLE" | "AUTO" | "DECISION" | "PROBLEMS";
+export type PayGroupKey = "ZELLE" | "RELEASE" | "AUTO" | "DECISION" | "PROBLEMS";
 
 export interface PayGroup {
   key: PayGroupKey;
@@ -144,14 +165,16 @@ export interface PayGroup {
 export interface ToPay {
   /** Only the groups with rows, in the screen's order. */
   groups: PayGroup[];
-  /** What's due to send by hand, owner pay and guest refunds: the tab's total. */
+  /** What's due to send by hand, owner pay and guest refunds. */
   zelleCents: number;
   zelleCount: number;
+  /** Direct deposit waiting for a super admin's Release. With zelleCents, the tab's total. */
+  releaseCents: number;
 }
 
-/** To pay for the viewer: Mark sent only on what's theirs to send (a super admin's). */
+/** To pay for the viewer: Mark sent and Release only on what's theirs to do (a super admin's). */
 export interface ToPayVM extends ToPay {
-  /** Owner pay by Zelle (payout:manage). */
+  /** Owner pay: Release, Mark sent (payout:manage). */
   canPayOwners: boolean;
   /** Guests' refunds paid back by hand (payment:refund). */
   canRefund: boolean;

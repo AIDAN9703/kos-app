@@ -109,9 +109,9 @@ describe("The trip page, as a broker", () => {
     await runUseCase(assignTrip, { tripId, staffUserId: me.userId }, founder.actor);
     const summaries = (await eventsOf(tripId, EVENT_TYPES.COMMISSION_COMPUTED)).map((e) => e.summary);
     expect(summaries).toEqual([
-      `Commission for ${before.name}: 25% of KOS keeps`,
+      `Commission for ${before.name}: 25% of the trip price`,
       `${before.name}'s commission cancelled: the trip was reassigned`,
-      `Commission for ${me.name}: 15% of KOS keeps`,
+      `Commission for ${me.name}: 15% of the trip price`,
     ]);
 
     session.user = sessionOf(me.userId, ["broker"]);

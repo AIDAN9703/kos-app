@@ -14,6 +14,7 @@ import {
 } from "@/database/schema";
 import type { PayoutStatus } from "@/shared/domain/values";
 import { isBrokerSql } from "@/features/commissions/queries/brokers.reads";
+import { standingRelease } from "@/features/owner-payouts/domain/release";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { ownerDateTakenAtSql } from "./trip-sql";
 
@@ -21,7 +22,7 @@ import { ownerDateTakenAtSql } from "./trip-sql";
  * What the trip page shows beyond getTripPageData (PORTALS 9.3, 8.1): each
  * boat's make and model ("Azimut 55"), its owner's phone and how they're
  * paid (the owner line, Owner gets), the owner payouts made on it (paid
- * Nov 9), and the broker the trip is assigned to with their rate (the
+ * Nov 9) and whether a super admin released its pay, and the broker the trip is assigned to with their rate (the
  * commission line): its assignee, when they're a broker (isBrokerSql). Also
  * the name of each broker with a commission on the trip, for the admins'
  * commission line when it's another broker's.
@@ -34,6 +35,8 @@ export interface TripPageExtras {
       ownerAccountId: string;
       ownerPhone: string | null;
       payoutMethod: "STRIPE" | "ZELLE" | null;
+      /** When a super admin released its pay, while that stands (standingRelease). */
+      releasedAt: Date | null;
       /** "Azimut 55", or null when the boat has no make on file. */
       model: string | null;
       /** A late yes that found the date taken (trip.owner_date_taken), or null. */
@@ -64,6 +67,8 @@ export async function getTripPageExtras(
       ownerAccountId: tripBoats.ownerAccountId,
       ownerPhone: ownerAccounts.contactPhone,
       payoutMethod: ownerAccounts.payoutMethod,
+      ownerPayReleasedAt: tripBoats.ownerPayReleasedAt,
+      ownerPaySetAt: tripBoats.ownerPaySetAt,
       make: boatMakes.name,
       model: boatModels.name,
       dateTakenAt: ownerDateTakenAtSql,
@@ -94,6 +99,7 @@ export async function getTripPageExtras(
       ownerAccountId: r.ownerAccountId,
       ownerPhone: r.ownerPhone?.trim() || null,
       payoutMethod: r.payoutMethod ?? null,
+      releasedAt: standingRelease(r),
       model: [r.make, r.model].filter(Boolean).join(" ") || null,
       dateTakenAt: r.dateTakenAt,
       payouts: payouts

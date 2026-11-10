@@ -1,7 +1,13 @@
 import { localDate, type LocalDate } from "@/shared/domain/local-time";
-import type { CommissionPaidVia, CommissionStatus, TripStage } from "@/shared/domain/values";
+import type {
+  CommissionBasis,
+  CommissionPaidVia,
+  CommissionStatus,
+  TripStage,
+} from "@/shared/domain/values";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import {
+  commissionBases,
   commissionDue,
   commissionPayable,
   commissionTotals,
@@ -9,6 +15,7 @@ import {
   sumCents,
   tripEconomics,
   type Cents,
+  type CommissionBases,
   type CommissionState,
   type CommissionTotals,
   type TripMoneyFacts,
@@ -18,7 +25,7 @@ import { commissionPayableOn } from "./brought";
 /**
  * Commission lines, as Money > Commissions (PORTALS 9.9) and a broker's
  * Earnings (5.1) show them. Pure: the doors read the rows and each trip's
- * KOS keeps, and these work out what each line comes to, its state
+ * money, and these work out what each line comes to, its state
  * (Estimate, Owed, Paid), when it's payable, and the groups.
  */
 
@@ -38,6 +45,7 @@ export interface CommissionRowFacts {
   zelleContact: string | null;
   status: CommissionStatus;
   rateBps: number | null;
+  basis: CommissionBasis;
   amountCents: Cents;
   lockedAt: Date | null;
   payableOn: LocalDate | null;
@@ -46,15 +54,15 @@ export interface CommissionRowFacts {
   reference: string | null;
 }
 
-/** What each trip's money says now: KOS keeps (before commission), and its boats for the payable day. */
-export type TripKeeps = Map<string, { kosKeepsCents: Cents; boats: readonly { endsAt: Date; removedAt: Date | null }[] }>;
+/** What each trip's money says now: its bases (before commission), and its boats for the payable day. */
+export type TripBases = Map<string, { bases: CommissionBases; boats: readonly { endsAt: Date; removedAt: Date | null }[] }>;
 
-/** Each trip's KOS keeps before commission, and its boats, from its money facts. */
-export function tripKeeps(facts: ReadonlyMap<string, TripMoneyFacts>): TripKeeps {
+/** Each trip's bases before commission, and its boats, from its money facts. */
+export function tripBases(facts: ReadonlyMap<string, TripMoneyFacts>): TripBases {
   return new Map(
     [...facts].map(([id, f]) => [
       id,
-      { kosKeepsCents: tripEconomics({ ...f, commissions: [] }).kosKeepsCents, boats: f.boats },
+      { bases: commissionBases(tripEconomics({ ...f, commissions: [] })), boats: f.boats },
     ])
   );
 }
@@ -69,6 +77,8 @@ export interface CommissionLine {
   brokerId: string;
   /** The rate frozen on the trip; null for a fixed amount. */
   rateBps: number | null;
+  /** What the rate is a share of, frozen with it. */
+  basis: CommissionBasis;
   state: Exclude<CommissionState, "CANCELLED">;
   amountCents: Cents;
   /** Locked: the day it's payable. An estimate: the day after the trip, as things stand. */
@@ -81,11 +91,11 @@ export interface CommissionLine {
 }
 
 /** The lines that still count (a Lost trip's drop out), each worked out as of `now`. */
-export function commissionLines(rows: readonly CommissionRowFacts[], trips: TripKeeps, now: Date): CommissionLine[] {
+export function commissionLines(rows: readonly CommissionRowFacts[], trips: TripBases, now: Date): CommissionLine[] {
   const out: CommissionLine[] = [];
   for (const r of rows) {
     const trip = trips.get(r.tripId);
-    const due = commissionDue(r, { stage: r.stage, kosKeepsCents: trip?.kosKeepsCents ?? 0 });
+    const due = commissionDue(r, { stage: r.stage, ...(trip?.bases ?? { kosKeepsCents: 0, tripPriceCents: 0 }) });
     if (due.state === "CANCELLED") continue;
     // An estimate can't be worked out without its trip's money: it reads as stored.
     const amountCents = due.state === "ESTIMATE" && !trip ? r.amountCents : due.amountCents;
@@ -100,6 +110,7 @@ export function commissionLines(rows: readonly CommissionRowFacts[], trips: Trip
       startsOn: r.startsAt ? localDate(r.startsAt, r.timezone) : null,
       brokerId: r.brokerId,
       rateBps: r.rateBps,
+      basis: r.basis,
       state: due.state,
       amountCents,
       payableOn,

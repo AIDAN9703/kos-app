@@ -47,7 +47,10 @@ interface Problem {
 /**
  * The daily owner-payouts job, for trip boats due by the payout date rule
  * (payoutDue: the local day after the trip has begun in its zone, 8.6), for
- * owners Stripe can pay:
+ * owners Stripe can pay. Only pay a super admin released is sent (B37), and
+ * only to a bank a super admin approved (B39); pay released before the bank
+ * changed waits, and the team hears why. A line the run doesn't pay (Zelle)
+ * still has what's held in their Stripe balance released to their bank.
  * 1. settles transfers cut off mid-way, and pulls back money held that isn't
  *    owed any more (a previous owner's, or above a lowered owner pay);
  * 2. makes up what guest payments didn't cover, from KOS's available balance,
@@ -113,6 +116,22 @@ export async function runDailyPayoutsFlow(now: Date = new Date()): Promise<Payou
       if (line.hold !== "NOT_BOOKED" || line.position.heldCents > 0) {
         problems.push({ owner: owner.name, line, why: holdReason(line) });
       }
+      continue;
+    }
+    // Zelle with nothing held in their Stripe: sent by hand (Money's Send by Zelle).
+    if (!line.autoPaid && line.position.heldCents <= 0) continue;
+    // Waiting for a super admin's Release: Needs you and Money list it.
+    if (!line.releasedAt) {
+      run.waiting += 1;
+      continue;
+    }
+    if (!line.bankApproved) {
+      run.waiting += 1;
+      problems.push({
+        owner: owner.name,
+        line,
+        why: "Released, but their bank is new or changed since a super admin approved it, so nothing was sent. Approve it on their page if it's really theirs; it goes on the next run.",
+      });
       continue;
     }
     const gap = line.position.uncoveredCents;

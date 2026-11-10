@@ -18,6 +18,7 @@ import { payoutDay } from "./payout-date";
 export type AdminPayoutKey =
   | "SET"
   | "HELD"
+  | "TO_RELEASE"
   | "RELEASES"
   | "ZELLE_DUE"
   | "IN_FLIGHT"
@@ -41,6 +42,7 @@ const TEAM_TIMEZONE = "America/New_York";
 const TONES: Record<AdminPayoutKey, ChipTone> = {
   SET: "muted",
   HELD: "info",
+  TO_RELEASE: "warning",
   RELEASES: "info",
   ZELLE_DUE: "warning",
   IN_FLIGHT: "info",
@@ -72,7 +74,8 @@ export function payoutDayLabel(
  * The words for one trip boat's owner pay, or null when nothing is owed.
  * - payState: ownerPayState (the owner's words read the same state)
  * - autoPaid: the daily run pays it (direct deposit); otherwise someone sends a Zelle
- * - payoutOn: the local day it goes out (autoPayoutDate or payoutDay), when known
+ * - released: a super admin released it (B37); direct deposit waits for that
+ * - payoutOn: the local day it goes out (autoPayoutDate once released, or payoutDay), when known
  * - paidOn: the local day of the last payout that paid it
  * - lastStatus: the latest payout row's status (corrections left out)
  * - now: when it's read; a day in another year says its year
@@ -80,6 +83,7 @@ export function payoutDayLabel(
 export function adminPayoutWords(i: {
   payState: OwnerPayState;
   autoPaid: boolean;
+  released: boolean;
   payoutOn: LocalDate | null;
   paidOn: LocalDate | null;
   lastStatus: PayoutStatus | null;
@@ -96,11 +100,14 @@ export function adminPayoutWords(i: {
 
   switch (i.payState) {
     case "BOOKED":
-      if (!i.payoutOn) return words("SET", "Owner pay set");
-      return words("SET", `Owner pay set · ${i.autoPaid ? "releases" : "Zelle due"}${on}`);
+      // Direct deposit is released once the trip is over, so there's no day yet.
+      if (i.autoPaid || !i.payoutOn) return words("SET", "Owner pay set");
+      return words("SET", `Owner pay set · Zelle due${on}`);
     case "TO_BE_PAID":
-      return i.autoPaid ? words("RELEASES", `Releases${on}`) : words("ZELLE_DUE", `Zelle due${on}`);
+      if (!i.autoPaid) return words("ZELLE_DUE", `Zelle due${on}`);
+      return i.released ? words("RELEASES", `Releases${on}`) : words("TO_RELEASE", "To release");
     case "HELD":
+      if (!i.released) return words("HELD", "Held in their Stripe · to release");
       return words("HELD", `Held in their Stripe${i.payoutOn ? ` · releases${on}` : ""}`);
     case "SENDING":
       return words("IN_FLIGHT", "Payout in flight");
@@ -143,20 +150,24 @@ export function lastPayoutStatus(rows: readonly PayoutRowFact[]): PayoutStatus |
   return latest?.status ?? null;
 }
 
-/** The local day a line's pay goes out: the daily run's for direct deposit, the day after the trip for Zelle. */
+/**
+ * The local day a line's pay goes out: the daily run's for direct deposit
+ * once a super admin released it (null before), the day after the trip for
+ * Zelle.
+ */
 export function linePayoutOn(
-  line: { endsAt: Date; timezone: string; autoPaid: boolean },
+  line: { endsAt: Date; timezone: string; autoPaid: boolean; releasedAt: Date | null },
   now: Date
-): LocalDate {
-  return line.autoPaid
-    ? localDate(autoPayoutDate(line.endsAt, line.timezone, now), line.timezone)
-    : payoutDay(line.endsAt, line.timezone);
+): LocalDate | null {
+  if (!line.autoPaid) return payoutDay(line.endsAt, line.timezone);
+  if (!line.releasedAt) return null;
+  return localDate(autoPayoutDate(line.endsAt, line.timezone, now), line.timezone);
 }
 
 /**
  * The words for one payout line (owner-payouts' PayoutLine): its state from
  * what holds it and what went out, its day from how it's paid (the daily
- * run's day for direct deposit, the day after the trip for Zelle). `rows`
+ * run's day for released direct deposit, the day after the trip for Zelle). `rows`
  * are its payouts; `paidToYouCents`, what this owner was paid of it, tells
  * a trip paid to the boat's previous owner.
  */
@@ -167,6 +178,7 @@ export function payoutLineWords(
     endsAt: Date;
     timezone: string;
     autoPaid: boolean;
+    releasedAt: Date | null;
   },
   rows: readonly PayoutRowFact[],
   now: Date,
@@ -182,6 +194,7 @@ export function payoutLineWords(
   return adminPayoutWords({
     payState,
     autoPaid: line.autoPaid,
+    released: line.releasedAt !== null,
     payoutOn: linePayoutOn(line, now),
     paidOn: lastPaid?.paidAt ? localDate(lastPaid.paidAt, line.timezone) : null,
     lastStatus: lastPayoutStatus(rows),

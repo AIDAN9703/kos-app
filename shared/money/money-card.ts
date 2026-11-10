@@ -3,10 +3,12 @@ import { localDate, type LocalDate } from "@/shared/domain/local-time";
 import {
   BOOKED_STAGES,
   type CheckoutOption,
+  type CommissionBasis,
   type PaymentMethod,
   type PayoutMethod,
 } from "@/shared/domain/values";
 import { formatBps, formatCents, percentOf, sumCents } from "./cents";
+import { rateWords } from "./commission";
 import { lowMargin } from "./margin";
 import { GUEST_LINE_LABELS } from "./receipt";
 import { tripEconomics, type TripEconomics } from "./revenue";
@@ -73,8 +75,10 @@ export interface MoneyCardFacts extends TripMoneyFacts {
 /** The broker who earns the trip's commission: the outside broker it's assigned to. */
 export interface MoneyCardBroker {
   name: string;
-  /** The rate on this trip, of KOS keeps; null when none is set. */
+  /** The rate on this trip; null when none is set. */
   rateBps: Bps | null;
+  /** What the rate is a share of: the trip price, or KOS keeps on a row from before 0099. */
+  basis: CommissionBasis;
   /** The local day the commission is payable (the day after the trip), or null. */
   payableOn: LocalDate | null;
 }
@@ -496,7 +500,7 @@ function commissionLine(i: MoneyCardInput, econ: TripEconomics): MoneyCardLine |
         : "owed";
   return line({
     ...base,
-    detail: detailOf([rate !== null && `${formatBps(rate)} of KOS keeps`, estimate, status]),
+    detail: detailOf([rate !== null && rateWords(rate, b?.basis), estimate, status]),
     moves: paid
       ? { what: "PAID", on: null }
       : owed

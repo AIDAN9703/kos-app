@@ -420,14 +420,15 @@ describe("whereItGoes", () => {
     warnings: [],
   };
 
-  it("matches the worked example: KOS keeps $488.08 (14.6%), and $97.62 to the broker it goes to", () => {
+  it("matches the worked example: KOS keeps $488.08 (14.6%), and $333.81 to the broker it goes to", () => {
     const w = whereItGoes(draft(), preview, { captainEstimateCents: 25_000, brokerRateBps: null });
     expect(w.owners).toEqual([{ key: "owner-0", label: "Owner gets", detail: "Bayview Marine LLC", amountCents: 240_000 }]);
     expect(w.captain).toEqual({ key: "captain", label: "Captain (est.)", detail: null, amountCents: 25_000 });
     expect(w.costs).toEqual([{ key: "cost-0", label: "Seabob cost", detail: null, amountCents: 20_000 }]);
     expect(w.economics).toMatchObject({ kosKeepsCents: 48_808, keepsPercent: "14.6%", commissionCents: 0, lowMargin: false });
-    const brokered = whereItGoes(draft(), preview, { captainEstimateCents: 25_000, brokerRateBps: 2000 });
-    expect(brokered.economics).toMatchObject({ kosKeepsCents: 48_808, commissionCents: 9_762, commissionEstimated: true });
+    // 10% of the trip price (B42): $3,338.08 × 10%.
+    const brokered = whereItGoes(draft(), preview, { captainEstimateCents: 25_000, brokerRateBps: 1000 });
+    expect(brokered.economics).toMatchObject({ kosKeepsCents: 48_808, commissionCents: 33_381, commissionEstimated: true });
   });
 
   it("takes typed owner pay over the rate's net, and can't tell without either", () => {

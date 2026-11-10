@@ -161,7 +161,7 @@ export default async function OwnerEarningsPage({
                   Nothing to pay out yet
                 </p>
                 <p className="text-[13px] text-muted-foreground">
-                  KOS pays you the day after each charter.
+                  Each charter is paid once KOS releases it.
                 </p>
               </>
             )}

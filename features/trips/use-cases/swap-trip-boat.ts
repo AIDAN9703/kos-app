@@ -3,6 +3,7 @@ import { findImportClashes } from "@/features/availability/queries/imported-even
 import { clearExpiredHolds } from "@/features/availability/use-cases/busy-steps";
 import { moveTripBoatBusy } from "@/features/availability/use-cases/move-trip-boat-busy";
 import { busyWindow } from "@/features/availability/domain/busy-window";
+import { NO_RELEASE } from "@/features/owner-payouts/domain/release";
 import { reclaimFromPreviousOwnersFlow } from "@/features/owner-payouts/use-cases/reclaim-from-previous-owners.flow";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { RegionId } from "@/shared/domain/values";
@@ -130,6 +131,7 @@ export const swapTripBoat: UseCase<
     boatId: facts.boatId,
     ownerAccountId: facts.ownerAccountId,
     ...NO_OWNER_ANSWER,
+    ...(facts.ownerAccountId !== boat.ownerAccountId ? NO_RELEASE : {}),
   });
   if (hold !== null) await moveTripBoatBusy(ctx, { tripBoatId: boat.id });
   await tripEvent(ctx, trip.id, {

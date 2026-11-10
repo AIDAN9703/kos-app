@@ -21,10 +21,10 @@ describe("draftEconomics", () => {
     expect(e.lowMargin).toBe(false);
   });
 
-  it("estimates the commission of the broker it goes to, at their rate", () => {
-    const e = draftEconomics({ lines, boats, serviceFeeBps: 399, brokerRateBps: 2000 });
+  it("estimates the commission of the broker it goes to, at their rate of the trip price", () => {
+    const e = draftEconomics({ lines, boats, serviceFeeBps: 399, brokerRateBps: 1000 });
     expect(e.kosKeepsCents).toBe(48_808);
-    expect(e.commissionCents).toBe(9_762);
+    expect(e.commissionCents).toBe(33_381); // 10% of $3,338.08
     expect(e.commissionEstimated).toBe(true);
     expect(
       draftEconomics({ lines, boats, serviceFeeBps: 399, brokerRateBps: null }).commissionCents

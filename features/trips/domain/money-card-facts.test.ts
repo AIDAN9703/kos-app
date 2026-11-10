@@ -71,6 +71,7 @@ const kismet = (b: Partial<Boat> = {}): Boat => ({
   ownerName: "Bayview Marine LLC",
   captainName: "Dan Ortiz",
   payoutMethod: "STRIPE",
+  releasedAt: null,
   netRate: { unit: "HOUR", quantity: 4, times: 1 },
   payoutHold: null,
   payouts: [],
@@ -147,9 +148,15 @@ describe("paidOutOn", () => {
 });
 
 describe("ownerPayoutOn", () => {
-  const base = { endsAt: ENDS, timezone: NY, now: NOW, hold: null };
+  const base = { endsAt: ENDS, timezone: NY, now: NOW, hold: null, releasedAt: ENDS };
 
-  it("prints the day the run pays a direct deposit, never 'the day after' (8.6)", () => {
+  it("has no day for direct deposit until a super admin releases it (B37)", () => {
+    expect(ownerPayoutOn({ ...base, method: "STRIPE", releasedAt: null })).toBeNull();
+    // A Zelle is due the day after, released or not: Mark sent releases it.
+    expect(ownerPayoutOn({ ...base, method: "ZELLE", releasedAt: null })).toBe("2026-11-08");
+  });
+
+  it("prints the day the run pays a released direct deposit, never 'the day after' (8.6)", () => {
     expect(ownerPayoutOn({ ...base, method: "STRIPE" })).toBe("2026-11-08");
     // Once that run has passed, the next one.
     expect(ownerPayoutOn({ ...base, method: "STRIPE", now: new Date("2026-11-12T18:00:00Z") })).toBe(
@@ -179,7 +186,7 @@ describe("moneyCardFacts", () => {
       facts: f,
       today: "2026-10-29",
       timezone: NY,
-      broker: { name: "Coastline Concierge", rateBps: 2000, payableOn: "2026-11-08" },
+      broker: { name: "Coastline Concierge", rateBps: 1000, basis: "TRIP_PRICE", payableOn: "2026-11-08" },
     });
     expect(card.guest.map((l) => l.label)).toEqual([
       "Charter · Kismet · 4 hours",
@@ -194,8 +201,11 @@ describe("moneyCardFacts", () => {
     expect(owner).toMatchObject({
       label: "Owner gets · Bayview Marine LLC",
       amountCents: -240_000,
-      detail: "4-hour net · direct deposit · releases Sun, Nov 8",
+      // No day until a super admin releases it (B37).
+      detail: "4-hour net · direct deposit",
     });
+    const released = moneyCardFacts(source({ boats: [kismet({ releasedAt: NOW })] }));
+    expect(released.boats[0].payoutOn).toBe("2026-11-08");
     expect(card.whereItGoes.find((l) => l.kind === "COSTS")?.detail).toBe(
       "Captain Dan Ortiz $250 · Seabob vendor $200"
     );
@@ -276,6 +286,7 @@ describe("ownerPayoutWords (admin's payout words on the card, PORTALS 8.7)", () 
     timezone: NY,
     now: AFTER,
     hold: null,
+    releasedAt: ENDS,
     payouts: [],
     payoutOn: "2026-11-08",
     paidOutOn: null,
@@ -295,6 +306,13 @@ describe("ownerPayoutWords (admin's payout words on the card, PORTALS 8.7)", () 
 
   it("says a dispute holds it at any time", () => {
     expect(ownerPayoutWords({ ...base, now: NOW, hold: "DISPUTE_OPEN" })).toBe("held: dispute");
+  });
+
+  it("says direct deposit waits for a super admin's Release once the trip is over (B37)", () => {
+    expect(ownerPayoutWords({ ...base, releasedAt: null, payoutOn: null })).toBe("to release");
+    expect(
+      ownerPayoutWords({ ...base, releasedAt: null, payoutOn: null, payouts: [payout("HELD", 120_000)] })
+    ).toBe("held in their Stripe · to release");
   });
 
   it("says where the pay is once the trip is over", () => {

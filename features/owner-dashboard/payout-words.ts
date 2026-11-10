@@ -12,6 +12,7 @@ import type { ChipTone } from "./owner-presentation";
 
 export type PayoutWordKey =
   | "UPCOMING"
+  | "TO_RELEASE"
   | "SCHEDULED"
   | "SENDING"
   | "PAID"
@@ -43,6 +44,7 @@ export interface LastPayout {
 
 const CHIPS: Record<PayoutWordKey, { chip: string; tone: ChipTone }> = {
   UPCOMING: { chip: "Upcoming", tone: "info" },
+  TO_RELEASE: { chip: "To be released", tone: "info" },
   SCHEDULED: { chip: "Scheduled", tone: "info" },
   SENDING: { chip: "Sending", tone: "info" },
   PAID: { chip: "Paid", tone: "success" },
@@ -67,12 +69,16 @@ export function bankWords(last4: string | null): string {
 }
 
 /**
- * The words for one charter's pay. `payoutOn` is the day the run pays it
- * (autoPayoutDate, on the trip's clock). Null when nothing is owed.
+ * The words for one charter's pay. KOS pays a charter once a super admin
+ * releases it (B37): `released` says it was (direct deposit), and `payoutOn`
+ * is then the day the run pays it (autoPayoutDate, on the trip's clock).
+ * Before that, and for Zelle, there's no day to promise. Null when nothing
+ * is owed.
  */
 export function ownerPayoutWords(i: {
   payState: OwnerPayState;
   how: PayoutMethodNow;
+  released: boolean;
   payoutOn: Date;
   timezone: string;
   lastPayout?: LastPayout | null;
@@ -90,16 +96,22 @@ export function ownerPayoutWords(i: {
 
   switch (i.payState) {
     case "BOOKED":
-      if (zelle) return words("UPCOMING", `KOS sends it by Zelle ${on}.`);
-      if (i.how.method === "STRIPE") return words("UPCOMING", `Paid to your bank ${on}.`);
-      return words("UPCOMING", `Paid ${on}, once you set up how you're paid.`);
-    case "TO_BE_PAID":
-      if (zelle) return words("SCHEDULED", `KOS sends it by Zelle ${on}.`);
+      if (zelle)
+        return words("UPCOMING", "KOS sends it by Zelle once it releases it, after the charter.");
       if (i.how.method === "STRIPE")
-        return words("SCHEDULED", `Paid to ${bankWords(i.how.bankLast4)} ${on}.`);
-      return words("SCHEDULED", "KOS pays it once you set up how you're paid.");
+        return words("UPCOMING", "Paid to your bank once KOS releases it, after the charter.");
+      return words("UPCOMING", "Paid once KOS releases it, after you set up how you're paid.");
+    case "TO_BE_PAID":
+      if (zelle) return words("TO_RELEASE", "KOS sends it by Zelle once it releases it.");
+      if (i.how.method === "STRIPE")
+        return i.released
+          ? words("SCHEDULED", `Paid to ${bankWords(i.how.bankLast4)} ${on}.`)
+          : words("TO_RELEASE", `Paid to ${bankWords(i.how.bankLast4)} once KOS releases it.`);
+      return words("TO_RELEASE", "KOS pays it once you set up how you're paid.");
     case "HELD":
-      return words("SCHEDULED", `Releases to ${bankWords(i.how.bankLast4)} ${on}.`);
+      return i.released
+        ? words("SCHEDULED", `Releases to ${bankWords(i.how.bankLast4)} ${on}.`)
+        : words("TO_RELEASE", `Paid to ${bankWords(i.how.bankLast4)} once KOS releases it.`);
     case "SENDING":
       return words("SENDING", "On its way to your bank. Banks take 1–2 business days.");
     case "PAID": {
@@ -154,7 +166,7 @@ export function lastPayoutFor(
 
 /** The payout words for one of the owner's charters (the statement, the charter page). */
 export function charterPayoutWords(
-  c: Pick<OwnerCharter, "id" | "payState" | "endsAt" | "timezone">,
+  c: Pick<OwnerCharter, "id" | "payState" | "released" | "endsAt" | "timezone">,
   how: PayoutMethodNow,
   payouts: readonly OwnerPayoutRow[],
   now: Date
@@ -163,6 +175,7 @@ export function charterPayoutWords(
   return ownerPayoutWords({
     payState: c.payState,
     how,
+    released: c.released,
     payoutOn: autoPayoutDate(c.endsAt, c.timezone, now),
     timezone: c.timezone,
     lastPayout: lastPayoutFor(payouts, c.id),

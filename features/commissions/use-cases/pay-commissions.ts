@@ -9,7 +9,7 @@ import type { TripStage } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, RuleError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { commissionDue, tripEconomics, type Cents } from "@/shared/money";
+import { commissionBases, commissionDue, tripEconomics, type Cents } from "@/shared/money";
 import { paidSummary, paidViaFor, payProblems, totalOf } from "../domain/pay";
 import { getBroker } from "../queries/brokers.reads";
 import { getCommissionOwners } from "../queries/commissions.reads";
@@ -26,7 +26,7 @@ export interface PayCommissionsInput {
 /**
  * Mark paid (PORTALS 9.9, 10.1 row 35): one broker's locked commissions,
  * payable by `paidOn`, paid at what each comes to now (commissionDue: the
- * locked amount, or a Cancelled trip's share of what KOS kept). Outside
+ * locked amount, or a Cancelled trip's share of what was kept). Outside
  * brokers are paid by Zelle, team brokers through payroll; that's the
  * broker's, not the caller's, to say. One commission.paid event per trip.
  * Needs commission:manage. Locks the trips first, in id order, then the rows.
@@ -60,11 +60,13 @@ export const payCommissions: UseCase<PayCommissionsInput, { paidCents: Cents; co
   const candidates = rows.map((r) => {
     const trip = trips.get(r.tripId)!;
     const f = facts.get(r.tripId);
-    const kosKeepsCents = f ? tripEconomics({ ...f, commissions: [] }).kosKeepsCents : 0;
+    const bases = f
+      ? commissionBases(tripEconomics({ ...f, commissions: [] }))
+      : { kosKeepsCents: 0, tripPriceCents: 0 };
     return {
       row: r,
       tripRef: formatTripRef(trip.number),
-      due: commissionDue(r, { stage: trip.stage, kosKeepsCents }),
+      due: commissionDue(r, { stage: trip.stage, ...bases }),
       payableOn: r.payableOn,
     };
   });

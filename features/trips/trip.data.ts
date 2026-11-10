@@ -379,6 +379,7 @@ function buildTripPage(
           ownerName: b.ownerName,
           captainName: b.captainName,
           payoutMethod: extras.boats.get(b.id)?.payoutMethod ?? null,
+          releasedAt: extras.boats.get(b.id)?.releasedAt ?? null,
           netRate:
             charter && rate && fromRate !== null && b.ownerPayCents === fromRate
               ? { unit: rate.unit, quantity: rate.quantity, times: charter.quantity }

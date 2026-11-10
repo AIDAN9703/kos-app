@@ -17,32 +17,49 @@ const ZELLE: PayoutMethodNow = { method: "ZELLE", bankLast4: null };
 const words = (
   payState: OwnerPayState,
   how: PayoutMethodNow = STRIPE,
-  lastPayout: Parameters<typeof ownerPayoutWords>[0]["lastPayout"] = null
-) => ownerPayoutWords({ payState, how, payoutOn: PAYOUT_ON, timezone: TZ, lastPayout });
+  lastPayout: Parameters<typeof ownerPayoutWords>[0]["lastPayout"] = null,
+  released = true
+) => ownerPayoutWords({ payState, how, released, payoutOn: PAYOUT_ON, timezone: TZ, lastPayout });
 
 describe("ownerPayoutWords (PORTALS 8.7)", () => {
-  it("says Upcoming with the payout day, by how the owner is paid", () => {
+  it("says Upcoming before the trip: paid once KOS releases it, by how the owner is paid (B37)", () => {
     expect(words("BOOKED")).toMatchObject({
       chip: "Upcoming",
-      sentence: "Paid to your bank on Sun, Nov 8.",
+      sentence: "Paid to your bank once KOS releases it, after the charter.",
     });
     expect(words("BOOKED", ZELLE)).toMatchObject({
       chip: "Upcoming",
-      sentence: "KOS sends it by Zelle on Sun, Nov 8.",
+      sentence: "KOS sends it by Zelle once it releases it, after the charter.",
     });
     expect(words("BOOKED", { method: null, bankLast4: null })?.sentence).toBe(
-      "Paid on Sun, Nov 8, once you set up how you're paid."
+      "Paid once KOS releases it, after you set up how you're paid."
     );
   });
 
-  it("says Scheduled after the trip: released from Stripe, or sent by Zelle", () => {
+  it("says To be released after the trip until KOS releases it, never a day", () => {
+    expect(words("HELD", STRIPE, null, false)).toMatchObject({
+      chip: "To be released",
+      sentence: "Paid to your bank •••4421 once KOS releases it.",
+    });
+    expect(words("TO_BE_PAID", STRIPE, null, false)).toMatchObject({
+      chip: "To be released",
+      sentence: "Paid to your bank •••4421 once KOS releases it.",
+    });
+    // A Zelle has no day to promise: KOS sends it when it releases it.
+    expect(words("TO_BE_PAID", ZELLE)).toMatchObject({
+      chip: "To be released",
+      sentence: "KOS sends it by Zelle once it releases it.",
+    });
+  });
+
+  it("says Scheduled with the run's day once KOS released a direct deposit", () => {
     expect(words("HELD")).toMatchObject({
       chip: "Scheduled",
       sentence: "Releases to your bank •••4421 on Sun, Nov 8.",
     });
-    expect(words("TO_BE_PAID", ZELLE)).toMatchObject({
+    expect(words("TO_BE_PAID")).toMatchObject({
       chip: "Scheduled",
-      sentence: "KOS sends it by Zelle on Sun, Nov 8.",
+      sentence: "Paid to your bank •••4421 on Sun, Nov 8.",
     });
   });
 
@@ -148,16 +165,21 @@ describe("lastPayoutFor and charterPayoutWords", () => {
     expect(lastPayoutFor(rows, "tb-9")).toBeNull();
   });
 
-  it("works out the payout day from the trip's end on its own clock", () => {
+  it("works out the payout day from the trip's end on its own clock, once released", () => {
     const c = {
       id: "tb-1",
-      payState: "BOOKED" as const,
+      payState: "TO_BE_PAID" as const,
+      released: true,
       endsAt: new Date("2026-11-07T19:00:00Z"),
       timezone: TZ,
     };
-    expect(charterPayoutWords(c, STRIPE, [], new Date("2026-10-19T14:00:00Z"))?.sentence).toBe(
-      "Paid to your bank on Sun, Nov 8."
+    expect(charterPayoutWords(c, STRIPE, [], new Date("2026-11-07T20:00:00Z"))?.sentence).toBe(
+      "Paid to your bank •••4421 on Sun, Nov 8."
     );
+    expect(
+      charterPayoutWords({ ...c, released: false }, STRIPE, [], new Date("2026-11-07T20:00:00Z"))
+        ?.sentence
+    ).toBe("Paid to your bank •••4421 once KOS releases it.");
     expect(
       charterPayoutWords({ ...c, payState: null }, STRIPE, [], new Date("2026-10-19T14:00:00Z"))
     ).toBeNull();

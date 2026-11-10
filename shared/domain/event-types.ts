@@ -56,8 +56,12 @@ export const EVENT_TYPES = {
   PAYOUT_RECORDED: "owner_payout.recorded",
   PAYOUT_VOIDED: "owner_payout.voided",
   PAYOUT_FAILED: "owner_payout.failed",
+  /** A super admin released a trip boat's owner pay: the daily run may now pay it (B37). */
+  PAY_RELEASED: "owner_payout.pay_released",
   /** An owner account's Zelle contact or payout method changed (before/after, and who). */
   PAYOUT_DETAILS_CHANGED: "owner_account.payout_details_changed",
+  /** A super admin approved the owner's Zelle and bank as they stand (B39). */
+  PAYOUT_ACCOUNT_APPROVED: "owner_account.payout_account_approved",
   /** A broker's commission was written at booking, locked, cancelled or worked out again (PORTALS 12.3). */
   COMMISSION_COMPUTED: "commission.computed",
   COMMISSION_PAID: "commission.paid",

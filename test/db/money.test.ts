@@ -67,7 +67,9 @@ vi.mock("@/shared/lib/utils/auth-utils", async () => {
 const { getMoneyReport, getMoneyReportCsv, getMoneyToCollect, getMoneyToPay, markHandRefundSent } = await import(
   "@/features/money/money.data"
 );
-const { recordOwnerZellePayout } = await import("@/features/owner-payouts/owner-payouts.data");
+const { approveOwnerPayoutDetails, recordOwnerZellePayout } = await import(
+  "@/features/owner-payouts/owner-payouts.data"
+);
 
 function sessionOf(id: string, roles: SessionUser["roles"]): SessionUser {
   return {
@@ -174,7 +176,28 @@ describe("Money > To pay: Mark sent", () => {
       dueOn: localDate(dayAfter, NY),
       daysLate: 0,
       zelleContact: "owner@owners.test",
+      approved: false,
     });
+
+    // A Zelle no super admin has approved can't be recorded as sent to (B39).
+    const zelle = {
+      tripBoatId: tb.id,
+      amountDollars: (RATE.ownerNetCents / 100).toFixed(2),
+      method: "ZELLE",
+      paidOn: localDate(dayAfter, NY),
+      reference: "ZL-1042",
+      notifyOwner: false,
+    };
+    await expect(recordOwnerZellePayout(trip.ownerAccountId, zelle)).rejects.toThrow(
+      "Zelle first: it's new or changed since it was approved."
+    );
+    await approveOwnerPayoutDetails(trip.ownerAccountId, {
+      seen: { zelleContact: "owner@owners.test", bankLast4: null },
+    });
+    const approved = (await getMoneyToPay({ checkStripe: false })).groups
+      .flatMap((g) => g.rows)
+      .find((r) => r.kind === "ZELLE" && r.tripBoatId === tb.id) as ZelleRow | undefined;
+    expect(approved?.approved).toBe(true);
 
     // The one Zelle dialog records the payout through owner-payouts' door.
     await recordOwnerZellePayout(trip.ownerAccountId, {

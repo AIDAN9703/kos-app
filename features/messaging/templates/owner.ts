@@ -269,6 +269,10 @@ export function payoutDetailsChangedEmail(d: OwnerPayoutDetailsChanged): Built {
           title: "What changed",
           rows: d.changes.map((c) => ({ label: c.label, value: `${c.now} (was ${c.was})` })),
         },
+        {
+          kind: "paragraph",
+          text: "KOS Yachts checks a new Zelle or bank before paying it, so payouts wait until then.",
+        },
         // The footer gives the number (owner mail says it once).
         { kind: "paragraph", text: [strong("If this wasn't you, call KOS Yachts right away.")] },
         { kind: "action", label: "See how you're paid", url: d.earningsUrl },

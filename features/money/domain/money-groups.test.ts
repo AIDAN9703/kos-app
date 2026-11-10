@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { AutoRow, DecisionRow, ProblemRow, RefundRow, StripeShortRow, ZelleRow } from "../money.types";
+import type {
+  AutoRow,
+  DecisionRow,
+  ProblemRow,
+  RefundRow,
+  ReleaseRow,
+  StripeShortRow,
+  ZelleRow,
+} from "../money.types";
 import {
-  AUTO_HORIZON_DAYS,
   groupToCollect,
   groupToPay,
   nextRunTopUpCents,
@@ -112,15 +119,21 @@ function line(over: Partial<PayLineFact> & { tripBoatId: string }): PayLineFact 
     startsAt: at("2026-11-04T15:00:00Z"),
     endsAt: at("2026-11-04T19:00:00Z"),
     timezone: MIAMI,
-    position: { unpaidCents: 1_850_00, uncoveredCents: 1_850_00, pendingCents: 0 },
+    position: { unpaidCents: 1_850_00, uncoveredCents: 1_850_00, pendingCents: 0, heldCents: 0 },
     hold: null,
     payable: true,
     autoPaid: false,
+    releasedAt: null,
+    payeeApproved: true,
+    bankApproved: true,
     isHouse: false,
     suggestedAfterCancelCents: null,
     ...over,
   };
 }
+
+/** When a super admin released it (B37). */
+const RELEASED = at("2026-11-05T13:00:00Z");
 
 const OWNERS = new Map<string, OwnerPayFact>([
   ["harbor", { name: "Harbor Line Charters", zelleContact: "3055550142", bankLast4: null }],
@@ -172,11 +185,11 @@ describe("groupToPay", () => {
     const result = pay([
       line({
         tripBoatId: "part",
-        position: { unpaidCents: 1_000_00, uncoveredCents: 400_00, pendingCents: 0 },
+        position: { unpaidCents: 1_000_00, uncoveredCents: 400_00, pendingCents: 0, heldCents: 600_00 },
       }),
       line({
         tripBoatId: "covered",
-        position: { unpaidCents: 600_00, uncoveredCents: 0, pendingCents: 0 },
+        position: { unpaidCents: 600_00, uncoveredCents: 0, pendingCents: 0, heldCents: 600_00 },
       }),
     ]);
     expect(result.groups[0].rows.map((r) => r.key)).toEqual(["zelle-part"]);
@@ -207,7 +220,7 @@ describe("groupToPay", () => {
     ]);
   });
 
-  it("goes automatically for direct deposit, with the run's local date", () => {
+  it("lists released direct deposit as Released, with the run's local date", () => {
     const result = pay([
       // KOS-1042: Sat Nov 7, ends 2:00 PM EST, releases Sun Nov 8.
       line({
@@ -218,7 +231,8 @@ describe("groupToPay", () => {
         endsAt: at("2026-11-07T19:00:00Z"),
         payable: false,
         autoPaid: true,
-        position: { unpaidCents: 2_400_00, uncoveredCents: 0, pendingCents: 0 },
+        releasedAt: RELEASED,
+        position: { unpaidCents: 2_400_00, uncoveredCents: 0, pendingCents: 0, heldCents: 2_400_00 },
       }),
       // Chicago, ends Sun Nov 8 at 7:00 PM CST: releases Mon Nov 9.
       line({
@@ -229,7 +243,8 @@ describe("groupToPay", () => {
         endsAt: at("2026-11-09T01:00:00Z"),
         payable: false,
         autoPaid: true,
-        position: { unpaidCents: 3_450_00, uncoveredCents: 1_000_00, pendingCents: 0 },
+        releasedAt: RELEASED,
+        position: { unpaidCents: 3_450_00, uncoveredCents: 1_000_00, pendingCents: 0, heldCents: 2_450_00 },
       }),
     ]);
     expect(result.groups.map((g) => g.key)).toEqual(["AUTO"]);
@@ -253,6 +268,7 @@ describe("groupToPay", () => {
           startsAt: at("2026-11-02T15:00:00Z"),
           endsAt: at("2026-11-02T19:00:00Z"),
           autoPaid: true,
+          releasedAt: RELEASED,
         }),
       ],
       [],
@@ -261,22 +277,66 @@ describe("groupToPay", () => {
     expect(row.releasesOn).toBe("2026-11-06");
   });
 
-  it("leaves direct deposit for trips far ahead off the list, and marks one on its way", () => {
-    const ahead = new Date(NOW.getTime() + (AUTO_HORIZON_DAYS + 1) * 86_400_000);
+  it("leaves direct deposit off until the trip is over, and marks a released one on its way", () => {
+    const ahead = at("2026-11-20T15:00:00Z");
     const rows = pay([
       line({ tripBoatId: "far", autoPaid: true, payable: false, startsAt: ahead, endsAt: ahead }),
       line({
         tripBoatId: "sending",
         autoPaid: true,
-        position: { unpaidCents: 900_00, uncoveredCents: 0, pendingCents: 900_00 },
+        releasedAt: RELEASED,
+        position: { unpaidCents: 900_00, uncoveredCents: 0, pendingCents: 900_00, heldCents: 0 },
       }),
       line({
         tripBoatId: "paid",
         autoPaid: true,
-        position: { unpaidCents: 0, uncoveredCents: 0, pendingCents: 0 },
+        releasedAt: RELEASED,
+        position: { unpaidCents: 0, uncoveredCents: 0, pendingCents: 0, heldCents: 0 },
       }),
     ]).groups.flatMap((g) => g.rows) as AutoRow[];
     expect(rows.map((r) => [r.key, r.sending])).toEqual([["auto-sending", true]]);
+  });
+
+  it("lists direct deposit for a trip that's over under To release until a super admin releases it (B37)", () => {
+    const result = pay([
+      line({
+        tripBoatId: "1042",
+        ownerAccountId: "bayview",
+        autoPaid: true,
+        startsAt: at("2026-11-03T15:00:00Z"),
+        endsAt: at("2026-11-03T19:00:00Z"),
+        position: { unpaidCents: 2_400_00, uncoveredCents: 0, pendingCents: 0, heldCents: 2_400_00 },
+      }),
+      // A bank changed since it was approved (B39): still to release, after Approve.
+      line({ tripBoatId: "1044", ownerAccountId: "bayview", autoPaid: true, payeeApproved: false, bankApproved: false }),
+    ]);
+    expect(result.groups.map((g) => g.key)).toEqual(["RELEASE"]);
+    const rows = result.groups[0].rows as ReleaseRow[];
+    expect(rows.map((r) => [r.tripRef, r.endedOn, r.amountCents, r.bankLast4, r.approved])).toEqual([
+      ["KOS-1042", "2026-11-03", 2_400_00, "4421", true],
+      ["KOS-1044", "2026-11-04", 1_850_00, "4421", false],
+    ]);
+    expect(result.releaseCents).toBe(4_250_00);
+    expect(result.zelleCents).toBe(0);
+  });
+
+  it("releases what's held in a Zelle owner's Stripe balance to their bank, and sends the rest by Zelle", () => {
+    // A card payment split into their Stripe before they chose Zelle.
+    const position = { unpaidCents: 1_850_00, uncoveredCents: 850_00, pendingCents: 0, heldCents: 1_000_00 };
+    const result = pay([line({ tripBoatId: "split", position, bankApproved: false })]);
+    expect(result.groups.map((g) => g.key)).toEqual(["ZELLE", "RELEASE"]);
+    expect((result.groups[0].rows as ZelleRow[]).map((r) => r.amountCents)).toEqual([850_00]);
+    const [release] = result.groups[1].rows as ReleaseRow[];
+    expect([release.key, release.amountCents, release.approved]).toEqual(["release-split", 1_000_00, false]);
+    // Once released, it's on its way to their bank.
+    const released = pay([line({ tripBoatId: "split", position, releasedAt: RELEASED })]);
+    expect(released.groups.map((g) => g.key)).toEqual(["ZELLE", "AUTO"]);
+    expect((released.groups[1].rows as AutoRow[]).map((r) => r.amountCents)).toEqual([1_000_00]);
+  });
+
+  it("says whether a Zelle row's Zelle is approved", () => {
+    const [row] = pay([line({ tripBoatId: "z", payeeApproved: false })]).groups[0].rows as ZelleRow[];
+    expect(row.approved).toBe(false);
   });
 
   it("lists owner pay waiting on a decision, with the suggestion", () => {
@@ -306,7 +366,7 @@ describe("groupToPay", () => {
           tripBoatId: "tb-p1",
           ownerAccountId: "palm",
           autoPaid: true,
-          position: { unpaidCents: 2_950_00, uncoveredCents: 0, pendingCents: 0 },
+          position: { unpaidCents: 2_950_00, uncoveredCents: 0, pendingCents: 0, heldCents: 2_950_00 },
         }),
       ],
       [
@@ -327,12 +387,13 @@ describe("groupToPay", () => {
       [
         line({ tripBoatId: "fleet", isHouse: true }),
         line({ tripBoatId: "decide", hold: "REFUNDED_BEFORE_TRIP" }),
-        line({ tripBoatId: "auto", autoPaid: true }),
+        line({ tripBoatId: "release", autoPaid: true }),
+        line({ tripBoatId: "auto", autoPaid: true, releasedAt: RELEASED }),
         line({ tripBoatId: "zelle" }),
       ],
       [failure({ payoutId: "p" })]
     );
-    expect(result.groups.map((g) => g.key)).toEqual(["ZELLE", "AUTO", "DECISION", "PROBLEMS"]);
+    expect(result.groups.map((g) => g.key)).toEqual(["ZELLE", "RELEASE", "AUTO", "DECISION", "PROBLEMS"]);
     expect(result.groups.flatMap((g) => g.rows).some((r) => r.key.endsWith("fleet"))).toBe(false);
   });
 
@@ -409,15 +470,18 @@ describe("Stripe balance short", () => {
   const sat = { startsAt: at("2026-11-07T15:00:00Z"), endsAt: at("2026-11-07T19:00:00Z") };
   const SAT_EVENING = at("2026-11-07T23:00:00Z");
 
-  it("adds up what the next run tops up from KOS's balance: direct deposit only, nothing held", () => {
+  it("adds up what the next run tops up from KOS's balance: released direct deposit only, nothing held", () => {
     const lines = [
-      line({ tripBoatId: "a", autoPaid: true, ...sat, position: { unpaidCents: 2_400_00, uncoveredCents: 1_200_00, pendingCents: 0 } }),
-      line({ tripBoatId: "b", autoPaid: true, ...sat, position: { unpaidCents: 3_100_00, uncoveredCents: 3_100_00, pendingCents: 0 } }),
+      line({ tripBoatId: "a", autoPaid: true, ...sat, releasedAt: RELEASED, position: { unpaidCents: 2_400_00, uncoveredCents: 1_200_00, pendingCents: 0, heldCents: 1_200_00 } }),
+      line({ tripBoatId: "b", autoPaid: true, ...sat, releasedAt: RELEASED, position: { unpaidCents: 3_100_00, uncoveredCents: 3_100_00, pendingCents: 0, heldCents: 0 } }),
+      // Not released, or released to a bank that changed since it was approved: the run sends neither.
+      line({ tripBoatId: "unreleased", autoPaid: true, ...sat }),
+      line({ tripBoatId: "unapproved", autoPaid: true, ...sat, releasedAt: RELEASED, payeeApproved: false, bankApproved: false }),
       // Zelle, held by a dispute, KOS fleet, fully held, and next week's: none of them.
       line({ tripBoatId: "zelle", ...sat }),
       line({ tripBoatId: "held", autoPaid: true, ...sat, hold: "DISPUTE_OPEN" }),
       line({ tripBoatId: "fleet", autoPaid: true, ...sat, isHouse: true }),
-      line({ tripBoatId: "covered", autoPaid: true, ...sat, position: { unpaidCents: 1_000_00, uncoveredCents: 0, pendingCents: 0 } }),
+      line({ tripBoatId: "covered", autoPaid: true, ...sat, position: { unpaidCents: 1_000_00, uncoveredCents: 0, pendingCents: 0, heldCents: 1_000_00 } }),
       line({ tripBoatId: "later", autoPaid: true, startsAt: at("2026-11-12T15:00:00Z"), endsAt: at("2026-11-12T19:00:00Z") }),
     ];
     expect(nextRunTopUpCents(lines, SAT_EVENING)).toBe(4_300_00);

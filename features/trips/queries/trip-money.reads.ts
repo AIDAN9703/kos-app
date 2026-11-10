@@ -140,6 +140,7 @@ export async function loadTripMoneyFacts(
       amountCents: commissions.amountCents,
       status: commissions.status,
       rateBps: commissions.rateBps,
+      basis: commissions.basis,
       lockedAt: commissions.lockedAt,
       payableOn: commissions.payableOn,
     })

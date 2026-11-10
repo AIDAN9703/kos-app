@@ -8,12 +8,14 @@ import {
   zelleLabel,
 } from "@/features/owner-accounts/owner-accounts.constants";
 import { MarkSentButton } from "@/features/owner-payouts/components/MarkSentButton";
+import { ReleasePayButton } from "@/features/owner-payouts/components/ReleasePayButton";
 import type {
   AutoRow,
   DecisionRow,
   PayGroupKey,
   ProblemRow,
   RefundRow,
+  ReleaseRow,
   StripeShortRow,
   ToPayVM,
   ZelleRow,
@@ -23,7 +25,8 @@ import { UseSuggestedPayButton } from "./UseSuggestedPayButton";
 
 const GROUPS: Record<PayGroupKey, { title: string; tone: "warn" | "ok" | "info" | "bad" }> = {
   ZELLE: { title: "Send by Zelle", tone: "warn" },
-  AUTO: { title: "Going automatically", tone: "ok" },
+  RELEASE: { title: "To release", tone: "warn" },
+  AUTO: { title: "Released", tone: "ok" },
   DECISION: { title: "Waiting on a decision", tone: "info" },
   PROBLEMS: { title: "Problems", tone: "bad" },
 };
@@ -45,6 +48,17 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** In place of Mark sent for someone who can't send it. */
 const SUPER_ADMIN_SENDS = "A super admin sends it";
+/** In place of Release for someone who can't release it. */
+const SUPER_ADMIN_RELEASES = "A super admin releases it";
+
+/** In place of Mark sent or Release while a new Zelle or bank waits (B39): the owner face has Approve. */
+function ApproveFirst({ ownerAccountId, what }: { ownerAccountId: string; what: string }) {
+  return (
+    <Button asChild size="pill">
+      <Link href={ownerHref(ownerAccountId)}>Approve their {what}</Link>
+    </Button>
+  );
+}
 
 function TripLine({
   row,
@@ -93,7 +107,11 @@ function Zelle({ row, canSend }: { row: ZelleRow; canSend: boolean }) {
       }
       amountCents={row.amountCents}
       action={
-        canSend ? (
+        !canSend ? (
+          SUPER_ADMIN_SENDS
+        ) : row.zelleContact && !row.approved ? (
+          <ApproveFirst ownerAccountId={row.ownerAccountId} what="Zelle" />
+        ) : (
           <MarkSentButton
             target={{
               ownerAccountId: row.ownerAccountId,
@@ -104,8 +122,44 @@ function Zelle({ row, canSend }: { row: ZelleRow; canSend: boolean }) {
               amountCents: row.amountCents,
             }}
           />
+        )
+      }
+    />
+  );
+}
+
+/** Direct deposit for a trip that's over: a super admin releases it (B37), to an approved bank. */
+function Release({ row, canRelease }: { row: ReleaseRow; canRelease: boolean }) {
+  return (
+    <MoneyRow
+      href={ownerHref(row.ownerAccountId)}
+      title={row.ownerName}
+      sub={<TripLine row={row}>{`ended ${dayLabel(row.endedOn)}`}</TripLine>}
+      meta={
+        <span className="inline-flex items-center gap-2">
+          <Landmark className="size-4 shrink-0" aria-hidden />
+          Direct deposit
+          {row.bankLast4 ? (
+            <span className="tabular-nums text-foreground/85">•••{row.bankLast4}</span>
+          ) : null}
+        </span>
+      }
+      amountCents={row.amountCents}
+      action={
+        !canRelease ? (
+          SUPER_ADMIN_RELEASES
+        ) : row.approved ? (
+          <ReleasePayButton
+            target={{
+              tripBoatId: row.tripBoatId,
+              ownerName: row.ownerName,
+              tripLabel: `${row.tripRef} · ${row.boatName}, ended ${dayLabel(row.endedOn)}`,
+              amountCents: row.amountCents,
+              bankLast4: row.bankLast4,
+            }}
+          />
         ) : (
-          SUPER_ADMIN_SENDS
+          <ApproveFirst ownerAccountId={row.ownerAccountId} what="bank" />
         )
       }
     />
@@ -268,8 +322,10 @@ function Problem({ row }: { row: ProblemRow }) {
 /**
  * To pay: money someone has to send or look at (PORTALS 9.9, 8.7). Send by
  * Zelle has Mark sent, for owners and for guests' refunds paid back by hand
- * (a super admin's; anyone else reads who sends it);
- * direct deposit goes out on its own and only says when; a decision takes
+ * (a super admin's; anyone else reads who sends it); direct deposit for a
+ * trip that's over waits in To release for a super admin's Release, and
+ * once released says when it goes out. A new Zelle or bank is approved on
+ * the owner face first (Approve their Zelle, B39); a decision takes
  * the suggested pay in place (Use $480) or opens the trip (Set); problems
  * open Stripe (the balance is short) or the owner (a failed payout). Each
  * row has at most one gold button, its next step. Only the groups with rows
@@ -279,8 +335,8 @@ export function ToPayList({ data }: { data: ToPayVM }) {
   if (data.groups.length === 0) {
     return (
       <EmptyState title="Nothing to pay">
-        Nothing to send by Zelle and no direct deposits waiting. Direct deposits run each morning on
-        their own.
+        Nothing to send by Zelle and no direct deposits to release. Released direct deposits go out
+        on the next morning&apos;s run.
       </EmptyState>
     );
   }
@@ -294,6 +350,8 @@ export function ToPayList({ data }: { data: ToPayVM }) {
                 return <Zelle key={row.key} row={row} canSend={data.canPayOwners} />;
               case "REFUND":
                 return <GuestRefund key={row.key} row={row} canSend={data.canRefund} />;
+              case "RELEASE":
+                return <Release key={row.key} row={row} canRelease={data.canPayOwners} />;
               case "AUTO":
                 return <Auto key={row.key} row={row} />;
               case "DECISION":

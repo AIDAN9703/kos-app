@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/database/client";
-import { brokers, commissions, users } from "@/database/schema";
+import { brokers, commissions, tripCosts, users } from "@/database/schema";
 import { dayWords } from "@/features/commissions/domain/commission-words";
 import { payCommissions } from "@/features/commissions/use-cases/pay-commissions";
 import { payoutDay } from "@/features/owner-payouts/domain/payout-date";
@@ -19,7 +19,13 @@ import type { StaffActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied, RuleError } from "@/shared/lib/errors";
 import { inTransaction, runUseCase } from "@/shared/lib/use-case";
-import { commissionAmountCents, payrollMonthOf, tripEconomics } from "@/shared/money";
+import {
+  commissionAmountCents,
+  commissionBases,
+  payrollMonthOf,
+  tripEconomics,
+  type CommissionBases,
+} from "@/shared/money";
 import {
   assignToBroker,
   eventsOf,
@@ -77,11 +83,14 @@ async function commissionRows(tripId: string) {
   return db.select().from(commissions).where(eq(commissions.tripId, tripId)).orderBy(asc(commissions.createdAt));
 }
 
-async function kosKeeps(tripId: string): Promise<number> {
+/** What a commission is a share of now (B42): the trip price, before tax and any commission. */
+async function bases(tripId: string): Promise<CommissionBases> {
   const facts = await loadOneTripMoneyFacts(db, tripId);
   if (!facts) throw new Error(`No money facts for ${tripId}`);
-  return tripEconomics({ ...facts, commissions: [] }).kosKeepsCents;
+  return commissionBases(tripEconomics({ ...facts, commissions: [] }));
 }
+
+const tripPrice = async (tripId: string) => (await bases(tripId)).tripPriceCents;
 
 /** A KOS fleet trip assigned to the broker, quoted, then paid in full by Zelle: booked. */
 async function bookedTrip(staff: StaffActor, brokerId: string) {
@@ -111,14 +120,15 @@ describe("Commission locking", () => {
     const broker = await makeBroker({ rateBps: 2000 });
     const trip = await bookedTrip(staff.actor, broker.brokerId);
 
-    const keeps = await kosKeeps(trip.tripId);
+    const price = await tripPrice(trip.tripId);
     const [booked] = await commissionRows(trip.tripId);
     expect(booked).toMatchObject({
       brokerId: broker.brokerId,
       role: "BROUGHT",
       status: "OWED",
       rateBps: 2000,
-      amountCents: commissionAmountCents(keeps, 2000),
+      basis: "TRIP_PRICE",
+      amountCents: commissionAmountCents(price, 2000),
       lockedAt: null,
       payableOn: null,
     });
@@ -132,7 +142,8 @@ describe("Commission locking", () => {
     expect(locked).toMatchObject({
       status: "OWED",
       rateBps: 2000,
-      amountCents: commissionAmountCents(keeps, 2000),
+      basis: "TRIP_PRICE",
+      amountCents: commissionAmountCents(price, 2000),
       lockedAt: at,
       payableOn: payoutDay(endsAt, NY),
     });
@@ -145,12 +156,42 @@ describe("Commission locking", () => {
     });
     const history = (await eventsOf(trip.tripId, EVENT_TYPES.COMMISSION_COMPUTED)).map((e) => e.summary);
     expect(history).toHaveLength(2);
-    expect(history[0]).toBe(`Commission for ${broker.name}: 20% of KOS keeps`);
+    expect(history[0]).toBe(`Commission for ${broker.name}: 20% of the trip price`);
     expect(history[1]).toContain(`${broker.name}'s commission locked at $`);
     expect(await messagesKeyed(`commission`)).toEqual([]);
   });
 
-  it("works a cancelled trip's commission out on what KOS kept after the refund", async () => {
+  it("keeps a row from before 0099 a share of KOS keeps, and a new one a share of the trip price (B42)", async () => {
+    const staff = await makeStaff();
+    const broker = await makeBroker({ rateBps: 2000 });
+    const older = await bookedTrip(staff.actor, broker.brokerId);
+    const newer = await bookedTrip(staff.actor, broker.brokerId);
+    // Fuel lowers what KOS keeps, never the trip price.
+    for (const t of [older, newer]) {
+      await inTransaction((tx) => tx.insert(tripCosts).values({ tripId: t.tripId, kind: "FUEL", amountCents: 10_000 }));
+    }
+    await inTransaction((tx) =>
+      tx.update(commissions).set({ basis: "KOS_KEEPS" }).where(eq(commissions.tripId, older.tripId))
+    );
+    await complete(staff.actor, older.tripId);
+    await complete(staff.actor, newer.tripId);
+
+    const keeps = (await bases(older.tripId)).kosKeepsCents;
+    expect(keeps).toBe((await tripPrice(older.tripId)) - 10_000);
+    const [old] = await commissionRows(older.tripId);
+    expect(old).toMatchObject({ basis: "KOS_KEEPS", amountCents: commissionAmountCents(keeps, 2000) });
+    const [priced] = await commissionRows(newer.tripId);
+    expect(priced).toMatchObject({
+      basis: "TRIP_PRICE",
+      amountCents: commissionAmountCents(await tripPrice(newer.tripId), 2000),
+    });
+    // The words follow each row's basis.
+    session.user = sessionOf(staff.userId, ["admin"]);
+    const line = (await getTripPage(older.tripId)).card.whereItGoes.find((l) => l.kind === "COMMISSION");
+    expect(line?.detail).toContain("20% of what KOS keeps");
+  });
+
+  it("works a cancelled trip's commission out on what was kept after the refund", async () => {
     const staff = await makeStaff(["admin", "superadmin"]);
     const broker = await makeBroker({ rateBps: 2000 });
     const trip = await bookedTrip(staff.actor, broker.brokerId);
@@ -173,8 +214,8 @@ describe("Commission locking", () => {
     expect(row.lockedAt).not.toBeNull();
     expect(row.payableOn).toBe(payoutDay(row.lockedAt!, NY));
 
-    // The $400 went back: the commission is 20% of what KOS kept after it.
-    const kept = await kosKeeps(trip.tripId);
+    // The $400 went back: the commission is 20% of what was kept after it.
+    const kept = await tripPrice(trip.tripId);
     expect(kept).toBe(TOTAL_CENTS - 40_000);
     session.user = sessionOf(staff.userId, ["admin"]);
     const board = await getCommissionsBoard();
@@ -451,7 +492,7 @@ describe("Commission payouts", () => {
     ]);
     const [locked] = await commissionRows(done.tripId);
     expect(earnings?.totals.owedCents).toBe(locked.amountCents);
-    expect(earnings?.totals.estimateCents).toBe(commissionAmountCents(await kosKeeps(upcoming.tripId), 2000));
+    expect(earnings?.totals.estimateCents).toBe(commissionAmountCents(await tripPrice(upcoming.tripId), 2000));
 
     await expect(getCommissionsBoard()).rejects.toBeInstanceOf(AccessDenied);
     await expect(

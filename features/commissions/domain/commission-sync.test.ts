@@ -5,11 +5,14 @@ const NY = "America/New_York";
 const now = new Date("2026-11-07T21:00:00Z"); // Sat Nov 7, 4:00 PM EST
 const kismet = { endsAt: new Date("2026-11-07T19:00:00Z"), removedAt: null };
 
+/** The trip's bases: what KOS keeps varies, the trip price stays $3,000. */
+const keeps = (kosKeepsCents: number) => ({ kosKeepsCents, tripPriceCents: 300_000 });
+
 const facts = (f: Partial<SyncFacts> = {}): SyncFacts => ({
   stage: "RESERVED",
   broker: { brokerId: "coast", rateBps: 2000 },
   rows: [],
-  kosKeepsCents: 48_808,
+  bases: keeps(48_808),
   boats: [kismet],
   timezone: NY,
   now,
@@ -21,6 +24,8 @@ const row = (r: Partial<SyncRow> = {}): SyncRow => ({
   brokerId: "coast",
   status: "OWED",
   rateBps: 2000,
+  // A row written before 0099: a share of KOS keeps.
+  basis: "KOS_KEEPS",
   amountCents: 9_762,
   lockedAt: null,
   payableOn: null,
@@ -28,29 +33,40 @@ const row = (r: Partial<SyncRow> = {}): SyncRow => ({
 });
 
 describe("commissionSteps", () => {
-  it("writes the commission when the trip is booked, freezing the broker's rate", () => {
+  it("writes the commission when the trip is booked, freezing the broker's rate of the trip price", () => {
     expect(commissionSteps(facts())).toEqual([
       {
         kind: "CREATE",
         brokerId: "coast",
-        write: { rateBps: 2000, amountCents: 9_762, lockedAt: null, payableOn: null },
+        write: { rateBps: 2000, basis: "TRIP_PRICE", amountCents: 60_000, lockedAt: null, payableOn: null },
       },
     ]);
   });
 
   it("keeps the frozen rate when the broker's own rate changes, and moves the estimate with KOS keeps", () => {
     const steps = commissionSteps(
-      facts({ broker: { brokerId: "coast", rateBps: 3000 }, rows: [row({ rateBps: 1500, amountCents: 7_321 })], kosKeepsCents: 40_000 })
+      facts({ broker: { brokerId: "coast", rateBps: 3000 }, rows: [row({ rateBps: 1500, amountCents: 7_321 })], bases: keeps(40_000) })
     );
     expect(steps).toEqual([
       {
         kind: "UPDATE",
         id: "c1",
         brokerId: "coast",
-        write: { rateBps: 1500, amountCents: 6_000, lockedAt: null, payableOn: null },
+        write: { rateBps: 1500, basis: "KOS_KEEPS", amountCents: 6_000, lockedAt: null, payableOn: null },
         change: null,
       },
     ]);
+  });
+
+  it("keeps a row's basis: one from before 0099 stays a share of KOS keeps, a new one is of the trip price", () => {
+    const [old] = commissionSteps(facts({ rows: [row()], bases: keeps(40_000) }));
+    expect(old).toMatchObject({ kind: "UPDATE", write: { basis: "KOS_KEEPS", amountCents: 8_000 } });
+    const priced = row({ basis: "TRIP_PRICE", amountCents: 60_000 });
+    const [moved] = commissionSteps(facts({ rows: [priced], bases: { kosKeepsCents: 1, tripPriceCents: 250_000 } }));
+    expect(moved).toMatchObject({ kind: "UPDATE", write: { basis: "TRIP_PRICE", amountCents: 50_000 } });
+    // A cancelled row that comes back keeps its basis too.
+    const [revived] = commissionSteps(facts({ rows: [row({ status: "CANCELLED", basis: "TRIP_PRICE" })] }));
+    expect(revived).toMatchObject({ change: "REVIVED", write: { basis: "TRIP_PRICE", amountCents: 60_000 } });
   });
 
   it("does nothing when nothing moved", () => {
@@ -68,11 +84,11 @@ describe("commissionSteps", () => {
 
   it("never moves a locked Completed commission", () => {
     const done = row({ lockedAt: now, payableOn: "2026-11-08" });
-    expect(commissionSteps(facts({ stage: "COMPLETED", rows: [done], kosKeepsCents: 1 }))).toEqual([]);
+    expect(commissionSteps(facts({ stage: "COMPLETED", rows: [done], bases: keeps(1) }))).toEqual([]);
   });
 
   it("locks a Cancelled trip's commission on what KOS kept, payable the day after the cancel", () => {
-    const [step] = commissionSteps(facts({ stage: "CANCELLED", rows: [row()], kosKeepsCents: 146_904 }));
+    const [step] = commissionSteps(facts({ stage: "CANCELLED", rows: [row()], bases: keeps(146_904) }));
     expect(step).toMatchObject({
       kind: "UPDATE",
       change: "LOCKED",
@@ -80,7 +96,7 @@ describe("commissionSteps", () => {
     });
     // After the lock, a refund that succeeds later still moves it (until it's paid).
     const later = commissionSteps(
-      facts({ stage: "CANCELLED", rows: [row({ amountCents: 29_381, lockedAt: now, payableOn: "2026-11-08" })], kosKeepsCents: 100_000 })
+      facts({ stage: "CANCELLED", rows: [row({ amountCents: 29_381, lockedAt: now, payableOn: "2026-11-08" })], bases: keeps(100_000) })
     );
     expect(later).toEqual([
       expect.objectContaining({ kind: "UPDATE", change: null, write: expect.objectContaining({ amountCents: 20_000, payableOn: "2026-11-08" }) }),
@@ -105,7 +121,7 @@ describe("commissionSteps", () => {
     const steps = commissionSteps(facts({ broker: { brokerId: "ana", rateBps: 1000 }, rows: [row()] }));
     expect(steps).toEqual([
       { kind: "CANCEL", id: "c1", brokerId: "coast", why: "BROKER_CHANGED" },
-      { kind: "CREATE", brokerId: "ana", write: { rateBps: 1000, amountCents: 4_881, lockedAt: null, payableOn: null } },
+      { kind: "CREATE", brokerId: "ana", write: { rateBps: 1000, basis: "TRIP_PRICE", amountCents: 30_000, lockedAt: null, payableOn: null } },
     ]);
     // Back to KOS itself: only the cancel.
     expect(commissionSteps(facts({ broker: null, rows: [row()] }))).toEqual([
@@ -144,7 +160,7 @@ describe("commissionSteps", () => {
     expect(commissionSteps(facts({ broker: null, rows: [agent] }))).toEqual([]);
     // Once it's cancelled or gone, the assignee's own commission is written.
     expect(commissionSteps(facts({ rows: [{ ...agent, status: "CANCELLED" }] }))).toEqual([
-      { kind: "CREATE", brokerId: "coast", write: { rateBps: 2000, amountCents: 9_762, lockedAt: null, payableOn: null } },
+      { kind: "CREATE", brokerId: "coast", write: { rateBps: 2000, basis: "TRIP_PRICE", amountCents: 60_000, lockedAt: null, payableOn: null } },
     ]);
   });
 
@@ -155,11 +171,11 @@ describe("commissionSteps", () => {
     for (const broker of [null, { brokerId: "coast", rateBps: 2000 }]) {
       // Completed: locked as it is, payable the day after the trip; nothing for the assignee.
       expect(commissionSteps(facts({ stage: "COMPLETED", broker, rows: [agent] }))).toEqual([
-        { ...locked, write: { rateBps: null, amountCents: 5_000, lockedAt: now, payableOn: "2026-11-08" } },
+        { ...locked, write: { rateBps: null, basis: "KOS_KEEPS", amountCents: 5_000, lockedAt: now, payableOn: "2026-11-08" } },
       ]);
       // Cancelled: payable the day after the cancel.
       expect(commissionSteps(facts({ stage: "CANCELLED", broker, rows: [agent], now: cancelledAt }))).toEqual([
-        { ...locked, write: { rateBps: null, amountCents: 5_000, lockedAt: cancelledAt, payableOn: "2026-11-04" } },
+        { ...locked, write: { rateBps: null, basis: "KOS_KEEPS", amountCents: 5_000, lockedAt: cancelledAt, payableOn: "2026-11-04" } },
       ]);
       // Lost: a Lost trip pays none.
       expect(commissionSteps(facts({ stage: "LOST", broker, rows: [agent] }))).toEqual([

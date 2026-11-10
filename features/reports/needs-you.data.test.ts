@@ -116,7 +116,32 @@ function leakyFacts(): NeedsYouFacts {
         endsAt: soon(-1),
         timezone: "America/New_York",
         amountCents: 185000,
-        owner: { accountId: "o1", name: "Harbor Line", zelleContact: "+13055550142" },
+        owner: {
+          accountId: "o1",
+          name: "Harbor Line",
+          zelleContact: "+13055550142",
+          approved: true,
+        },
+      },
+    ],
+    releases: [
+      {
+        tripId: "t2",
+        tripRef: "KOS-1052",
+        tripBoatId: "tb2",
+        boatName: "Kismet",
+        endsAt: soon(-1),
+        timezone: "America/New_York",
+        amountCents: 240000,
+        owner: { accountId: "o2", name: "Bayview Marine", bankLast4: "4421", approved: true },
+      },
+    ],
+    approvals: [
+      {
+        ownerAccountId: "o1",
+        ownerName: "Harbor Line",
+        waiting: ["Bank •••4421"],
+        since: soon(-1),
       },
     ],
     payoutsFailed: [],
@@ -171,7 +196,14 @@ describe("getNeedsYou", () => {
     expect(vm.rows.find((r) => r.id === "OWNER_OK:tb1")?.call).toBe("+13055550142");
     expect(vm.waitingOnOwners).toBe(2);
     expect(vm.rows.map((r) => r.type)).toEqual(
-      expect.arrayContaining(["ZELLE_DUE", "INSURANCE_EXPIRING", "JOB_FAILED", "JOB_LATE"])
+      expect.arrayContaining([
+        "ZELLE_DUE",
+        "PAY_TO_RELEASE",
+        "PAYOUT_APPROVAL",
+        "INSURANCE_EXPIRING",
+        "JOB_FAILED",
+        "JOB_LATE",
+      ])
     );
   });
 
@@ -196,5 +228,23 @@ describe("getNeedsYou", () => {
     mocks.user = SUPER_ADMIN;
     const theirs = (await getNeedsYou()).rows.find((r) => r.type === "ZELLE_DUE");
     expect(theirs?.action).toMatchObject({ do: "mark-sent", amountCents: 185000 });
+  });
+
+  it("leaves Release and Approve to a super admin (B37, B39)", async () => {
+    mocks.user = ADMIN;
+    const admin = (await getNeedsYou()).rows;
+    for (const type of ["PAY_TO_RELEASE", "PAYOUT_APPROVAL"]) {
+      expect(admin.find((r) => r.type === type)?.action).toEqual({
+        do: "wait",
+        label: "Waiting for a super admin",
+      });
+    }
+    mocks.user = SUPER_ADMIN;
+    const rows = (await getNeedsYou()).rows;
+    expect(rows.find((r) => r.type === "PAY_TO_RELEASE")?.action).toMatchObject({
+      do: "release",
+      tripBoatId: "tb2",
+    });
+    expect(rows.find((r) => r.type === "PAYOUT_APPROVAL")?.action).toMatchObject({ do: "open" });
   });
 });

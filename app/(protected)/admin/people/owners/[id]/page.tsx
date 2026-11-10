@@ -61,7 +61,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
   // Shown only with something in it, at the end of the side.
   const activity =
     extras.timeline.length > 0 ? <ActivityTimeline items={extras.timeline} now={now} /> : null;
-  const details = <OwnerDetailsPanel account={account} canChangeZelle={payouts.canManage} />;
+  const details = <OwnerDetailsPanel account={account} />;
 
   return (
     <GlassPage>
@@ -113,6 +113,7 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
             owners={owners}
           />
           <OwnerPayoutsPanel
+            ownerAccountId={account.id}
             ownerName={account.name}
             isHouse={account.isHouse}
             setup={account}

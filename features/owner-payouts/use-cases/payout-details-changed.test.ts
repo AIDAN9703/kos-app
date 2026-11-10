@@ -90,7 +90,7 @@ describe("recordPayoutDetailsChange", () => {
         { label: "When", value: "Fri, Oct 30 at 6:05 PM EDT" },
         { label: "By", value: "Sam Rivera" },
       ],
-      note: "Saved in the owner portal. If it looks wrong, call the owner before sending any Zelle.",
+      note: "Saved in the owner portal. Nothing is paid to it until a super admin approves it on the owner's page: call the owner on a number you already have first.",
       link: `/admin/people/owners/${ACCOUNT}`,
       dedupeKey: "team:payout_details_changed:event-1",
     });

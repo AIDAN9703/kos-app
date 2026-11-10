@@ -18,7 +18,7 @@ import type { Bps, CommissionFact } from "@/shared/money/types";
 export interface CommissionBroker {
   id: string;
   name: string;
-  /** broker.default_commission_bps: their rate, of KOS keeps. */
+  /** broker.default_commission_bps: their rate, a share of the trip price (B42). */
   defaultCommissionBps: Bps | null;
 }
 
@@ -33,8 +33,8 @@ export function commissionPayableOn(
 }
 
 /**
- * The money card's broker: whose commission it is, their rate on this trip,
- * and when it's payable. That's the broker the trip is assigned to, unless
+ * The money card's broker: whose commission it is, their rate on this trip
+ * and what it's a share of, and when it's payable. That's the broker the trip is assigned to, unless
  * another broker's still stands on it (paid, or an old fixed amount): then
  * it's theirs, by name.
  */
@@ -57,6 +57,7 @@ export function brokerCommission(i: {
   return {
     name,
     rateBps: row ? (row.rateBps ?? null) : (i.broker?.defaultCommissionBps ?? null),
+    basis: row?.basis ?? "TRIP_PRICE",
     payableOn: row?.payableOn ?? commissionPayableOn(i.boats, i.timezone),
   };
 }

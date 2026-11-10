@@ -52,10 +52,10 @@ export async function getMoneyToCollect(): Promise<ToCollect> {
 
 /**
  * To pay: Zelle to send (owner pay and guests' hand refunds), direct deposit
- * going out on its own, decisions, and problems (failed payouts, and KOS's
+ * to release and released, decisions, and problems (failed payouts, and KOS's
  * Stripe balance short of the next run's top-ups, asked of Stripe only when
  * the run tops anything up and `checkStripe` isn't false: the pill's total
- * doesn't need it). Sending is a super admin's (payout:manage, payment:refund).
+ * doesn't need it). Sending and releasing are a super admin's (payout:manage, payment:refund).
  */
 export async function getMoneyToPay(options: { checkStripe?: boolean } = {}): Promise<ToPayVM> {
   const me = await assertCan({ payout: ["view"] });

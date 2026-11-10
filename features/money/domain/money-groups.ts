@@ -4,6 +4,7 @@ import {
   payoutDay,
   payoutRunAt,
 } from "@/features/owner-payouts/domain/payout-date";
+import { bankPartCents, toReleaseCents } from "@/features/owner-payouts/domain/release";
 import { zelleToSendCents } from "@/features/owner-payouts/domain/zelle";
 import { diffDays, localDate, type LocalDate } from "@/shared/domain/local-time";
 import type { PayoutMethod } from "@/shared/domain/values";
@@ -18,6 +19,7 @@ import type {
   PayRow,
   ProblemRow,
   RefundRow,
+  ReleaseRow,
   StripeShortRow,
   ToCollect,
   ToPay,
@@ -33,10 +35,6 @@ import type {
 
 /** "Due this week": due within the next 7 days, today included. */
 export const DUE_SOON_DAYS = 7;
-/** Going automatically lists trips that end within this many days (as the direct deposit outlook does). */
-export const AUTO_HORIZON_DAYS = 14;
-
-const DAY_MS = 86_400_000;
 
 const sum = (cents: number[]) => cents.reduce((total, c) => total + c, 0);
 
@@ -129,12 +127,23 @@ export interface PayLineFact {
   startsAt: Date;
   endsAt: Date;
   timezone: string;
-  position: { unpaidCents: number; uncoveredCents: number; pendingCents: number };
+  position: {
+    unpaidCents: number;
+    uncoveredCents: number;
+    pendingCents: number;
+    heldCents: number;
+  };
   hold: PayoutHold | null;
   /** The trip is over and nothing holds it. */
   payable: boolean;
   /** The daily run pays it (direct deposit, set up before the trip ended). */
   autoPaid: boolean;
+  /** A super admin released it (B37), while that stands. */
+  releasedAt: Date | null;
+  /** Where it goes (their bank, else their Zelle) is approved (B39). */
+  payeeApproved: boolean;
+  /** Their bank is approved (B39), for what's deposited there. */
+  bankApproved: boolean;
   isHouse: boolean;
   suggestedAfterCancelCents: number | null;
 }
@@ -191,7 +200,8 @@ function releaseRun(endsAt: Date, timezone: string, now: Date): Date {
 /**
  * What the next daily run tops up from KOS's own Stripe balance: the part of
  * each direct deposit it releases that isn't already held in the owner's
- * Stripe (uncovered), for the lines due at that run (or overdue). Pure.
+ * Stripe (uncovered), for the released lines to an approved bank due at that
+ * run (or overdue). Pure.
  */
 export function nextRunTopUpCents(lines: readonly PayLineFact[], now: Date): number {
   const next = nextPayoutRun(now).getTime();
@@ -202,6 +212,8 @@ export function nextRunTopUpCents(lines: readonly PayLineFact[], now: Date): num
           !l.isHouse &&
           l.autoPaid &&
           l.hold === null &&
+          l.releasedAt !== null &&
+          l.payeeApproved &&
           l.position.uncoveredCents > 0 &&
           releaseRun(l.endsAt, l.timezone, now).getTime() <= next
       )
@@ -232,18 +244,21 @@ export function stripeShortRow(
 }
 
 /**
- * Owner pay in four groups, each only with rows:
+ * Owner pay in five groups, each only with rows:
  * 1. Send by Zelle: trips over, nothing holding them, that the daily run
  *    doesn't pay (Zelle, or no direct deposit yet), with money left to send.
  *    Soonest due first. Guests' refunds paid back by hand join it, longest
  *    waiting first, after the owners who are late.
- * 2. Going automatically: direct deposit still to reach the owner, for trips
- *    ending within AUTO_HORIZON_DAYS. Soonest release first.
- * 3. Waiting on a decision: owner pay held after a cancellation, a dropped
+ * 2. To release: direct deposit for trips that are over, and what's held
+ *    in a Zelle owner's Stripe balance, waiting for a super admin's Release
+ *    (toReleaseCents, B37). Longest waiting first.
+ * 3. Released: what a super admin released, still to reach the owner's
+ *    bank. Soonest release first.
+ * 4. Waiting on a decision: owner pay held after a cancellation, a dropped
  *    boat or a refund before the trip. Soonest trip first.
- * 4. Problems: KOS's Stripe balance short for the next run first, then
- *    failed payouts, newest first. Their trip boats aren't also listed as
- *    going automatically: the payout has to be looked at first.
+ * 5. Problems: KOS's Stripe balance short for the next run first, then
+ *    failed payouts, newest first. Their trip boats aren't also listed to
+ *    release or released: the payout has to be looked at first.
  * KOS fleet is never paid out, so its lines are left out.
  */
 export function groupToPay(input: {
@@ -256,7 +271,6 @@ export function groupToPay(input: {
   now: Date;
 }): ToPay {
   const { lines, owners, failed, now } = input;
-  const horizon = now.getTime() + AUTO_HORIZON_DAYS * DAY_MS;
   const owner = (id: string): OwnerPayFact =>
     owners.get(id) ?? { name: "Owner", zelleContact: null, bankLast4: null };
   const base = (l: PayLineFact) => ({
@@ -270,6 +284,7 @@ export function groupToPay(input: {
 
   const failedTripBoats = new Set(failed.map((f) => f.tripBoatId));
   const zelle: ZelleRow[] = [];
+  const toRelease: ReleaseRow[] = [];
   const auto: { row: AutoRow; releasesAt: number }[] = [];
   const decisions: { row: DecisionRow; startsAt: number }[] = [];
 
@@ -292,9 +307,9 @@ export function groupToPay(input: {
     }
     if (l.hold !== null) continue;
 
-    if (!l.autoPaid) {
-      const left = zelleToSendCents(l);
-      if (left <= 0) continue;
+    // Zelle, then what's held in their Stripe balance (bankPartCents) goes to their bank.
+    const left = zelleToSendCents(l);
+    if (left > 0) {
       const dueOn = payoutDay(l.endsAt, l.timezone);
       zelle.push({
         ...base(l),
@@ -305,20 +320,35 @@ export function groupToPay(input: {
         dueOn,
         daysLate: diffDays(localDate(now, l.timezone), dueOn),
         zelleContact: owner(l.ownerAccountId).zelleContact,
+        approved: l.payeeApproved,
         amountCents: left,
+      });
+    }
+
+    if (failedTripBoats.has(l.tripBoatId)) continue;
+    const release = toReleaseCents(l);
+    if (release > 0) {
+      toRelease.push({
+        ...base(l),
+        key: `release-${l.tripBoatId}`,
+        kind: "RELEASE",
+        tripBoatId: l.tripBoatId,
+        endedOn: lastLocalDay(l.endsAt, l.timezone),
+        amountCents: release,
+        bankLast4: owner(l.ownerAccountId).bankLast4,
+        approved: l.bankApproved,
       });
       continue;
     }
-
-    if (l.position.unpaidCents <= 0 || l.endsAt.getTime() > horizon) continue;
-    if (failedTripBoats.has(l.tripBoatId)) continue;
+    const deposit = bankPartCents(l);
+    if (deposit <= 0 || l.releasedAt === null) continue;
     const releasesAt = releaseRun(l.endsAt, l.timezone, now);
     auto.push({
       row: {
         ...base(l),
         key: `auto-${l.tripBoatId}`,
         kind: "AUTO",
-        amountCents: l.position.unpaidCents,
+        amountCents: deposit,
         releasesOn: localDate(releasesAt, l.timezone),
         bankLast4: owner(l.ownerAccountId).bankLast4,
         sending: l.position.pendingCents > 0,
@@ -355,6 +385,12 @@ export function groupToPay(input: {
     ...refundRows,
     ...zelle.filter((z) => z.daysLate <= 0),
   ];
+  // Longest waiting first: the trip that ended first.
+  toRelease.sort(
+    (a, b) =>
+      (a.endedOn < b.endedOn ? -1 : a.endedOn > b.endedOn ? 1 : 0) ||
+      a.tripRef.localeCompare(b.tripRef)
+  );
   const autoRows = auto
     .sort((a, b) => a.releasesAt - b.releasesAt || a.row.ownerName.localeCompare(b.row.ownerName))
     .map((a) => a.row);
@@ -385,6 +421,7 @@ export function groupToPay(input: {
   const sendCents = sum(send.map((r) => r.amountCents));
   const all: PayGroup[] = [
     { key: "ZELLE", rows: send, totalCents: sendCents },
+    { key: "RELEASE", rows: toRelease, totalCents: sum(toRelease.map((r) => r.amountCents)) },
     { key: "AUTO", rows: autoRows, totalCents: sum(autoRows.map((r) => r.amountCents)) },
     {
       key: "DECISION",
@@ -395,5 +432,10 @@ export function groupToPay(input: {
   ];
   const groups = all.filter((g) => g.rows.length > 0);
 
-  return { groups, zelleCents: sendCents, zelleCount: send.length };
+  return {
+    groups,
+    zelleCents: sendCents,
+    zelleCount: send.length,
+    releaseCents: sum(toRelease.map((r) => r.amountCents)),
+  };
 }

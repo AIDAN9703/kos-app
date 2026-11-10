@@ -86,16 +86,20 @@ lists every one for Luke to confirm or change._
   - A broker earns a **commission out of KOS's revenue** (15.2) on each trip assigned to
     them. One broker at most earns on a trip. It never comes out of the owner's pay or
     the guest's price.
-  - How much ❓: by default, a % of KOS's revenue on the trip, set per broker.
+  - **How much** (Luke's B42, since 2026-11-10): a % of the **trip price**, about 10%,
+    set per broker. The trip price is what the guest pays before tax, the service fee
+    included (after a cancellation's refunds, what was kept). A broker can check it
+    against the price they quoted, and it says nothing about KOS's margin. A commission
+    worked out before 2026-11-10 keeps its old basis, a % of KOS's revenue, and says so.
   - It's worked out after any refund and paid after the trip, by Zelle or direct
     deposit ❓. Every commission payment is recorded, like owner payouts.
   - **When it's fixed.** The broker's rate is frozen on the trip when it's booked, so a
     later change to their rate doesn't touch it. Until the trip is over, the commission
-    is an estimate: the frozen rate times KOS's revenue on the trip as it stands. It's
+    is an estimate: the frozen rate times the trip price as it stands. It's
     locked when the trip is completed, and payable the day after the trip. After that,
     a refund or a cost change doesn't move it.
   - **A cancelled trip** ❓: by default, the broker earns their frozen rate on what KOS
-    kept after the refunds. It's locked at the cancel and payable the day after, and a
+    kept after the refunds (less tax). It's locked at the cancel and payable the day after, and a
     refund that settles later still lowers it until it's paid. A lost trip pays none.
 
 ## 3. Boats
@@ -316,10 +320,15 @@ There are three ways, and all three make the same kind of record: a **trip**.
 ## 11. Owners
 - **11.1** **Owner pay** is the owner's net amount for each boat on each trip. It's set
   from the boat's rates when the trip is priced, and staff can change it on a trip.
-- **11.2** Owners are paid **the day after the trip**, by direct deposit (through Stripe)
-  or by Zelle (staff record it). For direct deposit, the owner's share is set aside when
-  the guest pays and released on the morning after the trip's local end date, in the
-  trip's own time zone.
+- **11.2** Owners are paid **once a super admin releases that trip's pay** (Luke's B37,
+  since 2026-11-10), never before the day after the trip, by direct deposit (through
+  Stripe) or by Zelle (a super admin sends it and records it, which is the release). For
+  direct deposit, the owner's share is set aside in their Stripe account when the guest
+  pays, and goes to their bank on the morning run after the Release, from the morning
+  after the trip's local end date, in the trip's own time zone. A release stands while
+  the pay is as it was: deciding owner pay again needs a new one. What's set aside in their
+  Stripe account goes to their bank by a Release even if they've moved to Zelle since;
+  the rest goes by Zelle.
 - **11.3** Every payment to an owner is recorded. That includes the ones made before the
   app tracked payouts, recorded as "paid outside the app", so no old trip ever shows as
   owed.
@@ -339,7 +348,16 @@ There are three ways, and all three make the same kind of record: a **trip**.
   later. Until then, these rules apply.
 - **11.8** When a boat changes owner, its past trips stay with the old owner, and its
   upcoming trips move to the new one, with any held pay returned. Correcting a boat that
-  was filed under the wrong owner moves everything.
+  was filed under the wrong owner moves everything. A moved trip's pay waits for a new
+  Release.
+- **11.9** **Where an owner is paid** (Luke's B39, since 2026-11-10). A new or changed
+  Zelle or bank, an owner's first included, waits for a super admin's **Approve** before
+  anything is paid to it, and that owner's payouts wait meanwhile. The super admin checks
+  it with the owner first, on a number KOS already has (changed payout details are a
+  common scam). Owners and admins can enter one; only a super admin approves, and Approve
+  takes only what it showed: a bank Stripe can't pay out to yet waits for its own Approve.
+  A change the owner makes in the portal also emails the team and every Owner on the
+  account.
 
 ## 12. Captains and crew
 - **12.1** Staff assign a KOS captain to every boat on a trip ❓ (big yachts with their
@@ -368,7 +386,8 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Delete a guest record or a login added by mistake (nothing on it: no trips, leads, messages, list consent or history) | | ✓ | ✓ (also a broker's client, and a staff or broker login) |
 | Read the settings | | ✓ | ✓ |
 | Refunds | | | ✓ |
-| Owner payouts, and an owner's Zelle | | | ✓ |
+| Enter or change an owner's Zelle (it waits for a super admin's Approve; the owner's Owners can too) | | ✓ | ✓ |
+| Owner payouts: Release a trip's pay, Approve a new or changed Zelle or bank, record a Zelle sent | | | ✓ |
 | Change the settings | | | ✓ |
 | Staff and broker logins: access, adding one, its email, the set-up or password email, deactivating | | | ✓ |
 | Add a broker (with their login and rate) | | | ✓ |
@@ -468,10 +487,10 @@ Nothing here blocks the data model, and each item has a default.
 | 14 | A chargeback after the owner was paid | KOS absorbs it |
 | 15 | Reminder and alert timing | Balance reminders 3 days before the due date and on the day; "not confirmed" alert 48 hours before the trip |
 | 16 | Broker commissions: who earns one on a trip | Only a broker who brings their own client, on that client's trips (decided by Luke, 2026-11-02) |
-| 17 | Broker commissions: how much, and when they're paid | A % of KOS's revenue on the trip, set per broker; paid after the trip |
+| 17 | Broker commissions: how much, and when they're paid | A % of the trip price (about 10%), set per broker (Luke's B42, 2026-11-10; before that a % of KOS's revenue, which older commissions keep); paid after the trip |
 | 18 | Boats listed outside the four regions (August's data had boats in Nassau, Santo Domingo and Singapore, and some with no time zone) | Hidden from the site until each is given a region |
 | 19 | Rounding guest prices worked out from the margin | Up to the nearest $5, as owner-listed boats do today |
-| 20 | Broker commission on a cancelled trip (2.6) | The broker's frozen rate on what KOS kept after refunds, payable the day after the cancel |
+| 20 | Broker commission on a cancelled trip (2.6) | The broker's frozen rate on what KOS kept after refunds (less tax), payable the day after the cancel |
 
 **For the accountant**
 - Taxes on charters in each region: sales tax in Florida, Illinois and Connecticut
@@ -499,7 +518,10 @@ These are the big changes; the gap analysis will cover the rest.
   not an expense line.
 - One service fee on every trip, a flat 3.99% (no $0.99, no card-fee waiver). No
   gratuity in the price.
-- Broker commissions come back, as a share of KOS's revenue (a later phase).
+- Broker commissions come back, as a share of the trip price (B42; first planned as a share
+  of KOS's revenue).
+- Owner pay goes out only when a super admin releases it, to payout details a super admin
+  approved (B37, B39).
 - One payment schedule (deposit %, due date, reminders) for every trip, Instant Book
   included.
 - Everything that holds a date goes through one calendar that the database guards.

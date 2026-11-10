@@ -51,6 +51,8 @@ function boat(
     ownerPaySetAt:
       o.ownerPaySetAt !== undefined ? o.ownerPaySetAt : o.ownerPayCents == null ? null : START,
     ownerPaySetByUserId: o.ownerPaySetByUserId ?? null,
+    ownerPayReleasedAt: null,
+    ownerPayReleasedByUserId: null,
     captainUserId: null,
     captainCostCents: null,
     ownerConfirmedAt: null,

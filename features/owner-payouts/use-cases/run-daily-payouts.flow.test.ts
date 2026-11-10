@@ -84,6 +84,9 @@ function line(tripBoatId: string, endsAt: string, timezone: string): PayoutLine 
     hold: null,
     payable: true,
     autoPaid: true,
+    releasedAt: ends,
+    payeeApproved: true,
+    bankApproved: true,
     isHouse: false,
     suggestedAfterCancelCents: null,
   };
@@ -197,5 +200,60 @@ describe("runDailyPayoutsFlow and the payout date (8.6)", () => {
     expect(alert.lines).toHaveLength(1);
     expect(alert.lines[0]).toMatchObject({ label: "Paused Owner" });
     expect(alert.lines[0].value).toContain("Sea Ray 42, Sat, Nov 7");
+  });
+});
+
+describe("runDailyPayoutsFlow and a super admin's Release and Approve (B37, B39)", () => {
+  it("sends only pay a super admin released, and says nothing about the rest", async () => {
+    m.unsettledLines.mockResolvedValue([{ ...LINES[0], releasedAt: null }, LINES[2]]);
+    const run = await runDailyPayoutsFlow(SUNDAY_RUN);
+    expect(released()).toEqual([{ owner: "owner-a", tripBoatIds: ["tb-chicago-late"] }]);
+    expect(m.releaseToBank).toHaveBeenCalledWith(expect.objectContaining({ amountCents: PAY }));
+    expect(run).toMatchObject({ released: 1, waiting: 1 });
+    // Waiting for a Release is Needs you's and Money's to show, not a problem.
+    expect(m.alertTeam).not.toHaveBeenCalled();
+  });
+
+  it("holds released pay when their bank changed since it was approved, and tells the team", async () => {
+    m.unsettledLines.mockResolvedValue([
+      { ...LINES[0], payeeApproved: false, bankApproved: false },
+    ]);
+    const run = await runDailyPayoutsFlow(SUNDAY_RUN);
+    expect(m.heldRowsForRelease).not.toHaveBeenCalled();
+    expect(m.releaseToBank).not.toHaveBeenCalled();
+    expect(run).toMatchObject({ released: 0, waiting: 1 });
+    const alert = m.alertTeam.mock.calls[0][0] as { lines: { label: string; value: string }[] };
+    expect(alert.lines[0]).toMatchObject({ label: "Bayview Marine LLC" });
+    expect(alert.lines[0].value).toContain("new or changed since a super admin approved it");
+  });
+
+  it("makes up nothing from KOS's balance for pay that isn't released", async () => {
+    m.unsettledLines.mockResolvedValue([
+      {
+        ...LINES[0],
+        releasedAt: null,
+        position: { ...held, heldCents: 0, uncoveredCents: PAY },
+      },
+    ]);
+    await runDailyPayoutsFlow(SUNDAY_RUN);
+    expect(m.kosAvailableCents).not.toHaveBeenCalled();
+    expect(m.claimMadeUpTransfer).not.toHaveBeenCalled();
+    expect(m.runUseCase).not.toHaveBeenCalled();
+  });
+
+  it("deposits what's held for a Zelle owner once released, and leaves Zelle with nothing held alone", async () => {
+    // Held in their Stripe from a card payment split before they chose Zelle.
+    const zelle = { ...LINES[0], autoPaid: false, payeeApproved: false };
+    m.unsettledLines.mockResolvedValue([
+      zelle,
+      { ...LINES[1], autoPaid: false, releasedAt: null },
+      { ...LINES[2], autoPaid: false, position: { ...held, heldCents: 0, uncoveredCents: PAY } },
+    ]);
+    const run = await runDailyPayoutsFlow(MONDAY_RUN);
+    expect(released()).toEqual([{ owner: "owner-a", tripBoatIds: ["tb-sat-afternoon"] }]);
+    expect(m.kosAvailableCents).not.toHaveBeenCalled();
+    // The unreleased one waits for its Release; the Zelle with nothing held is sent by hand.
+    expect(run).toMatchObject({ released: 1, waiting: 1 });
+    expect(m.alertTeam).not.toHaveBeenCalled();
   });
 });

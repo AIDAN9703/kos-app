@@ -1,6 +1,7 @@
 import { logEvent } from "@/features/history/log";
 import { boatOwners, tripBoatsToMove } from "@/features/owner-payouts/queries/boat-owners.reads";
 import { setBoatsOwner } from "@/features/owner-payouts/queries/boat-owners.writes";
+import { NO_RELEASE } from "@/features/owner-payouts/domain/release";
 import { getPayoutAccount } from "@/features/owner-payouts/queries/payouts.reads";
 import { reclaimFromPreviousOwnersFlow } from "@/features/owner-payouts/use-cases/reclaim-from-previous-owners.flow";
 import { lockTripBoat, updateTripBoat } from "@/features/trips/queries/trip-boats.writes";
@@ -63,7 +64,11 @@ async function moveBoats(
         OPEN_STAGES.includes(stage);
       if (!upcomingOpen) continue;
     }
-    await updateTripBoat(ctx.tx, locked.id, { ownerAccountId: target.id, updatedAt: ctx.now });
+    await updateTripBoat(ctx.tx, locked.id, {
+      ownerAccountId: target.id,
+      ...NO_RELEASE,
+      updatedAt: ctx.now,
+    });
     moved.push({
       tripBoatId: locked.id,
       tripId: locked.tripId,

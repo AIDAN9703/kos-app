@@ -213,7 +213,7 @@ export interface WorkingBroker {
   brokerId: string;
   userId: string;
   name: string;
-  /** Their usual rate of KOS keeps; null when they have none (they earn nothing). */
+  /** Their usual rate, a share of the trip price; null when they have none (they earn nothing). */
   rateBps: number | null;
 }
 

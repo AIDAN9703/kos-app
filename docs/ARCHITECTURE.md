@@ -422,7 +422,7 @@ Signatures are in 11.3. These are the rules:
 | **Owner shares at payment** | <ul><li>For each eligible boat: due = round(owner pay × min(1, paid ÷ total)) − covered.</li><li>If Σ due is more than this payment, the payment is split proportionally (largest remainder).</li><li>A transfer never exceeds its charge.</li></ul> |
 | **Owner pay after cancelling or dropping (9.3, 7.5)** | Suggested as round(owner pay × kept ÷ total before credits). Staff confirm or change it. |
 | **Payout hold** | Checked in this order:<ol><li>`DISPUTE_OPEN` (9.8)</li><li>`CANCELLED_AWAITING_DECISION`: the trip is `CANCELLED` and owner pay was set before `closed_at`</li><li>`DROPPED_AWAITING_DECISION`: the boat has `removed_at`, and owner pay was set before it</li><li>`REFUNDED_BEFORE_TRIP`: paid ≤ 0, the last refund came before the boat's end, and owner pay was set before that refund. This is phase 0's semantics.</li><li>`NOT_BOOKED`: `REQUESTED`, `QUOTED` or `LOST`</li></ol>"Set" means `trip_boat.owner_pay_set_at`. Saving owner pay again, even at the same amount, is a decision and lifts the hold. |
-| **KOS keeps and KOS net (15.2, 15.3; PORTALS 2.2, 8.2)** | <ul><li>gross (what the guest pays): total; paid when `CANCELLED`; 0 when `LOST`</li><li>KOS keeps = gross − tax − Σ owner pay − Σ captain cost − Σ add-on `kos_cost_cents` − Σ `trip_cost`</li><li>commission = Σ commissions (not `CANCELLED`); with none recorded, the assigned broker's rate of KOS keeps when the caller passes it (`commissionEstimated`)</li><li>KOS net = KOS keeps − commission − Σ Stripe fees</li></ul> |
+| **KOS keeps and KOS net (15.2, 15.3; PORTALS 2.2, 8.2)** | <ul><li>gross (what the guest pays): total; paid when `CANCELLED`; 0 when `LOST`</li><li>KOS keeps = gross − tax − Σ owner pay − Σ captain cost − Σ add-on `kos_cost_cents` − Σ `trip_cost`</li><li>commission = Σ commissions (not `CANCELLED`), each its frozen rate of its `basis` (`commissionBases`: the trip price, gross − tax, since 0099; KOS keeps on older rows); with none recorded, the assigned broker's rate of the trip price when the caller passes it (`commissionEstimated`)</li><li>KOS net = KOS keeps − commission − Σ Stripe fees</li></ul> |
 | **Low margin (PORTALS 8.5)** | KOS keeps × 10000 < what the guest pays × `LOW_MARGIN_BPS` (800): under 8%, exactly 8% isn't |
 | **Guest price from net (3.2)** | ceil(net × (100 + markup) / 100) to the next `price_rounding_cents`, in integers: `((net × (100 + m) + 100·r − 1) / (100·r)) × r` |
 | **All-in "from" price (4.1)** | The cheapest active rate + the cleaning fee + the service fee on both |
@@ -623,7 +623,28 @@ What changes:
   the daily run.
 - **A boat changes owner (11.8).** `changeBoatOwner` (a sale) moves the upcoming open
   trip boats. `correctBoatOwner` (a correction) moves every trip boat. Both then call
-  `reclaimFromPreviousOwnersFlow`.
+  `reclaimFromPreviousOwnersFlow`. A moved trip boat loses its Release (`NO_RELEASE`), as
+  a swap to another owner's boat does: the new owner waits for their own.
+- **Released by a super admin (B37, Batch 9, 0099).** `trip_boat.owner_pay_released_at`
+  and `_by_user_id` record the Release (`releaseOwnerPay`). It stands while
+  `owner_pay_set_at` isn't later (`standingRelease`), so any later decision on owner pay
+  needs a new one. The daily run skips a line with no standing Release (no alert: Needs
+  you and Money > To release list it) and makes nothing up from KOS's balance for it;
+  reversals of money held above the pay still run (`retryReversals`). A line the run
+  doesn't pay (`autoPaid` false: Zelle, or direct deposit set up again after the trip)
+  still has what's held in the owner's Stripe balance released to their bank
+  (`bankPartCents`, needing `bankApproved`); a Zelle line with nothing held is left to
+  Mark sent.
+- **Approved by a super admin (B39, 0099).** `owner_account.approved_zelle_contact`,
+  `approved_stripe_account_id`, `approved_bank_last4`, `payout_approved_at` and
+  `_by_user_id` are what a super admin approved last (`approvePayoutAccount`). A Zelle is
+  approved while it equals the approved one; a bank while the Stripe account and its last
+  four equal them (`zelleApproval`, `bankApproval`). Approve copies only what waits
+  (`approvedSnapshot`), so a bank Stripe can't pay out to yet, which the super admin isn't
+  shown, isn't approved with it. Nothing records who changed details
+  apart from the event log (`owner_account.payout_details_changed`), and nothing is held
+  pending: the details save at once, and payouts to them wait. A released line whose bank
+  changed after the Release isn't sent, and the team hears why in the run's alert.
 
 ### 4.9 Webhook
 - **The route.** `app/api/webhook/stripe/route.ts` → `handleStripeWebhook(body, signature)`
@@ -1170,9 +1191,12 @@ roles.superadmin = ac.newRole({ /* the admin's, plus */ payment: ["refund"], pay
   - refunds (`payment:refund`): Refund and its review on the trip page, Mark sent on a
     guest's hand refund, and any refund in Cancel and refund. An admin cancels a paid
     trip with nothing back, and a super admin refunds it afterwards from the payment's ⋯;
-  - pays owners (`payout:manage`): Mark sent and Void on a Zelle payout, and an owner's
-    Zelle on the admin owner page (`updateOwnerAccount`; a new owner's first Zelle is an
-    admin's to type);
+  - pays owners (`payout:manage`): **Release** on a trip boat's direct deposit
+    (`releaseOwnerPay`, B37; the daily run sends only released pay), **Approve** on an
+    owner's new or changed Zelle or bank (`approvePayoutAccount`, B39; nothing is released
+    or recorded as a Zelle to one that isn't approved), and Mark sent and Void on a Zelle
+    payout. Any admin (`owner:edit`) and the account's Owners may enter or change a Zelle
+    (`updateOwnerAccount`, `saveZelle`): it waits for a super admin's Approve;
   - sets a broker's rate and Zelle (the person page's Broker panel), marks commissions
     paid, and deactivates, reactivates or deletes a broker record with no login
     (`commission:manage`);
@@ -2167,7 +2191,11 @@ export function payoutReleasable(i: { boatEndsAt: Date; now: Date }): boolean;  
 export interface TripEconomics { grossCents: Cents; taxCents: Cents; ownerPayCents: Cents; captainCostCents: Cents; addOnCostCents: Cents;
   tripCostCents: Cents; kosKeepsCents: Cents; commissionCents: Cents; commissionEstimated: boolean; stripeFeesCents: Cents; kosNetCents: Cents }
 export function tripEconomics(f: TripMoneyFacts, o?: { brokerRateBps?: Bps | null }): TripEconomics;
-export function commissionAmountCents(kosKeepsCents: Cents, rateBps: Bps): Cents;
+// commission.ts (B42, 0099): a commission is its frozen rate of its basis, the trip price (gross − tax) or, on rows before 0099, KOS keeps
+export const COMMISSION_BASIS_WORDS: Record<CommissionBasis, string>;       // "of the trip price", "of what KOS keeps": every rate's words
+export function rateWords(rateBps: Bps, basis?: CommissionBasis): string;   // "10% of the trip price"
+export function commissionBases(e: { grossCents: Cents; taxCents: Cents; kosKeepsCents: Cents }): { kosKeepsCents: Cents; tripPriceCents: Cents };
+export function commissionAmountCents(baseCents: Cents, rateBps: Bps): Cents;
 
 // margin.ts
 export const LOW_MARGIN_BPS: Bps;                                            // 800
@@ -2658,8 +2686,11 @@ export function verifyCheckoutFlow(sessionId: string): Promise<CheckoutVerificat
 ```ts
 // payout.types.ts
 export interface PayoutLine { tripBoatId: string; tripId: string; tripRef: string; ownerAccountId: string; boatName: string; startsAt: Date; endsAt: Date;
-  timezone: string; stage: TripStage; position: PayoutPosition; hold: PayoutHold | null; payable: boolean; autoPaid: boolean; isHouse: boolean;
-  suggestedAfterCancelCents: number | null }
+  timezone: string; stage: TripStage; position: PayoutPosition; hold: PayoutHold | null; payable: boolean; autoPaid: boolean;
+  releasedAt: Date | null;   // a super admin's Release that still stands (standingRelease, domain/release.ts); B37
+  payeeApproved: boolean;    // the bank (direct deposit) or the Zelle is approved as it stands (domain/payout-approval.ts); B39
+  bankApproved: boolean;     // the bank is approved, for what's released of it (held money on a Zelle line too); B39
+  isHouse: boolean; suggestedAfterCancelCents: number | null }
 export interface PayoutRecord { id: string; tripBoatId: string; amountCents: number; reversedCents: number; method: PayoutMethod; status: PayoutStatus;
   reference: string | null; paidAt: Date | null; voidsPayoutId: string | null; voidedBy: string | null; createdAt: Date }
 export interface OwnerPayouts { lines: PayoutLine[]; history: PayoutRecord[]; owedNowCents: number; heldCents: number }
@@ -2696,13 +2727,15 @@ export function splitGuestPaymentFlow(paymentId: string): Promise<void>;        
 export function settleTripBoatPayoutFlow(tripBoatId: string, why: string): Promise<void>;               // never throws
 export function reclaimFromPreviousOwnersFlow(tripBoatIds: string[]): Promise<void>;                    // never throws
 export function runDailyPayoutsFlow(now?: Date): Promise<PayoutRun>;
-export const recordOwnerPayout: UseCase<{ tripBoatId: string; amountCents: number; method: "ZELLE" | "OUTSIDE_APP"; paidOn: Date; reference?: string | null; notifyOwner: boolean }, { payoutId: string }>;
+export const recordOwnerPayout: UseCase<{ tripBoatId: string; amountCents: number; method: "ZELLE" | "OUTSIDE_APP"; paidOn: Date; reference?: string | null; notifyOwner: boolean }, { payoutId: string }>;  // a ZELLE only to an approved Zelle
+export const releaseOwnerPay: UseCase<{ tripBoatId: string }, { releasedAt: Date }>;   // payout:manage; direct deposit, trip over, no hold, bank approved; logs owner_payout.pay_released
+export const approvePayoutAccount: UseCase<{ ownerAccountId: string; seen: { zelleContact: string | null; bankLast4: string | null } }, void>;  // payout:manage; ConflictError when the details changed since; logs owner_account.payout_account_approved
 export const voidOwnerPayout: UseCase<{ payoutId: string; reason: string }, { voidRowId: string }>;     // ZELLE/OUTSIDE_APP PAID only; payout:manage
 export const handleBankPayoutFailed: UseCase<{ stripeAccountId: string; payout: Stripe.Payout }, void>;
 export const disconnectStripeAccount: UseCase<{ stripeAccountId: string }, void>;
 export const saveZelle: UseCase<{ ownerAccountId: string; zelleContact: string | null }, void>;
 export const choosePayoutMethod: UseCase<{ ownerAccountId: string; method: "STRIPE" | "ZELLE" }, void>;
-export function syncStripeAccountFlow(ownerAccountId: string): Promise<OwnerPayoutSetup>;               // OwnerPayoutSetup = today's type, moved
+export function syncStripeAccountFlow(ownerAccountId: string): Promise<OwnerPayoutSetup>;               // OwnerPayoutSetup also says zelleApproval, bankApproval and what waits
 export function syncByStripeAccountFlow(stripeAccountId: string): Promise<void>;
 export function startDirectDepositFlow(ownerAccountId: string, email: string): Promise<string>;         // onboarding URL
 export function listOwnerPayouts(q: Queryable, ownerAccountId: string, now: Date): Promise<OwnerPayouts>; // reads helper

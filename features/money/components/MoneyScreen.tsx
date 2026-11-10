@@ -64,7 +64,10 @@ export async function MoneyScreen({ tab, month }: { tab: MoneyTab; month: string
               },
               {
                 href: moneyTabHref("pay"),
-                label: withTotal("To pay", pay.ok ? pay.data.zelleCents : null),
+                label: withTotal(
+                  "To pay",
+                  pay.ok ? pay.data.zelleCents + pay.data.releaseCents : null
+                ),
               },
               {
                 href: moneyTabHref("commissions"),

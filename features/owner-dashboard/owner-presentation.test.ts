@@ -149,6 +149,7 @@ function charter(over: Partial<OwnerCharter> = {}): OwnerCharter {
     paidOutCents: 0,
     heldCents: 0,
     payState: "BOOKED",
+    released: false,
     answer: {
       state: "YES",
       askedAt: null,

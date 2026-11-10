@@ -24,8 +24,10 @@ type OwnerPayoutMethod = "STRIPE" | "ZELLE";
 
 /**
  * How KOS pays this owner: direct deposit (they set it up on Stripe's site;
- * KOS never sees their bank details) or Zelle. Owners only. `readOnly` (an
- * admin's "Open as owner") shows where it stands with no buttons or pencil.
+ * KOS never sees their bank details) or Zelle. Owners only. A new or changed
+ * Zelle or bank shows "Waiting for KOS to approve it" until a super admin
+ * does (B39). `readOnly` (an admin's "Open as owner") shows where it stands
+ * with no buttons or pencil.
  */
 export function PayoutSetupCard({
   setup,
@@ -97,7 +99,8 @@ export function PayoutSetupCard({
       className={className}
     >
       <p className="text-sm text-muted-foreground">
-        KOS pays you for each charter the day after the trip, and emails you when it goes out.
+        KOS pays you for each charter once it releases it after the trip, and emails you when it
+        goes out.
       </p>
 
       <ul className="-mx-5 -mb-5 divide-y divide-glass-border border-t border-glass-border">
@@ -107,12 +110,14 @@ export function PayoutSetupCard({
           chosen={isChosen("STRIPE")}
           line={
             setup.stripeReady
-              ? `When a guest pays, your share is held in your Stripe account; it goes to ${bankWords(setup.stripeBankLast4)} the day after the trip.`
+              ? setup.bankApproval === "WAITING"
+                ? `Your bank${setup.stripeBankLast4 ? ` •••${setup.stripeBankLast4}` : ""} is waiting for KOS to approve it. Nothing is paid to it until then.`
+                : `When a guest pays, your share is held in your Stripe account; it goes to ${bankWords(setup.stripeBankLast4)} once KOS releases it after the trip.`
               : setup.stripeStarted
                 ? linkExpired
                   ? "That setup link expired. Pick up where you left off."
                   : "Stripe still needs a few details from you."
-                : "Paid automatically the day after each trip, straight to your bank. Set up securely with Stripe; KOS never sees your bank details."
+                : "Paid straight to your bank once KOS releases each trip's pay. Set up securely with Stripe; KOS never sees your bank details."
           }
           actions={
             readOnly ? null : setup.stripeReady ? (
@@ -156,7 +161,11 @@ export function PayoutSetupCard({
           icon={Smartphone}
           title="Zelle"
           chosen={isChosen("ZELLE")}
-          line="Sent by the KOS team to the email or phone your Zelle uses."
+          line={
+            setup.zelleApproval === "WAITING"
+              ? "Waiting for KOS to approve this Zelle. Nothing is sent to it until then."
+              : "Sent by the KOS team to the email or phone your Zelle uses."
+          }
           actions={
             // Where direct deposit's is (on a phone, under the contact), and only once
             // there's a contact to send to.

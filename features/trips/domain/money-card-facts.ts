@@ -51,6 +51,8 @@ export interface MoneyCardSource {
     ownerName: string;
     captainName: string | null;
     payoutMethod: PayoutMethod | null;
+    /** When a super admin released its pay (B37), while that stands; null before. */
+    releasedAt: Date | null;
     /** The rate the charter came from, when owner pay is that rate's net. */
     netRate: { unit: RateUnit; quantity: number; times: number } | null;
     payoutHold: PayoutHold | null;
@@ -95,10 +97,10 @@ export function paidOutOn(
 
 /**
  * When the owner's pay goes out (8.6): direct deposit on the daily run's day
- * (autoPayoutDate: the local day after the trip, or the next run once that
- * passed), Zelle on the local day after the trip. Nothing while a hold
- * stops it, before the owner says how they're paid, or for pay recorded
- * outside the app.
+ * once a super admin released it (autoPayoutDate: the local day after the
+ * trip, or the next run once that passed), Zelle on the local day after the
+ * trip. Nothing while a hold stops it, before the Release, before the owner
+ * says how they're paid, or for pay recorded outside the app.
  */
 export function ownerPayoutOn(i: {
   method: PayoutMethod | null;
@@ -106,16 +108,18 @@ export function ownerPayoutOn(i: {
   timezone: string;
   now: Date;
   hold: PayoutHold | null;
+  releasedAt: Date | null;
 }): LocalDate | null {
   if (i.hold !== null && STOPPED.includes(i.hold)) return null;
   if (i.method === null || i.method === "OUTSIDE_APP") return null;
   if (i.method === "ZELLE") return payoutDay(i.endsAt, i.timezone);
+  if (!i.releasedAt) return null;
   return localDate(autoPayoutDate(i.endsAt, i.timezone, i.now), i.timezone);
 }
 
 /**
  * Once the trip is over, where the owner's pay stands in admin's payout
- * words (PORTALS 8.7): "held in their Stripe · releases Sun, Nov 8", "Zelle
+ * words (PORTALS 8.7): "held in their Stripe · releases Sun, Nov 8", "to release", "Zelle
  * due Sun, Nov 8", "payout in flight", "paid Nov 9", "payout failed". Null
  * before the trip ends (the card says the method and day), for KOS fleet,
  * with no owner pay, and while a decision holds it (the card says so
@@ -129,6 +133,7 @@ export function ownerPayoutWords(i: {
   timezone: string;
   now: Date;
   hold: PayoutHold | null;
+  releasedAt: Date | null;
   payouts: MoneyCardSource["boats"][number]["payouts"];
   payoutOn: LocalDate | null;
   paidOutOn: LocalDate | null;
@@ -160,6 +165,7 @@ export function ownerPayoutWords(i: {
   const words = adminPayoutWords({
     payState,
     autoPaid: i.method === "STRIPE",
+    released: i.releasedAt !== null,
     payoutOn: i.payoutOn,
     paidOn: i.paidOutOn,
     lastStatus: lastPayoutStatus(i.payouts.map((p) => ({ ...p, createdAt: null }))),
@@ -236,6 +242,7 @@ export function moneyCardFacts(s: MoneyCardSource): MoneyCardFacts {
               timezone: s.timezone,
               now: s.now,
               hold: extra?.payoutHold ?? null,
+              releasedAt: extra?.releasedAt ?? null,
             })
           : null;
       return {
@@ -257,6 +264,7 @@ export function moneyCardFacts(s: MoneyCardSource): MoneyCardFacts {
           timezone: s.timezone,
           now: s.now,
           hold: extra?.payoutHold ?? null,
+          releasedAt: extra?.releasedAt ?? null,
           payouts: extra?.payouts ?? [],
           payoutOn,
           paidOutOn: done,

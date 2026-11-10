@@ -72,6 +72,22 @@ export async function recordOwnerZellePayoutAction(accountId: string, input: unk
   );
 }
 
+export async function releaseOwnerPayAction(input: unknown) {
+  return run(
+    () => payoutsDoor.releaseOwnerPay(input),
+    "Couldn't release the pay.",
+    "Released. It goes to their bank on the next morning's run."
+  );
+}
+
+export async function approveOwnerPayoutDetailsAction(accountId: string, input: unknown) {
+  return run(
+    () => payoutsDoor.approveOwnerPayoutDetails(accountId, input),
+    "Couldn't approve their payout details.",
+    "Approved. Their pay can be released to it now."
+  );
+}
+
 export async function voidOwnerPayoutAction(input: unknown) {
   return run(
     () => payoutsDoor.voidOwnerPayout(input),

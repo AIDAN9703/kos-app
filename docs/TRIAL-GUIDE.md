@@ -79,7 +79,7 @@ the price editor. There's no page-wide Edit mode any more.
 | **Calendar** | <ul><li>Boats × days, with region, size and owner filters.</li><li>Find a free boat for a date, a start and a length.</li><li>Drag across a row to block dates.</li></ul> |
 | **Boats** | <ul><li>The list's filters (Live, region, owner, No rate).</li><li>A boat page: the calendar, rates with Fill nets, booking rules, To go live.</li><li>Change the owner with the Set owner sheet, and upload an insurance policy.</li></ul> |
 | **People** | <ul><li>The pills: Everyone, Guests, Owners, Crew, Brokers, Staff, Mailing list. Everyone is people only; Owners lists the owner businesses, with a People column naming each team, and its + is New owner. Brokers lists the outside brokers who sign in.</li><li>A person's page: the role chips beside the name, the copyable email and phone, Login details' Access row, and the Activity panel on the right with its Trips pill.</li><li>A broker's page: the Broker panel (rate, Zelle, owed, paid this year, clients) and a Clients tab on the right (section 6, step 15).</li><li>A guest's Broker row: "KOS", or "Client of …", with Move and Unlink in its ⋯ for a super admin (section 5).</li><li>The ⋯ on a person: Stop being a captain or crew, Deactivate and Delete, in red; Delete shows only for someone with nothing on them (section 6, steps 16 to 20).</li><li>The owner face: Money, the payout rows, Mark sent, Open as owner, and the Team names that open each person.</li></ul> |
-| **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, Going automatically, Waiting on a decision (Use $X), Problems.</li><li>Commissions: one panel per broker, and Broker rates on the right, read-only: each name opens the broker's page, where the rate is set (change the test broker's rate there, then look at their Activity). The payroll month holds only the team's older commissions. Report: the three statements, then Export CSV.</li></ul> |
+| **Money** | <ul><li>To collect: Send link and Copy pay link.</li><li>To pay: Send by Zelle, To release (Release), Released, Waiting on a decision (Use $X), Problems; the pill's total counts To release, and trips not over yet aren't listed.</li><li>Commissions: one panel per broker, and Broker rates on the right, read-only: each name opens the broker's page, where the rate is set (change the test broker's rate there, then look at their Activity). The payroll month holds only the team's older commissions. Report: the three statements, then Export CSV.</li></ul> |
 
 **The gear (Settings).** Business rules, Add-ons, Campaigns, Blog, Regions and
 Automations.
@@ -143,7 +143,8 @@ private one, signed in as the test broker.
      instead.
 4. **The team sees it as the broker's.** Yours: **Trips** → the new trip's Assigned reads
    "testbroker broker" with a small Broker tag. Open it: the money card's Where it goes
-   has "Broker commission · testbroker broker", at "10% of KOS keeps · owed once booked".
+   has "Broker commission · testbroker broker", at "10% of the trip price · owed once
+   booked" (a share of the price before tax, since 2026-11-10).
 5. **Record the deposit.** Yours, on that trip: **Record payment** → Method Zelle (already
    picked) → under Amount, tap "The deposit, $…" → **Record payment**. The trip is
    Reserved and still the broker's, and their commission is written at 10%. The
@@ -434,8 +435,8 @@ text has none of them.
 
 **Every booking asks the owner** (since 2026-11-10)
 
-**25. Pay first, then the owner, then the team.** First apply 0098 to the trial
-(`npm run db:migrate:dev`; section 1). On Trial Owner Co's boat (step 23) turn
+**25. Pay first, then the owner, then the team.** (0098 is on the trial since
+2026-11-10.) On Trial Owner Co's boat (step 23) turn
 **Instant book** on in Booking rules (it no longer asks for Pre-approved), then book it
 as a guest and pay the deposit with a Stripe test card.
 - The receipt says "We're confirming your date with the boat and will email your
@@ -459,6 +460,37 @@ as a guest and pay the deposit with a Stripe test card.
 - The owner portal's boat page has a **Rates** tab, with no "Ask me before each
   booking". The New boat and Set owner sheets have no Owner approval choice, and the
   Boats list has no Owner approval filter.
+
+**Money out waits for a super admin** (since 2026-11-10; apply 0099 to the trial first with
+`npm run db:migrate:dev`)
+
+**26. Approve, then Release.** You need a super admin login (Luke's or yours) and a
+trip on an owner's boat that is over and paid.
+- **Approve.** Open the owner face of Trial Owner Co (or the trial's "Test Owner", paid by
+  direct deposit). Money starts with "Waiting for a super admin's approval: Zelle … ·
+  Nothing is paid to it until then", even for their first Zelle or bank; the header's
+  "Paid by …" adds "· waiting for approval". As an admin (not super) there's no Approve,
+  and Needs you's "Approve {owner}'s payout details" reads "Waiting for a super admin".
+  As a super admin press **Approve**: the dialog says to call the owner first; after it
+  the row is gone and the owner's timeline has "Payout details approved: …".
+- **Release (direct deposit).** For "Test Owner"'s trip that's over: Money > To pay lists
+  it under **To release**, and Needs you has "Release Test Owner's $…". Press
+  **Release** and confirm: it moves to **Released**, "releases {the next morning}". The
+  morning's `owner-payouts` run deposits it in Stripe test mode, or run it now:
+  `curl -H "Authorization: Bearer $CRON_SECRET" http://localhost:3000/api/cron/owner-payouts`.
+  Before you press it, the run sends nothing.
+- **Change the Zelle as the owner.** **Open as owner** is read-only, so sign in as the
+  test owner instead (step 22), go to **Earnings** → How KOS pays you → edit the Zelle.
+  It reads "Waiting for KOS to approve this Zelle". The terminal prints the team's alert
+  ("Nothing is paid to it until a super admin approves it …") and the owner's email ("KOS
+  Yachts checks a new Zelle or bank before paying it …"). Back as the super admin: on
+  Money > To pay, the owner's Zelle row has **Approve their Zelle** instead of Mark sent,
+  and Mark sent with Zelle is refused, until you Approve it on the owner face.
+- **Earnings** (as the owner): no "the day after each charter"; a charter over and not
+  released reads **To be released** · "Paid to your bank •••… once KOS releases it", and
+  the next payout counts only released charters.
+- **Commission.** On a broker's booked trip, the money card reads "10% of the trip price";
+  the broker's Earnings rate line reads "Of the trip price · Paid by Zelle".
 
 Afterwards, delete the test owner and logins (their **⋯**), as in step 18.
 

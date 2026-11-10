@@ -1,22 +1,57 @@
 import type { LocalDate } from "@/shared/domain/local-time";
-import type { TripStage } from "@/shared/domain/values";
-import { mulBps, sumCents } from "./cents";
+import type { CommissionBasis, TripStage } from "@/shared/domain/values";
+import { formatBps, mulBps, sumCents } from "./cents";
 import type { Bps, Cents, CommissionFact } from "./types";
 
 /**
  * Broker commissions (rule 2.6, PORTALS 8.2 and 10.1 rows 34–35, open question 4).
  *
- * Only the broker the trip is assigned to earns, a % of KOS keeps (the service fee
- * included). The rate is frozen on the trip when it's booked. Until the trip is
- * done the amount is an estimate, worked out again from KOS keeps as the price,
- * refunds and costs change. Completed locks it. A Cancelled trip pays the frozen
- * rate of what KOS kept after its refunds, worked out until it's paid. A Lost
- * trip pays none. It's payable the day after (payable_on), by Zelle.
+ * Only the broker the trip is assigned to earns, a % of the trip price (Luke's
+ * B42): what the guest pays before tax, the service fee included. A broker can
+ * check it against the price they quoted, and it says nothing about what KOS
+ * keeps. Rows written before that (0099) keep their basis, a % of KOS keeps.
+ * The rate and its basis are frozen on the trip when it's booked. Until the
+ * trip is done the amount is an estimate, worked out again as the price,
+ * refunds and costs change. Completed locks it. A Cancelled trip pays the
+ * frozen rate of what was kept after its refunds, worked out until it's paid.
+ * A Lost trip pays none. It's payable the day after (payable_on), by Zelle.
  */
 
-/** A broker's share of KOS keeps on the trip. Nothing on a loss. */
-export function commissionAmountCents(kosKeepsCents: Cents, rateBps: Bps): Cents {
-  return mulBps(Math.max(0, kosKeepsCents), rateBps);
+/** What the rate is a share of, said one way wherever a rate shows ("10% of the trip price"). */
+export const COMMISSION_BASIS_WORDS: Record<CommissionBasis, string> = {
+  TRIP_PRICE: "of the trip price",
+  KOS_KEEPS: "of what KOS keeps",
+};
+
+/** "10% of the trip price". */
+export function rateWords(rateBps: Bps, basis: CommissionBasis = "TRIP_PRICE"): string {
+  return `${formatBps(rateBps)} ${COMMISSION_BASIS_WORDS[basis]}`;
+}
+
+/** What a trip's commission can be a share of, before any commission is taken off. */
+export interface CommissionBases {
+  kosKeepsCents: Cents;
+  /** What the guest pays before tax, the service fee included (what was kept, on a cancel). */
+  tripPriceCents: Cents;
+}
+
+/** The bases from a trip's economics (tripEconomics): the trip price is the guest's total less tax. */
+export function commissionBases(e: {
+  grossCents: Cents;
+  taxCents: Cents;
+  kosKeepsCents: Cents;
+}): CommissionBases {
+  return { kosKeepsCents: e.kosKeepsCents, tripPriceCents: e.grossCents - e.taxCents };
+}
+
+/** A broker's share of the basis on the trip. Nothing on a loss. */
+export function commissionAmountCents(baseCents: Cents, rateBps: Bps): Cents {
+  return mulBps(Math.max(0, baseCents), rateBps);
+}
+
+/** The amount a row's basis names. */
+export function commissionBaseCents(basis: CommissionBasis, b: CommissionBases): Cents {
+  return basis === "KOS_KEEPS" ? b.kosKeepsCents : b.tripPriceCents;
 }
 
 /** Estimate until locked, Owed once locked, Paid; Cancelled pays nothing. */
@@ -28,32 +63,33 @@ export interface CommissionDue {
 }
 
 /**
- * What one commission row comes to on its trip as it stands. `kosKeepsCents`
- * is the trip's KOS keeps today (tripEconomics), before any commission.
+ * What one commission row comes to on its trip as it stands. The bases are
+ * the trip's today (commissionBases), before any commission; the row's basis
+ * picks one (the trip price when it has none).
  * - a CANCELLED row, or any row on a LOST trip: nothing
  * - PAID: what was paid
  * - no rate (a fixed amount, the old spreadsheet's): its amount, owed
  * - locked on a Completed trip: the amount frozen at the lock, owed
- * - on a Cancelled trip: the frozen rate of what KOS kept, owed
- * - otherwise (booked, not done): the frozen rate of KOS keeps today, an estimate
+ * - on a Cancelled trip: the frozen rate of what was kept, owed
+ * - otherwise (booked, not done): the frozen rate of the basis today, an estimate
  */
 export function commissionDue(
   row: CommissionFact,
-  trip: { stage: TripStage; kosKeepsCents: Cents }
+  trip: { stage: TripStage } & CommissionBases
 ): CommissionDue {
   if (row.status === "CANCELLED" || trip.stage === "LOST") return { amountCents: 0, state: "CANCELLED" };
   if (row.status === "PAID") return { amountCents: row.amountCents, state: "PAID" };
   const rate = row.rateBps ?? null;
   if (rate === null) return { amountCents: row.amountCents, state: "OWED" };
   if (trip.stage === "COMPLETED" && row.lockedAt) return { amountCents: row.amountCents, state: "OWED" };
-  const amountCents = commissionAmountCents(trip.kosKeepsCents, rate);
+  const amountCents = commissionAmountCents(commissionBaseCents(row.basis ?? "TRIP_PRICE", trip), rate);
   return { amountCents, state: trip.stage === "CANCELLED" && row.lockedAt ? "OWED" : "ESTIMATE" };
 }
 
 /** The trip's commission rows that still count, with what each comes to. */
 export function tripCommissions(
   rows: readonly CommissionFact[],
-  trip: { stage: TripStage; kosKeepsCents: Cents }
+  trip: { stage: TripStage } & CommissionBases
 ): { totalCents: Cents; estimated: boolean } {
   const due = rows.filter((r) => r.status !== "CANCELLED").map((r) => commissionDue(r, trip));
   return {

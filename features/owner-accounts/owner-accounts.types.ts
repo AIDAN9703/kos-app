@@ -1,4 +1,7 @@
-import type { OwnerPayouts as OwnerPayoutsOfAccount } from "@/features/owner-payouts/payout.types";
+import type {
+  OwnerPayoutSetup,
+  OwnerPayouts as OwnerPayoutsOfAccount,
+} from "@/features/owner-payouts/payout.types";
 
 /** Who a boat belongs to and who KOS pays. Shown on screen as an "Owner". */
 
@@ -55,18 +58,6 @@ export interface MovableBoat {
   name: string;
   ownerAccountId: string;
   ownerName: string;
-}
-
-/** How an owner gets paid: direct deposit through Stripe, or Zelle. */
-export interface OwnerPayoutSetup {
-  /** What they chose; null until they choose. */
-  payoutMethod: OwnerPayoutMethod | null;
-  zelleContact: string | null;
-  /** They've started direct deposit setup with Stripe. */
-  stripeStarted: boolean;
-  /** Stripe has everything it needs; KOS can send payouts. */
-  stripeReady: boolean;
-  stripeBankLast4: string | null;
 }
 
 export interface OwnerAccountDetail extends OwnerPayoutSetup {

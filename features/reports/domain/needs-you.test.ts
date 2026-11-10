@@ -49,6 +49,8 @@ function facts(over: Partial<NeedsYouFacts> = {}): NeedsYouFacts {
     requests: [],
     gaps: [],
     zelle: [],
+    releases: [],
+    approvals: [],
     payoutsFailed: [],
     insurance: [],
     messages: [],
@@ -485,8 +487,74 @@ describe("buildNeedsYouRows: money and system", () => {
     endsAt: new Date("2026-11-04T23:00:00Z"),
     timezone: TZ,
     amountCents: 185000,
-    owner: { accountId: "o1", name: "Harbor Line", zelleContact: "+13055550142" },
+    owner: { accountId: "o1", name: "Harbor Line", zelleContact: "+13055550142", approved: true },
   };
+  const release = {
+    tripId: "t4",
+    tripRef: "KOS-1042",
+    tripBoatId: "tb4",
+    boatName: "Kismet",
+    endsAt: new Date("2026-11-04T23:00:00Z"),
+    timezone: TZ,
+    amountCents: 240000,
+    owner: { accountId: "o2", name: "Bayview Marine", bankLast4: "4421", approved: true },
+  };
+
+  it("asks a super admin to release direct deposit, due by the end of the payout day (B37)", () => {
+    const [r] = buildNeedsYouRows(facts({ releases: [release] }), OPTS);
+    expect(r).toMatchObject({
+      type: "PAY_TO_RELEASE",
+      kind: "money",
+      title: "Release Bayview Marine's $2,400.00",
+      detail: "KOS-1042 ended yesterday",
+      href: "/admin/people/owners/o2",
+      action: { do: "release", tripBoatId: "tb4", amountCents: 240000, bankLast4: "4421" },
+    });
+    expect(r.at).toEqual(new Date("2026-11-06T05:00:00Z"));
+    // A bank that changed since it was approved (B39): Approve first, on the owner's page.
+    const [waiting] = buildNeedsYouRows(
+      facts({ releases: [{ ...release, owner: { ...release.owner, approved: false } }] }),
+      OPTS
+    );
+    expect(waiting).toMatchObject({
+      detail: "KOS-1042 ended yesterday · approve their bank first",
+      action: { do: "open", label: "Approve their bank", href: "/admin/people/owners/o2" },
+    });
+  });
+
+  it("asks a super admin to approve new payout details, now (B39)", () => {
+    const [r] = buildNeedsYouRows(
+      facts({
+        approvals: [
+          {
+            ownerAccountId: "o1",
+            ownerName: "Harbor Line",
+            waiting: ["Zelle sam.r@example.com (was sam@example.com)"],
+            since: at(-2 * H),
+          },
+        ],
+      }),
+      OPTS
+    );
+    expect(r).toMatchObject({
+      type: "PAYOUT_APPROVAL",
+      title: "Approve Harbor Line's payout details",
+      detail: "Zelle sam.r@example.com (was sam@example.com)",
+      action: { do: "open", label: "Check and approve", href: "/admin/people/owners/o1" },
+    });
+    expect(needsYouGroup(r, NOW)).toBe("now");
+  });
+
+  it("asks to approve a Zelle before Mark sent", () => {
+    const [r] = buildNeedsYouRows(
+      facts({ zelle: [{ ...zelle, owner: { ...zelle.owner, approved: false } }] }),
+      OPTS
+    );
+    expect(r).toMatchObject({
+      detail: "KOS-1036 ended yesterday · approve their Zelle first",
+      action: { do: "open", label: "Approve their Zelle" },
+    });
+  });
 
   it("asks to mark a Zelle sent, due by the end of the payout day", () => {
     const [r] = buildNeedsYouRows(facts({ zelle: [zelle] }), OPTS);
@@ -881,6 +949,44 @@ describe("waitingForSuperAdmin", () => {
 
   it("changes nothing for a super admin", () => {
     expect(waitingForSuperAdmin(rows, { refund: true, payOut: true })).toEqual(rows);
+  });
+
+  it("leaves Release and Approve waiting for a super admin (B37, B39)", () => {
+    const pay = buildNeedsYouRows(
+      facts({
+        releases: [
+          {
+            tripId: "t4",
+            tripRef: "KOS-1042",
+            tripBoatId: "tb4",
+            boatName: "Kismet",
+            endsAt: new Date("2026-11-04T23:00:00Z"),
+            timezone: TZ,
+            amountCents: 240000,
+            owner: { accountId: "o2", name: "Bayview Marine", bankLast4: "4421", approved: true },
+          },
+        ],
+        approvals: [
+          {
+            ownerAccountId: "o1",
+            ownerName: "Harbor Line",
+            waiting: ["Bank •••4421"],
+            since: at(-H),
+          },
+        ],
+      }),
+      OPTS
+    );
+    const done = (may: { refund: boolean; payOut: boolean }) =>
+      Object.fromEntries(waitingForSuperAdmin(pay, may).map((r) => [r.type, r.action.do]));
+    expect(done({ refund: true, payOut: false })).toEqual({
+      PAY_TO_RELEASE: "wait",
+      PAYOUT_APPROVAL: "wait",
+    });
+    expect(done({ refund: false, payOut: true })).toEqual({
+      PAY_TO_RELEASE: "release",
+      PAYOUT_APPROVAL: "open",
+    });
   });
 });
 

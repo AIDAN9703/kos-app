@@ -194,6 +194,11 @@ export async function lockOwnerPayoutAccount(
   stripePayoutsEnabled: boolean;
   stripeBankLast4: string | null;
   directDepositSince: Date | null;
+  name: string;
+  approvedZelleContact: string | null;
+  approvedStripeAccountId: string | null;
+  approvedBankLast4: string | null;
+  payoutApprovedAt: Date | null;
 }> {
   const [row] = await tx
     .select({
@@ -206,6 +211,11 @@ export async function lockOwnerPayoutAccount(
       stripePayoutsEnabled: ownerAccounts.stripePayoutsEnabled,
       stripeBankLast4: ownerAccounts.stripeBankLast4,
       directDepositSince: ownerAccounts.directDepositSince,
+      name: ownerAccounts.name,
+      approvedZelleContact: ownerAccounts.approvedZelleContact,
+      approvedStripeAccountId: ownerAccounts.approvedStripeAccountId,
+      approvedBankLast4: ownerAccounts.approvedBankLast4,
+      payoutApprovedAt: ownerAccounts.payoutApprovedAt,
     })
     .from(ownerAccounts)
     .where(eq(ownerAccounts.id, ownerAccountId))
@@ -214,7 +224,7 @@ export async function lockOwnerPayoutAccount(
   return row;
 }
 
-/** The payout columns of owner_account. */
+/** The payout columns of owner_account, and what a super admin approved of them. */
 export async function setOwnerPayoutColumns(
   tx: Tx,
   ownerAccountId: string,
@@ -225,6 +235,11 @@ export async function setOwnerPayoutColumns(
     stripePayoutsEnabled?: boolean;
     stripeBankLast4?: string | null;
     directDepositSince?: Date | null;
+    approvedZelleContact?: string | null;
+    approvedStripeAccountId?: string | null;
+    approvedBankLast4?: string | null;
+    payoutApprovedAt?: Date;
+    payoutApprovedByUserId?: string;
   }
 ): Promise<void> {
   await tx

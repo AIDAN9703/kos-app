@@ -67,6 +67,8 @@ const NEEDS_YOU_TYPES = {
   OWNER_PAY_MISSING: { kind: "money", alwaysNow: false },
   OWNER_PAY_DECISION: { kind: "money", alwaysNow: false },
   ZELLE_DUE: { kind: "money", alwaysNow: false },
+  PAY_TO_RELEASE: { kind: "money", alwaysNow: false },
+  PAYOUT_APPROVAL: { kind: "money", alwaysNow: true },
   PAYOUT_FAILED: { kind: "money", alwaysNow: true },
   MESSAGE_FAILED: { kind: "system", alwaysNow: true },
   STRIPE_EVENT_FAILED: { kind: "system", alwaysNow: true },
@@ -128,6 +130,17 @@ export type NeedsYouAction =
       boatName: string;
       amountCents: number;
       zelleContact: string | null;
+    }
+  | {
+      /** Release one trip boat's direct deposit (B37). */
+      do: "release";
+      label: string;
+      tripBoatId: string;
+      ownerName: string;
+      tripRef: string;
+      boatName: string;
+      amountCents: number;
+      bankLast4: string | null;
     }
   | {
       do: "nudge";
@@ -257,7 +270,31 @@ export interface ZelleDueFacts {
   endsAt: Date;
   timezone: string;
   amountCents: number;
-  owner: { accountId: string; name: string; zelleContact: string | null };
+  /** `approved`: a super admin approved this Zelle (B39); until then Mark sent waits. */
+  owner: { accountId: string; name: string; zelleContact: string | null; approved: boolean };
+}
+
+/** Direct deposit for a trip that's over, waiting for a super admin's Release (toReleaseCents, B37). */
+export interface ReleaseDueFacts {
+  tripId: string;
+  tripRef: string;
+  tripBoatId: string;
+  boatName: string;
+  endsAt: Date;
+  timezone: string;
+  amountCents: number;
+  /** `approved`: a super admin approved their bank (B39); until then Release waits. */
+  owner: { accountId: string; name: string; bankLast4: string | null; approved: boolean };
+}
+
+/** An owner's new or changed Zelle or bank, waiting for a super admin's Approve (B39). */
+export interface PayoutApprovalFacts {
+  ownerAccountId: string;
+  ownerName: string;
+  /** What waits, one line each (waitingWords). */
+  waiting: string[];
+  /** When the details last changed (the account's last update). */
+  since: Date;
 }
 
 export interface PayoutFailedFacts {
@@ -330,6 +367,8 @@ export interface NeedsYouFacts {
   requests: RequestFacts[];
   gaps: TripBoatGapFacts[];
   zelle: ZelleDueFacts[];
+  releases: ReleaseDueFacts[];
+  approvals: PayoutApprovalFacts[];
   payoutsFailed: PayoutFailedFacts[];
   insurance: InsuranceFacts[];
   messages: FailedMessageFacts[];
@@ -858,22 +897,63 @@ function zelleRow(z: ZelleDueFacts, o: NeedsYouOptions): NeedsYouRow {
   const href = `/admin/people/owners/${z.owner.accountId}`;
   return row("ZELLE_DUE", z.tripBoatId, {
     title: `Pay ${z.owner.name} ${formatCents(z.amountCents)} by Zelle`,
-    detail: `${z.tripRef} ended ${endedWhen(z.endsAt, z.timezone, o.now)}`,
+    detail: `${z.tripRef} ended ${endedWhen(z.endsAt, z.timezone, o.now)}${z.owner.approved || !z.owner.zelleContact ? "" : " · approve their Zelle first"}`,
     href,
     at: startOfLocalDay(addDays(payoutDay(z.endsAt, z.timezone), 1), z.timezone),
     assignee: null,
-    action: {
-      do: "mark-sent",
-      label: "Mark sent",
-      ownerAccountId: z.owner.accountId,
-      ownerName: z.owner.name,
-      tripBoatId: z.tripBoatId,
-      tripRef: z.tripRef,
-      boatName: z.boatName,
-      amountCents: z.amountCents,
-      zelleContact: z.owner.zelleContact,
-    },
+    action:
+      z.owner.zelleContact && !z.owner.approved
+        ? open("Approve their Zelle", href)
+        : {
+            do: "mark-sent",
+            label: "Mark sent",
+            ownerAccountId: z.owner.accountId,
+            ownerName: z.owner.name,
+            tripBoatId: z.tripBoatId,
+            tripRef: z.tripRef,
+            boatName: z.boatName,
+            amountCents: z.amountCents,
+            zelleContact: z.owner.zelleContact,
+          },
     tripId: z.tripId,
+  });
+}
+
+/** Released by the end of the payout day, so the next run sends it; a bank still to approve opens the owner. */
+function releaseRow(r: ReleaseDueFacts, o: NeedsYouOptions): NeedsYouRow {
+  const href = `/admin/people/owners/${r.owner.accountId}`;
+  return row("PAY_TO_RELEASE", r.tripBoatId, {
+    title: `Release ${r.owner.name}'s ${formatCents(r.amountCents)}`,
+    detail: `${r.tripRef} ended ${endedWhen(r.endsAt, r.timezone, o.now)}${r.owner.approved ? "" : " · approve their bank first"}`,
+    href,
+    at: startOfLocalDay(addDays(payoutDay(r.endsAt, r.timezone), 1), r.timezone),
+    assignee: null,
+    action: r.owner.approved
+      ? {
+          do: "release",
+          label: "Release",
+          tripBoatId: r.tripBoatId,
+          ownerName: r.owner.name,
+          tripRef: r.tripRef,
+          boatName: r.boatName,
+          amountCents: r.amountCents,
+          bankLast4: r.owner.bankLast4,
+        }
+      : open("Approve their bank", href),
+    tripId: r.tripId,
+  });
+}
+
+/** A new or changed Zelle or bank: Approve is on the owner face, after a call. */
+function approvalRow(a: PayoutApprovalFacts): NeedsYouRow {
+  const href = `/admin/people/owners/${a.ownerAccountId}`;
+  return row("PAYOUT_APPROVAL", a.ownerAccountId, {
+    title: `Approve ${a.ownerName}'s payout details`,
+    detail: a.waiting.join(" · "),
+    href,
+    at: a.since,
+    assignee: null,
+    action: open("Check and approve", href),
   });
 }
 
@@ -1000,6 +1080,8 @@ export function buildNeedsYouRows(f: NeedsYouFacts, o: NeedsYouOptions): NeedsYo
     ...f.gaps.flatMap((g) => gapRows(g, o)),
     ...f.trips.flatMap((t) => tripFlagRows(t, o)),
     ...f.zelle.map((z) => zelleRow(z, o)),
+    ...f.releases.map((r) => releaseRow(r, o)),
+    ...f.approvals.map(approvalRow),
     ...f.payoutsFailed.map(payoutFailedRow),
     ...f.insurance.map((b) => insuranceRow(b, o)),
     ...f.messages.flatMap((m) => messageRow(m, o) ?? []),
@@ -1095,6 +1177,8 @@ const SUPER_ADMIN_JOBS: Partial<Record<NeedsYouType, "refund" | "payOut">> = {
   REFUND_DUE: "refund",
   REFUND_NEEDS_REVIEW: "refund",
   ZELLE_DUE: "payOut",
+  PAY_TO_RELEASE: "payOut",
+  PAYOUT_APPROVAL: "payOut",
   PAYOUT_FAILED: "payOut",
 };
 

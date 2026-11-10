@@ -7,6 +7,7 @@ import { useNeedsYou, useRefreshNeedsYou } from "@/features/admin/hooks/useNeeds
 import { useNeedsYouScope } from "@/features/admin/hooks/useNeedsYouScope";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { MarkSentButton } from "@/features/owner-payouts/components/MarkSentButton";
+import { ReleasePayButton } from "@/features/owner-payouts/components/ReleasePayButton";
 import { forViewer, groupNeedsYou, timeLeft } from "@/features/reports/domain/needs-you";
 import type { NeedsYouRow, NeedsYouScope, NeedsYouVM } from "@/features/reports/today.types";
 import {
@@ -103,6 +104,20 @@ function RowAction({
           <Link href={a.href}>{a.label}</Link>
         )}
       </Button>
+    );
+  }
+  if (a.do === "release") {
+    return (
+      <ReleasePayButton
+        className={rowButton}
+        target={{
+          tripBoatId: a.tripBoatId,
+          ownerName: a.ownerName,
+          tripLabel: `${a.tripRef} · ${a.boatName}`,
+          amountCents: a.amountCents,
+          bankLast4: a.bankLast4,
+        }}
+      />
     );
   }
   if (a.do === "mark-sent") {

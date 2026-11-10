@@ -666,6 +666,13 @@
       "when": 1794286849738,
       "tag": "0098_no_pre_approved",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1794292631552,
+      "tag": "0099_payout_release",
+      "breakpoints": true
     }
   ]
 }

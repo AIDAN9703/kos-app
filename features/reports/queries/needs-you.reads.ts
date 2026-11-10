@@ -1,16 +1,4 @@
-import {
-  and,
-  desc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lt,
-  or,
-  sql,
-} from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Queryable } from "@/database/client";
 import {
@@ -29,8 +17,20 @@ import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import { leadsInScope } from "@/features/inquiries/queries/inquiries.reads";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { latestJobRuns } from "@/features/jobs/queries/job-runs.reads";
+import {
+  bankApproval,
+  waitingWords,
+  zelleApproval,
+} from "@/features/owner-payouts/domain/payout-approval";
+import { toReleaseCents } from "@/features/owner-payouts/domain/release";
 import { zelleToSendCents } from "@/features/owner-payouts/domain/zelle";
-import { failedOwnerPayouts, unsettledLines } from "@/features/owner-payouts/queries/payouts.reads";
+import {
+  accountsAwaitingApproval,
+  failedOwnerPayouts,
+  getPayoutAccount,
+  unsettledLines,
+  type PayoutAccount,
+} from "@/features/owner-payouts/queries/payouts.reads";
 import { ownerDateTakenAtSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { tripsInScope } from "@/features/trips/queries/trips.reads";
 import { OPEN_STAGES } from "@/shared/domain/values";
@@ -48,6 +48,8 @@ import {
   type GuestContact,
   type LeadFacts,
   type NeedsYouFacts,
+  type PayoutApprovalFacts,
+  type ReleaseDueFacts,
   type RequestFacts,
   type TripBoatGapFacts,
   type TripFlagFacts,
@@ -100,7 +102,10 @@ async function tripFlags(
 ): Promise<TripFlagFacts[]> {
   const flagged = await flaggedTrips(q, scope, now, policy, economics);
   const nudgeable = flagged
-    .filter((f) => f.row.attention.includes("HOLD_EXPIRING") || f.row.attention.includes("BALANCE_OVERDUE"))
+    .filter(
+      (f) =>
+        f.row.attention.includes("HOLD_EXPIRING") || f.row.attention.includes("BALANCE_OVERDUE")
+    )
     .map((f) => f.row.tripId);
   const contacts = new Map<string, GuestContact>();
   if (nudgeable.length > 0) {
@@ -162,13 +167,7 @@ async function leadsToAnswer(q: Queryable, scope: StaffScope): Promise<LeadFacts
     .from(inquiries)
     .innerJoin(customers, eq(customers.id, inquiries.customerId))
     .leftJoin(staff, eq(staff.id, inquiries.staffUserId))
-    .where(
-      and(
-        eq(inquiries.status, "NEW"),
-        isNull(inquiries.firstRepliedAt),
-        leadsInScope(scope)
-      )
-    );
+    .where(and(eq(inquiries.status, "NEW"), isNull(inquiries.firstRepliedAt), leadsInScope(scope)));
   return rows.map((r) => ({
     inquiryId: r.id,
     customerName: r.customerName,
@@ -298,33 +297,75 @@ async function tripBoatGaps(
   }));
 }
 
-/** Owner pay to send by hand (zelleToSendCents, the same rule as Money's Send by Zelle). */
-async function zelleDue(q: Queryable, now: Date): Promise<ZelleDueFacts[]> {
+/**
+ * Owner pay a super admin has to act on, once each trip is over: Zelle to
+ * send by hand (zelleToSendCents, as Money's Send by Zelle) and direct
+ * deposit to release (toReleaseCents, as Money's To release), each with
+ * whether the owner's Zelle or bank is approved (B39).
+ */
+async function ownerPayDue(
+  q: Queryable,
+  now: Date
+): Promise<{ zelle: ZelleDueFacts[]; releases: ReleaseDueFacts[] }> {
   const lines = (await unsettledLines(q, { endedBy: now }, now)).filter(
-    (l) => zelleToSendCents(l) > 0
+    (l) => zelleToSendCents(l) > 0 || toReleaseCents(l) > 0
   );
-  if (lines.length === 0) return [];
-  const owners = await q
-    .select({ id: ownerAccounts.id, name: ownerAccounts.name, zelle: ownerAccounts.zelleContact })
-    .from(ownerAccounts)
-    .where(inArray(ownerAccounts.id, [...new Set(lines.map((l) => l.ownerAccountId))]));
-  const byId = new Map(owners.map((o) => [o.id, o]));
-  return lines.flatMap((l) => {
-    const o = byId.get(l.ownerAccountId);
-    if (!o) return [];
-    return [
-      {
-        tripId: l.tripId,
-        tripRef: l.tripRef,
-        tripBoatId: l.tripBoatId,
-        boatName: l.boatName,
-        endsAt: l.endsAt,
-        timezone: l.timezone,
-        amountCents: zelleToSendCents(l),
-        owner: { accountId: o.id, name: o.name, zelleContact: o.zelle },
+  const owners = new Map<string, PayoutAccount>();
+  for (const id of new Set(lines.map((l) => l.ownerAccountId))) {
+    const o = await getPayoutAccount(q, id);
+    if (o) owners.set(id, o);
+  }
+  const zelle: ZelleDueFacts[] = [];
+  const releases: ReleaseDueFacts[] = [];
+  for (const l of lines) {
+    const o = owners.get(l.ownerAccountId);
+    if (!o) continue;
+    const trip = {
+      tripId: l.tripId,
+      tripRef: l.tripRef,
+      tripBoatId: l.tripBoatId,
+      boatName: l.boatName,
+      endsAt: l.endsAt,
+      timezone: l.timezone,
+    };
+    const send = zelleToSendCents(l);
+    if (send > 0) {
+      zelle.push({
+        ...trip,
+        amountCents: send,
+        owner: {
+          accountId: o.id,
+          name: o.name,
+          zelleContact: o.zelleContact,
+          approved: zelleApproval(o) === "APPROVED",
+        },
+      });
+    }
+    // What's held in their Stripe balance goes to their bank, Zelle or not.
+    const release = toReleaseCents(l);
+    if (release <= 0) continue;
+    releases.push({
+      ...trip,
+      amountCents: release,
+      owner: {
+        accountId: o.id,
+        name: o.name,
+        bankLast4: o.stripeBankLast4,
+        approved: bankApproval(o) === "APPROVED",
       },
-    ];
-  });
+    });
+  }
+  return { zelle, releases };
+}
+
+/** Owners whose new or changed Zelle or bank waits for a super admin's Approve. */
+async function approvalsWaiting(q: Queryable): Promise<PayoutApprovalFacts[]> {
+  return (await accountsAwaitingApproval(q)).map((a) => ({
+    ownerAccountId: a.id,
+    ownerName: a.name,
+    waiting: waitingWords(a),
+    since: a.updatedAt,
+  }));
 }
 
 /**
@@ -451,6 +492,8 @@ export async function needsYouFacts(
     requests: await requestsToAnswer(q, scope),
     gaps: await tripBoatGaps(q, scope, now, o.admin),
     zelle: [],
+    releases: [],
+    approvals: [],
     payoutsFailed: [],
     insurance: [],
     messages: [],
@@ -459,7 +502,10 @@ export async function needsYouFacts(
     lateJobs: [],
   };
   if (!o.admin) return facts;
-  facts.zelle = await zelleDue(q, now);
+  const pay = await ownerPayDue(q, now);
+  facts.zelle = pay.zelle;
+  facts.releases = pay.releases;
+  facts.approvals = await approvalsWaiting(q);
   facts.payoutsFailed = (await failedOwnerPayouts(q, now)).map((p) => ({
     ownerAccountId: p.ownerAccountId,
     ownerName: p.ownerName,

@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Tx } from "@/database/client";
 import { commissions } from "@/database/schema";
 import type { LocalDate } from "@/shared/domain/local-time";
-import type { CommissionPaidVia } from "@/shared/domain/values";
+import type { CommissionBasis, CommissionPaidVia } from "@/shared/domain/values";
 
 /**
  * Commission rows. They're locked after their trip (ARCHITECTURE 2, lock
@@ -15,6 +15,7 @@ const lockedColumns = {
   brokerId: commissions.brokerId,
   status: commissions.status,
   rateBps: commissions.rateBps,
+  basis: commissions.basis,
   amountCents: commissions.amountCents,
   lockedAt: commissions.lockedAt,
   payableOn: commissions.payableOn,
@@ -26,6 +27,7 @@ export type LockedCommission = {
   brokerId: string;
   status: "OWED" | "PAID" | "CANCELLED";
   rateBps: number | null;
+  basis: CommissionBasis;
   amountCents: number;
   lockedAt: Date | null;
   payableOn: LocalDate | null;
@@ -58,6 +60,7 @@ export async function insertCommission(
     tripId: string;
     brokerId: string;
     rateBps: number | null;
+    basis: CommissionBasis;
     amountCents: number;
     lockedAt: Date | null;
     payableOn: LocalDate | null;
@@ -78,6 +81,7 @@ export async function updateCommission(
   patch: Partial<{
     status: "OWED" | "CANCELLED";
     rateBps: number | null;
+    basis: CommissionBasis;
     amountCents: number;
     lockedAt: Date | null;
     payableOn: LocalDate | null;

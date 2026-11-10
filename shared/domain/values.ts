@@ -52,6 +52,7 @@ export const CHAT_SENDERS = ["GUEST", "TEAM", "UPDATE"] as const;               
 export const COMMISSION_ROLES = ["BROUGHT", "WORKED"] as const;
 export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
 export const COMMISSION_PAID_VIAS = ["ZELLE", "PAYROLL"] as const;                         // commission.paid_via
+export const COMMISSION_BASES = ["TRIP_PRICE", "KOS_KEEPS"] as const;                       // commission.basis: what the rate is a share of
 // The owner's answer (PORTALS 7, 12.1).
 export const OWNER_ANSWER_VIAS = ["LINK", "PORTAL", "PHONE", "TEXT", "AUTO"] as const;      // AUTO: an older yes, never written now
 export const STAFF_ANSWER_VIAS = ["PHONE", "TEXT"] as const;                                // staff answering for the owner
@@ -93,6 +94,7 @@ export type ChatSender = (typeof CHAT_SENDERS)[number];
 export type CommissionRole = (typeof COMMISSION_ROLES)[number];
 export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
 export type CommissionPaidVia = (typeof COMMISSION_PAID_VIAS)[number];
+export type CommissionBasis = (typeof COMMISSION_BASES)[number];
 export type OwnerAnswerVia = (typeof OWNER_ANSWER_VIAS)[number];
 export type StaffAnswerVia = (typeof STAFF_ANSWER_VIAS)[number];
 export type OwnerDeclineReason = (typeof OWNER_DECLINE_REASONS)[number];

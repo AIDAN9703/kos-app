@@ -8,8 +8,10 @@ import type {
   TripBoatRef,
 } from "@/features/owner-accounts/owner-accounts.types";
 import {
+  approvePayoutSchema,
   ownerPayoutSchema,
   payoutMethodSchema,
+  releasePaySchema,
   voidPayoutSchema,
   zelleContactSchema,
 } from "@/features/owner-accounts/owner-accounts.validation";
@@ -31,10 +33,11 @@ import * as payoutUseCases from "./use-cases";
 /**
  * Owner payouts (W3-4). In the owner portal, the Owner role sets up how
  * they're paid (direct deposit through Stripe, or Zelle) and sees what went
- * out; managers see no money (rule 11.5). Direct deposit goes out on its own
- * (the daily run). Super admins record Zelle and paid-outside-the-app
- * payouts per trip boat, and take one back by voiding it: a new correcting
- * row, never a delete.
+ * out; managers see no money (rule 11.5). A super admin releases each trip
+ * boat's direct deposit (the daily run sends only released pay), approves a
+ * new or changed Zelle or bank before anything goes to it, records Zelle and
+ * paid-outside-the-app payouts per trip boat, and takes one back by voiding
+ * it: a new correcting row, never a delete.
  */
 
 const accountIdSchema = z.string().uuid("Owner not found");
@@ -187,6 +190,25 @@ export async function recordOwnerZellePayout(accountId: string, input: unknown):
       reference: reference ?? null,
       notifyOwner,
     },
+    staffActor(me)
+  );
+}
+
+/** Releases one trip boat's direct deposit: the next daily run sends it (B37). */
+export async function releaseOwnerPay(raw: unknown): Promise<void> {
+  const me = await assertCan({ payout: ["manage"] });
+  const { tripBoatId } = parseOrThrow(releasePaySchema, raw);
+  await runUseCase(payoutUseCases.releaseOwnerPay, { tripBoatId }, staffActor(me));
+}
+
+/** Approves an owner's Zelle and bank as the super admin saw them (B39). */
+export async function approveOwnerPayoutDetails(accountId: string, raw: unknown): Promise<void> {
+  const me = await assertCan({ payout: ["manage"] });
+  const id = parseOrThrow(accountIdSchema, accountId);
+  const { seen } = parseOrThrow(approvePayoutSchema, raw);
+  await runUseCase(
+    payoutUseCases.approvePayoutAccount,
+    { ownerAccountId: id, seen },
     staffActor(me)
   );
 }

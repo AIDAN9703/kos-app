@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PayoutLine } from "../payout.types";
-import { canReceive, owedNowCents, payoutSetupFrom } from "./payouts.reads";
+import { canReceive, owedNowCents } from "./payouts.reads";
 
 describe("canReceive", () => {
   const ready = { stripeAccountId: "acct_1", stripePayoutsEnabled: true, isHouse: false };
@@ -9,37 +9,6 @@ describe("canReceive", () => {
     expect(canReceive({ ...ready, stripeAccountId: null })).toBe(false);
     expect(canReceive({ ...ready, stripePayoutsEnabled: false })).toBe(false);
     expect(canReceive({ ...ready, isHouse: true })).toBe(false);
-  });
-});
-
-describe("payoutSetupFrom", () => {
-  it("shows started and ready separately", () => {
-    const base = {
-      payoutMethod: null,
-      zelleContact: null,
-      stripeAccountId: null,
-      stripePayoutsEnabled: false,
-      stripeBankLast4: null,
-    };
-    expect(payoutSetupFrom(base)).toMatchObject({ stripeStarted: false, stripeReady: false });
-    expect(payoutSetupFrom({ ...base, stripeAccountId: "acct_1" })).toMatchObject({
-      stripeStarted: true,
-      stripeReady: false,
-    });
-    expect(
-      payoutSetupFrom({
-        ...base,
-        stripeAccountId: "acct_1",
-        stripePayoutsEnabled: true,
-        stripeBankLast4: "6789",
-      })
-    ).toEqual({
-      payoutMethod: null,
-      zelleContact: null,
-      stripeStarted: true,
-      stripeReady: true,
-      stripeBankLast4: "6789",
-    });
   });
 });
 

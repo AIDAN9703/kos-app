@@ -13,7 +13,8 @@ const ACTOR = systemActor("owner-payouts:split");
 /**
  * A guest's card payment landed (after fulfillCheckoutFlow commits): moves
  * each direct deposit owner's share of it into their Stripe account, held
- * there until the day after the trip (rule 11.2). Transfers come from the
+ * there until a super admin releases it after the trip (rule 11.2): KOS
+ * makes every payout from it to their bank. Transfers come from the
  * charge itself (source_transaction), idempotency owner-payout-<rowId>.
  * Never throws: the payment and the trip stand either way, and anything
  * missed here is made up from KOS's balance when the trip is over.

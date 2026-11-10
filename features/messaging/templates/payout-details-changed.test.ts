@@ -29,6 +29,10 @@ describe("payoutDetailsChangedEmail", () => {
     expect(text).toContain("sam.r@example.com (was sam@example.com)");
     expect(text).toContain("Zelle (was Direct deposit)");
     expect(text).toContain("If this wasn't you, call KOS Yachts right away.");
+    // Nothing is paid to a new Zelle or bank until KOS approves it (B39).
+    expect(text).toContain(
+      "KOS Yachts checks a new Zelle or bank before paying it, so payouts wait until then."
+    );
     // The number is in the footer, once.
     expect(text.match(/\(305\) 521-8877/g)).toHaveLength(1);
     expect(text).toContain("https://kosyachts.com/owner/earnings");

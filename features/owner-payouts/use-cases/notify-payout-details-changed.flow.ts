@@ -12,8 +12,8 @@ import { getPayoutAccount, ownerPayRecipients } from "../queries/payouts.reads";
  * and an email to every Owner of the account (owner.payout_details_changed;
  * Managers see no money), each saying what changed, when and by whom, once
  * per change (keyed by its event). So a change nobody made is caught before
- * the next payout. For ctx.after; never throws, since the change is already
- * saved.
+ * a super admin approves it (payout-approval.ts). For ctx.after; never
+ * throws, since the change is already saved.
  */
 export async function notifyPayoutDetailsChangedFlow(i: {
   ownerAccountId: string;
@@ -36,7 +36,7 @@ export async function notifyPayoutDetailsChangedFlow(i: {
         { label: "When", value: changedAtWords(i.at) },
         { label: "By", value: by },
       ],
-      note: "Saved in the owner portal. If it looks wrong, call the owner before sending any Zelle.",
+      note: "Saved in the owner portal. Nothing is paid to it until a super admin approves it on the owner's page: call the owner on a number you already have first.",
       link: `/admin/people/owners/${i.ownerAccountId}`,
       dedupeKey: `team:payout_details_changed:${i.eventId}`,
     });

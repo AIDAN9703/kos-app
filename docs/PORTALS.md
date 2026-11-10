@@ -649,7 +649,7 @@ guests, a birthday.
 - **Add-on:** a Seabob, $300 to the guest, $200 to the vendor.
 - **Captain:** Dan Ortiz, a $250 cost.
 - **Broker:** Maria is a client of Coastline Concierge (an outside broker), so the trip
-  is assigned to them, at their 20% (open question 4).
+  is assigned to them, at their 10% of the trip price (Luke's B42).
 - **The guest** paid the 50% deposit by card on Oct 19 and the balance by Zelle on
   Oct 30.
 
@@ -666,12 +666,12 @@ guests, a birthday.
 | **Left to pay** | **$0.00** | Paid in full |
 | **Where it goes** (admins) | | |
 | Guest pays | $3,338.08 | |
-| Owner gets · Bayview Marine LLC | −2,400.00 | 4-hour net · direct deposit · part held in their Stripe since the card deposit Oct 19, the rest topped up from KOS's balance at release · releases Sun Nov 8 |
+| Owner gets · Bayview Marine LLC | −2,400.00 | 4-hour net · direct deposit · part held in their Stripe since the card deposit Oct 19, the rest topped up from KOS's balance at release · to release after the trip (a super admin's Release, B37), then "releases" with the run's day |
 | Captain and costs | −450.00 | Captain Dan Ortiz $250 · Seabob vendor $200 |
 | **KOS keeps** | **$488.08** | 14.6% of what the guest pays |
-| Broker commission · Coastline Concierge | −97.62 | 20% of KOS keeps · owed, payable Sun Nov 8 by Zelle |
+| Broker commission · Coastline Concierge | −333.81 | 10% of the trip price · owed, payable Sun Nov 8 by Zelle |
 | Stripe fees | −48.70 | On the card deposit |
-| **KOS net** | **$341.76** | |
+| **KOS net** | **$105.57** | |
 
 ### 8.2 How the numbers are worked out
 - **Charter:** $2,400 net + 15% = $2,760, rounded up to $5 (already a multiple of $5).
@@ -682,18 +682,22 @@ guests, a birthday.
   Sat Oct 31. Rule 8.1.
 - **KOS keeps:** $3,338.08 − $2,400 − $250 − $200 = $488.08. This is today's
   `kosRevenueCents` in `shared/money/revenue.ts`.
-- **Commission:** `commissionAmountCents(48,808, 2000)` = $97.62. The service fee is
-  inside the base, as the code does today.
+- **Commission:** a share of the trip price (Luke's B42): what the guest pays before tax,
+  the service fee included. `commissionAmountCents(333,808, 1000)` = $333.81. A broker can
+  check it against the price they quoted, and it tells them nothing about what KOS keeps.
+  The rate and its basis are frozen on the commission row at booking: rows written before
+  0099 stay a share of KOS keeps and say so ("20% of what KOS keeps"). The words come from
+  one constant, `COMMISSION_BASIS_WORDS` (`shared/money/commission.ts`).
 - **Stripe fees** are read from Stripe on each payment. Here, an illustrative 2.9% + 30¢
   on the card deposit ($48.70). The Zelle balance has none.
-- **KOS net:** $488.08 − $97.62 − $48.70 = $341.76. This is today's `kosKeepsCents`.
+- **KOS net:** $488.08 − $333.81 − $48.70 = $105.57.
 - **Cleaning stays with KOS.** Owner pay is the net only, so the $150 sits inside KOS
   keeps (open question 6).
 
 ### 8.3 Who sees what
 - **Admins** see the whole card.
 - **Brokers** see Guest pays, the payments and Send, then one line in place of "Where it
-  goes": "Your commission $97.62 · estimate until the trip is done".
+  goes": "Your commission $333.81 · estimate until the trip is done".
 - **Owners** never see this card. Their charter page shows "You earn $2,400 = 4 hours at
   your $2,400 net".
 - **Editing:**
@@ -712,12 +716,14 @@ The same trip on a KOS fleet boat:
 |---|---:|---:|
 | Owner gets | KOS fleet · kept · $0.00 | KOS fleet share · kept · −$2,400.00 |
 | KOS keeps | $2,888.08 (86.5%) | $488.08 (14.6%) |
-| Commission at 20% | **$577.62** | **$97.62** |
+| Commission at 10% of the trip price | **$333.81** | **$333.81** |
 
-- Without a fleet share net, a broker earns about **6 times more** on a KOS boat than on
-  an owner's boat at the same price.
-- With one, the fleet share is never paid out. It's counted as fleet income in Money >
-  Report, and every boat's margin compares like for like (open question 5).
+- Since the commission became a share of the trip price (B42, 0099), a broker earns the
+  same on a KOS boat as on an owner's boat at the same price. (While it was a share of
+  KOS keeps, they earned about 6 times more on a KOS boat.)
+- A fleet share is still worth having for the margins: it's never paid out, it's counted
+  as fleet income in Money > Report, and every boat's margin compares like for like (open
+  question 5).
 
 ### 8.5 The low-margin warning
 When KOS keeps is under 8% of what the guest pays, the composer and the money card show
@@ -747,11 +753,24 @@ an amber line.
     automatic run and the dates on screen follow the local day.
 - **The screens never write "the day after the trip" for a trip.** They print the date
   `autoPayoutDate` returns. Before the fix, KOS-1042's card says "releases Mon Nov 9";
-  after it, "releases Sun Nov 8". General sentences that name no trip still say "the day
-  after the trip" (`PayoutSetupCard`, the method note in `OwnerPayoutsPanel`). They're
-  true now, and the 8.7 sentences replace them in wave 4.
+  after it, "releases Sun Nov 8". Since Batch 9 no sentence promises "the day after the
+  trip": `PayoutSetupCard` says KOS pays each charter "once it releases it after the
+  trip", and Earnings "Each charter is paid once KOS releases it."
 - "Releases" means the money leaves Stripe for the owner's bank. Banks take 1–2
   business days.
+- **Only what a super admin released goes (Luke's B37, Batch 9).** The payout day is the
+  earliest a trip boat's direct deposit can go; it goes on the first run after a super
+  admin presses **Release** on it (Money > To release, Needs you, the owner face), and only
+  to a bank a super admin approved (B39). Until then no screen prints a day for it:
+  admins read "To release", the owner "Paid to your bank once KOS releases it". A
+  release stands while the pay is as it was: a later decision on owner pay
+  (`owner_pay_set_at` after it), or the boat moving to another owner, needs a new one.
+  For Zelle, **Mark sent** is the super admin's release, and it records a Zelle only to
+  an approved one. The owner's money from a card payment still goes into their Stripe
+  balance when the guest pays (KOS controls every payout from it: manual payouts). What's
+  held there goes to their bank by a Release even when the daily run doesn't pay the
+  trip (they chose Zelle after the guest paid, or set up direct deposit again after the
+  trip): To release lists it beside the Zelle row for the rest (`bankPartCents`).
 
 ### 8.7 Payout words
 One set of words, in admin and the owner portal alike. It replaces `PAY_NOTES`,
@@ -760,9 +779,11 @@ under the chip (not in a tooltip), and the sentence depends on how the owner is 
 
 | Data | Owner sees (chip · sentence) | Admin sees |
 |---|---|---|
-| Pay set, trip ahead | **Upcoming** · Direct deposit: "Paid to your bank Sun Nov 8." Zelle: "KOS sends it by Zelle Sun Nov 8." | Owner pay set |
-| `HELD` after the trip | **Scheduled** · "Releases to your bank •••4421 Sun Nov 8." | Held in their Stripe · releases Sun Nov 8 |
-| Zelle, trip over, not sent | **Scheduled** · "KOS sends it by Zelle Sun Nov 8." | Zelle due Sun Nov 8 · **Mark sent** |
+| Pay set, trip ahead | **Upcoming** · Direct deposit: "Paid to your bank once KOS releases it, after the charter." Zelle: "KOS sends it by Zelle once it releases it, after the charter." | Owner pay set (Zelle: Owner pay set · Zelle due Sun Nov 8) |
+| Direct deposit after the trip, not released | **To be released** · "Paid to your bank •••4421 once KOS releases it." | To release · **Release** (Held in their Stripe · to release, while some is held) |
+| `HELD` after the trip, released | **Scheduled** · "Releases to your bank •••4421 Sun Nov 8." | Held in their Stripe · releases Sun Nov 8 |
+| Direct deposit, released, nothing held | **Scheduled** · "Paid to your bank •••4421 on Sun Nov 8." | Releases Sun Nov 8 |
+| Zelle, trip over, not sent | **To be released** · "KOS sends it by Zelle once it releases it." | Zelle due Sun Nov 8 · **Mark sent** |
 | `PENDING` | **Sending** · "On its way to your bank. Banks take 1–2 business days." | Payout in flight |
 | `PAID` | **Paid** · "Nov 9 · direct deposit •••4421" or "Nov 8 · Zelle" | Paid Nov 9 |
 | Paid to a previous owner | **Paid to the previous owner** · "Ask KOS if that's not right." | Paid to the previous owner |
@@ -820,7 +841,9 @@ These are the 12 screens to mock up, plus notes for the rest.
    | Now | Money | Balance $1,804.22 overdue 2 days · KOS-1038 · Ben Carter | **Send Ben the balance link** |
    | Now | System | Stripe balance $1,200 short for Sunday's direct deposits | **Open To pay** |
    | Today | Guest | Reply to Priya Shah · 12 guests, Sat Nov 21, sandbar · asked 3h ago | **Reply** |
+   | Now | Money | Approve Bayview Marine's payout details · New bank •••9876 (was •••4421) | **Check and approve** (the owner face) |
    | Today | Money | Pay Harbor Line $1,850 by Zelle · KOS-1036 ended yesterday | **Mark sent** |
+   | Today | Money | Release Bayview Marine's $2,400.00 · KOS-1042 ended yesterday | **Release** (Approve their bank, while it waits) |
    | Today | Guest | Tom Reyes's quote ends 9:00 PM, not paid · KOS-1049 | **Nudge Tom** |
    | This week | Crew | No captain · KOS-1047 · Wavelength · Sun Nov 8, 1:00 PM | **Assign a captain** |
 
@@ -1263,13 +1286,21 @@ plus what only admins can do.
 2. **Boats:** cards. "Kismet · Azimut 55 · Live · Asks owner · nets 5 of 5 · next Sat
    Nov 7". "Move boats here" at the bottom.
 3. **Money:** the same statement component the owner sees on Earnings: "Next payout
-   $2,400 · Sun Nov 8", then rows with the payout words (8.7). Admins also get **Mark
-   Zelle sent** and **Void** on Zelle rows.
+   $2,400 · Sun Nov 8", then rows with the payout words (8.7). Super admins also get
+   **Release** on direct deposit for a trip that's over, **Mark Zelle sent** and **Void**
+   on Zelle rows (B37). A new or changed Zelle or bank (the owner's first included) shows
+   first, "Waiting for a super admin's approval: Zelle sam.r@example.com (was
+   sam@example.com) · Nothing is paid to it until then", with **Approve** for a super
+   admin (B39). Approve asks them to call the owner on a number they already have, and
+   approves only what it showed: if the details changed since, nothing is approved.
+   Release reads "Approve their bank to release" until then.
 4. **Team:** Rob Hale (Owner), Kim Hale (Manager); Invite, Resend, Remove. Each name
    links to that person's page (`TeamPanel memberHrefBase="/admin/people/"`); the owner
    portal's own Team page has no links.
 5. **Details:** row editing for kind, contact email and phone, how they're paid, Zelle
-   contact, **Agreed to texts** (with the date), admin notes. The contact email's line
+   contact (any admin; "A new Zelle waits for a super admin's Approve before anything is
+   paid to it"), **Agreed to texts** (with the date), admin notes. The header's "Paid by
+   …" adds "· waiting for approval" in amber while it waits. The contact email's line
    says it "Gets every booking request. Once someone has joined, it gets them without
    the pay." (since 2026-11-09).
 6. **Timeline:** asks, answers, payouts, listing edits ("Rob updated Kismet's photos ·
@@ -1473,24 +1504,32 @@ pay $1,850 · Commissions $311.92 · Report**.
   payment**.
 - Sample: "KOS-1038 · Ben Carter · overdue 2 days · $1,804.22 · reminder sent Nov 3".
 
-**To pay** (admins; Mark sent is a super admin's, and an admin reads "A super admin sends
-it" in its place), each group only when it has rows:
+**To pay** (admins; Mark sent and Release are a super admin's, and an admin reads "A super
+admin sends it" or "A super admin releases it" in their place), each group only when it
+has rows. The pill's total is what's to send by hand plus what's to release:
 1. **Send by Zelle** (no API, so a person sends it): "Harbor Line Charters · KOS-1036
    ended Wed Nov 4 · $1,850.00 · Zelle (305) 555-0142 (copy)" → **Mark sent** (date and
-   reference; it sends `owner.paid`). Zelle refunds to guests land here too.
-2. **Going automatically:** "Bayview Marine LLC · KOS-1042 · $2,400.00 · releases Sun
-   Nov 8 · •••4421". No button.
-3. **Waiting on a decision:** "Northshore Boat Co. · KOS-1031 cancelled Nov 2 ·
+   reference; it sends `owner.paid`). Zelle refunds to guests land here too. A Zelle no
+   super admin approved has **Approve their Zelle** (the owner face) in its place.
+2. **To release** (B37): direct deposit for a trip that's over, and what's held in a
+   Zelle owner's Stripe balance (their Zelle row sends the rest), longest waiting first:
+   "Bayview Marine LLC · KOS-1042 ended Sat Nov 7 · $2,400.00 · Direct deposit •••4421" →
+   **Release** (a confirm: "It goes to their bank •••4421 on the next morning's run"). A
+   bank no super admin approved has **Approve their bank** in its place.
+3. **Released:** "Bayview Marine LLC · KOS-1042 · $2,400.00 · releases Sun Nov 8 ·
+   •••4421". No button. Direct deposit for trips not over yet isn't listed.
+4. **Waiting on a decision:** "Northshore Boat Co. · KOS-1031 cancelled Nov 2 ·
    suggested $480.00" → **Use $480** or **Set**.
-4. **Problems:**
+5. **Problems:**
    - "Stripe balance is $1,200 short for Sunday's direct deposits ($5,500 due, $4,300
-     available)" → **Open Stripe**
+     available)": what the next run tops up for released pay → **Open Stripe**
    - "Payout to Palm Key Yachts failed: the bank returned it" → **Open owner**
 
 **Commissions**
 - Grouped by broker:
-  - "Coastline Concierge · Outside · 20% · owed $97.62 (KOS-1042, payable Sun Nov 8) ·
-    paid this year $1,140" → **Mark paid** (Zelle).
+  - "Coastline Concierge · Outside · 10% · owed $333.81 (KOS-1042, payable Sun Nov 8) ·
+    paid this year $1,140" → **Mark paid** (Zelle). A line from before 0099 reads "at 20%
+    of what KOS keeps".
 - Each trip line shows Estimate, Owed or Paid.
 - **Payroll** lists a team record's older commissions, paid through payroll. The team
   earns nothing new.
@@ -1609,8 +1648,13 @@ component, two frames.
 
 **Blocks, in order**
 1. **How you're paid:** at the top until it's set up ("Set up direct deposit", or "Use
-   Zelle"); then at the bottom, showing "Direct deposit •••4421 · Open Stripe".
-2. **One big number:** "Next payout **$2,400** · Sun Nov 8". Then chips: **Paid in 2026
+   Zelle"); then at the bottom, showing "Direct deposit •••4421 · Open Stripe". "KOS pays
+   you for each charter once it releases it after the trip, and emails you when it goes
+   out." A new or changed Zelle or bank reads "Waiting for KOS to approve this Zelle.
+   Nothing is sent to it until then." (B39)
+2. **One big number:** "Next payout **$2,400** · Sun Nov 8", counting only charters KOS
+   has released (B37); with none, "Nothing to pay out yet · Each charter is paid once KOS
+   releases it." (no longer "the day after each charter"). Then chips: **Paid in 2026
    $18,600** · **Booked ahead $9,600**.
 3. **Chart:** 11 months back and 3 ahead, with future months in the info color.
 4. **By boat.**
@@ -1619,7 +1663,7 @@ component, two frames.
 
    | Date | Boat | Ref | Amount | State |
    |---|---|---|---:|---|
-   | Nov 7 | Kismet | KOS-1042 | $2,400 | Upcoming · "Paid to your bank Sun Nov 8." |
+   | Nov 7 | Kismet | KOS-1042 | $2,400 | Upcoming · "Paid to your bank once KOS releases it, after the charter." |
    | Oct 24 | Kismet | KOS-1031 | $2,400 | Paid · "Oct 25 · direct deposit •••4421" |
    | Oct 10 | Kismet | KOS-1024 | $1,800 | On hold · "The charter was cancelled. KOS is settling your share and will email you." |
 
@@ -1680,12 +1724,13 @@ become cards.
 | 28 | 48 hours before; 1–3 days after | Trip details; thank-you and review | Guest | Built |
 | 29 | Every boat on the trip has ended | Completed | — | Built |
 | 30 | Requested or Quoted, start passed, nothing paid | Lost ("no answer"); a paid one is flagged | Team | Built |
-| 31 | The local day after the trip | Direct deposit released; `owner.paid` | Owner | Built; local date fixed in wave 0 (8.6) |
-| 32 | The local day after the trip, Zelle owner | A Money > To pay row and one rolled-up Needs you row | Admins | **New** |
+| 31 | The local day after the trip, once a super admin released it (B37) to an approved bank (B39) | Direct deposit released; `owner.paid`. Until then a Money > To release row and a Needs you row ("Release {owner}'s $2,400.00", **Release**); a bank changed after the Release holds it and the team hears why | Owner; super admins | Built; local date fixed in wave 0 (8.6); Release since Batch 9 |
+| 32 | The local day after the trip, Zelle owner | A Money > To pay row and one rolled-up Needs you row (**Approve their Zelle** first while it isn't) | Admins | **New** |
 | 33 | Daily, before the payout run | "Stripe balance short for tomorrow's releases" | Admins (bell) | **New** |
-| 34 | Trip Reserved; price, refund or cost changes until Completed; a new assignee | Commission row (`BROUGHT`) for the broker the trip is assigned to, at their %, recomputed; locked at Completed | Broker (Earnings) | **New** |
+| 34 | Trip Reserved; price, refund or cost changes until Completed; a new assignee | Commission row (`BROUGHT`) for the broker the trip is assigned to, at their % of the trip price (B42; rows from before 0099 keep KOS keeps), recomputed; locked at Completed | Broker (Earnings) | **New** |
 | 35 | The day after a Completed trip | Commission payable in Money > Commissions, by Zelle | Admins; broker | **New** |
 | 36 | An owner with a charter ahead and no payout method | Nudge email and an Overview item | Owner | **New** |
+| 36a | An owner's Zelle or bank is new or changed (B39) | A Needs you row, "Approve {owner}'s payout details" (Now), until a super admin approves it; an Owner's own change also emails the team and every Owner (`owner.payout_details_changed`, which now says payouts wait for KOS's check) | Super admins; owner | Batch 9 |
 | 37 | Days 1–3 of the month | Owner statements | Owner | Built |
 | 38 | Daily | Stripe reconcile; insurance reminders 30 days ahead | Team; owner | Built |
 | 39 | Hourly | iCal import and clash alerts; **owners connect their own** | Team; owner | Built + **New** |

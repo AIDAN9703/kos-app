@@ -19,6 +19,7 @@ const words = (payState: OwnerPayState, o: Partial<Parameters<typeof adminPayout
   adminPayoutWords({
     payState,
     autoPaid: true,
+    released: true,
     payoutOn: "2026-11-08",
     paidOn: null,
     lastStatus: null,
@@ -27,10 +28,26 @@ const words = (payState: OwnerPayState, o: Partial<Parameters<typeof adminPayout
   });
 
 describe("adminPayoutWords (PORTALS 8.7, admin column)", () => {
-  it("says the pay is set before the trip, with the day it goes out", () => {
-    expect(words("BOOKED")?.text).toBe("Owner pay set · releases Sun, Nov 8");
+  it("says the pay is set before the trip, with the day a Zelle is due", () => {
+    // Direct deposit is released after the trip (B37): no day yet.
+    expect(words("BOOKED", { released: false, payoutOn: null })?.text).toBe("Owner pay set");
     expect(words("BOOKED", { autoPaid: false })?.text).toBe("Owner pay set · Zelle due Sun, Nov 8");
     expect(words("BOOKED", { payoutOn: null })?.text).toBe("Owner pay set");
+  });
+
+  it("says direct deposit waits for a super admin's Release after the trip (B37)", () => {
+    expect(words("TO_BE_PAID", { released: false, payoutOn: null })).toEqual({
+      key: "TO_RELEASE",
+      text: "To release",
+      tone: "warning",
+    });
+    expect(words("HELD", { released: false, payoutOn: null })?.text).toBe(
+      "Held in their Stripe · to release"
+    );
+    // A Zelle is released by Mark sent: it's due whatever the flag says.
+    expect(words("TO_BE_PAID", { autoPaid: false, released: false })?.text).toBe(
+      "Zelle due Sun, Nov 8"
+    );
   });
 
   it("says where it is after the trip", () => {
@@ -134,6 +151,7 @@ describe("payoutLineWords", () => {
     endsAt: ENDS,
     timezone: TZ,
     autoPaid: false,
+    releasedAt: null,
     ...o,
   });
   const after = new Date("2026-11-08T12:00:00Z");
@@ -142,11 +160,15 @@ describe("payoutLineWords", () => {
     expect(payoutLineWords(line(), [], after)?.text).toBe("Zelle due Sun, Nov 8");
   });
 
-  it("says held with the run's day for direct deposit", () => {
-    const held = line({ autoPaid: true, position: position({ held: 120_000 }) });
+  it("says held with the run's day for direct deposit once it's released", () => {
+    const held = line({ autoPaid: true, position: position({ held: 120_000 }), releasedAt: ENDS });
     expect(payoutLineWords(held, [], new Date("2026-11-08T06:00:00Z"))?.text).toBe(
       "Held in their Stripe · releases Sun, Nov 8"
     );
+    expect(payoutLineWords({ ...held, releasedAt: null }, [], after)?.text).toBe(
+      "Held in their Stripe · to release"
+    );
+    expect(payoutLineWords(line({ autoPaid: true }), [], after)?.text).toBe("To release");
   });
 
   it("says paid on the last payout's day, and paid to the previous owner when it went to them", () => {

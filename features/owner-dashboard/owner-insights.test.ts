@@ -55,6 +55,7 @@ function charter(over: Partial<OwnerCharter> = {}): OwnerCharter {
     paidOutCents: 0,
     heldCents: 0,
     payState: "BOOKED",
+    released: false,
     answer: {
       state: "YES",
       askedAt: null,
@@ -198,13 +199,14 @@ describe("the 4-week outlook (PORTALS 9.10)", () => {
 });
 
 describe("Earnings: next payout, by boat, charters ahead (PORTALS 9.12)", () => {
-  it("adds up the earliest payout day", () => {
+  it("adds up the earliest payout day among charters KOS released (B37)", () => {
     const charters = [
-      charter(),
+      charter({ released: true }),
       charter({
         id: "tb-2",
         boatId: "solstice",
         payoutCents: 3_000_00,
+        released: true,
         startsAt: new Date("2026-11-21T15:00:00Z"),
         endsAt: new Date("2026-11-21T19:00:00Z"),
       }),
@@ -213,7 +215,9 @@ describe("Earnings: next payout, by boat, charters ahead (PORTALS 9.12)", () => 
     const next = nextPayout(charters, NOW);
     expect(next?.amountCents).toBe(2_400_00);
     expect(next && next.on.toISOString().slice(0, 10)).toBe("2026-11-08");
-    expect(nextPayout([charter({ payState: "DECIDING" })], NOW)).toBeNull();
+    expect(nextPayout([charter({ payState: "DECIDING", released: true })], NOW)).toBeNull();
+    // Not released yet: there's no day to promise.
+    expect(nextPayout([charter()], NOW)).toBeNull();
   });
 
   it("leaves money already sending out of what comes after the next payout", () => {
@@ -228,7 +232,7 @@ describe("Earnings: next payout, by boat, charters ahead (PORTALS 9.12)", () => 
         startsAt: new Date("2026-11-03T15:00:00Z"),
         endsAt: new Date("2026-11-03T19:00:00Z"),
       }),
-      charter(),
+      charter({ released: true }),
       charter({
         id: "tb-2",
         payoutCents: 3_000_00,

@@ -14,6 +14,7 @@ import {
 } from "@/database/schema";
 import { UserFacingError } from "@/shared/lib/errors";
 import { inTransaction } from "@/shared/lib/use-case";
+import { payoutSetupFrom } from "@/features/owner-payouts/domain/payout-approval";
 import { INVITE_DAYS } from "./owner-accounts.constants";
 import { membershipsForUser as membershipsRead } from "./queries/members.reads";
 import type {
@@ -24,7 +25,6 @@ import type {
   OwnerAccountRole,
   OwnerInvitePreview,
   OwnerMembership,
-  OwnerPayoutSetup,
   OwnerTeam,
   MovableBoat,
 } from "./owner-accounts.types";
@@ -39,26 +39,6 @@ type OwnerAccountPatch = Partial<
     "name" | "kind" | "contactEmail" | "contactPhone" | "adminNotes"
   >
 >;
-
-/**
- * The payout side of an owner, for the account pages (features/owner-payouts
- * has its own copy in queries/payouts.reads#payoutSetupFrom).
- */
-export function payoutSetupFrom(row: {
-  payoutMethod: "STRIPE" | "ZELLE" | null;
-  zelleContact: string | null;
-  stripeAccountId: string | null;
-  stripePayoutsEnabled: boolean;
-  stripeBankLast4: string | null;
-}): OwnerPayoutSetup {
-  return {
-    payoutMethod: row.payoutMethod,
-    zelleContact: row.zelleContact,
-    stripeStarted: Boolean(row.stripeAccountId),
-    stripeReady: Boolean(row.stripeAccountId) && row.stripePayoutsEnabled,
-    stripeBankLast4: row.stripeBankLast4,
-  };
-}
 
 /**
  * Owner accounts: who a boat belongs to, and the people in each. Not

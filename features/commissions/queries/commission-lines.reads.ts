@@ -6,7 +6,7 @@ import { commissionTotals, type CommissionTotals } from "@/shared/money";
 import {
   commissionLines,
   earningsLines,
-  tripKeeps,
+  tripBases,
   type CommissionLine,
 } from "../domain/commission-lines";
 import { listCommissionLines, type CommissionLineRow } from "./commissions.reads";
@@ -34,7 +34,7 @@ export async function loadCommissionLines(
     q,
     rows.filter((r) => r.status === "OWED").map((r) => r.tripId)
   );
-  return { rows, lines: commissionLines(rows, tripKeeps(facts), now) };
+  return { rows, lines: commissionLines(rows, tripBases(facts), now) };
 }
 
 /**

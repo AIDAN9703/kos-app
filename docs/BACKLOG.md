@@ -264,7 +264,76 @@ build, so nothing is blocked.
   - **Small words:** the owner's boat page tab "Rates and rules" is now "Rates"; a
     Reserved trip with a balance reads "Your date is reserved: we're confirming it with
     the boat" (Confirmed still reads "You're booked"); the receipt says "We're
-    confirming your date with the boat".
+    confirming your date with the boat"; a trip held because the boat's owner said no
+    reads "The boat can't make this date", then "We're finding you options and will be
+    in touch."
+  - **Committed as 909492ce** (2026-11-10), and 0098 is applied to the trial. An
+    owner who says yes after the guest paid gets no separate "Booked" email: they
+    already had "The guest paid: can {boat} do {when}?", and the link's thanks says KOS
+    confirms the booking. Say if they should get "Booked" as well.
+- **From money out waiting on a super admin (Batch 9, 2026-11-10, Luke's B37, B39, B42).**
+  Each is built the way described until you say otherwise:
+  - **Release is for direct deposit; for Zelle, Mark sent is the release.** A super admin
+    sends the Zelle and records it, so a second press would add nothing. Release shows
+    only once the trip is over, nothing holds the pay, some of it isn't in their bank
+    yet, and their bank is approved. Pressing it twice records one release.
+  - **Money already in a Zelle owner's Stripe balance is released to their bank.** When
+    a guest's card payment put the owner's share in their Stripe balance and the owner
+    then chose Zelle (or set up direct deposit again after the trip), that part gets a
+    Release like direct deposit (To release, Needs you, the owner face) and goes to their
+    approved bank on the next run; the rest is a Zelle row. Before this it sat in their
+    Stripe balance with nothing showing it. The alternative is pulling it back to KOS and
+    sending it all by Zelle: say if you'd rather.
+  - **Release doesn't send at once.** The next morning's `owner-payouts` run sends it
+    (the dialog says so). A "Release now" that calls Stripe straight away is a small
+    change if you want it.
+  - **A release stands while the pay is as it was.** Any later decision on owner pay
+    (`owner_pay_set_at` after the release, even at the same amount or from the rates)
+    needs a new Release, and so does a trip boat that moves to another owner (a swap or
+    Move boats).
+  - **The guest's card payment still goes into the owner's Stripe balance at once**
+    (KOS makes every payout from it: manual payouts). Release and Approve gate the
+    deposit to their bank, not that transfer.
+  - **Approve takes what waits, as it stands**: the Zelle, the Stripe account and its
+    bank's last four, whichever of them waits. A bank Stripe can't pay out to yet isn't
+    shown in the Approve dialog, so it isn't approved with the Zelle: it waits for its
+    own Approve once Stripe turns its payouts on. Switching between a Zelle and a bank that are both
+    approved needs no new Approve. A bank is told apart by its Stripe account and last
+    four only (KOS never sees more), so a new bank with the same last four isn't caught.
+  - **Approve approves only what it showed** (the Zelle and the bank's last four): if
+    either changed since the page loaded, nothing is approved.
+  - **Mark sent on the owner face waits for an approved Zelle** too, as on Money and Needs
+    you ("Approve their Zelle to mark it sent"). With no Zelle on file it stays, for pay
+    sent another way; recording it as Zelle then says "no Zelle on file" and points to
+    Paid outside the app.
+  - **Any admin can now change an owner's Zelle** (before, only a super admin); it waits
+    for Approve. An owner's own change still emails the team and every Owner, and the
+    email now says payouts wait for KOS's check.
+  - **A bank change from Stripe isn't logged or alerted on its own.** It shows as waiting
+    on the owner face ("· waiting for approval") and in Needs you; if released pay was
+    waiting for it, the morning run's alert says why nothing went.
+  - **Nothing was approved or released by 0099.** The trial's Stripe-ready "Test Owner"
+    and every Zelle on file wait for Approve, and every trip boat's pay for a Release.
+  - **"Approve {owner}'s payout details"** is always a Now row in Needs you; Release rows
+    are due by the end of the payout day, like Zelle's.
+  - **Money > To pay:** "Going automatically" is now **Released** (only what a super
+    admin released), and direct deposit for trips not over yet isn't listed. **To
+    release** sits under Send by Zelle, and counts in the To pay pill's total.
+  - **The owner's words:** a charter not released reads "To be released · Paid to your
+    bank once KOS releases it", and a Zelle "KOS sends it by Zelle once it releases it".
+    Earnings' next payout counts only released charters, so a Zelle owner never sees a
+    next payout day.
+  - **Commission is a share of the trip price**: what the guest pays before tax, the
+    service fee included; on a cancelled trip, what was kept, less tax. Every commission
+    row written before 0099, estimates included, keeps its old basis (KOS keeps): Aidan's
+    "commissions already calculated keep their old basis". On the trial that's one
+    cancelled row. Those older rows say "of what KOS keeps", to the broker too.
+  - **Brokers' rates weren't changed.** They now mean a share of the trip price (about
+    10%, per broker). The trial's only rate is 10% on a team record that earns nothing.
+    Check each real broker's rate when they're added.
+  - **A trip that loses money still pays the broker their share of the price** (before,
+    a share of KOS keeps came to $0 on a loss).
+  - Release and Approve use `payout:manage`, the super admins' existing permission.
 - **Smaller ones from wave 5** (each built the way described, until you say otherwise):
   - Should an owner's own calendar read "Waiting on you" for their asks, instead of
     "Owner asked"?

@@ -31,6 +31,7 @@ describe("brokerCommission", () => {
     expect(brokerCommission({ broker: coast, boats: [kismet], timezone: TZ })).toEqual({
       name: "Coastline Concierge",
       rateBps: 2000,
+      basis: "TRIP_PRICE",
       payableOn: "2026-11-08",
     });
   });
@@ -61,13 +62,15 @@ describe("brokerCommission", () => {
       expect(brokerCommission({ broker, commissions, names, boats: [kismet], timezone: TZ })).toEqual({
         name: "Bay Agents",
         rateBps: null,
+        basis: "TRIP_PRICE",
         payableOn: "2026-11-09",
       });
     }
     // The assignee's own live row is theirs, whatever else is on the trip.
-    const own = { brokerId: "coast", amountCents: 9_762, status: "OWED" as const, rateBps: 1500 };
+    // A row from before 0099 says it's a share of KOS keeps.
+    const own = { brokerId: "coast", amountCents: 9_762, status: "OWED" as const, rateBps: 1500, basis: "KOS_KEEPS" as const };
     expect(
       brokerCommission({ broker: coast, commissions: [fixed, own], names, boats: [kismet], timezone: TZ })
-    ).toEqual({ name: "Coastline Concierge", rateBps: 1500, payableOn: "2026-11-08" });
+    ).toEqual({ name: "Coastline Concierge", rateBps: 1500, basis: "KOS_KEEPS", payableOn: "2026-11-08" });
   });
 });

@@ -256,6 +256,7 @@ export async function getMyCharters(raw?: unknown): Promise<OwnerCharter[]> {
       paidOutCents: canSeeMoney ? paidToYouCents : 0,
       heldCents: canSeeMoney ? (position ? position.heldCents + position.pendingCents : 0) : 0,
       payState,
+      released: canSeeMoney && (line?.releasedAt ?? null) !== null,
       answer: {
         state: ownerAnswerState(
           {

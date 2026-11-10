@@ -91,9 +91,11 @@ const kos1042 = (f: Partial<MoneyCardFacts> = {}): MoneyCardFacts => ({
   ...f,
 });
 
+/** 10% of the trip price (Luke's B42). */
 const coastline: MoneyCardBroker = {
   name: "Coastline Concierge",
-  rateBps: 2000,
+  rateBps: 1000,
+  basis: "TRIP_PRICE",
   payableOn: "2026-11-08",
 };
 
@@ -149,11 +151,11 @@ describe("moneyCard: PORTALS 8.1's worked example, to the cent", () => {
       { label: "KOS keeps", amountCents: 48_808, detail: "14.6% of what the guest pays" },
       {
         label: "Broker commission · Coastline Concierge",
-        amountCents: -9_762,
-        detail: "20% of KOS keeps · owed, payable Sun, Nov 8 by Zelle",
+        amountCents: -33_381, // 10% of $3,338.08 = $333.808
+        detail: "10% of the trip price · owed, payable Sun, Nov 8 by Zelle",
       },
       { label: "Stripe fees", amountCents: -4_870, detail: "On the card deposit" },
-      { label: "KOS net", amountCents: 34_176, detail: null },
+      { label: "KOS net", amountCents: 10_557, detail: null },
     ]);
   });
 
@@ -178,7 +180,7 @@ describe("moneyCard: PORTALS 8.1's worked example, to the cent", () => {
   it("gives the broker one line in place of Where it goes (8.3), and no amber line", () => {
     expect(c.forBroker).toMatchObject({
       label: "Your commission",
-      amountCents: 9_762,
+      amountCents: 33_381,
       detail: "estimate until the trip is done",
     });
     expect(c.lowMargin).toBe(false);
@@ -217,7 +219,7 @@ describe("moneyCard: days", () => {
       "4-hour net · direct deposit · releases Sun, Nov 8, 2026"
     );
     expect(find(lastYear.whereItGoes, "COMMISSION").detail).toBe(
-      "20% of KOS keeps · owed, payable Sun, Nov 8, 2026 by Zelle"
+      "10% of the trip price · owed, payable Sun, Nov 8, 2026 by Zelle"
     );
 
     // A payout in the new year, read in this one.
@@ -261,7 +263,7 @@ describe("moneyCard: the guest's side", () => {
       detail: "A $1,669.04 deposit reserves it",
     });
     const commission = find(c.whereItGoes, "COMMISSION");
-    expect(commission.detail).toBe("20% of KOS keeps · owed once booked");
+    expect(commission.detail).toBe("10% of the trip price · owed once booked");
     expect(commission.moves).toBeNull();
   });
 
@@ -383,9 +385,9 @@ describe("moneyCard: the guest's side", () => {
       amountCents: 100_000,
       detail: "What was kept after the cancellation",
     });
-    // KOS keeps $1,000 − $720 = $280; 20% = $56
+    // KOS keeps $1,000 − $720 = $280; the commission is 10% of the $1,000 kept, whatever KOS keeps
     expect(find(c.whereItGoes, "KOS_KEEPS").amountCents).toBe(28_000);
-    expect(find(c.whereItGoes, "COMMISSION").amountCents).toBe(-5_600);
+    expect(find(c.whereItGoes, "COMMISSION").amountCents).toBe(-10_000);
   });
 
   it("shows a lost chargeback as money taken back", () => {
@@ -423,7 +425,7 @@ describe("moneyCard: the guest's side", () => {
 });
 
 describe("moneyCard: where it goes", () => {
-  it("is 8.4's KOS fleet variant: no owner pay, so KOS keeps 86.5% and the commission is $577.62", () => {
+  it("is 8.4's KOS fleet variant: no owner pay, so KOS keeps 86.5%, and the commission is still $333.81", () => {
     const fleet = kismet({
       ownerAccountId: "kos-fleet",
       ownerIsHouse: true,
@@ -444,8 +446,8 @@ describe("moneyCard: where it goes", () => {
       { label: "KOS keeps", amountCents: 288_808, detail: "86.5% of what the guest pays" },
       {
         label: "Broker commission · Coastline Concierge",
-        amountCents: -57_762,
-        detail: "20% of KOS keeps · owed, payable Sun, Nov 8 by Zelle",
+        amountCents: -33_381,
+        detail: "10% of the trip price · owed, payable Sun, Nov 8 by Zelle",
       },
     ]);
   });
@@ -536,7 +538,7 @@ describe("moneyCard: where it goes", () => {
     );
     expect(find(c.whereItGoes, "COMMISSION")).toMatchObject({
       amountCents: -9_000,
-      detail: "20% of KOS keeps · paid",
+      detail: "10% of the trip price · paid",
       moves: { what: "PAID", on: null },
     });
     expect(find(c.whereItGoes, "KOS_NET").amountCents).toBe(48_808 - 9_000 - 4_870);
@@ -544,7 +546,7 @@ describe("moneyCard: where it goes", () => {
   });
 
   it("works a booked trip's commission out at the rate frozen on it, as an estimate", () => {
-    // The row froze 15% at booking; the broker's own rate is 20% now.
+    // The row froze 15% at booking; the broker's own rate is 10% now.
     const c = card(
       kos1042({
         commissions: [
@@ -555,20 +557,22 @@ describe("moneyCard: where it goes", () => {
       { ...coastline, rateBps: 1500 }
     );
     expect(find(c.whereItGoes, "COMMISSION")).toMatchObject({
-      amountCents: -7_321, // 15% of $488.08 = $73.212
-      detail: "15% of KOS keeps · owed, payable Sun, Nov 8 by Zelle",
+      amountCents: -50_071, // 15% of $3,338.08 = $500.712
+      detail: "15% of the trip price · owed, payable Sun, Nov 8 by Zelle",
     });
     expect(c.forBroker).toMatchObject({
-      amountCents: 7_321,
+      amountCents: 50_071,
       detail: "estimate until the trip is done",
     });
   });
 
   it("shows the locked amount once the trip is done: no longer an estimate", () => {
+    // A row from before 0099: 20% of what KOS keeps, locked at $97.62.
     const locked = {
       amountCents: 9_762,
       status: "OWED" as const,
       rateBps: 2000,
+      basis: "KOS_KEEPS" as const,
       lockedAt: new Date("2026-11-07T19:00:00Z"),
       payableOn: "2026-11-08",
     };
@@ -579,16 +583,17 @@ describe("moneyCard: where it goes", () => {
         commissions: [locked],
         lines: [...kos1042().lines, line("CHARTER", -10_000)],
       }),
-      "2026-11-08"
+      "2026-11-08",
+      { ...coastline, rateBps: 2000, basis: "KOS_KEEPS" }
     );
     expect(find(c.whereItGoes, "COMMISSION")).toMatchObject({
       amountCents: -9_762,
-      detail: "20% of KOS keeps · owed, payable Sun, Nov 8 by Zelle",
+      detail: "20% of what KOS keeps · owed, payable Sun, Nov 8 by Zelle",
     });
     expect(c.forBroker).toMatchObject({ amountCents: 9_762, detail: "owed, payable Sun, Nov 8" });
   });
 
-  it("works a cancelled trip's commission out on what KOS kept, owed once locked", () => {
+  it("works an older cancelled trip's commission out on what KOS kept, owed once locked", () => {
     const c = card(
       kos1042({
         stage: "CANCELLED",
@@ -600,18 +605,19 @@ describe("moneyCard: where it goes", () => {
             amountCents: 0,
             status: "OWED",
             rateBps: 2000,
+            basis: "KOS_KEEPS",
             lockedAt: new Date("2026-10-25T12:00:00Z"),
             payableOn: "2026-10-26",
           },
         ],
       }),
       "2026-11-01",
-      { ...coastline, payableOn: "2026-10-26" }
+      { ...coastline, rateBps: 2000, basis: "KOS_KEEPS", payableOn: "2026-10-26" }
     );
     // KOS kept the $1,669.04 deposit, less the Seabob vendor's $200: 20% of $1,469.04.
     expect(c.forBroker).toMatchObject({ amountCents: 29_381, detail: "owed, payable Mon, Oct 26" });
     expect(find(c.whereItGoes, "COMMISSION").detail).toBe(
-      "20% of KOS keeps · owed, payable Mon, Oct 26 by Zelle"
+      "20% of what KOS keeps · owed, payable Mon, Oct 26 by Zelle"
     );
   });
 

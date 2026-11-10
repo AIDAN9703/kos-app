@@ -112,6 +112,19 @@ export const ownerPayoutSchema = z.object({
   notifyOwner: z.boolean().default(true),
 });
 
+/** A super admin releases one trip boat's owner pay (B37). */
+export const releasePaySchema = z.object({
+  tripBoatId: z.string().uuid("That boat isn't on a trip"),
+});
+
+/** A super admin approves an owner's payout details as they were shown them (B39). */
+export const approvePayoutSchema = z.object({
+  seen: z.object({
+    zelleContact: z.string().max(200).nullable(),
+    bankLast4: z.string().max(8).nullable(),
+  }),
+});
+
 /** A recorded payout taken back with a correcting row (it's never deleted). */
 export const voidPayoutSchema = z.object({
   payoutId: z.string().uuid("That payout isn't there"),

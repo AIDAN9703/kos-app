@@ -175,7 +175,8 @@ imports left out. `users`, `boats`, `ownerAccounts` and `addOns` are the existin
 (`trip_boat.owner_asked_at` to `owner_answered_via`), 0093 commission locking
 (`commission.locked_at`, `payable_on`, `paid_via`), 0094 dropped what nothing used, and
 0095 linked each guest to their broker (`customer.broker_id`) and took the broker off
-`trip` (§6), and 0098 dropped `boat.owner_approval` (§6). The chat tables (0097) are in §14. Regenerate this section from the files
+`trip` (§6), 0098 dropped `boat.owner_approval` (§6), and 0099 added the Release
+(`trip_boat.owner_pay_released_at`, `_by_user_id`) and `commission.basis` (§6). The chat tables (0097) are in §14. Regenerate this section from the files
 when a table changes.
 
 ```ts
@@ -364,6 +365,8 @@ export const tripBoats = pgTable("trip_boat", {
   ownerPayCents: cents("owner_pay_cents"),                    // null = not set; the app never sets it on a house boat, and a house boat's counts as 0
   ownerPaySetAt: ts("owner_pay_set_at"),                      // last decision on owner pay; gates payouts (phase 0 semantics)
   ownerPaySetByUserId: uuid("owner_pay_set_by_user_id").references(() => users.id, { onDelete: "set null" }),
+  ownerPayReleasedAt: ts("owner_pay_released_at"),            // a super admin released it (B37); stands while owner_pay_set_at isn't later
+  ownerPayReleasedByUserId: uuid("owner_pay_released_by_user_id").references(() => users.id, { onDelete: "set null" }),
   captainUserId: uuid("captain_user_id").references(() => users.id, { onDelete: "set null" }),
   captainCostCents: cents("captain_cost_cents"),
   ownerConfirmedAt: ts("owner_confirmed_at"),
@@ -607,9 +610,9 @@ export const ownerPayouts = pgTable("owner_payout", {
 // commissions.table.ts
 /**
  * What a broker earns on a trip assigned to them (PORTALS 10.1 rows 34–35).
- * Written when the trip is booked, with the broker's rate frozen on it; locked when the
- * trip is Completed or Cancelled, with the day it's payable; paid by Zelle (older team
- * rows through payroll).
+ * Written when the trip is booked, with the broker's rate frozen on it and what it's a share
+ * of; locked when the trip is Completed or Cancelled, with the day it's payable; paid by
+ * Zelle (older team rows through payroll).
  */
 export const commissions = pgTable("commission", {
   id: pk(),
@@ -617,6 +620,7 @@ export const commissions = pgTable("commission", {
   brokerId: uuid("broker_id").notNull().references(() => brokers.id, { onDelete: "restrict" }),
   role: text("role", { enum: COMMISSION_ROLES }).notNull(),
   rateBps: integer("rate_bps"),                               // frozen at booking; null = a fixed amount (spreadsheet history)
+  basis: text("basis", { enum: COMMISSION_BASES }).notNull().default("TRIP_PRICE"), // what the rate is a share of; rows before 0099 are KOS_KEEPS
   amountCents: cents("amount_cents").notNull(),               // the last worked-out amount; final once locked on a Completed trip
   status: text("status", { enum: COMMISSION_STATUSES }).notNull().default("OWED"),
   lockedAt: ts("locked_at"),                                  // the trip was Completed or Cancelled: no longer an estimate
@@ -634,6 +638,7 @@ export const commissions = pgTable("commission", {
   check("commission_role_valid", oneOf(t.role, COMMISSION_ROLES)),
   check("commission_status_valid", oneOf(t.status, COMMISSION_STATUSES)),
   check("commission_paid_via_valid", oneOf(t.paidVia, COMMISSION_PAID_VIAS)),
+  check("commission_basis_valid", oneOf(t.basis, COMMISSION_BASES)),
   check("commission_amount", sql`${t.amountCents} >= 0`),
   check("commission_rate", sql`${t.rateBps} IS NULL OR ${t.rateBps} BETWEEN 0 AND 10000`),
   check("commission_paid", sql`(${t.status} = 'PAID') = (${t.paidAt} IS NOT NULL)`),
@@ -860,7 +865,8 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0095_customer_broker.sql` | generated, backfills added by hand | Batch 3 | (none) | Each client belongs to their broker: `customer.broker_id` (FK `broker` restrict, null = KOS's own guest) with the partial `customer_broker_idx`, and `trip.brought_by_broker_id` is dropped with its FK (a trip's commission follows who it is assigned to). A broker here is an outside record whose login isn't an admin's: the team, admins included, never earns. Between the column and its FK and index, in order: (1) who brought a trip stays in its history: each trip with a broker in that column and no `trip.brought_by_set` event naming them gets one (SYSTEM, "Brought in by <broker>", dated when the trip was made); (2) a guest is linked when exactly one broker's work names them (trips that broker brought, leads their login logged) and that broker has a login and isn't the guest. Only outside records whose login isn't an admin's count, on both trips and leads, so what the KOS team brought or logged never blocks a broker's client. An outside agent with no login still counts: they can't be linked, so a guest they also served stays KOS's. A broker who is no longer active keeps their clients; (3) a client's trips their broker brought, and the leads their login logged, are assigned to that broker; (4) any trip or lead assigned to someone who isn't an admin and isn't the guest's own broker becomes Unassigned, and so does a client's trip their broker didn't bring (KOS's older trips stay KOS's); (5) an OWED commission is cancelled when it is the team's (a team record, or a record whose login is an admin's), noted "Cancelled: the KOS team doesn't earn commission", or when the trip isn't assigned to that broker, noted "Cancelled: the trip isn't assigned to this broker". A PAID one is never touched, and nor is a fixed amount (`rate_bps` null: only the old spreadsheet wrote them): it stays owed, and the app locks it when its trip closes so staff can mark it paid. Together, (2), (4) and (5) mean a guest whose trips or leads name more than one broker stays KOS's: the trips each of those brokers brought become Unassigned and their unpaid commission is cancelled. A super admin can give such a trip back to a broker who still takes work: link the guest to them, then assign them the trip, and its commission comes back at the rate frozen on it. Apart from those events it logs nothing, as 0091 and 0093. Each step finds its rows by data and is safe to run again. Snapshot rebaselined with `schema-sync rebaseline 0095_customer_broker`. |
 | `0096_first_signed_in.sql` | generated, a backfill added by hand | Batch 5 | (none) | A login's first sign-in, kept for good: `user.first_signed_in_at` (timestamptz, null). The app writes it once, when Better Auth makes a login's first session any way in (`markFirstSignInHook` in `auth.ts`, skipped for an impersonated session), and nothing clears it; `features/users/sign-in-state.ts` reads it first, so a code-only guest whose confirmed email or phone is changed, with no session left, doesn't read "never signed in" again. It's kept out of Better Auth's `additionalFields`, so Better Auth's schema check, its sign-in answers and the iPhone app don't change. The backfill marks every login that reads today as having signed in (an account row of any kind, a confirmed email or phone, or a session), dated by its first session, else when it was made (a guess), so no login reads differently afterwards: on a branch of the trial, 288 logins, all marked, 0 changed. The trial has no login marked only by a confirmed phone or a session, so `test/db/first-sign-in-backfill.test.ts` runs the UPDATE as written on one login per mark (an account row, a confirmed email, a confirmed phone, a session, none) and one already marked, and rolls it back. Safe to run again. |
 | `0097_chat.sql` | generated | trip messaging (2026-11-07) | (none) | Messages on a trip (§14, ARCHITECTURE 7.1): `chat_conversation` (one per trip for now: `trip_id` unique, FK cascade; `created_at`, `last_message_at`; each side's read mark, `guest_read_at` and the team's shared `team_read_at`; and when each side was last emailed, `guest_nudged_at` and `team_nudged_at`) and `chat_message` (`conversation_id` FK cascade; `sender` GUEST, TEAM or UPDATE with the CHECK `chat_message_sender_valid`; `author_user_id` FK `user` set null, none on an update; `body` with the CHECK `chat_message_body_length` 1 to 4,000 characters; `created_at`; index `chat_message_conversation_idx` on (conversation_id, created_at)). New tables only: no backfill, nothing else changes. Every table has a primary key, which is all Neon Realtime needs. Deleting a trip deletes its conversation and lines; deleting a login keeps its messages with no author. |
-| `0098_no_pre_approved.sql` | generated | Batch 8 (2026-11-10) | (none) | Every booking asks the owner (BUSINESS-RULES 6.3, Luke's B21, B22, B33, B36): drops `boat.owner_approval` with its checks `boat_owner_approval_valid` and `boat_instant_book_pre_approved`. No data moves: owner answers already on trips stay, `trip_boat.owner_answered_via = 'AUTO'` included (two trial trips, KOS-1006 and KOS-1007). Applied to the test branch only so far. |
+| `0098_no_pre_approved.sql` | generated | Batch 8 (2026-11-10) | (none) | Every booking asks the owner (BUSINESS-RULES 6.3, Luke's B21, B22, B33, B36): drops `boat.owner_approval` with its checks `boat_owner_approval_valid` and `boat_instant_book_pre_approved`. No data moves: owner answers already on trips stay, `trip_boat.owner_answered_via = 'AUTO'` included (two trial trips, KOS-1006 and KOS-1007). Applied to the trial (`redesign`) 2026-11-10. |
+| `0099_payout_release.sql` | generated, the basis default set by hand | Batch 9 (2026-11-10) | (none) | Money out waits for a super admin (BUSINESS-RULES 2.6, 11.2, 11.9; Luke's B37, B39, B42). `trip_boat.owner_pay_released_at` (timestamptz) and `owner_pay_released_by_user_id` (FK `user` set null): a super admin's Release, which stands while `owner_pay_set_at` isn't later. `owner_account.approved_zelle_contact`, `approved_stripe_account_id`, `approved_bank_last4` (text), `payout_approved_at` (timestamptz) and `payout_approved_by_user_id` (FK `user` set null): what a super admin approved last; a Zelle or bank that differs waits. `commission.basis` (text NOT NULL, `TRIP_PRICE` or `KOS_KEEPS`, CHECK `commission_basis_valid`): what the rate is a share of. The column is added with default `KOS_KEEPS`, so every row already written keeps its basis, then the default becomes `TRIP_PRICE`. Nothing is released or approved by it. On a branch of the trial: the one commission row (cancelled) is `KOS_KEEPS`; `db:schema-check` no diff, no drift. |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it

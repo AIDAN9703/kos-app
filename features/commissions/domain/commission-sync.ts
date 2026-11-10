@@ -1,7 +1,14 @@
 import { payoutDay } from "@/features/owner-payouts/domain/payout-date";
 import type { LocalDate } from "@/shared/domain/local-time";
 import type { CommissionStatus, TripStage } from "@/shared/domain/values";
-import { commissionAmountCents, type Bps, type Cents } from "@/shared/money";
+import type { CommissionBasis } from "@/shared/domain/values";
+import {
+  commissionAmountCents,
+  commissionBaseCents,
+  type Bps,
+  type Cents,
+  type CommissionBases,
+} from "@/shared/money";
 import { commissionPayableOn } from "./brought";
 
 /**
@@ -10,12 +17,14 @@ import { commissionPayableOn } from "./brought";
  * facts, asks for the steps and writes them.
  *
  * - Booked (Reserved or Confirmed): the row exists, with the broker's rate
- *   frozen on it the first time. Its amount is an estimate, kept up to date.
- * - Completed: locked at the trip's KOS keeps then, payable the day after the
- *   trip (the owner's payout day, payout-date.ts).
+ *   frozen on it the first time, a share of the trip price (B42). Its amount
+ *   is an estimate, kept up to date. A row keeps the basis it was written
+ *   with: one from before 0099 stays a share of KOS keeps.
+ * - Completed: locked at its basis then, payable the day after the trip (the
+ *   owner's payout day, payout-date.ts).
  * - Cancelled: locked when cancelled, payable the day after the cancel. It's
- *   the frozen rate of what KOS kept after the refunds, worked out again until
- *   it's paid (commissionDue).
+ *   the frozen rate of what was kept after the refunds, worked out again
+ *   until it's paid (commissionDue).
  * - Lost, or back before booking: an unpaid row is cancelled. A Lost trip pays none.
  * - Reassigned: the old broker's unpaid row is cancelled; the new one is
  *   written at their own rate. A row that comes back keeps the rate frozen
@@ -36,6 +45,7 @@ export interface SyncRow {
   brokerId: string;
   status: CommissionStatus;
   rateBps: Bps | null;
+  basis: CommissionBasis;
   amountCents: Cents;
   lockedAt: Date | null;
   payableOn: LocalDate | null;
@@ -47,8 +57,8 @@ export interface SyncFacts {
   broker: { brokerId: string; rateBps: Bps | null } | null;
   /** The trip's BROUGHT rows, any status. */
   rows: readonly SyncRow[];
-  /** KOS keeps on the trip now, before commission (tripEconomics). */
-  kosKeepsCents: Cents;
+  /** The trip's bases now, before commission (commissionBases of tripEconomics). */
+  bases: CommissionBases;
   boats: readonly { endsAt: Date; removedAt: Date | null }[];
   timezone: string;
   now: Date;
@@ -58,6 +68,7 @@ export type CancelWhy = "BROKER_CHANGED" | "LOST" | "NOT_BOOKED";
 
 export interface CommissionWrite {
   rateBps: Bps | null;
+  basis: CommissionBasis;
   amountCents: Cents;
   lockedAt: Date | null;
   payableOn: LocalDate | null;
@@ -106,6 +117,8 @@ export function commissionSteps(f: SyncFacts): SyncStep[] {
   const live = mine?.status === "OWED" ? mine : null;
   const rateBps = live ? live.rateBps : (mine?.rateBps ?? f.broker.rateBps);
   if (!live && rateBps === null) return steps;
+  // A row that comes back keeps what it was frozen with; a new one is a share of the trip price.
+  const basis: CommissionBasis = mine?.basis ?? "TRIP_PRICE";
 
   const closed = f.stage === "COMPLETED" || f.stage === "CANCELLED";
   const lock = !closed
@@ -115,8 +128,10 @@ export function commissionSteps(f: SyncFacts): SyncStep[] {
       : closeLock(f);
   // A fixed amount stays as it is, and so does one locked on a Completed trip: it's final.
   const final = live !== null && (rateBps === null || (f.stage === "COMPLETED" && live.lockedAt !== null));
-  const amountCents = final ? live.amountCents : commissionAmountCents(f.kosKeepsCents, rateBps ?? 0);
-  const write: CommissionWrite = { rateBps, amountCents, ...lock };
+  const amountCents = final
+    ? live.amountCents
+    : commissionAmountCents(commissionBaseCents(basis, f.bases), rateBps ?? 0);
+  const write: CommissionWrite = { rateBps, basis, amountCents, ...lock };
 
   if (!mine) {
     steps.push({ kind: "CREATE", brokerId: f.broker.brokerId, write });
@@ -148,6 +163,11 @@ function closeLock(f: SyncFacts): { lockedAt: Date; payableOn: LocalDate } {
 function fixedSteps(f: SyncFacts, row: SyncRow): SyncStep[] {
   if (f.stage === "LOST") return [{ kind: "CANCEL", id: row.id, brokerId: row.brokerId, why: "LOST" }];
   if (row.lockedAt || (f.stage !== "COMPLETED" && f.stage !== "CANCELLED")) return [];
-  const write: CommissionWrite = { rateBps: null, amountCents: row.amountCents, ...closeLock(f) };
+  const write: CommissionWrite = {
+    rateBps: null,
+    basis: row.basis,
+    amountCents: row.amountCents,
+    ...closeLock(f),
+  };
   return [{ kind: "UPDATE", id: row.id, brokerId: row.brokerId, write, change: "LOCKED" }];
 }

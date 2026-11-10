@@ -3,7 +3,12 @@ import type { Queryable } from "@/database/client";
 import { brokers, commissions, trips, users } from "@/database/schema";
 import { firstStartSql, tripTimezoneSql, uniqueIds } from "@/features/trips/queries/trip-sql";
 import type { LocalDate } from "@/shared/domain/local-time";
-import type { CommissionPaidVia, CommissionStatus, TripStage } from "@/shared/domain/values";
+import type {
+  CommissionBasis,
+  CommissionPaidVia,
+  CommissionStatus,
+  TripStage,
+} from "@/shared/domain/values";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { isBrokerSql } from "./brokers.reads";
 
@@ -83,6 +88,7 @@ export interface CommissionLineRow {
   zelleContact: string | null;
   status: CommissionStatus;
   rateBps: number | null;
+  basis: CommissionBasis;
   amountCents: number;
   lockedAt: Date | null;
   payableOn: LocalDate | null;
@@ -122,6 +128,7 @@ export async function listCommissionLines(
       zelleContact: brokers.zelleContact,
       status: commissions.status,
       rateBps: commissions.rateBps,
+      basis: commissions.basis,
       amountCents: commissions.amountCents,
       lockedAt: commissions.lockedAt,
       payableOn: commissions.payableOn,

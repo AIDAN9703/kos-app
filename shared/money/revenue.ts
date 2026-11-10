@@ -1,4 +1,4 @@
-import { commissionAmountCents, tripCommissions } from "./commission";
+import { commissionAmountCents, commissionBases, tripCommissions } from "./commission";
 import { sumCents } from "./cents";
 import { keptCents } from "./paid";
 import { tripTotalCents } from "./lines";
@@ -28,9 +28,10 @@ export interface TripEconomics {
  *   yet) when CANCELLED; 0 when LOST
  * - KOS keeps = gross − tax − owner pay − captain cost − add-on costs − trip costs
  * - commission: the recorded commissions (not CANCELLED), each as
- *   commissionDue has it (its frozen rate of KOS keeps until locked); with
- *   none, the assigned broker's rate of KOS keeps when `brokerRateBps` is given
- *   (PORTALS 8.2, open question 4: only the broker the trip is assigned to earns)
+ *   commissionDue has it (its frozen rate of its basis until locked); with
+ *   none, the assigned broker's rate of the trip price (gross − tax, B42) when
+ *   `brokerRateBps` is given (PORTALS 8.2, open question 4: only the broker
+ *   the trip is assigned to earns)
  * - KOS net = KOS keeps − commission − Stripe fees
  *
  * A LOST trip never sailed and was never paid, so it carries no costs either:
@@ -60,11 +61,12 @@ export function tripEconomics(
     grossCents - taxCents - ownerPayCents - captainCostCents - addOnCostCents - tripCostCents;
   const recorded = f.commissions.filter((c) => c.status !== "CANCELLED");
   const rate = o.brokerRateBps ?? null;
-  const rows = tripCommissions(recorded, { stage: f.stage, kosKeepsCents });
+  const bases = commissionBases({ grossCents, taxCents, kosKeepsCents });
+  const rows = tripCommissions(recorded, { stage: f.stage, ...bases });
   const fromRate = recorded.length === 0 && rate !== null;
   const commissionEstimated = fromRate || rows.estimated;
   const commissionCents = counted(
-    fromRate ? commissionAmountCents(kosKeepsCents, rate) : rows.totalCents
+    fromRate ? commissionAmountCents(bases.tripPriceCents, rate) : rows.totalCents
   );
   const stripeFeesCents = sumCents(
     f.payments.filter((p) => p.state === "SUCCEEDED").map((p) => p.stripeFeeCents ?? 0)

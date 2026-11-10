@@ -6,7 +6,7 @@ import {
   owedCents,
   payrollMonth,
   type CommissionRowFacts,
-  type TripKeeps,
+  type TripBases,
 } from "./commission-lines";
 
 const NY = "America/New_York";
@@ -28,6 +28,7 @@ const row = (r: Partial<CommissionRowFacts> = {}): CommissionRowFacts => ({
   zelleContact: "3055550142",
   status: "OWED",
   rateBps: 2000,
+  basis: "TRIP_PRICE",
   amountCents: 9_762,
   lockedAt: new Date("2026-11-07T19:30:00Z"),
   payableOn: "2026-11-08",
@@ -37,8 +38,9 @@ const row = (r: Partial<CommissionRowFacts> = {}): CommissionRowFacts => ({
   ...r,
 });
 
-const keeps = (entries: [string, number, Date?][]): TripKeeps =>
-  new Map(entries.map(([id, cents, end]) => [id, { kosKeepsCents: cents, boats: end ? [{ endsAt: end, removedAt: null }] : [] }]));
+/** Each trip's price (before tax) and its last boat's end; what KOS keeps never moves a new row. */
+const keeps = (entries: [string, number, Date?][]): TripBases =>
+  new Map(entries.map(([id, cents, end]) => [id, { bases: { kosKeepsCents: 1, tripPriceCents: cents }, boats: end ? [{ endsAt: end, removedAt: null }] : [] }]));
 
 describe("commissionLines", () => {
   it("shows a locked commission as owed and payable, and an upcoming one as an estimate", () => {

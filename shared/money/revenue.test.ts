@@ -183,13 +183,14 @@ describe("tripEconomics", () => {
 describe("tripEconomics with the assigned broker's rate", () => {
   const noRows = (f: Partial<TripMoneyFacts> = {}) => facts({ commissions: [], ...f });
 
-  it("estimates the commission as the rate of KOS keeps when none is recorded (PORTALS 8.2)", () => {
-    // KOS keeps $475.76 × 20% = $95.152 → $95.15; net = 47,576 − 9,515 − 7,530
+  it("estimates the commission as the rate of the trip price when none is recorded (PORTALS 8.2, B42)", () => {
+    // The trip price is $2,575.76 − $80 tax = $2,495.76; × 20% = $499.152 → $499.15;
+    // net = 47,576 − 49,915 − 7,530
     expect(tripEconomics(noRows(), { brokerRateBps: 2000 })).toMatchObject({
       kosKeepsCents: 47_576,
-      commissionCents: 9_515,
+      commissionCents: 49_915,
       commissionEstimated: true,
-      kosNetCents: 30_531,
+      kosNetCents: -9_869,
     });
   });
 
@@ -201,13 +202,14 @@ describe("tripEconomics with the assigned broker's rate", () => {
     });
   });
 
-  it("estimates nothing with no rate, on a loss, or on a lost trip", () => {
+  it("estimates nothing with no rate or on a lost trip, and still the trip price's share on a loss", () => {
     expect(tripEconomics(noRows(), { brokerRateBps: null })).toMatchObject({
       commissionCents: 0,
       commissionEstimated: false,
     });
+    // What KOS keeps doesn't change a share of the price.
     const loss = noRows({ boats: [boat({ ownerPayCents: 250_000 })] });
-    expect(tripEconomics(loss, { brokerRateBps: 2000 }).commissionCents).toBe(0);
+    expect(tripEconomics(loss, { brokerRateBps: 2000 }).commissionCents).toBe(49_915);
     const lost = noRows({ stage: "LOST", payments: [], closedAt: new Date() });
     expect(tripEconomics(lost, { brokerRateBps: 2000 })).toMatchObject({
       commissionCents: 0,
@@ -218,14 +220,14 @@ describe("tripEconomics with the assigned broker's rate", () => {
   it("counts a cancelled commission as none recorded", () => {
     const cancelled = noRows({ commissions: [{ amountCents: 9_999, status: "CANCELLED" }] });
     expect(tripEconomics(cancelled, { brokerRateBps: 1000 })).toMatchObject({
-      commissionCents: 4_758,
+      commissionCents: 24_958,
       commissionEstimated: true,
     });
   });
 });
 
 describe("commissionAmountCents", () => {
-  it("is a share of KOS keeps", () => {
+  it("is a share of its basis", () => {
     expect(commissionAmountCents(47_576, 1000)).toBe(4_758); // 4757.6
     expect(commissionAmountCents(47_576, 0)).toBe(0);
   });

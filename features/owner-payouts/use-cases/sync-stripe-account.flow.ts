@@ -3,7 +3,8 @@ import { systemActor } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import type { OwnerPayoutSetup } from "../payout.types";
-import { getPayoutAccount, payoutSetupFrom } from "../queries/payouts.reads";
+import { payoutSetupFrom } from "../domain/payout-approval";
+import { getPayoutAccount } from "../queries/payouts.reads";
 import { accountReady, bankLast4, retrieveAccount } from "../stripe-connect";
 import { recordStripeAccountState } from "./record-stripe-account";
 

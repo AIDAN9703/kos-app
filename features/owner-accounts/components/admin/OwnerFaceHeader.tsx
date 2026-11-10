@@ -9,12 +9,28 @@ import { zelleLabel } from "../../owner-accounts.constants";
 import type { OwnerAccountDetail } from "../../owner-accounts.types";
 import { OwnerMenu } from "./OwnerMenu";
 
+/** " · waiting for approval" in amber, while a super admin hasn't approved it (B39). */
+function waitingNote(state: OwnerAccountDetail["zelleApproval"]): ReactNode {
+  return state === "WAITING" ? (
+    <span className="font-semibold text-warning"> · waiting for approval</span>
+  ) : null;
+}
+
 /**
- * "Paid by direct deposit •••4421", "Paid by Zelle (305) 555-0172", or "Not set up" in amber.
- * The owner face's header and the boat page's owner line.
+ * "Paid by direct deposit •••4421", "Paid by Zelle (305) 555-0172", or "Not set up" in amber,
+ * with "· waiting for approval" while a super admin hasn't approved it. The owner face's
+ * header and the boat page's owner line.
  */
 export function paidBy(
-  a: Pick<OwnerAccountDetail, "payoutMethod" | "zelleContact" | "stripeReady" | "stripeBankLast4">
+  a: Pick<
+    OwnerAccountDetail,
+    | "payoutMethod"
+    | "zelleContact"
+    | "stripeReady"
+    | "stripeBankLast4"
+    | "zelleApproval"
+    | "bankApproval"
+  >
 ): ReactNode {
   if (a.payoutMethod === "ZELLE") {
     return (
@@ -23,6 +39,7 @@ export function paidBy(
         {a.zelleContact ? (
           <b className="font-semibold tabular-nums"> {zelleLabel(a.zelleContact)}</b>
         ) : null}
+        {waitingNote(a.zelleApproval)}
       </span>
     );
   }
@@ -33,6 +50,7 @@ export function paidBy(
         {a.stripeBankLast4 ? (
           <b className="font-semibold tabular-nums"> •••{a.stripeBankLast4}</b>
         ) : null}
+        {waitingNote(a.bankApproval)}
       </span>
     );
   }

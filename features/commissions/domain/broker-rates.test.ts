@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { earningsRate, notEarning, rateLine, zelleLine } from "./broker-rates";
+import { earningsRate, notEarning, RATE_HINT, rateLine, zelleLine } from "./broker-rates";
 
 describe("notEarning", () => {
   it("lets only an outside broker who signs in, and isn't an admin, earn", () => {
@@ -14,7 +14,7 @@ describe("notEarning", () => {
 
 describe("rateLine", () => {
   it("says the rate and Zelle for a broker who earns, and a plain word for one who doesn't", () => {
-    expect(rateLine({ rateBps: 1000, notEarning: null })).toBe("10% · Paid by Zelle");
+    expect(rateLine({ rateBps: 1000, notEarning: null })).toBe("10% of the trip price · Paid by Zelle");
     expect(rateLine({ rateBps: null, notEarning: null })).toBe(
       "No rate set · No commission until it has one"
     );
@@ -28,14 +28,14 @@ describe("earningsRate", () => {
   it("gives a broker who earns their rate and Zelle, and the team no rate and no payment words", () => {
     expect(earningsRate({ rateBps: 1500, notEarning: null })).toEqual({
       value: "15%",
-      line: "Paid by Zelle",
+      line: "Of the trip price · Paid by Zelle",
     });
     expect(earningsRate({ rateBps: 1500, notEarning: null, zelleContact: "+13055550142" })).toEqual({
       value: "15%",
-      line: "Paid by Zelle to +1 (305) 555-0142",
+      line: "Of the trip price · Paid by Zelle to +1 (305) 555-0142",
     });
     expect(earningsRate({ rateBps: 1500, notEarning: null, zelleContact: "pay@broker.test" }).line).toBe(
-      "Paid by Zelle to pay@broker.test"
+      "Of the trip price · Paid by Zelle to pay@broker.test"
     );
     expect(earningsRate({ rateBps: null, notEarning: null })).toEqual({
       value: "Not set",
@@ -54,5 +54,11 @@ describe("zelleLine", () => {
   it("says where their Zelle goes, or just Zelle when KOS has none on file", () => {
     expect(zelleLine(null)).toBe("Paid by Zelle");
     expect(zelleLine("+13055550142")).toBe("Paid by Zelle to +1 (305) 555-0142");
+  });
+});
+
+describe("RATE_HINT", () => {
+  it("says the rate is a share of the trip price (B42)", () => {
+    expect(RATE_HINT).toBe("Of the trip price, before tax. A booked trip keeps the rate it was booked at.");
   });
 });

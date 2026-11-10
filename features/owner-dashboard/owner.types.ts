@@ -170,6 +170,8 @@ export interface OwnerCharter {
   heldCents: number;
   /** Null for a manager. */
   payState: OwnerPayState | null;
+  /** A super admin released its direct deposit (B37): it has a payout day. False for a manager. */
+  released: boolean;
   /** The owner's answer: the request card, the charter page's status line. */
   answer: OwnerCharterAnswer;
 }

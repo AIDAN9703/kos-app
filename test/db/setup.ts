@@ -5,8 +5,9 @@
  * Neon branch made from `redesign`, given as DATABASE_URL in the process
  * environment. What they test is ours: transactions, locks, the busy_time
  * constraint and the business rules. Everything outside is stubbed here:
- * Stripe (an in-memory fake of the few calls the flows make), Resend and
- * Twilio (an outbox), and fetch.
+ * Stripe (an in-memory fake of the few calls the flows make, Connect's
+ * transfers and bank deposits included), Resend and Twilio (an outbox), and
+ * fetch.
  *
  *   neon branches create --project-id plain-base-30929906 --name w2-dbtests-1 --parent redesign
  *   DB_TEST_BRANCH=w2-dbtests-1 \
@@ -193,6 +194,8 @@ const stubs = vi.hoisted(() => ({
   stripeRefunds: new Map<string, Stripe.Refund[]>(),
   /** Every faked Stripe call, in order ("sessions.create cs_test_…"). */
   stripeCalls: [] as string[],
+  /** Bank deposits Stripe Connect made for owners (releaseToBank), in order. */
+  deposits: [] as { stripeAccount: string; amountCents: number }[],
   /** Emails handed to the transport (deliverEmail), with their files' names. */
   emails: [] as {
     to: string;
@@ -334,6 +337,34 @@ vi.mock(
     }) satisfies typeof import("@/features/payments/stripe/refunds")
 );
 
+// Stripe Connect's money moves (features/owner-payouts/stripe-connect): transfers into an
+// owner's Stripe balance and deposits to their bank always go, and KOS's balance covers them.
+// The rest of the module (onboarding, the account reads) is the real one.
+vi.mock("@/features/owner-payouts/stripe-connect", async (original) => ({
+  ...(await original<typeof import("@/features/owner-payouts/stripe-connect")>()),
+  kosAvailableCents: async () => {
+    stubs.stripeCalls.push("balance.retrieve");
+    return 100_000_000;
+  },
+  findTransferForPayout: async (payoutId: string) => {
+    stubs.stripeCalls.push(`transfers.list ${payoutId}`);
+    return null;
+  },
+  createTransfer: async (p: { payoutId: string }) => {
+    stubs.stripeCalls.push(`transfers.create ${p.payoutId}`);
+    return { transferId: `tr_test_${p.payoutId.replaceAll("-", "")}`, failure: null };
+  },
+  reverseTransfer: async (p: { payoutId: string; reversedSoFar: number; cents: number }) => {
+    stubs.stripeCalls.push(`transfers.createReversal ${p.payoutId}`);
+    return p.reversedSoFar + p.cents;
+  },
+  releaseToBank: async (p: { stripeAccount: string; amountCents: number; releaseKey: string }) => {
+    stubs.stripeCalls.push(`payouts.create ${p.stripeAccount}`);
+    stubs.deposits.push({ stripeAccount: p.stripeAccount, amountCents: p.amountCents });
+    return { payoutId: `po_test_${p.releaseKey}` };
+  },
+}));
+
 // Mail and texts: an outbox. The message rows are still written by features/messaging/send.ts.
 vi.mock(
   "@/shared/lib/services/email-transport",
@@ -378,6 +409,7 @@ vi.stubGlobal("fetch", async (input: unknown) =>
 beforeEach(() => {
   stubs.refundAnswers.length = 0;
   stubs.stripeCalls.length = 0;
+  stubs.deposits.length = 0;
   stubs.emails.length = 0;
   stubs.texts.length = 0;
   stubs.unexpected.length = 0;

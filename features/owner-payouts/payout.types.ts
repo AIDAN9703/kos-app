@@ -1,5 +1,6 @@
 import type { PayoutMethod, PayoutStatus, TripStage } from "@/shared/domain/values";
 import type { PayoutHold, PayoutPosition } from "@/shared/money";
+import type { ApprovalState } from "./domain/payout-approval";
 
 /** One trip boat's owner pay: what's owed, paid, held and waiting, and whether it can go out. */
 export interface PayoutLine {
@@ -18,6 +19,15 @@ export interface PayoutLine {
   payable: boolean;
   /** The daily run pays it: direct deposit, and the trip ended after it was set up. */
   autoPaid: boolean;
+  /**
+   * When a super admin released it (B37), while that release stands: nothing
+   * about the pay changed since. The daily run pays only released pay.
+   */
+  releasedAt: Date | null;
+  /** Where it goes is approved (B39): the bank for direct deposit, else the Zelle. */
+  payeeApproved: boolean;
+  /** The owner's bank is approved (B39): what's released of it may be deposited. */
+  bankApproved: boolean;
   isHouse: boolean;
   /** Owner pay suggested after a cancellation or a dropped boat (rules 9.3, 7.5). */
   suggestedAfterCancelCents: number | null;
@@ -58,8 +68,8 @@ export interface PayoutRun {
 }
 
 /**
- * How an owner gets paid: direct deposit through Stripe, or Zelle (moved from
- * owner-accounts.types.ts).
+ * How an owner gets paid: direct deposit through Stripe, or Zelle, and
+ * whether a super admin has approved each (payout-approval.ts).
  */
 export interface OwnerPayoutSetup {
   /** What they chose; null until they choose. */
@@ -70,4 +80,10 @@ export interface OwnerPayoutSetup {
   /** Stripe has everything it needs; KOS can send payouts. */
   stripeReady: boolean;
   stripeBankLast4: string | null;
+  /** The Zelle on file: approved, waiting for a super admin, or null with none. */
+  zelleApproval: ApprovalState | null;
+  /** The direct deposit bank: approved, waiting, or null until Stripe is ready. */
+  bankApproval: ApprovalState | null;
+  /** What waits for approval, one line each ("Zelle sam@example.com (was …)"); empty when nothing does. */
+  waiting: string[];
 }

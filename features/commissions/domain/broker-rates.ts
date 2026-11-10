@@ -1,5 +1,6 @@
 import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
 import { formatBps } from "@/shared/money/cents";
+import { COMMISSION_BASIS_WORDS, rateWords } from "@/shared/money/commission";
 
 /**
  * Broker rates' words (PORTALS 9.9). Only an outside broker who signs in,
@@ -22,8 +23,11 @@ export function notEarning(b: {
   return b.loginIsAdmin ? "admin" : null;
 }
 
-/** What a broker's rate is a share of, said once wherever the rate is set. */
-export const RATE_HINT = "Of what KOS keeps. A booked trip keeps the rate it was booked at.";
+/** "of the trip price" → "Of the trip price", to start a line. */
+const opening = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** What a broker's rate is a share of (B42), said once wherever the rate is set. */
+export const RATE_HINT = `${opening(COMMISSION_BASIS_WORDS.TRIP_PRICE)}, before tax. A booked trip keeps the rate it was booked at.`;
 
 /** The Broker panel's one line for a record that can't earn (a team record, an admin's). */
 export const TEAM_DOESNT_EARN = "Doesn't earn: on the KOS team";
@@ -34,11 +38,11 @@ const NOT_EARNING_WORDS: Record<NotEarning, string> = {
   admin: "Admin",
 };
 
-/** A Broker rates row's line: "10% · Paid by Zelle", "No login · Doesn't earn". */
+/** A Broker rates row's line: "10% of the trip price · Paid by Zelle", "No login · Doesn't earn". */
 export function rateLine(b: { rateBps: number | null; notEarning: NotEarning | null }): string {
   if (b.notEarning) return `${NOT_EARNING_WORDS[b.notEarning]} · Doesn't earn`;
   if (b.rateBps === null) return "No rate set · No commission until it has one";
-  return `${formatBps(b.rateBps)} · Paid by Zelle`;
+  return `${rateWords(b.rateBps)} · Paid by Zelle`;
 }
 
 /** "Paid by Zelle to (305) 555-0142", or "Paid by Zelle" when KOS has none on file. */
@@ -47,7 +51,7 @@ export function zelleLine(zelleContact: string | null): string {
 }
 
 /**
- * Earnings' Your rate (PORTALS 5.1): the rate and where their Zelle goes for
+ * Earnings' Your rate (PORTALS 5.1): the rate, what it's a share of and where their Zelle goes for
  * a broker who earns, no rate yet, or, for a record that can't earn (the
  * team's, an admin's), no rate and no payment words.
  */
@@ -61,5 +65,8 @@ export function earningsRate(b: {
 } {
   if (b.notEarning) return { value: "None", line: "The KOS team doesn't earn commission" };
   if (b.rateBps === null) return { value: "Not set", line: "No commission until it has one" };
-  return { value: formatBps(b.rateBps), line: zelleLine(b.zelleContact ?? null) };
+  return {
+    value: formatBps(b.rateBps),
+    line: `${opening(COMMISSION_BASIS_WORDS.TRIP_PRICE)} · ${zelleLine(b.zelleContact ?? null)}`,
+  };
 }

@@ -1,7 +1,7 @@
 # KOS Yachts: the state of the app
 
-_Last checked: **2026-11-10** for every booking asking the owner (sections 1, 4, 6, 7, 11
-and 13),
+_Last checked: **2026-11-10** for money out waiting on a super admin (sections 1, 6, 10
+and 13), and for every booking asking the owner (sections 1, 4, 6, 7, 11 and 13),
 **2026-11-09** for owner setup and invites (sections 1, 6 and 10), and
 for what owners see of the guest (sections 1 and 6),
 **2026-11-07** for messages on trips (sections 1, 4, 8, 9, 11 and 14),
@@ -259,6 +259,36 @@ checked in the code, not assumed. Update the date when you check again._
     `test/db/owner-portal-doors.test.ts` (3 tests), and the guest in the owner emails in
     `test/db/owner-confirmation.test.ts`.
   - **Not done:** nobody has opened it in a browser (`docs/TRIAL-GUIDE.md` step 24).
+- **Money out waits for a super admin** (2026-11-10, Batch 9 of the people and roles
+  plan; Luke's B37, B39, B42; BUSINESS-RULES 2.6, 11.2, 11.9; PORTALS 8.1–8.7, 9.7, 9.9,
+  9.12, 10.1; sections 6 and 10):
+  - **Release.** An owner's direct deposit goes only after a super admin presses Release on
+    that trip boat, once the trip is over (Money > To release, Needs you, the owner face).
+    The daily run sends only released pay. A release stands while the pay is as it was:
+    deciding owner pay again, or the boat moving to another owner, needs a new one. For
+    Zelle, Mark sent is the release; what a card payment already put in a Zelle owner's
+    Stripe balance is released to their bank like direct deposit.
+  - **Approve.** A new or changed Zelle or bank, an owner's first included, waits for a
+    super admin's Approve on the owner face (a Needs you row, Now). Until then nothing is
+    released to it and Mark sent can't record a Zelle to it; pay released before a bank
+    changed waits, and the run's alert says why. Owners and admins can enter details,
+    never approve them; any admin can now change an owner's Zelle. Approve takes only
+    what it shows, so a bank Stripe can't pay out to yet waits for its own.
+  - **Commission** is a share of the trip price (what the guest pays before tax), about
+    10%, per broker, instead of a share of KOS keeps. Rows written before 0099 keep their
+    basis and say so; the words come from one constant.
+  - The owner's Earnings says each charter is paid "once KOS releases it" (not "the day
+    after each charter"), and its next payout counts only released charters.
+  - Migration 0099 (trial only): the Release on `trip_boat`, what was approved on
+    `owner_account`, and `commission.basis` (the one existing row stays KOS keeps).
+  - The gate: typecheck passes, lint has no errors (3 warnings), 2,557 unit tests in 226
+    files pass, the build passes, the schema check finds no diff or drift, and the full
+    database suite on a throwaway branch passed 337 of 340 tests in 48 files; the 3 others
+    (the 4-hour automation test, a guest search that matched an earlier run's trip, and
+    a history line's old words, fixed) passed on a fresh branch. After the review's
+    fixes, the money, owner and payment files passed again on a fresh branch. New:
+    `test/db/owner-payout-release.test.ts`. 0099 isn't applied to `redesign` yet.
+  - **Not done:** nobody has opened it in a browser (`docs/TRIAL-GUIDE.md` step 26).
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
 
@@ -528,13 +558,15 @@ trips (PORTALS 9.2).
   the guest's broker when the trip was made (since 2026-11-05). Moving or unlinking the
   client later doesn't move the trip or its commission; a super admin reassigning the
   trip does. The team, admins included, never earns.
-  - Their rate is frozen on the trip when it's booked. Until the trip is over, the card
-    shows an estimate at that rate on KOS keeps.
+  - Their rate is a share of the trip price, what the guest pays before tax (Luke's B42,
+    since Batch 9, 0099), frozen on the trip when it's booked with its basis. Until the
+    trip is over, the card shows an estimate ("10% of the trip price"). Rows written
+    before 0099 keep their basis, a share of KOS keeps, and say "of what KOS keeps".
   - It locks when the trip is Completed, payable the day after the trip. Then the card
     reads "owed, payable Sun Nov 8", or "paid".
-  - **A cancelled trip** (the default, for Luke to confirm): the frozen rate on what KOS
-    kept after refunds, locked at the cancel and payable the day after. A Lost trip
-    pays none.
+  - **A cancelled trip** (the default, for Luke to confirm): the frozen rate on what was
+    kept after refunds (less tax), locked at the cancel and payable the day after. A Lost
+    trip pays none.
   - When a super admin moves the trip away from the broker, their unpaid commission is
     cancelled; moved back, it returns at the rate frozen on it. A broker with no rate
     reads "No rate set". A trip that isn't a broker's has no commission line.
@@ -587,11 +619,17 @@ disputes, and settles stuck owner transfers.
 **How owners are paid** (rule 11.2)
 - **Direct deposit** (Stripe Connect). The owner's share of each card payment moves to
   their Stripe account when the guest pays, and is held there. It's released to their
-  bank on the local day after the trip, by date in the trip's time zone (the 15:00 UTC
-  run: 10 or 11 AM in Miami). Anything the guest paid another way is made up from KOS's
-  balance.
-- **Zelle.** Staff send it and record it. A record made by mistake is voided by a new,
-  negative row.
+  bank on the first daily run (15:00 UTC: 10 or 11 AM in Miami) after a super admin
+  presses **Release** on that trip boat, and never before the local day after the trip
+  (since 2026-11-10, Luke's B37). Anything the guest paid another way is made up from
+  KOS's balance then.
+- **Zelle.** A super admin sends it and records it with Mark sent, which is the release.
+  A record made by mistake is voided by a new, negative row.
+- **Approved details** (since 2026-11-10, Luke's B39). A Zelle or bank is paid only once a
+  super admin has approved it as it stands: the owner face's Money shows what waits
+  ("Zelle sam.r@example.com (was sam@example.com)") with **Approve**, after a call to the
+  owner. The owner's first one waits too. Owners and admins can enter or change details;
+  the header reads "· waiting for approval" until a super admin approves.
 - Payouts made before the app tracked them are recorded as "paid outside the app" (11.3).
 
 **When pay waits**
@@ -613,12 +651,14 @@ what's held, the extra is pulled back at once.
 - **New owner** (Add person, the + menu, the New boat form) asks for the name, type,
   contact email and phone, Zelle (optional) and notes. Since 2026-11-09 Send invite (on)
   shows once an email is typed, and the invite goes out with the save.
-- **Its Money** (since wave 5): the next payout, a row per trip in the same payout words
-  owners see (8.7), Mark sent, Use $X or Set for owner pay to decide, and the payout
-  history. KOS fleet's reads "Kept by KOS", with this month's fleet figures.
-- **Mark sent** is one Zelle dialog, on the face, in Money > To pay and on Today. A record
-  made by mistake is voided on the face. Both, and the owner's Zelle row, are a super
-  admin's (since 2026-11-02).
+- **Its Money** (since wave 5): what waits for approval with Approve (since 2026-11-10),
+  the next payout, a row per trip in the same payout words owners see (8.7), Release,
+  Mark sent, Use $X or Set for owner pay to decide, and the payout history. KOS fleet's
+  reads "Kept by KOS", with this month's fleet figures.
+- **Mark sent** is one Zelle dialog, on the face, in Money > To pay and on Today; **Release**
+  is one confirm in the same three places. A record made by mistake is voided on the face.
+  Approve, Release, Mark sent and Void are a super admin's; the owner's Zelle row is any
+  admin's since 2026-11-10 (a change waits for Approve).
 - **Open as owner** (since wave 5, not for KOS fleet) shows the owner's portal as its
   Owner sees it, read-only, for 2 hours. A banner says Read-only, with Back to admin, and
   every save is refused.
@@ -842,7 +882,7 @@ run is recorded in `job_run`, and a run that finds the last one still going skip
 | `daily` | 13:00 UTC | Insurance reminders. The Stripe catch-up. Monthly owner statements (on the 1st). Since wave 2, each captain of a booked boat that starts tomorrow gets a reminder with the trip sheet. Since wave 5, closes a New or Replied lead as No answer after 21 days with no activity, or once its fixed date has passed. |
 | `calendar-sync` | Hourly | Imports owners' calendars, then flags clashes |
 | `marketing-sync` | Hourly, at :30 | Sends consent changes to Resend. Nobody is added automatically. |
-| `owner-payouts` | 15:00 UTC | Releases owners' held pay on the local day after each trip (PORTALS 8.6), and makes up any gap |
+| `owner-payouts` | 15:00 UTC | Releases owners' pay a super admin released, to an approved bank, from the local day after each trip (PORTALS 8.6), and makes up any gap |
 
 Vercel runs these only on production deployments. Locally and on `redesign`, someone has
 to call them.
@@ -924,7 +964,7 @@ Owners aren't a role: they're members of an owner account, as Owner or Manager.
 | Assign to someone else, see costs and margins | | ✓ | ✓ |
 | Owner records, making someone a captain or crew or stopping them, reading the settings | | ✓ | ✓ |
 | Deleting a guest record or a login with nothing on it (since 2026-11-06) | | ✓ | ✓ (also a broker's client, and staff or broker logins) |
-| Refunds, owner payouts and an owner's Zelle | | | ✓ |
+| Refunds; owner payouts: Release, Approve a Zelle or bank, Mark sent (an owner's Zelle is any admin's to enter since 2026-11-10) | | | ✓ |
 | Changing the settings; staff and broker logins (access, adding one, changing one) | | | ✓ |
 | Adding a broker; a broker's rate and Zelle; deactivating or deleting a broker record with no login (since 2026-11-06) | | | ✓ |
 | Commissions (since wave 5) | ✓ (their own, in Earnings) | ✓ (all, in Money) | ✓ (all, and paying them) |
@@ -1226,8 +1266,12 @@ Since wave 1 (PORTALS 13.3), with the changes of waves 2 to 5 (13.4 to 13.7).
     hand refunds not sent yet. Mark sent takes the day and an optional confirmation
     number, and emails the owner or the guest unless unticked. It's a super admin's; an
     admin reads "A super admin sends it".
-  - **Going automatically:** direct deposit for trips ending in the next 14 days, with the
-    day it's released.
+  - **To release,** with Release: direct deposit for trips that are over, and what's held
+    in a Zelle owner's Stripe balance, waiting for a super admin's Release; "Approve their
+    bank" in its place while the bank waits for approval. It counts in the To pay pill's
+    total.
+  - **Released:** what a super admin released, with the day the morning run sends it.
+    Direct deposit for trips not over yet isn't listed.
   - **Waiting on a decision:** owner pay to set after a cancellation or a dropped boat,
     with **Use $X** (the suggestion) and Set.
   - **Problems:** Stripe balance short, when the next run tops up more than KOS has in
@@ -1351,11 +1395,15 @@ Since 2026-11-06: 0096 added `user.first_signed_in_at`, a login's first sign-in 
 were made (a guess). No login reads differently: none was "Not signed in yet" before or
 after.
 
-Not applied here yet: 0098 (2026-11-10) drops the boats' Ask or Pre-approved setting
-(SCHEMA §6). It changes no trip: KOS-1006 and KOS-1007, both Confirmed on KOS fleet
-boats, keep the OK recorded automatically before it, as history. It was applied only to
-the throwaway test branch `b69-dbtests-8`; apply it to `redesign` with
-`npm run db:migrate:dev`.
+Since 2026-11-10: 0098 dropped the boats' Ask or Pre-approved setting (SCHEMA §6). It
+changed no trip: KOS-1006 and KOS-1007, both Confirmed on KOS fleet boats, keep the OK
+recorded automatically before it, as history.
+
+Batch 9 (2026-11-10, not applied here yet): 0099 adds the Release on `trip_boat`, what a
+super admin approved on `owner_account`, and `commission.basis` (SCHEMA §6). Nothing is
+released or approved by it: once it's applied, the one Stripe-ready owner ("Test Owner") and every Zelle on file wait for
+a super admin's Approve, and every trip boat's pay for a Release. The one commission row
+(cancelled) keeps the old basis, KOS keeps.
 
 Test people (decided 2026-11-06, not run yet): `database/scripts/clear-trial-test-data.ts`
 deletes a list Aidan approved, kept outside the repo (it refuses production, dry-runs by

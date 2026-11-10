@@ -5,7 +5,7 @@ import { getTripTimezone } from "@/features/trips/queries/trips.reads";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { actorFields } from "@/shared/lib/auth/actor";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
-import { formatBps, formatCents, tripEconomics } from "@/shared/money";
+import { commissionBases, formatCents, rateWords, tripEconomics } from "@/shared/money";
 import { commissionSteps, type SyncStep } from "../domain/commission-sync";
 import { dayWords } from "../domain/commission-words";
 import { getBrokerNames, getCommissionTrip } from "../queries/commissions.reads";
@@ -39,7 +39,7 @@ export const syncTripCommission: UseCase<{ tripId: string }, void> = async (ctx,
     stage: trip.stage,
     broker: trip.broker && { brokerId: trip.broker.brokerId, rateBps: trip.broker.rateBps },
     rows,
-    kosKeepsCents: tripEconomics({ ...facts, commissions: [] }).kosKeepsCents,
+    bases: commissionBases(tripEconomics({ ...facts, commissions: [] })),
     boats: facts.boats,
     timezone,
     now: ctx.now,
@@ -72,7 +72,7 @@ async function apply(ctx: Ctx, tripId: string, step: SyncStep, name: string): Pr
   }
 
   const w = step.write;
-  const rate = w.rateBps === null ? "a fixed amount" : `${formatBps(w.rateBps)} of KOS keeps`;
+  const rate = w.rateBps === null ? "a fixed amount" : rateWords(w.rateBps, w.basis);
   const locked = w.lockedAt && w.payableOn
     ? `locked at ${formatCents(w.amountCents)}, payable ${dayWords(w.payableOn)}`
     : null;
@@ -103,7 +103,13 @@ async function apply(ctx: Ctx, tripId: string, step: SyncStep, name: string): Pr
     tripId,
     type: EVENT_TYPES.COMMISSION_COMPUTED,
     summary,
-    after: { rateBps: w.rateBps, amountCents: w.amountCents, lockedAt: w.lockedAt, payableOn: w.payableOn },
+    after: {
+      rateBps: w.rateBps,
+      basis: w.basis,
+      amountCents: w.amountCents,
+      lockedAt: w.lockedAt,
+      payableOn: w.payableOn,
+    },
     data: { commissionId: id, brokerId: step.brokerId },
   });
 }

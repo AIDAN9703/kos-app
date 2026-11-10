@@ -15,7 +15,9 @@ import { users } from "./users.table";
  * fleet) holds KOS's own boats, and boats whose real owner isn't set up yet.
  *
  * Payouts go by direct deposit (a Stripe Connect Express account the owner
- * sets up on Stripe's site, so KOS never sees bank details) or by Zelle.
+ * sets up on Stripe's site, so KOS never sees bank details) or by Zelle. A
+ * Zelle or bank is only paid once a super admin has approved it as it stands
+ * (the approved_* columns, B39): a new or changed one waits.
  */
 export const ownerAccounts = pgTable(
   "owner_account",
@@ -48,6 +50,14 @@ export const ownerAccounts = pgTable(
      * some other way, or are the team's to settle.
      */
     directDepositSince: timestamp("direct_deposit_since", { mode: "date", withTimezone: true }),
+    /** What a super admin approved last (0099): the Zelle, Stripe account and bank as they stood then. */
+    approvedZelleContact: text("approved_zelle_contact"),
+    approvedStripeAccountId: text("approved_stripe_account_id"),
+    approvedBankLast4: text("approved_bank_last4"),
+    payoutApprovedAt: timestamp("payout_approved_at", { mode: "date", withTimezone: true }),
+    payoutApprovedByUserId: uuid("payout_approved_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
     /** Internal, admins only. */
     adminNotes: text("admin_notes"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),

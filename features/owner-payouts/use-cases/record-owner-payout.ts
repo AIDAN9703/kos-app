@@ -4,7 +4,12 @@ import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, InvalidFields, UserFacingError } from "@/shared/lib/errors";
 import { formatCents } from "@/shared/money";
 import type { UseCase } from "@/shared/lib/use-case";
-import { findRepeatedRecordedPayout, payoutLines } from "../queries/payouts.reads";
+import { zelleApproval } from "../domain/payout-approval";
+import {
+  findRepeatedRecordedPayout,
+  getPayoutAccount,
+  payoutLines,
+} from "../queries/payouts.reads";
 import { insertRecordedPayout } from "../queries/payouts.writes";
 import { lockForPayout } from "./lock-for-payout";
 import { holdReason, methodWords } from "./payout-rules";
@@ -15,9 +20,11 @@ const REPEAT_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * Staff record owner pay sent outside Stripe: a Zelle they made, or a payout
- * made before the app tracked them (OUTSIDE_APP). Needs payout:manage. Only
- * for a trip that's over, with nothing holding its pay, and never more than
- * is left uncovered. Both are checked under the trip boat lock, along with
+ * made before the app tracked them (OUTSIDE_APP). Needs payout:manage: for a
+ * Zelle, Mark sent is the super admin's release of the pay (B37), and only to
+ * a Zelle a super admin approved (B39). Only for a trip that's over, with
+ * nothing holding its pay, and never more than is left uncovered. Both are
+ * checked under the trip boat lock, along with
  * the same payout (amount, method, date, reference) recorded by the same
  * person in the last few minutes, so a double click or a retried action
  * records it once. The owner is emailed when `notifyOwner`.
@@ -67,6 +74,21 @@ export const recordOwnerPayout: UseCase<
   if (left <= 0) throw new ConflictError("This boat's owner pay is already paid (or on its way).");
   if (input.amountCents > left) {
     throw new UserFacingError(`That's more than is left to pay (${formatCents(left)}).`);
+  }
+  if (input.method === "ZELLE") {
+    const owner = await getPayoutAccount(ctx.tx, tripBoat.ownerAccountId);
+    const name = owner?.name ?? "The owner";
+    const approval = owner ? zelleApproval(owner) : null;
+    if (approval === null) {
+      throw new UserFacingError(
+        `${name} has no Zelle on file: add it on their page, or record it as Paid outside the app.`
+      );
+    }
+    if (approval !== "APPROVED") {
+      throw new UserFacingError(
+        `Approve ${name}'s Zelle first: it's new or changed since it was approved.`
+      );
+    }
   }
 
   const { id } = await insertRecordedPayout(ctx.tx, {
