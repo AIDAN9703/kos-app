@@ -273,6 +273,9 @@ build, so nothing is blocked.
     confirms the booking. Say if they should get "Booked" as well.
 - **From money out waiting on a super admin (Batch 9, 2026-11-10, Luke's B37, B39, B42).**
   Each is built the way described until you say otherwise:
+  - **Committed as 234d32b6** (2026-11-10), and 0099 is applied to the trial: every
+    owner's Zelle or bank, "Test Owner"'s included, now waits for Approve, and every trip
+    boat's pay for a Release.
   - **Release is for direct deposit; for Zelle, Mark sent is the release.** A super admin
     sends the Zelle and records it, so a second press would add nothing. Release shows
     only once the trip is over, nothing holds the pay, some of it isn't in their bank
@@ -334,6 +337,32 @@ build, so nothing is blocked.
   - **A trip that loses money still pays the broker their share of the price** (before,
     a share of KOS keeps came to $0 on a loss).
   - Release and Approve use `payout:manage`, the super admins' existing permission.
+- **From the clean-up after the people and roles plan (2026-11-10).** Committed as
+  8e908f4f, and 0100 is applied to the trial. Each is done the way described until you
+  say otherwise:
+  - **0100 drops what SCHEMA-REVIEW left as your call:** the `review` table and the boat
+    ratings, the captain profile's wish-list fields, and `user.terms_accepted_at` and
+    `privacy_policy_accepted_at`, on your "get rid of ... any schema". All were empty on
+    the trial. On prod (at the cutover) it stops if any of them holds data. Each can
+    come back in one migration.
+  - **Terms acceptance still isn't recorded.** The booking forms' "I agree" tick is
+    thrown away, and Stripe wants proof of it for a chargeback (SCHEMA-REVIEW 4.9). Not
+    built; say if you want it logged at payment.
+  - **Kept on purpose:** `/home-preview` (the landing concept: unlinked, but anyone with
+    the address can open it; say if it should go), the old-URL redirect pages
+    (`/admin/customers`, `/admin/bookings`, `/admin/users`, `/profile/bookings` and the
+    like, for links in old emails), the history docs, the one-off scripts, and columns
+    that are written but never shown (who released, verified or set something).
+  - **33 props no screen passed are gone, and nothing on screen changed** (every screen
+    used the default), among them GlassPage's background photo and the admin table's
+    loading state. Adding one back is a small change when a screen needs it.
+  - **Unused shadcn parts are gone** (dropdown submenus, radio and checkbox items, the
+    command dialog, card footers and others); re-adding one is a copy from shadcn.
+  - **`.env.local` has names nothing reads:** `ADMIN_PHONE_NUMBER`, `GOOGLE_CLIENT_ID`,
+    `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` (Google sign-in reads `AUTH_GOOGLE_ID`
+    and `AUTH_GOOGLE_SECRET`), `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_GOOGLE_MAPS_ID`,
+    `STRIPE_PUBLISHABLE_KEY`, `STRIPE_LIVE_PUBLISHABLE_KEY` and `XAI_API_KEY`. Delete
+    them from `.env.local` and Vercel (they weren't touched here).
 - **Smaller ones from wave 5** (each built the way described, until you say otherwise):
   - Should an owner's own calendar read "Waiting on you" for their asks, instead of
     "Owner asked"?
@@ -585,9 +614,9 @@ section 13.
   Broker panel, Mark paid names it, and the broker's Earnings shows it.
 - **A broker with no login can't be retired: done** on 2026-11-06. Its ⋯ has Deactivate
   and Reactivate (super admins), and Delete broker with no commissions and no clients.
-- **Code nothing uses any more:** the owed and paid totals went on 2026-11-06 (the
-  Broker panel reads its own, `loadBrokerPanel`). Still there: `PersonRoleChips`'
-  `trailing` slot, whose comment still mentions "the person page's access pencil".
+- **Code nothing uses any more: done.** The owed and paid totals went on 2026-11-06 (the
+  Broker panel reads its own, `loadBrokerPanel`), and `PersonRoleChips`' `trailing` slot
+  in the clean-up of 2026-11-10.
 - **A number in a guest's header,** if you later want the empty middle of the person
   header filled (trips, or booked value). Left empty on purpose for now; the trips are
   one click away in the Activity panel.

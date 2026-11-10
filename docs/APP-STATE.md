@@ -287,7 +287,8 @@ checked in the code, not assumed. Update the date when you check again._
     (the 4-hour automation test, a guest search that matched an earlier run's trip, and
     a history line's old words, fixed) passed on a fresh branch. After the review's
     fixes, the money, owner and payment files passed again on a fresh branch. New:
-    `test/db/owner-payout-release.test.ts`. 0099 isn't applied to `redesign` yet.
+    `test/db/owner-payout-release.test.ts`. Committed as 234d32b6; 0099 is applied to
+    `redesign`.
   - **Not done:** nobody has opened it in a browser (`docs/TRIAL-GUIDE.md` step 26).
 - **What's left** is in sections 14 to 16: what isn't built, the questions for Luke, the
   lawyer and the accountant, and the cutover.
@@ -1399,9 +1400,9 @@ Since 2026-11-10: 0098 dropped the boats' Ask or Pre-approved setting (SCHEMA §
 changed no trip: KOS-1006 and KOS-1007, both Confirmed on KOS fleet boats, keep the OK
 recorded automatically before it, as history.
 
-Batch 9 (2026-11-10, not applied here yet): 0099 adds the Release on `trip_boat`, what a
+Batch 9 (2026-11-10, applied to the trial 2026-11-10): 0099 adds the Release on `trip_boat`, what a
 super admin approved on `owner_account`, and `commission.basis` (SCHEMA §6). Nothing is
-released or approved by it: once it's applied, the one Stripe-ready owner ("Test Owner") and every Zelle on file wait for
+released or approved by it: the one Stripe-ready owner ("Test Owner") and every Zelle on file wait for
 a super admin's Approve, and every trip boat's pay for a Release. The one commission row
 (cancelled) keeps the old basis, KOS keeps.
 

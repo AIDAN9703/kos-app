@@ -461,8 +461,7 @@ as a guest and pay the deposit with a Stripe test card.
   booking". The New boat and Set owner sheets have no Owner approval choice, and the
   Boats list has no Owner approval filter.
 
-**Money out waits for a super admin** (since 2026-11-10; apply 0099 to the trial first with
-`npm run db:migrate:dev`)
+**Money out waits for a super admin** (since 2026-11-10; 0099 is applied to the trial)
 
 **26. Approve, then Release.** You need a super admin login (Luke's or yours) and a
 trip on an owner's boat that is over and paid.
