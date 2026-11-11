@@ -12,7 +12,12 @@ import {
 import type { BookableRate } from "@/features/trips/my-trips.types";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
-import type { BookingPickerLayout } from "../shared/booking-picker-layout";
+
+/**
+ * `inline` — render pickers in the document flow (use inside Vaul drawer / stacking contexts).
+ * `popover` — default Radix popovers / select portaled to body.
+ */
+export type BookingPickerLayout = "popover" | "inline";
 
 /* -------------------------------------------------------------------------- */
 /*  Disclosure row — a tappable field that reveals a panel (calendar / times)  */

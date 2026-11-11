@@ -4,7 +4,6 @@ import { sendMessage } from "@/features/messaging/send";
 import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
 import { textWhen } from "@/features/trips/domain/owner-ask";
 import { declineWords } from "@/features/trips/domain/owner-job";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { declineEscalatesAt, DECLINE_ESCALATION_WORKING_HOURS } from "../domain/working-hours";
@@ -12,11 +11,12 @@ import type { JobResult } from "../job.types";
 import { activeAdminEmails, unhandledDeclines, type UnhandledDecline } from "../queries/jobs.reads";
 import { recipientKey } from "./dedupe-keys";
 import { forEachItem, JobTally } from "./tally";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 const HOUR_MS = 3_600_000;
 
 /** Once per no: asking again and a second no make a new one. */
-export function declineEscalationKey(tripBoatId: string, declinedAt: Date): string {
+function declineEscalationKey(tripBoatId: string, declinedAt: Date): string {
   return `team:owner_declined_escalated:${tripBoatId}:${declinedAt.toISOString()}`;
 }
 

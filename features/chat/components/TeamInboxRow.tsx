@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { BoatPhoto } from "@/features/profile/components/BoatPhoto";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
-import { dayWords } from "@/features/trips/components/shared/when-words";
+import { dayWords } from "@/shared/domain/when-words";
 import { Badge } from "@/shared/components/ui/badge";
 import { cn } from "@/shared/lib/utils/general-utils";
 import type { ChatInboxRow } from "../chat.types";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { profileUpdateSchema, signUpSchema } from "./validations";
+import { signUpSchema } from "./auth.validation";
 
 const valid = {
   firstName: "Al",
@@ -57,13 +57,5 @@ describe("signUpSchema", () => {
         "Please enter a valid phone number (e.g., 555-123-4567)"
       );
     }
-  });
-});
-
-describe("profileUpdateSchema (the profile and the iPhone app; unchanged)", () => {
-  it("takes one letter and refuses an empty name", () => {
-    const profile = { firstName: "A", lastName: "B", email: "al@example.com", phoneNumber: null };
-    expect(profileUpdateSchema.safeParse(profile).success).toBe(true);
-    expect(profileUpdateSchema.safeParse({ ...profile, firstName: "" }).success).toBe(false);
   });
 });

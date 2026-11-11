@@ -1,6 +1,6 @@
 import { NEEDS_YOU_KIND_LABELS } from "@/features/reports/domain/needs-you";
 import type { NeedsYouGroup, NeedsYouKind } from "@/features/reports/today.types";
-import { adminInitials } from "@/shared/lib/utils/people-display";
+import { personInitials } from "@/shared/lib/utils/people-display";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 /** How a Needs you row reads, wherever it's listed (Today, the bell). */
@@ -37,7 +37,7 @@ export function AssigneeAvatar({ name }: { name: string }) {
       title={name}
       className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-glass-strong text-xs font-bold text-foreground ring-1 ring-inset ring-glass-border"
     >
-      {adminInitials(name) || "?"}
+      {personInitials(name)}
     </span>
   );
 }

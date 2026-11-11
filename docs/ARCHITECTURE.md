@@ -82,13 +82,14 @@ old app until the cutover (SCHEMA §13)._
 ```
 database/
   client.ts                 pool, db, Db, Tx, Queryable                         (new)
-  schema/{columns.ts, enums/**, tables/**, relations/**, index.ts}
-  migrations/               0084…0089 + meta
+  schema/{columns.ts, enums/**, tables/**, index.ts}
+  types.ts                  row and enum types inferred from the schema
+  migrations/               0084 to the latest + meta
   scripts/{migrate.ts, schema-sync.ts, rehearse-rebuild.ts, rebuild-fixtures.sql,
            rebuild-fixtures-overlap.sql, rebuild-fixtures-expect.sql, rebuild-report.sql,
-           after-rebuild.ts, cutover-stripe.ts, set-super-admin.ts}
+           after-rebuild.ts, cutover-stripe.ts, set-super-admin.ts, clear-trial-test-data.ts}
 shared/
-  domain/                   values.ts, policy.ts, local-time.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
+  domain/                   values.ts, policy.ts, local-time.ts, when-words.ts, contact.ts, trip-ref.ts, event-types.ts   (pure, client-safe)
   money/                    types, cents, lines, rates, paid, schedule, refunds, owner, revenue, receipt, trip-money, margin, money-card (+ *.test.ts)
   lib/use-case.ts           Ctx, UseCase, runUseCase, inTransaction, trySavepoint            (server)
   lib/realtime.ts           getRealtime: Neon Realtime's sealing server, or null (7.1)       (server)
@@ -102,7 +103,7 @@ features/
   chat/                                                                              (messages on a trip, guest and team; 7.1, 11.19)
   boats/  app-settings/  owner-accounts/                                             (kept, plus new queries/ and use-cases/)
   admin/  profile/  owner-dashboard/  owner-listing/  search/  listing/  marketing/
-  users/  profiles/  auth/  blog/  add-ons/  boat-catalog/  media/  _marketing/  _validation/   (kept, rewired)
+  users/  profiles/  auth/  blog/  add-ons/  boat-catalog/  media/  _marketing/   (kept, rewired)
 Deleted in wave 4 (W4-1): features/bookings/**, features/booking-groups/**, the old payment,
   settlement, payout and availability services, shared/lib/utils/{ops-revenue,payment-display,pricing-utils}.ts,
   shared/lib/services/email.service.ts, database/db.ts, database/transaction.ts, @neondatabase/serverless
@@ -2109,7 +2110,6 @@ export class StageError extends UserFacingError { constructor(from: string, to: 
 export interface RuleViolation { code: string; message: string; hard: boolean }
 export class RuleError extends UserFacingError { constructor(readonly violations: RuleViolation[]) }                     // 400
 export class ConflictError extends UserFacingError {}                                                                    // 409
-export function pgConstraintName(error: unknown): string | undefined;
 export function isExclusionViolation(error: unknown, constraint?: string): boolean;   // 23P01
 export function isUniqueViolation(error: unknown, constraint?: string): boolean;      // 23505
 export function assertNoHardViolations(v: readonly RuleViolation[], acknowledgeWarnings: boolean): void;  // RuleError
@@ -2326,7 +2326,7 @@ export function getCustomer(q: Queryable, id: string): Promise<CustomerRow | nul
 export function findCustomerByEmail(q: Queryable, email: string): Promise<CustomerRow | null>;
 export function findCustomersByPhone(q: Queryable, digits: string): Promise<CustomerRow[]>;
 export function findCustomerByUser(q: Queryable, userId: string): Promise<CustomerRow | null>;
-export function searchCustomers(q: Queryable, text: string, clientsOf: string | null, limit?: number): Promise<CustomerOption[]>;
+export function searchCustomers(q: Queryable, text: string, clientsOf: string | null): Promise<CustomerOption[]>;
   // email, phone digits, name; clientsOf (a broker's user id) keeps it to their clients, else each row carries its broker
 export function clientIdsOf(q: Queryable, userId: string, customerIds: readonly string[]): Promise<Set<string>>;   // customer.broker_id = their record
 export function getOwnBrokerRecord(q: Queryable, userId: string): Promise<{ id: string; name: string; isActive: boolean } | null>;   // outside only
@@ -2913,7 +2913,7 @@ export function thankYouEmails(now: Date): Promise<JobResult>;
 export function insuranceReminders(now: Date): Promise<JobResult>;
 export function monthlyStatements(now: Date): Promise<JobResult>;
 // features/marketing/resend-sync.flow.ts (W3-10)
-export function syncCustomersToResendFlow(limit?: number): Promise<JobResult>;
+export function syncCustomersToResendFlow(): Promise<JobResult>;
 ```
 
 ### 11.15 Doors (W2-0 stubs them, the wave 3 owner fills them)
@@ -3065,8 +3065,8 @@ export function listAutomations(): Promise<{ jobs: AutomationJob[]; scheduled: b
 // The owner's listing words per region: LISTING_REGION_WORDS in features/owner-listing/listing.constants.ts.
 
 // ── features/people (wave 1): People and the person page ────────────────────────────
-// domain/people.ts (pure): role chips, pills and filters, rolesOfPerson, resolveCanonicalPerson, personHref,
-//   formatBps, parsePercentToBps
+// domain/people.ts (pure): role chips, pills and filters, rolesOfPerson, resolveCanonicalPerson,
+//   parsePercentToBps
 // queries/people.reads.ts: listPeople, findPersonIds, guestNumbers, ownerNumbers, crewNumbers, brokerNumbers,
 //   staffNumbers, listCustomerLeads, listCrewWork, getCaptainLicense, listOwnerWaiting
 //   (brokerCommissionTotals went on 2026-11-06: the Broker panel reads loadBrokerPanel, 11.13)
@@ -3083,7 +3083,7 @@ export function getOwnerFaceExtras(accountId: string): Promise<OwnerFaceExtras>;
 //   broker.changed (wave 5). createBrokerRecord (a record with no login) went on 2026-11-06.
 
 // ── features/money (wave 1): the Money pill ─────────────────────────────────────────
-// domain/money-groups.ts (pure): groupToCollect, groupToPay, DUE_SOON_DAYS, AUTO_HORIZON_DAYS
+// domain/money-groups.ts (pure): groupToCollect, groupToPay, AUTO_HORIZON_DAYS
 // queries/money.reads.ts: ownerPayFacts, failedPayoutFacts
 // money.data.ts
 export function getMoneyToCollect(): Promise<ToCollect>;

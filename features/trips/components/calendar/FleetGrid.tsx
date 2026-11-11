@@ -37,7 +37,7 @@ const DAY_COL = 76;
 const COLUMNS = (days: number) => `${NAME_COL}px repeat(${days}, minmax(${DAY_COL}px, 1fr))`;
 
 /** Where the grid's links go (FleetCalendarVM): the portal's trips, and whether boats open. */
-export type GridLinks = Pick<FleetCalendarVM, "tripsBase" | "opensBoats">;
+type GridLinks = Pick<FleetCalendarVM, "tripsBase" | "opensBoats">;
 
 /**
  * Where an item opens: a trip or hold its trip; a block or an import the
@@ -98,7 +98,7 @@ function GridItemPill({
 }
 
 /** A Find slot to start trips with, or null for the day's default 10 AM. */
-export interface GridSlot {
+interface GridSlot {
   startMinute: number;
   length: SlotLength;
   guests: number;
@@ -375,7 +375,6 @@ export function FleetGrid({
           timezone={block.row.timezone}
           initialFrom={block.from}
           initialTo={block.to}
-          open
           onOpenChange={(open) => {
             if (!open) setBlock(null);
           }}

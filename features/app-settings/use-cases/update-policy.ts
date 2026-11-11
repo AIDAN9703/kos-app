@@ -6,12 +6,11 @@ import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import { formatCents } from "@/shared/money";
 import type { UseCase } from "@/shared/lib/use-case";
+import { plural } from "@/shared/lib/utils/plural";
+import { formatBps } from "@/shared/money/cents";
 
 type PolicyPatch = Partial<Omit<Policy, "updatedAt">>;
 type NumberField = Exclude<keyof PolicyPatch, "mailingAddress">;
-
-const percent = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
  * Each number: its allowed range (the same as app_setting's CHECKs), its name
@@ -21,8 +20,8 @@ const NUMBERS: Record<
   NumberField,
   { min: number; max: number; label: string; show: (n: number) => string }
 > = {
-  serviceFeeBps: { min: 0, max: 2000, label: "Service fee", show: percent },
-  depositBps: { min: 0, max: 10000, label: "Deposit", show: percent },
+  serviceFeeBps: { min: 0, max: 2000, label: "Service fee", show: formatBps },
+  depositBps: { min: 0, max: 10000, label: "Deposit", show: formatBps },
   balanceDueDays: {
     min: 0,
     max: 60,

@@ -34,8 +34,8 @@ export const ownerAccounts = pgTable(
     smsConsentAt: timestamp("sms_consent_at", { mode: "date", withTimezone: true }),
     /** When they texted STOP. 0091. */
     smsOptedOutAt: timestamp("sms_opted_out_at", { mode: "date", withTimezone: true }),
-    /** How they'd like to be paid (never OUTSIDE_APP, which only marks past payouts). */
-    payoutMethod: ownerPayoutMethodEnum("payout_method").$type<"STRIPE" | "ZELLE">(),
+    /** How they'd like to be paid. */
+    payoutMethod: ownerPayoutMethodEnum("payout_method"),
     /** The email or phone their Zelle uses. */
     zelleContact: text("zelle_contact"),
     /** Their Stripe Connect Express account (acct_…). */

@@ -19,7 +19,7 @@ import { timelineStory } from "../domain/timeline-story";
  * button.
  */
 
-export type MarkerTone = "milestone" | "money" | "comms" | "people" | "problem" | "quiet";
+type MarkerTone = "milestone" | "money" | "comms" | "people" | "problem" | "quiet";
 
 const TONES: Record<MarkerTone, string> = {
   milestone: "border-foreground/50 text-foreground",
@@ -38,7 +38,7 @@ const MESSAGE_STATUS: Record<MessageStatus, string> = {
 };
 
 /** "Today", "Yesterday", "Tue, Oct 27" with a hairline after it. `sticky` keeps it on top while its day scrolls. */
-export function TimelineDay({ label, sticky = false }: { label: string; sticky?: boolean }) {
+function TimelineDay({ label, sticky = false }: { label: string; sticky?: boolean }) {
   return (
     <div
       className={cn(
@@ -60,7 +60,7 @@ export function TimelineDay({ label, sticky = false }: { label: string; sticky?:
 }
 
 /** A day's entries on the rail that joins their markers. */
-export function TimelineEntries({ children }: { children: ReactNode }) {
+function TimelineEntries({ children }: { children: ReactNode }) {
   return (
     <div className="relative">
       <div
@@ -73,7 +73,7 @@ export function TimelineEntries({ children }: { children: ReactNode }) {
 }
 
 /** One event or message: its marker, what happened, when and by whom, and its words. */
-export function TimelineEntry({
+function TimelineEntry({
   item,
   icon: Icon,
   tone,

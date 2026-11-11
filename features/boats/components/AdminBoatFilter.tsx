@@ -102,7 +102,6 @@ export function AdminBoatFilter({
               options={regions.map((r) => r.id)}
               placeholder="Region"
               allLabel="Every region"
-              width="w-full"
               renderLabel={regionLabel}
             />
           </FilterField>
@@ -113,7 +112,6 @@ export function AdminBoatFilter({
               options={owners.map((o) => o.id)}
               placeholder="Owner"
               allLabel="Every owner"
-              width="w-full"
               renderLabel={ownerLabel}
             />
           </FilterField>
@@ -124,7 +122,6 @@ export function AdminBoatFilter({
               options={["none"]}
               placeholder="Rates"
               allLabel="Any"
-              width="w-full"
               renderLabel={() => "No rate"}
             />
           </FilterField>

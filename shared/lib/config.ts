@@ -1,14 +1,22 @@
 /**
  * Server configuration read from the environment.
  *
- * Stripe runs on live keys only on the production deployment. Vercel sets
- * VERCEL_ENV ("production" | "preview" | "development"), so preview
- * deployments use test keys and never charge real cards. Off Vercel (local
- * dev, scripts) NODE_ENV decides, as before.
+ * Stripe runs on live keys only on the production deployment, so preview
+ * deployments use test keys and never charge real cards.
  */
-const stripeLive = process.env.VERCEL_ENV
-  ? process.env.VERCEL_ENV === "production"
-  : process.env.NODE_ENV === "production";
+
+/**
+ * The production deployment: Vercel sets VERCEL_ENV ("production" |
+ * "preview" | "development"); off Vercel (local dev, scripts) NODE_ENV
+ * decides. Read on every call, so a test or a redeploy changes it.
+ */
+export function isProductionDeployment(): boolean {
+  return process.env.VERCEL_ENV
+    ? process.env.VERCEL_ENV === "production"
+    : process.env.NODE_ENV === "production";
+}
+
+const stripeLive = isProductionDeployment();
 
 const config = {
   databaseUrl: process.env.DATABASE_URL!,

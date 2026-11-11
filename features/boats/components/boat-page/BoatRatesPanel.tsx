@@ -51,13 +51,7 @@ function marginOf(text: string): number | null {
  * owner's net, so it shows only its guest prices: the margin, the nets and
  * the margins come back if one of its rates ever has a net.
  */
-export function BoatRatesPanel({
-  editor,
-  className,
-}: {
-  editor: BoatRatesEditorVM;
-  className?: string;
-}) {
+export function BoatRatesPanel({ editor }: { editor: BoatRatesEditorVM }) {
   const router = useRouter();
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
@@ -158,7 +152,6 @@ export function BoatRatesPanel({
           </button>
         )
       }
-      className={className}
     >
       {nets ? marginField : null}
       {marginError ? <p className="text-sm text-destructive">{marginError}</p> : null}

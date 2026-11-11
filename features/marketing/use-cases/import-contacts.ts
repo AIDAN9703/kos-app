@@ -9,7 +9,7 @@ import { importConsentSource, importedName, importSource, marketingStatus } from
 import type { ImportOutcome } from "../marketing.types";
 import { requireMarketing } from "./campaign-drafts";
 
-export interface ImportContactsInput {
+interface ImportContactsInput {
   /** The list's name, already checked (checkImportListName). */
   list: string;
   /** How these people agreed to marketing email, in the team's words. */

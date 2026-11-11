@@ -10,7 +10,7 @@ import { toast } from "@/shared/lib/hooks/use-toast";
 import {
   termCharterInquirySchema,
   type TermCharterFormData,
-} from "@/shared/lib/validation/inquiry";
+} from "@/features/inquiries/inquiry.validation";
 import {
   Card,
   CardContent,

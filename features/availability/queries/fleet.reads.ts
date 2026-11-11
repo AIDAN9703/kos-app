@@ -129,7 +129,7 @@ export async function listBoatOwners(
 }
 
 /** Events of the boats' enabled imported calendars that overlap the range. */
-export async function listImportedEvents(
+async function listImportedEvents(
   q: Queryable,
   boatIds: readonly string[],
   range: { from: Date; to: Date }

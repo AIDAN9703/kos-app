@@ -12,8 +12,7 @@ import {
 import { EmptyLine, EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassColumns, GlassPanel } from "@/shared/admin/components/glass";
 import { AccessDenied } from "@/shared/lib/errors";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
-import { formatBps } from "@/shared/money";
+import { formatBps, formatCents } from "@/shared/money";
 import { getBrokerRates, getCommissionsBoard } from "../commissions.data";
 import type {
   BrokerCommissions,
@@ -44,7 +43,6 @@ const TAB_HREF = "/admin/money?tab=commissions";
 const monthHref = (month: string) => `${TAB_HREF}&month=${month}`;
 const brokerHref = (brokerId: string) => `/admin/people/${brokerId}`;
 const tripHref = (tripId: string) => `/admin/trips/${tripId}`;
-const money = (cents: number) => formatCentsAsCurrency(cents);
 
 /** Paid lines shown per broker; the rest are counted. */
 const PAID_SHOWN = 8;
@@ -172,7 +170,7 @@ function PayrollLine({ row, month, canPay }: { row: PayrollRow; month: string; c
         .join(" · ")}
       meta={
         row.laterCents > 0 ? (
-          <MoneyChip tone="neutral">{money(row.laterCents)} not payable yet</MoneyChip>
+          <MoneyChip tone="neutral">{formatCents(row.laterCents)} not payable yet</MoneyChip>
         ) : null
       }
       amountCents={row.totalCents}
@@ -254,12 +252,13 @@ function BrokerPanel({ broker, canPay }: { broker: BrokerCommissions; canPay: bo
           )}
         </span>
         <span>
-          Owed <span className="font-semibold tabular-nums text-foreground">{money(owed)}</span>
+          Owed{" "}
+          <span className="font-semibold tabular-nums text-foreground">{formatCents(owed)}</span>
         </span>
         <span>
           Paid this year{" "}
           <span className="font-semibold tabular-nums text-foreground">
-            {money(broker.totals.paidThisYearCents)}
+            {formatCents(broker.totals.paidThisYearCents)}
           </span>
         </span>
         <span>{broker.isTeam ? "Through payroll" : "By Zelle"}</span>

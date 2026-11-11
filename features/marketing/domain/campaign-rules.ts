@@ -4,7 +4,7 @@
  * team clicks Send.
  */
 
-export interface CampaignContentFacts {
+interface CampaignContentFacts {
   subject: string;
   heading: string;
   body: string;
@@ -27,8 +27,8 @@ export function campaignProblem(
   return null;
 }
 
-export const MIN_SCHEDULE_MINUTES = 5;
-export const MAX_SCHEDULE_DAYS = 30;
+const MIN_SCHEDULE_MINUTES = 5;
+const MAX_SCHEDULE_DAYS = 30;
 
 /** A schedule time Resend will take: at least 5 minutes out, within 30 days. */
 export function scheduleProblem(scheduledAt: Date, now: Date): string | null {

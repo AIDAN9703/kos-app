@@ -13,13 +13,12 @@ import { InvalidFields, UserFacingError } from '@/shared/lib/errors';
  * Success response with data (uses SuperJSON for Date serialization)
  * Usage: return apiSuccess(user)
  */
-export function apiSuccess<T>(data: T, status: number = 200) {
+export function apiSuccess<T>(data: T) {
   return NextResponse.json(
     superjson.serialize({
       success: true,
       data,
-    }),
-    { status }
+    })
   );
 }
 

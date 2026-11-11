@@ -271,7 +271,6 @@ export function CalendarView({
                       options={pickableRegions(regions, params.region).map((r) => r.id)}
                       placeholder="All regions"
                       allLabel="All regions"
-                      width="w-full"
                       renderLabel={(r) => regionNameIn(regions, r)}
                     />
                   </FilterField>
@@ -282,7 +281,6 @@ export function CalendarView({
                       options={BOAT_SIZES}
                       placeholder="Any size"
                       allLabel="Any size"
-                      width="w-full"
                       renderLabel={(s) => BOAT_SIZE_LABELS[s]}
                     />
                   </FilterField>
@@ -295,7 +293,6 @@ export function CalendarView({
                         options={vm.owners.map((o) => o.id)}
                         placeholder="All owners"
                         allLabel="All owners"
-                        width="w-full"
                         renderLabel={ownerName}
                       />
                     </FilterField>

@@ -29,14 +29,9 @@ const PARTY_CHIP: Record<Party, string> = {
  * Under a chip or an emblem, the canvas: their tint then sits on the same dark
  * whatever the row's stage wash, so their words and icons keep their contrast.
  */
-export function OnCanvas({ className, children }: { className?: string; children: ReactNode }) {
+export function OnCanvas({ children }: { children: ReactNode }) {
   return (
-    <span
-      className={cn(
-        "inline-flex min-w-0 max-w-full shrink-0 rounded-full bg-background",
-        className
-      )}
-    >
+    <span className="inline-flex min-w-0 max-w-full shrink-0 rounded-full bg-background">
       {children}
     </span>
   );

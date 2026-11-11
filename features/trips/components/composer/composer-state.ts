@@ -9,7 +9,12 @@ import {
 } from "@/features/availability/domain/slot";
 import type { FreeBoatCard } from "@/features/availability/fleet.types";
 import type { ClientBrokerOption, CustomerOption } from "@/features/customers/customer.types";
-import { localDate, minutesAfterLocalMidnight, type LocalDate } from "@/shared/domain/local-time";
+import {
+  DEFAULT_TIMEZONE,
+  localDate,
+  type LocalDate,
+  minutesAfterLocalMidnight,
+} from "@/shared/domain/local-time";
 import { isMarketplace, type Channel, type RegionId, type StaffAnswerVia } from "@/shared/domain/values";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { inputToCents } from "../trip-page/money-input";
@@ -22,8 +27,6 @@ import { inputToCents } from "../trip-page/money-input";
  * One slot (date, start, length, group, region) is the trip's time on every
  * boat's own clock; Free boats picks the boats for it.
  */
-
-export const FALLBACK_TIMEZONE = "America/New_York";
 
 /** When and who: the slot Free boats looks for, and the trip's time. */
 export interface SlotDraft {
@@ -113,7 +116,7 @@ export function pickedFromCard(card: FreeBoatCard): PickedBoat {
   };
 }
 
-export function newBoat(boat: PickedBoat, prefill?: Partial<BoatDraft>): BoatDraft {
+export function newBoat(boat: PickedBoat): BoatDraft {
   return {
     key: nextKey("boat"),
     boat,
@@ -123,7 +126,6 @@ export function newBoat(boat: PickedBoat, prefill?: Partial<BoatDraft>): BoatDra
     charter: "",
     cleaning: "",
     ownerPay: "",
-    ...prefill,
   };
 }
 
@@ -135,7 +137,7 @@ export function newBoat(boat: PickedBoat, prefill?: Partial<BoatDraft>): BoatDra
  */
 export function initialDraft(data: ComposerVM): ComposerDraft {
   const p = data.prefill;
-  const timezone = p.boat?.timezone ?? FALLBACK_TIMEZONE;
+  const timezone = p.boat?.timezone ?? DEFAULT_TIMEZONE;
   const fromStart = p.startsAt && p.endsAt ? slotOf(p.startsAt, p.endsAt, timezone) : null;
   return {
     customer: data.customer
@@ -301,7 +303,7 @@ export function previewInput(d: ComposerDraft, canSetOwnerPay: boolean) {
 }
 
 /** How Save trip saves: priced or not, the quote sent or not. */
-export interface TripSaveChoices {
+interface TripSaveChoices {
   canSetOwnerPay: boolean;
   /** False saves the trip unpriced (no boat has a price yet): staff price it on its page. */
   priced: boolean;
@@ -469,7 +471,7 @@ export function whereItGoes(
   return { owners, captain, costs, economics };
 }
 
-export type SaveKind = "lead" | "quote" | "none";
+type SaveKind = "lead" | "quote" | "none";
 
 /** The owners asked with the quote (every owner's boat, not KOS fleet), as staff say them. */
 export function ownersToAsk(preview: Pick<PricePreview, "boats"> | null): string[] {
@@ -507,7 +509,7 @@ export function withSlotParams(
   data: ComposerVM,
   p: { start: Date | null; length: SlotLength | null; guests: number | null }
 ): ComposerVM {
-  const timezone = data.prefill.boat?.timezone ?? FALLBACK_TIMEZONE;
+  const timezone = data.prefill.boat?.timezone ?? DEFAULT_TIMEZONE;
   // The lead's own length, when the page doesn't give one.
   const leadHours = data.inquiry?.durationHours ?? null;
   const length =

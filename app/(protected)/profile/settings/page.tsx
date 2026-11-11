@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { SignOutButton } from "@/features/auth/components/SignOutButton";
-import { updateAccountDetails } from "@/features/profile/actions/account.actions";
+import { updateAccountDetails } from "@/features/profile/account.actions";
 import { BillingPortalButton } from "@/features/profile/components/BillingPortalButton";
 import { Chip } from "@/features/profile/components/Chip";
 import { PageHeader } from "@/features/profile/components/PageHeader";

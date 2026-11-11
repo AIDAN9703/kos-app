@@ -18,9 +18,9 @@ const columnHelper = createColumnHelper<BoatListItem>();
  * width from md, so the columns stay put from page to page and the boat's
  * name takes what's left.
  */
-const wide = (width: string, align = "") => ({
-  headerClassName: cn("hidden md:table-cell", width, align),
-  cellClassName: cn("hidden md:table-cell", align),
+const wide = (width: string) => ({
+  headerClassName: cn("hidden md:table-cell", width),
+  cellClassName: "hidden md:table-cell",
 });
 
 /**

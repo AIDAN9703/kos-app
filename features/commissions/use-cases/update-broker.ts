@@ -9,7 +9,7 @@ import { getBroker } from "../queries/brokers.reads";
 import { updateBroker as writeBroker } from "../queries/brokers.writes";
 
 /** A field left out stays as it is. */
-export interface UpdateBrokerInput {
+interface UpdateBrokerInput {
   brokerId: string;
   patch: {
     name?: string;

@@ -3,6 +3,7 @@ import type { LocalDate } from "@/shared/domain/local-time";
 import type { BookedVia, PaymentStatus, TripStage } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
 import type { TripMoney } from "@/shared/money/trip-money";
+import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * How a Trips row reads (PORTALS 9.2): the boat and when, the Paid column,
@@ -47,11 +48,6 @@ export function compactWhen(startsAt: Date, endsAt: Date, timezone: string): str
 }
 
 /** "Wed, Oct 28", or "Fri, Jan 1, 2027" when it isn't this year on `timezone`'s calendar. */
-function dayWords(at: Date, now: Date, timezone: string): string {
-  const sameYear =
-    formatInTimeZone(at, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
-  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
-}
 
 /**
  * What a lead asked for, as the Leads table's What they want reads it: the
@@ -79,7 +75,7 @@ export function leadAsk(
   return {
     // A calendar day: read at noon UTC so it never shifts a day.
     when: l.preferredDate
-      ? dayWords(new Date(`${l.preferredDate}T12:00:00Z`), now, "UTC")
+      ? dayWords(new Date(`${l.preferredDate}T12:00:00Z`), "UTC", now)
       : "No date yet",
     detail: [guests, l.boatName, place, budget].filter(Boolean).join(" · ") || null,
   };
@@ -91,7 +87,7 @@ export function receivedWords(
   now: Date,
   timezone: string
 ): { day: string; time: string } {
-  return { day: dayWords(at, now, timezone), time: formatInTimeZone(at, timezone, "h:mm a") };
+  return { day: dayWords(at, timezone, now), time: formatInTimeZone(at, timezone, "h:mm a") };
 }
 
 /** The Paid column (9.2): Unpaid · Deposit · Paid · Overdue, and Refunded once money went back. */

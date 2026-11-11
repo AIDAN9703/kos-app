@@ -81,7 +81,6 @@ export function AdminAddOnFilter() {
               options={addOnCategoryEnum.enumValues as readonly AddOnCategory[]}
               placeholder="Category"
               allLabel="Any category"
-              width="w-full"
               renderLabel={addOnCategoryLabel}
             />
           </FilterField>

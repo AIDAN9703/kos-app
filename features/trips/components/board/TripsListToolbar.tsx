@@ -158,7 +158,6 @@ export function TripsListToolbar({
                   options={WAITING_ON}
                   placeholder="Anyone"
                   allLabel="Anyone"
-                  width="w-full"
                   renderLabel={(w) => WAITING_ON_LABELS[w]}
                 />
               </FilterField>
@@ -169,7 +168,6 @@ export function TripsListToolbar({
                   options={pickableRegions(regions, filters.region).map((r) => r.id)}
                   placeholder="Any region"
                   allLabel="Any region"
-                  width="w-full"
                   renderLabel={(r) => regionNameIn(regions, r)}
                 />
               </FilterField>
@@ -180,7 +178,6 @@ export function TripsListToolbar({
                   options={CHANNELS}
                   placeholder="Any channel"
                   allLabel="Any channel"
-                  width="w-full"
                   renderLabel={(c) => CHANNEL_LABELS[c]}
                 />
               </FilterField>
@@ -191,7 +188,6 @@ export function TripsListToolbar({
                   options={choices.boats.map((b) => b.id)}
                   placeholder="Any boat"
                   allLabel="Any boat"
-                  width="w-full"
                   renderLabel={boatName}
                 />
               </FilterField>
@@ -203,7 +199,6 @@ export function TripsListToolbar({
                     options={choices.owners.map((o) => o.id)}
                     placeholder="Any owner"
                     allLabel="Any owner"
-                    width="w-full"
                     renderLabel={ownerName}
                   />
                 </FilterField>
@@ -216,7 +211,6 @@ export function TripsListToolbar({
                     options={staff.map((s) => s.userId)}
                     placeholder="Anyone"
                     allLabel="Anyone"
-                    width="w-full"
                     renderLabel={staffName}
                   />
                 </FilterField>
@@ -228,7 +222,6 @@ export function TripsListToolbar({
                   options={["upcoming", "past"] as const}
                   placeholder="Any date"
                   allLabel="Any date"
-                  width="w-full"
                   renderLabel={(t) => TIME_LABELS[t]}
                 />
               </FilterField>

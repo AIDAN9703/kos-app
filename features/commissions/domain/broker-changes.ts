@@ -1,3 +1,5 @@
+import { formatBps } from "@/shared/money/cents";
+
 /**
  * What an edit to a broker changed (their person page), for their timeline
  * (broker.changed): the rate, their Zelle, their contact (a broker with no
@@ -32,15 +34,10 @@ const FIELD_ORDER = [
   "notes",
 ] as const;
 
-/** A rate in basis points as the person page shows it: "12%", "12.5%". */
-export function rateWords(bps: number): string {
-  return `${Number((bps / 100).toFixed(2))}%`;
-}
-
 /** "rate 10% → 12.5%", "rate set to 10%", "rate cleared (was 10%)". */
 function rateChange(was: number | null, now: number | null | undefined): string {
-  if (now == null) return was == null ? "rate cleared" : `rate cleared (was ${rateWords(was)})`;
-  return was == null ? `rate set to ${rateWords(now)}` : `rate ${rateWords(was)} → ${rateWords(now)}`;
+  if (now == null) return was == null ? "rate cleared" : `rate cleared (was ${formatBps(was)})`;
+  return was == null ? `rate set to ${formatBps(now)}` : `rate ${formatBps(was)} → ${formatBps(now)}`;
 }
 
 /** "Zelle set", "Zelle changed", "Zelle cleared". */

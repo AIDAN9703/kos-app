@@ -1,6 +1,5 @@
 import { logEvent } from "@/features/history/log";
 import { loadOneTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { getTripTimezone } from "@/features/trips/queries/trips.reads";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { actorFields } from "@/shared/lib/auth/actor";
@@ -14,6 +13,7 @@ import {
   lockTripCommissions,
   updateCommission,
 } from "../queries/commissions.writes";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Keeps the trip's BROUGHT commission in step with it (commissionSteps):

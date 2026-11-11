@@ -30,13 +30,10 @@ function to12Hour(time24: string): string {
   return `${hour12}:${String(m).padStart(2, "0")} ${period}`;
 }
 
-export interface DateTimePickerProps {
+interface DateTimePickerProps {
   value?: string;
   onChange?: (value: string) => void;
-  name?: string;
   placeholder?: string;
-  required?: boolean;
-  disabled?: boolean;
   className?: string;
   id?: string;
   /**
@@ -50,10 +47,7 @@ export interface DateTimePickerProps {
 export function DateTimePicker({
   value,
   onChange,
-  name,
   placeholder = "Pick a date and time",
-  required,
-  disabled,
   className,
   id,
   timeZone,
@@ -100,7 +94,7 @@ export function DateTimePicker({
     <div className={cn("flex flex-col gap-3", className)}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
-          <FieldButton id={id} disabled={disabled} empty={!isValid}>
+          <FieldButton id={id} empty={!isValid}>
             {display}
           </FieldButton>
         </PopoverTrigger>
@@ -133,7 +127,6 @@ export function DateTimePicker({
           </Field>
         </PopoverContent>
       </Popover>
-      <input type="hidden" name={name} value={value ?? ""} required={required} readOnly />
     </div>
   );
 }

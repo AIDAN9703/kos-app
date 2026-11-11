@@ -3,7 +3,7 @@ import type { JobName, JobResult, JobStep } from "./job.types";
 import { claimJobRun, finishJobRun, saveJobRunProgress } from "./queries/job-runs.writes";
 import { JOBS } from "./registry";
 
-export type StepOutcome = JobResult | { error: string };
+type StepOutcome = JobResult | { error: string };
 export interface JobRunOutcome {
   ok: boolean;
   steps: Record<string, StepOutcome>;

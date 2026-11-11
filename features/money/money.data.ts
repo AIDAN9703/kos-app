@@ -5,7 +5,6 @@ import { unsettledLines } from "@/features/owner-payouts/queries/payouts.reads";
 import { markRefundSent } from "@/features/payments/use-cases";
 import { outstandingBalances, sailingIn } from "@/features/reports/queries/dashboard.reads";
 import { monthOf } from "@/features/reports/queries/report-figures";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { staffActor } from "@/shared/lib/auth/actor";
 import { parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -23,6 +22,7 @@ import {
   pendingHandRefunds,
 } from "./queries/money.reads";
 import { kosAvailableCentsFlow } from "./use-cases/stripe-balance.flow";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Money (PORTALS 9.9): every dollar someone has to act on, and the month's

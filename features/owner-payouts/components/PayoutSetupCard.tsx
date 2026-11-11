@@ -33,13 +33,11 @@ export function PayoutSetupCard({
   setup,
   linkExpired,
   readOnly = false,
-  className,
 }: {
   setup: OwnerPayoutSetup;
   /** Back from an expired Stripe setup link. */
   linkExpired?: boolean;
   readOnly?: boolean;
-  className?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -96,7 +94,6 @@ export function PayoutSetupCard({
     <GlassPanel
       title="How KOS pays you"
       aside={readOnly ? <span className="text-[13px] text-muted-foreground">Read-only</span> : null}
-      className={className}
     >
       <p className="text-sm text-muted-foreground">
         KOS pays you for each charter once it releases it after the trip, and emails you when it

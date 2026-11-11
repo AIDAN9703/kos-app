@@ -27,15 +27,9 @@ export function PersonRoleChip({ role, className }: { role: PersonRole; classNam
 }
 
 /** A neutral fact beside the roles: "No login", "Kept by KOS". */
-export function PersonTag({
-  children,
-  className,
-}: {
-  children: React.ReactNode;
-  className?: string;
-}) {
+export function PersonTag({ children }: { children: React.ReactNode }) {
   return (
-    <span className={cn(CHIP, "bg-glass-inset text-foreground/80 ring-glass-border", className)}>
+    <span className={cn(CHIP, "bg-glass-inset text-foreground/80 ring-glass-border")}>
       {children}
     </span>
   );
@@ -50,14 +44,12 @@ export function PersonRoleChips({
   deactivated = false,
   hide,
   children,
-  className,
 }: {
   roles: readonly PersonRole[];
   deactivated?: boolean;
   hide?: PersonRole | null;
   /** Neutral tags after the roles. */
   children?: React.ReactNode;
-  className?: string;
 }) {
   const shown = hide ? roles.filter((role) => role !== hide) : roles;
   const chips = [
@@ -73,5 +65,5 @@ export function PersonRoleChips({
     ...Children.toArray(children),
   ].filter(Boolean);
   if (chips.length === 0) return null;
-  return <span className={cn("inline-flex flex-wrap items-center gap-1", className)}>{chips}</span>;
+  return <span className="inline-flex flex-wrap items-center gap-1">{chips}</span>;
 }

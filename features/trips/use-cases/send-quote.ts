@@ -33,7 +33,7 @@ import { loadPricingBoats } from "./trip-pricing";
 
 const HOUR_MS = 3_600_000;
 
-export interface QuoteInput {
+interface QuoteInput {
   tripId: string;
   email: boolean;
   sms: boolean;

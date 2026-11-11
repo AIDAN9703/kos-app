@@ -295,13 +295,7 @@ class UserService {
         profileImage: users.profileImage,
       })
       .from(users)
-      .where(
-        and(
-          or(hasRoleSql("admin"), hasRoleSql("superadmin")),
-          eq(users.status, "ACTIVE"),
-          notDeactivatedSql()
-        )
-      )
+      .where(and(or(hasRoleSql("admin"), hasRoleSql("superadmin")), notDeactivatedSql()))
       .orderBy(desc(users.createdAt))
       .limit(50);
   }

@@ -30,6 +30,7 @@ import {
 import { parseTripRef } from "@/shared/domain/trip-ref";
 import { INQUIRY_STATUSES, REGION_IDS } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * The assistant's toolbox: the admin's own doors, thinly wrapped. Every tool
@@ -42,9 +43,7 @@ import { formatCents } from "@/shared/money/cents";
 
 const money = (cents: number | null | undefined) => (cents == null ? null : formatCents(cents));
 
-/** The company's clock, for moments that belong to no trip (a reply due, an insurance date). */
-const COMPANY_TIMEZONE = "America/New_York";
-const companyTime = (at: Date) => formatInTimeZone(at, COMPANY_TIMEZONE, "EEE MMM d, yyyy · h:mm a zzz");
+const companyTime = (at: Date) => formatInTimeZone(at, TEAM_TIMEZONE, "EEE MMM d, yyyy · h:mm a zzz");
 
 /** The Next cell in words: the move, and whose it is (Us, Owner or Guest). */
 function nextWords(cell: NextCell): { next: string | null; whoseMove: string | null } {

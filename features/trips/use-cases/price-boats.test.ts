@@ -392,14 +392,12 @@ describe("priceInputFromLines", () => {
     expect(drafted[4]).toMatchObject({ tripBoatId: "tb-removed", label: "Kept from Boat X" });
   });
 
-  it("leaves out the dropped boats' lines, and merges a boat's several charter lines", () => {
+  it("merges a boat's several charter lines", () => {
     const lines = [
       line({ kind: "CHARTER", unitCents: 50_000, tripBoatId: "tb1" }),
       line({ kind: "CHARTER", unitCents: 20_000, tripBoatId: "tb1" }),
-      line({ kind: "CHARTER", unitCents: 60_000, tripBoatId: "tb2" }),
-      line({ kind: "ADD_ON", unitCents: 1_000, tripBoatId: "tb2" }),
     ];
-    const input = priceInputFromLines(lines, new Map(), FEE, ["tb2"]);
+    const input = priceInputFromLines(lines, new Map(), FEE);
     expect(input.boats).toEqual([
       {
         tripBoatId: "tb1",

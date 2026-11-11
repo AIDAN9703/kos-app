@@ -12,7 +12,7 @@ import { dayDividerWords } from "./chat-words";
  */
 
 /** Lines further apart than this start a new group. */
-export const GROUP_GAP_MS = 10 * 60_000;
+const GROUP_GAP_MS = 10 * 60_000;
 
 export type ThreadItem =
   | { kind: "day"; key: string; label: string }

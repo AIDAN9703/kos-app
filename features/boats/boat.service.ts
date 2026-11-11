@@ -39,6 +39,7 @@ import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
 import { InvalidFields, pgErrorCode, UserFacingError } from "@/shared/lib/errors";
 import { inTransaction } from "@/shared/lib/use-case";
 import { allInFromCents, type RateFact } from "@/shared/money";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Boat queries (the kept CRUD style: this service is the boats query layer).
@@ -55,9 +56,7 @@ import { allInFromCents, type RateFact } from "@/shared/money";
  * rates are written by the boats use cases, never here.
  */
 
-/** A boat with no region has no clock of its own yet (it can't be live). */
-const FALLBACK_TIMEZONE = "America/New_York";
-const timezoneOf = (tz: string | null) => tz ?? FALLBACK_TIMEZONE;
+const timezoneOf = (tz: string | null) => tz ?? DEFAULT_TIMEZONE;
 
 type PublicBoatColumns = { [K in (typeof PUBLIC_BOAT_FIELDS)[number]]: (typeof boats)[K] };
 const publicBoatColumns = Object.fromEntries(

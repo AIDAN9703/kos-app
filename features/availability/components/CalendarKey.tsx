@@ -50,19 +50,14 @@ const OTHERS_BUSY_KEY: { kind: GridItemKind; label: string }[] = [
 export function CalendarLegend({
   labels,
   othersBusy = false,
-  className,
 }: {
   labels?: Partial<Record<GridItemKind, string>>;
   othersBusy?: boolean;
-  className?: string;
 }) {
   return (
     <ul
       aria-label="Key"
-      className={cn(
-        "flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground",
-        className
-      )}
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-medium text-muted-foreground"
     >
       {(othersBusy ? OTHERS_BUSY_KEY : KEY).map((k) => (
         <li key={k.kind} className="flex items-center gap-2">

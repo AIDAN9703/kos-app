@@ -5,10 +5,10 @@ import { Loader2 } from "lucide-react";
 import { useSession } from "@/shared/lib/auth/auth-client";
 
 import {
-  completeBookingPhoneProfile,
-  sendBookingPhoneCode,
-  verifyBookingPhoneCode,
-} from "@/features/auth/actions/booking-phone-auth";
+  completePhoneProfile,
+  sendPhoneCode,
+  verifyPhoneCode,
+} from "@/features/auth/phone-sign-in.actions";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";
@@ -45,7 +45,7 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
   const sendCode = async (again = false) => {
     setIsLoading(true);
     try {
-      const result = await sendBookingPhoneCode(phone);
+      const result = await sendPhoneCode(phone);
       if (!result.success) {
         toast({
           title: "Could not send code",
@@ -69,7 +69,7 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
   const handleVerifyCode = async () => {
     setIsLoading(true);
     try {
-      const result = await verifyBookingPhoneCode(phone, code);
+      const result = await verifyPhoneCode(phone, code);
       if (!result.success) {
         toast({
           title: "Couldn't sign you in",
@@ -96,7 +96,7 @@ export function PhoneCodeSignIn({ onSuccess }: PhoneCodeSignInProps) {
   const handleCompleteProfile = async () => {
     setIsLoading(true);
     try {
-      const result = await completeBookingPhoneProfile(signUpProof, {
+      const result = await completePhoneProfile(signUpProof, {
         firstName,
         lastName,
         email,

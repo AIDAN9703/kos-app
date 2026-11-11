@@ -18,7 +18,7 @@ import { BoatChip, BoatStatusChip } from "../BoatChips";
 import { BoatMenu } from "./BoatMenu";
 import { BoatPhoto } from "./BoatPhoto";
 
-export interface BoatHeroFacts {
+interface BoatHeroFacts {
   id: string;
   /** The name guests see. */
   title: string;
@@ -150,14 +150,13 @@ export function BoatHero({
                     className="group rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <GlassStat
-                      size="lg"
                       label={f.label}
                       value={dollars(f.cents)}
                       className="h-full transition-colors group-hover:bg-glass-hover"
                     />
                   </Link>
                 ) : (
-                  <GlassStat key={f.label} size="lg" label={f.label} value={dollars(f.cents)} />
+                  <GlassStat key={f.label} label={f.label} value={dollars(f.cents)} />
                 )
               )}
             </div>

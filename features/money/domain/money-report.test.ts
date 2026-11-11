@@ -6,7 +6,6 @@ import {
   isFleetTrip,
   moneyReport,
   reportCsv,
-  shiftMonth,
   tripFigures,
   type ReportTripFact,
 } from "./money-report";
@@ -194,13 +193,5 @@ describe("the CSV", () => {
       "KOS-1042,2026-11-07,Completed,Ben Carter,Kismet,Owners' boats,miami,3338.08,0.00,2400.00,450.00,488.08,0.00,No,48.70,439.38"
     );
     expect(lines[2]).toBe('"Total, 1 trip",,,,,,,3338.08,0.00,2400.00,450.00,488.08,0.00,No,48.70,439.38');
-  });
-});
-
-describe("shiftMonth", () => {
-  it("steps across years", () => {
-    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
-    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
-    expect(shiftMonth("2026-10", 0)).toBe("2026-10");
   });
 });

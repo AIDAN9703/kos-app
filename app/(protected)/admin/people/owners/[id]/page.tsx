@@ -87,7 +87,6 @@ export default async function OwnerFacePage({ params }: { params: Promise<{ id: 
                 <TeamPanel
                   title="Team"
                   team={{ members: account.members, invites: account.invites }}
-                  canManage
                   currentUserId={session.user.id}
                   suggestedEmail={account.contactEmail}
                   memberHrefBase="/admin/people/"

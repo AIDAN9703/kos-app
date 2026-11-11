@@ -23,8 +23,7 @@ module.exports = {
     // Owner portal invite links
     '/owner-invite/*',
     
-    // Auth routes (/after-sign-in only redirects; noindex)
-    '/auth/*',
+    // Only redirects (noindex)
     '/after-sign-in',
 
     // "You don't have access to that page" (noindex)
@@ -40,14 +39,6 @@ module.exports = {
     // Dynamic routes (handled by server-side sitemap)
     '/boats/[id]',
     '/boats/[id]/*',
-    
-    // Temporary or test routes
-    '/test',
-    '/test-*',
-    '/private/*',
-    
-    // Success pages (booking-specific)
-    '/success',
   ],
 
   // Custom robots.txt configuration
@@ -66,13 +57,9 @@ module.exports = {
           '/owner-invite/',
           '/bookings/',
           '/api/',
-          '/auth/',
           '/sign-in',
           '/sign-up',
           '/_next/',
-          '/test',
-          '/test-*',
-          '/private/',
           '*.json',
           '*.xml',
           '*.txt',
@@ -92,7 +79,6 @@ module.exports = {
           '/owner-invite/',
           '/bookings/',
           '/api/',
-          '/auth/',
         ],
       },
       {
@@ -108,7 +94,6 @@ module.exports = {
           '/owner-invite/',
           '/bookings/',
           '/api/',
-          '/auth/',
         ],
       },
     ],
@@ -119,7 +104,7 @@ module.exports = {
   },
 
   // Dynamic boat pages are now handled by server-side sitemap
-  // See: app/server-sitemap-boats.xml/route.ts
+  // See: app/(root)/(misc)/server-sitemap-boats.xml/route.ts
 
   // Custom transformation for static pages
   transform: async (config, path) => {

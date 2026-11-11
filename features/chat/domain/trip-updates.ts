@@ -29,7 +29,7 @@ export const TRIP_UPDATE_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** The event, as logEvent has it. */
-export interface TripUpdateEvent {
+interface TripUpdateEvent {
   type: string;
   before?: unknown;
   after?: unknown;

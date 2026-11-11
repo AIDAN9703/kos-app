@@ -21,7 +21,7 @@ import type { CatalogMake } from "../boat-catalog.types";
  * admins add it ("add"), owners choose "Other" ("other") and KOS fills it
  * in when reviewing the listing.
  */
-export type CatalogPickerMode = "add" | "other";
+type CatalogPickerMode = "add" | "other";
 
 /**
  * A searchable list (a "combobox"). Values are names; the server matches

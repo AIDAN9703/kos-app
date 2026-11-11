@@ -67,7 +67,6 @@ export function ComposerMoney({
   where,
   broker,
   children,
-  className,
 }: {
   preview: PricePreview | null;
   stale: boolean;
@@ -83,7 +82,6 @@ export function ComposerMoney({
   broker: { name: string; rateBps: number | null } | null;
   /** The save area. */
   children: ReactNode;
-  className?: string;
 }) {
   const oneBoat = (preview?.boats.length ?? 0) <= 1;
   const guestLines = (preview?.lines ?? []).filter(
@@ -98,7 +96,6 @@ export function ComposerMoney({
           {stale ? <Loader2 className="size-3.5 animate-spin text-muted-foreground" /> : null}
         </span>
       }
-      className={className}
     >
       {failed !== null ? (
         <div className="flex items-center gap-2 rounded-2xl bg-destructive-soft px-3.5 py-2.5 text-sm">

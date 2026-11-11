@@ -20,9 +20,9 @@ import {
 import type { RateUnit } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ActionResponse } from "@/shared/lib/types/types";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { setMyNetRatesAction } from "../owner.actions";
 import type { OwnerRate } from "../owner.types";
+import { formatCents } from "@/shared/money/cents";
 
 /** Lengths an owner can add a rate for. */
 const ADDABLE: { unit: RateUnit; quantity: number }[] = [
@@ -43,7 +43,6 @@ function centsFrom(text: string): number | null {
   return Number.isFinite(n) && n >= 0 && text.trim() !== "" ? Math.round(n * 100) : null;
 }
 
-const money = (cents: number) => formatCentsAsCurrency(cents, { showCents: cents % 100 !== 0 });
 const NOT_AN_AMOUNT = "Enter what you earn, in dollars.";
 
 /**
@@ -61,14 +60,12 @@ export function OwnerRatesPanel({
   rates,
   canEdit,
   readOnly = false,
-  className,
 }: {
   boatId: string;
   rates: OwnerRate[];
   /** The Owner role: managers see no money. */
   canEdit: boolean;
   readOnly?: boolean;
-  className?: string;
 }) {
   const { toast } = useToast();
 
@@ -94,7 +91,6 @@ export function OwnerRatesPanel({
     <GlassPanel
       title={canEdit ? "Your rates" : "Trip lengths"}
       aside={readOnly ? <span className="text-[13px] text-muted-foreground">Read-only</span> : null}
-      className={className}
     >
       <div className="@container">
         <div className="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] @3xl:items-start @3xl:gap-x-12">
@@ -129,7 +125,9 @@ export function OwnerRatesPanel({
                       label={label}
                       value={
                         r.ownerNetCents !== null ? (
-                          <span className="tabular-nums">{money(r.ownerNetCents)}</span>
+                          <span className="tabular-nums">
+                            {formatCents(r.ownerNetCents, { showZeroCents: false })}
+                          </span>
                         ) : (
                           <span className="font-normal text-muted-foreground">Not set</span>
                         )

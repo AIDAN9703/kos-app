@@ -20,19 +20,16 @@ export function RoleToggles({
   value,
   onChange,
   disabled,
-  label,
   options = ASSIGNABLE_ROLES,
 }: {
   value: AssignableRole[];
   onChange: (next: AssignableRole[]) => void;
   disabled?: boolean;
-  /** Names the checklist for screen readers, e.g. "Access". */
-  label?: string;
   /** The roles offered, in this order (all three unless said). */
   options?: readonly AssignableRole[];
 }) {
   return (
-    <div role="group" aria-label={label} className="grid gap-2">
+    <div role="group" aria-label="Access" className="grid gap-2">
       {options.map((role) => {
         const on = value.includes(role);
         return (

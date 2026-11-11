@@ -5,20 +5,20 @@ import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassColumns, GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { shiftMonth } from "../domain/money-report";
 import type { MoneyReport, ReportFigures } from "../money.types";
 import { reportCsvHref, reportHref } from "./money-search-params";
-import { dayLabel, money, MoneyList, MonthStep } from "./MoneyRow";
+import { dayLabel, MoneyList, MonthStep } from "./MoneyRow";
+import { plural } from "@/shared/lib/utils/plural";
+import { shiftMonth } from "@/shared/domain/local-time";
+import { formatCents } from "@/shared/money/cents";
 
 /** "2026-10" as "October 2026". */
 const monthWords = (month: string) =>
   format(parse(`${month}-01`, "yyyy-MM-dd", new Date()), "MMMM yyyy");
 const prevMonth = (month: string) => shiftMonth(month, -1);
 const nextMonth = (month: string) => shiftMonth(month, 1);
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
 /** Money out of the line, as the money card shows it: "−$27,150.00". */
-const out = (cents: number) => (cents === 0 ? money(0) : `−${money(cents)}`);
+const out = (cents: number) => (cents === 0 ? formatCents(0) : `−${formatCents(cents)}`);
 
 /** One column of the summary: all trips, or owners' boats and the KOS fleet. */
 interface Column {
@@ -38,14 +38,20 @@ interface SummaryLine {
 }
 
 const LINES: SummaryLine[] = [
-  { label: "Guest pays", cents: (f) => f.guestPaysCents, show: money, always: true },
+  { label: "Guest pays", cents: (f) => f.guestPaysCents, show: formatCents, always: true },
   { label: "Owner share", cents: (f) => f.ownerShareCents, show: out },
   { label: "Captains and costs", cents: (f) => f.costsCents, show: out },
   { label: "Tax", cents: (f) => f.taxCents, show: out },
-  { label: "KOS keeps", cents: (f) => f.kosKeepsCents, show: money, always: true, strong: true },
+  {
+    label: "KOS keeps",
+    cents: (f) => f.kosKeepsCents,
+    show: formatCents,
+    always: true,
+    strong: true,
+  },
   { label: "Commissions", cents: (f) => f.commissionCents, show: out },
   { label: "Stripe fees", cents: (f) => f.stripeFeesCents, show: out },
-  { label: "KOS net", cents: (f) => f.kosNetCents, show: money, always: true, strong: true },
+  { label: "KOS net", cents: (f) => f.kosNetCents, show: formatCents, always: true, strong: true },
 ];
 
 /**
@@ -213,14 +219,16 @@ function Figures({ figures }: { figures: ReportFigures }) {
     <>
       <span className="text-right text-sm tabular-nums">
         <span className="sr-only">KOS keeps </span>
-        <span className="block font-semibold text-foreground">{money(figures.kosKeepsCents)}</span>
+        <span className="block font-semibold text-foreground">
+          {formatCents(figures.kosKeepsCents)}
+        </span>
         <span className="block text-xs text-muted-foreground md:hidden">
-          KOS net {money(figures.kosNetCents)}
+          KOS net {formatCents(figures.kosNetCents)}
         </span>
       </span>
       <span className="hidden text-right text-sm font-semibold tabular-nums text-foreground md:block">
         <span className="sr-only">KOS net </span>
-        {money(figures.kosNetCents)}
+        {formatCents(figures.kosNetCents)}
       </span>
     </>
   );

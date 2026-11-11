@@ -23,7 +23,7 @@ import {
   NavigationData,
   PROFILE_MESSAGES_HREF,
 } from "@/shared/lib/constants/navigation-data";
-import { DefaultUserAvatarFallback } from "@/shared/lib/utils/user-utils";
+import { DefaultUserAvatarFallback } from "@/shared/components/ui/default-user-avatar";
 
 interface UserMenuProps {
   user: SessionUser | undefined | null;

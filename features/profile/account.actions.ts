@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
-import type { ProfileFormValues } from "@/features/_validation/validations";
+import type { ProfileFormValues } from "@/features/profile/profile.validation";
 import * as profile from "@/features/profile/profile.data";
 import type { ActionResult } from "@/features/profile/profile.types";
 import { actionError } from "@/shared/lib/utils/action-helpers";

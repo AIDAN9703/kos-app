@@ -9,7 +9,10 @@ import {
   submitGeneralInquiryAction,
 } from "@/features/inquiries/public-inquiry.actions";
 import { toast } from "@/shared/lib/hooks/use-toast";
-import { requestToBookSchema, type RequestToBookFormData } from "@/shared/lib/validation/inquiry";
+import {
+  requestToBookSchema,
+  type RequestToBookFormData,
+} from "@/features/inquiries/inquiry.validation";
 
 //UI Imports
 import {

@@ -1,3 +1,5 @@
+import { isProductionDeployment } from "@/shared/lib/config";
+
 /**
  * Marketing's fixed settings: who campaigns come from, and whether this
  * deployment may push real people to Resend.
@@ -15,7 +17,5 @@ export const TEST_ADDRESS_DOMAIN = "@resend.dev";
  * team, so a dev database full of real people must never reach them.
  */
 export function marketingIsProduction(): boolean {
-  return process.env.VERCEL_ENV
-    ? process.env.VERCEL_ENV === "production"
-    : process.env.NODE_ENV === "production";
+  return isProductionDeployment();
 }

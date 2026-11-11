@@ -25,7 +25,7 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
 - **Gold on purpose for owners.**
   - `bg-highlight` as a fill: the current month's bar, a progress bar.
   - Gold-glow (`text-gold-glow`) only on navy.
-  - Gold text on white only as `text-highlight-strong` (gold-deep #6a5d38).
+  - Gold text on white only as `text-gold-deep` (#6a5d38).
   - Owner-facing chips stay semantic.
 - **Components read tokens, never a dark-canvas assumption.**
   - Glass fills are `bg-glass-strong` (white 10% on dark, a slate tint for owners) with `hover:bg-glass-hover`. No `hover:brightness-*`: it does nothing on white.
@@ -288,8 +288,7 @@ instead of repeating classes:
   A payment or payout date is short: "Oct 19". A time range on screen has no
   spaces around the dash ("9:00 AM–5:00 PM", `formatBoatWhen(…, { tight:
   true })`); emails and texts keep the spaced form. Helpers:
-  `features/trips/components/shared/when-words.ts` for screens; domain files
-  write their own (they can't import components).
+  `shared/domain/when-words.ts`, pure, for screens and domain files alike.
 
 ## States
 

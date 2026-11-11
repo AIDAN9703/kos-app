@@ -18,11 +18,11 @@ import {
 import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { markCommissionsPaidAction } from "../commissions.actions";
+import { formatCents } from "@/shared/money/cents";
 
 /** What the dialog pays: one broker's payable commissions. */
-export interface MarkPaidTarget {
+interface MarkPaidTarget {
   brokerId: string;
   brokerName: string;
   /** Outside brokers by Zelle, team brokers through payroll. */
@@ -43,13 +43,7 @@ export interface MarkPaidTarget {
  * through payroll, staff record it here with the day and a reference. It pays
  * exactly the commissions listed, at what each comes to now.
  */
-export function MarkCommissionsPaidButton({
-  target,
-  className,
-}: {
-  target: MarkPaidTarget;
-  className?: string;
-}) {
+export function MarkCommissionsPaidButton({ target }: { target: MarkPaidTarget }) {
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();
@@ -84,7 +78,7 @@ export function MarkCommissionsPaidButton({
         return;
       }
       toast({
-        title: `Marked ${formatCentsAsCurrency(target.amountCents)} paid to ${target.brokerName}`,
+        title: `Marked ${formatCents(target.amountCents)} paid to ${target.brokerName}`,
       });
       setOpen(false);
       router.refresh();
@@ -93,13 +87,7 @@ export function MarkCommissionsPaidButton({
 
   return (
     <>
-      <Button
-        type="button"
-        size="pill"
-        aria-haspopup="dialog"
-        onClick={openDialog}
-        className={className}
-      >
+      <Button type="button" size="pill" aria-haspopup="dialog" onClick={openDialog}>
         {target.label}
       </Button>
       <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
@@ -112,7 +100,7 @@ export function MarkCommissionsPaidButton({
                 {target.label} · {target.brokerName}
               </DialogTitle>
               <DialogDescription>
-                {formatCentsAsCurrency(target.amountCents)} for {target.tripRefs.join(", ")}.{" "}
+                {formatCents(target.amountCents)} for {target.tripRefs.join(", ")}.{" "}
                 {payroll
                   ? "Through payroll."
                   : target.zelleContact

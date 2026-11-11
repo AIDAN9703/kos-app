@@ -13,21 +13,12 @@ const TONES: Record<Tone, string> = {
 };
 
 /** A chip on the boats list and the boat page: ring style, soft fill, no icon. */
-export function BoatChip({
-  tone,
-  className,
-  children,
-}: {
-  tone: Tone;
-  className?: string;
-  children: ReactNode;
-}) {
+export function BoatChip({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
     <span
       className={cn(
         "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset",
-        TONES[tone],
-        className
+        TONES[tone]
       )}
     >
       {children}

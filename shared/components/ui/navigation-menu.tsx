@@ -63,7 +63,6 @@ function NavigationMenuContent({
 const NavigationMenuLink = NavigationMenuPrimitive.Link;
 
 export {
-  navigationMenuTriggerStyle,
   NavigationMenuList,
   NavigationMenuItem,
   NavigationMenuContent,

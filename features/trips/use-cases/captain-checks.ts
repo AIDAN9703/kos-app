@@ -22,7 +22,7 @@ export async function lockCaptains(ctx: Ctx, userIds: readonly (string | null)[]
 }
 
 /** A captain on a trip boat's time and guests. */
-export interface CaptainSlot {
+interface CaptainSlot {
   tripBoatId: string;
   startsAt: Date;
   endsAt: Date;

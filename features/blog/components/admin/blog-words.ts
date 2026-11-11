@@ -1,5 +1,5 @@
-import { formatInTimeZone } from "date-fns-tz";
-import { TEAM_TIMEZONE } from "@/features/inquiries/components/inquiry-presentation";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * How the admin names and dates posts. Pure and client-safe; dates read in
@@ -17,8 +17,5 @@ export function postHeadline(title: string): string {
 
 /** "Wed, Oct 28", with the year when it isn't this one. */
 export function postDay(at: Date | string, now = new Date()): string {
-  const day = typeof at === "string" ? new Date(at) : at;
-  const sameYear =
-    formatInTimeZone(day, TEAM_TIMEZONE, "yyyy") === formatInTimeZone(now, TEAM_TIMEZONE, "yyyy");
-  return formatInTimeZone(day, TEAM_TIMEZONE, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+  return dayWords(typeof at === "string" ? new Date(at) : at, TEAM_TIMEZONE, now);
 }

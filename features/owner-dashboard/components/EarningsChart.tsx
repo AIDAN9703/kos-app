@@ -40,11 +40,9 @@ const NARROW_MONTH_PX = 36;
 export function EarningsChart({
   monthly,
   title = "Last 12 months",
-  className,
 }: {
   monthly: MonthlyPoint[];
   title?: string;
-  className?: string;
 }) {
   const [measure, setMeasure] = useState<Measure>("earnings");
   const [width, setWidth] = useState(0);
@@ -73,7 +71,6 @@ export function EarningsChart({
   return (
     <GlassPanel
       title={title}
-      className={className}
       aside={
         <SegmentedPills
           label="Measure"

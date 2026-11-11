@@ -11,12 +11,10 @@ export function FilterField({
   icon: Icon,
   label,
   children,
-  className,
 }: {
   icon: LucideIcon;
   label: string;
   children: ReactNode;
-  className?: string;
 }) {
   return (
     <Field
@@ -26,7 +24,6 @@ export function FilterField({
           {label}
         </span>
       }
-      className={className}
     >
       {children}
     </Field>

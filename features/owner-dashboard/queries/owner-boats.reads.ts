@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { boatMakes, boatModels, boats, regions } from "@/database/schema";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import type { RegionId } from "@/shared/domain/values";
 import type { OwnerBoat, OwnerBoatDetail } from "../owner.types";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Reads for the owner portal, each filtered on one owner account. Not

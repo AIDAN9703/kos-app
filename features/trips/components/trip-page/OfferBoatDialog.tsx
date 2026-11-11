@@ -13,7 +13,7 @@ import {
 } from "@/shared/components/ui/dialog";
 import { swapTripBoatAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
-import { dayWords, timeWords } from "../shared/when-words";
+import { dayWords, timeWords } from "@/shared/domain/when-words";
 import { useTripRunner } from "./TripRunner";
 
 type Boat = TripPageVM["boats"][number];

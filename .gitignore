@@ -49,12 +49,9 @@ yarn-error.log*
 *.swo
 
 # Project-specific
-/images/hero-video.mp4
 .tmp/
-TODO-AUTH-MODERNIZATION.md
 
-# Drizzle
-drizzle/meta
+# Neon CLI's branch context
 .neon
 
 # Neon agent tooling, local to this machine (the repo is public)

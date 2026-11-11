@@ -3,6 +3,15 @@ import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 /** A calendar date, "YYYY-MM-DD", in a region's time zone. */
 export type LocalDate = string;
 
+/** The team's own clock (Miami), where the desk is, never the server's. */
+export const TEAM_TIMEZONE = "America/New_York";
+
+/**
+ * The zone for a trip or boat that knows none (a boat with no region can't be
+ * live). The data migration's fallback too.
+ */
+export const DEFAULT_TIMEZONE = TEAM_TIMEZONE;
+
 const DAY_MS = 86_400_000;
 const LOCAL_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const knownZones = new Set<string>();
@@ -50,10 +59,22 @@ export function localDate(at: Date, timezone: string): LocalDate {
   return formatInTimeZone(at, timezone, "yyyy-MM-dd");
 }
 
+/** Today on the team's calendar ("2026-10-30"), to compare with a LocalDate. */
+export function teamToday(now: Date): LocalDate {
+  return localDate(now, TEAM_TIMEZONE);
+}
+
 /** Calendar arithmetic: no clock or zone involved, so DST never shifts it. */
 export function addDays(d: LocalDate, days: number): LocalDate {
   assertWhole(days, "days");
   return fromUtcMidnight(utcMidnight(d) + days * DAY_MS);
+}
+
+/** The month `by` months from "YYYY-MM" ("2026-12", 1 → "2027-01"). */
+export function shiftMonth(month: string, by: number): string {
+  const [y, m] = month.split("-").map(Number);
+  const index = y * 12 + (m - 1) + by;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
 }
 
 /** a − b, in calendar days. */

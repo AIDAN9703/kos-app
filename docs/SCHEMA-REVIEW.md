@@ -57,7 +57,7 @@ The trip keeps its own copy, so its clock doesn't change if a boat is dropped. I
 Loose ends:
 
 - `region.currency` and `trip.currency` can only ever be "USD", and nothing reads them. Drop them (section 5).
-- The names and time zones are also hard-coded in `REGION_OPTIONS`, which has 2 uses. About 12 files each define their own "America/New_York" fallback.
+- The names and time zones are also hard-coded in `REGION_OPTIONS`. The team's clock and the fallback zone are one constant each, `TEAM_TIMEZONE` and `DEFAULT_TIMEZONE` in `shared/domain/local-time.ts`.
 - Greece is on with 0 boats. 0090 turned it off, and someone turned it back on in Settings on 2026-10-26 (see the questions in section 7).
 - Region **data** is wrong in two places: 4 live Dominican Republic boats are filed under Miami, and 8 of the 10 "Connecticut" boats are in the Hamptons, New York (4.4).
 
@@ -194,6 +194,7 @@ Two small fixes. The comment in `appSettings.table.ts` calls it a "Card processi
 - **Cost.** 1 migration, about 10 files. Low to medium risk. **Can wait** a little, but the server check is cheap; do it with 4.1.
 - **Done 2026-10-30 (the server check, no migration).** `assignCaptain` now refuses a login without the captain role (`NOT_A_CAPTAIN`) or a deactivated one (`CAPTAIN_DEACTIVATED`), and `setCrew` one without the crew role (`NOT_CREW`) or deactivated (`CREW_DEACTIVATED`), on top of the license rules (`features/trips/domain/crew-rules.ts`, with tests). The pickers list only logins that pass. ARCHITECTURE 5.5 is updated. Removing captain or crew in the Access editor and dropping the status columns are still to do.
 - **Done 2026-11-06 (removing captain or crew, no migration).** Not in the Access editor: the person page's ⋯ has **Stop being a captain** and **Stop being crew** (admins and super admins). The dialog warns with the upcoming trips they're on; saving takes them off those trips (a captain is told, and the trip then needs one), sets their captain or crew profile INACTIVE (the first writes of anything but ACTIVE; the license and notes are kept), removes the role and logs it (`endJob`, ARCHITECTURE section 9). Make a captain and Make crew read the role and the status, so they work again after a stop. Dropping the status columns is still to do: the stop is now the one thing that sets a profile's status, so dropping them means reading the role alone.
+- **Done 2026-11-10 (0102, `user.status` only).** It went with `status_idx` and the `UserStatus` enum; the three queries that also asked for ACTIVE already check `banned`. 0102 refuses to run while any login isn't ACTIVE, so prod's INACTIVE but not banned login has to be banned, or set ACTIVE, first. The two profile statuses stay: the stop sets them.
 
 ### 4.7 Deleting a login can erase history, and Better Auth's admin endpoints skip the app's rules (low to medium)
 
@@ -216,7 +217,7 @@ SCHEMA §1 says calendar days are stored as `date`. `boat.insurance_expiry` brea
 - **`trip.confirmed_at` stays set when a Confirmed trip drops back to Reserved.** Clear it in `moveStage`. Nothing displays it today.
 - **Migrated open trips keep the old $0.99 fixed fee** in their fee line, but not in their fee rate. A reprice drops the 99 cents, and a fully paid guest then shows as "Overpaid $0.99". In the trial this is KOS-1005: its fee line is $185.33, while 3.99% of the charter is $184.34. Log these trips in 0087 (`fee_fixed_part`) so staff know. Don't add a 99-cent OTHER line: it would shift the fee by 4 cents.
 - **Agreeing to the terms is never recorded.** Booking forms make the guest tick "I agree", then throw the tick away, and `user.terms_accepted_at` is never written. For a chargeback, Stripe wants proof the guest accepted the terms for *that* charge. Log an event at payment (which terms, when) and on inquiries. **The two user columns went in 0100 (2026-11-10)**, empty on the trial; recording the terms is still to build. **Done 2026-11-10 (0101).** Per trip rather than an event: `trip.terms_accepted_at`, `terms_version` (`TERMS_VERSION`, the terms page's effective date), `terms_accepted_by_user_id`, `terms_accepted_ip` and `terms_accepted_user_agent`, with CHECK `trip_terms_pair`. Written once, when the guest first commits: request to book, Instant Book, or the first payment on a trip staff made (the trip page shows the tick until then, and checkout refuses without it). The booking page had no tick at all; it has one now. The staff trip page says "Terms accepted {date}", and an open dispute's team alert carries the time, the terms and the IP. Inquiries aren't recorded: a question isn't a booking, and its form already requires the tick. Nothing is sent to Stripe as evidence (no evidence path exists; ARCHITECTURE 4.7). Tests: `features/trips/trip.validation.test.ts` and `features/payments/checkout.data.test.ts` (the doors refuse without the tick and take the IP and browser from the request), `prepare-checkout.test.ts`, `expire-and-dispute.test.ts`, and `test/db/terms-acceptance.test.ts`.
-- **A scheduled marketing campaign still says SCHEDULED after it's sent;** the screen fakes "Sent". Have the hourly marketing-sync job set SENT and `sent_at`, and drop the never-used CANCELLED. A campaign's audience is also just `customer.source`, so a person is on one list only, and an import skips people who are already customers. The simplest fix for a business this size: send to everyone subscribed.
+- **A scheduled marketing campaign still says SCHEDULED after it's sent;** the screen fakes "Sent". Have the hourly marketing-sync job set SENT and `sent_at`, and drop the never-used CANCELLED. **CANCELLED went in 0102 (2026-11-10).** A campaign's audience is also just `customer.source`, so a person is on one list only, and an import skips people who are already customers. The simplest fix for a business this size: send to everyone subscribed.
 - **Reopening a lead sets it back to NEW but keeps `first_replied_at`.** Reopen to REPLIED when there was a reply, and add the matching CHECK.
 
 ---
@@ -245,7 +246,7 @@ _Dropped in 0100 (2026-11-10), the clean-up after the people and roles plan, on 
 
 **Add database checks: all current data passes, except where noted**
 _Not in the 2026-11-04 cleanup: it dropped only. The checks go with the rest of step 2._
-- `owner_account`: the payout method can never be OUTSIDE_APP, and "payouts enabled" needs a Stripe account.
+- `owner_account`: the payout method can never be OUTSIDE_APP, and "payouts enabled" needs a Stripe account. **0102 (2026-11-10) took OUTSIDE_APP out of the `OwnerPayoutMethod` enum,** so the first half needs no check.
 - `boat`: capacity > 0, length > 0, turnaround 0 to 1440, minimum hours > 0, and `captain_arrangement` from its list. Add-on prices >= 0. Remove the dead `IS NULL OR` in `boat_markup_range`.
 - `inquiry`: closed means both a reason and a time; `website_form` only on WEBSITE leads; at most one of hours or days. Clear hours where days are set first, because 0087 can write both.
 - `message`: `sent_at` only when SENT, and `skipped_reason` only when SKIPPED.
@@ -254,7 +255,7 @@ _Not in the 2026-11-04 cleanup: it dropped only. The checks go with the rest of 
 - Later: an open trip must have a region.
 
 **Indexes**
-- Drop the duplicates: `email_idx`, `user_search_username_idx` and `blog_post_slug_idx`. Drop the ones no search can use: `user_search_name_idx`, and blog author, featured, category and created. Drop the status indexes along with 4.6. **Done 2026-11-04 (0094).** The status indexes stay for 4.6.
+- Drop the duplicates: `email_idx`, `user_search_username_idx` and `blog_post_slug_idx`. Drop the ones no search can use: `user_search_name_idx`, and blog author, featured, category and created. Drop the status indexes along with 4.6. **Done 2026-11-04 (0094).** The status indexes stay for 4.6. **2026-11-10 (0102):** `status_idx` went with `user.status`; `boat_rate_boat_idx`, `boat_add_on_boat_idx` and `boat_model_make_idx` (each a unique key's leading column) and `stripe_event_type_idx`, `inbound_email_parse_status_idx` and `captain_profile_license_expiry_idx` (nothing filters or sorts on them) went too. The commission role WORKED went in the same migration: only the broker who brought the guest earns.
 - Add: `message (customer_id, created_at)` and `message (owner_account_id, created_at)` (customer and owner timelines filter on these), plus `trip_boat_crew.user_id` and `boat.region_id`. None of this matters at today's row counts. _Not in the 2026-11-04 cleanup (drops only). 0095 (2026-11-05) dropped the trip's broker column this list also named, and added `customer_broker_idx`._
 
 **Data tidy (trial)**

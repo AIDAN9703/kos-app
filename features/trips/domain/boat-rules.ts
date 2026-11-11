@@ -3,6 +3,7 @@ import type { RegionId } from "@/shared/domain/values";
 import type { RuleViolation } from "@/shared/lib/errors";
 import { charterFromRates, tripLength } from "@/shared/money/rates";
 import type { RateFact } from "@/shared/money/types";
+import { plural } from "@/shared/lib/utils/plural";
 
 /** What the booking rules read about one boat (getBoatRuleFacts). */
 export interface BoatRuleFacts {
@@ -31,7 +32,7 @@ export interface BoatRuleFacts {
  * The codes checkBoatWindow returns (ARCHITECTURE 5.4). IMPORTED_CLASH is the
  * one 5.4 code it can't see: imported events are checked by holdTripDates.
  */
-export type BoatWindowCode =
+type BoatWindowCode =
   | "BAD_RANGE"
   | "IN_PAST"
   | "INACTIVE"
@@ -55,10 +56,6 @@ function clock(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = String(minutes % 60).padStart(2, "0");
   return `${h % 12 === 0 ? 12 : h % 12}:${m} ${h < 12 ? "AM" : "PM"}`;
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /**

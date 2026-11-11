@@ -1,13 +1,12 @@
 import { formatInTimeZone } from "date-fns-tz";
 import type { InquiryCloseReason, InquiryStatus, RegionId } from "@/shared/domain/values";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * The words a lead's screens use for the inquiry value lists, and its dates.
  * Pure and client-safe. Times show in the team's own zone (Miami), the same
  * on the server and in the browser, so a page never hydrates differently.
  */
-
-export const TEAM_TIMEZONE = "America/New_York";
 
 export const INQUIRY_STATUS_LABELS: Record<InquiryStatus, string> = {
   NEW: "New",
@@ -47,9 +46,4 @@ export function localDateLabel(date: string, now: Date): string {
     "UTC",
     sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy"
   );
-}
-
-/** Today on the team's calendar ("2026-10-30"), to compare with a LocalDate. */
-export function teamToday(now: Date): string {
-  return formatInTimeZone(now, TEAM_TIMEZONE, "yyyy-MM-dd");
 }

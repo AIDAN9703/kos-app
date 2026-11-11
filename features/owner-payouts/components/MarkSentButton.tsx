@@ -19,16 +19,16 @@ import { Field } from "@/shared/components/ui/field";
 import { Input } from "@/shared/components/ui/input";
 import { MoneyInput } from "@/shared/components/ui/money-input";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { markRefundSentAction } from "@/features/money/money.actions";
 import {
   PAYOUT_METHOD_LABELS,
   zelleLabel,
 } from "@/features/owner-accounts/owner-accounts.constants";
 import { recordOwnerZellePayoutAction } from "../owner-payouts.actions";
+import { formatCents } from "@/shared/money/cents";
 
 /** Owner pay sent by hand: a Zelle, or paid another way (before the app tracked payouts). */
-export interface OwnerSentTarget {
+interface OwnerSentTarget {
   kind?: "owner";
   ownerAccountId: string;
   ownerName: string;
@@ -41,7 +41,7 @@ export interface OwnerSentTarget {
 }
 
 /** A guest's refund paid back by hand (the cancel saved it as pending). */
-export interface RefundSentTarget {
+interface RefundSentTarget {
   kind: "refund";
   refundId: string;
   guestName: string;
@@ -51,7 +51,7 @@ export interface RefundSentTarget {
   amountCents: number;
 }
 
-export type MarkSentTarget = OwnerSentTarget | RefundSentTarget;
+type MarkSentTarget = OwnerSentTarget | RefundSentTarget;
 
 const METHODS = ["ZELLE", "OUTSIDE_APP"] as const;
 type Method = (typeof METHODS)[number];
@@ -184,7 +184,7 @@ export function MarkSentButton({
               >
                 {refund ? (
                   <p className="flex h-10 items-center text-base font-semibold tabular-nums text-foreground">
-                    {formatCentsAsCurrency(target.amountCents)}
+                    {formatCents(target.amountCents)}
                   </p>
                 ) : (
                   <MoneyInput

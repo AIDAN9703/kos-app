@@ -9,7 +9,7 @@ import { getImageKitProps } from "@/shared/lib/utils/imagekit";
 import { GLASS_HERO_SIZES, GlassHero, RecordTitle } from "@/shared/admin/components/glass";
 import type { TripPageVM } from "../../trip-page.types";
 import { StageBadge } from "../shared/StageBadge";
-import { dayWords, timeRange } from "../shared/when-words";
+import { dayWords, timeRange } from "@/shared/domain/when-words";
 import { ContactBand } from "./ContactBand";
 import { NextButton } from "./NextButton";
 import { activeBoats } from "./trip-page-rules";

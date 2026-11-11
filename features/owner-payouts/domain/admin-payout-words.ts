@@ -2,7 +2,7 @@ import { format, parse } from "date-fns";
 import { autoPayoutDate } from "@/features/owner-accounts/owner-accounts.constants";
 import type { OwnerPayState } from "@/features/owner-dashboard/owner.types";
 import { ownerPayState, type ChipTone } from "@/features/owner-dashboard/owner-presentation";
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { localDate, type LocalDate, TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import type { PayoutStatus } from "@/shared/domain/values";
 import type { PayoutHold, PayoutPosition } from "@/shared/money/owner";
 import type { Cents } from "@/shared/money/types";
@@ -15,7 +15,7 @@ import { payoutDay } from "./payout-date";
  * Pure, client-safe.
  */
 
-export type AdminPayoutKey =
+type AdminPayoutKey =
   | "SET"
   | "HELD"
   | "TO_RELEASE"
@@ -35,9 +35,6 @@ export interface AdminPayoutWords {
   text: string;
   tone: ChipTone;
 }
-
-/** "This year" is the team's, where the desk is, never the server's clock. */
-const TEAM_TIMEZONE = "America/New_York";
 
 const TONES: Record<AdminPayoutKey, ChipTone> = {
   SET: "muted",

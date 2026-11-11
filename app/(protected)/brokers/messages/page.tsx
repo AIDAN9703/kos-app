@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getInbox } from "@/features/chat/chat.data";
 import { TeamMessages } from "@/features/chat/components/TeamMessages";
-import { pageError } from "@/features/trips/components/trip-page/page-errors";
+import { pageError } from "@/shared/lib/utils/page-errors";
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 
 export const metadata: Metadata = { title: "Messages · Broker portal" };

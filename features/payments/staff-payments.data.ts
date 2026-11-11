@@ -64,14 +64,13 @@ const classifyRefundSchema = z.object({
   reason: z.enum(REFUND_REASONS),
 });
 
-/** Access through a payment: its trip (an unknown payment is "not found"). */
+/** Edit access through a payment: its trip (an unknown payment is "not found"). */
 async function assertPaymentAccess(
-  paymentId: string,
-  action: Parameters<typeof assertTripAccess>[1]
+  paymentId: string
 ): Promise<{ user: SessionUser; tripId: string }> {
   const payment = await getPayment(db, paymentId);
   if (!payment) throw new AccessDenied("That payment wasn't found.", 404);
-  const { user } = await assertTripAccess(payment.tripId, action);
+  const { user } = await assertTripAccess(payment.tripId, "edit");
   return { user, tripId: payment.tripId };
 }
 
@@ -85,13 +84,13 @@ export async function recordManualPayment(
 
 export async function correctPayment(raw: unknown): Promise<{ refundId: string }> {
   const input = parseOrThrow(correctPaymentSchema, raw);
-  const { user } = await assertPaymentAccess(input.paymentId, "edit");
+  const { user } = await assertPaymentAccess(input.paymentId);
   return runUseCase(paymentUseCases.correctPayment, input, staffActor(user));
 }
 
 export async function refundPayment(raw: unknown): Promise<{ refundId: string }> {
   const input = parseOrThrow(refundPaymentSchema, raw);
-  const { user } = await assertPaymentAccess(input.paymentId, "edit");
+  const { user } = await assertPaymentAccess(input.paymentId);
   return paymentUseCases.refundPaymentFlow(input, staffActor(user));
 }
 
@@ -99,6 +98,6 @@ export async function classifyRefund(raw: unknown): Promise<void> {
   const input = parseOrThrow(classifyRefundSchema, raw);
   const refund = await getRefund(db, input.refundId);
   if (!refund) throw new AccessDenied("That refund wasn't found.", 404);
-  const { user } = await assertPaymentAccess(refund.paymentId, "edit");
+  const { user } = await assertPaymentAccess(refund.paymentId);
   await runUseCase(paymentUseCases.classifyRefund, input, staffActor(user));
 }

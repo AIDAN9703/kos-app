@@ -28,7 +28,6 @@ export async function listAssignableCaptains(q: Queryable): Promise<CaptainFacts
     .where(
       and(
         eq(captainProfiles.status, "ACTIVE"),
-        eq(users.status, "ACTIVE"),
         // hasRoleSql("captain") and notDeactivatedSql() (user-access.service),
         // written out: a query can't import a service.
         sql`'captain' = ANY(string_to_array(${users.role}, ','))`,

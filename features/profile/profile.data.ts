@@ -4,7 +4,7 @@ import { APIError } from "better-auth/api";
 import { z } from "zod";
 
 import { db } from "@/database/client";
-import { profileUpdateSchema, type ProfileFormValues } from "@/features/_validation/validations";
+import { profileUpdateSchema, type ProfileFormValues } from "@/features/profile/profile.validation";
 import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
 import { linkCustomerToUser, recordConsent } from "@/features/customers/use-cases";
 import * as profileService from "@/features/profile/profile.service";

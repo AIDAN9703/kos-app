@@ -12,7 +12,7 @@ type ConsentKind = "MARKETING_EMAIL" | "SMS";
  * Who may change a customer's consent: staff with customer:edit, the guest for
  * their own customer, and Stripe, cron and the system (the door checked them).
  */
-export function assertMayChangeCustomer(ctx: Ctx, customer: CustomerRow): void {
+function assertMayChangeCustomer(ctx: Ctx, customer: CustomerRow): void {
   switch (ctx.actor.kind) {
     case "STAFF":
       requireActorCan(ctx.actor, { customer: ["edit"] });

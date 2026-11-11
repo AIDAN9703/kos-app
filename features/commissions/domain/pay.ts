@@ -10,7 +10,7 @@ import { dayWords, monthWords } from "./commission-words";
  * then (commissionDue).
  */
 
-export interface PayCandidate {
+interface PayCandidate {
   tripRef: string;
   due: CommissionDue;
   payableOn: LocalDate | null;

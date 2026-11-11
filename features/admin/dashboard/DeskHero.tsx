@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { DeskNumbers, TrendMonth } from "@/features/admin/dashboard.types";
 import { GLASS_HERO_SIZES, GlassHero, GlassStat } from "@/shared/admin/components/glass";
 import { formatCentsCompact } from "@/shared/lib/utils/money-utils";
-import { plural } from "./format";
+import { plural } from "@/shared/lib/utils/plural";
 
 /** The fleet rafted up on dark water: room on the left for the number. */
 const PHOTO = "/images/boats/aerial6.jpg";
@@ -62,7 +62,6 @@ function StatLink({ href, label, value }: { href: string; label: string; value: 
       className="group rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       <GlassStat
-        size="lg"
         label={label}
         value={value}
         className="h-full transition-colors group-hover:bg-glass-hover"

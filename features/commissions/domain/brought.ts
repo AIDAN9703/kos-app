@@ -15,7 +15,7 @@ import type { Bps, CommissionFact } from "@/shared/money/types";
  * (payout-date.ts).
  */
 
-export interface CommissionBroker {
+interface CommissionBroker {
   id: string;
   name: string;
   /** broker.default_commission_bps: their rate, a share of the trip price (B42). */

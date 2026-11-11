@@ -6,7 +6,7 @@ import { Button } from "@/shared/components/ui/button";
 import { PasswordInput } from "@/shared/components/ui/password-input";
 import { Label } from "@/shared/components/ui/label";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { changePassword } from "../../actions/account.actions";
+import { changePassword } from "@/features/profile/account.actions";
 
 /**
  * Password row: change it, or set a first one for accounts that sign in with

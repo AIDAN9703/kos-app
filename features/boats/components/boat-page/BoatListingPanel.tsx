@@ -41,7 +41,7 @@ import { EditRow, RowField, saveError } from "@/shared/components/EditRow";
 import { PhotoGrid } from "./PhotoGrid";
 
 /** The listing as the boat page edits it (the listing details of updateBoatSchema). */
-export interface BoatListingValues {
+interface BoatListingValues {
   name: string;
   displayTitle: string | null;
   description: string | null;
@@ -90,7 +90,7 @@ const CHARTER: {
 ];
 
 /** Saves one row's fields: staff's updateBoat by default, the owner portal's own door on /owner. */
-export type ListingSave = (
+type ListingSave = (
   boatId: string,
   patch: Record<string, unknown>
 ) => Promise<ActionResponse<unknown>>;
@@ -110,7 +110,6 @@ export function BoatListingPanel({
   saveListing = updateBoat,
   forOwner = false,
   readOnly = false,
-  className,
 }: {
   boatId: string;
   values: BoatListingValues;
@@ -125,7 +124,6 @@ export function BoatListingPanel({
   forOwner?: boolean;
   /** An admin's "Open as owner": the listing as it is, with no pencils and no photo editing. */
   readOnly?: boolean;
-  className?: string;
 }) {
   const [photosOpen, setPhotosOpen] = useState(false);
   const save = (patch: Record<string, unknown>) => saveListing(boatId, patch);
@@ -223,7 +221,6 @@ export function BoatListingPanel({
           </button>
         )
       }
-      className={className}
     >
       {shown.length > 0 ? (
         <div className="grid grid-cols-4 gap-2">

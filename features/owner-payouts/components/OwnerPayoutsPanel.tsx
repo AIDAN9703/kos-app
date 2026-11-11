@@ -20,10 +20,9 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import { cn, formatDate } from "@/shared/lib/utils/general-utils";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { localDate, type LocalDate, TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { ToneChip } from "@/features/owner-dashboard/components/ToneChip";
-import { dayWords } from "@/features/trips/components/shared/when-words";
+import { dayWords } from "@/shared/domain/when-words";
 import type { ChipTone } from "@/features/owner-dashboard/owner-presentation";
 import { PAYOUT_METHOD_LABELS } from "@/features/owner-accounts/owner-accounts.constants";
 import type {
@@ -44,10 +43,7 @@ import type { OwnerPayoutSetup, PayoutLine, PayoutRecord } from "../payout.types
 import { ApprovePayoutButton } from "./ApprovePayoutButton";
 import { MarkSentButton } from "./MarkSentButton";
 import { ReleasePayButton } from "./ReleasePayButton";
-
-const money = (cents: number) => formatCentsAsCurrency(cents);
-/** Payouts are recorded on KOS's home clock. */
-const HOME_ZONE = "America/New_York";
+import { formatCents } from "@/shared/money/cents";
 
 const tripDate = (ref: { startsAt: Date; timezone: string }) =>
   formatBoatLocal(ref.startsAt, ref.timezone, "EEE, MMM d");
@@ -227,7 +223,7 @@ export function OwnerPayoutsPanel({
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p className="text-sm text-muted-foreground">
               <span className="text-2xl font-semibold tabular-nums text-foreground">
-                {money(keptByKos.fleet.kosKeepsCents)}
+                {formatCents(keptByKos.fleet.kosKeepsCents)}
               </span>{" "}
               KOS keeps on fleet boats this month · {keptByKos.fleet.trips}{" "}
               {keptByKos.fleet.trips === 1 ? "trip" : "trips"}
@@ -275,7 +271,7 @@ export function OwnerPayoutsPanel({
             <p className="text-sm text-muted-foreground">
               Next payout{" "}
               <span className="font-semibold tabular-nums text-foreground">
-                {money(next.cents)}
+                {formatCents(next.cents)}
               </span>{" "}
               · {payoutDayLabel(next.on, now)}
             </p>
@@ -314,7 +310,7 @@ export function OwnerPayoutsPanel({
                       <TripLabel ref_={ref} fallback={line.boatName} />
                     </p>
                     <span className="text-right text-sm font-semibold tabular-nums text-foreground @xl:row-span-2">
-                      {money(line.position.owedCents)}
+                      {formatCents(line.position.owedCents)}
                     </span>
                     <p className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground @xl:col-span-1 @xl:row-start-2">
                       <span className="tabular-nums">{tripDate(line)}</span>
@@ -419,17 +415,17 @@ export function OwnerPayoutsPanel({
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-semibold text-foreground tabular-nums">
-                      {money(net)}
+                      {formatCents(net)}
                     </p>
                     {p.reversedCents > 0 && p.status !== "REVERSED" ? (
                       <p className="text-xs text-muted-foreground tabular-nums">
-                        {money(p.reversedCents)} reversed
+                        {formatCents(p.reversedCents)} reversed
                       </p>
                     ) : null}
                   </div>
                   <div className="col-span-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span className="tabular-nums">
-                      {dayWords(p.paidAt ?? p.createdAt, HOME_ZONE, now)}
+                      {dayWords(p.paidAt ?? p.createdAt, TEAM_TIMEZONE, now)}
                     </span>
                     <span aria-hidden>·</span>
                     <span>{PAYOUT_METHOD_LABELS[p.method]}</span>
@@ -479,7 +475,7 @@ export function OwnerPayoutsPanel({
               <DialogTitle>Void this payout?</DialogTitle>
               <DialogDescription>
                 {voiding
-                  ? `${money(voiding.amountCents)} by ${PAYOUT_METHOD_LABELS[voiding.method]}, recorded ${formatDate(voiding.paidAt ?? voiding.createdAt)}.`
+                  ? `${formatCents(voiding.amountCents)} by ${PAYOUT_METHOD_LABELS[voiding.method]}, recorded ${formatDate(voiding.paidAt ?? voiding.createdAt)}.`
                   : null}{" "}
                 A correcting row takes it back. Nothing is deleted, so the history shows both, and
                 the trip shows as owed again.

@@ -88,7 +88,6 @@ export function BoatCalendarPanel({
   title = "Calendar",
   readOnly = false,
   legendLabels,
-  className,
 }: {
   boatId: string;
   boatName: string;
@@ -105,7 +104,6 @@ export function BoatCalendarPanel({
   readOnly?: boolean;
   /** The key's words for this reader (the owner's "Booked" for a trip). */
   legendLabels?: Partial<Record<GridItem["kind"], string>>;
-  className?: string;
 }) {
   const doors = given ?? staffDoors(boatId);
   const canBlock = mayBlock && !readOnly;
@@ -249,7 +247,6 @@ export function BoatCalendarPanel({
   return (
     <GlassPanel
       title={title ?? monthName}
-      className={className}
       aside={
         <div className="flex items-center gap-1">
           <MonthLink href={doors.monthHref(shiftGrid(month, "month", -1))} label="Previous month">
@@ -285,7 +282,6 @@ export function BoatCalendarPanel({
           boatId={boatId}
           boatName={boatName}
           timezone={timezone}
-          open
           onOpenChange={(open) => {
             if (!open) setBlocking(null);
           }}

@@ -2,16 +2,18 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatInTimeZone } from "date-fns-tz";
 
 import { updatePolicyAction } from "@/features/app-settings/app-settings.actions";
-import { TEAM_TIMEZONE } from "@/features/inquiries/components/inquiry-presentation";
 import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
 import { EditableField, type EditableFieldSpec } from "@/shared/components/EditableField";
 import { GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import type { Policy } from "@/shared/domain/policy";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { formatCents } from "@/shared/money";
+import { plural } from "@/shared/lib/utils/plural";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { dayWords } from "@/shared/domain/when-words";
+import { formatBps } from "@/shared/money/cents";
 
 type NumberKey = Exclude<keyof Policy, "mailingAddress" | "updatedAt">;
 
@@ -27,15 +29,7 @@ interface Row {
   show: (value: number) => string;
 }
 
-const percent = (bps: number) => `${Number((bps / 100).toFixed(2))}%`;
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-
 /** "Wed, Oct 28", with the year when it isn't this one, in the team's zone (the same on the server and in the browser). */
-function teamDay(at: Date, now: Date): string {
-  const sameYear =
-    formatInTimeZone(at, TEAM_TIMEZONE, "yyyy") === formatInTimeZone(now, TEAM_TIMEZONE, "yyyy");
-  return formatInTimeZone(at, TEAM_TIMEZONE, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
-}
 
 interface Group {
   title: string;
@@ -58,7 +52,7 @@ const GROUPS: Group[] = [
         unit: "percent",
         description:
           "Added to every trip as its own line, on the charter, cleaning and add-ons after any discount.",
-        show: percent,
+        show: formatBps,
       },
       {
         key: "depositBps",
@@ -66,7 +60,7 @@ const GROUPS: Group[] = [
         unit: "percent",
         description:
           "What a guest pays to reserve before the balance is due. 100% means paid in full.",
-        show: percent,
+        show: formatBps,
       },
       {
         key: "balanceDueDays",
@@ -220,7 +214,7 @@ export function AdminSettingsClient({ policy, canEdit }: { policy: Policy; canEd
             New numbers apply to trips priced from now on; each trip keeps the numbers it was priced
             with.{" "}
             {policy.updatedAt
-              ? `Last changed ${teamDay(policy.updatedAt, new Date())}.`
+              ? `Last changed ${dayWords(policy.updatedAt, TEAM_TIMEZONE, new Date())}.`
               : "Nothing has been changed yet."}
           </p>
           <p>

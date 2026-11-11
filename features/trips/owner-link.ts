@@ -1,6 +1,7 @@
 import { authSecret } from "@/shared/lib/auth/auth-secret";
 import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { ownerLinkMatches, ownerLinkToken, type OwnerLinkSeed } from "./domain/owner-link";
+import { isProductionDeployment } from "@/shared/lib/config";
 
 /**
  * The answer link's secret and URLs (PORTALS 7.3). OWNER_LINK_SECRET, else the
@@ -11,10 +12,8 @@ import { ownerLinkMatches, ownerLinkToken, type OwnerLinkSeed } from "./domain/o
 function ownerLinkSecret(): string {
   const secret = process.env.OWNER_LINK_SECRET || authSecret();
   if (secret) return secret;
-  const production = process.env.VERCEL_ENV
-    ? process.env.VERCEL_ENV === "production"
-    : process.env.NODE_ENV === "production";
-  if (production) throw new Error("OWNER_LINK_SECRET (or BETTER_AUTH_SECRET) is not set");
+  if (isProductionDeployment())
+    throw new Error("OWNER_LINK_SECRET (or BETTER_AUTH_SECRET) is not set");
   return "kos-development-owner-links";
 }
 

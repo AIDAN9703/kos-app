@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { formatCentsAsCurrency, formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import { setOwnerPayAction } from "@/features/trips/trip.actions";
+import { formatCents } from "@/shared/money/cents";
 
 /**
  * Use $480: takes the suggested owner pay after a cancellation, a dropped
@@ -18,12 +18,10 @@ export function UseSuggestedPayButton({
   tripId,
   tripBoatId,
   cents,
-  className,
 }: {
   tripId: string;
   tripBoatId: string;
   cents: number;
-  className?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -46,15 +44,9 @@ export function UseSuggestedPayButton({
   }
 
   return (
-    <Button
-      type="button"
-      size="pill"
-      onClick={() => void use()}
-      disabled={busy}
-      className={className}
-    >
+    <Button type="button" size="pill" onClick={() => void use()} disabled={busy}>
       {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-      Use {cents % 100 === 0 ? formatCentsAsWholeDollars(cents) : formatCentsAsCurrency(cents)}
+      Use {formatCents(cents, { showZeroCents: false })}
     </Button>
   );
 }

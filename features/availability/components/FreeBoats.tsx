@@ -19,6 +19,7 @@ import {
   slotRangeLabel,
 } from "../domain/slot";
 import type { BusyBoatCard, FreeBoatCard, FreeBoatsResult, SlotQuery } from "../fleet.types";
+import { plural } from "@/shared/lib/utils/plural";
 
 /**
  * Find a free boat's answer (PORTALS 9.4, 9.5): the free boats, best fit
@@ -104,19 +105,12 @@ const APPROVAL_TONES: Record<ApprovalKind, string> = {
   fleet: "bg-glass-strong text-foreground/85 ring-glass-border",
 };
 
-export function ApprovalChip({
-  approval,
-  className,
-}: {
-  approval: ApprovalKind;
-  className?: string;
-}) {
+export function ApprovalChip({ approval }: { approval: ApprovalKind }) {
   return (
     <span
       className={cn(
         "inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ring-1 ring-inset",
-        APPROVAL_TONES[approval],
-        className
+        APPROVAL_TONES[approval]
       )}
     >
       {OWNER_APPROVAL_LABELS[approval]}
@@ -222,7 +216,7 @@ function Price({
   );
 }
 
-export type FreeBoatsAction =
+type FreeBoatsAction =
   | {
       kind: "link";
       label: string;
@@ -355,10 +349,6 @@ function BusyRow({ boat }: { boat: BusyBoatCard }) {
       </span>
     </li>
   );
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /** "No boat is free for 12 guests on Sat, Nov 21, 10 AM–2 PM.", and the next time something is. */

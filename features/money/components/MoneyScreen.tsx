@@ -4,7 +4,6 @@ import { getCommissionsOwedCents } from "@/features/commissions/commissions.data
 import { GlassHeader, GlassPage } from "@/shared/admin/components/glass";
 import { SegmentedNav } from "@/shared/admin/filters";
 import { AccessDenied } from "@/shared/lib/errors";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { getMoneyReport, getMoneyToCollect, getMoneyToPay } from "../money.data";
 import type { MoneyTab } from "../money.types";
 import { moneyTabHref } from "./money-search-params";
@@ -12,6 +11,7 @@ import { MoneyNote } from "./MoneyRow";
 import { ReportTab } from "./ReportTab";
 import { ToCollectList } from "./ToCollectList";
 import { ToPayList } from "./ToPayList";
+import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 
 type Loaded<T> = { ok: true; data: T } | { ok: false };
 
@@ -32,7 +32,7 @@ async function load<T>(work: Promise<T>, what: string): Promise<Loaded<T>> {
 
 /** A tab's total, in whole dollars like the others: "To collect · $9,804"; nothing at $0. */
 const withTotal = (label: string, cents: number | null) =>
-  cents ? `${label} · ${formatCentsAsCurrency(cents, { showCents: false })}` : label;
+  cents ? `${label} · ${formatCentsAsWholeDollars(cents)}` : label;
 
 /**
  * Money (PORTALS 9.9): To collect, To pay, Commissions and Report, as pill

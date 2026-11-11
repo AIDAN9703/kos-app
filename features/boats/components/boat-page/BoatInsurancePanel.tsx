@@ -1,6 +1,5 @@
 "use client";
 
-import { formatInTimeZone } from "date-fns-tz";
 import { updateBoat } from "@/features/boats/boat.actions";
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
 import { insuranceState, type InsuranceState } from "@/features/boats/domain/boat-page";
@@ -13,11 +12,12 @@ import { localDate } from "@/shared/domain/local-time";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { EditRow, RowField } from "@/shared/components/EditRow";
 import { BoatChip } from "../BoatChips";
+import { dayWords } from "@/shared/domain/when-words";
 
 const CHIP_TONE = { ok: "success", soon: "warning", ended: "danger" } as const;
 
 /** One insurance field saved: the end date as a day on the boat's clock, the details, the policy. */
-export type InsuranceSave = (
+type InsuranceSave = (
   boatId: string,
   patch: {
     insuranceExpiry?: string | null;
@@ -171,12 +171,10 @@ function EndsChip({
   timezone: string;
   now: Date;
 }) {
-  const sameYear =
-    formatInTimeZone(expiry, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
   return (
     <BoatChip tone={CHIP_TONE[state]}>
       {state === "ended" ? "Ended " : ""}
-      {formatInTimeZone(expiry, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy")}
+      {dayWords(expiry, timezone, now)}
     </BoatChip>
   );
 }

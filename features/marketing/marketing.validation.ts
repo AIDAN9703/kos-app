@@ -22,7 +22,7 @@ const contactSchema = z.object({
 });
 
 /** One import file is sent in batches of up to this many contacts. */
-export const IMPORT_BATCH_MAX = 250;
+const IMPORT_BATCH_MAX = 250;
 
 export const importBatchSchema = z.object({
   list: z.string().max(200),

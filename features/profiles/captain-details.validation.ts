@@ -12,9 +12,9 @@ const LICENSE_TYPE_MAX = 120;
 const LICENSE_NUMBER_MAX = 120;
 export const CAPTAIN_NOTES_MAX = 2000;
 /** A captain's own limit: the largest charter boats take about 150. */
-export const MAX_PASSENGERS_LIMIT = 500;
+const MAX_PASSENGERS_LIMIT = 500;
 /** $100,000 a trip: past this it's a typo. */
-export const TRIP_COST_LIMIT_CENTS = 10_000_000;
+const TRIP_COST_LIMIT_CENTS = 10_000_000;
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 

@@ -1,13 +1,11 @@
 import { sql, type SQL } from "drizzle-orm";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * SQL pieces the trip reads share. A trip's money is summed in TypeScript
  * (loadTripMoneyFacts and shared/money), never here: these only find rows and
  * zones.
  */
-
-/** When neither a trip nor its boats know their zone (old rows only). The data migration's fallback too. */
-export const DEFAULT_TIMEZONE = "America/New_York";
 
 /*
  * The fragments below name the outer table's columns in full ("trip"."id"):

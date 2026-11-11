@@ -6,7 +6,10 @@ import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { submitGeneralInquiryAction } from "@/features/inquiries/public-inquiry.actions";
 import { toast } from "@/shared/lib/hooks/use-toast";
-import { requestToBookSchema, type RequestToBookFormData } from "@/shared/lib/validation/inquiry";
+import {
+  requestToBookSchema,
+  type RequestToBookFormData,
+} from "@/features/inquiries/inquiry.validation";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { Container } from "./ui";
 

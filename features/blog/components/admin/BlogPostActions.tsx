@@ -19,7 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { deleteBlogPost } from "@/features/blog/actions/admin-blog-actions";
+import { deleteBlogPost } from "@/features/blog/blog.actions";
 
 /** The post's page actions: view it live, `save` (the form's gold Save), and delete it in the ⋯ menu. */
 export function BlogPostActions({

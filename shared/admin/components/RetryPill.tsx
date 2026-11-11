@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { cn } from "@/shared/lib/utils/general-utils";
 
 /**
  * "Couldn't load this · Retry": how a block that didn't load says so, the
@@ -16,17 +15,13 @@ export function RetryPill({
   onRetry,
   href,
   children = "Couldn't load this",
-  className,
 }: {
   onRetry?: () => void;
   href?: string;
   children?: ReactNode;
-  className?: string;
 }) {
-  const pillClass = cn(
-    "inline-flex min-h-9 max-w-full items-center gap-1.5 self-start rounded-full bg-muted px-4 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground",
-    className
-  );
+  const pillClass =
+    "inline-flex min-h-9 max-w-full items-center gap-1.5 self-start rounded-full bg-muted px-4 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:text-foreground";
   const body = (
     <>
       <span className="min-w-0">{children} ·</span>

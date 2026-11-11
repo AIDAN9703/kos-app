@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from "@/shared/components/ui/dropdown-menu";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { adminInitials } from "@/shared/lib/utils/people-display";
+import { personInitials } from "@/shared/lib/utils/people-display";
 
 /**
  * Who a lead or trip is assigned to, drawn the same on the Trips list, the
@@ -28,16 +28,13 @@ import { adminInitials } from "@/shared/lib/utils/people-display";
  */
 
 /** A staff member's initials in a round chip. */
-export function StaffAvatar({ name, className }: { name: string; className?: string }) {
+export function StaffAvatar({ name }: { name: string }) {
   return (
     <span
       aria-hidden
-      className={cn(
-        "inline-grid size-7 shrink-0 place-items-center rounded-full bg-foreground/10 text-xs font-semibold text-foreground",
-        className
-      )}
+      className="inline-grid size-7 shrink-0 place-items-center rounded-full bg-foreground/10 text-xs font-semibold text-foreground"
     >
-      {adminInitials(name) || "?"}
+      {personInitials(name)}
     </span>
   );
 }

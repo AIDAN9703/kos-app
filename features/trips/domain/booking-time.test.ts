@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkBoatWindow, type BoatRuleFacts } from "@/features/trips/domain/boat-rules";
-import type { BoatBookingOptions, BookableRate } from "../../my-trips.types";
+import type { BoatBookingOptions, BookableRate } from "../my-trips.types";
 import {
   bookingHref,
   clashes,

@@ -8,14 +8,13 @@ import "server-only";
  */
 
 import { db } from "@/database/client";
-import { crewProfiles, users, type crewStatusEnum } from "@/database/schema";
+import { crewProfiles, users } from "@/database/schema";
+import type { CrewStatus } from "@/database/types";
 import { and, asc, eq } from "drizzle-orm";
 import type { PromoteCrewFormInput } from "@/features/profiles/promote-crew.validation";
 import { addUserRole, hasRoleSql, notDeactivatedSql } from "@/features/users/user-access.service";
 import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { UserFacingError } from "@/shared/lib/errors";
-
-type CrewStatus = (typeof crewStatusEnum.enumValues)[number];
 
 /** Already crew, while they hold the role: Make crew refuses these. */
 const NON_PROMOTABLE_CREW_STATUSES = new Set<CrewStatus>(["ACTIVE", "ON_LEAVE", "SUSPENDED"]);
@@ -36,14 +35,7 @@ class CrewProfileService {
       })
       .from(crewProfiles)
       .innerJoin(users, eq(crewProfiles.userId, users.id))
-      .where(
-        and(
-          eq(crewProfiles.status, "ACTIVE"),
-          eq(users.status, "ACTIVE"),
-          hasRoleSql("crew"),
-          notDeactivatedSql()
-        )
-      )
+      .where(and(eq(crewProfiles.status, "ACTIVE"), hasRoleSql("crew"), notDeactivatedSql()))
       .orderBy(asc(users.lastName), asc(users.firstName))
       .limit(200);
   }

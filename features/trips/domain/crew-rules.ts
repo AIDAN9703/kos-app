@@ -9,7 +9,7 @@ import type { RuleViolation } from "@/shared/lib/errors";
  * through captainViolations; setCrew checks each person it adds. Pure.
  */
 
-export type BoatJob = "captain" | "crew";
+type BoatJob = "captain" | "crew";
 
 /** A login as these checks read it. */
 export interface WorkerFacts {

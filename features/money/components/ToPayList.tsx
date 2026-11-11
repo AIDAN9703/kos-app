@@ -20,8 +20,10 @@ import type {
   ToPayVM,
   ZelleRow,
 } from "../money.types";
-import { dayLabel, money, MoneyChip, MoneyGroup, MoneyRow, RowLink } from "./MoneyRow";
+import { dayLabel, MoneyChip, MoneyGroup, MoneyRow, RowLink } from "./MoneyRow";
 import { UseSuggestedPayButton } from "./UseSuggestedPayButton";
+import { plural } from "@/shared/lib/utils/plural";
+import { formatCents } from "@/shared/money/cents";
 
 const GROUPS: Record<PayGroupKey, { title: string; tone: "warn" | "ok" | "info" | "bad" }> = {
   ZELLE: { title: "Send by Zelle", tone: "warn" },
@@ -43,8 +45,6 @@ const STRIPE_BALANCE_URL = "https://dashboard.stripe.com/balance/overview";
 /** The owner face (PORTALS 3.4: owner records live under People). */
 const ownerHref = (id: string) => `/admin/people/owners/${id}`;
 const tripHref = (id: string) => `/admin/trips/${id}`;
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** In place of Mark sent for someone who can't send it. */
 const SUPER_ADMIN_SENDS = "A super admin sends it";
@@ -274,8 +274,8 @@ function StripeShort({ row }: { row: StripeShortRow }) {
     <MoneyRow
       href={STRIPE_BALANCE_URL}
       external
-      title={`Stripe balance is ${money(row.shortCents)} short for ${dayLabel(row.runOn, "EEEE")}'s direct deposits`}
-      sub={`${money(row.dueCents)} due ${dayLabel(row.runOn)} · ${money(row.availableCents)} available`}
+      title={`Stripe balance is ${formatCents(row.shortCents)} short for ${dayLabel(row.runOn, "EEEE")}'s direct deposits`}
+      sub={`${formatCents(row.dueCents)} due ${dayLabel(row.runOn)} · ${formatCents(row.availableCents)} available`}
       action={
         <Button asChild size="pill">
           <a href={STRIPE_BALANCE_URL} target="_blank" rel="noopener noreferrer">

@@ -5,7 +5,7 @@ import { OPEN_STAGES, type TripStage } from "@/shared/domain/values";
  * Pure.
  */
 
-export interface ClientTripFacts {
+interface ClientTripFacts {
   tripId: string;
   stage: TripStage;
   /** Its first boat's start; null with no boat on it. */

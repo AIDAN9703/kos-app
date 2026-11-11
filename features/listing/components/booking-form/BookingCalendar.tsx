@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { format, startOfDay, startOfMonth } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { DayPicker } from "react-day-picker";
-import { parseDayStatuses } from "@/features/trips/components/book/booking-time";
+import { parseDayStatuses } from "@/features/trips/domain/booking-time";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 type DayStatus = "partial" | "busy";

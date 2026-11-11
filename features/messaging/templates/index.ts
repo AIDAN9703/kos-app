@@ -265,9 +265,7 @@ const TEMPLATES: { [K in TemplateName]: (data: TemplateData[K]) => Built } = {
   ...ownerTemplates,
 };
 
-/** Every template name, for checking a stored message row before a retry renders it. */
-export const TEMPLATE_NAMES = Object.keys(TEMPLATES) as TemplateName[];
-
+/** For checking a stored message row's template before a retry renders it. */
 export function isTemplateName(name: string): name is TemplateName {
   return Object.hasOwn(TEMPLATES, name);
 }

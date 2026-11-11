@@ -9,9 +9,7 @@ import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/components/ui/avatar";
 import { diffDays } from "@/shared/domain/local-time";
 import { cn, formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import {
-  formatBps,
   pillKeyNumber,
   type PeoplePill,
   type PersonRole,
@@ -20,9 +18,10 @@ import {
 import type { PaidBy, PeopleListItem } from "../people.types";
 import { calendarDayWords, dayWords, telHref } from "./people-presentation";
 import { PersonRoleChips, PersonTag } from "./PersonRoleChips";
+import { formatBps } from "@/shared/money/cents";
+import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 
 const col = createColumnHelper<PeopleListItem>();
-const usd = (cents: number) => formatCentsAsCurrency(cents, { showCents: false });
 
 /** Hidden on phones: the person cell carries the phone there. */
 const WIDE = { headerClassName: "hidden md:table-cell", cellClassName: "hidden md:table-cell" };
@@ -202,7 +201,7 @@ function columnsFor(
           meta: WIDE,
           cell: ({ row }) =>
             row.original.guest?.bookedCents ? (
-              <Num>{usd(row.original.guest.bookedCents)}</Num>
+              <Num>{formatCentsAsWholeDollars(row.original.guest.bookedCents)}</Num>
             ) : (
               <Muted>—</Muted>
             ),
@@ -244,7 +243,9 @@ function columnsFor(
           meta: meta("owedNow"),
           cell: ({ row }) =>
             row.original.ownerInfo?.owedNowCents ? (
-              <Num className="font-medium">{usd(row.original.ownerInfo.owedNowCents)}</Num>
+              <Num className="font-medium">
+                {formatCentsAsWholeDollars(row.original.ownerInfo.owedNowCents)}
+              </Num>
             ) : (
               <Muted>—</Muted>
             ),
@@ -327,8 +328,11 @@ function columnsFor(
           cell: ({ row }) => {
             const b = row.original.brokerInfo;
             if (b?.notEarning) return <Muted>Doesn&apos;t earn</Muted>;
-            const rate = formatBps(b?.commissionBps ?? null);
-            return rate ? <Num>{rate}</Num> : <Muted>Not set</Muted>;
+            return b && b.commissionBps !== null ? (
+              <Num>{formatBps(b.commissionBps)}</Num>
+            ) : (
+              <Muted>Not set</Muted>
+            );
           },
         }),
         col.display({
@@ -337,7 +341,7 @@ function columnsFor(
           meta: WIDE,
           cell: ({ row }) =>
             row.original.brokerInfo?.owedCents ? (
-              <Num>{usd(row.original.brokerInfo.owedCents)}</Num>
+              <Num>{formatCentsAsWholeDollars(row.original.brokerInfo.owedCents)}</Num>
             ) : (
               <Muted>—</Muted>
             ),
@@ -348,7 +352,7 @@ function columnsFor(
           meta: WIDE,
           cell: ({ row }) =>
             row.original.brokerInfo?.paidThisYearCents ? (
-              <Num>{usd(row.original.brokerInfo.paidThisYearCents)}</Num>
+              <Num>{formatCentsAsWholeDollars(row.original.brokerInfo.paidThisYearCents)}</Num>
             ) : (
               <Muted>—</Muted>
             ),

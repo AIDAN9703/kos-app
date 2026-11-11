@@ -9,7 +9,7 @@ import { PortalLogo } from "./PortalLogo";
 import { PortalSwitcher } from "./PortalSwitcher";
 import { TopBand } from "./TopBand";
 
-export interface PortalPage {
+interface PortalPage {
   href: string;
   label: string;
   icon: LucideIcon;

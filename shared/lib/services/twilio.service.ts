@@ -5,6 +5,7 @@
  */
 
 import { formatPhoneNumberE164 } from "../utils/general-utils";
+import { isProductionDeployment } from "@/shared/lib/config";
 
 /** Every text ends with this. Twilio itself handles STOP and HELP replies. */
 const STOP_LINE = "Reply STOP to opt out.";
@@ -19,11 +20,7 @@ const TWILIO_OPTED_OUT = 21610;
  * sign-in codes follow the same rule, but aren't logged: Twilio makes the code.
  * Read on every call, so a test or a redeploy changes it without a restart.
  */
-const smsIsLive = () =>
-  process.env.ALLOW_REAL_SMS === "1" ||
-  (process.env.VERCEL_ENV
-    ? process.env.VERCEL_ENV === "production"
-    : process.env.NODE_ENV === "production");
+const smsIsLive = () => process.env.ALLOW_REAL_SMS === "1" || isProductionDeployment();
 
 /** What the sign-in screen says when Verify is off (outside production). */
 const TEXT_CODES_OFF =
@@ -95,16 +92,14 @@ export async function sendSms(
 }
 
 /**
- * Sends a verification code to the provided phone number. Outside production
+ * Texts a verification code to the provided phone number. Outside production
  * without ALLOW_REAL_SMS=1 nothing is sent, and the error says so (smsIsLive).
  *
  * @param phoneNumber - The phone number to send the verification code to
- * @param channel - The channel to use for verification (sms, call, email, whatsapp)
  * @returns A promise that resolves to the Twilio API response
  */
 export const sendVerification = async (
-  phoneNumber: string,
-  channel: "sms" | "call" | "email" | "whatsapp" = "sms"
+  phoneNumber: string
 ): Promise<{ success: boolean; error?: string; sid?: string }> => {
   try {
     if (!smsIsLive()) {
@@ -133,7 +128,7 @@ export const sendVerification = async (
         },
         body: new URLSearchParams({
           To: formattedPhoneNumber,
-          Channel: channel,
+          Channel: "sms",
         }).toString(),
       }
     );

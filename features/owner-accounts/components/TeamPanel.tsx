@@ -25,7 +25,7 @@ import { OWNER_ROLE_LABELS } from "../owner-accounts.constants";
 import type { OwnerAccountRole, OwnerTeam } from "../owner-accounts.types";
 
 /** What the panel can do; each page passes its own (admin or the owner portal). */
-export interface TeamActions {
+interface TeamActions {
   invite: (input: { email: string; role: OwnerAccountRole }) => Promise<ActionResponse<boolean>>;
   resend: (inviteId: string) => Promise<ActionResponse<boolean>>;
   cancel: (inviteId: string) => Promise<ActionResponse<void>>;
@@ -44,17 +44,15 @@ type Confirming =
   | { kind: "invite"; id: string; email: string };
 
 /**
- * The people in an owner and the invites still open, as hairline rows. With
- * `canManage`, invite, change roles (Owner or Manager pills) and remove;
- * without it, read-only. Removing someone or withdrawing an invite asks first.
- * `readOnly` is an admin's "Open as owner": the same read-only rows, and the
- * title row says so. `memberHrefBase` makes each name a link to that path plus
+ * The people in an owner and the invites still open, as hairline rows:
+ * invite, change roles (Owner or Manager pills) and remove. Removing someone
+ * or withdrawing an invite asks first. `readOnly` is an admin's "Open as
+ * owner": the same rows, read-only, and the title row says so. `memberHrefBase` makes each name a link to that path plus
  * their user id (the admin's person page); text, since a server page passes it.
  */
 export function TeamPanel({
   team,
   actions,
-  canManage: mayManage,
   readOnly = false,
   currentUserId,
   suggestedEmail,
@@ -63,7 +61,6 @@ export function TeamPanel({
 }: {
   team: OwnerTeam;
   actions: TeamActions;
-  canManage: boolean;
   readOnly?: boolean;
   /** Labels the signed-in person "You". */
   currentUserId?: string;
@@ -73,7 +70,7 @@ export function TeamPanel({
   /** "/admin/people/": each name links to their person page. */
   memberHrefBase?: string;
 }) {
-  const canManage = mayManage && !readOnly;
+  const canManage = !readOnly;
   const router = useRouter();
   const { toast } = useToast();
   const [pending, startTransition] = useTransition();

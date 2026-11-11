@@ -94,7 +94,7 @@ export async function approveListing(
 }
 
 /** What an event row records of one rate (before/after). */
-export interface RateSnapshot {
+interface RateSnapshot {
   id: string;
   unit: RateUnit;
   quantity: number;

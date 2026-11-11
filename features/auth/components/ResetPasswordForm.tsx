@@ -15,7 +15,7 @@ import { DEACTIVATED_MESSAGE, isDeactivatedCode } from "../deactivated";
 import { AuthCard } from "./AuthCard";
 
 /** A good link (features/auth/reset-link.data.ts): its token, and whose it is. */
-export interface ResetLinkProps {
+interface ResetLinkProps {
   token: string;
   email: string;
   /** A login an admin made that has never signed in, choosing its first password. */

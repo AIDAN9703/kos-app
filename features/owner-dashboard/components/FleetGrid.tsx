@@ -45,7 +45,7 @@ function PhotoChip({
 }
 
 /** The listing chip over a boat photo (Live, Draft, With KOS…). */
-export function StatusChip({ boat, className }: { boat: OwnerBoat; className?: string }) {
+function StatusChip({ boat, className }: { boat: OwnerBoat; className?: string }) {
   const chip = listingChip(boat);
   return (
     <PhotoChip tone={chip.tone} className={className}>

@@ -21,7 +21,6 @@ export function DollarField({
   placeholder = "0.00",
   id,
   ariaLabel = "Amount",
-  className,
 }: {
   label?: string;
   value: string;
@@ -31,7 +30,6 @@ export function DollarField({
   id?: string;
   /** What a field without a label is, for screen readers. */
   ariaLabel?: string;
-  className?: string;
 }) {
   const invalid = value.trim() !== "" && inputToCents(value) === null;
   const error = invalid ? "Enter an amount like 1250 or 1250.50." : null;
@@ -50,14 +48,14 @@ export function DollarField({
   );
   if (!label) {
     return (
-      <div className={cn("space-y-1.5", className)}>
+      <div className="space-y-1.5">
         {input}
         {error ? <p className="text-xs text-destructive">{error}</p> : null}
       </div>
     );
   }
   return (
-    <Field label={label} htmlFor={id} hint={hint} error={error} className={className}>
+    <Field label={label} htmlFor={id} hint={hint} error={error}>
       {input}
     </Field>
   );

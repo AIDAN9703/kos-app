@@ -27,7 +27,6 @@ export function PortalSwitcher({
   subtitle,
   href,
   nameOnlyOnPhone = false,
-  className,
 }: {
   current: PortalKey;
   /** What this person may open (portalsFor). */
@@ -37,7 +36,6 @@ export function PortalSwitcher({
   href: string;
   /** Below sm, the name alone: no line under it. */
   nameOnlyOnPhone?: boolean;
-  className?: string;
 }) {
   // The name the switcher's menu uses too (PORTAL_LINKS), so the two can't drift.
   const title = PORTAL_LINKS[current].label;
@@ -63,10 +61,7 @@ export function PortalSwitcher({
     return (
       <Link
         href={href}
-        className={cn(
-          "min-w-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          className
-        )}
+        className="min-w-0 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {words}
       </Link>
@@ -78,10 +73,7 @@ export function PortalSwitcher({
         <button
           type="button"
           aria-label={`${title}: switch portal`}
-          className={cn(
-            "-mx-2 min-w-0 rounded-xl px-2 py-1 outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring",
-            className
-          )}
+          className="-mx-2 min-w-0 rounded-xl px-2 py-1 outline-none transition-colors hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring"
         >
           {words}
         </button>

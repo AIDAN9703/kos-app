@@ -91,6 +91,6 @@ async function dispatch(event: Stripe.Event): Promise<void> {
       }
       return;
     default:
-      console.log(`[Webhook] Unhandled event type: ${event.type}`);
+      console.info(`[Webhook] Unhandled event type: ${event.type}`);
   }
 }

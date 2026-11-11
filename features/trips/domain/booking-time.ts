@@ -5,7 +5,7 @@ import {
   minutesAfterLocalMidnight,
   type LocalDate,
 } from "@/shared/domain/local-time";
-import type { BoatBookingOptions, BookableRate } from "../../my-trips.types";
+import type { BoatBookingOptions, BookableRate } from "../my-trips.types";
 
 /**
  * The booking form's time rules, in the boat's region time zone (pure, so the

@@ -17,7 +17,7 @@ const ENV_VAR = "CALENDAR_FEED_SECRET";
 /** Filter knobs the HMAC binds — same list as `verifyFeedToken` reads. */
 const SIGNED_KEYS = ["scope", "boatId", "captainId"] as const;
 
-export type FeedScope = "bookings";
+type FeedScope = "bookings";
 
 interface FeedTokenInput {
   /** What kind of feed this token authorizes. Today only `bookings` exists. */

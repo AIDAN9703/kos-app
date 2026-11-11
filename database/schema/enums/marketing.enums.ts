@@ -5,5 +5,4 @@ export const marketingCampaignStatusEnum = pgEnum("MarketingCampaignStatus", [
   "DRAFT",
   "SCHEDULED",
   "SENT",
-  "CANCELLED",
 ]);

@@ -50,7 +50,8 @@ export const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
   `<table>_<column>_valid` built with `oneOf`. The lists live once, in
   `shared/domain/values.ts`. **No new pg enums.**
 - **Kept pg enums.** `PreferredTimeOfDay`, `ContactMethod`, `InboundEmailParseStatus`
-  and `OwnerPayoutMethod` (on `owner_account`) are kept and reused as they are.
+  and `OwnerPayoutMethod` (on `owner_account`; 0102 drops its `OUTSIDE_APP`) are kept and
+  reused as they are.
 - **Ids and times.** Ids are `uuid` with `defaultRandom()`. Times are
   `timestamptz` read as `Date`. Calendar dates are `date` read as strings ("YYYY-MM-DD").
 - **Files.** One table per `database/schema/tables/<camelName>.table.ts`, as today.
@@ -115,7 +116,7 @@ export const RATE_UNITS = ["HOUR", "DAY", "WEEK"] as const;
 export const ACTOR_KINDS = ["STAFF", "GUEST", "OWNER", "STRIPE", "CRON", "SYSTEM"] as const;
 export const MESSAGE_CHANNELS = ["EMAIL", "SMS"] as const;
 export const MESSAGE_STATUSES = ["SENDING", "SENT", "SKIPPED", "FAILED"] as const;
-export const COMMISSION_ROLES = ["BROUGHT", "WORKED"] as const;
+export const COMMISSION_ROLES = ["BROUGHT"] as const; // 0102 drops WORKED
 export const COMMISSION_STATUSES = ["OWED", "PAID", "CANCELLED"] as const;
 export const COMMISSION_PAID_VIAS = ["ZELLE", "PAYROLL"] as const;                         // commission.paid_via
 // The owner's answer (PORTALS 7, 12.1).
@@ -700,8 +701,7 @@ export const boatRates = pgTable("boat_rate", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 }, (t) => [
-  unique("boat_rate_length_unique").on(t.boatId, t.unit, t.quantity),
-  index("boat_rate_boat_idx").on(t.boatId),
+  unique("boat_rate_length_unique").on(t.boatId, t.unit, t.quantity), // serves boat_id lookups too (0102)
   check("boat_rate_unit_valid", oneOf(t.unit, RATE_UNITS)),
   check("boat_rate_quantity", sql`${t.quantity} > 0`),
   check("boat_rate_money", sql`${t.guestPriceCents} >= 0 AND coalesce(${t.ownerNetCents}, 0) >= 0`),
@@ -828,19 +828,19 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 
 ## 5. Existing tables
 
-| Table | Verdict | Change (TS and 0085, unless marked 0087, 0088, 0089, 0094, 0096, 0098 or 0100) |
+| Table | Verdict | Change (TS and 0085, unless marked 0087, 0088, 0089, 0094, 0096, 0098, 0100 or 0102) |
 |---|---|---|
 | `boat` | kept, changed | <ul><li>**Adds:**<ul><li>`region_id text` FK `region` restrict, null</li><li>`cleaning_fee_cents bigint` (CHECK ≥ 0)</li><li>`operating_start_minute smallint`, `operating_end_minute smallint`: minutes after local midnight, both null = no limit. CHECK `boat_operating_hours`: both null, or `0 ≤ start < end ≤ 1440`.</li><li>`advance_notice_hours integer` (CHECK ≥ 0)</li><li>`feed_token_version integer NOT NULL DEFAULT 1`</li></ul></li><li>**In 0087, after the backfill:** `markup_percent` becomes `NOT NULL DEFAULT 15` (the 0..50 CHECK is kept), and CHECK `boat_live_requires_region`: `NOT active OR region_id IS NOT NULL`.</li><li>**Dropped in 0088:** `deposit_amount`, `cleaning_fee`, `currency`, `timezone`, `advance_booking_days`.</li><li>**In 0089:** `location` becomes `geometry(Point,4326)`, the type the TS has (§6).</li><li>**Dropped in 0094:** `showers`, `range`, `available_destinations`, `special_instructions`, `minimum_charter_days`, `crew_required`, `crew_included` (empty, or true on every boat: every boat comes with its captain and crew).</li><li>**Dropped in 0098:** `owner_approval` (0091's Ask or Pre-approved) with its checks: every booking asks the owner.</li><li>**Dropped in 0100:** `average_rating`, `total_reviews` (never set; the site shows Google reviews).</li><li>`capacity` is the legal passenger limit (3.5). `listing_status` and its CHECK stay. Only the review queue screen goes.</li></ul> |
 | `app_setting` | kept, grows | <ul><li>**Adds (integers, NOT NULL, with defaults and range CHECKs):**<ul><li>`deposit_bps` 5000 (0..10000)</li><li>`balance_due_days` 7 (0..60)</li><li>`quote_hold_hours` 48 (1..336)</li><li>`balance_reminder_days` 3 (0..30)</li><li>`not_confirmed_alert_hours` 48 (1..336)</li><li>`broker_max_discount_bps` 1000 (0..10000); dropped with its CHECK in 0094 (brokers may not discount since 2026-11-03)</li><li>`price_rounding_cents` 500 (1..10000)</li></ul></li><li>CHECK `app_setting_service_fee_range` (0..2000) on the existing `service_fee_bps`.</li><li>0086 inserts row 1 if it's missing, and sets `service_fee_fixed_cents = 0`. 0088 drops that column.</li></ul> |
 | `add_on` | kept, changed | Adds `default_cost_cents bigint` (≥ 0) and `vendor text`. |
-| `boat_add_on` | kept, changed | Adds `cost_cents bigint` (≥ 0). |
-| `captain_profile` | kept, changed | Adds `default_trip_cost_cents bigint` (≥ 0). 0100 drops the wish-list fields nothing reads or writes: `emergency_contact_name`, `emergency_contact_phone`, `city`, `state`, `zip` (with `captain_profile_location_idx`), `license_image_url`, `certifications`, `specialties`, `languages`, `bio`, `preferred_boat_types`, `availability`, `agreement_signed`, `agreement_signed_at` and `total_trips_completed` (always 0; the captain's page counts real trips). |
+| `boat_add_on` | kept, changed | Adds `cost_cents bigint` (≥ 0). 0102 drops `boat_add_on_boat_idx` (the unique key on `boat_id, add_on_id` covers it). |
+| `captain_profile` | kept, changed | Adds `default_trip_cost_cents bigint` (≥ 0). 0100 drops the wish-list fields nothing reads or writes: `emergency_contact_name`, `emergency_contact_phone`, `city`, `state`, `zip` (with `captain_profile_location_idx`), `license_image_url`, `certifications`, `specialties`, `languages`, `bio`, `preferred_boat_types`, `availability`, `agreement_signed`, `agreement_signed_at` and `total_trips_completed` (always 0; the captain's page counts real trips). 0102 drops `captain_profile_license_expiry_idx` (the expiry is only read, never searched on). |
 | `review` | dropped in 0100 | Added `trip_id uuid` FK `trip` set null, with `review_trip_idx`; 0088 dropped `booking_id`. No rows and no code: the site shows Google reviews. |
-| `inbound_email` | kept, changed | Adds `inquiry_id uuid` FK `inquiry` set null, with `inbound_email_inquiry_idx`. 0088 drops `deal_id`. 0094 drops `received_at` (always the same as `created_at`). |
-| `user` | kept, changed | Adds `two_factor_enabled boolean NOT NULL DEFAULT false` (unused since 2026-11-02). 0088 drops `marketing_emails_enabled` (moved to customer consent) and `stripe_customer_id` (moved to customer). 0094 drops `two_factor_enabled`, `username` (with its unique key and `user_search_username_idx`), `email_notifications` and `sms_notifications` (and the `NotificationPreference` enum), and `address`, `state`, `postal_code`, `country` (`city` and `bio` stay), plus the indexes `email_idx` (a duplicate of the unique key) and `user_search_name_idx`. 0096 adds `first_signed_in_at timestamptz` (null: never signed in), which isn't one of Better Auth's user fields. 0100 drops `terms_accepted_at` and `privacy_policy_accepted_at` (nothing ever set them). |
+| `inbound_email` | kept, changed | Adds `inquiry_id uuid` FK `inquiry` set null, with `inbound_email_inquiry_idx`. 0088 drops `deal_id`. 0094 drops `received_at` (always the same as `created_at`). 0102 drops `inbound_email_parse_status_idx` (nothing filters on it). |
+| `user` | kept, changed | Adds `two_factor_enabled boolean NOT NULL DEFAULT false` (unused since 2026-11-02). 0088 drops `marketing_emails_enabled` (moved to customer consent) and `stripe_customer_id` (moved to customer). 0094 drops `two_factor_enabled`, `username` (with its unique key and `user_search_username_idx`), `email_notifications` and `sms_notifications` (and the `NotificationPreference` enum), and `address`, `state`, `postal_code`, `country` (`city` and `bio` stay), plus the indexes `email_idx` (a duplicate of the unique key) and `user_search_name_idx`. 0096 adds `first_signed_in_at timestamptz` (null: never signed in), which isn't one of Better Auth's user fields. 0100 drops `terms_accepted_at` and `privacy_policy_accepted_at` (nothing ever set them). 0102 drops `status` with `status_idx` and the `UserStatus` enum: only the default was ever written, and `banned` switches a login off. |
 | `session` | kept, changed | Adds `two_factor_verified_at timestamptz` (unused since 2026-11-02; 0094 drops it). |
 | `blog_post` | kept, changed | 0094 drops `blog_post_slug_idx` (a duplicate of the unique key) and the author, featured, category and created indexes; `blog_post_status_idx` and `blog_post_published_idx` stay. |
-| `owner_account`, `owner_account_member`, `owner_account_invite`, `crew_profile`, `boat_make`, `boat_model`, `marketing_campaign`, `stripe_event`, `boat_external_calendar`, `boat_external_calendar_event`, `account`, `auth_verification`, `rate_limit` | kept as is | 0087 rewrites `marketing_campaign.audience` to the new customer sources (§8.13). |
+| `owner_account`, `owner_account_member`, `owner_account_invite`, `crew_profile`, `boat_make`, `boat_model`, `marketing_campaign`, `stripe_event`, `boat_external_calendar`, `boat_external_calendar_event`, `account`, `auth_verification`, `rate_limit` | kept as is | 0087 rewrites `marketing_campaign.audience` to the new customer sources (§8.13). 0102 drops the campaign status `CANCELLED` (cancelling a schedule makes it a draft again), the owner payout method `OUTSIDE_APP` (`owner_payout.method` is text and keeps it), and `boat_model_make_idx` and `stripe_event_type_idx`. |
 | `payment` | replaced | Renamed `legacy_payment` (0084), copied into `payment`, `refund` and `dispute`, dropped in 0088 |
 | `owner_payout` | replaced (same ids) | Renamed `legacy_owner_payout` (0084), copied into the new `owner_payout`, dropped in 0088 |
 | `boat_pricing_tier` | replaced (same ids) | → `boat_rate`, dropped in 0088 |
@@ -873,6 +873,7 @@ ALTER TABLE "busy_time" ADD CONSTRAINT "busy_time_no_overlap"
 | `0099_payout_release.sql` | generated, the basis default set by hand | Batch 9 (2026-11-10) | (none) | Money out waits for a super admin (BUSINESS-RULES 2.6, 11.2, 11.9; Luke's B37, B39, B42). `trip_boat.owner_pay_released_at` (timestamptz) and `owner_pay_released_by_user_id` (FK `user` set null): a super admin's Release, which stands while `owner_pay_set_at` isn't later. `owner_account.approved_zelle_contact`, `approved_stripe_account_id`, `approved_bank_last4` (text), `payout_approved_at` (timestamptz) and `payout_approved_by_user_id` (FK `user` set null): what a super admin approved last; a Zelle or bank that differs waits. `commission.basis` (text NOT NULL, `TRIP_PRICE` or `KOS_KEEPS`, CHECK `commission_basis_valid`): what the rate is a share of. The column is added with default `KOS_KEEPS`, so every row already written keeps its basis, then the default becomes `TRIP_PRICE`. Nothing is released or approved by it. On a branch of the trial: the one commission row (cancelled) is `KOS_KEEPS`; `db:schema-check` no diff, no drift. Applied to the trial (`redesign`) 2026-11-10. |
 | `0100_unused_schema.sql` | generated, a data guard added by hand | the clean-up after the people and roles plan (2026-11-10) | (none) | Schema nothing reads or writes (SCHEMA-REVIEW section 5, "Your call"; Aidan's "get rid of ... any schema", 2026-11-09): the `review` table (without CASCADE), `boat.average_rating` and `total_reviews`, `user.terms_accepted_at` and `privacy_policy_accepted_at`, and the captain profile's wish-list fields with `captain_profile_location_idx` (§5). Its first statement refuses the whole run when any of them holds data (a review, a rating, a terms date, a captain detail), so a database with real data keeps it until someone decides. On the trial all of them were empty. Applied to the trial (`redesign`) 2026-11-10. |
 | `0101_terms_accepted.sql` | generated | terms acceptance (2026-11-10) | (none) | Agreeing to the terms is recorded per trip (SCHEMA-REVIEW 4.9, BUSINESS-RULES 8.7): `trip.terms_accepted_at` (timestamptz), `terms_version` (text: `TERMS_VERSION` in `shared/domain/terms.ts`, the terms page's effective date, `2025-05-22` today), `terms_accepted_by_user_id` (FK `user` set null), `terms_accepted_ip` and `terms_accepted_user_agent` (text, null when the request didn't carry them), with CHECK `trip_terms_pair` (a time has a version, and the other way round). Written once per trip by `recordTermsAccepted`, never overwritten. No backfill: no tick was ever kept, so existing trips stay empty and their guest is asked at the next payment. On a branch of the trial: `db:schema-check` no diff. Applied to the trial (`redesign`) 2026-11-10. |
+| `0102_unused_values.sql` | generated, a data guard added by hand | clean-up (2026-11-10) | (none) | Values and indexes nothing uses (SCHEMA-REVIEW 4.6 and section 5): `user.status` with `status_idx` and the `UserStatus` enum; the campaign status `CANCELLED` and the owner payout method `OUTSIDE_APP` (both pg enums rebuilt without them); the commission role `WORKED` (`commission_role_valid` becomes `BROUGHT` only); the indexes `boat_rate_boat_idx`, `boat_add_on_boat_idx` and `boat_model_make_idx` (each a unique key's leading column), and `stripe_event_type_idx`, `inbound_email_parse_status_idx` and `captain_profile_license_expiry_idx` (no query filters or sorts on them). The first statement refuses the run if any row holds a value that goes (prod's one INACTIVE login, for one). |
 
 The runner (ARCHITECTURE 12.1) applies 0084–0087 as **one transaction**. A failed check
 anywhere rolls back the rename too. 0088 is a group of its own (`drop-legacy`), so it
@@ -986,18 +987,9 @@ The TS for the two legacy tables must match the result:
 Then `schema-sync rebaseline 0084`, and `schema-sync drift` on the branch must be quiet
 for the two tables.
 
-**The codemod** (7 files): imports become `legacyPayments as payments` and
-`legacyOwnerPayouts as ownerPayouts`, and raw SQL becomes `legacy_payment`:
-- `features/payments/payment.service.ts` (line 70)
-- `features/payments/stripe-settlement.service.ts`
-- `features/bookings/services/booking.service.ts` (lines 760, 766, 994, 999, 1005, 1702,
-  1714, 1722, 1727, 1735, 1743)
-- `features/bookings/services/confirm-paid-booking.service.ts`
-- `features/admin/dashboard.service.ts`
-- `features/profile/profile.service.ts`
-- `features/owner-accounts/owner-payouts.service.ts` (line 294)
-
-Also `database/schema/relations/ownerAccounts.relations.ts`.
+**The codemod.** W1's codemod renamed the old services' imports to `legacyPayments as
+payments` and `legacyOwnerPayouts as ownerPayouts`, and their raw SQL to `legacy_payment`.
+Those files were later deleted or rebuilt on the new model.
 
 ### 7.2 Late constraints (the end of 0087)
 

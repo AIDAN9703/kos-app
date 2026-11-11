@@ -10,7 +10,7 @@ export const LEAD_QUIET_DAYS = 21;
 
 const DAY_MS = 86_400_000;
 
-export type StaleLeadWhy = "QUIET" | "DATE_PASSED";
+type StaleLeadWhy = "QUIET" | "DATE_PASSED";
 
 export interface StaleLeadFacts {
   status: InquiryStatus;

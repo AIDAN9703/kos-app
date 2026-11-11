@@ -11,15 +11,13 @@ export function Section({
   title,
   icon,
   children,
-  className,
 }: {
   title: string;
   icon?: React.ReactNode;
   children: React.ReactNode;
-  className?: string;
 }) {
   return (
-    <section className={className}>
+    <section>
       <div className="mb-4 flex items-center gap-2.5">
         {icon && (
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/[0.07] text-primary">

@@ -5,13 +5,9 @@ import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { PAYMENT_STATUS_LABELS } from "@/features/trips/trip-presentation";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
+import { dayWords } from "@/shared/domain/when-words";
 
 /** "Wed, Oct 28", with the year only when it isn't this year's (on the trip's clock). */
-function dayLabel(at: Date, timezone: string, now: Date): string {
-  const sameYear =
-    formatInTimeZone(at, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
-  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
-}
 
 /**
  * Trips (PORTALS 9.8): the boat's next open trips, each opening its trip
@@ -59,7 +55,7 @@ export function BoatTripsPanel({
                     {place ? (
                       <>
                         <span className="font-semibold text-foreground">
-                          {dayLabel(place.startsAt, t.timezone, now)}
+                          {dayWords(place.startsAt, t.timezone, now)}
                         </span>
                         <span className="text-muted-foreground">
                           {formatInTimeZone(place.startsAt, t.timezone, "h:mm a")}

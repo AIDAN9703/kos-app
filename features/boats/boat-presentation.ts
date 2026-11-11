@@ -5,7 +5,7 @@ import type { BlockKind, RateUnit, RegionId } from "@/shared/domain/values";
  * the four 0086 seeds; the region table's CHECK allows no others.
  */
 
-export const REGION_OPTIONS: readonly { id: RegionId; name: string; timezone: string }[] = [
+const REGION_OPTIONS: readonly { id: RegionId; name: string; timezone: string }[] = [
   { id: "miami", name: "Miami", timezone: "America/New_York" },
   { id: "chicago", name: "Chicago", timezone: "America/Chicago" },
   { id: "connecticut", name: "Connecticut", timezone: "America/New_York" },

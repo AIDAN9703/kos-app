@@ -3,10 +3,11 @@ import { CommissionLineRow } from "@/features/commissions/components/CommissionL
 import { getMyEarnings } from "@/features/commissions/commissions.data";
 import { earningsRate } from "@/features/commissions/domain/broker-rates";
 import { owedWords } from "@/features/commissions/domain/commission-words";
-import { money, MoneyList } from "@/features/money/components/MoneyRow";
-import { pageError } from "@/features/trips/components/trip-page/page-errors";
+import { MoneyList } from "@/features/money/components/MoneyRow";
+import { pageError } from "@/shared/lib/utils/page-errors";
 import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassFigure, GlassHeader, GlassPage, GlassPanel } from "@/shared/admin/components/glass";
+import { formatCents } from "@/shared/money/cents";
 
 export const metadata: Metadata = { title: "Earnings · Broker portal" };
 
@@ -53,7 +54,7 @@ export default async function BrokerEarningsPage() {
           <div className="flex min-w-0 flex-col justify-center gap-1 p-5 sm:flex-1 md:px-6">
             <p className="text-[13px] text-muted-foreground">Owed to you</p>
             <p className="text-4xl font-semibold tracking-tight text-foreground tabular-nums">
-              {money(owed)}
+              {formatCents(owed)}
             </p>
             <p className="text-[13px] text-muted-foreground">{owedLine}</p>
           </div>
@@ -61,7 +62,7 @@ export default async function BrokerEarningsPage() {
             {/* The figures beside it, split by a hairline rather than boxed. */}
             <GlassFigure
               label="Paid this year"
-              value={money(totals.paidThisYearCents)}
+              value={formatCents(totals.paidThisYearCents)}
               line={
                 paidTrips === 0
                   ? "No trips paid yet"

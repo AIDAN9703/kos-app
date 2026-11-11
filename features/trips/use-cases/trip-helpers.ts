@@ -12,7 +12,7 @@ import type { TemplateData, TemplateName } from "@/features/messaging/templates"
 import { cancelOpenCheckouts } from "@/features/payments/queries/payments.writes";
 import { expireCheckoutSessionsFlow } from "@/features/payments/use-cases/expire-checkout-sessions.flow";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, localDate, type LocalDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { TripStage } from "@/shared/domain/values";
 import { actorCan, actorFields, requireActorCan } from "@/shared/lib/auth/actor";
@@ -24,7 +24,6 @@ import { tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
 import { confirmationGaps, readyToConfirm } from "../domain/confirmation";
 import { assertMove, isDraftStage } from "../domain/stages";
 import { loadOneTripMoneyFacts } from "../queries/trip-money.reads";
-import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
 import { getTripBoat, getTripBoats } from "../queries/trip-boats.reads";
 import { lockTripBoats } from "../queries/trip-boats.writes";
 import { getTripEmailData } from "../queries/trip-views.reads";

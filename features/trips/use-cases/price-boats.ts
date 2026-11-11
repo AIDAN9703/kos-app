@@ -51,24 +51,21 @@ export function lineSummary(
  * redrafted with every amount kept: each boat's charter and cleaning, the
  * add-ons, other lines, the discount and tax. The service fee is left out
  * (draftLines rebuilds it); refund credits aren't priced lines. Charter and
- * cleaning labels follow the boat's current name. Lines of boats in `drop`
- * are left out.
+ * cleaning labels follow the boat's current name.
  */
 export function priceInputFromLines(
   lines: readonly TripLineRow[],
   boatNames: ReadonlyMap<string, string>,
-  serviceFeeBps: number,
-  drop: readonly string[] = []
+  serviceFeeBps: number
 ): PriceInput {
-  const keep = lines.filter((l) => l.tripBoatId === null || !drop.includes(l.tripBoatId));
   const charters = new Map<string, TripLineRow[]>();
-  for (const l of keep) {
+  for (const l of lines) {
     if (l.kind === "CHARTER" && l.tripBoatId) {
       charters.set(l.tripBoatId, [...(charters.get(l.tripBoatId) ?? []), l]);
     }
   }
   const boats: PriceInput["boats"] = [...charters.entries()].map(([tripBoatId, ls]) => {
-    const cleaning = keep.filter((l) => l.kind === "CLEANING" && l.tripBoatId === tripBoatId);
+    const cleaning = lines.filter((l) => l.kind === "CLEANING" && l.tripBoatId === tripBoatId);
     return {
       tripBoatId,
       boatName: boatNames.get(tripBoatId) ?? "Boat",
@@ -81,7 +78,7 @@ export function priceInputFromLines(
   });
   return {
     boats,
-    addOns: keep
+    addOns: lines
       .filter((l) => l.kind === "ADD_ON")
       .map((l) => ({
         tripBoatId: l.tripBoatId,
@@ -92,11 +89,11 @@ export function priceInputFromLines(
         kosCostCents: l.kosCostCents,
         vendor: l.vendor,
       })),
-    discountCents: 0 - tripTotalCents(keep.filter((l) => l.kind === "DISCOUNT")),
-    other: keep
+    discountCents: 0 - tripTotalCents(lines.filter((l) => l.kind === "DISCOUNT")),
+    other: lines
       .filter((l) => l.kind === "OTHER")
       .map((l) => ({ tripBoatId: l.tripBoatId, label: l.label, cents: l.amountCents })),
-    tax: keep
+    tax: lines
       .filter((l) => l.kind === "TAX")
       .map((l) => ({ label: l.label, cents: l.amountCents })),
     serviceFeeBps,

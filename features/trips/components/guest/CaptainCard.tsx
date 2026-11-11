@@ -9,24 +9,17 @@ import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
  * years once one is assigned, else the promise of one. A trip of several
  * boats names each boat's captain.
  */
-export function CaptainCard({
-  boats,
-  className,
-}: {
-  boats: MyTripVM["boats"];
-  /** Layout only. */
-  className?: string;
-}) {
+export function CaptainCard({ boats }: { boats: MyTripVM["boats"] }) {
   const several = boats.length > 1;
   const anyAssigned = boats.some((b) => b.captain !== null);
   return (
-    <div className={className}>
+    <div>
       <h3 className="text-lead font-semibold">{several ? "Your captains" : "Your captain"}</h3>
       <ul className="mt-4 flex flex-col gap-4">
         {boats.map((boat) => (
           <li key={boat.tripBoatId} className="flex items-center gap-4">
             {boat.captain ? (
-              <Monogram name={boat.captain.firstName} src={boat.captain.photo} size="lg" />
+              <Monogram name={boat.captain.firstName} src={boat.captain.photo} />
             ) : (
               <Avatar size="lg">
                 <AvatarFallback tone="plain">

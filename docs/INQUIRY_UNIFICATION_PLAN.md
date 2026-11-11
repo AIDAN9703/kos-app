@@ -137,7 +137,7 @@ Safe on existing data: all `BOAT_REQUEST` rows come from `createBoatLead` (alway
 ## Step 3 — Dedicated term charter action (40 min)
 
 - [ ] Add `createTermCharterInquiry` in `inquiry.actions.ts`, validated by the existing
-  `termCharterInquirySchema` (`shared/lib/validation/inquiry.ts`). Writes:
+  `termCharterInquirySchema` (`features/inquiries/inquiry.validation.ts`). Writes:
   `leadType: "TERM_CHARTER"`, `source: "TERM_CHARTER_PAGE"`, `preferredDate` (from
   startDate), `requestedDurationDays`, `destination`, `guests`, `budget` (and
   `budgetCents` if parseable), `message` = free-text details only. Include accommodations

@@ -8,7 +8,7 @@ import { dashboardApi } from "../dashboard.api";
  * Today and the admin's bell share this cache: one list, read once. The
  * broker portal's bell has its own (an admin there sees a broker's list).
  */
-export const NEEDS_YOU_KEY = ["admin", "needs-you"] as const;
+const NEEDS_YOU_KEY = ["admin", "needs-you"] as const;
 
 function needsYouKey(portal: StaffPortal) {
   return portal === "broker" ? (["broker", "needs-you"] as const) : NEEDS_YOU_KEY;

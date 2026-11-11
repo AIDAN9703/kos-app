@@ -34,7 +34,7 @@ import {
   DrawerTitle,
 } from "@/shared/components/ui/drawer";
 
-import { getSearchCategories } from "@/features/search/actions/search-actions";
+import { getSearchCategories } from "@/features/search/search.actions";
 import { useSearchURL } from "@/features/search/hooks/useSearchURL";
 import { useIsMobile } from "@/shared/lib/hooks/use-mobile";
 import {
@@ -91,14 +91,12 @@ function RangeSlider({
   min,
   max,
   step,
-  className,
 }: {
   value: [number, number];
   onValueChange: (v: [number, number]) => void;
   min: number;
   max: number;
   step: number;
-  className?: string;
 }) {
   return (
     <SliderPrimitive.Root
@@ -108,10 +106,7 @@ function RangeSlider({
       max={max}
       step={step}
       minStepsBetweenThumbs={1}
-      className={cn(
-        "relative flex h-6 w-full touch-none select-none items-center",
-        className
-      )}
+      className="relative flex h-6 w-full touch-none select-none items-center"
     >
       <SliderPrimitive.Track className="relative h-1.5 w-full grow overflow-hidden rounded-full bg-gray-200">
         <SliderPrimitive.Range className="absolute h-full bg-primary" />

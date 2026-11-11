@@ -71,7 +71,7 @@ export interface OwnerRate {
 }
 
 /** A block on the boat's calendar: owner use, maintenance, weather, or a plain block. */
-export interface OwnerBlock {
+interface OwnerBlock {
   id: string;
   kind: BlockKind;
   startsAt: Date;

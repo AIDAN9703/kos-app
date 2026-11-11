@@ -1,5 +1,5 @@
 import { format, parse } from "date-fns";
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { localDate, type LocalDate, TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import type { CommissionLine } from "./commission-lines";
 
 /**
@@ -8,16 +8,13 @@ import type { CommissionLine } from "./commission-lines";
  * when and how it was paid.
  */
 
-/** "This year" is the team's, where the desk is, never the server's clock. */
-const TEAM_TIMEZONE = "America/New_York";
-
 export const COMMISSION_STATE_WORDS: Record<CommissionLine["state"], string> = {
   ESTIMATE: "Estimate",
   OWED: "Owed",
   PAID: "Paid",
 };
 
-export type CommissionTone = "ok" | "neutral" | "warn" | "info";
+type CommissionTone = "ok" | "neutral" | "warn" | "info";
 
 /** Paid green; an estimate neutral; owed amber once it's payable, blue before. */
 export function commissionTone(line: Pick<CommissionLine, "state" | "payable">): CommissionTone {

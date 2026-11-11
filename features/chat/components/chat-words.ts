@@ -1,5 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
-import { dayWords, timeWords } from "@/features/trips/components/shared/when-words";
+import { dayWords, timeWords } from "@/shared/domain/when-words";
 import { formatBoatWhen } from "@/features/trips/trip-presentation";
 
 /**

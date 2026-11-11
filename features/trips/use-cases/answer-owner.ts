@@ -45,7 +45,7 @@ export type { AnswerOutcome } from "./owner-answer-steps";
  */
 
 /** Yes, or no with its reason; "Block these dates" defaults on for the first three reasons. */
-export type OwnerAnswer =
+type OwnerAnswer =
   | { answer: "YES" }
   | { answer: "NO"; reason: OwnerDeclineReason; blockDates?: boolean };
 

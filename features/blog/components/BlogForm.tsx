@@ -23,7 +23,7 @@ import { Switch } from "@/shared/components/ui/switch";
 import { GlassColumns, GlassHeader, GlassPanel } from "@/shared/admin/components/glass";
 import { SegmentedPills } from "@/shared/admin/filters";
 import { BLOG_CATEGORY_LABELS } from "@/features/blog/blog.constants";
-import { createBlogPost, updateBlogPost } from "@/features/blog/actions/admin-blog-actions";
+import { createBlogPost, updateBlogPost } from "@/features/blog/blog.actions";
 import type { BlogPostInput } from "@/features/blog/blog.validation";
 import type { BlogDetails, BlogStatus } from "@/features/blog/blog.types";
 import { BlogPostActions } from "@/features/blog/components/admin/BlogPostActions";

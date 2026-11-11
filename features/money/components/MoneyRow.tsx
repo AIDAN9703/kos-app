@@ -2,13 +2,12 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { format, parse } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { teamToday } from "@/features/inquiries/components/inquiry-presentation";
 import { RetryPill } from "@/shared/admin/components/RetryPill";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
-import type { LocalDate } from "@/shared/domain/local-time";
+import { type LocalDate, teamToday } from "@/shared/domain/local-time";
+import { formatCents } from "@/shared/money/cents";
 
 /**
  * The pieces Money's lists are built from: a group panel with its colored
@@ -18,8 +17,6 @@ import type { LocalDate } from "@/shared/domain/local-time";
  * at the bottom. From lg it's one line: what, details, the action, and the
  * amount at the right edge, so amounts line up down the page.
  */
-
-export const money = (cents: number) => formatCentsAsCurrency(cents);
 
 /**
  * A local calendar date ("2026-11-08") as "Sun, Nov 8", with the year when
@@ -66,12 +63,8 @@ export function DotTitle({ tone, children }: { tone: Tone; children: ReactNode }
  * `flush` GlassPanel: a hairline under the title, then rows that pad
  * themselves in and run to the panel's foot.
  */
-export function MoneyList({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <ul className={cn("divide-y divide-glass-border border-t border-glass-border", className)}>
-      {children}
-    </ul>
-  );
+export function MoneyList({ children }: { children: ReactNode }) {
+  return <ul className="divide-y divide-glass-border border-t border-glass-border">{children}</ul>;
 }
 
 /** One group of rows in a glass panel, titled with a colored dot. */
@@ -192,7 +185,7 @@ export function MoneyRow({
         <span aria-hidden className="hidden lg:block" />
       )}
       <span className="col-start-2 row-start-1 text-right text-[15px] font-semibold tabular-nums text-foreground lg:col-start-4">
-        {amountCents != null ? money(amountCents) : null}
+        {amountCents != null ? formatCents(amountCents) : null}
       </span>
       {action ? (
         <div className="relative z-10 col-span-2 flex items-center gap-2 text-[13px] font-medium text-muted-foreground max-lg:[&>a]:flex-1 max-lg:[&>button]:flex-1 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:justify-end">

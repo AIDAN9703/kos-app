@@ -15,11 +15,9 @@ import { sendBalanceLinkAction } from "@/features/trips/trip.actions";
 export function SendBalanceLinkButton({
   tripId,
   channels,
-  className,
 }: {
   tripId: string;
   channels: { email: boolean; sms: boolean };
-  className?: string;
 }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -38,13 +36,7 @@ export function SendBalanceLinkButton({
   }
 
   return (
-    <Button
-      type="button"
-      size="pill"
-      onClick={() => void send()}
-      disabled={busy}
-      className={className}
-    >
+    <Button type="button" size="pill" onClick={() => void send()} disabled={busy}>
       {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
       Send link
     </Button>

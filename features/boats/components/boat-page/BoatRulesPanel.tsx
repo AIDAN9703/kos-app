@@ -21,7 +21,7 @@ import { Switch } from "@/shared/components/ui/switch";
 import type { RegionId } from "@/shared/domain/values";
 import { EditRow, InfoRow, RowField, saveError } from "@/shared/components/EditRow";
 
-export interface BoatRulesValues {
+interface BoatRulesValues {
   regionId: RegionId | null;
   capacity: number;
   minRentalHours: number | null;
@@ -45,17 +45,15 @@ export function BoatRulesPanel({
   boatId,
   values: v,
   regions,
-  className,
 }: {
   boatId: string;
   values: BoatRulesValues;
   regions: RegionChoice[];
-  className?: string;
 }) {
   const save = (patch: Record<string, unknown>) => saveBoatBookingSettingsAction({ boatId, patch });
 
   return (
-    <GlassPanel title="Booking rules" rows className={className}>
+    <GlassPanel title="Booking rules" rows>
       <div className="flex flex-col">
         <EditRow
           label="Region"

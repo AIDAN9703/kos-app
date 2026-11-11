@@ -26,7 +26,12 @@ import {
 import { nextFor } from "@/features/pipeline/domain/next-move";
 import { keepsLeadTrip } from "@/features/pipeline/queries/assignee.reads";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { atLocalMinutes, localDate, type LocalDate } from "@/shared/domain/local-time";
+import {
+  atLocalMinutes,
+  DEFAULT_TIMEZONE,
+  localDate,
+  type LocalDate,
+} from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import {
@@ -79,7 +84,6 @@ import {
 } from "./domain/pricing";
 import { getBoatAskFacts, getBoatRuleFacts, getTripBoat } from "./queries/trip-boats.reads";
 import { getAddOnPrices } from "./queries/trip-lines.reads";
-import { DEFAULT_TIMEZONE } from "./queries/trip-sql";
 import {
   getOtherBrokerNames,
   getTripPageExtras,

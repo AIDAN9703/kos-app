@@ -69,7 +69,7 @@ function focusReply() {
   (box as HTMLTextAreaElement | null)?.focus({ preventScroll: true });
 }
 
-export interface LeadHeaderProps {
+interface LeadHeaderProps {
   inquiryId: string;
   status: InquiryStatus;
   /** Replied already: Build the trip is the gold button, not Reply. */

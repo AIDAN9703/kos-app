@@ -27,14 +27,12 @@ export function OwnerAccountPicker({
   onChange,
   onNewOwner,
   invalid,
-  className,
 }: {
   owners: OwnerAccountOption[];
   value: string;
   onChange: (accountId: string) => void;
   onNewOwner?: (search: string) => void;
   invalid?: boolean;
-  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -56,7 +54,6 @@ export function OwnerAccountPicker({
           aria-controls={listId}
           aria-invalid={invalid || undefined}
           empty={!selected}
-          className={className}
         >
           {selected?.name ?? "Choose the owner"}
         </FieldButton>

@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { signInSchema } from "@/features/_validation/validations";
+import { signInSchema } from "@/features/auth/auth.validation";
 import { authClient } from "@/shared/lib/auth/auth-client";
 import { continueWithGoogle, signInWithEmail } from "../client/email-auth";
 import { googleErrorMessage } from "../client/google-error";

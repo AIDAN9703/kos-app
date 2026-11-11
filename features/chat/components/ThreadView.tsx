@@ -3,7 +3,7 @@
 import Image from "next/image";
 import { useEffect, useLayoutEffect, useMemo, useOptimistic, useRef, useState } from "react";
 import { useNow } from "@/features/admin/hooks/useNow";
-import { timeWords } from "@/features/trips/components/shared/when-words";
+import { timeWords } from "@/shared/domain/when-words";
 import { Avatar, AvatarFallback } from "@/shared/components/ui/avatar";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { personInitials } from "@/shared/lib/utils/people-display";
@@ -34,22 +34,13 @@ import { UpdateLine } from "./UpdateLine";
  * read for the reader's side. The bubbles are the theme's tokens, light
  * greys on the site and dark ones in the portals.
  *
- * `pane` fills its parent, the lines scrolling between a header and the
- * composer (Messages); `panel` caps the lines at 440px (the staff trip
- * page). `empty` is the sentence under "No messages yet".
+ * It fills its parent, the lines scrolling between a header and the composer
+ * (Messages). `empty` is the sentence under "No messages yet".
  */
-export function ThreadView({
-  thread,
-  empty,
-  layout,
-}: {
-  thread: ChatThread;
-  empty: string;
-  layout: "pane" | "panel";
-}) {
+export function ThreadView({ thread, empty }: { thread: ChatThread; empty: string }) {
   return (
     <Live feed={thread} poll={POLL_OPEN_MS}>
-      {(synced) => <ThreadBody thread={thread} synced={synced} empty={empty} layout={layout} />}
+      {(synced) => <ThreadBody thread={thread} synced={synced} empty={empty} layout="pane" />}
     </Live>
   );
 }
@@ -68,7 +59,8 @@ function firstUnread(rows: readonly ChatMessageRow[], side: ChatSide, mark: Date
 
 /**
  * ThreadView inside a `Live` the caller holds, for a frame that reads the
- * same live rows (TripMessagesPanel's "Awaiting reply").
+ * same live rows (TripMessagesPanel's "Awaiting reply"). `pane` fills its
+ * parent; `panel` caps the lines at 440px (the staff trip page).
  */
 export function ThreadBody({
   thread,

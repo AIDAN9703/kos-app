@@ -19,10 +19,10 @@ import {
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import type { BoardRow } from "@/features/trips/board.types";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "@/features/trips/queries/trip-money.reads";
-import { DEFAULT_TIMEZONE, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
+import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
 import { tripsInScope } from "@/features/trips/queries/trips.reads";
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, localDate, type LocalDate } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import {

@@ -420,10 +420,10 @@ export function portalsFor(user: {
  * dashboard and the crew page, which are part of their profile rather than
  * portals.
  */
-export type AreaKey = PortalKey | ProfileAreaKey;
+type AreaKey = PortalKey | ProfileAreaKey;
 
 /** The areas inside the profile: the captain dashboard and the crew page. */
-export type ProfileAreaKey = "captain" | "crew";
+type ProfileAreaKey = "captain" | "crew";
 
 export const AREA_LINKS: Record<AreaKey, { label: string; href: string; icon: LucideIcon }> = {
   admin: { label: PORTAL_LINKS.admin.label, href: PORTAL_LINKS.admin.href, icon: Crown },

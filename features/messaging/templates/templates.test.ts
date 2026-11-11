@@ -6,7 +6,6 @@ import {
   isTemplateName,
   renderEmail,
   renderSms,
-  TEMPLATE_NAMES,
   type TemplateData,
   type TemplateName,
 } from "./index";
@@ -47,8 +46,9 @@ const isTeamMail = (s: { name: TemplateName; data: unknown }) =>
 const title = (s: { name: string; label: string }) => `${s.name} (${s.label})`;
 
 describe("every template", () => {
+  // SAMPLES' type needs a sample for every template name.
   it("has a sample, and the name check knows the list", () => {
-    expect([...TEMPLATE_NAMES].sort()).toEqual((Object.keys(SAMPLES) as TemplateName[]).sort());
+    for (const name of Object.keys(SAMPLES)) expect(isTemplateName(name)).toBe(true);
     expect(isTemplateName("guest.payment_receipt")).toBe(true);
     expect(isTemplateName("guest.nope")).toBe(false);
     expect(isTemplateName("toString")).toBe(false);
@@ -441,7 +441,7 @@ describe("the account templates", () => {
   });
 
   it("no account email carries a confirm link any more", () => {
-    const names = TEMPLATE_NAMES.filter((name) => name.startsWith("auth."));
+    const names = Object.keys(SAMPLES).filter((name) => name.startsWith("auth."));
     expect(names.sort()).toEqual(["auth.reset_password", "auth.sign_in_code"]);
   });
 

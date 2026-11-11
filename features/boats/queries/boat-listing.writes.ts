@@ -38,7 +38,7 @@ const LISTING_COLUMNS = {
   insuranceDocumentUrl: boats.insuranceDocumentUrl,
 };
 
-export const OWNER_LISTING_KEYS = Object.keys(LISTING_COLUMNS) as (keyof OwnerListingPatch)[];
+const OWNER_LISTING_KEYS = Object.keys(LISTING_COLUMNS) as (keyof OwnerListingPatch)[];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 

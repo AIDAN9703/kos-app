@@ -4,7 +4,6 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { assertNoHardViolations, RuleError, type RuleViolation } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
-import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
 import { getCaptainFacts } from "../queries/trip-boats.reads";
 import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getTripTimezone, getUserName } from "../queries/trips.reads";
@@ -19,6 +18,7 @@ import {
   requireStaff,
   tripEvent,
 } from "./trip-helpers";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Under the captain's advisory lock, with the checks in 5.5. It can complete the confirmation.

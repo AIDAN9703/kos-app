@@ -12,7 +12,7 @@ import { formatTripRef } from "@/shared/domain/trip-ref";
  */
 
 /** Another trip ending this close before, or starting this close after, gets a note. */
-export const NEAR_HOURS = 3;
+const NEAR_HOURS = 3;
 
 const HOUR_MS = 3_600_000;
 

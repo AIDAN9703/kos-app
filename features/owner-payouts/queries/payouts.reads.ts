@@ -509,7 +509,7 @@ export async function owedNowByOwner(q: Queryable, now: Date): Promise<Map<strin
 // ── Problems ────────────────────────────────────────────────────────────────
 
 /** A failed owner payout stays a problem this long, unless a later one went through (rule 14.5). */
-export const PAYOUT_PROBLEM_DAYS = 30;
+const PAYOUT_PROBLEM_DAYS = 30;
 
 /** An owner payout that failed, with nothing sent, held or paid for its trip boat since. */
 export interface FailedPayoutRow {
@@ -610,7 +610,7 @@ export async function listPayoutHistory(
 
 // ── Rows the engine works on ────────────────────────────────────────────────
 
-export type PayoutRow = typeof ownerPayouts.$inferSelect;
+type PayoutRow = typeof ownerPayouts.$inferSelect;
 
 export async function getPayoutRow(q: Queryable, id: string): Promise<PayoutRow | null> {
   const [row] = await q.select().from(ownerPayouts).where(eq(ownerPayouts.id, id));

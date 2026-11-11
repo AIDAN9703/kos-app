@@ -1,6 +1,6 @@
-import { formatInTimeZone } from "date-fns-tz";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { Job } from "./end-job.validation";
+import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * The words around ⋯ Stop being a captain / Stop being crew: the trips the
@@ -17,16 +17,6 @@ export interface UpcomingJob {
   boatName: string;
   /** "Thu, Nov 12" on the boat's clock, with the year when it isn't this year. */
   day: string;
-}
-
-/**
- * A trip's day as the person page's dialogs list it: "Thu, Nov 12" on its
- * own clock, with the year when it isn't this year there.
- */
-export function listedTripDay(startsAt: Date, timezone: string, now: Date): string {
-  const sameYear =
-    formatInTimeZone(startsAt, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
-  return formatInTimeZone(startsAt, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
 }
 
 /** The rows listUpcomingJobBoats returns, for the dialog (`now` decides whether a day shows its year). */
@@ -46,7 +36,7 @@ export function upcomingJobsFrom(
     tripBoatId: r.tripBoatId,
     ref: formatTripRef(r.tripNumber),
     boatName: r.boatName,
-    day: listedTripDay(r.startsAt, r.timezone, now),
+    day: dayWords(r.startsAt, r.timezone, now),
   }));
 }
 

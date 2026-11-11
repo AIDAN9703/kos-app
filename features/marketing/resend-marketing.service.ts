@@ -123,7 +123,7 @@ async function retireContact(id: string): Promise<void> {
   if (error && !isNotFound(error)) fail("removing an old address", error);
 }
 
-export interface PushContact {
+interface PushContact {
   email: string;
   name: string;
   /** customer.source: the list's segment a new contact joins, with everyone. */

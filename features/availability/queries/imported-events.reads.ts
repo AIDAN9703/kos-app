@@ -12,7 +12,7 @@ import {
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { OPEN_STAGES } from "@/shared/domain/values";
-import { BOAT_TIMEZONE_FALLBACK } from "./busy-time.reads";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Reads of imported (iCal) calendars and their events. An imported event
@@ -154,7 +154,7 @@ export async function newImportClashesForBoat(
       tripId: r.tripId,
       tripRef: formatTripRef(r.tripNumber),
       boatName: r.boatName,
-      timezone: r.timezone ?? BOAT_TIMEZONE_FALLBACK,
+      timezone: r.timezone ?? DEFAULT_TIMEZONE,
     });
   }
   return out;
@@ -246,7 +246,7 @@ export async function getExternalCalendar(
     .leftJoin(regions, eq(regions.id, boats.regionId))
     .where(eq(boatExternalCalendars.id, calendarId))
     .limit(1);
-  return row ? { ...row, timezone: row.timezone ?? BOAT_TIMEZONE_FALLBACK } : null;
+  return row ? { ...row, timezone: row.timezone ?? DEFAULT_TIMEZONE } : null;
 }
 
 /** Every calendar the hourly import pulls. */

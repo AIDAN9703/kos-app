@@ -101,7 +101,7 @@ export function PersonAccess({
         What {firstName} can open. Captain and crew are in the ⋯ menu.
       </p>
       <div className="mt-3">
-        <RoleToggles label="Access" value={draft} onChange={setDraft} disabled={saving} />
+        <RoleToggles value={draft} onChange={setDraft} disabled={saving} />
       </div>
       <p className="mt-2 text-xs leading-5 text-muted-foreground">
         {draft.length === 0 ? "None: the website only. " : null}Changes apply on their next click.

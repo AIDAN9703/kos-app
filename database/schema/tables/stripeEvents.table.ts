@@ -1,4 +1,4 @@
-import { boolean, index, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
  * Every Stripe webhook event we've received, keyed by Stripe's event id.
@@ -27,6 +27,5 @@ export const stripeEvents = pgTable(
     attempts: integer("attempts").default(1).notNull(),
     /** Why the last attempt failed, or why the event was ignored. */
     lastError: text("last_error"),
-  },
-  (table) => [index("stripe_event_type_idx").on(table.type)]
+  }
 );

@@ -13,6 +13,7 @@ import {
   spanLabel,
   type SlotLength,
 } from "./slot";
+import { plural } from "@/shared/lib/utils/plural";
 
 /**
  * Find a free boat (PORTALS 9.4, 9.5): for a slot and a group, the boats free
@@ -132,10 +133,6 @@ export const BLOCK_WORDS: Partial<Record<BusyKind, string>> = {
 };
 
 const TRIP_KINDS: readonly BusyKind[] = ["QUOTE_HOLD", "CHECKOUT_HOLD", "PAYMENT_CLEARING", "TRIP"];
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
 
 /** The trip overlaps [from, until) once the boat's turnaround is added after it. */
 function overlaps(startsAt: Date, busyUntil: Date, from: Date, until: Date): boolean {

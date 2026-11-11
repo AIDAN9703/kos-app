@@ -255,7 +255,6 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
             {what === "staff" ? (
               <Field label="Access">
                 <RoleToggles
-                  label="Access"
                   options={STAFF_ROLES}
                   value={roles}
                   onChange={setRoles}

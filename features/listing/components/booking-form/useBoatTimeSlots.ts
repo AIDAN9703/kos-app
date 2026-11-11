@@ -7,7 +7,7 @@ import {
   parseBusyWindows,
   startTimesFor,
   type BusyWindow,
-} from "@/features/trips/components/book/booking-time";
+} from "@/features/trips/domain/booking-time";
 import type { BoatBookingOptions, BookableRate } from "@/features/trips/my-trips.types";
 import { addDays, atLocalMinutes, type LocalDate } from "@/shared/domain/local-time";
 

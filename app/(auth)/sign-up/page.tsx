@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import AuthForm from "@/features/auth/components/AuthForm";
 import { signUpWithEmail } from "@/features/auth/client/email-auth";
 import { withCallback } from "@/features/auth/client/safe-redirect";
-import { signUpSchema } from "@/features/_validation/validations";
+import { signUpSchema } from "@/features/auth/auth.validation";
 import { useSession } from "@/shared/lib/auth/auth-client";
 
 /**

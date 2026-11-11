@@ -3,7 +3,7 @@
  * words. Pure, so it's tested on its own.
  */
 
-export interface CommandWords {
+interface CommandWords {
   label: string;
   /** More words it's found by, space separated. */
   keywords?: string;

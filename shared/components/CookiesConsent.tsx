@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Button } from "@/shared/components/ui/button";
 
-export type CookieConsent = "accepted" | "declined";
+type CookieConsent = "accepted" | "declined";
 
 // v2: the old banner's only button stored "accepted" without offering a
 // choice, so everyone is asked again.

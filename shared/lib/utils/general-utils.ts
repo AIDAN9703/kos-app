@@ -102,13 +102,9 @@ export function debounce<Args extends unknown[]>(
  * Example: +12345678900
  *
  * @param phoneNumber The phone number to format
- * @param defaultCountryCode The default country code to use if not provided (default: '1' for US)
  * @returns The formatted phone number in E.164 format
  */
-export function formatPhoneNumberE164(
-  phoneNumber: string,
-  defaultCountryCode: string = "1"
-): string {
+export function formatPhoneNumberE164(phoneNumber: string): string {
   // Remove all non-digit characters
   const digits = phoneNumber.replace(/\D/g, "");
 
@@ -125,12 +121,12 @@ export function formatPhoneNumberE164(
 
   // For US numbers, they should be exactly 10 digits without country code
   if (digits.length === 10) {
-    return "+" + defaultCountryCode + digits;
+    return "+1" + digits;
   }
 
   // If the number is less than 10 digits or doesn't match expected formats,
-  // just add the + and default country code as a best effort
-  return "+" + defaultCountryCode + digits;
+  // just add the + and the US country code as a best effort
+  return "+1" + digits;
 }
 
 /**

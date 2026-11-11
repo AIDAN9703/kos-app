@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { cn } from "@/shared/lib/utils/general-utils";
-import { adminInitials } from "@/shared/lib/utils/people-display";
+import { personInitials } from "@/shared/lib/utils/people-display";
 import { captainChoicesAction } from "../crew.actions";
 import type { CaptainChoice, CaptainChoicesVM, CaptainFit } from "../crew.types";
 import { matchesCaptain } from "../domain/captain-fit";
@@ -230,7 +230,7 @@ function CaptainRow({
         aria-hidden
         className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-[11px] font-semibold text-foreground"
       >
-        {adminInitials(choice.name) || "?"}
+        {personInitials(choice.name)}
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{choice.name}</span>

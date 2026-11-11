@@ -17,7 +17,7 @@ export type Inline = string | readonly InlinePart[];
 export const strong = (text: string): InlinePart => ({ strong: text });
 
 /** The inline run as plain text. */
-export function plain(text: Inline): string {
+function plain(text: Inline): string {
   if (typeof text === "string") return text;
   return text.map((part) => (typeof part === "string" ? part : part.strong)).join("");
 }

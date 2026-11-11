@@ -10,7 +10,10 @@ import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
 import { emailSchema, phoneRequiredSchema } from "@/shared/lib/validation/common";
-import { requestToBookSchema, termCharterInquirySchema } from "@/shared/lib/validation/inquiry";
+import {
+  requestToBookSchema,
+  termCharterInquirySchema,
+} from "@/features/inquiries/inquiry.validation";
 import { submitInquiry, type SubmitInquiryInput } from "./use-cases";
 
 /**

@@ -8,7 +8,7 @@ import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 
-export interface SetRegionActiveInput {
+interface SetRegionActiveInput {
   regionId: RegionId;
   active: boolean;
 }

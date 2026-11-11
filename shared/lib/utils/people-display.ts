@@ -24,14 +24,6 @@ export function personInitials(name: string): string {
   return nameWords(name).length === 1 ? letters.slice(0, 1) : letters;
 }
 
-export function adminInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
 /**
  * Logins made for people with no address of their own (captains, mostly)
  * carry a stand-in address at this domain; nothing is ever delivered there.

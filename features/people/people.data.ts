@@ -26,20 +26,19 @@ import {
 } from "@/features/customers/queries/customers.reads";
 import { homeToday, licenseExpiryDay } from "@/features/profiles/captain-license";
 import type { Job } from "@/features/profiles/end-job.validation";
-import { listedTripDay, upcomingJobsFrom } from "@/features/profiles/upcoming-jobs";
+import { upcomingJobsFrom } from "@/features/profiles/upcoming-jobs";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
 import { listTimeline } from "@/features/history/queries/events.reads";
 import { owedNowByOwner } from "@/features/owner-payouts/queries/payouts.reads";
 import { listUpcomingJobBoats } from "@/features/trips/queries/trip-boats.reads";
 import { getBoardRows } from "@/features/trips/queries/trip-views.reads";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { listTripIds } from "@/features/trips/queries/trips.reads";
 import { onOwnerTeam } from "@/features/users/queries/login-history.reads";
 import { isTeamLogin } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import type { AdminUserAccount } from "@/features/users/user.types";
 import { isFollowableAddress, normalizeEmail } from "@/shared/domain/contact";
-import { diffDays, localDate, startOfLocalDay } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, diffDays, localDate, startOfLocalDay } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
@@ -85,6 +84,7 @@ import {
   staffNumbers,
   type CaptainDetailsRow,
 } from "./queries/people.reads";
+import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * People (PORTALS 9.6): one directory of everyone KOS deals with, and one
@@ -349,7 +349,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
             tripId: r.tripId,
             tripRef: r.tripRef,
             customerName: r.customerName,
-            day: r.boats[0] ? listedTripDay(r.boats[0].startsAt, r.timezone, now) : null,
+            day: r.boats[0] ? dayWords(r.boats[0].startsAt, r.timezone, now) : null,
           })),
           total: assignedIds.total,
         }

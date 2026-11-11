@@ -30,7 +30,7 @@ import { extendQuoteHoldAction, sendBalanceLinkAction, sendQuoteAction } from ".
 import { BUSY_KIND_LABELS } from "../../trip-presentation";
 import type { TripPageVM } from "../../trip-page.types";
 import { TogglePill } from "../shared/TogglePill";
-import { dayWords, localDayWords, timeWords } from "../shared/when-words";
+import { dayWords, localDayWords, timeWords } from "@/shared/domain/when-words";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { useTripDialogs } from "./TripDialogs";
 import { useTripEditing } from "./TripEditing";
@@ -50,7 +50,7 @@ import { useTripRunner } from "./TripRunner";
  */
 
 /** "−$1,669.04" with a true minus, as the card reads. */
-export function signedCents(cents: number): string {
+function signedCents(cents: number): string {
   return cents < 0 ? `−${formatCents(-cents)}` : formatCents(cents);
 }
 

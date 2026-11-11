@@ -3,7 +3,7 @@ import { ChevronDown, ChevronsUpDown, type LucideIcon } from "lucide-react";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { fieldClass } from "./input";
 
-export interface FieldButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface FieldButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   /** A leading icon: the date pickers' calendar (the one icon a field may carry). */
   icon?: LucideIcon;
   /** Nothing picked yet: the words show in the placeholder color. */

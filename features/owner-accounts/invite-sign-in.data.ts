@@ -5,7 +5,7 @@ import { APIError } from "better-auth/api";
 import { headers } from "next/headers";
 import { z } from "zod";
 
-import { signUpSchema } from "@/features/_validation/validations";
+import { signUpSchema } from "@/features/auth/auth.validation";
 import { authErrorMessage, codeErrorMessage, type AuthError } from "@/features/auth/auth-errors";
 import { auth } from "@/shared/lib/auth/auth";
 import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";

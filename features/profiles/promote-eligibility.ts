@@ -1,7 +1,4 @@
-import type { captainStatusEnum, crewStatusEnum } from "@/database/schema";
-
-type CaptainStatus = (typeof captainStatusEnum.enumValues)[number];
-type CrewStatus = (typeof crewStatusEnum.enumValues)[number];
+import type { CaptainStatus, CrewStatus } from "@/database/types";
 
 /**
  * Whether the ⋯ menu offers Make a captain. Without the captain role (never

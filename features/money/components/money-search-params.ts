@@ -6,7 +6,7 @@ import { MONEY_TABS, type MoneyTab } from "../money.types";
  * default (an unknown tab falls back to it), and ?month=YYYY-MM for the
  * Report and the Commissions payroll.
  */
-export const moneySearchParams = {
+const moneySearchParams = {
   tab: parseAsStringLiteral(MONEY_TABS).withDefault("collect"),
   month: parseAsString,
 };

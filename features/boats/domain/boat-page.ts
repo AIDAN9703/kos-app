@@ -34,7 +34,7 @@ export function boatCalendarHref(boatId: string, day: LocalDate): string {
   return `/admin/boats/${boatId}?month=${monthParam(day)}#calendar`;
 }
 
-export const PHOTOS_TO_GO_LIVE = 5;
+const PHOTOS_TO_GO_LIVE = 5;
 
 export type GoLiveStep = "photos" | "rate" | "region" | "insurance";
 
@@ -85,7 +85,7 @@ export function goLiveSteps(
 }
 
 /** Insurance ending within this many days shows amber. */
-export const INSURANCE_WARN_DAYS = 45;
+const INSURANCE_WARN_DAYS = 45;
 
 export type InsuranceState = "none" | "ok" | "soon" | "ended";
 

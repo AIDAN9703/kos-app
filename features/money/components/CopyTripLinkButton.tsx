@@ -8,7 +8,7 @@ import { Button } from "@/shared/components/ui/button";
  * Copies the guest's trip link, where they pay what's left (the trip page's
  * "Copy the guest's trip link"), to paste into a text or an email.
  */
-export function CopyTripLinkButton({ tripId, className }: { tripId: string; className?: string }) {
+export function CopyTripLinkButton({ tripId }: { tripId: string }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -22,13 +22,7 @@ export function CopyTripLinkButton({ tripId, className }: { tripId: string; clas
   }
 
   return (
-    <Button
-      type="button"
-      variant="glass"
-      size="pill"
-      onClick={() => void copy()}
-      className={className}
-    >
+    <Button type="button" variant="glass" size="pill" onClick={() => void copy()}>
       {copied ? <Check className="text-success" /> : <Copy />}
       {copied ? "Copied" : "Copy pay link"}
     </Button>

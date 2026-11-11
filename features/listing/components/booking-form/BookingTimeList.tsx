@@ -3,7 +3,7 @@
 import type { BoatBookingOptions, BookableRate } from "@/features/trips/my-trips.types";
 import type { LocalDate } from "@/shared/domain/local-time";
 import { cn, formatTime12Hour } from "@/shared/lib/utils/general-utils";
-import { minutesToClock } from "@/features/trips/components/book/booking-time";
+import { minutesToClock } from "@/features/trips/domain/booking-time";
 import { useBoatTimeSlots } from "./useBoatTimeSlots";
 
 /** The start times free on a day for the picked length, in half hours, on the boat's clock. */

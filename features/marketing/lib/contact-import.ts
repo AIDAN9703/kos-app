@@ -158,9 +158,10 @@ function splitName(full: string): { firstName: string | null; lastName: string |
 }
 
 /** Under 18 on a birthday column, in the formats waiver apps export. */
-function isMinor(value: string, today = new Date()): boolean {
+function isMinor(value: string): boolean {
   const v = value.trim();
   if (!v) return false;
+  const today = new Date();
   let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
   let date: Date | null = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
   if (!date) {

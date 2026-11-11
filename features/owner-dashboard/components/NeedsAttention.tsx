@@ -11,16 +11,10 @@ import type { AttentionItem } from "../owner-insights";
  * the panel's own width, not the screen's: in the Overview's rail the
  * button goes under the words; across a boat page it sits at the end.
  */
-export function NeedsAttention({
-  items,
-  className,
-}: {
-  items: AttentionItem[];
-  className?: string;
-}) {
+export function NeedsAttention({ items }: { items: AttentionItem[] }) {
   if (items.length === 0) return null;
   return (
-    <GlassPanel title="Needs attention" className={className}>
+    <GlassPanel title="Needs attention">
       <ul className="@container -my-1 flex flex-col">
         {items.map((item) => (
           <li

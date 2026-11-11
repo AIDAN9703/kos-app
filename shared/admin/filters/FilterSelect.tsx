@@ -14,15 +14,14 @@ interface FilterSelectProps<T extends string> {
   options: readonly T[];
   placeholder: string;
   renderLabel?: (value: T) => string;
-  width?: string;
   /** Label for the "no filter" option. Defaults to `All {placeholder}`. */
   allLabel?: string;
 }
 
 /**
- * Shared select filter with a consistent "all" option.
- * Generic, type-safe implementation for enum filters. Use `width="w-full"` and
- * `allLabel="Any"` inside a <FilterField> within <FilterPopover>.
+ * Shared select filter with a consistent "all" option, full width inside a
+ * <FilterField> within <FilterPopover>. Generic, type-safe implementation for
+ * enum filters.
  */
 export function FilterSelect<T extends string>({
   value,
@@ -30,7 +29,6 @@ export function FilterSelect<T extends string>({
   options,
   placeholder,
   renderLabel,
-  width = "w-[140px]",
   allLabel,
 }: FilterSelectProps<T>) {
   const formatLabel =
@@ -42,7 +40,7 @@ export function FilterSelect<T extends string>({
       value={value || "all"}
       onValueChange={(v) => onChange(v === "all" ? null : (v as T))}
     >
-      <SelectTrigger className={width}>
+      <SelectTrigger className="w-full">
         {/* The label as children: Radix fills SelectValue only after hydration. */}
         <SelectValue placeholder={placeholder}>
           {value ? formatLabel(value) : (allLabel ?? `All ${placeholder}`)}

@@ -1,7 +1,4 @@
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
-
-/** KOS's home clock (Miami), where staff pick the day. */
-const HOME_ZONE = "America/New_York";
+import { localDate, type LocalDate, TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * A license expiry day as the moment it's stored: midday UTC. That reads as
@@ -23,10 +20,10 @@ export function licenseExpiryAt(day: LocalDate): Date {
  * checks hold it to.
  */
 export function licenseExpiryDay(at: Date): LocalDate {
-  return localDate(at, HOME_ZONE);
+  return localDate(at, TEAM_TIMEZONE);
 }
 
 /** Today on KOS's home clock, to compare an expiry day with. */
 export function homeToday(now: Date): LocalDate {
-  return localDate(now, HOME_ZONE);
+  return localDate(now, TEAM_TIMEZONE);
 }

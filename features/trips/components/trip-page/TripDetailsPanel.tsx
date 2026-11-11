@@ -30,18 +30,16 @@ import { lengthWords } from "../../domain/money-card-facts";
 import { priceTripAction, updateTripDetailsAction } from "../../trip.actions";
 import { CHANNEL_LABELS, channelChoices } from "../../trip-presentation";
 import type { CrewOption, TripPageVM } from "../../trip-page.types";
-import { dayWords, timeWords } from "../shared/when-words";
+import { dayWords, timeWords } from "@/shared/domain/when-words";
 import { AddBoatDialog, DropBoatDialog, SwapBoatDialog } from "./BoatDialogs";
 import { CaptainControl, CrewControl } from "./CrewControls";
 import { OwnerLine } from "./OwnerLine";
 import { activeBoats, pageRights } from "./trip-page-rules";
 import { TRIP_DETAILS_ID, useTripEditing } from "./TripEditing";
 import { useTripRunner } from "./TripRunner";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 type Boat = TripPageVM["boats"][number];
-
-/** The zone staff work in: times elsewhere say their zone. */
-const HOME_ZONE = "America/New_York";
 
 function Muted({ children }: { children: ReactNode }) {
   return <span className="font-medium text-muted-foreground">{children}</span>;
@@ -205,7 +203,7 @@ function BoatRows({
   const sameDay =
     formatInTimeZone(boat.startsAt, tz, "yyyy-MM-dd") ===
     formatInTimeZone(boat.endsAt, tz, "yyyy-MM-dd");
-  const zone = tz === HOME_ZONE ? "" : ` ${formatInTimeZone(boat.startsAt, tz, "zzz")}`;
+  const zone = tz === TEAM_TIMEZONE ? "" : ` ${formatInTimeZone(boat.startsAt, tz, "zzz")}`;
   const length = lengthWords(boat.startsAt, boat.endsAt);
   const lengthMs = boat.endsAt.getTime() - boat.startsAt.getTime();
   // "Wed, Oct 28, 9:00 AM–5:00 PM" (the header's words): a narrow row wraps

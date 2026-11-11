@@ -18,7 +18,7 @@ import {
 } from "../queries/brokers.writes";
 
 /** A record taken over, as it was before: what the log line says changed. */
-export type EarlierBroker = Pick<BrokerRecord, "name" | "email" | "phone" | "isActive">;
+type EarlierBroker = Pick<BrokerRecord, "name" | "email" | "phone" | "isActive">;
 
 /**
  * When the broker role is granted (by whoever may set roles): the user's

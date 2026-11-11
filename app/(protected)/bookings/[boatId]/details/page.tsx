@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { signInHref } from "@/features/auth/sign-in-redirect";
 import { getPublicBoat } from "@/features/boats/boat.data";
 import { getBoatBookingOptions, quoteBoatPrice } from "@/features/payments/checkout.data";
-import { rateEndsAt } from "@/features/trips/components/book/booking-time";
+import { rateEndsAt } from "@/features/trips/domain/booking-time";
 import { BookTripClient } from "@/features/trips/components/book/BookTripClient";
 import type { BoatQuote } from "@/features/trips/my-trips.types";
 import { getSession } from "@/shared/lib/utils/auth-utils";

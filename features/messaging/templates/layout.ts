@@ -29,7 +29,7 @@ import {
  * Where email images load from: the public site. A mail client can't reach
  * localhost or a protected preview build, so this is fixed, not the app's URL.
  */
-export const EMAIL_ASSET_BASE = "https://www.kosyachts.com";
+const EMAIL_ASSET_BASE = "https://www.kosyachts.com";
 const LOGO_URL = `${EMAIL_ASSET_BASE}/icons/transparent-logo.png`;
 const BACKDROP_URL = `${EMAIL_ASSET_BASE}/images/koshero.jpg`;
 
@@ -62,7 +62,7 @@ export function escapeHtml(text: string): string {
 }
 
 /** Only web and mail links become links; anything else is shown as text. */
-export function safeHref(url: string): string | null {
+function safeHref(url: string): string | null {
   return /^(https?:|mailto:)/i.test(url.trim()) ? escapeHtml(url.trim()) : null;
 }
 

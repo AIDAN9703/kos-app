@@ -140,7 +140,7 @@ export async function resolveAddOns(
 }
 
 /** What trip.priced records about a discount on the new lines. */
-export interface DiscountCheck {
+interface DiscountCheck {
   discountBps: number;
   /** "admin": this rewrite needed trip:discount; "kept": a discount already given didn't grow. */
   allowedBy: "admin" | "kept";

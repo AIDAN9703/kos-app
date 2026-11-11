@@ -45,7 +45,7 @@ export function DateField({
   const id = useId();
   return (
     <Field label="Date" htmlFor={id} className={className}>
-      <DatePicker id={id} value={value} onChange={onChange} placeholder="Pick a day" />
+      <DatePicker id={id} value={value} onChange={onChange} />
     </Field>
   );
 }

@@ -5,7 +5,7 @@ import { UserFacingError } from "@/shared/lib/errors";
 import type { StaffPortal } from "../../staff-portal";
 import { getComposerData } from "../../trip.data";
 import { getAssignChoices } from "../../trips-board.data";
-import { oneParam, pageError } from "../trip-page/page-errors";
+import { oneParam, pageError } from "@/shared/lib/utils/page-errors";
 import { withSlotParams } from "./composer-state";
 import { TripComposer } from "./TripComposer";
 

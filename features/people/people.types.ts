@@ -127,7 +127,7 @@ export interface PersonOpenTrip {
   tripId: string;
   tripRef: string;
   customerName: string;
-  /** Its first boat's day, as the Stop dialog says a day (listedTripDay); null with no boat on it. */
+  /** Its first boat's day, as the Stop dialog says a day (dayWords); null with no boat on it. */
   day: string | null;
 }
 

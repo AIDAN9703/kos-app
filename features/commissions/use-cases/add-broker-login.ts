@@ -4,12 +4,13 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
-import { brokerChanges, rateWords } from "../domain/broker-changes";
+import { brokerChanges } from "../domain/broker-changes";
 import { getBroker } from "../queries/brokers.reads";
 import { updateBroker as writeBroker } from "../queries/brokers.writes";
 import { ensureBrokerForUser } from "./ensure-broker-for-user";
+import { formatBps } from "@/shared/money/cents";
 
-export interface AddBrokerLoginInput {
+interface AddBrokerLoginInput {
   /** The login Better Auth just made, holding the broker role. */
   userId: string;
   /** Their usual rate (required: with none, their trips earn nothing). */
@@ -56,12 +57,12 @@ export const addBrokerLogin: UseCase<
     }
   );
   const kept = reused
-    ? `, with their earlier broker record${was !== null && was !== input.rateBps ? ` (rate was ${rateWords(was)})` : ""}`
+    ? `, with their earlier broker record${was !== null && was !== input.rateBps ? ` (rate was ${formatBps(was)})` : ""}`
     : "";
   await logEvent(ctx, {
     subjectUserId: input.userId,
     type: EVENT_TYPES.BROKER_CHANGED,
-    summary: `Broker added at ${rateWords(input.rateBps)}${kept}`,
+    summary: `Broker added at ${formatBps(input.rateBps)}${kept}`,
     before: change?.before ?? {},
     after: change?.after ?? {},
     data: { brokerId },

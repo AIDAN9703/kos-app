@@ -26,7 +26,7 @@ const ACTOR = systemActor("resend-webhook");
 const TOLERANCE_SECONDS = 5 * 60;
 const SECRET_PREFIX = "whsec_";
 
-export interface ResendWebhookHeaders {
+interface ResendWebhookHeaders {
   id: string;
   timestamp: string;
   signature: string;

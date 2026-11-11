@@ -5,7 +5,7 @@ import { addDays, atLocalMinutes, localDate, startOfLocalDay } from "@/shared/do
  * of the week, since charters run on weekends. "4 working hours after a no"
  * counts only those hours. Pure.
  */
-export const WORKING_DAY = { startMinutes: 9 * 60, endMinutes: 18 * 60 } as const;
+const WORKING_DAY = { startMinutes: 9 * 60, endMinutes: 18 * 60 } as const;
 
 const MINUTE_MS = 60_000;
 

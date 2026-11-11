@@ -9,7 +9,7 @@
 
 const PRODID = "-//KOS Yachts//Bookings//EN";
 
-export interface IcsEvent {
+interface IcsEvent {
   /** Stable, globally unique id — Google/Apple use this to update existing events on refresh. */
   uid: string;
   /** Booking start (UTC anchor). */

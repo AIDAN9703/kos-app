@@ -24,7 +24,6 @@ import { TimelineStory, type TimelineMarker } from "@/features/inquiries/compone
 import { guestMessageWords } from "@/features/inquiries/domain/timeline-story";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { GlassPanel } from "@/shared/admin/components/glass";
-import { cn } from "@/shared/lib/utils/general-utils";
 import type { TripPageVM } from "../../trip-page.types";
 import { pageRights } from "./trip-page-rules";
 
@@ -138,13 +137,13 @@ function withAmounts(text: string): ReactNode {
  * a phone the reply box docks at the bottom of the screen while the
  * timeline is in view.
  */
-export function TripTimeline({ trip, className }: { trip: TripPageVM; className?: string }) {
+export function TripTimeline({ trip }: { trip: TripPageVM }) {
   const rights = pageRights(trip);
   const [now] = useState(() => new Date());
   const guest = { name: trip.customer.name, tripRef: trip.tripRef };
 
   return (
-    <GlassPanel title="Timeline" className={cn("[--glass-fade:var(--glass)]", className)}>
+    <GlassPanel title="Timeline" className="[--glass-fade:var(--glass)]">
       {rights.canSend ? (
         // On a phone the dock is opaque: the timeline scrolls under it.
         <div className="sticky bottom-0 z-30 order-last -mx-5 -mb-5 rounded-b-[inherit] border-t border-glass-border bg-glass-surface px-4 pb-4 pt-3 md:static md:order-none md:mx-0 md:mb-0 md:border-t-0 md:bg-transparent md:p-0">

@@ -8,6 +8,8 @@ import { useSearchStore } from "@/features/search/store/useSearchStore";
 import { debounce } from "@/shared/lib/utils/general-utils";
 import { SUPPORTED_LOCATION_COUNTRIES } from "@/shared/lib/constants/map-constants";
 
+const COUNTRY_RESTRICTION = [...SUPPORTED_LOCATION_COUNTRIES];
+
 interface CustomPlacesAutocompleteProps {
   onPlaceSelected: (locationData: LocationData) => void;
   onError?: (errorMessage: string) => void;
@@ -15,7 +17,6 @@ interface CustomPlacesAutocompleteProps {
   className?: string;
   containerClassName?: string;
   defaultValue?: string;
-  countryRestriction?: string | string[];
   types?: string[];
   isOpen?: boolean;
   onFocus?: () => void;
@@ -29,7 +30,6 @@ export function CustomPlacesAutocomplete({
   className = "",
   containerClassName = "",
   defaultValue = "",
-  countryRestriction = [...SUPPORTED_LOCATION_COUNTRIES],
   types = ["geocode", "establishment"],
   isOpen = false,
   onFocus,
@@ -117,9 +117,7 @@ export function CustomPlacesAutocomplete({
             {
               input,
               sessionToken: sessionToken.current,
-              componentRestrictions: countryRestriction
-                ? { country: countryRestriction }
-                : undefined,
+              componentRestrictions: { country: COUNTRY_RESTRICTION },
               types,
             },
             (predictions, status) => {
@@ -149,7 +147,7 @@ export function CustomPlacesAutocomplete({
           if (onError) onError("Location search failed. Please try again.");
         }
       }, 300),
-    [countryRestriction, types, onError]
+    [types, onError]
   );
 
   // Get place details

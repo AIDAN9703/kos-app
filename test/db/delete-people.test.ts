@@ -406,7 +406,7 @@ describe("Delete on a login", () => {
       tx.insert(commissions).values({
         tripId,
         brokerId: earned.brokerId,
-        role: "WORKED",
+        role: "BROUGHT",
         rateBps: 1000,
         amountCents: 0,
         status: "CANCELLED",

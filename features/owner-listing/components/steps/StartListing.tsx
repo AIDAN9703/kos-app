@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
 import AuthForm from "@/features/auth/components/AuthForm";
 import { signInWithEmail, signUpWithEmail } from "@/features/auth/client/email-auth";
-import { signInSchema, signUpSchema } from "@/features/_validation/validations";
+import { signInSchema, signUpSchema } from "@/features/auth/auth.validation";
 import { useSession } from "@/shared/lib/auth/auth-client";
 import { startListingAction } from "../../listing.actions";
 import { shownCatalogName } from "@/features/boat-catalog/boat-catalog.keys";

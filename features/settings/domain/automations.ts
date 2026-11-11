@@ -9,14 +9,12 @@ import {
 } from "@/features/jobs/domain/job-words";
 import type { AutomationJob, AutomationStep } from "@/features/settings/settings.types";
 import { formatCents } from "@/shared/money";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Settings > Automations (PORTALS 10.3): each scheduled job's last run, in
  * words. Read-only; failures reach staff through the bell, not here.
  */
-
-/** Times read in the team's zone, where the desk is. */
-const TEAM_TIMEZONE = "America/New_York";
 
 /**
  * A count's words for one of them: "calendars" → "calendar", "replies" →
@@ -77,7 +75,7 @@ export function readSteps(result: unknown): Map<string, StepOutcome> {
   return out;
 }
 
-export interface JobRunFacts {
+interface JobRunFacts {
   job: string;
   startedAt: Date;
   finishedAt: Date | null;

@@ -26,9 +26,10 @@ import { busyWindow } from "@/features/availability/domain/busy-window";
 import {
   addDays,
   atLocalMinutes,
+  DEFAULT_TIMEZONE,
   localDate,
-  startOfLocalDay,
   type LocalDate,
+  startOfLocalDay,
 } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { BLOCK_KINDS, type BusyKind } from "@/shared/domain/values";
@@ -83,13 +84,6 @@ export const BUSY_ROW_FIELDS = {
   note: busyTimes.note,
   createdByOwnerSide: CREATED_BY_OWNER_SIDE,
 };
-
-/**
- * A boat with no region has no time zone of its own (0088 dropped boat.timezone).
- * Such a boat can't be live (boat_live_requires_region), so this only places
- * the all-day events and day statuses of a boat staff haven't set up yet.
- */
-export const BOAT_TIMEZONE_FALLBACK = "America/New_York";
 
 /**
  * Rows still holding time: blocks, trips, clearing payments, and holds that
@@ -447,7 +441,7 @@ export async function listTripBoatSlots(
     tripId: r.tripId,
     boatId: r.boatId,
     boatName: r.boatName,
-    timezone: r.timezone ?? BOAT_TIMEZONE_FALLBACK,
+    timezone: r.timezone ?? DEFAULT_TIMEZONE,
     startsAt: r.startsAt,
     endsAt: r.endsAt,
     turnaroundMinutes: r.turnaroundMinutes,
@@ -497,7 +491,7 @@ export async function getBoatCalendarFacts(
     .leftJoin(regions, eq(regions.id, boats.regionId))
     .where(eq(boats.id, boatId))
     .limit(1);
-  return row ? { ...row, timezone: row.timezone ?? BOAT_TIMEZONE_FALLBACK } : null;
+  return row ? { ...row, timezone: row.timezone ?? DEFAULT_TIMEZONE } : null;
 }
 
 /**
@@ -529,5 +523,5 @@ export async function getBlock(
     .leftJoin(regions, eq(regions.id, boats.regionId))
     .where(and(eq(busyTimes.id, id), inArray(busyTimes.kind, [...BLOCK_KINDS])))
     .limit(1);
-  return row ? { ...row, timezone: row.timezone ?? BOAT_TIMEZONE_FALLBACK } : null;
+  return row ? { ...row, timezone: row.timezone ?? DEFAULT_TIMEZONE } : null;
 }

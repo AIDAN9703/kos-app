@@ -121,7 +121,7 @@ export class ConflictError extends UserFacingError {
 }
 
 /** The Postgres constraint behind a failed query, like pgErrorCode. */
-export function pgConstraintName(error: unknown): string | undefined {
+function pgConstraintName(error: unknown): string | undefined {
   for (let e = error; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
     const constraint = (e as { constraint?: unknown }).constraint;
     if (typeof constraint === "string") return constraint;

@@ -8,10 +8,7 @@ import { Calendar, Clock, Loader2, MapPin, Users, Zap } from "lucide-react";
 
 import { VerifyEmailStep } from "@/features/auth/components/VerifyEmailStep";
 import { TermsTick } from "@/features/trips/components/guest/TermsTick";
-import {
-  AddOnsPicker,
-  type BookingAddOn,
-} from "@/features/listing/components/booking-form/v2/fields";
+import { AddOnsPicker, type BookingAddOn } from "@/features/listing/components/booking-form/fields";
 import {
   quoteBoatPriceAction,
   requestToBookAction,
@@ -28,7 +25,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 
-export interface BookTripBoat {
+interface BookTripBoat {
   id: string;
   name: string;
   image: string | null;

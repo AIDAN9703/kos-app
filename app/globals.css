@@ -53,7 +53,6 @@
   --color-dark-bg: #0e1b27; /* admin canvas */
   --color-dark-card: #15283a; /* admin surfaces */
   --color-light-main: #eef1f5; /* site secondary fills */
-  --color-sand: #f7f4ee; /* the warm canvas under the guest's white cards (/profile) */
 
   /* Older one-offs that replace Tailwind's default shades of the same name
      (gray-100 here is a slate-300 tone, red-500 an orange). Kept as they are
@@ -107,7 +106,6 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-soft: var(--destructive-soft);
   --color-success: var(--success);
-  --color-success-foreground: var(--success-foreground);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
@@ -143,13 +141,10 @@
   --color-glass-surface: var(--glass-surface);
 
   /* Highlight = the gold, used on purpose: a fill (bg-highlight: a chart's
-     current month, a progress bar), a tint (-soft) and gold text that reads
-     on the theme's surfaces (-strong: gold-glow on dark, gold-deep on light).
-     In the admin theme the primary is gold too; in the site and owner themes
-     the primary is navy and this is the one warm accent. */
+     current month, a progress bar). In the admin theme the primary is gold
+     too; in the site and owner themes the primary is navy and this is the
+     one warm accent. */
   --color-highlight: var(--highlight);
-  --color-highlight-soft: var(--highlight-soft);
-  --color-highlight-strong: var(--highlight-strong);
 
   /* Behind a dialog or a sheet. */
   --color-scrim: var(--scrim);
@@ -194,7 +189,6 @@
   --destructive-foreground: #fff;
   --destructive-soft: #fff0ed;
   --success: #1f7a55;
-  --success-foreground: #ffffff;
   --success-soft: #eaf5ef;
   --warning: #8a5a16;
   --warning-soft: #fbf1e2;
@@ -229,8 +223,6 @@
   --bar-shadow: none;
 
   --highlight: var(--color-gold-accent);
-  --highlight-soft: var(--color-gold-soft);
-  --highlight-strong: var(--color-gold-deep);
 
   --scrim: rgb(0 0 0 / 0.8);
 }
@@ -264,7 +256,6 @@ html:has([data-admin-theme]) {
   --destructive: #ef5a52;
   --destructive-soft: #2c1513;
   --success: #4ade80;
-  --success-foreground: #052e16;
   --success-soft: #0f2a1d;
   --warning: #e0a23a;
   --warning-soft: #2a2210;
@@ -280,8 +271,6 @@ html:has([data-admin-theme]) {
   --input: rgb(255 255 255 / 0.17);
   --field: rgb(255 255 255 / 0.05);
   --ring: var(--color-gold-accent);
-
-  --highlight-strong: var(--color-gold-glow);
 
   --glass: rgb(255 255 255 / 0.1);
   --glass-fade: rgb(255 255 255 / 0.035);
@@ -310,7 +299,7 @@ html:has([data-admin-theme]) {
    card shadow and no blur, navy primary, and --glass-strong as a slate tint
    so stacked chips, pill tracks and glass buttons still show on white. Gold
    is the highlight: a fill, or gold-glow on navy; gold text on white is
-   gold-deep (highlight-strong). ── */
+   gold-deep. ── */
 html:has([data-owner-theme]) {
   color-scheme: light;
   background-color: var(--background);
@@ -503,16 +492,6 @@ html:has([data-owner-theme]) {
   opacity: 0;
 }
 
-.animate-fade-in-left {
-  animation: fadeInLeft 0.8s ease-out forwards;
-  opacity: 0;
-}
-
-.animate-fade-in-right {
-  animation: fadeInRight 0.8s ease-out forwards;
-  opacity: 0;
-}
-
 @keyframes fadeInUp {
   from {
     opacity: 0;
@@ -525,78 +504,10 @@ html:has([data-owner-theme]) {
   }
 }
 
-@keyframes fadeInLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-30px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes fadeInRight {
-  from {
-    opacity: 0;
-    transform: translateX(30px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
 /* Responsive animations - reduce motion for users who prefer it */
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in-up,
-  .animate-fade-in-left,
-  .animate-fade-in-right {
+  .animate-fade-in-up {
     animation: none;
     opacity: 1;
-  }
-}
-
-/* ════════════ Admin-only effects ════════════ */
-
-/* ── Featured nav (the Assistant's pill in the top bar): a light sweep every
-   few seconds + a soft breathing glow on the icon. The pill must be
-   relative + overflow-hidden for the sweep. ── */
-@keyframes kos-nav-sweep {
-  0%,
-  70% {
-    transform: translateX(-120%);
-  }
-  100% {
-    transform: translateX(220%);
-  }
-}
-@keyframes kos-nav-breathe {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 0 rgb(240 171 252 / 0));
-  }
-  50% {
-    filter: drop-shadow(0 0 6px rgb(240 171 252 / 0.9));
-  }
-}
-.kos-featured-nav::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 40%;
-  background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.1), transparent);
-  animation: kos-nav-sweep 6s ease-in-out infinite;
-  pointer-events: none;
-}
-.kos-featured-icon {
-  animation: kos-nav-breathe 3.2s ease-in-out infinite;
-}
-@media (prefers-reduced-motion: reduce) {
-  .kos-featured-nav::after,
-  .kos-featured-icon {
-    animation: none;
   }
 }

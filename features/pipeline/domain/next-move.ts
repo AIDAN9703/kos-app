@@ -35,7 +35,7 @@ import { formatCents } from "@/shared/money/cents";
 
 export type Party = "us" | "owner" | "guest";
 export const WAITING_ON = ["us", "owner", "guest"] as const;
-export type WaitingOn = (typeof WAITING_ON)[number];
+type WaitingOn = (typeof WAITING_ON)[number];
 
 export const WAITING_ON_LABELS: Record<WaitingOn, string> = {
   us: "Us",
@@ -87,7 +87,7 @@ export type Next =
   | { kind: "ready"; label: string }
   | { kind: "none" };
 
-export interface LeadNextFacts {
+interface LeadNextFacts {
   kind: "lead";
   status: InquiryStatus;
   firstRepliedAt: Date | null;
@@ -400,7 +400,7 @@ export function awaitsOwnerOk(f: TripNextFacts, o: Pick<NextOptions, "now" | "no
 }
 
 /** How a row sorts in the Open lanes: trouble first, then the soonest deadline, then the trip date. */
-export interface NextOrderFacts {
+interface NextOrderFacts {
   next: Next;
   /** The trip's first start, or the date a lead asked for. */
   firstDate: Date | null;

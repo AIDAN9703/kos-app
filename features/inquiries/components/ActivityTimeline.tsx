@@ -14,10 +14,9 @@ import {
 } from "lucide-react";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { cn } from "@/shared/lib/utils/general-utils";
 import type { TimelineItem } from "@/features/history/queries/events.reads";
-import { TEAM_TIMEZONE } from "./inquiry-presentation";
 import { TimelineStory, type TimelineMarker } from "./TimelineEntry";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * The activity rail of an inquiry or a customer: events and messages newest
@@ -135,22 +134,17 @@ export function ActivityTimeline({
   now,
   title = "Activity",
   composer,
-  className,
 }: {
   items: TimelineItem[];
   now: Date;
   title?: string;
   /** The reply box, above the entries (the lead face). */
   composer?: ReactNode;
-  className?: string;
 }) {
   return (
     <GlassPanel
       title={title}
-      className={cn(
-        "overflow-hidden [--glass-fade:var(--glass)] lg:max-h-[calc(100svh-8rem)]",
-        className
-      )}
+      className="overflow-hidden [--glass-fade:var(--glass)] lg:max-h-[calc(100svh-8rem)]"
     >
       {composer}
       <ActivityStory items={items} now={now} />

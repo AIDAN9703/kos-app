@@ -10,7 +10,7 @@ import type { ChipTone } from "./owner-presentation";
  * is paid. Pure, client-safe.
  */
 
-export type PayoutWordKey =
+type PayoutWordKey =
   | "UPCOMING"
   | "TO_RELEASE"
   | "SCHEDULED"

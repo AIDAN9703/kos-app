@@ -67,7 +67,7 @@ export function tripAmountMatch(
 }
 
 /** The ids a person can be found by. A customer linked to a login is one person. */
-export interface PersonLinks {
+interface PersonLinks {
   customerId: string | null;
   userId: string | null;
   brokerId: string | null;

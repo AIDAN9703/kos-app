@@ -45,13 +45,12 @@ export interface BlockDoor {
   kinds: readonly { kind: BlockKind; label: string }[];
 }
 
-export const STAFF_BLOCK_DOOR: BlockDoor = { save: addBoatBlockAction, kinds: BLOCK_KIND_OPTIONS };
+const STAFF_BLOCK_DOOR: BlockDoor = { save: addBoatBlockAction, kinds: BLOCK_KIND_OPTIONS };
 
 export function BlockDatesDialog({
   boatId,
   boatName,
   timezone,
-  open,
   onOpenChange,
   initialFrom,
   initialTo,
@@ -60,7 +59,6 @@ export function BlockDatesDialog({
   boatId: string;
   boatName: string;
   timezone: string;
-  open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The days to start with (the Calendar's drag across a row); today when left out. */
   initialFrom?: LocalDate;
@@ -68,7 +66,7 @@ export function BlockDatesDialog({
   door?: BlockDoor;
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Block dates</DialogTitle>
@@ -77,16 +75,14 @@ export function BlockDatesDialog({
             {timezone.replace(/_/g, " ")}).
           </DialogDescription>
         </DialogHeader>
-        {open ? (
-          <BlockForm
-            boatId={boatId}
-            timezone={timezone}
-            initialFrom={initialFrom}
-            initialTo={initialTo}
-            door={door}
-            onDone={() => onOpenChange(false)}
-          />
-        ) : null}
+        <BlockForm
+          boatId={boatId}
+          timezone={timezone}
+          initialFrom={initialFrom}
+          initialTo={initialTo}
+          door={door}
+          onDone={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

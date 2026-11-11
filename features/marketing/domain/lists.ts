@@ -9,7 +9,7 @@
 export const AUDIENCE_ALL = "ALL";
 
 /** customer.source for an imported list: "import:QuickBooks". */
-export const IMPORT_PREFIX = "import:";
+const IMPORT_PREFIX = "import:";
 
 /**
  * The lists customers join without an import, as the Resend segments the
@@ -60,7 +60,7 @@ export function segmentName(audience: string, production: boolean): string {
   return production ? name : `[test] ${name}`;
 }
 
-export const MAX_LIST_NAME = 60;
+const MAX_LIST_NAME = 60;
 export const MAX_CONSENT_HOW = 200;
 export const MAX_CONSENT_WHEN = 60;
 

@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { emailSchema, phoneRequiredSchema } from "./common";
+import { emailSchema, phoneRequiredSchema } from "@/shared/lib/validation/common";
 
 /**
  * Shared inquiry validation schemas

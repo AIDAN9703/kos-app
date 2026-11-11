@@ -55,7 +55,6 @@ export function ContactsToolbar({ lists, actions }: { lists: string[]; actions?:
               options={lists}
               placeholder="List"
               allLabel="Every list"
-              width="w-full"
               renderLabel={listLabel}
             />
           </FilterField>

@@ -1,8 +1,8 @@
 # KOS admin, owner and broker portals
 
 _Status: **Approved** (Aidan, 2026-10-25), with the default for each question in section
-14. **Waves 0 and 1 are built** on `redesign` (2026-10-26, see 13.1 and 13.3). They
-aren't live: prod moves over at the cutover. Waves 2 to 5 aren't built yet._
+14. **Waves 0 to 5 are built** on `redesign` (2026-10-26 to 2026-10-27, see 13.1 and
+13.3 to 13.7). They aren't live: prod moves over at the cutover._
 
 **How to read it**
 - Sections are numbered (7.4, 9.3) so you can point at one.
@@ -3061,7 +3061,8 @@ The walk-through for Aidan and Luke is `docs/TRIAL-GUIDE.md`.
   `MarkSentButton`
 - `getTripsBoard`, `tripListFiltersSchema`, `features/trips/board.searchParams.ts` and
   `splitAttentionLabel`
-- `shared/components/ui/{alert,separator,skeleton}.tsx` and `userService.isAssignableStaff`
+- `shared/components/ui/alert.tsx` and `userService.isAssignableStaff` (`separator.tsx` and
+  `skeleton.tsx` came back later)
 - **Nothing to delete:** "Commissions only when above 0" isn't in the redesign's code.
   Commissions and Earnings show every commission, $0 included. The `/brokers/inquiries`
   redirect was done in wave 2.

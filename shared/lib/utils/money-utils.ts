@@ -41,7 +41,7 @@ export function centsToDollars(cents: number): number {
  * @param cents - Amount in cents
  * @param options - Formatting options
  */
-export function formatCentsAsCurrency(
+function formatCentsAsCurrency(
   cents: number,
   options: {
     showCents?: boolean;

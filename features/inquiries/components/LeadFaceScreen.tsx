@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ReplyBox } from "@/features/pipeline/components/ReplyBox";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { getAssignChoices } from "@/features/trips/trips-board.data";
-import { pageError } from "@/features/trips/components/trip-page/page-errors";
+import { pageError } from "@/shared/lib/utils/page-errors";
 import { GlassPage, GlassPanel } from "@/shared/admin/components/glass";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
@@ -12,14 +12,10 @@ import { LEAD_BECAME_TEAMS } from "../domain/inquiry-status";
 import { leadSlot } from "../domain/lead-slot";
 import { getInquiryPage } from "../inquiries.data";
 import { ActivityTimeline } from "./ActivityTimeline";
-import {
-  CLOSE_REASON_LABELS,
-  localDateLabel,
-  REGION_LABELS,
-  teamToday,
-} from "./inquiry-presentation";
+import { CLOSE_REASON_LABELS, localDateLabel, REGION_LABELS } from "./inquiry-presentation";
 import { LeadFreeBoats } from "./LeadFreeBoats";
 import { LeadHeader } from "./LeadHeader";
+import { teamToday } from "@/shared/domain/local-time";
 
 const TIME_OF_DAY_LABELS = {
   MORNING: "Morning",

@@ -6,15 +6,12 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 
 interface SocialShareProps {
   title: string;
-  url?: string;
 }
 
-export default function SocialShare({ title, url }: SocialShareProps) {
+export default function SocialShare({ title }: SocialShareProps) {
   const { toast } = useToast();
 
-  // Use current URL if not provided
-  const shareUrl =
-    url || (typeof window !== "undefined" ? window.location.href : "");
+  const shareUrl = typeof window !== "undefined" ? window.location.href : "";
 
   const handleFacebookShare = () => {
     const facebookUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;

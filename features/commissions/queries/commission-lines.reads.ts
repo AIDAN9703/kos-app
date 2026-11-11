@@ -1,7 +1,6 @@
 import type { Queryable } from "@/database/client";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
-import { localDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, localDate } from "@/shared/domain/local-time";
 import { commissionTotals, type CommissionTotals } from "@/shared/money";
 import {
   commissionLines,

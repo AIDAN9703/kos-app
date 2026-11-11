@@ -1,7 +1,7 @@
 "use client";
 
 import { authClient } from "@/shared/lib/auth/auth-client";
-import type { SignInData, SignUpData } from "@/features/_validation/validations";
+import type { SignInData, SignUpData } from "@/features/auth/auth.validation";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { authErrorMessage } from "../auth-errors";
 import { afterSignInHref, withCallback } from "./safe-redirect";

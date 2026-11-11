@@ -12,7 +12,7 @@ import { normalizeEmail, normalizePhone } from "@/shared/domain/contact";
  * Pure.
  */
 
-export type OwnerRecipientRole = "OWNER" | "MANAGER" | "CONTACT";
+type OwnerRecipientRole = "OWNER" | "MANAGER" | "CONTACT";
 
 export interface OwnerEmailRecipient {
   address: string;

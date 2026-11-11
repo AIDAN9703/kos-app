@@ -22,7 +22,7 @@ import type { OwnerAccountKind, OwnerAccountOption } from "../../owner-accounts.
 import { OwnerAccountPicker } from "../OwnerAccountPicker";
 
 /** The boat the sheet sets the owner of. */
-export interface SetOwnerBoat {
+interface SetOwnerBoat {
   id: string;
   name: string;
   ownerAccountId: string;

@@ -137,7 +137,7 @@ export interface MyTripData {
 }
 
 /** What the guest's trip link opens. */
-export function guestTripUrl(tripId: string): string {
+function guestTripUrl(tripId: string): string {
   return `${getBaseUrl()}/profile/trips/${tripId}`;
 }
 

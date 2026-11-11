@@ -5,15 +5,15 @@ import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { CalendarDays, Clock, Users } from "lucide-react";
 
-import { bookingHref, minutesToClock } from "@/features/trips/components/book/booking-time";
+import { bookingHref, minutesToClock } from "@/features/trips/domain/booking-time";
 import type { BoatBookingOptions } from "@/features/trips/my-trips.types";
 import { atLocalMinutes } from "@/shared/domain/local-time";
 import { Button } from "@/shared/components/ui/button";
 import { cn, formatTime12Hour } from "@/shared/lib/utils/general-utils";
-import type { BookingPickerLayout } from "../shared/booking-picker-layout";
 import { BookingCalendar } from "./BookingCalendar";
 import { BookingTimeList } from "./BookingTimeList";
 import {
+  type BookingPickerLayout,
   DisclosureRow,
   DurationPills,
   GuestStepper,

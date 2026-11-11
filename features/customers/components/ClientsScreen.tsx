@@ -5,7 +5,7 @@ import { CELL, HEAD } from "@/features/trips/components/board/list-table";
 import { PaidView } from "@/features/trips/components/shared/PaidView";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { TripRef } from "@/features/trips/components/shared/TripRef";
-import { dayWords } from "@/features/trips/components/shared/when-words";
+import { dayWords } from "@/shared/domain/when-words";
 import { CopyableText } from "@/shared/admin/components/CopyableText";
 import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassPage, GlassPanel, ListTitle } from "@/shared/admin/components/glass";

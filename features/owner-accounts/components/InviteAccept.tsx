@@ -14,7 +14,7 @@ import { OtpInput } from "@/features/auth/components/OtpInput";
 import { PhoneCodeSignIn } from "@/features/auth/components/PhoneCodeSignIn";
 import { continueWithGoogle, signInWithEmail } from "@/features/auth/client/email-auth";
 import { afterSignInHref } from "@/features/auth/client/safe-redirect";
-import { signInSchema } from "@/features/_validation/validations";
+import { signInSchema } from "@/features/auth/auth.validation";
 import { Button } from "@/shared/components/ui/button";
 import { Input } from "@/shared/components/ui/input";
 import { Label } from "@/shared/components/ui/label";

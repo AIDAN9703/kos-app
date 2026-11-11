@@ -2,7 +2,7 @@ import type { UseCase } from "@/shared/lib/use-case";
 import { getInboundEmailByMessageId } from "../queries/inbound-emails.reads";
 import * as inboundWrites from "../queries/inbound-emails.writes";
 
-export interface StoreInboundEmailInput {
+interface StoreInboundEmailInput {
   messageId: string;
   fromAddress: string;
   toAddress: string | null;

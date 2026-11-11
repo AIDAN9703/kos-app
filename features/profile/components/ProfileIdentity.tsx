@@ -31,7 +31,7 @@ export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
   return (
     <div className="px-3">
       <div className="flex items-center gap-3">
-        <Monogram name={name} src={account.profileImage} size="lg" />
+        <Monogram name={name} src={account.profileImage} />
         <p className="min-w-0 truncate text-body font-semibold">{name}</p>
       </div>
       {roleChips.length > 0 ? (

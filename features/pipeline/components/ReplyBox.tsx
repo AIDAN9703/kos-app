@@ -12,7 +12,7 @@ import { useToast } from "@/shared/lib/hooks/use-toast";
 import { replyToTripGuestAction } from "../reply.actions";
 
 /** What the reply is on: a lead (answering an unassigned one claims it) or a trip. */
-export type ReplyTarget = { kind: "lead"; inquiryId: string } | { kind: "trip"; tripId: string };
+type ReplyTarget = { kind: "lead"; inquiryId: string } | { kind: "trip"; tripId: string };
 
 type Mode = "EMAIL" | "SMS" | "CALL" | "NOTE";
 

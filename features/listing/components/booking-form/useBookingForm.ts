@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 
-import { rateEndsAt } from "@/features/trips/components/book/booking-time";
+import { rateEndsAt } from "@/features/trips/domain/booking-time";
 import type { BoatBookingOptions, BookableRate } from "@/features/trips/my-trips.types";
 import { atLocalMinutes, type LocalDate } from "@/shared/domain/local-time";
 

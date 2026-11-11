@@ -24,7 +24,6 @@ import {
 import { Input } from "@/shared/components/ui/input";
 import { PasswordInput } from "@/shared/components/ui/password-input";
 import Link from "next/link";
-import { FIELD_NAMES, FIELD_TYPES } from "@/shared/lib/constants";
 import { useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { continueWithGoogle } from "@/features/auth/client/email-auth";
@@ -34,6 +33,23 @@ import { authClient } from "@/shared/lib/auth/auth-client";
 import { useAuth } from "@/features/auth/hooks/useAuth";
 import { authInputClass, authMenuButtonClass, authPrimaryButtonClass } from "./auth-ui";
 import { VerifyEmailStep } from "./VerifyEmailStep";
+
+/** Each sign-up and sign-in field's label and input type. */
+const FIELD_NAMES = {
+  firstName: "First Name",
+  lastName: "Last Name",
+  email: "Email",
+  phoneNumber: "Phone Number",
+  password: "Password",
+};
+
+const FIELD_TYPES = {
+  firstName: "text",
+  lastName: "text",
+  email: "email",
+  phoneNumber: "tel",
+  password: "password",
+};
 
 interface Props<T extends FieldValues> {
   schema: ZodType<T>;

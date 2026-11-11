@@ -7,7 +7,7 @@ import { parsePercentToBps } from "@/features/people/domain/people";
 import { ReadOnlyRow } from "@/features/people/components/PersonRows";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { TripRef } from "@/features/trips/components/shared/TripRef";
-import { dayWords } from "@/features/trips/components/shared/when-words";
+import { dayWords } from "@/shared/domain/when-words";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { EditableField } from "@/shared/components/EditableField";
 import { formatBps, formatCents } from "@/shared/money/cents";

@@ -243,7 +243,7 @@ type UserUpdateBefore = NonNullable<
  * endpoint's own context, so its session is the request's (none is read for
  * an email-code sign-in, which always counts).
  */
-export const forgetPhoneWhenProvenFromOutside: UserUpdateBefore = async (data, ctx) => {
+const forgetPhoneWhenProvenFromOutside: UserUpdateBefore = async (data, ctx) => {
   if (data.emailVerified !== true || !ctx?.path || !EMAIL_PROOF_PATHS.has(ctx.path)) return;
   const signedIn = ctx.path === "/sign-in/email-otp" ? null : await getSessionFromCtx(ctx);
   if (!confirmedFromOutside(ctx.path, provenEmail(ctx), signedIn?.user.email)) return;
@@ -624,7 +624,7 @@ async function limitCodesPerAddress(
  *   { success: true, currentEmailCodeSent: true } and sends nothing to the
  *   new address.
  */
-export const beforeAuthHook = createAuthMiddleware(async (ctx) => {
+const beforeAuthHook = createAuthMiddleware(async (ctx) => {
   if (redirectsToMobileApp(ctx)) {
     throw new APIError("FORBIDDEN", {
       code: "INVALID_REDIRECT_URL",

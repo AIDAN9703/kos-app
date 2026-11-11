@@ -10,12 +10,12 @@ import {
   ownerAccountMembers,
   regions,
 } from "@/database/schema";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import type { RegionId } from "@/shared/domain/values";
 import { UserFacingError } from "@/shared/lib/errors";
 import { boatOfMember } from "@/features/owner-accounts/owner-accounts.service";
 import { MAX_OPEN_DRAFTS } from "./listing.constants";
 import type { ListingRecord, ListingStatus, ListingTrip } from "./listing.types";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 type NewBoat = typeof boats.$inferInsert;
 

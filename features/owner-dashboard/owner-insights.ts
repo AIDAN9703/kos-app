@@ -4,6 +4,7 @@ import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
 import type { RateUnit } from "@/shared/domain/values";
 import { charterDayKeys } from "./owner-analytics";
 import type { OwnerBoat } from "./owner.types";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * What the owner overview says beyond the numbers: what needs the owner,
@@ -176,7 +177,7 @@ export function buildOutlook(
   busy: OutlookBusy[],
   now: Date = new Date()
 ): { days: OutlookDay[]; boats: BoatOutlook[]; openWeekendDays: number } {
-  const zone = boats.find((b) => b.timezone)?.timezone ?? "America/New_York";
+  const zone = boats.find((b) => b.timezone)?.timezone ?? DEFAULT_TIMEZONE;
   const todayKey = formatBoatLocal(now, zone, "yyyy-MM-dd");
   const start = new Date(`${todayKey}T12:00:00Z`);
   const days: OutlookDay[] = Array.from({ length: OUTLOOK_DAYS }, (_, i) => {

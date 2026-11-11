@@ -12,20 +12,11 @@ import { ToneChip } from "./ToneChip";
  * opening its charter page. No money: that lives on Earnings. Hidden while
  * there are none, since the Overview's hero already says so.
  */
-export function ComingUp({
-  charters,
-  now,
-  className,
-}: {
-  charters: OwnerCharter[];
-  now: Date;
-  className?: string;
-}) {
+export function ComingUp({ charters, now }: { charters: OwnerCharter[]; now: Date }) {
   if (charters.length === 0) return null;
   return (
     <GlassPanel
       title="Coming up"
-      className={className}
       aside={
         <Button asChild variant="glass" size="pill-sm">
           <Link href="/owner/charters?view=upcoming">All charters</Link>

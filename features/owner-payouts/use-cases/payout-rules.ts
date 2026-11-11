@@ -14,7 +14,7 @@ import type { PayoutLine } from "../payout.types";
  * Holds that wait for a staff decision on owner pay. While one is on, what's
  * owed isn't decided, so nothing is reversed or released for it.
  */
-export const AWAITING_DECISION: ReadonlySet<PayoutHold> = new Set<PayoutHold>([
+const AWAITING_DECISION: ReadonlySet<PayoutHold> = new Set<PayoutHold>([
   "CANCELLED_AWAITING_DECISION",
   "DROPPED_AWAITING_DECISION",
   "REFUNDED_BEFORE_TRIP",

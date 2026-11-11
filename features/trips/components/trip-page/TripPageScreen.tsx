@@ -3,7 +3,7 @@ import { getCrewOptions } from "@/features/profiles/profiles.data";
 import type { StaffPortal } from "../../staff-portal";
 import { getTripPage } from "../../trip.data";
 import { getAssignChoices } from "../../trips-board.data";
-import { pageError } from "./page-errors";
+import { pageError } from "@/shared/lib/utils/page-errors";
 import { TripPage } from "./TripPage";
 
 /**

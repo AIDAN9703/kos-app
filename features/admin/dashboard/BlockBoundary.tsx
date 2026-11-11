@@ -7,7 +7,6 @@ import { RetryPill } from "@/shared/admin/components/RetryPill";
 
 interface BoundaryProps {
   title: string;
-  className?: string;
   onRetry: () => void;
   children: ReactNode;
 }
@@ -33,7 +32,7 @@ class Boundary extends Component<BoundaryProps, { failed: boolean }> {
   render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <GlassPanel title={this.props.title} className={this.props.className}>
+      <GlassPanel title={this.props.title}>
         <RetryPill onRetry={this.retry} />
       </GlassPanel>
     );
@@ -44,18 +43,10 @@ class Boundary extends Component<BoundaryProps, { failed: boolean }> {
  * One block of Today: if its read fails, it says so with a Retry pill and the
  * other blocks still render (PORTALS 9.1, States). Retry reads the page again.
  */
-export function BlockBoundary({
-  title,
-  className,
-  children,
-}: {
-  title: string;
-  className?: string;
-  children: ReactNode;
-}) {
+export function BlockBoundary({ title, children }: { title: string; children: ReactNode }) {
   const router = useRouter();
   return (
-    <Boundary title={title} className={className} onRetry={() => router.refresh()}>
+    <Boundary title={title} onRetry={() => router.refresh()}>
       {children}
     </Boundary>
   );

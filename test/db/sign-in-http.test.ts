@@ -102,8 +102,8 @@ const { default: ResetPasswordPage } = await import("@/app/(password-link)/reset
 const { afterSignInHref } = await import("@/features/auth/client/safe-redirect");
 const { authErrorMessage, codeErrorMessage } = await import("@/features/auth/auth-errors");
 const { signInHref } = await import("@/features/auth/sign-in-redirect");
-const { completeBookingPhoneProfile, verifyBookingPhoneCode } = await import(
-  "@/features/auth/actions/booking-phone-auth"
+const { completePhoneProfile, verifyPhoneCode } = await import(
+  "@/features/auth/phone-sign-in.actions"
 );
 const { codeSendKey } = await import("@/shared/lib/auth/code-limit");
 const twilio = await import("@/shared/lib/services/twilio.service");
@@ -489,7 +489,7 @@ describe("a code by text (the text sign-in's server actions)", () => {
       browser.ip = newCaller();
       const banned = newPhone();
       const deactivated = await login("customer", { banned: true, phone: banned });
-      expect(await verifyBookingPhoneCode(banned, "123456")).toEqual({
+      expect(await verifyPhoneCode(banned, "123456")).toEqual({
         success: false,
         error: DEACTIVATED_MESSAGE,
       });
@@ -499,7 +499,7 @@ describe("a code by text (the text sign-in's server actions)", () => {
       // The control: the same steps sign in a number whose login isn't deactivated.
       const phone = newPhone();
       const active = await login("customer", { phone });
-      expect(await verifyBookingPhoneCode(phone, "123456")).toMatchObject({
+      expect(await verifyPhoneCode(phone, "123456")).toMatchObject({
         success: true,
         data: { existingUser: true },
       });
@@ -516,11 +516,11 @@ describe("a code by text (the text sign-in's server actions)", () => {
     const email = `${unique("texter")}@kos.test`;
     try {
       browser.ip = newCaller();
-      const verified = await verifyBookingPhoneCode(newPhone(), "123456");
+      const verified = await verifyPhoneCode(newPhone(), "123456");
       const proof = verified.data?.signUpProof;
       if (!proof) throw new Error(`no sign-up proof: ${verified.error}`);
       expect(
-        await completeBookingPhoneProfile(proof, {
+        await completePhoneProfile(proof, {
           firstName: "Al",
           lastName: "Wu",
           email,

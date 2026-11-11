@@ -4,7 +4,6 @@ import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { cronsRunHere } from "@/features/jobs/schedule";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { portalCan, type StaffPortal } from "@/features/trips/staff-portal";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
 import {
@@ -15,6 +14,7 @@ import {
 } from "./domain/needs-you";
 import { needsYouFacts } from "./queries/needs-you.reads";
 import type { NeedsYouVM } from "./today.types";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Needs you (PORTALS 9.1, 3.3): the one list behind Today's block, the hero's

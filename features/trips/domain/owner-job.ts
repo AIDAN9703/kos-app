@@ -14,6 +14,7 @@ import {
   answerCap,
   ownerAskable,
 } from "./owner-ask";
+import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * Where a boat's owner OK stands as staff's job (PORTALS 7.7–7.10): the one
@@ -174,9 +175,7 @@ export interface OwnerLineFacts {
 export function ownerLineWords(f: OwnerLineFacts): { text: string; tone: OwnerLineTone } {
   // A day as the trip page says it ("Tue, Oct 27", the year only when it isn't this one); who
   // recorded a phone or text yes is on the timeline.
-  const year = (d: Date) => formatInTimeZone(d, f.timezone, "yyyy");
-  const day = (d: Date) =>
-    formatInTimeZone(d, f.timezone, year(d) === year(f.now) ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+  const day = (d: Date) => dayWords(d, f.timezone, f.now);
   if (f.ownerConfirmedAt) {
     const via = f.ownerAnsweredVia;
     if (via === "AUTO") return { text: `OK recorded automatically · ${day(f.ownerConfirmedAt)}`, tone: "ok" };

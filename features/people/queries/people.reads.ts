@@ -32,6 +32,7 @@ import type {
   PersonIdLookup,
   PersonKind,
 } from "../domain/people";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * People reads (PORTALS 9.6). The list is one union over customer (joined to
@@ -49,7 +50,7 @@ import type {
  *   owner (the owner portal) is a person like any other, with the Owner chip.
  */
 
-export interface PeopleListFilters {
+interface PeopleListFilters {
   text?: string;
   pill: PeoplePill | null;
   only: PeopleFilter[];
@@ -274,7 +275,7 @@ export async function listPeople(
 
 // ── The numbers each pill shows ─────────────────────────────────────────────
 
-export interface GuestNumbers {
+interface GuestNumbers {
   /** Booked trips: Reserved, Confirmed, Completed. */
   trips: number;
   bookedCents: number;
@@ -415,7 +416,7 @@ export async function ownerNumbers(
   return out;
 }
 
-export interface CrewNumbers {
+interface CrewNumbers {
   nextTripAt: Date | null;
   tripsThisMonth: number;
   licenseExpiresAt: Date | null;
@@ -497,7 +498,7 @@ export async function brokerNumbers(
   return out;
 }
 
-export interface StaffNumbers {
+interface StaffNumbers {
   openLeads: number;
   openTrips: number;
 }
@@ -629,7 +630,7 @@ export async function listCrewWork(
     SELECT t.id AS trip_id, t.number, t.stage, coalesce(b.display_title, b.name) AS boat_name,
       tb.starts_at, tb.ends_at,
       coalesce((SELECT r.timezone FROM region r WHERE r.id = b.region_id),
-               (SELECT r.timezone FROM region r WHERE r.id = t.region_id), 'America/New_York') AS timezone,
+               (SELECT r.timezone FROM region r WHERE r.id = t.region_id), ${DEFAULT_TIMEZONE}::text) AS timezone,
       CASE WHEN tb.captain_user_id = ${userId} THEN 'captain' ELSE 'crew' END AS as_role
     FROM trip_boat tb
     JOIN trip t ON t.id = tb.trip_id
@@ -742,7 +743,7 @@ export async function listOwnerWaiting(
       timezone: sql<string>`coalesce(
         (select r.timezone from region r where r.id = ${boats.regionId}),
         (select r.timezone from region r where r.id = ${trips.regionId}),
-        'America/New_York')`,
+        ${DEFAULT_TIMEZONE})`,
       guestCount: tripBoats.guestCount,
       occasion: trips.occasion,
       askedAt: tripBoats.ownerAskedAt,

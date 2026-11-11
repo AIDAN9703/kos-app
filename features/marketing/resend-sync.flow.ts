@@ -35,8 +35,8 @@ function messageOf(error: unknown): string {
  * rest carry on. A rate limit or an outage stops the run: the next one picks
  * up where it left off. Safe to repeat. This is the marketing-sync job's step.
  */
-export async function syncCustomersToResendFlow(limit: number = DEFAULT_LIMIT): Promise<JobResult> {
-  return (await syncResendSliceFlow({ limit })).result;
+export async function syncCustomersToResendFlow(): Promise<JobResult> {
+  return (await syncResendSliceFlow({ limit: DEFAULT_LIMIT })).result;
 }
 
 /**

@@ -59,10 +59,10 @@ describe("syncCustomersToResendFlow", () => {
       row("a"),
       row("b", { marketingUnsubscribedAt: new Date("2026-10-05"), resendContactId: "rc_b" }),
     ]);
-    const result = await syncCustomersToResendFlow(10);
+    const result = await syncCustomersToResendFlow();
     expect(m.pendingForResend).toHaveBeenCalledWith(
       { name: "db" },
-      { limit: 10, testAddressesOnly: false }
+      { limit: 1000, testAddressesOnly: false }
     );
     expect(
       m.pushContact.mock.calls.map(([c]) => [c.email, c.subscribed, c.resendContactId])

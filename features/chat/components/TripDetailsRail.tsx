@@ -2,7 +2,7 @@ import Link from "next/link";
 import { BoatPhoto } from "@/features/profile/components/BoatPhoto";
 import { TripStatusBadge } from "@/features/profile/components/trips/TripStatusBadge";
 import { myTripHref, payHref, tripDate } from "@/features/profile/trip-presentation";
-import { timeRange } from "@/features/trips/components/shared/when-words";
+import { timeRange } from "@/shared/domain/when-words";
 import { TripPriceLines } from "@/features/trips/components/guest/TripPriceLines";
 import { lengthWords } from "@/features/trips/domain/money-card-facts";
 import type { MyTripVM } from "@/features/trips/my-trips.types";

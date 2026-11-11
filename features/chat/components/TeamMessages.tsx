@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useNow } from "@/features/admin/hooks/useNow";
 import { BoatPhoto } from "@/features/profile/components/BoatPhoto";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
-import { dayWords, timeWords } from "@/features/trips/components/shared/when-words";
+import { dayWords, timeWords } from "@/shared/domain/when-words";
 import { EmptyState } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { KeyValueList, KeyValueRow } from "@/shared/components/blocks/key-value";
@@ -167,7 +167,6 @@ export function TeamMessages({
                 />
                 <ThreadView
                   thread={thread}
-                  layout="pane"
                   empty={`No messages with ${thread.guestName || "the guest"} yet.`}
                 />
               </section>

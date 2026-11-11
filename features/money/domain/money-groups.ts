@@ -34,7 +34,7 @@ import type {
  */
 
 /** "Due this week": due within the next 7 days, today included. */
-export const DUE_SOON_DAYS = 7;
+const DUE_SOON_DAYS = 7;
 
 const sum = (cents: number[]) => cents.reduce((total, c) => total + c, 0);
 

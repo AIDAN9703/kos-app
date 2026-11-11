@@ -1,7 +1,8 @@
 import { getPublicBoat, getPublicBoatIds } from "@/features/boats/boat.data";
 import { notFound } from "next/navigation";
 import BoatDetails from "@/features/listing/components/BoatDetails";
-import { BookingForm, MobileBookingDrawer } from "@/features/listing/components/booking-form/v2";
+import { BookingForm } from "@/features/listing/components/booking-form/BookingForm";
+import { MobileBookingDrawer } from "@/features/listing/components/booking-form/MobileBookingDrawer";
 import { ImageGallery } from "@/features/listing/components/sub-components/ImageGallery";
 import { Metadata } from "next";
 import { formatCents } from "@/shared/money";

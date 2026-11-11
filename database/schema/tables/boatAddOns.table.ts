@@ -6,7 +6,6 @@ import {
   boolean,
   integer,
   timestamp,
-  index,
   unique,
   check,
 } from "drizzle-orm/pg-core";
@@ -44,7 +43,6 @@ export const boatAddOns = pgTable(
       .notNull(),
   },
   (table) => [
-    index("boat_add_on_boat_idx").on(table.boatId),
     unique("boat_add_on_unique_idx").on(table.boatId, table.addOnId),
     check("boat_add_on_cost", sql`coalesce(${table.costCents}, 0) >= 0`),
   ]

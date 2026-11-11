@@ -29,14 +29,14 @@ export type ChatInbox = "guest" | "team" | "assigned";
 export const inboxSide = (inbox: ChatInbox): ChatSide => (inbox === "guest" ? "guest" : "team");
 
 /** The person asking, from their session. */
-export interface ChatViewer {
+interface ChatViewer {
   userId: string;
   isAdmin: boolean;
   isBroker: boolean;
 }
 
 /** The trip asked about. Null: there's no such trip. */
-export interface ChatTripFacts {
+interface ChatTripFacts {
   /** The login the trip's customer is linked to, if any. */
   guestUserId: string | null;
   /** Who the trip is assigned to: an admin, or the guest's own broker. */

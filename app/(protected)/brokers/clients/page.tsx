@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getMyClients } from "@/features/customers/clients.data";
 import { ClientsScreen } from "@/features/customers/components/ClientsScreen";
-import { pageError } from "@/features/trips/components/trip-page/page-errors";
+import { pageError } from "@/shared/lib/utils/page-errors";
 
 export const metadata: Metadata = { title: "Clients · Broker portal" };
 

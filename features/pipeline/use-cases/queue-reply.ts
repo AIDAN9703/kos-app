@@ -15,7 +15,7 @@ export type ReplyChannel = "EMAIL" | "SMS";
 /** The longest reply: an email; a text is cut shorter so it stays a few segments. */
 export const REPLY_MAX = { EMAIL: 5000, SMS: 600 } as const;
 
-export interface ReplyGuest {
+interface ReplyGuest {
   customerId: string;
   name: string;
   email: string | null;

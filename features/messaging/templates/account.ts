@@ -7,6 +7,7 @@ import { hi, longDate, money, shortDate } from "./format";
 import type { Built } from "./guest";
 import type { OwnerPayoutLine, TemplateData } from "./index";
 import type { OwnerCharterTemplate } from "./owner";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Account, owner and team templates: an email draft (laid out by
@@ -61,12 +62,6 @@ const monthLabel = (month: string) => format(parseISO(`${month}-01`), "MMMM yyyy
 
 /** "2026-10" → "October". */
 const monthName = (month: string) => format(parseISO(`${month}-01`), "MMMM");
-
-/**
- * The team's zone, for a time with no region of its own (an owner invite). The
- * zone name goes with the time, so a reader elsewhere can tell.
- */
-const TEAM_TIMEZONE = "America/New_York";
 
 /** An ISO time as "October 28 at 9:00 PM EDT", in the team's zone. */
 const teamTime = (iso: string) =>

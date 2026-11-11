@@ -318,8 +318,7 @@ export async function getWorkingBroker(
 export async function searchCustomers(
   q: Queryable,
   text: string,
-  clientsOf: string | null,
-  limit = 10
+  clientsOf: string | null
 ): Promise<CustomerOption[]> {
   const match = textFilter(text);
   if (!match) return [];
@@ -334,7 +333,7 @@ export async function searchCustomers(
     .from(customers)
     .where(where)
     .orderBy(desc(customers.updatedAt))
-    .limit(Math.max(1, Math.min(limit, 50)));
+    .limit(10);
   if (clientsOf !== null) return rows;
   const brokersOf = await getClientBrokers(
     q,

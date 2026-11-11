@@ -1,9 +1,9 @@
 import { format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { dayWords } from "@/features/trips/components/shared/when-words";
+import { dayWords } from "@/shared/domain/when-words";
 import type { MyTripCard, MyTripSummary } from "@/features/trips/my-trips.types";
 import { formatBoatWhen } from "@/features/trips/trip-presentation";
-import type { LocalDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
 import { formatCents } from "@/shared/money/cents";
 import type { ChipTone } from "./components/Chip";
 import type { AccountUser, ProfileCompletionItem, ProfileOverview } from "./profile.types";
@@ -51,13 +51,10 @@ function isUpcoming(trip: MyTripCard, now: Date = new Date()): boolean {
   return trip.startsAt === null || (trip.endsAt ?? trip.startsAt) >= now;
 }
 
-/** A time with no zone yet (a boat without a region) reads on Miami's clock. */
-const FALLBACK_TIMEZONE = "America/New_York";
-
 /** "Sat, Oct 4, 2026" on the boat's clock, or a placeholder. */
 export function tripDate(trip: { startsAt: Date | null; timezone: string | null }): string {
   return trip.startsAt
-    ? formatInTimeZone(trip.startsAt, trip.timezone ?? FALLBACK_TIMEZONE, "EEE, MMM d, yyyy")
+    ? formatInTimeZone(trip.startsAt, trip.timezone ?? DEFAULT_TIMEZONE, "EEE, MMM d, yyyy")
     : "Date to be confirmed";
 }
 
@@ -67,7 +64,7 @@ export function tripDay(
   now: Date = new Date()
 ): string {
   if (!trip.startsAt) return "Date to be confirmed";
-  return dayWords(trip.startsAt, trip.timezone ?? FALLBACK_TIMEZONE, now);
+  return dayWords(trip.startsAt, trip.timezone ?? DEFAULT_TIMEZONE, now);
 }
 
 /** "Thu, Nov 12 · 6:00 AM–10:00 AM" on the boat's clock: what a trip card says about when. */
@@ -77,7 +74,7 @@ export function tripWhen(trip: {
   timezone: string | null;
 }): string {
   if (!trip.startsAt) return "Date to be confirmed";
-  const zone = trip.timezone ?? FALLBACK_TIMEZONE;
+  const zone = trip.timezone ?? DEFAULT_TIMEZONE;
   if (!trip.endsAt) return formatInTimeZone(trip.startsAt, zone, "EEE, MMM d · h:mm a");
   return formatBoatWhen(trip.startsAt, trip.endsAt, zone, { tight: true });
 }
@@ -89,7 +86,7 @@ export function tripTimeRange(trip: {
   timezone: string | null;
 }): string {
   if (!trip.startsAt) return "";
-  const zone = trip.timezone ?? FALLBACK_TIMEZONE;
+  const zone = trip.timezone ?? DEFAULT_TIMEZONE;
   const start = formatInTimeZone(trip.startsAt, zone, "h:mm a");
   if (!trip.endsAt) return formatInTimeZone(trip.startsAt, zone, "h:mm a zzz");
   return `${start} – ${formatInTimeZone(trip.endsAt, zone, "h:mm a zzz")}`;
@@ -146,7 +143,7 @@ export function relativeDeparture(
   return `In ${Math.round(days / 30)} months`;
 }
 
-export function tripDurationHours(trip: Pick<MyTripCard, "startsAt" | "endsAt">): number | null {
+function tripDurationHours(trip: Pick<MyTripCard, "startsAt" | "endsAt">): number | null {
   if (!trip.startsAt || !trip.endsAt) return null;
   return Math.round((trip.endsAt.getTime() - trip.startsAt.getTime()) / 36e5);
 }

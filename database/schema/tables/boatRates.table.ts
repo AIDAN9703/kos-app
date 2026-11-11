@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, smallint, text, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, integer, pgTable, smallint, text, unique, uuid } from "drizzle-orm/pg-core";
 import { RATE_UNITS } from "@/shared/domain/values";
 import { cents, createdAt, oneOf, pk, updatedAt } from "../columns";
 import { boats } from "./boats.table";
@@ -23,7 +23,6 @@ export const boatRates = pgTable("boat_rate", {
   updatedAt: updatedAt(),
 }, (t) => [
   unique("boat_rate_length_unique").on(t.boatId, t.unit, t.quantity),
-  index("boat_rate_boat_idx").on(t.boatId),
   check("boat_rate_unit_valid", oneOf(t.unit, RATE_UNITS)),
   check("boat_rate_quantity", sql`${t.quantity} > 0`),
   check("boat_rate_money", sql`${t.guestPriceCents} >= 0 AND coalesce(${t.ownerNetCents}, 0) >= 0`),

@@ -21,7 +21,6 @@ import { holdsDates } from "../domain/stages";
 import { getBoatRuleFacts } from "../queries/trip-boats.reads";
 import { lockTripBoats, updateTripBoat } from "../queries/trip-boats.writes";
 import { getLines } from "../queries/trip-lines.reads";
-import { DEFAULT_TIMEZONE } from "../queries/trip-sql";
 import { getTripTimezone } from "../queries/trips.reads";
 import { lockTrip, updateTrip } from "../queries/trips.writes";
 import { CHANNEL_LABELS, formatBoatWhen } from "../trip-presentation";
@@ -55,6 +54,7 @@ import { captainAssignedKey } from "@/features/crew/domain/captain-sheet";
 import { sendCaptainAssignedFlow } from "@/features/crew/use-cases/captain-notices.flow";
 import { changedWords } from "../domain/owner-ask";
 import { askAfterChange } from "./owner-answer-steps";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 type BoatChange = {
   tripBoatId: string;

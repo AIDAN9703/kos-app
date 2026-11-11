@@ -26,7 +26,7 @@ export interface ParsedMarketplaceLead {
 type MarketplaceChannel = ParsedMarketplaceLead["channel"];
 
 /** Sender domains (and their subdomains) whose emails are leads. Anything else is ignored. */
-export const MARKETPLACE_SENDER_DOMAINS: Record<string, MarketplaceChannel> = {
+const MARKETPLACE_SENDER_DOMAINS: Record<string, MarketplaceChannel> = {
   "boatsetter.com": "BOATSETTER",
   "getmyboat.com": "GETMYBOAT",
 };
@@ -42,7 +42,7 @@ export function marketplaceChannelOf(from: string): MarketplaceChannel | null {
 }
 
 /** Very light HTML → text for emails that arrive without a text part. */
-export function htmlToText(html: string): string {
+function htmlToText(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")

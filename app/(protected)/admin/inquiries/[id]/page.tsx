@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { pageError } from "@/features/trips/components/trip-page/page-errors";
+import { pageError } from "@/shared/lib/utils/page-errors";
 import { resolveLegacyAdminLink } from "@/features/trips/trip.data";
 
 /**

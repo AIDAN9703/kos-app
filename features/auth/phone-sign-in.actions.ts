@@ -10,7 +10,7 @@ import { actionError } from "@/shared/lib/utils/action-helpers";
  * once.
  */
 
-export async function sendBookingPhoneCode(phoneNumber: string): Promise<ActionResponse<null>> {
+export async function sendPhoneCode(phoneNumber: string): Promise<ActionResponse<null>> {
   try {
     await phoneSignIn.sendSignInCode(phoneNumber);
     return { success: true, data: null, message: "Verification code sent successfully" };
@@ -20,7 +20,7 @@ export async function sendBookingPhoneCode(phoneNumber: string): Promise<ActionR
 }
 
 /** A known number signs in; a new one gets `signUpProof` for the profile step. */
-export async function verifyBookingPhoneCode(
+export async function verifyPhoneCode(
   phoneNumber: string,
   code: string
 ): Promise<ActionResponse<{ existingUser: boolean; signUpProof?: string }>> {
@@ -38,7 +38,7 @@ export async function verifyBookingPhoneCode(
   }
 }
 
-export async function completeBookingPhoneProfile(
+export async function completePhoneProfile(
   signUpProof: string,
   profile: { firstName: string; lastName: string; email: string }
 ): Promise<ActionResponse<null>> {

@@ -73,7 +73,7 @@ Stripe Connect onboarding, an owner write surface, and owner notifications.
   created. `boats` has `instantBook` only — no `requiresOwnerApproval`, response window,
   or auto-decline.
 - Yet `features/listing/components/sub-components/BookingDetails.tsx` renders "Owner
-  approval required", `booking-form/v2/BookingForm.tsx` says "sends a booking request to
+  approval required", `booking-form/BookingForm.tsx` says "sends a booking request to
   the owner… you'll only be charged if the request is approved" (an unused
   `BookingRequestSuccess.tsx` said the same; deleted 2026-09-30). In reality the request is an
   `INQUIRY` only KOS admins see. This is a correctness bug independent of marketplace work.

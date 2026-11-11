@@ -21,6 +21,7 @@ import { formatCents } from "@/shared/money";
 import { mapDisputeStatus } from "../payment.types";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { adminTripUrl, amountLine } from "./payment-helpers";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 const STATUS_WORDS = { OPEN: "open", WON: "won", LOST: "lost" } as const;
 
@@ -124,7 +125,7 @@ export const syncDispute: UseCase<{ dispute: Stripe.Dispute }, void> = async (ct
   }
 
   const context = await getPaymentTripContext(ctx.tx, trip.id);
-  const zone = context?.timezone ?? "America/New_York";
+  const zone = context?.timezone ?? DEFAULT_TIMEZONE;
   const due =
     status === "OPEN" && evidenceDueAt
       ? formatInTimeZone(evidenceDueAt, zone, "EEE, MMM d, yyyy h:mm a zzz")

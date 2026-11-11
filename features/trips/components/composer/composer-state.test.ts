@@ -20,6 +20,7 @@ import {
   tripInput,
   whereItGoes,
   withSlotParams,
+  type BoatDraft,
   type ComposerDraft,
   type PickedBoat,
 } from "./composer-state";
@@ -42,6 +43,9 @@ const kismet: PickedBoat = {
   ownerIsHouse: false,
   approval: "asks",
 };
+
+/** Kismet's draft with some fields typed in. */
+const kismetWith = (typed: Partial<BoatDraft>): BoatDraft => ({ ...newBoat(kismet), ...typed });
 
 function data(over: Partial<ComposerVM> = {}): ComposerVM {
   return {
@@ -186,16 +190,16 @@ describe("previewInput", () => {
 
   it("takes a typed price, cleaning and owner pay; a blank hand price refuses the rate", () => {
     const typed = previewInput(
-      draft({ boats: [newBoat(kismet, { priceMode: "hand", charter: "1,500", cleaning: "0", ownerPay: "900" })] }),
+      draft({ boats: [kismetWith({ priceMode: "hand", charter: "1,500", cleaning: "0", ownerPay: "900" })] }),
       true
     );
     expect(typed.boats[0]).toMatchObject({ charterUnitCents: 150_000, useRate: undefined, cleaningCents: 0, ownerPayCents: 90_000 });
-    const blank = previewInput(draft({ boats: [newBoat(kismet, { priceMode: "hand" })] }), true);
+    const blank = previewInput(draft({ boats: [kismetWith({ priceMode: "hand" })] }), true);
     expect(blank.boats[0]).toMatchObject({ charterUnitCents: undefined, useRate: false });
   });
 
   it("never sends owner pay for someone who can't set it", () => {
-    expect(previewInput(draft({ boats: [newBoat(kismet, { ownerPay: "900" })] }), false).boats[0].ownerPayCents).toBeUndefined();
+    expect(previewInput(draft({ boats: [kismetWith({ ownerPay: "900" })] }), false).boats[0].ownerPayCents).toBeUndefined();
   });
 
   it("puts the add-ons on the first boat, with the discount and other lines", () => {
@@ -217,15 +221,15 @@ describe("previewInput", () => {
   });
 
   it("gives each boat of a party its own guests, else the slot's", () => {
-    const d = draft({ boats: [newBoat(kismet, { guests: "6" }), newBoat({ ...kismet, id: "b2" })] });
+    const d = draft({ boats: [kismetWith({ guests: "6" }), newBoat({ ...kismet, id: "b2" })] });
     expect(readyBoats(d).map((r) => r.guests)).toEqual([6, 10]);
-    expect(readyBoats(draft({ boats: [newBoat(kismet, { guests: "6" })] }))[0].guests).toBe(10);
+    expect(readyBoats(draft({ boats: [kismetWith({ guests: "6" })] }))[0].guests).toBe(10);
   });
 });
 
 describe("tripInput", () => {
   it("is createTrip's input without the customer, with the send choice", () => {
-    const t = tripInput(draft({ occasion: "Birthday", boats: [newBoat(kismet, { pickup: "Miami Beach Marina" })] }), {
+    const t = tripInput(draft({ occasion: "Birthday", boats: [kismetWith({ pickup: "Miami Beach Marina" })] }), {
       canSetOwnerPay: true,
       priced: true,
       send: { email: true, sms: false, holdHours: 48 },
@@ -432,7 +436,7 @@ describe("whereItGoes", () => {
   });
 
   it("takes typed owner pay over the rate's net, and can't tell without either", () => {
-    const typed = whereItGoes(draft({ boats: [newBoat(kismet, { ownerPay: "3,000" })] }), preview, {
+    const typed = whereItGoes(draft({ boats: [kismetWith({ ownerPay: "3,000" })] }), preview, {
       captainEstimateCents: null,
       brokerRateBps: null,
     });

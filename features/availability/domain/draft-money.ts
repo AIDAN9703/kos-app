@@ -11,14 +11,14 @@ import type { Bps, Cents, TripMoneyFacts } from "@/shared/money/types";
  * so a quote reads the same before and after it's saved.
  */
 
-export interface DraftLine {
+interface DraftLine {
   kind: LineKind;
   amountCents: Cents;
   /** An add-on's cost to KOS (its vendor's price), when it has one. */
   kosCostCents: Cents | null;
 }
 
-export interface DraftBoat {
+interface DraftBoat {
   ownerIsHouse: boolean;
   /** What the owner is paid; null counts as none. A KOS fleet boat pays none. */
   ownerPayCents: Cents | null;

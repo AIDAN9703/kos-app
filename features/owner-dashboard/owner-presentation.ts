@@ -3,6 +3,7 @@ import type { BlockKind, TripStage } from "@/shared/domain/values";
 import { formatCentsAsWholeDollars } from "@/shared/lib/utils/money-utils";
 import type { PayoutHold, PayoutPosition } from "@/shared/money";
 import type { OwnerBoat, OwnerCharter, OwnerCharterStatus, OwnerPayState } from "./owner.types";
+import { dayWords } from "@/shared/domain/when-words";
 
 /** Owner-facing words and small formats for the portal. Pure, client-safe. */
 
@@ -139,9 +140,7 @@ export function tripTimeRange(t: { startsAt: Date; endsAt: Date; timezone: strin
  * the year only when it isn't this year ("Sat, Jan 9, 2027").
  */
 export function ownerDay(at: Date, timezone: string, now: Date = new Date()): string {
-  const sameYear =
-    formatInTimeZone(at, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
-  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+  return dayWords(at, timezone, now);
 }
 
 /** "4 hours" or "3 days". */
@@ -177,7 +176,7 @@ export const OWNER_BOAT_TABS = [
   { key: "listing", label: "Listing", ownersOnly: false },
 ] as const;
 
-export type OwnerBoatTab = (typeof OWNER_BOAT_TABS)[number]["key"];
+type OwnerBoatTab = (typeof OWNER_BOAT_TABS)[number]["key"];
 
 /** The tabs this viewer gets: managers see no Rates (no money, 4.3). */
 export function ownerBoatTabs(role: "OWNER" | "MANAGER") {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayWords, monthName, monthWords, parseMonth, shiftMonth } from "./commission-words";
+import { dayWords, monthName, monthWords, parseMonth } from "./commission-words";
 import { paidSummary, paidViaFor, payProblems, payrollReference } from "./pay";
 
 describe("payProblems", () => {
@@ -45,12 +45,6 @@ describe("commission words", () => {
     expect(dayWords("2026-11-08")).toBe("Sun Nov 8");
     expect(monthName("2026-10")).toBe("October");
     expect(monthWords("2026-10")).toBe("October 2026");
-  });
-
-  it("steps months across a year", () => {
-    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
-    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
-    expect(shiftMonth("2026-10", 0)).toBe("2026-10");
   });
 
   it("reads a month from a link, or nothing", () => {

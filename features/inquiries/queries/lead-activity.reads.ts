@@ -2,8 +2,7 @@ import { and, desc, eq, inArray, isNotNull, ne, or, sql, type SQL } from "drizzl
 import type { Queryable } from "@/database/client";
 import { inquiries, trips } from "@/database/schema";
 import type { StaleLeadFacts } from "@/features/inquiries/domain/stale-lead";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
-import type { LocalDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, type LocalDate } from "@/shared/domain/local-time";
 
 /**
  * Reads for the leads' automation (PORTALS 10.1 rows 2 and 5): how long a

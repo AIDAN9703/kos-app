@@ -5,6 +5,7 @@ import {
   diffDays,
   localDate,
   minutesAfterLocalMidnight,
+  shiftMonth,
   startOfLocalDay,
 } from "./local-time";
 
@@ -52,6 +53,14 @@ describe("addDays and diffDays", () => {
     expect(() => addDays("tomorrow", 1)).toThrow("Not a date");
     expect(() => addDays("2026-02-03", 1.5)).toThrow("whole number");
     expect(() => diffDays("2026-13-01", "2026-01-01")).toThrow("Not a date");
+  });
+});
+
+describe("shiftMonth", () => {
+  it("steps months across a year", () => {
+    expect(shiftMonth("2026-12", 1)).toBe("2027-01");
+    expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+    expect(shiftMonth("2026-10", 0)).toBe("2026-10");
   });
 });
 

@@ -1,16 +1,14 @@
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import {
-  HeroSection,
-  FeaturedFleet,
-  ClientsShowcase,
-  LocationsSection,
-  BrandsCarousel,
-  TestimonialsSection,
-  RequestToBook,
-} from "@/features/_marketing/landing/components";
+import BrandsCarousel from "@/features/_marketing/landing/components/BrandsCarousel";
+import ClientsShowcase from "@/features/_marketing/landing/components/ClientsShowcase";
+import FeaturedFleet from "@/features/_marketing/landing/components/FeaturedFleet";
+import HeroSection from "@/features/_marketing/landing/components/HeroSection";
+import LocationsSection from "@/features/_marketing/landing/components/LocationsSection";
+import RequestToBook from "@/features/_marketing/landing/components/RequestToBook";
+import TestimonialsSection from "@/features/_marketing/landing/components/TestimonialsSection";
 import HeroSearchDock from "@/features/_marketing/landing/components/HeroSearchDock";
-import { getTestimonials } from "@/features/_marketing/landing/actions";
+import { getTestimonials } from "@/features/_marketing/landing/actions/testimonials";
 import { getFeaturedBoats } from "@/features/boats/boat.data";
 import type { BoatCard } from "@/features/boats/boat.types";
 

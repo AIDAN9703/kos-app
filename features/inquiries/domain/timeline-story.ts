@@ -313,7 +313,7 @@ function recentWords(item: TimelineItem): string {
 }
 
 /** The trip's guest, as the trip page names them on its timeline (guestMessageWords). */
-export interface TimelineGuest {
+interface TimelineGuest {
   /** Their name: the line says the first ("Emailed Aidan"). */
   name: string;
   /** The trip's reference: a subject's " — KOS-1007" says nothing on the trip's own page. */

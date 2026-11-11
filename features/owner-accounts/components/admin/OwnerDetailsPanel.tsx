@@ -17,6 +17,7 @@ import { refreshOwnerDirectDepositAction } from "@/features/owner-payouts/owner-
 import { setOwnerTextsAgreedAction, updateOwnerAccountAction } from "../../owner-accounts.actions";
 import { OWNER_KIND_LABELS, zelleLabel } from "../../owner-accounts.constants";
 import type { OwnerAccountDetail, OwnerAccountKind } from "../../owner-accounts.types";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /** A row in EditableField's look whose control sits on the right (a button) in place of the pencil. */
 function Row({
@@ -149,12 +150,9 @@ function PencilRow<T>({
   );
 }
 
-/** Owner dates read on KOS's home clock. */
-const HOME_ZONE = "America/New_York";
-
 /** Agreed to texts, in words (PORTALS 9.7): "Yes · Oct 2", "Texted STOP · Oct 5", "No". */
 function textsLine(a: OwnerAccountDetail): string {
-  const day = (d: Date) => formatInTimeZone(d, HOME_ZONE, "MMM d");
+  const day = (d: Date) => formatInTimeZone(d, TEAM_TIMEZONE, "MMM d");
   if (a.smsOptedOutAt) return `Texted STOP · ${day(a.smsOptedOutAt)}`;
   return a.smsConsentAt ? `Yes · ${day(a.smsConsentAt)}` : "No";
 }

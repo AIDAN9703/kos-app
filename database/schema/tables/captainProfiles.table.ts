@@ -46,6 +46,5 @@ export const captainProfiles = pgTable("captain_profile", {
   updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
   index("captain_profile_status_idx").on(table.status),
-  index("captain_profile_license_expiry_idx").on(table.licenseExpiry),
   check("captain_profile_trip_cost", sql`coalesce(${table.defaultTripCostCents}, 0) >= 0`),
 ]);

@@ -1,4 +1,5 @@
 import { formatInTimeZone } from "date-fns-tz";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * An owner's payout details: where their Zelle goes and how they're paid.
@@ -7,10 +8,7 @@ import { formatInTimeZone } from "date-fns-tz";
  * Pure.
  */
 
-export type PayoutDetailsMethod = "STRIPE" | "ZELLE";
-
-/** When a change was saved, on the team's clock. */
-const TEAM_TIMEZONE = "America/New_York";
+type PayoutDetailsMethod = "STRIPE" | "ZELLE";
 
 export interface PayoutDetails {
   zelleContact: string | null;

@@ -20,7 +20,7 @@ import type { Ctx, UseCase } from "@/shared/lib/use-case";
  * trip; nothing about the trip changes.
  */
 
-export interface ProblemReported {
+interface ProblemReported {
   eventId: string;
 }
 

@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 import { boatMakes } from "./boatMakes.table";
 
 /**
@@ -22,6 +22,5 @@ export const boatModels = pgTable(
     unique("boat_model_make_slug_unique").on(table.makeId, table.slug),
     // Target of boat's (make_id, model_id) foreign key: a boat's model must belong to its make.
     unique("boat_model_make_id_id_unique").on(table.makeId, table.id),
-    index("boat_model_make_idx").on(table.makeId),
   ]
 );

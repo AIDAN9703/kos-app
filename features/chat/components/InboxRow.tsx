@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BoatPhoto } from "@/features/profile/components/BoatPhoto";
-import { dayWords } from "@/features/trips/components/shared/when-words";
+import { dayWords } from "@/shared/domain/when-words";
 import { Badge } from "@/shared/components/ui/badge";
 import { Skeleton } from "@/shared/components/ui/skeleton";
 import { cn } from "@/shared/lib/utils/general-utils";

@@ -7,19 +7,10 @@ import { detailsByWords, detailsSent, directionsUrl, meetingPlace } from "./gues
  * parking and directions; until one is set, the marina the boat runs from
  * and when the exact dock comes (with the trip details, 48 hours before).
  */
-export function GettingThereCard({
-  trip,
-  now,
-  className,
-}: {
-  trip: MyTripVM;
-  now: Date;
-  /** Layout only. */
-  className?: string;
-}) {
+export function GettingThereCard({ trip, now }: { trip: MyTripVM; now: Date }) {
   const several = trip.boats.length > 1;
   return (
-    <div className={className}>
+    <div>
       <h3 className="text-lead font-semibold">Getting there</h3>
       <div className="mt-4 flex flex-col gap-5">
         {trip.boats.map((boat) => {

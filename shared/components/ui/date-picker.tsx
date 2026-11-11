@@ -25,7 +25,6 @@ export function DatePicker({
   value,
   onChange,
   placeholder = "Pick a day",
-  disabled,
   invalid,
   className,
   "aria-describedby": describedBy,
@@ -35,7 +34,6 @@ export function DatePicker({
   value: string | null;
   onChange: (day: string) => void;
   placeholder?: string;
-  disabled?: boolean;
   invalid?: boolean;
   className?: string;
   "aria-describedby"?: string;
@@ -52,7 +50,6 @@ export function DatePicker({
           icon={CalendarDays}
           chevron={false}
           empty={!day}
-          disabled={disabled}
           // FieldButton adds its own value's id to the description.
           aria-describedby={describedBy}
           aria-invalid={invalid || ariaInvalid || undefined}

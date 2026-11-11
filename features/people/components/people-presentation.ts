@@ -1,17 +1,15 @@
 import { format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { TEAM_TIMEZONE } from "@/features/inquiries/components/inquiry-presentation";
 import type { PersonPageVM } from "../people.types";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
+import { dayWords as zoneDayWords } from "@/shared/domain/when-words";
 
 /**
  * "Wed, Oct 28" this year, "Fri, May 15, 2025" otherwise, in the team's zone
  * (the same on the server and in the browser).
  */
 export function dayWords(at: Date | null, now: Date): string | null {
-  if (!at) return null;
-  const sameYear =
-    formatInTimeZone(at, TEAM_TIMEZONE, "yyyy") === formatInTimeZone(now, TEAM_TIMEZONE, "yyyy");
-  return formatInTimeZone(at, TEAM_TIMEZONE, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+  return at ? zoneDayWords(at, TEAM_TIMEZONE, now) : null;
 }
 
 /** A calendar day ("2027-03-31") the same way: "Wed, Mar 31, 2027", the year only when it isn't this one. */

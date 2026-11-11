@@ -7,7 +7,7 @@ import { sendVerification } from "@/shared/lib/services/twilio.service";
  * The caller throttles first: each code costs real money.
  */
 export async function sendPhoneCodeFlow(phone: string): Promise<void> {
-  const result = await sendVerification(phone, "sms");
+  const result = await sendVerification(phone);
   if (!result.success) {
     throw new UserFacingError(result.error || "Failed to send verification code");
   }

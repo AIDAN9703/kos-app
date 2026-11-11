@@ -13,7 +13,7 @@ import { submitInquiry } from "./submit-inquiry";
 const EXCERPT_CHARS = 1500;
 
 /** The inquiry's message: the boat, the guest's words, the platform thread, and the excerpt on a failed parse. */
-export function marketplaceLeadMessage(
+function marketplaceLeadMessage(
   lead: ParsedMarketplaceLead,
   method: "PARSED" | "FALLBACK_LLM" | "FAILED",
   email: { subject: string | null; bodyText: string }

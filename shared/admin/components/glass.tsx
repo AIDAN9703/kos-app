@@ -435,41 +435,26 @@ export function GlassFigure({
   );
 }
 
-/** A label + value chip, for stats laid over photos or in a row. `lg` for headline numbers. */
+/** A label + headline number chip, for stats laid over photos or in a row. */
 export function GlassStat({
   label,
   value,
-  size = "sm",
   className,
 }: {
   label: ReactNode;
   value: ReactNode;
-  size?: "sm" | "lg";
   className?: string;
 }) {
   return (
     <div
       className={cn(
-        "glass-chip backdrop-blur-xl",
-        size === "lg" ? "flex flex-col justify-between px-4 py-3" : "px-3.5 py-2",
+        "glass-chip flex flex-col justify-between px-4 py-3 backdrop-blur-xl",
         className
       )}
     >
-      {/* Headline labels wrap on narrow screens rather than cut off. */}
-      <p
-        className={cn(
-          "text-muted-foreground",
-          size === "lg" ? "text-xs leading-snug" : "truncate text-xs"
-        )}
-      >
-        {label}
-      </p>
-      <p
-        className={cn(
-          "font-semibold tabular-nums text-foreground",
-          size === "lg" ? "mt-1 text-xl leading-tight tracking-tight" : "text-sm"
-        )}
-      >
+      {/* Labels wrap on narrow screens rather than cut off. */}
+      <p className="text-xs leading-snug text-muted-foreground">{label}</p>
+      <p className="mt-1 text-xl leading-tight font-semibold tracking-tight tabular-nums text-foreground">
         {value}
       </p>
     </div>

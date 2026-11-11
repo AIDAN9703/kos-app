@@ -74,7 +74,7 @@ function likeContains(text: string): string {
   return `%${text.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;
 }
 
-export type ContactFilter = "subscribed" | "unsubscribed" | "pending";
+type ContactFilter = "subscribed" | "unsubscribed" | "pending";
 
 export interface ContactRow {
   id: string;

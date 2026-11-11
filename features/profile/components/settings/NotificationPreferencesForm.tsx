@@ -5,7 +5,7 @@ import { Switch } from "@/shared/components/ui/switch";
 import { useToast } from "@/shared/lib/hooks/use-toast";
 import type { ContactPreferencesInput } from "@/features/profile/profile.data";
 import type { ContactPreferences } from "@/features/profile/profile.types";
-import { updateContactPreferences } from "../../actions/account.actions";
+import { updateContactPreferences } from "@/features/profile/account.actions";
 
 /**
  * How the person hears from KOS: texts about their trips (rule 14.1) and

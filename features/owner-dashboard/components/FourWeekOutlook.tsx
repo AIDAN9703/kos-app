@@ -43,18 +43,16 @@ export function FourWeekOutlook({
   days,
   boats,
   readOnly = false,
-  className,
 }: {
   days: OutlookDay[];
   boats: BoatOutlook[];
   readOnly?: boolean;
-  className?: string;
 }) {
   const [blocking, setBlocking] = useState<Blocking | null>(null);
   if (boats.length === 0) return null;
   const onBlock = readOnly ? null : setBlocking;
   return (
-    <GlassPanel title="4-week outlook" className={className}>
+    <GlassPanel title="4-week outlook">
       {/* The hero's "weekend days open" lands here, with the panel's title still in view. */}
       <div
         id="outlook"
@@ -77,7 +75,6 @@ export function FourWeekOutlook({
           boatId={blocking.boat.boatId}
           boatName={blocking.boat.boatName}
           timezone={blocking.boat.timezone}
-          open
           onOpenChange={(open) => {
             if (!open) setBlocking(null);
           }}

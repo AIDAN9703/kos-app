@@ -23,6 +23,8 @@ import {
 } from "@/shared/domain/local-time";
 import type { OwnerDeclineReason, TripStage } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money";
+import { plural } from "@/shared/lib/utils/plural";
+import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * Needs you (PORTALS 9.1): every job that needs a person, as one row each,
@@ -76,7 +78,7 @@ const NEEDS_YOU_TYPES = {
   JOB_LATE: { kind: "system", alwaysNow: true },
 } as const satisfies Record<string, { kind: NeedsYouKind; alwaysNow: boolean }>;
 
-export type NeedsYouType = keyof typeof NEEDS_YOU_TYPES;
+type NeedsYouType = keyof typeof NEEDS_YOU_TYPES;
 
 export const NEEDS_YOU_KIND_LABELS: Record<NeedsYouKind, string> = {
   guest: "Guest",
@@ -297,7 +299,7 @@ export interface PayoutApprovalFacts {
   since: Date;
 }
 
-export interface PayoutFailedFacts {
+interface PayoutFailedFacts {
   ownerAccountId: string;
   ownerName: string;
   tripId: string;
@@ -307,7 +309,7 @@ export interface PayoutFailedFacts {
   at: Date;
 }
 
-export interface InsuranceFacts {
+interface InsuranceFacts {
   boatId: string;
   boatName: string;
   expiresAt: Date;
@@ -352,7 +354,7 @@ export interface LateJobFacts {
 }
 
 /** A job's latest run, as job-runs.reads' latestJobRuns gives it (a skipped run is passed over there). */
-export interface LatestJobRunFacts {
+interface LatestJobRunFacts {
   id: string;
   job: string;
   startedAt: Date;
@@ -403,13 +405,11 @@ const CAPTAIN_DUE_HOURS = 24;
 const TODAY_MS = 24 * HOUR_MS;
 
 /**
- * "Fri, Nov 6", in the zone, as the trip pages say a day (when-words.ts):
- * given `now`, the year only when it isn't this year.
+ * "Fri, Nov 6", in the zone, as the trip pages say a day (dayWords): given
+ * `now`, the year only when it isn't this year.
  */
 export function dayLabel(at: Date, timezone: string, now?: Date): string {
-  const year = (d: Date) => formatInTimeZone(d, timezone, "yyyy");
-  const sameYear = !now || year(at) === year(now);
-  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
+  return now ? dayWords(at, timezone, now) : formatInTimeZone(at, timezone, "EEE, MMM d");
 }
 
 /** "Sun, Nov 8, 1:00 PM", in the zone. */
@@ -446,10 +446,6 @@ export function timeLeft(at: Date, now: Date): string | null {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
   return h === 0 ? `${m}m` : m === 0 ? `${h}h` : `${h}h ${m}m`;
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /** "Maria Alvarez" → "Maria". */
@@ -736,7 +732,7 @@ function requestRow(r: RequestFacts, o: NeedsYouOptions): NeedsYouRow {
 }
 
 /** The stages a boat's missing owner OK can be a job on: from the quote on. */
-export const OWNER_OK_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED"];
+const OWNER_OK_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED"];
 const BOOKED: readonly TripStage[] = ["RESERVED", "CONFIRMED"];
 
 /**

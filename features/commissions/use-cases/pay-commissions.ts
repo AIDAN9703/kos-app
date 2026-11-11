@@ -1,9 +1,8 @@
 import { logEvent } from "@/features/history/log";
 import { loadTripMoneyFacts } from "@/features/trips/queries/trip-money.reads";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { lockTrip } from "@/features/trips/queries/trips.writes";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { localDate, type LocalDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, localDate, type LocalDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import type { TripStage } from "@/shared/domain/values";
 import { requireActorCan } from "@/shared/lib/auth/actor";
@@ -15,7 +14,7 @@ import { getBroker } from "../queries/brokers.reads";
 import { getCommissionOwners } from "../queries/commissions.reads";
 import { lockCommissions, markCommissionPaid } from "../queries/commissions.writes";
 
-export interface PayCommissionsInput {
+interface PayCommissionsInput {
   brokerId: string;
   commissionIds: string[];
   /** The local day it was sent (Zelle) or paid through payroll. */

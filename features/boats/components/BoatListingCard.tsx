@@ -99,7 +99,6 @@ export default function BoatListingCard({
   index = 0,
   size = "sm",
   showPrice = true,
-  className,
 }: BoatListingCardProps) {
   const [imageIndex, setImageIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
@@ -122,7 +121,7 @@ export default function BoatListingCard({
   return (
     <Link
       href={`/boats/${boat.id}`}
-      className={cn("group block", className)}
+      className="group block"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >

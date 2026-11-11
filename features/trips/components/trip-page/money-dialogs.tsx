@@ -48,12 +48,10 @@ function Footer({
   onClose,
   busy,
   disabled,
-  label,
 }: {
   onClose: () => void;
   busy: boolean;
   disabled?: boolean;
-  label: string;
 }) {
   return (
     <DialogFooter>
@@ -61,7 +59,7 @@ function Footer({
         Cancel
       </Button>
       <Button type="submit" size="pill" disabled={busy || disabled}>
-        {busy ? <Loader2 className="size-4 animate-spin" /> : label}
+        {busy ? <Loader2 className="size-4 animate-spin" /> : "Save"}
       </Button>
     </DialogFooter>
   );
@@ -166,12 +164,7 @@ export function OwnerPayDialog({
               placeholder="Agreed with them by phone"
             />
           </Field>
-          <Footer
-            onClose={onClose}
-            busy={busy}
-            disabled={amount.trim() !== "" && cents === null}
-            label="Save"
-          />
+          <Footer onClose={onClose} busy={busy} disabled={amount.trim() !== "" && cents === null} />
         </form>
       </DialogContent>
     </Dialog>
@@ -407,7 +400,7 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
             </FieldGroup>
           </div>
 
-          <Footer onClose={onClose} busy={busy} label="Save" />
+          <Footer onClose={onClose} busy={busy} />
         </form>
       </DialogContent>
     </Dialog>
@@ -488,7 +481,7 @@ export function ScheduleDialog({ trip, onClose }: { trip: TripPageVM; onClose: (
               />
             </Field>
           </div>
-          <Footer onClose={onClose} busy={busy} disabled={!valid} label="Save" />
+          <Footer onClose={onClose} busy={busy} disabled={!valid} />
         </form>
       </DialogContent>
     </Dialog>

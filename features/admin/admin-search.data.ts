@@ -1,6 +1,5 @@
 import "server-only";
 
-import { formatInTimeZone } from "date-fns-tz";
 import { db } from "@/database/client";
 import {
   mergePeople,
@@ -34,6 +33,7 @@ import { parseRoles, type Role } from "@/shared/lib/auth/permissions";
 import { depositCents, formatCents, paidCents, tripTotalCents } from "@/shared/money";
 import { AccessDenied } from "@/shared/lib/errors";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
+import { dayWords } from "@/shared/domain/when-words";
 
 /**
  * The admin command bar's search (PORTALS 3.3): trips by number, guest, boat
@@ -41,7 +41,6 @@ import { assertCan } from "@/shared/lib/utils/auth-utils";
  * owners and boats. Admins only: it reads every trip, lead, login and owner.
  * The hits come back ranked (admin-search.rank.ts).
  */
-
 
 const PER_KIND = 5;
 const MAX_QUERY = 200;
@@ -73,11 +72,6 @@ const AMOUNT_WORDS: Record<TripAmountMatch | "paid", string> = {
 
 const join = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
 
-/** "Sat, Nov 14", with the year when it isn't this year's. */
-function tripDay(at: Date, timezone: string, now: Date): string {
-  const sameYear = formatInTimeZone(at, timezone, "yyyy") === formatInTimeZone(now, timezone, "yyyy");
-  return formatInTimeZone(at, timezone, sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
-}
 
 function leadDay(date: LocalDate | null): string | null {
   if (!date) return null;
@@ -147,7 +141,7 @@ function tripHit(
     subtitle: join([
       amount && !isNumber ? `${AMOUNT_WORDS[amount.which]} ${formatCents(amount.cents)}` : null,
       first?.name,
-      first ? tripDay(first.startsAt, row.timezone, now) : null,
+      first ? dayWords(first.startsAt, row.timezone, now) : null,
       STAGE_LABELS[row.stage],
     ]),
     url: `${base}/${row.tripId}`,

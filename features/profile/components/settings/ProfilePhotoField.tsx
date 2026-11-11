@@ -6,8 +6,8 @@ import { Avatar, AvatarImage } from "@/shared/components/ui/avatar";
 import { Button } from "@/shared/components/ui/button";
 import { ImageUpload } from "@/shared/components/ui/image-upload";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { DefaultUserAvatarFallback } from "@/shared/lib/utils/user-utils";
-import { updateAccountDetails } from "../../actions/account.actions";
+import { DefaultUserAvatarFallback } from "@/shared/components/ui/default-user-avatar";
+import { updateAccountDetails } from "@/features/profile/account.actions";
 
 /** Upload / remove the account photo. Uploads go to ImageKit under the user's own folder. */
 export function ProfilePhotoField({ imageUrl }: { imageUrl: string | null }) {

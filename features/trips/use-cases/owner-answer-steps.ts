@@ -58,7 +58,7 @@ const BOOKED: readonly TripStage[] = ["RESERVED", "CONFIRMED"];
 const HOUR_MS = 3_600_000;
 
 /** Sends a batch of messages in order (sendMessage never throws). */
-export async function sendAll(messages: readonly OutgoingMessage[]): Promise<void> {
+async function sendAll(messages: readonly OutgoingMessage[]): Promise<void> {
   for (const m of messages) await sendMessage(m);
 }
 
@@ -80,7 +80,7 @@ function linkFor(f: OwnerAskFacts, askedAt: Date | null): string {
   return seed ? ownerAnswerUrl(seed) : ownerCharterUrl(f.tripBoatId);
 }
 
-export type AskResult = "ASKED" | "CALL";
+type AskResult = "ASKED" | "CALL";
 
 /**
  * Asks one boat's owner now (7.2–7.5): the deadline and the hold from
@@ -550,7 +550,7 @@ export async function onTripReserved(ctx: Ctx, tripId: string): Promise<void> {
 }
 
 /** One boat that changed on an open trip, with the OK already cleared. */
-export interface ChangedBoat {
+interface ChangedBoat {
   tripBoatId: string;
   /** "was Sat Nov 7, 10 AM–2 PM, now …" for a new time; null for a new boat or owner pay. */
   changed: string | null;

@@ -31,10 +31,10 @@ const badgeVariants = cva(
 
 export type BadgeTone = NonNullable<VariantProps<typeof badgeVariants>["tone"]>;
 
-export type BadgeProps = React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>;
+type BadgeProps = React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>;
 
 function Badge({ className, tone, ...props }: BadgeProps) {
   return <span data-slot="badge" className={cn(badgeVariants({ tone }), className)} {...props} />;
 }
 
-export { Badge, badgeVariants };
+export { Badge };

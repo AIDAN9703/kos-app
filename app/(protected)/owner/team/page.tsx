@@ -32,7 +32,6 @@ export default async function OwnerTeamPage() {
       <TeamPanel
         title="People with access"
         team={team}
-        canManage
         // "Open as owner": the same rows, nothing to invite, change or remove.
         readOnly={view.viewOnly}
         currentUserId={session.user.id}

@@ -1,13 +1,7 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 
-// User related enums (roles live in user.role as text — see shared/lib/auth/permissions.ts)
-
-export const userStatusEnum = pgEnum("UserStatus", [
-  "ACTIVE",
-  "PENDING_VERIFICATION",
-  "INACTIVE",
-  "SUSPENDED",
-]);
+// Roles live in user.role as text (shared/lib/auth/permissions.ts); a login is
+// switched off by Better Auth's `banned`.
 
 // Captain profile status
 export const captainStatusEnum = pgEnum("CaptainStatus", [

@@ -1,1 +1,0 @@
-export { getTestimonials } from "./testimonials";

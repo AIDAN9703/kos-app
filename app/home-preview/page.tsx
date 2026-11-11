@@ -5,7 +5,7 @@
  */
 import type { Metadata } from "next";
 import Footer from "@/shared/components/layouts/Footer";
-import { getTestimonials } from "@/features/_marketing/landing/actions";
+import { getTestimonials } from "@/features/_marketing/landing/actions/testimonials";
 import { getFeaturedBoats } from "@/features/boats/boat.data";
 import type { BoatCard } from "@/features/boats/boat.types";
 import { PreviewNav } from "./_components/PreviewNav";

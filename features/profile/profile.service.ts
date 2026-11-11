@@ -115,7 +115,7 @@ async function upcomingOn(on: SQL | undefined): Promise<CaptainAssignment[]> {
 }
 
 /** The booked trips this person is on as the captain or crew, from now (the captain dashboard). */
-export function getUpcomingAssignments(userId: string): Promise<CaptainAssignment[]> {
+function getUpcomingAssignments(userId: string): Promise<CaptainAssignment[]> {
   return upcomingOn(assignedTo(userId));
 }
 

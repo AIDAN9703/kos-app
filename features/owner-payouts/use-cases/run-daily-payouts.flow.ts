@@ -344,7 +344,7 @@ async function release(
  * starts with it, and stripe-reconcile may call it too (4.10). Returns how
  * many it settled.
  */
-export async function settleStuckTransfersFlow(now: Date): Promise<number> {
+async function settleStuckTransfersFlow(now: Date): Promise<number> {
   let settled = 0;
   for (const row of await stuckPendingTransfers(db, new Date(now.getTime() - STUCK_TRANSFER_MS))) {
     let transferId: string | null;

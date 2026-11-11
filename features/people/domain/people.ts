@@ -1,5 +1,4 @@
 import { initials } from "@/shared/lib/utils/people-display";
-import { formatBps as percentFromBps } from "@/shared/money/cents";
 
 /**
  * People (PORTALS 9.6): one directory over everyone KOS deals with. The union
@@ -12,7 +11,7 @@ import { formatBps as percentFromBps } from "@/shared/money/cents";
  * The chips a person can carry (PORTALS 2.2), in the order they show. A
  * super admin is an admin too, with the one chip: Super admin.
  */
-export const PERSON_ROLES = [
+const PERSON_ROLES = [
   "superadmin",
   "admin",
   "broker",
@@ -175,7 +174,7 @@ export function rolesOfPerson(f: PersonRoleFacts): PersonRole[] {
 }
 
 /** Where a row opens: owner records on the owner face, everyone else on their person page. */
-export function personHref(kind: PersonKind, id: string): string {
+function personHref(kind: PersonKind, id: string): string {
   return kind === "owner" ? `/admin/people/owners/${id}` : `/admin/people/${id}`;
 }
 
@@ -289,11 +288,6 @@ export function monthOf(today: string): { first: string; next: string } {
 }
 
 // ── Broker commission ───────────────────────────────────────────────────────
-
-/** 1250 bps → "12.5%" (shared/money formatBps); null → null. */
-export function formatBps(bps: number | null): string | null {
-  return bps === null ? null : percentFromBps(bps);
-}
 
 /**
  * "12.5", "12.5%" or " 10 " → basis points (1250, 1000); blank → null

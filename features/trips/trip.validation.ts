@@ -42,7 +42,7 @@ const localDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date.");
 
 export const tripIdSchema = z.object({ tripId: id });
 
-export const tripBoatInputSchema = z
+const tripBoatInputSchema = z
   .object({
     boatId: id,
     startsAt: when,
@@ -55,7 +55,7 @@ export const tripBoatInputSchema = z
     path: ["endsAt"],
   });
 
-export const addOnSelectionSchema = z.object({
+const addOnSelectionSchema = z.object({
   tripBoatId: id.nullable().default(null),
   boatIndex: z.number().int().min(0).optional(),
   addOnId: id.nullable().default(null),
@@ -116,7 +116,7 @@ const contactSchema = z.object({
 export const customerRefSchema = z.union([z.object({ customerId: id }).strict(), contactSchema]);
 
 /** "I already have the owner's OK" (PORTALS 7.2.2): how the owner said yes, and a note if staff like. */
-export const ownerOkSchema = z
+const ownerOkSchema = z
   .object({ via: z.enum(STAFF_ANSWER_VIAS), note: note(1000) })
   .nullable()
   .optional();

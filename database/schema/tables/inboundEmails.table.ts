@@ -32,7 +32,6 @@ export const inboundEmails = pgTable(
       .notNull(),
   },
   (table) => [
-    index("inbound_email_parse_status_idx").on(table.parseStatus),
     index("inbound_email_inquiry_idx").on(table.inquiryId),
   ]
 );

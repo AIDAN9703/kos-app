@@ -38,6 +38,7 @@ import {
   syncMyDirectDeposit,
 } from "@/features/owner-payouts/owner-payouts.data";
 import { formatBoatLocal } from "@/shared/lib/utils/date-helpers";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 export const metadata: Metadata = { title: "Earnings · Owner portal" };
 
@@ -83,7 +84,7 @@ export default async function OwnerEarningsPage({
     setup.payoutMethod === "ZELLE"
       ? Boolean(setup.zelleContact)
       : setup.payoutMethod === "STRIPE" && setup.stripeReady;
-  const timezone = boats[0]?.timezone ?? "America/New_York";
+  const timezone = boats[0]?.timezone ?? DEFAULT_TIMEZONE;
   const booked = charters.filter((c) => c.status !== "REQUEST");
   const statementMonths = statementMonthOptions({
     now,

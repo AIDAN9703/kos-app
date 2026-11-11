@@ -57,7 +57,7 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 // ── Membership ──────────────────────────────────────────────────────────────
 
 /** The owners a person belongs to; owner roles first, then A to Z. */
-export async function membershipsForUser(userId: string): Promise<OwnerMembership[]> {
+async function membershipsForUser(userId: string): Promise<OwnerMembership[]> {
   return membershipsRead(db, userId);
 }
 

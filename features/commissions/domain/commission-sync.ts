@@ -64,7 +64,7 @@ export interface SyncFacts {
   now: Date;
 }
 
-export type CancelWhy = "BROKER_CHANGED" | "LOST" | "NOT_BOOKED";
+type CancelWhy = "BROKER_CHANGED" | "LOST" | "NOT_BOOKED";
 
 export interface CommissionWrite {
   rateBps: Bps | null;

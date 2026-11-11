@@ -38,11 +38,7 @@ export function GuestConversation({ trip, thread }: { trip: MyTripVM; thread: Ch
             </TripDetailsSheet>
           }
         />
-        <ThreadView
-          thread={thread}
-          layout="pane"
-          empty="Ask the KOS Yachts team anything about this trip."
-        />
+        <ThreadView thread={thread} empty="Ask the KOS Yachts team anything about this trip." />
       </section>
       <TripDetailsRail trip={trip} className="hidden xl:block" />
     </>

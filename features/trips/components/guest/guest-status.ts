@@ -1,6 +1,6 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { dueDateLabel } from "@/features/profile/trip-presentation";
-import { timeRange } from "@/features/trips/components/shared/when-words";
+import { timeRange } from "@/shared/domain/when-words";
 import { lengthWords } from "@/features/trips/domain/money-card-facts";
 import type { MyTripVM } from "@/features/trips/my-trips.types";
 import type { CheckoutOption } from "@/shared/domain/values";
@@ -32,7 +32,7 @@ export function boatTimeWords(boat: Pick<Boat, "startsAt" | "endsAt">, timezone:
 }
 
 /** "Thu, Nov 12 · 6:00 AM": when the trip starts. */
-export function startWords(startsAt: Date, timezone: string): string {
+function startWords(startsAt: Date, timezone: string): string {
   return formatInTimeZone(startsAt, timezone, "EEE, MMM d · h:mm a");
 }
 
@@ -47,7 +47,7 @@ export function detailsSent(startsAt: Date, now: Date): boolean {
 }
 
 /** The trip starts today on the boat's clock. */
-export function isTripDay(trip: Pick<Trip, "startsAt" | "timezone">, now: Date): boolean {
+function isTripDay(trip: Pick<Trip, "startsAt" | "timezone">, now: Date): boolean {
   return trip.startsAt !== null && ymd(trip.startsAt, trip.timezone) === ymd(now, trip.timezone);
 }
 

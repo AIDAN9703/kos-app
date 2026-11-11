@@ -74,7 +74,7 @@ function baseQuery(q: Queryable) {
 }
 
 /** Not replied to and past the promised reply time. */
-export function isReplyOverdue(
+function isReplyOverdue(
   i: Pick<InquiryRow, "status" | "firstRepliedAt" | "createdAt">,
   now: Date
 ): boolean {

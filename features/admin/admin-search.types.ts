@@ -13,7 +13,7 @@ export type AdminSearchKind = (typeof ADMIN_SEARCH_KINDS)[number];
  * - `amount`: the query is a money amount this trip owes or was paid ("1850", "$1,850.00")
  * - `text`: a name, email, phone or other words
  */
-export type AdminSearchMatch = "number" | "amount" | "text";
+type AdminSearchMatch = "number" | "amount" | "text";
 
 export interface AdminSearchHit {
   kind: AdminSearchKind;

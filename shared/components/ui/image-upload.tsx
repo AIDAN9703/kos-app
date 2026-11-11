@@ -12,11 +12,9 @@ interface ImageUploadProps {
   entityId?: string;
   entityName?: string;
   buttonText?: string;
-  className?: string;
   variant?: ButtonProps["variant"];
   /** Any Button size; `pill-sm` beside an open row's Save and Cancel. */
   size?: ButtonProps["size"];
-  icon?: boolean;
   multiple?: boolean;
 }
 
@@ -26,10 +24,8 @@ export function ImageUpload({
   entityId,
   entityName,
   buttonText = "Upload Image",
-  className = "",
   variant = "secondary",
   size = "sm",
-  icon = true,
   multiple = false,
 }: ImageUploadProps) {
   const [isUploading, setIsUploading] = useState(false);
@@ -143,7 +139,6 @@ export function ImageUpload({
       <Button
         variant={variant}
         size={size}
-        className={className}
         onClick={handleButtonClick}
         disabled={isUploading}
         type="button" // Explicitly set type to button to prevent form submission
@@ -156,7 +151,7 @@ export function ImageUpload({
           </>
         ) : (
           <>
-            {icon && <Camera />}
+            <Camera />
             {buttonText}
           </>
         )}

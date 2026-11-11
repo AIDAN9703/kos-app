@@ -6,8 +6,7 @@ import { PastTripRows } from "@/features/profile/components/trips/PastTripRows";
 import { UpcomingTripCard } from "@/features/profile/components/trips/UpcomingTripCard";
 import { buildOverview, isClosedTrip, splitTrips } from "@/features/profile/trip-presentation";
 import { listMyTrips } from "@/features/trips/my-trips.data";
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+import { plural } from "@/shared/lib/utils/plural";
 
 /**
  * My trips: what's ahead (requests, trips ready to book, booked ones) as

@@ -12,7 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/shared/components/ui/dialog";
-import { adminInitials } from "@/shared/lib/utils/people-display";
+import { personInitials } from "@/shared/lib/utils/people-display";
 import { assignCaptainAction, setCrewAction } from "../../trip.actions";
 import type { CrewOption, TripPageVM } from "../../trip-page.types";
 import { useTripRunner } from "./TripRunner";
@@ -32,7 +32,7 @@ function PersonChip({
   return (
     <span className="inline-flex h-9 max-w-full items-center gap-2 rounded-full bg-glass-inset px-1">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-xs font-semibold text-foreground">
-        {adminInitials(name) || "?"}
+        {personInitials(name)}
       </span>
       <span className="min-w-0 truncate text-sm font-medium" title={name}>
         {name}

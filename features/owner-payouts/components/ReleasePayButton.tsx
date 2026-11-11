@@ -13,11 +13,11 @@ import {
   DialogTitle,
 } from "@/shared/components/ui/dialog";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { formatCentsAsCurrency } from "@/shared/lib/utils/money-utils";
 import { releaseOwnerPayAction } from "../owner-payouts.actions";
+import { formatCents } from "@/shared/money/cents";
 
 /** One trip boat's direct deposit, waiting for a super admin's Release. */
-export interface ReleaseTarget {
+interface ReleaseTarget {
   tripBoatId: string;
   ownerName: string;
   /** "KOS-1036 · Lady Grey, ended Wed, Nov 4" */
@@ -75,7 +75,7 @@ export function ReleasePayButton({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              Release {formatCentsAsCurrency(target.amountCents)} to {target.ownerName}?
+              Release {formatCents(target.amountCents)} to {target.ownerName}?
             </DialogTitle>
             <DialogDescription>
               {target.tripLabel}. It goes to {bank} on the next morning&apos;s run, by direct

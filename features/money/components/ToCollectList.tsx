@@ -3,14 +3,13 @@ import type { CollectGroupKey, CollectRow, ToCollect } from "../money.types";
 import { CopyTripLinkButton } from "./CopyTripLinkButton";
 import { dayLabel, MoneyChip, MoneyGroup, MoneyRow } from "./MoneyRow";
 import { SendBalanceLinkButton } from "./SendBalanceLinkButton";
+import { plural } from "@/shared/lib/utils/plural";
 
 const GROUPS: Record<CollectGroupKey, { title: string; tone: "bad" | "warn" | "neutral" }> = {
   OVERDUE: { title: "Overdue", tone: "bad" },
   THIS_WEEK: { title: "Due this week", tone: "warn" },
   LATER: { title: "Later", tone: "neutral" },
 };
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /** When it's due, in words: "Overdue 2 days", "Due today", "Due Fri, Nov 20". */
 function DueChip({ row }: { row: CollectRow }) {

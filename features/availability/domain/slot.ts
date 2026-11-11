@@ -20,7 +20,7 @@ export const DEFAULT_SLOT_LENGTH: SlotLength = 4;
 
 /** Starts are offered every half hour from 6:00 AM to 10:00 PM. */
 export const START_STEP_MINUTES = 30;
-export const FIRST_START_MINUTE = 6 * 60;
+const FIRST_START_MINUTE = 6 * 60;
 export const LAST_START_MINUTE = 22 * 60;
 
 const HOUR_MS = 3_600_000;
@@ -126,7 +126,7 @@ export function slotOf(
 }
 
 /** "10 AM", "2:30 PM" on the boat's clock. */
-export function timeLabel(at: Date, timezone: string): string {
+function timeLabel(at: Date, timezone: string): string {
   return formatInTimeZone(at, timezone, "h:mm a").replace(":00", "");
 }
 

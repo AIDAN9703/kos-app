@@ -1,15 +1,9 @@
-import { pgTable, text, boolean, uuid, timestamp, index } from "drizzle-orm/pg-core";
-import { userStatusEnum } from "@/database/schema/enums";
+import { pgTable, text, boolean, uuid, timestamp } from "drizzle-orm/pg-core";
 
-
-
-export const users = pgTable(
-  "user",
-  {
+export const users = pgTable("user", {
     // Core Identity
     id: uuid("id").defaultRandom().notNull().primaryKey(),
     email: text("email").notNull().unique(),
-    status: userStatusEnum("status").default("ACTIVE").notNull(),
 
     // Access: comma-separated roles (superadmin, admin, broker, captain, crew, customer).
     // Owners aren't a role: they're members of an owner account. See
@@ -44,6 +38,4 @@ export const users = pgTable(
     // Timestamps
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [index("status_idx").on(table.status)]
-);
+});

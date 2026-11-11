@@ -19,7 +19,7 @@ import { formatBoatWhen } from "./trip-presentation";
  * The charter as this recipient reads it: the guest and their price for
  * everyone the owner's mail goes to (A2), the pay only where seesPay (4.3).
  */
-export function ownerCharterNote(
+function ownerCharterNote(
   f: OwnerAskFacts,
   o: { name: string | null; seesPay: boolean; url: string }
 ): OwnerCharterNote {

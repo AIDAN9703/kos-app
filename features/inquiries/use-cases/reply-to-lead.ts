@@ -16,7 +16,7 @@ import type { UseCase } from "@/shared/lib/use-case";
 import * as inquiryWrites from "../queries/inquiries.writes";
 
 /** How staff answered: sent from the app (email or text), or a call they log. */
-export type LeadReplyHow = ReplyChannel | "CALL";
+type LeadReplyHow = ReplyChannel | "CALL";
 
 const HOW: Record<LeadReplyHow, { method: ContactMethod; words: string }> = {
   EMAIL: { method: "EMAIL", words: "email" },

@@ -1,9 +1,8 @@
 import { logEvent } from "@/features/history/log";
 import { assertInquiryMove } from "@/features/inquiries/domain/inquiry-status";
 import { LEAD_QUIET_DAYS, STALE_LEAD_WORDS, staleLeadWhy } from "@/features/inquiries/domain/stale-lead";
-import { DEFAULT_TIMEZONE } from "@/features/trips/queries/trip-sql";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
-import { localDate } from "@/shared/domain/local-time";
+import { DEFAULT_TIMEZONE, localDate } from "@/shared/domain/local-time";
 import { AccessDenied } from "@/shared/lib/errors";
 import { trySavepoint, type Ctx, type UseCase } from "@/shared/lib/use-case";
 import { getLeadActivity, staleLeadCandidates } from "../queries/lead-activity.reads";

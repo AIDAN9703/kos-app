@@ -4,14 +4,12 @@
  */
 
 import { fromZonedTime, formatInTimeZone } from "date-fns-tz";
-
-/** The clock for a boat that has none yet (no region). */
-const DEFAULT_TIMEZONE = "America/New_York";
+import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Get boat timezone or default
  */
-export function getBoatTimezone(boat: { timezone?: string | null }): string {
+function getBoatTimezone(boat: { timezone?: string | null }): string {
   return boat.timezone || DEFAULT_TIMEZONE;
 }
 

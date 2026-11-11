@@ -26,7 +26,7 @@ export interface ReportTripFact {
   boatNames: string[];
 }
 
-export const EMPTY_FIGURES: ReportFigures = {
+const EMPTY_FIGURES: ReportFigures = {
   trips: 0,
   guestPaysCents: 0,
   ownerShareCents: 0,
@@ -38,13 +38,6 @@ export const EMPTY_FIGURES: ReportFigures = {
   stripeFeesCents: 0,
   kosNetCents: 0,
 };
-
-/** The month `by` months from "YYYY-MM" ("2026-12", 1 → "2027-01"). */
-export function shiftMonth(month: string, by: number): string {
-  const [y, m] = month.split("-").map(Number);
-  const index = y * 12 + (m - 1) + by;
-  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}`;
-}
 
 /** One trip's figures: what it adds to its month. */
 export function tripFigures(facts: TripMoneyFacts): ReportFigures {
@@ -63,7 +56,7 @@ export function tripFigures(facts: TripMoneyFacts): ReportFigures {
   };
 }
 
-export function addFigures(a: ReportFigures, b: ReportFigures): ReportFigures {
+function addFigures(a: ReportFigures, b: ReportFigures): ReportFigures {
   return {
     trips: a.trips + b.trips,
     guestPaysCents: a.guestPaysCents + b.guestPaysCents,

@@ -18,15 +18,13 @@ import {
 } from "./domain/row-words";
 import type { TripNextExtras } from "./queries/pipeline.reads";
 import type { NextCell, PipelineLeadRow, PipelineRow } from "./pipeline.types";
+import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 
 /**
  * Trips' rows from what the reads gathered (PORTALS 9.2): the facts the Next
  * rule reads, and each row of the Leads table and the trips table as the page
  * shows it. No database here; the door calls these. Client-safe.
  */
-
-/** A lead has no zone of its own: when it came in reads on the team's clock (Miami). */
-const TEAM_TIMEZONE = "America/New_York";
 
 /** Where things open, by portal. */
 export interface RowPaths {
@@ -97,7 +95,7 @@ export function tripNextFacts(
  * (NextButton). Every row is one they may send on: the team's any, a
  * broker's their own.
  */
-export interface RowRights {
+interface RowRights {
   /** Change the trip (its price, boats, times): the team any time, its broker until it's booked. */
   canChange: boolean;
   /** The owner's answer and the captain (trip:confirm): the team. */

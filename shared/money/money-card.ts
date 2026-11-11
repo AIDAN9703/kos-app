@@ -83,7 +83,7 @@ export interface MoneyCardBroker {
   payableOn: LocalDate | null;
 }
 
-export interface MoneyCardInput {
+interface MoneyCardInput {
   facts: MoneyCardFacts;
   /** The region-local day the card is read on. */
   today: LocalDate;
@@ -94,7 +94,7 @@ export interface MoneyCardInput {
 }
 
 /** When a line's money moves. */
-export interface MoneyMove {
+interface MoneyMove {
   what:
     | "RECEIVED"
     | "REFUNDED"
@@ -108,7 +108,7 @@ export interface MoneyMove {
   on: LocalDate | null;
 }
 
-export type MoneyCardLineKind =
+type MoneyCardLineKind =
   | "LINE"
   | "TOTAL"
   | "PAYMENT"

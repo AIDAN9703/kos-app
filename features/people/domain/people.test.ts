@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   canonicalHref,
   clientBrokerWords,
-  formatBps,
   monthOf,
   parsePercentToBps,
   peopleFiltersFor,
@@ -257,17 +256,6 @@ describe("monthOf", () => {
     expect(monthOf("2026-11-05")).toEqual({ first: "2026-11-01", next: "2026-12-01" });
     expect(monthOf("2026-12-31")).toEqual({ first: "2026-12-01", next: "2027-01-01" });
     expect(monthOf("2026-01-01")).toEqual({ first: "2026-01-01", next: "2026-02-01" });
-  });
-});
-
-describe("formatBps", () => {
-  it("prints basis points as a percent", () => {
-    expect(formatBps(1000)).toBe("10%");
-    expect(formatBps(1250)).toBe("12.5%");
-    expect(formatBps(1225)).toBe("12.25%");
-    expect(formatBps(1205)).toBe("12.05%");
-    expect(formatBps(0)).toBe("0%");
-    expect(formatBps(null)).toBeNull();
   });
 });
 

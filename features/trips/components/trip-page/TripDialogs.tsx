@@ -11,7 +11,7 @@ import type { RefundReason } from "@/shared/domain/values";
 import { assignCaptainAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
 import { AnswerForOwnerDialog } from "../AnswerForOwnerDialog";
-import { dayWords } from "../shared/when-words";
+import { dayWords } from "@/shared/domain/when-words";
 import { CancelRefundDialog } from "./CancelRefundDialog";
 import { LostDialog, MoveOrRefundDialog, PayLaterDialog } from "./close-dialogs";
 import { CostsDialog, OwnerPayDialog, ScheduleDialog } from "./money-dialogs";

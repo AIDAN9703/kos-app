@@ -4,7 +4,7 @@ import type { FreeBoatsResult } from "@/features/availability/fleet.types";
 import { getRegionChoices } from "@/features/settings/regions.data";
 import { AccessDenied, UserFacingError } from "@/shared/lib/errors";
 import type { StaffPortal } from "../../staff-portal";
-import { pageError } from "../trip-page/page-errors";
+import { pageError } from "@/shared/lib/utils/page-errors";
 import { CalendarView } from "./CalendarView";
 import type { calendarSearchParamsCache } from "./calendar-search-params";
 

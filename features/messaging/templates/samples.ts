@@ -5,11 +5,11 @@ import type { OwnerCharterNote } from "./owner";
 import type { TemplateData, TemplateName } from "./index";
 
 /**
- * Sample payloads for every template: the render tests read them, and an email
- * preview can too. Each is plain JSON, as the message row stores it. Pure.
+ * Sample payloads for every template, the render tests' fixtures. Each is plain
+ * JSON, as the message row stores it. Pure.
  */
 
-export function sampleMoney(over: Partial<TripMoney> = {}): TripMoney {
+function sampleMoney(over: Partial<TripMoney> = {}): TripMoney {
   return {
     totalCents: 208_000,
     feeCents: 8_000,
@@ -298,7 +298,7 @@ export const SAMPLES: { [K in TemplateName]: TemplateData[K] } = {
   },
 };
 
-export interface TemplateSample<K extends TemplateName = TemplateName> {
+interface TemplateSample<K extends TemplateName = TemplateName> {
   /** What this payload shows, for a test name or a preview list. */
   label: string;
   name: K;
