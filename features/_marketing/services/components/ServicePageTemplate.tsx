@@ -1,122 +1,165 @@
-"use client";
-
-import React, { useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
-import { ArrowRight, CheckCircle, Phone, Calendar, Users, Headphones } from "lucide-react";
-
-interface ServiceStat {
-  value: string;
-  label: string;
-}
-
-
-export interface ServiceFeature {
-  title: string;
-  description: string;
-}
-
-interface ServiceStep {
-  title: string;
-  description: string;
-}
+import { PHONE_DISPLAY, PHONE_HREF } from "@/features/_marketing/services/contact";
 
 export interface ServicePageProps {
+  /** The service's name, shown in the gold line above the statement. */
+  name: string;
+  /** The hero statement, a short sentence. */
   title: string;
-  subtitle: string;
+  /** One or two sentences: the page's lede. */
   description: string;
   heroImage: string;
-  features: ServiceFeature[];
+  /** Which part of the hero photo stays in frame; centred by default. */
+  heroPosition?: string;
+  /** The photo beside the lede: 4:3 on narrow screens, square beside the text. */
   secondaryImage: string;
-  stats?: ServiceStat[];
-  steps?: ServiceStep[];
-  faqItems?: Array<{ question: string; answer: string }>;
+  features: { title: string; description: string }[];
+  faqItems?: { question: string; answer: string }[];
+  /** Offers List your boat as the alternative in the closing band. */
+  offerListing?: boolean;
 }
 
-const ServicePageTemplate: React.FC<ServicePageProps> = ({
+/* One owner-service page: photo hero with the statement bottom-left, the
+   lede beside a photo, what's included as hairline rows, questions as a
+   quiet list, and a navy band to close. */
+export function ServicePageTemplate({
+  name,
   title,
-  subtitle,
   description,
   heroImage,
-  features,
+  heroPosition = "object-center",
   secondaryImage,
-  stats = [],
+  features,
   faqItems = [],
-}) => {
-  // Display only the first 3 stats
-  const displayStats = stats.slice(0, 3);
-
-  // Memoized scroll handler for smooth scrolling
-  const scrollToContact = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    const contactSection = document.getElementById("contact-section");
-    contactSection?.scrollIntoView({ behavior: "smooth" });
-  }, []);
-
+  offerListing = false,
+}: ServicePageProps) {
   return (
     <div className="w-full">
-      {/* Hero Section */}
-      <section className="relative w-full h-[75vh] sm:h-[80vh] overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <Image
-            src={heroImage}
-            alt={title}
-            fill
-            className="object-cover"
-            priority
-            quality={90}
-            sizes="100vw"
-          />
-          <div className="absolute inset-0 bg-linear-to-b from-transparent via-transparent to-black/60" />
-        </div>
-
-        <div className="relative z-10 h-full flex flex-col justify-center px-4 sm:px-6 lg:px-8">
-          <div className="max-w-7xl mx-auto w-full">
-            <div className="max-w-3xl text-white">
-              <span className="inline-block text-white text-xs font-medium mb-2 tracking-wide uppercase animate-fade-in-up drop-shadow-md">
-                {subtitle}
-              </span>
-              <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-medium mb-4 leading-tight animate-fade-in-up [animation-delay:100ms] drop-shadow-lg text-shadow-lg">
-                {title}
-              </h1>
-              <p className="text-white/90 text-base md:text-lg mb-5 leading-relaxed animate-fade-in-up [animation-delay:200ms] font-light drop-shadow-md max-w-2xl">
-                {description}
+      {/* Photo hero, statement bottom-left */}
+      <section className="relative h-[62vh] min-h-[440px] w-full overflow-hidden lg:h-[68vh]">
+        <Image
+          src={heroImage}
+          alt=""
+          fill
+          priority
+          quality={90}
+          sizes="100vw"
+          className={`object-cover ${heroPosition}`}
+        />
+        <div
+          aria-hidden
+          className="absolute inset-0 bg-linear-to-t from-black/70 via-black/25 to-black/10"
+        />
+        <div className="absolute inset-x-0 bottom-0">
+          <div className="mx-auto w-full max-w-[1200px] px-4 pb-10 sm:px-8 sm:pb-14">
+            <div className="flex items-center gap-3">
+              <span aria-hidden className="h-px w-8 shrink-0 bg-gold" />
+              <p className="text-caption font-semibold tracking-[0.28em] text-white uppercase text-shadow-sm">
+                {name}
               </p>
-              <div className="flex flex-wrap gap-3 animate-fade-in-up [animation-delay:300ms]">
-                <Link href="/contact" aria-label="Contact">
-                  <Button
-                    size="default"
-                    variant="secondary"
-                    className="text-white border-white/40 hover:bg-white/10 px-6 py-2.5 text-sm font-medium"
-                  >
-                    <Phone className="mr-2 h-4 w-4" /> Contact
-                  </Button>
-                </Link>
-              </div>
+              <span aria-hidden className="hidden h-px w-8 shrink-0 bg-gold sm:block" />
             </div>
+            <h1 className="text-balance mt-4 max-w-3xl font-display text-4xl leading-[1.05] font-black tracking-tight text-white text-shadow-lg sm:text-5xl md:text-6xl">
+              {title}
+            </h1>
           </div>
         </div>
       </section>
 
-      {/* Stats Banner */}
-      {displayStats.length > 0 && (
-        <section className="relative -mt-12 z-20">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="bg-white rounded-lg shadow-xl border border-gray-100 overflow-hidden">
-              <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-gray-200">
-                {displayStats.map((stat, index) => (
-                  <div
-                    key={index}
-                    className="px-8 py-6 text-center group hover:bg-gray-50 transition-colors duration-200"
+      {/* Lede and the first ask beside a photo */}
+      <section className="py-8 sm:py-16">
+        <div className="mx-auto grid w-full max-w-[1200px] grid-cols-1 items-center gap-10 px-4 sm:px-8 lg:grid-cols-12 lg:gap-16">
+          <div className="lg:col-span-7">
+            <p className="text-pretty text-xl leading-snug font-medium text-primary sm:text-2xl">
+              {description}
+            </p>
+            <div className="mt-8">
+              <Button asChild className="w-full rounded-full px-7 sm:w-auto">
+                <Link href="/contact">Talk to our team</Link>
+              </Button>
+            </div>
+          </div>
+
+          <div className="relative aspect-[4/3] overflow-hidden rounded-card bg-muted lg:col-span-5 lg:aspect-square">
+            <Image
+              src={secondaryImage}
+              alt=""
+              fill
+              quality={90}
+              sizes="(max-width: 1024px) 100vw, 460px"
+              className="object-cover"
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* What's included: a title and its description on each hairline row */}
+      <section className="pb-8 sm:pb-16">
+        <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-8">
+          <h2 className="text-balance border-t border-border pt-8 text-3xl leading-[1.08] font-black tracking-tight text-primary sm:pt-14 sm:text-4xl">
+            What&apos;s included
+          </h2>
+          <ul className="mt-6 divide-y divide-border border-y border-border sm:mt-10">
+            {features.map((feature) => (
+              <li
+                key={feature.title}
+                className="grid grid-cols-1 gap-x-10 gap-y-1.5 py-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:py-6"
+              >
+                <h3 className="text-lead font-semibold text-primary">{feature.title}</h3>
+                <p className="text-pretty text-body leading-7 text-muted-foreground">
+                  {feature.description}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* Questions: heading left, quiet disclosure rows right */}
+      {faqItems.length > 0 && (
+        <section className="pb-8 sm:pb-16">
+          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-8">
+            <div className="grid grid-cols-1 gap-8 border-t border-border pt-8 sm:pt-14 lg:grid-cols-12 lg:gap-16">
+              <div className="lg:col-span-4">
+                <h2 className="text-balance text-3xl leading-[1.08] font-black tracking-tight text-primary sm:text-4xl">
+                  Common questions
+                </h2>
+                <p className="text-pretty mt-4 text-body leading-7 text-muted-foreground">
+                  Still wondering about something? Call{" "}
+                  <a
+                    href={PHONE_HREF}
+                    className="font-semibold whitespace-nowrap text-primary underline-offset-4 hover:underline"
                   >
-                    <div className="text-3xl md:text-4xl font-semibold mb-2 text-primary">
-                      {stat.value}
-                    </div>
-                    <div className="text-gray-600 text-sm font-medium uppercase tracking-wide">
-                      {stat.label}
-                    </div>
-                  </div>
+                    {PHONE_DISPLAY}
+                  </a>{" "}
+                  or{" "}
+                  <Link
+                    href="/contact"
+                    className="font-semibold text-primary underline-offset-4 hover:underline"
+                  >
+                    send us a message
+                  </Link>
+                  .
+                </p>
+              </div>
+              <div className="divide-y divide-border border-y border-border lg:col-span-8">
+                {faqItems.map((item) => (
+                  <details key={item.question} className="group">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-6 rounded-control py-5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                      <span className="text-lead font-semibold text-primary">{item.question}</span>
+                      <ChevronDown
+                        aria-hidden
+                        strokeWidth={1.75}
+                        className="size-5 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180"
+                      />
+                    </summary>
+                    <p className="text-pretty pr-11 pb-6 text-body leading-7 text-muted-foreground">
+                      {item.answer}
+                    </p>
+                  </details>
                 ))}
               </div>
             </div>
@@ -124,242 +167,48 @@ const ServicePageTemplate: React.FC<ServicePageProps> = ({
         </section>
       )}
 
-      {/* Introduction Section */}
-      <section className="py-16 md:py-20 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-            <div className="order-2 lg:order-1 animate-fade-in-left">
-              <span className="text-primary font-medium text-sm tracking-wide uppercase">
-                About {title}
-              </span>
-              <h2 className="text-3xl md:text-4xl lg:text-5xl font-medium mb-6 text-primary leading-tight">
-                Excellence in Every Detail
-              </h2>
-
-              <p className="text-gray-600 mb-8 text-lg leading-relaxed font-light">
-                At KOS, we understand that every client has unique needs. Our{" "}
-                {title.toLowerCase()} services are designed to provide seamless
-                experiences with attention to every detail. Our team of experts
-                brings years of industry experience and a passion for excellence
-                to every project.
-              </p>
-
-              <div className="flex items-center mb-8 gap-4">
-                <div className="bg-gold/10 p-3 rounded-full">
-                  <Calendar className="h-6 w-6 text-gold" />
-                </div>
-                <div>
-                  <h3 className="font-medium text-lg text-primary">
-                    Schedule a Consultation
-                  </h3>
-                  <p className="text-gray-500 font-light">
-                    Free 30-minute initial consultation
-                  </p>
-                </div>
-              </div>
-
-              <Link href="https://api.leadconnectorhq.com/widget/bookings/kos-calendars">
-                <Button
-                  variant="secondary"
-                  className="group border-primary text-primary hover:bg-primary hover:text-white px-6 py-3 font-medium relative overflow-hidden"
-                >
-                  <span className="relative z-10">Book a Meeting</span>
-                  <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1 relative z-10" />
-                  {/* Elegant fill animation */}
-                  <div className="absolute inset-0 bg-linear-to-r from-primary to-primary/90 transform -translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
-                </Button>
-              </Link>
-            </div>
-
-            <div className="order-1 lg:order-2 relative animate-fade-in-right">
-              <div className="relative h-[400px] md:h-[500px] rounded-lg overflow-hidden shadow-lg">
-                <Image
-                  src={secondaryImage}
-                  alt={`${title} service`}
-                  fill
-                  className="object-cover"
-                  quality={90}
-                  sizes="(max-width: 768px) 100vw, 50vw"
-                />
-
-                {/* Modern Logo Overlay */}
-                <div className="absolute top-6 left-6">
-                  <Image
-                    src="/icons/transparent-white-logo.webp"
-                    alt="KOS Logo"
-                    width={80}
-                    height={80}
-                    className="object-contain"
-                    quality={90}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
+      {/* The ask: navy band, statement left, gold button right */}
+      <section className="relative w-full overflow-hidden bg-primary py-16">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute right-[12%] -bottom-16 h-60 w-60 opacity-[0.07] select-none sm:-bottom-20 sm:h-[22rem] sm:w-[22rem]"
+        >
+          <Image
+            src="/icons/transparent-white-logo.webp"
+            alt=""
+            fill
+            sizes="352px"
+            className="object-contain"
+            draggable={false}
+          />
         </div>
-      </section>
-
-      {/* Features Section */}
-      <section className="py-16 md:py-20 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12 animate-fade-in-up">
-            <span className="text-primary font-medium text-sm tracking-wide uppercase">
-              Why Choose Us
-            </span>
-            <h2 className="text-3xl md:text-4xl lg:text-5xl font-medium mb-6 text-primary">
-              The KOS Advantage
+        <div className="relative mx-auto flex w-full max-w-[1200px] flex-col gap-8 px-4 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:gap-12">
+          <div className="max-w-xl">
+            <h2 className="text-balance text-3xl leading-[1.08] font-black tracking-tight text-white sm:text-4xl">
+              Tell us what you need.
             </h2>
-            <p className="text-gray-600 max-w-3xl mx-auto text-lg font-light">
-              When you choose our {title} services, you&apos;re choosing excellence
-              at every step.
+            <p className="text-pretty mt-3 text-body leading-7 text-white/75">
+              We&apos;ll walk you through how it works, what&apos;s included and what it costs.
             </p>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {features.map((feature, index) => (
-              <div
-                key={index}
-                className="group animate-fade-in-up"
-                style={{ animationDelay: `${index * 100}ms` }}
-              >
-                <div className="bg-white rounded-lg p-6 shadow-xs border border-gray-100 hover:shadow-md transition-all duration-300 hover:-translate-y-1 h-full">
-                  <div className="flex items-start gap-4">
-                    <div className="bg-gold/10 p-3 rounded-lg shrink-0">
-                      <CheckCircle className="h-6 w-6 text-gold" />
-                    </div>
-                    <div>
-                      <h3 className="text-xl font-medium text-primary mb-3">
-                        {feature.title}
-                      </h3>
-                      <p className="text-gray-600 leading-relaxed font-light">
-                        {feature.description}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            ))}
-
-            {/* Add additional standard features to make 6 total */}
-            {features.length < 6 &&
-              [
-                {
-                  title: "24/7 Support",
-                  description:
-                    "Round-the-clock support ensures you're never left without assistance when you need it most.",
-                },
-                {
-                  title: "Personalized Service",
-                  description:
-                    "Every client receives tailored solutions designed specifically for their unique requirements and preferences.",
-                },
-              ]
-                .slice(0, 6 - features.length)
-                .map((extraFeature, index) => (
-                  <div
-                    key={`extra-${index}`}
-                    className="group animate-fade-in-up"
-                    style={{
-                      animationDelay: `${(features.length + index) * 100}ms`,
-                    }}
-                  >
-                    <div className="bg-white rounded-lg p-6 shadow-xs border border-gray-100 hover:shadow-md transition-all duration-300 hover:-translate-y-1 h-full">
-                      <div className="flex items-start gap-4">
-                        <div className="bg-gold/10 p-3 rounded-lg shrink-0">
-                          {index === 0 ? (
-                            <Headphones className="h-6 w-6 text-gold" />
-                          ) : (
-                            <Users className="h-6 w-6 text-gold" />
-                          )}
-                        </div>
-                        <div>
-                          <h3 className="text-xl font-medium text-primary mb-3">
-                            {extraFeature.title}
-                          </h3>
-                          <p className="text-gray-600 leading-relaxed font-light">
-                            {extraFeature.description}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+          <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
+            <Button asChild className="rounded-full bg-gold px-7 text-dark-bg hover:bg-gold-glow">
+              <Link href="/contact">Talk to our team</Link>
+            </Button>
+            <Button
+              asChild
+              variant="secondary"
+              className="rounded-full bg-white/10 px-7 text-white hover:bg-white/20"
+            >
+              {offerListing ? (
+                <Link href="/list-your-boat">List your boat</Link>
+              ) : (
+                <a href={PHONE_HREF}>Call {PHONE_DISPLAY}</a>
+              )}
+            </Button>
           </div>
         </div>
       </section>
-
-      {/* FAQ Section */}
-      {faqItems.length > 0 && (
-        <section className="py-16 md:py-20" id="faq-section">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-12 animate-fade-in-up">
-              <span className="text-primary font-medium text-sm tracking-wide uppercase">
-                Frequently Asked Questions
-              </span>
-              <h2 className="text-3xl md:text-4xl lg:text-5xl font-medium mb-6 text-primary">
-                Common Questions
-              </h2>
-              <p className="text-gray-600 max-w-3xl mx-auto text-lg font-light">
-                Find answers to the most common questions about our {title}{" "}
-                services.
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              {faqItems.map((item, index) => (
-                <details
-                  key={index}
-                  className={`group bg-white rounded-lg border border-gray-200 hover:shadow-xs transition-all duration-300 animate-fade-in-up`}
-                  style={{ animationDelay: `${index * 100}ms` }}
-                >
-                  <summary className="flex items-center justify-between cursor-pointer p-6">
-                    <h3 className="text-xl font-medium text-primary">
-                      {item.question}
-                    </h3>
-                    <span className="ml-6 shrink-0 text-primary/60 group-open:rotate-180 transition-transform">
-                      <svg
-                        width="24"
-                        height="24"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                      >
-                        <path
-                          d="M6 9L12 15L18 9"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </span>
-                  </summary>
-                  <div className="px-6 pb-6 text-gray-600 leading-relaxed font-light">
-                    {item.answer}
-                  </div>
-                </details>
-              ))}
-            </div>
-
-            <div className="mt-10 text-center animate-fade-in-up [animation-delay:600ms]">
-              <p className="text-gray-600 mb-4 font-light">
-                Still have questions?
-              </p>
-              <Link href="/contact" onClick={scrollToContact}>
-                <Button
-                  variant="secondary"
-                  className="group border-primary text-primary hover:bg-primary hover:text-white px-6 py-3 font-medium"
-                >
-                  Contact Our Support Team
-                  <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-1" />
-                </Button>
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
     </div>
   );
-};
-
-export default ServicePageTemplate;
+}
