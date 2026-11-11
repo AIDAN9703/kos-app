@@ -91,7 +91,6 @@ interface BoatListingCardProps {
   index?: number;
   size?: BoatListingCardSize;
   showPrice?: boolean;
-  className?: string;
 }
 
 export default function BoatListingCard({

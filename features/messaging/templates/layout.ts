@@ -34,8 +34,8 @@ const LOGO_URL = `${EMAIL_ASSET_BASE}/icons/transparent-logo.png`;
 const BACKDROP_URL = `${EMAIL_ASSET_BASE}/images/koshero.jpg`;
 
 // The brand colors.
-const NAVY = "#27445c";
-const GOLD = "#b2a37a";
+export const NAVY = "#27445c";
+export const GOLD = "#b2a37a";
 const TEXT = "#1f2937";
 const MUTED = "#6b7280";
 const LABEL = "#6b7b8b";

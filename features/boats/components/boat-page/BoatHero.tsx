@@ -6,6 +6,7 @@ import { ExternalLink, Pencil, Plus } from "lucide-react";
 import type { BoatRatesEditorVM } from "@/features/boats/boat-rates.types";
 import { SetOwnerSheet } from "@/features/owner-accounts/components/admin/SetOwnerSheet";
 import type { OwnerAccountOption } from "@/features/owner-accounts/owner-accounts.types";
+import { newTripHref } from "@/features/trips/components/composer/composer-href";
 import {
   GLASS_HERO_SIZES,
   GlassHero,
@@ -163,7 +164,7 @@ export function BoatHero({
           ) : null}
           <div className="ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <Button asChild size="pill" className="h-11 flex-1 sm:flex-none">
-              <Link href={`/admin/trips/new?boatId=${boat.id}`}>
+              <Link href={newTripHref({ boatId: boat.id })}>
                 <Plus />
                 New trip on this boat
               </Link>

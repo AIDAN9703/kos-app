@@ -8,7 +8,7 @@ import type { WebsiteForm } from "@/shared/domain/values";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
-import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
+import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rate-limit";
 import { emailSchema, phoneRequiredSchema } from "@/shared/lib/validation/common";
 import {
   requestToBookSchema,
@@ -24,8 +24,6 @@ import { submitInquiry, type SubmitInquiryInput } from "./use-cases";
  * (submitInquiry). Rate-limited per address and per email, so a form can't be
  * used to flood the inbox or someone's mailbox.
  */
-
-const TEN_MINUTES = 10 * 60 * 1000;
 
 /** Five sends per form per address and three per email, every ten minutes. */
 async function throttle(form: WebsiteForm, email: string): Promise<void> {

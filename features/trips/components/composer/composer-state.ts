@@ -16,6 +16,7 @@ import {
   minutesAfterLocalMidnight,
 } from "@/shared/domain/local-time";
 import { isMarketplace, type Channel, type RegionId, type StaffAnswerVia } from "@/shared/domain/values";
+import { nextKey } from "@/shared/lib/utils/general-utils";
 import type { ComposerVM, PricePreview } from "../../trip-page.types";
 import { inputToCents } from "../trip-page/money-input";
 
@@ -98,9 +99,6 @@ export interface ComposerDraft {
   staffNotes: string;
   staffUserId: string | null;
 }
-
-let seq = 0;
-export const nextKey = (prefix: string) => `${prefix}-${seq++}`;
 
 export function pickedFromCard(card: FreeBoatCard): PickedBoat {
   return {

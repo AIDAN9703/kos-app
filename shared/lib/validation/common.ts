@@ -69,3 +69,16 @@ export const phoneRequiredSchema = z.string()
  */
 export const emailSchema = z.string()
   .email("Please enter a valid email address");
+
+/** A first or last name: required, up to 60 characters. */
+export const nameSchema = z.string().trim().min(1, "Required").max(60);
+
+/** Optional text up to `max` characters; blank is null. */
+export const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((v) => v || null)
+    .nullable()
+    .optional();

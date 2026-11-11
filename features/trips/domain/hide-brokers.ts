@@ -1,3 +1,5 @@
+import { escapeRegExp } from "./hide-owners";
+
 /**
  * A trip's or a lead's timeline for a broker (rule 13.4): another broker who
  * had it before a super admin moved it reads "another broker", in event
@@ -12,10 +14,6 @@ interface Line {
 
 const ANOTHER_BROKER = "another broker";
 
-function escape(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 /** `names`: each other broker's login name, email and record name. */
 export function hideOtherBrokers<T extends Line>(
   items: readonly T[],
@@ -25,7 +23,7 @@ export function hideOtherBrokers<T extends Line>(
     (a, b) => b.length - a.length
   );
   if (list.length === 0) return [...items];
-  const pattern = new RegExp(`(?<![\\w@.])(?:${list.map(escape).join("|")})(?![\\w@])`, "gi");
+  const pattern = new RegExp(`(?<![\\w@.])(?:${list.map(escapeRegExp).join("|")})(?![\\w@])`, "gi");
   const scrub = (text: string) => text.replace(pattern, ANOTHER_BROKER);
   const lower = new Set(list.map((n) => n.toLowerCase()));
   return items.map((i) => {

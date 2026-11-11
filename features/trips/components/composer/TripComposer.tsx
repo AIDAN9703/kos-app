@@ -32,7 +32,7 @@ import {
 import { Textarea } from "@/shared/components/ui/textarea";
 import { isMarketplace, type Channel, type StaffAnswerVia } from "@/shared/domain/values";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { cn, nextKey } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 import { createTripAction, convertInquiryAction, previewPriceAction } from "../../trip.actions";
 import { CHANNEL_LABELS, channelChoices } from "../../trip-presentation";
@@ -50,7 +50,6 @@ import {
   initialDraft,
   leadInput,
   newBoat,
-  nextKey,
   pickedFromCard,
   previewInput,
   ownersToAsk,

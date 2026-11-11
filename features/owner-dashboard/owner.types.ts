@@ -3,7 +3,6 @@ import type {
   OwnerMembership,
 } from "@/features/owner-accounts/owner-accounts.types";
 import type {
-  BlockKind,
   PayoutMethod,
   PayoutStatus,
   RateUnit,
@@ -70,17 +69,6 @@ export interface OwnerRate {
   isActive: boolean;
 }
 
-/** A block on the boat's calendar: owner use, maintenance, weather, or a plain block. */
-interface OwnerBlock {
-  id: string;
-  kind: BlockKind;
-  startsAt: Date;
-  endsAt: Date;
-  note: string | null;
-  /** Owners remove only the blocks their own people made; one KOS set stays until KOS lifts it. */
-  canRemove: boolean;
-}
-
 export interface OwnerBoatDetail extends OwnerBoat {
   /**
    * The record's own name and its listing title, as staff edit them (`name`
@@ -99,8 +87,6 @@ export interface OwnerBoatDetail extends OwnerBoat {
   /** The uploaded policy (PDF or photo). */
   insuranceDocumentUrl: string | null;
   rates: OwnerRate[];
-  /** Blocks that haven't ended yet, soonest first. */
-  blocks: OwnerBlock[];
 }
 
 /** The owner's charters as the portal groups them. */
@@ -197,36 +183,20 @@ export interface OwnerPayoutRow {
   timezone: string;
 }
 
-/** The Earnings tab's payouts: what's owed now, what's waiting in Stripe, and every payout. */
+/** The owner pages' payouts: every payout with the trip it was for. */
 export interface MyPayoutsVM {
-  owedNowCents: number;
-  heldCents: number;
   history: OwnerPayoutRow[];
 }
 
 export interface OwnerKpis {
-  /** Owner pay on this year's booked and completed charters. */
-  earningsThisYearCents: number;
-  /** Same window last year (Jan 1 → today's date), for the year-over-year delta. */
-  earningsSamePeriodLastYearCents: number;
-  paidOutCents: number;
-  /** Paid out on this year's charters (pairs with earningsThisYearCents). */
+  /** Paid out on this year's charters. */
   paidThisYearCents: number;
-  /** Owed for charters that are over and not in the owner's bank yet. */
-  pendingPayoutCents: number;
-  /** Owner pay on charters still ahead: money already on the books. */
-  bookedAheadCents: number;
   /**
    * Everything still on its way to the owner: charters that sailed and wait
    * for their payout, and the ones booked ahead. Nothing on hold.
    */
   comingToYouCents: number;
-  upcomingCharters: number;
-  completedThisYear: number;
   hoursThisYear: number;
-  /** Share of live-boat days booked over the next 30 days, 0–100. */
-  occupancyNext30: number;
-  bookedDaysNext30: number;
 }
 
 export interface MonthlyPoint {
@@ -244,12 +214,8 @@ export interface MonthlyPoint {
 
 export interface BoatPerformance {
   boatId: string;
-  boatName: string;
   charters: number;
   hours: number;
-  earningsCents: number;
-  /** This boat's share of the fleet's earnings (0–100), or of charters when nothing is recorded. */
-  sharePercent: number;
   nextCharter: OwnerCharter | null;
 }
 
@@ -265,9 +231,7 @@ export interface StatementMonth {
 
 export interface OwnerAnalytics {
   kpis: OwnerKpis;
-  monthly: MonthlyPoint[];
   byBoat: BoatPerformance[];
-  upcoming: OwnerCharter[];
 }
 
 /**

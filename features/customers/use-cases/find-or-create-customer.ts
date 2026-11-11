@@ -8,6 +8,7 @@ import {
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
+import { blankToNull } from "@/shared/lib/utils/general-utils";
 import type { ContactInput, CustomerRow, NewCustomer } from "../customer.types";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
@@ -32,11 +33,6 @@ export interface CleanContact {
   digits: string | null;
   socialHandle: string | null;
   company: string | null;
-}
-
-function blankToNull(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
 }
 
 /** A relay address given as the email moves to relayEmail: it is never matched on. */

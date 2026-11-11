@@ -90,8 +90,6 @@ export interface PersonCustomer {
  */
 export interface PersonBroker {
   id: string;
-  /** No login: the record's own name and contact are edited here. */
-  recordOnly: boolean;
   name: string;
   email: string | null;
   phone: string | null;

@@ -19,7 +19,8 @@ interface Line {
   actorKind?: string;
 }
 
-function escape(s: string): string {
+/** The text as a literal inside a RegExp. */
+export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
@@ -38,7 +39,7 @@ export function hideOwnerNames<T extends Line>(
   ]
     .filter((n) => !boats.has(n.toLowerCase()))
     .sort((a, b) => b.length - a.length);
-  const pattern = names.length > 0 ? new RegExp(`\\b(?:${names.map(escape).join("|")})(?:'s)?\\b`, "gi") : null;
+  const pattern = names.length > 0 ? new RegExp(`\\b(?:${names.map(escapeRegExp).join("|")})(?:'s)?\\b`, "gi") : null;
   const scrub = (text: string) =>
     pattern ? text.replace(pattern, (m) => (m.toLowerCase().endsWith("'s") ? `${HIDDEN_OWNER}'s` : HIDDEN_OWNER)) : text;
 

@@ -1,3 +1,5 @@
+import { escapeHtml, GOLD, NAVY } from "@/features/messaging/templates/layout";
+
 /**
  * Builds a campaign's email, HTML and plain text, from what the team typed.
  * Pure and browser-safe: the editor's live preview, the test send and the
@@ -22,8 +24,6 @@ type RenderMode =
   /** Preview and test sends: placeholders filled in here. */
   | { kind: "sample"; mailingAddress: string; firstName: string };
 
-const NAVY = "#27445c";
-const GOLD = "#b2a37a";
 const INK = "#334155";
 const MUTED = "#64748b";
 const ASSET_BASE = process.env.NEXT_PUBLIC_APP_URL || "https://kosyachts.com";
@@ -32,15 +32,6 @@ const LOGO_URL = `${ASSET_BASE}/icons/transparent-logo.png`;
 /** Resend fills these per contact when the broadcast goes out. */
 const RESEND_FIRST_NAME = "{{{contact.first_name|there}}}";
 const RESEND_UNSUBSCRIBE = "{{{RESEND_UNSUBSCRIBE_URL}}}";
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 /** Only web, email and phone links make it into an email. */
 export function safeUrl(url: string | null | undefined): string | null {

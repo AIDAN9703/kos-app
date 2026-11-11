@@ -1,14 +1,6 @@
 import { z } from "zod";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
-
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .transform((v) => v || null)
-    .nullable()
-    .optional();
+import { optionalText } from "@/shared/lib/validation/common";
 
 export const ownerRoleSchema = z.enum(["OWNER", "MANAGER"]);
 export const payoutMethodSchema = z.enum(["STRIPE", "ZELLE"]);

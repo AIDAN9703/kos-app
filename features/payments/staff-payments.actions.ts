@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
+import { revalidateTrip } from "@/features/trips/revalidate";
 import type { TripActionResult } from "@/features/trips/trip-page.types";
 import type { ReserveOutcome } from "@/features/trips/trip.types";
 import { RuleError } from "@/shared/lib/errors";
@@ -25,13 +25,6 @@ function failure(error: unknown, fallback: string): TripActionResult<never> {
   }
   const r = actionError(error, fallback);
   return { success: false, error: r.error ?? fallback, fieldErrors: r.fieldErrors };
-}
-
-function revalidateTrip(tripId: string) {
-  revalidatePath(`/admin/trips/${tripId}`);
-  revalidatePath(`/brokers/trips/${tripId}`);
-  revalidatePath("/admin/trips");
-  revalidatePath("/brokers");
 }
 
 async function run<T>(

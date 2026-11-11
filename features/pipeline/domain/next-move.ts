@@ -1,7 +1,7 @@
 import { formatInTimeZone } from "date-fns-tz";
 import { replyDueAt } from "@/features/inquiries/domain/inquiry-status";
 import { ownerShortName } from "@/features/owner-accounts/domain/owner-name";
-import { firstName } from "@/features/reports/domain/needs-you";
+import { CAPTAIN_DUE_HOURS, firstName } from "@/features/reports/domain/needs-you";
 import type { AttentionFlag } from "@/features/trips/domain/attention";
 import { ownerAskable } from "@/features/trips/domain/owner-ask";
 import { awaitsOwner, ownerJob, type OwnerJob } from "@/features/trips/domain/owner-job";
@@ -152,8 +152,6 @@ export interface NextOptions {
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
-/** A captain is due the day before (the captain's trip-tomorrow notice). */
-const CAPTAIN_DUE_HOURS = 24;
 
 function act(
   verb: NextVerb,

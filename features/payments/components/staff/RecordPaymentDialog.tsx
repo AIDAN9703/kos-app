@@ -63,11 +63,9 @@ const REFERENCE_EXAMPLES: Partial<Record<ManualPaymentMethod, string>> = {
  */
 export function RecordPaymentDialog({
   trip,
-  open,
   onOpenChange,
 }: {
   trip: TripPageVM;
-  open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const run = useTripRunner();
@@ -107,7 +105,7 @@ export function RecordPaymentDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>

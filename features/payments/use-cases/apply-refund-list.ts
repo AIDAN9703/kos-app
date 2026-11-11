@@ -20,7 +20,8 @@ import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents, paidCents, suggestRefundCreditCents, tripTotalCents } from "@/shared/money";
 import { mapRefundStatus } from "../payment.types";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
-import { adminTripUrl, amountLine } from "./payment-helpers";
+import { adminTripUrl } from "@/features/trips/domain/trip-links";
+import { amountLine } from "./payment-helpers";
 import { alertIfFullyRefunded, refundFailed } from "./record-refund-result";
 
 /**

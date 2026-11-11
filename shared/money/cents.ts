@@ -1,3 +1,4 @@
+import { assertWhole } from "@/shared/domain/local-time";
 import type { Bps, Cents } from "./types";
 
 const ZERO = BigInt(0);
@@ -10,10 +11,6 @@ const DOLLARS = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 export function assertCents(n: number, what = "amount"): Cents {
   if (!Number.isSafeInteger(n)) throw new RangeError(`${what} must be whole cents, got ${n}`);
   return n;
-}
-
-function assertWhole(n: number, what: string): void {
-  if (!Number.isSafeInteger(n)) throw new RangeError(`${what} must be a whole number, got ${n}`);
 }
 
 /** floor(n / d) for d > 0 (BigInt division truncates toward zero). */

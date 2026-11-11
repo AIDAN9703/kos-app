@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { emailSchema, phoneSchema } from "@/shared/lib/validation/common";
+import { emailSchema, nameSchema, phoneSchema } from "@/shared/lib/validation/common";
 import { ASSIGNABLE_ROLES } from "./user-roles.constants";
 
 /**
@@ -7,8 +7,6 @@ import { ASSIGNABLE_ROLES } from "./user-roles.constants";
  * edit (profile settings); captain and crew come from the promote flows;
  * verification comes from the person proving their email or phone.
  */
-
-const nameSchema = z.string().trim().min(1, "Required").max(60);
 
 /**
  * Admin, super admin, broker (a person's Access row). Captain and crew are

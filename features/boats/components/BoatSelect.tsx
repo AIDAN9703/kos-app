@@ -24,15 +24,9 @@ interface BoatSelectProps {
   value: string;
   selectedBoat?: BoatForAdminSelect | null;
   onChange: (boatId: string, boat: BoatForAdminSelect | null) => void;
-  placeholder?: string;
 }
 
-export function BoatSelect({
-  value,
-  selectedBoat,
-  onChange,
-  placeholder = "Select boat",
-}: BoatSelectProps) {
+export function BoatSelect({ value, selectedBoat, onChange }: BoatSelectProps) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const [searchQuery, setSearchQuery] = useState("");
@@ -74,7 +68,7 @@ export function BoatSelect({
             // Room for the clear button laid over the trigger.
             valueClassName={displayBoat ? "pr-6" : undefined}
           >
-            {displayBoat?.name ?? placeholder}
+            {displayBoat?.name ?? "Pick a boat"}
           </FieldButton>
         </PopoverTrigger>
         <PopoverContent

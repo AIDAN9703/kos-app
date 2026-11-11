@@ -13,7 +13,8 @@ import type { TripRow } from "@/features/trips/trip.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { formatCents } from "@/shared/money";
-import { adminTripUrl, amountLine } from "./payment-helpers";
+import { adminTripUrl } from "@/features/trips/domain/trip-links";
+import { amountLine } from "./payment-helpers";
 import { sendPaymentFailedFlow } from "./payment-messages.flow";
 
 /**

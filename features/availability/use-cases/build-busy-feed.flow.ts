@@ -1,10 +1,9 @@
 import { db } from "@/database/client";
 import { buildIcs } from "@/shared/lib/calendar/ics";
-import { UserFacingError } from "@/shared/lib/errors";
 import { getFeedBusy } from "../queries/busy-time.reads";
 
 /**
- * The ICS export feed for a boat or an owner: busy times only, each labelled "Busy" (rule 10.5).
+ * The ICS export feed for a boat: busy times only, each labelled "Busy" (rule 10.5).
  *
  * No names, notes or links, and nothing imported (so a feed never echoes a
  * calendar back to its source). Each event keeps its busy_time row's id, so a
@@ -14,18 +13,10 @@ import { getFeedBusy } from "../queries/busy-time.reads";
  * checked the signed token.
  */
 export async function buildBusyFeed(
-  f: { boatId?: string; ownerAccountId?: string },
+  f: { boatId: string },
   range: { from: Date; to: Date }
 ): Promise<string> {
-  if (!f.boatId && !f.ownerAccountId) {
-    throw new UserFacingError("A calendar feed is for a boat or an owner.");
-  }
-  const rows = await getFeedBusy(db, {
-    boatId: f.boatId,
-    ownerAccountId: f.ownerAccountId,
-    from: range.from,
-    to: range.to,
-  });
+  const rows = await getFeedBusy(db, { boatId: f.boatId, from: range.from, to: range.to });
   return buildIcs(
     rows.map((r) => ({
       uid: `busy-${r.id}@kosyachts`,
@@ -34,6 +25,6 @@ export async function buildBusyFeed(
       summary: "Busy",
       status: "CONFIRMED" as const,
     })),
-    f.boatId ? "KOS Yachts — Boat schedule" : "KOS Yachts — Owner schedule"
+    "KOS Yachts — Boat schedule"
   );
 }

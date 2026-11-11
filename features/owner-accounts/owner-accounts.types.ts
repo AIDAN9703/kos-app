@@ -111,9 +111,6 @@ export interface TripBoatRef {
  */
 export interface AdminOwnerPayouts extends OwnerPayoutsOfAccount {
   tripBoats: Record<string, TripBoatRef>;
-  /** Trips not over yet that nothing holds: owner pay not yet in their bank, and what's held for it. */
-  upcomingUnpaidCents: number;
-  upcomingHeldCents: number;
   /** Mark sent, Void and their Zelle: a super admin's (payout:manage). */
   canManage: boolean;
 }

@@ -23,6 +23,7 @@ vi.mock("@/features/auth/use-cases", () => ({
 vi.mock("@/shared/lib/utils/rate-limit", () => ({
   checkRateLimit: m.checkRateLimit,
   getClientIp: m.getClientIp,
+  TEN_MINUTES: 10 * 60 * 1000,
 }));
 // The app's Better Auth, as far as the door uses it: its adapter, on the memory store.
 vi.mock("@/shared/lib/auth/auth", async () => {

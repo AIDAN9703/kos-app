@@ -18,8 +18,6 @@ import type {
  * lands on the next day because the server runs in UTC.
  */
 
-const OCCUPANCY_WINDOW_DAYS = 30;
-
 /**
  * Charters that count toward earnings and activity: booked and completed
  * ones, and a cancelled one whose owner keeps a share (rule 9.3). A request
@@ -56,9 +54,6 @@ export function charterDayKeys(
   return keys;
 }
 
-const sumPayout = (charters: OwnerCharter[]) =>
-  charters.reduce((s, c) => s + (c.payoutCents ?? 0), 0);
-
 function isUpcomingCharter(c: OwnerCharter, now: Date): boolean {
   return c.status === "BOOKED" && c.startsAt >= now;
 }
@@ -77,46 +72,14 @@ export function stillToComeCents(
   return Math.max(0, (c.payoutCents ?? 0) - c.paidOutCents);
 }
 
-function buildKpis(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): OwnerKpis {
+function buildKpis(charters: OwnerCharter[], now: Date): OwnerKpis {
   const year = String(now.getFullYear());
-  const lastYear = String(now.getFullYear() - 1);
-  const todayMonthDay = format(now, "MM-dd");
   const earning = charters.filter(isEarning);
   const thisYear = earning.filter((c) => formatBoatLocal(c.startsAt, c.timezone, "yyyy") === year);
-  // Last year up to the same calendar day, so the comparison is like for like.
-  const samePeriodLastYear = earning.filter((c) => {
-    const local = formatBoatLocal(c.startsAt, c.timezone, "yyyy-MM-dd");
-    return local.startsWith(lastYear) && local.slice(5) <= todayMonthDay;
-  });
-
-  const windowEnd = addDays(now, OCCUPANCY_WINDOW_DAYS);
-  const bookedDays = new Set(
-    charters
-      .filter((c) => c.status === "BOOKED" && c.startsAt < windowEnd && c.endsAt >= now)
-      .flatMap((c) => charterDayKeys(c).map((day) => `${c.boatId}:${day}`))
-  );
-  const liveBoats = boats.filter((b) => b.active).length;
-  const capacity = liveBoats * OCCUPANCY_WINDOW_DAYS;
-
-  const paidOutCents = earning.reduce((s, c) => s + c.paidOutCents, 0);
-  // Owed once the trip is over and nothing holds it, the same rule KOS pays by.
-  const owedCents = earning
-    .filter((c) => c.payState === "TO_BE_PAID" || c.payState === "HELD" || c.payState === "SENDING")
-    .reduce((s, c) => s + Math.max(0, (c.payoutCents ?? 0) - c.paidOutCents), 0);
-
   return {
-    earningsThisYearCents: sumPayout(thisYear),
-    earningsSamePeriodLastYearCents: sumPayout(samePeriodLastYear),
-    paidOutCents,
     paidThisYearCents: thisYear.reduce((s, c) => s + c.paidOutCents, 0),
-    pendingPayoutCents: owedCents,
-    bookedAheadCents: sumPayout(charters.filter((c) => isUpcomingCharter(c, now))),
     comingToYouCents: sumCents(earning.map(stillToComeCents)),
-    upcomingCharters: charters.filter((c) => isUpcomingCharter(c, now)).length,
-    completedThisYear: thisYear.filter((c) => c.status === "COMPLETED").length,
     hoursThisYear: thisYear.filter(isSailing).reduce((s, c) => s + charterHours(c), 0),
-    bookedDaysNext30: bookedDays.size,
-    occupancyNext30: capacity > 0 ? Math.round((bookedDays.size / capacity) * 100) : 0,
   };
 }
 
@@ -153,35 +116,19 @@ export function buildMonthly(
 
 function buildByBoat(charters: OwnerCharter[], boats: OwnerBoat[], now: Date): BoatPerformance[] {
   const year = String(now.getFullYear());
-  const rows = boats.map((boat) => {
+  return boats.map((boat) => {
     const mine = charters.filter((c) => c.boatId === boat.id);
-    const thisYear = mine.filter(
-      (c) => isEarning(c) && formatBoatLocal(c.startsAt, c.timezone, "yyyy") === year
+    const sailed = mine.filter(
+      (c) =>
+        isEarning(c) && isSailing(c) && formatBoatLocal(c.startsAt, c.timezone, "yyyy") === year
     );
-    const sailed = thisYear.filter(isSailing);
     return {
       boatId: boat.id,
-      boatName: boat.name,
       charters: sailed.length,
       hours: sailed.reduce((s, c) => s + charterHours(c), 0),
-      earningsCents: sumPayout(thisYear),
-      sharePercent: 0,
       nextCharter: mine.find((c) => isUpcomingCharter(c, now)) ?? null,
     };
   });
-
-  // Share by earnings when payouts are recorded; otherwise by charter count.
-  const totalEarnings = rows.reduce((s, r) => s + r.earningsCents, 0);
-  const totalCharters = rows.reduce((s, r) => s + r.charters, 0);
-  for (const r of rows) {
-    r.sharePercent =
-      totalEarnings > 0
-        ? Math.round((r.earningsCents / totalEarnings) * 100)
-        : totalCharters > 0
-          ? Math.round((r.charters / totalCharters) * 100)
-          : 0;
-  }
-  return rows.sort((a, b) => b.earningsCents - a.earningsCents || b.charters - a.charters);
 }
 
 export function buildOwnerAnalytics(
@@ -190,10 +137,8 @@ export function buildOwnerAnalytics(
   now: Date = new Date()
 ): OwnerAnalytics {
   return {
-    kpis: buildKpis(charters, boats, now),
-    monthly: buildMonthly(charters, now),
+    kpis: buildKpis(charters, now),
     byBoat: buildByBoat(charters, boats, now),
-    upcoming: charters.filter((c) => isUpcomingCharter(c, now)),
   };
 }
 

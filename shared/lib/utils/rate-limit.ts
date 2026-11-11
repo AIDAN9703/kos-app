@@ -11,6 +11,9 @@ import { headers } from "next/headers";
  * (e.g. Upstash Ratelimit) when multi-instance enforcement is needed.
  */
 
+/** The window the sign-in and public form limits count over. */
+export const TEN_MINUTES = 10 * 60 * 1000;
+
 type WindowEntry = { count: number; resetAt: number };
 
 const buckets = new Map<string, WindowEntry>();

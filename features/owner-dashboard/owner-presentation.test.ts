@@ -268,9 +268,6 @@ describe("buildOwnerAnalytics", () => {
     });
     const ahead = charter({ id: "tb-4" });
     const { kpis, byBoat } = buildOwnerAnalytics([cancelled, sailed, ahead], [boat], NOW);
-    expect(kpis.earningsThisYearCents).toBe(300_00 + 1_000_00 + 1_200_00);
-    expect(kpis.pendingPayoutCents).toBe(300_00);
-    expect(kpis.bookedAheadCents).toBe(1_200_00);
     // Still coming: the kept share waiting for its payout, and the charter ahead.
     expect(kpis.comingToYouCents).toBe(300_00 + 1_200_00);
     expect(kpis.hoursThisYear).toBe(8);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { REGION_IDS } from "@/shared/domain/values";
+import { optionalText } from "@/shared/lib/validation/common";
 import {
   CANCELLATION_POLICIES,
   CAPTAIN_ARRANGEMENTS,
@@ -15,14 +16,6 @@ import {
  */
 
 const thisYear = new Date().getFullYear();
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max)
-    .transform((v) => v || null)
-    .nullable()
-    .optional();
 const optionalCount = z.coerce.number().int().min(0).max(50).nullable().optional();
 
 const enumOf = <T extends readonly { value: string }[]>(list: T) =>

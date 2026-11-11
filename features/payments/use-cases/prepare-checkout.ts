@@ -15,7 +15,7 @@ import type { TermsAgreed } from "@/features/trips/trip.types";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { localDate } from "@/shared/domain/local-time";
 import { RULES } from "@/shared/domain/policy";
-import type { CheckoutOption, TripStage } from "@/shared/domain/values";
+import { PAYABLE_STAGES, type CheckoutOption } from "@/shared/domain/values";
 import { AccessDenied, ConflictError, RuleError, StageError } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents, tripMoney } from "@/shared/money";
@@ -40,9 +40,6 @@ export interface PreparedCheckout {
   /** Older open sessions to expire after commit. */
   expireSessionIds: string[];
 }
-
-/** Stages a guest can pay in (4.1). */
-const PAYABLE_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"];
 
 /**
  * tx1 of a checkout (4.1): lock the trip, check the stage and option, claim or

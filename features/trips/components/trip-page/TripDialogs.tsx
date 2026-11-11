@@ -108,7 +108,7 @@ function Host({
     case "schedule":
       return <ScheduleDialog trip={trip} onClose={close} />;
     case "record-payment":
-      return <RecordPaymentDialog trip={trip} open onOpenChange={(o) => !o && close()} />;
+      return <RecordPaymentDialog trip={trip} onOpenChange={(o) => !o && close()} />;
     case "refund": {
       const p = payment(dialog.paymentId);
       return p ? (

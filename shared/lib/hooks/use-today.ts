@@ -3,7 +3,8 @@
 import { useSyncExternalStore } from "react";
 import { format } from "date-fns";
 
-const everyMinute = (onChange: () => void) => {
+/** A useSyncExternalStore subscription that ticks once a minute. */
+export const everyMinute = (onChange: () => void) => {
   const id = setInterval(onChange, 60_000);
   return () => clearInterval(id);
 };

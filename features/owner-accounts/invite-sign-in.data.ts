@@ -9,7 +9,7 @@ import { signUpSchema } from "@/features/auth/auth.validation";
 import { authErrorMessage, codeErrorMessage, type AuthError } from "@/features/auth/auth-errors";
 import { auth } from "@/shared/lib/auth/auth";
 import { parseOrThrow, UserFacingError } from "@/shared/lib/errors";
-import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
+import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rate-limit";
 import * as accountsService from "./owner-accounts.service";
 
 /**
@@ -22,8 +22,6 @@ import * as accountsService from "./owner-accounts.service";
  * route would add are here instead. Joining is the invite page's, once the
  * person lands back on it signed in (acceptOwnerInvite).
  */
-
-const TEN_MINUTES = 10 * 60 * 1000;
 
 const tokenSchema = z.string().min(20, "This invite link isn't valid.").max(200);
 const codeSchema = z

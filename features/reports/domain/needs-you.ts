@@ -400,7 +400,7 @@ const DAY_MS = 86_400_000;
 /** No captain is a job once the trip is this close. */
 const CAPTAIN_WINDOW_DAYS = 7;
 /** A captain should be set a day ahead (the captain's trip-tomorrow notice). */
-const CAPTAIN_DUE_HOURS = 24;
+export const CAPTAIN_DUE_HOURS = 24;
 /** A row due within this long is Today's. */
 const TODAY_MS = 24 * HOUR_MS;
 

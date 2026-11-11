@@ -20,7 +20,8 @@ import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents } from "@/shared/money";
 import { mapDisputeStatus } from "../payment.types";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
-import { adminTripUrl, amountLine } from "./payment-helpers";
+import { adminTripUrl } from "@/features/trips/domain/trip-links";
+import { amountLine } from "./payment-helpers";
 import { DEFAULT_TIMEZONE } from "@/shared/domain/local-time";
 
 const STATUS_WORDS = { OPEN: "open", WON: "won", LOST: "lost" } as const;

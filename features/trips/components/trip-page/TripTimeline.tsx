@@ -37,60 +37,53 @@ import { pageRights } from "./trip-page-rules";
  * the guest names them ("Emailed Aidan: Payment received").
  */
 
-const MILESTONE = "milestone";
-const MONEY = "money";
-const COMMS = "comms";
-const PEOPLE = "people";
-const PROBLEM = "problem";
-const QUIET = "quiet";
-
 const STYLES: Record<string, TimelineMarker> = {
-  "trip.created": { Icon: Sparkles, tone: MILESTONE, major: true },
-  "trip.stage_changed": { Icon: Flag, tone: MILESTONE, major: true },
-  "trip.quote_sent": { Icon: Send, tone: MILESTONE, major: true },
-  "trip.balance_link_sent": { Icon: Send, tone: COMMS },
-  "trip.owner_confirmed": { Icon: Anchor, tone: MILESTONE, major: true },
-  "inquiry.converted": { Icon: Sparkles, tone: MILESTONE, major: true },
-  "payment.received": { Icon: DollarSign, tone: MONEY, major: true },
-  "payment.recorded": { Icon: DollarSign, tone: MONEY, major: true },
-  "payment.clearing": { Icon: DollarSign, tone: MONEY },
-  "payment.checkout_started": { Icon: DollarSign, tone: QUIET },
-  "payment.failed": { Icon: DollarSign, tone: PROBLEM, major: true },
-  "payment.corrected": { Icon: DollarSign, tone: PROBLEM },
-  "payment.on_closed_trip": { Icon: DollarSign, tone: PROBLEM, major: true },
-  "refund.issued": { Icon: DollarSign, tone: PROBLEM, major: true },
-  "refund.synced": { Icon: DollarSign, tone: PROBLEM },
-  "refund.failed": { Icon: DollarSign, tone: PROBLEM },
-  "refund.credit_set": { Icon: DollarSign, tone: QUIET },
-  "dispute.opened": { Icon: Flag, tone: PROBLEM, major: true },
-  "dispute.updated": { Icon: Flag, tone: PROBLEM },
-  "dispute.closed": { Icon: Flag, tone: PROBLEM, major: true },
-  "trip.slot_taken": { Icon: Flag, tone: PROBLEM, major: true },
-  "trip.import_clash": { Icon: CalendarClock, tone: PROBLEM },
-  "trip.priced": { Icon: DollarSign, tone: QUIET },
-  "trip.owner_pay_set": { Icon: DollarSign, tone: QUIET },
-  "trip.costs_changed": { Icon: DollarSign, tone: QUIET },
-  "trip.schedule_changed": { Icon: CalendarClock, tone: QUIET },
-  "trip.pay_later_set": { Icon: CalendarClock, tone: QUIET },
-  "trip.hold_extended": { Icon: CalendarClock, tone: QUIET },
-  "trip.hold_expired": { Icon: CalendarClock, tone: QUIET },
-  "trip.rescheduled": { Icon: CalendarClock, tone: QUIET },
-  "trip.boat_added": { Icon: ArrowLeftRight, tone: QUIET },
-  "trip.boat_swapped": { Icon: ArrowLeftRight, tone: QUIET },
-  "trip.boat_dropped": { Icon: ArrowLeftRight, tone: QUIET },
-  "trip.captain_assigned": { Icon: Anchor, tone: PEOPLE },
-  "trip.crew_changed": { Icon: Users, tone: PEOPLE },
-  "trip.claimed": { Icon: UserCog, tone: PEOPLE },
-  "trip.assigned": { Icon: UserCog, tone: PEOPLE },
-  "trip.brought_by_set": { Icon: UserCog, tone: PEOPLE },
-  "note.added": { Icon: FileText, tone: COMMS },
-  "contact.logged": { Icon: Phone, tone: COMMS },
-  "trip.details_changed": { Icon: Pencil, tone: QUIET },
+  "trip.created": { Icon: Sparkles, tone: "milestone", major: true },
+  "trip.stage_changed": { Icon: Flag, tone: "milestone", major: true },
+  "trip.quote_sent": { Icon: Send, tone: "milestone", major: true },
+  "trip.balance_link_sent": { Icon: Send, tone: "comms" },
+  "trip.owner_confirmed": { Icon: Anchor, tone: "milestone", major: true },
+  "inquiry.converted": { Icon: Sparkles, tone: "milestone", major: true },
+  "payment.received": { Icon: DollarSign, tone: "money", major: true },
+  "payment.recorded": { Icon: DollarSign, tone: "money", major: true },
+  "payment.clearing": { Icon: DollarSign, tone: "money" },
+  "payment.checkout_started": { Icon: DollarSign, tone: "quiet" },
+  "payment.failed": { Icon: DollarSign, tone: "problem", major: true },
+  "payment.corrected": { Icon: DollarSign, tone: "problem" },
+  "payment.on_closed_trip": { Icon: DollarSign, tone: "problem", major: true },
+  "refund.issued": { Icon: DollarSign, tone: "problem", major: true },
+  "refund.synced": { Icon: DollarSign, tone: "problem" },
+  "refund.failed": { Icon: DollarSign, tone: "problem" },
+  "refund.credit_set": { Icon: DollarSign, tone: "quiet" },
+  "dispute.opened": { Icon: Flag, tone: "problem", major: true },
+  "dispute.updated": { Icon: Flag, tone: "problem" },
+  "dispute.closed": { Icon: Flag, tone: "problem", major: true },
+  "trip.slot_taken": { Icon: Flag, tone: "problem", major: true },
+  "trip.import_clash": { Icon: CalendarClock, tone: "problem" },
+  "trip.priced": { Icon: DollarSign, tone: "quiet" },
+  "trip.owner_pay_set": { Icon: DollarSign, tone: "quiet" },
+  "trip.costs_changed": { Icon: DollarSign, tone: "quiet" },
+  "trip.schedule_changed": { Icon: CalendarClock, tone: "quiet" },
+  "trip.pay_later_set": { Icon: CalendarClock, tone: "quiet" },
+  "trip.hold_extended": { Icon: CalendarClock, tone: "quiet" },
+  "trip.hold_expired": { Icon: CalendarClock, tone: "quiet" },
+  "trip.rescheduled": { Icon: CalendarClock, tone: "quiet" },
+  "trip.boat_added": { Icon: ArrowLeftRight, tone: "quiet" },
+  "trip.boat_swapped": { Icon: ArrowLeftRight, tone: "quiet" },
+  "trip.boat_dropped": { Icon: ArrowLeftRight, tone: "quiet" },
+  "trip.captain_assigned": { Icon: Anchor, tone: "people" },
+  "trip.crew_changed": { Icon: Users, tone: "people" },
+  "trip.claimed": { Icon: UserCog, tone: "people" },
+  "trip.assigned": { Icon: UserCog, tone: "people" },
+  "trip.brought_by_set": { Icon: UserCog, tone: "people" },
+  "note.added": { Icon: FileText, tone: "comms" },
+  "contact.logged": { Icon: Phone, tone: "comms" },
+  "trip.details_changed": { Icon: Pencil, tone: "quiet" },
   // The old app's rows, in Earlier history.
-  "legacy.status_changed": { Icon: GitBranch, tone: MILESTONE },
-  "lead.created": { Icon: Sparkles, tone: MILESTONE },
-  "booking.confirmed": { Icon: Anchor, tone: MILESTONE },
-  "booking.payment_received": { Icon: DollarSign, tone: MONEY },
+  "legacy.status_changed": { Icon: GitBranch, tone: "milestone" },
+  "lead.created": { Icon: Sparkles, tone: "milestone" },
+  "booking.confirmed": { Icon: Anchor, tone: "milestone" },
+  "booking.payment_received": { Icon: DollarSign, tone: "money" },
 };
 
 function styleFor(item: TimelineItem): TimelineMarker {
@@ -99,18 +92,18 @@ function styleFor(item: TimelineItem): TimelineMarker {
   if (item.kind === "message") {
     return {
       Icon: channel === "SMS" ? MessageSquare : Mail,
-      tone: item.messageStatus === "FAILED" ? PROBLEM : COMMS,
+      tone: item.messageStatus === "FAILED" ? "problem" : "comms",
     };
   }
   // A reply sent from the app (the reply box's Email or Text): the mail or text icon, not the phone.
   if (item.type === "contact.logged" && (channel === "EMAIL" || channel === "SMS")) {
-    return { Icon: channel === "SMS" ? MessageSquare : Mail, tone: COMMS };
+    return { Icon: channel === "SMS" ? MessageSquare : Mail, tone: "comms" };
   }
   return (
     STYLES[item.type] ??
     (item.type.startsWith("owner_payout.")
-      ? { Icon: DollarSign, tone: QUIET }
-      : { Icon: Circle, tone: QUIET })
+      ? { Icon: DollarSign, tone: "quiet" }
+      : { Icon: Circle, tone: "quiet" })
   );
 }
 

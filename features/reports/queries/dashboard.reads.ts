@@ -1,21 +1,6 @@
-import {
-  and,
-  asc,
-  eq,
-  inArray,
-  isNotNull,
-  lt,
-  sql,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
-import {
-  boats,
-  customers,
-  regions,
-  tripBoats,
-  trips,
-} from "@/database/schema";
+import { boats, customers, regions, tripBoats, trips } from "@/database/schema";
 import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import type { BoardRow } from "@/features/trips/board.types";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "@/features/trips/queries/trip-money.reads";
@@ -64,7 +49,6 @@ export interface DeskNumbers {
   month: string;
   /** Booked = BOOKED_STAGES, by the month the trip sails. */
   bookedCents: number;
-  bookedTrips: number;
   kosKeepsCents: number;
   owed: { trips: number; dueCents: number };
 }
@@ -100,8 +84,6 @@ async function reportTrips(
     startsFrom?: Date;
     startsBefore?: Date;
     regionId?: RegionId;
-    scope?: StaffScope;
-    where?: SQL;
   }
 ): Promise<ReportTrip[]> {
   const rows = await q
@@ -124,9 +106,7 @@ async function reportTrips(
         f.stages ? inArray(trips.stage, [...f.stages]) : undefined,
         f.startsFrom ? sql`${firstStart} >= ${f.startsFrom}` : undefined,
         f.startsBefore ? sql`${firstStart} < ${f.startsBefore}` : undefined,
-        f.regionId ? eq(trips.regionId, f.regionId) : undefined,
-        f.scope ? tripsInScope(f.scope) : undefined,
-        f.where
+        f.regionId ? eq(trips.regionId, f.regionId) : undefined
       )
     )
     .orderBy(asc(trips.number));
@@ -242,7 +222,6 @@ export async function deskNumbers(
   return {
     month,
     bookedCents: sumCents(figures.map((f) => f.bookedCents)),
-    bookedTrips: figures.filter((f) => f.booked).length,
     kosKeepsCents: sumCents(figures.map((f) => f.kosKeepsCents)),
     owed: { trips: owed.length, dueCents: sumCents(owed.map((o) => o.balanceCents)) },
   };
@@ -495,7 +474,9 @@ export async function fleetLeaders(
     }))
     .sort(
       (a, b) =>
-        b.kosKeepsCents - a.kosKeepsCents || b.trips - a.trips || a.boatName.localeCompare(b.boatName)
+        b.kosKeepsCents - a.kosKeepsCents ||
+        b.trips - a.trips ||
+        a.boatName.localeCompare(b.boatName)
     )
     .slice(0, Math.max(0, Math.floor(limit)));
 }

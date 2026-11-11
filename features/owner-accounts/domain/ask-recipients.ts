@@ -28,8 +28,6 @@ export interface OwnerRecipients {
   textTo: string | null;
   /** Whether the text shows the pay: only while nobody has joined, like the contact email. */
   textSeesPay: boolean;
-  /** The contact phone whatever the consent, for staff to call (never texted without consent). */
-  callPhone: string | null;
 }
 
 export function pickOwnerRecipients(
@@ -60,12 +58,11 @@ export function pickOwnerRecipients(
   if (contact && !byAddress.has(contact)) {
     byAddress.set(contact, { address: contact, name: null, role: "CONTACT", seesPay: nobodyJoined });
   }
-  const callPhone = normalizePhone(account.contactPhone);
+  const phone = normalizePhone(account.contactPhone);
   const mayText = account.smsConsentAt !== null && account.smsOptedOutAt === null;
   return {
     emails: [...byAddress.values()].sort((a, b) => (a.address < b.address ? -1 : 1)),
-    textTo: mayText ? callPhone : null,
+    textTo: mayText ? phone : null,
     textSeesPay: nobodyJoined,
-    callPhone,
   };
 }

@@ -183,7 +183,6 @@ export function CalendarView({
             />
             <LengthField
               value={length}
-              style="long"
               onChange={(l) => void setParams({ len: formatSlotLength(l) })}
               className="col-span-2 min-w-0 lg:col-span-1"
             />

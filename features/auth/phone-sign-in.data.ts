@@ -19,7 +19,7 @@ import {
 import { verifyPhoneSignUpProof } from "@/shared/lib/auth/phone-booking-proof";
 import { InvalidFields, invalidFieldsFrom, UserFacingError } from "@/shared/lib/errors";
 import { formatPhoneNumberE164 } from "@/shared/lib/utils/general-utils";
-import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
+import { checkRateLimit, getClientIp, TEN_MINUTES } from "@/shared/lib/utils/rate-limit";
 
 /**
  * Phone sign-in doors: the booking flow's "text me a code". Each throttles,
@@ -29,7 +29,6 @@ import { checkRateLimit, getClientIp } from "@/shared/lib/utils/rate-limit";
  * (completePhoneSignUpFlow).
  */
 
-const TEN_MINUTES = 10 * 60 * 1000;
 /** A sign-up proof's lifetime (phone-booking-proof.ts). */
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
 

@@ -209,7 +209,7 @@ describe("The Broker panel on the person page", () => {
     const recordPage = await pageOf(record.id, superAdmin);
     expect(recordPage.kind).toBe("broker");
     expect(recordPage.brokerPanel).toBeNull();
-    expect(recordPage.broker).toMatchObject({ id: record.id, recordOnly: true });
+    expect(recordPage.broker).toMatchObject({ id: record.id });
 
     const team = await makeBroker({ isTeam: true, rateBps: 1000 });
     const teamPage = await pageOf(team.userId, superAdmin);

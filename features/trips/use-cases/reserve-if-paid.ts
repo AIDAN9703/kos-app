@@ -10,8 +10,8 @@ import { lockTrip, updateTrip } from "../queries/trips.writes";
 import type { ReserveOutcome } from "../trip.types";
 import { captainClashesOnTrip } from "./captain-checks";
 import { onTripReserved } from "./owner-answer-steps";
+import { adminTripUrl } from "../domain/trip-links";
 import {
-  adminTripUrl,
   confirmIfReady,
   moneyNow,
   moveStage,

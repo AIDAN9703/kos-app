@@ -69,19 +69,15 @@ function Chip({ icon: Icon, children }: { icon: typeof Calendar; children: React
 export function BookTripClient({
   boat,
   initialQuote,
-  initialAddOns,
   user,
 }: {
   boat: BookTripBoat;
   initialQuote: BoatQuote;
-  initialAddOns: { addOnId: string; quantity: number }[];
   user: { email: string; emailVerified: boolean };
 }) {
   const router = useRouter();
   const [quote, setQuote] = useState(initialQuote);
-  const [quantities, setQuantities] = useState<Record<string, number>>(() =>
-    Object.fromEntries(initialAddOns.map((a) => [a.addOnId, a.quantity]))
-  );
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [occasion, setOccasion] = useState("");
   const [notes, setNotes] = useState("");
   const [smsConsent, setSmsConsent] = useState(false);

@@ -26,7 +26,7 @@ import {
 import { formatBps, formatCents, sumCents } from "@/shared/money/cents";
 import { feeBaseCents, serviceFeeCents, tripTotalCents } from "@/shared/money/lines";
 import { useToast } from "@/shared/lib/hooks/use-toast";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { cn, nextKey } from "@/shared/lib/utils/general-utils";
 import { draftLines, type PriceInput } from "../../domain/pricing";
 import { priceTripAction } from "../../trip.actions";
 import type { TripPageVM } from "../../trip-page.types";
@@ -49,8 +49,6 @@ type AddOnRow = {
 };
 type OtherRow = { key: string; tripBoatId: string | null; label: string; amount: string };
 
-let seq = 0;
-const nextKey = () => `row-${seq++}`;
 const TRIP_LEVEL = "trip";
 
 /** The composer's words for where a charter's price comes from. */
@@ -181,7 +179,7 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
     trip.lines
       .filter((l) => l.kind === "ADD_ON")
       .map((l) => ({
-        key: nextKey(),
+        key: nextKey("row"),
         tripBoatId: l.tripBoatId,
         addOnId: l.addOnId,
         label: l.label,
@@ -194,7 +192,7 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
     trip.lines
       .filter((l) => l.kind === "OTHER")
       .map((l) => ({
-        key: nextKey(),
+        key: nextKey("row"),
         tripBoatId: l.tripBoatId,
         label: l.label,
         amount: centsToInput(l.amountCents),
@@ -563,7 +561,7 @@ function PriceForm({ trip }: { trip: TripPageVM }) {
                 onClick={() =>
                   setOthers((rows) => [
                     ...rows,
-                    { key: nextKey(), tripBoatId: null, label: "", amount: "" },
+                    { key: nextKey("row"), tripBoatId: null, label: "", amount: "" },
                   ])
                 }
               >
@@ -724,7 +722,7 @@ function AddAddOn({
 }) {
   const add = (item: TripPageVM["pickers"]["addOns"][number] | null) =>
     onAdd({
-      key: nextKey(),
+      key: nextKey("row"),
       tripBoatId: firstBoatId,
       addOnId: item ? item.id : null,
       label: item ? item.name : "",

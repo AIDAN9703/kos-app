@@ -9,7 +9,7 @@ import { lineLabel } from "@/features/messaging/templates/format";
 import { verifyCheckoutFlow, type CheckoutVerification } from "@/features/payments/use-cases";
 import { localDate } from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
-import type { TripStage } from "@/shared/domain/values";
+import { PAYABLE_STAGES, type TripStage } from "@/shared/domain/values";
 import { guestActor } from "@/shared/lib/auth/actor";
 import { AccessDenied } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -34,9 +34,6 @@ import { getTripOwnerAskFacts } from "./queries/owner-asks.reads";
 /** Rule 4.3, said on the trip page and in the trip-details email. */
 const GRATUITY_NOTE =
   "Gratuity isn't included in the price. If you'd like to thank the crew, 10–20% is usual, given to them directly after the trip.";
-
-/** The stages a guest can pay in (4.1). */
-const PAYABLE_STAGES: readonly TripStage[] = ["QUOTED", "RESERVED", "CONFIRMED", "COMPLETED"];
 
 /**
  * Something can be paid now: the schedule offers an option, and no bank

@@ -2,17 +2,11 @@ import { formatInTimeZone } from "date-fns-tz";
 import type { PaymentTripContext } from "@/features/payments/queries/payments.reads";
 import type { CheckoutOption, PaymentMethod } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money";
-import { getBaseUrl } from "@/shared/lib/utils/base-url";
 
 /**
  * Small wording and link helpers the payment use cases and flows share.
  * Internal: not in the use-case barrel.
  */
-
-/** The trip page a team alert links to. */
-export function adminTripUrl(tripId: string): string {
-  return `${getBaseUrl()}/admin/trips/${tripId}`;
-}
 
 const METHOD_WORDS: Record<PaymentMethod, string> = {
   CARD: "card",

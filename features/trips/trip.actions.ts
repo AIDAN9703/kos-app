@@ -8,6 +8,7 @@ import * as inquiryDoor from "@/features/inquiries/inquiries.data";
 import { RuleError, SlotTakenError, type RuleViolation } from "@/shared/lib/errors";
 import { actionError } from "@/shared/lib/utils/action-helpers";
 import { formatCents } from "@/shared/money/cents";
+import { revalidateTrip } from "./revalidate";
 import { parsePortal } from "./staff-portal";
 import * as boardDoor from "./trips-board.data";
 import * as tripDoor from "./trip.data";
@@ -41,13 +42,6 @@ function failure(error: unknown, fallback: string): TripActionResult<never> {
   }
   const r = actionError(error, fallback);
   return { success: false, error: r.error ?? fallback, fieldErrors: r.fieldErrors };
-}
-
-function revalidateTrip(tripId: string) {
-  revalidatePath(`/admin/trips/${tripId}`);
-  revalidatePath(`/brokers/trips/${tripId}`);
-  revalidatePath("/admin/trips");
-  revalidatePath("/brokers");
 }
 
 /** The trip id the input names (every trip-level door's input has one). */

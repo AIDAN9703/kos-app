@@ -54,6 +54,11 @@ export function timeToMinute(value: string): number | null {
   return minute >= 0 && minute <= 1440 ? minute : null;
 }
 
+/** A whole number typed in a row, or null when it's left empty; NaN for the door to refuse. */
+export function wholeOrNull(text: string): number | null {
+  return text.trim() === "" ? null : Number(text);
+}
+
 /** Dollars typed in a field → cents; "" → null. NaN stays NaN for the caller to refuse. */
 export function dollarsToCentsInput(value: string): number | null {
   const trimmed = value.replace(/[$,\s]/g, "");

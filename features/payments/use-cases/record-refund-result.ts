@@ -21,7 +21,8 @@ import { AccessDenied } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
 import { formatCents, paidCents } from "@/shared/money";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
-import { adminTripUrl, amountLine } from "./payment-helpers";
+import { adminTripUrl } from "@/features/trips/domain/trip-links";
+import { amountLine } from "./payment-helpers";
 
 /**
  * tx2 of a refund: stores Stripe's id and status. On failure the refund is FAILED and its credit

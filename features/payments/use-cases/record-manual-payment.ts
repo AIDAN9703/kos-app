@@ -16,7 +16,8 @@ import type { UseCase } from "@/shared/lib/use-case";
 import { assertCents, formatCents } from "@/shared/money";
 import { expireCheckoutSessionsFlow } from "./expire-checkout-sessions.flow";
 import { maybeInviteGuestFlow } from "./maybe-invite-guest.flow";
-import { adminTripUrl, amountLine, methodWords } from "./payment-helpers";
+import { adminTripUrl } from "@/features/trips/domain/trip-links";
+import { amountLine, methodWords } from "./payment-helpers";
 import { sendReceiptFlow } from "./send-receipt.flow";
 
 /**

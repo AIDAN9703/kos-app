@@ -7,7 +7,7 @@ import type { AddOnListItem } from "@/features/add-ons/add-on.types";
 import type { CatalogMake } from "@/features/boat-catalog/boat-catalog.types";
 import { MakePicker, ModelPicker } from "@/features/boat-catalog/components/CatalogPicker";
 import { updateBoat } from "@/features/boats/boat.actions";
-import { categoryLabel } from "@/features/boats/boat-presentation";
+import { categoryLabel, wholeOrNull } from "@/features/boats/boat-presentation";
 import type { BoatAddOnAssignmentInput } from "@/features/boats/boat.validation";
 import { boatCategoryEnum } from "@/database/schema/enums";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
@@ -72,8 +72,6 @@ interface BoatListingValues {
 const CHIPS_SHOWN = 5;
 const ITEMS_SHOWN = 4;
 
-/** A whole number typed in a row, or null when it's left empty; NaN for the door to refuse. */
-const wholeOrNull = (text: string): number | null => (text.trim() === "" ? null : Number(text));
 const textOrNull = (text: string): string | null => text.trim() || null;
 const join = (parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(" · ");
 

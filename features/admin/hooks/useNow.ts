@@ -1,9 +1,6 @@
 import { useSyncExternalStore } from "react";
+import { everyMinute } from "@/shared/lib/hooks/use-today";
 
-const everyMinute = (onChange: () => void) => {
-  const id = setInterval(onChange, 60_000);
-  return () => clearInterval(id);
-};
 const thisMinute = () => Math.floor(Date.now() / 60_000);
 const onServer = () => null;
 

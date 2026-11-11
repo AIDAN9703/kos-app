@@ -2078,7 +2078,7 @@ export type EventType =
 import "server-only";
 export const pool: Pool;                                     // the one pg Pool (moved from db.ts, same config)
 export const db: NodePgDatabase<typeof schema>;
-export type Db = typeof db;
+type Db = typeof db;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export type Queryable = Db | Tx;
 // database/db.ts (withTransaction, withSavepoint, the proxy) was deleted in wave 4. Everything uses this file.
@@ -2564,7 +2564,7 @@ export function findBusyConflicts(q: Queryable, windows: { boatId: string; start
 export function getTripHold(q: Queryable, tripId: string): Promise<{ kind: BusyKind; expiresAt: Date | null } | null>;
 export function listBusyWindows(q: Queryable, boatId: string, range: { from: Date; to: Date }, now: Date): Promise<{ startsAt: Date; busyUntil: Date }[]>;  // public, no names; no operating hours (5.6)
 export function monthAvailability(q: Queryable, boatId: string, month: string, now: Date): Promise<{ date: LocalDate; status: "available" | "partial" | "busy" }[]>;
-export function getFeedBusy(q: Queryable, f: { boatId?: string; ownerAccountId?: string; from: Date; to: Date }): Promise<{ id: string; startsAt: Date; endsAt: Date; busyUntil: Date }[]>;  // the feed exports busyUntil
+export function getFeedBusy(q: Queryable, f: { boatId: string; from: Date; to: Date }): Promise<{ id: string; startsAt: Date; endsAt: Date; busyUntil: Date }[]>;  // the feed exports busyUntil
 // queries/imported-events.reads.ts
 export interface ImportClash { boatId: string; uid: string | null; summary: string | null; startsAt: Date; endsAt: Date }
 export function findImportClashes(q: Queryable, windows: { boatId: string; startsAt: Date; busyUntil: Date }[]): Promise<ImportClash[]>;
@@ -2600,7 +2600,7 @@ export const setExternalCalendarEnabled: UseCase<{ calendarId: string; enabled: 
 export const removeExternalCalendar: UseCase<{ calendarId: string }, void>;
 export function syncExternalCalendarFlow(calendarId: string): Promise<{ boatId: string; eventCount: number; clashes: number }>;
 export function syncAllExternalCalendarsFlow(now: Date): Promise<JobResult>;
-export function buildBusyFeed(f: { boatId?: string; ownerAccountId?: string }, range: { from: Date; to: Date }): Promise<string>;  // ICS, "Busy" only
+export function buildBusyFeed(f: { boatId: string }, range: { from: Date; to: Date }): Promise<string>;  // ICS, "Busy" only
 ```
 
 ### 11.9 Payments (`features/payments`)
@@ -2806,7 +2806,7 @@ export interface OutgoingMessage<T extends TemplateName = TemplateName> { dedupe
   links: { customerId?: string; tripId?: string; inquiryId?: string; ownerAccountId?: string }; requireConsent?: "sms" | "marketing" }
 export type SendResult = "sent" | "duplicate" | "skipped" | "redirected" | "failed";
 export function sendMessage<T extends TemplateName>(m: OutgoingMessage<T>): Promise<SendResult>;      // never throws
-export function sendNow<T extends TemplateName>(m: Omit<OutgoingMessage<T>, "dedupeKey"> & { dedupeKey?: string }): Promise<boolean>;   // auth emails
+export function sendNow<T extends TemplateName>(m: Omit<OutgoingMessage<T>, "dedupeKey">): Promise<boolean>;   // auth emails
 export function retryFailedMessagesFlow(now: Date): Promise<JobResult>;
 // alerts.ts
 export interface TeamAlert { kind: string; subject: string; heading: string; lines: { label: string; value: string | null }[]; note?: string;

@@ -28,58 +28,51 @@ import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
  * server and in the browser.
  */
 
-const MILESTONE = "milestone";
-const MONEY = "money";
-const COMMS = "comms";
-const PEOPLE = "people";
-const CLOSED = "problem";
-const QUIET = "quiet";
-
 const STYLES: Record<string, TimelineMarker> = {
-  [EVENT_TYPES.INQUIRY_RECEIVED]: { Icon: Sparkles, tone: MILESTONE, major: true },
-  [EVENT_TYPES.INQUIRY_CONVERTED]: { Icon: GitBranch, tone: MONEY, major: true },
-  [EVENT_TYPES.INQUIRY_CLOSED]: { Icon: Flag, tone: CLOSED, major: true },
-  [EVENT_TYPES.INQUIRY_REOPENED]: { Icon: GitBranch, tone: MILESTONE, major: true },
-  [EVENT_TYPES.TRIP_CREATED]: { Icon: Sparkles, tone: MILESTONE, major: true },
-  [EVENT_TYPES.STAGE_CHANGED]: { Icon: GitBranch, tone: MILESTONE, major: true },
-  [EVENT_TYPES.QUOTE_SENT]: { Icon: Mail, tone: MILESTONE, major: true },
-  [EVENT_TYPES.INQUIRY_REPLIED]: { Icon: Phone, tone: COMMS },
-  [EVENT_TYPES.CONTACT_LOGGED]: { Icon: Phone, tone: COMMS },
-  [EVENT_TYPES.NOTE_ADDED]: { Icon: FileText, tone: COMMS },
-  [EVENT_TYPES.INQUIRY_CLAIMED]: { Icon: UserCog, tone: PEOPLE },
-  [EVENT_TYPES.INQUIRY_ASSIGNED]: { Icon: UserCog, tone: PEOPLE },
-  [EVENT_TYPES.CLAIMED]: { Icon: UserCog, tone: PEOPLE },
-  [EVENT_TYPES.ASSIGNED]: { Icon: UserCog, tone: PEOPLE },
-  [EVENT_TYPES.CUSTOMER_LINKED]: { Icon: UserCog, tone: PEOPLE },
-  [EVENT_TYPES.CUSTOMER_BROKER_SET]: { Icon: UserCog, tone: PEOPLE },
-  [EVENT_TYPES.ROLES_CHANGED]: { Icon: UserCog, tone: PEOPLE },
-  [EVENT_TYPES.USER_DEACTIVATED]: { Icon: Flag, tone: CLOSED },
-  [EVENT_TYPES.USER_REACTIVATED]: { Icon: UserCog, tone: PEOPLE },
-  [EVENT_TYPES.LOGIN_DETAILS_CHANGED]: { Icon: Pencil, tone: QUIET },
-  [EVENT_TYPES.CUSTOMER_UPDATED]: { Icon: Pencil, tone: QUIET },
-  [EVENT_TYPES.CUSTOMER_EMAIL_CLASH]: { Icon: Flag, tone: CLOSED },
-  [EVENT_TYPES.CONSENT_CHANGED]: { Icon: Pencil, tone: QUIET },
+  [EVENT_TYPES.INQUIRY_RECEIVED]: { Icon: Sparkles, tone: "milestone", major: true },
+  [EVENT_TYPES.INQUIRY_CONVERTED]: { Icon: GitBranch, tone: "money", major: true },
+  [EVENT_TYPES.INQUIRY_CLOSED]: { Icon: Flag, tone: "problem", major: true },
+  [EVENT_TYPES.INQUIRY_REOPENED]: { Icon: GitBranch, tone: "milestone", major: true },
+  [EVENT_TYPES.TRIP_CREATED]: { Icon: Sparkles, tone: "milestone", major: true },
+  [EVENT_TYPES.STAGE_CHANGED]: { Icon: GitBranch, tone: "milestone", major: true },
+  [EVENT_TYPES.QUOTE_SENT]: { Icon: Mail, tone: "milestone", major: true },
+  [EVENT_TYPES.INQUIRY_REPLIED]: { Icon: Phone, tone: "comms" },
+  [EVENT_TYPES.CONTACT_LOGGED]: { Icon: Phone, tone: "comms" },
+  [EVENT_TYPES.NOTE_ADDED]: { Icon: FileText, tone: "comms" },
+  [EVENT_TYPES.INQUIRY_CLAIMED]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.INQUIRY_ASSIGNED]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.CLAIMED]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.ASSIGNED]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.CUSTOMER_LINKED]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.CUSTOMER_BROKER_SET]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.ROLES_CHANGED]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.USER_DEACTIVATED]: { Icon: Flag, tone: "problem" },
+  [EVENT_TYPES.USER_REACTIVATED]: { Icon: UserCog, tone: "people" },
+  [EVENT_TYPES.LOGIN_DETAILS_CHANGED]: { Icon: Pencil, tone: "quiet" },
+  [EVENT_TYPES.CUSTOMER_UPDATED]: { Icon: Pencil, tone: "quiet" },
+  [EVENT_TYPES.CUSTOMER_EMAIL_CLASH]: { Icon: Flag, tone: "problem" },
+  [EVENT_TYPES.CONSENT_CHANGED]: { Icon: Pencil, tone: "quiet" },
   // The old app's rows, in Earlier history.
-  "legacy.status_changed": { Icon: GitBranch, tone: MILESTONE },
-  "lead.created": { Icon: Sparkles, tone: MILESTONE },
+  "legacy.status_changed": { Icon: GitBranch, tone: "milestone" },
+  "lead.created": { Icon: Sparkles, tone: "milestone" },
 };
 
 function markerFor(item: TimelineItem): TimelineMarker {
   // A logged reply's channel, or its contact method when the viewer gets no event data (a broker).
   const channel = (item.data as { channel?: string } | null)?.channel ?? item.contactMethod;
   if (item.kind === "message") {
-    return { Icon: channel === "SMS" ? MessageSquare : Mail, tone: COMMS };
+    return { Icon: channel === "SMS" ? MessageSquare : Mail, tone: "comms" };
   }
   // A reply sent from the app (Reply): the mail or text icon, not the phone.
   if (channel === "EMAIL" || channel === "SMS") {
     if (item.type === EVENT_TYPES.INQUIRY_REPLIED || item.type === EVENT_TYPES.CONTACT_LOGGED) {
-      return { Icon: channel === "SMS" ? MessageSquare : Mail, tone: COMMS };
+      return { Icon: channel === "SMS" ? MessageSquare : Mail, tone: "comms" };
     }
   }
   if (item.type.startsWith("payment.") || item.type.startsWith("refund.")) {
-    return { Icon: DollarSign, tone: MONEY, major: item.type === EVENT_TYPES.PAYMENT_RECEIVED };
+    return { Icon: DollarSign, tone: "money", major: item.type === EVENT_TYPES.PAYMENT_RECEIVED };
   }
-  return STYLES[item.type] ?? { Icon: Circle, tone: QUIET };
+  return STYLES[item.type] ?? { Icon: Circle, tone: "quiet" };
 }
 
 const DEFAULT_EMPTY = "Replies, notes and messages will show here.";

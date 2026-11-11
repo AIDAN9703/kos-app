@@ -37,13 +37,7 @@ const NARROW_MONTH_PX = 36;
  * current one, so this month's bar always has its name. A hidden table
  * carries the same numbers for screen readers.
  */
-export function EarningsChart({
-  monthly,
-  title = "Last 12 months",
-}: {
-  monthly: MonthlyPoint[];
-  title?: string;
-}) {
+export function EarningsChart({ monthly }: { monthly: MonthlyPoint[] }) {
   const [measure, setMeasure] = useState<Measure>("earnings");
   const [width, setWidth] = useState(0);
   const { value, format } = MEASURES[measure];
@@ -70,7 +64,7 @@ export function EarningsChart({
 
   return (
     <GlassPanel
-      title={title}
+      title="By month"
       aside={
         <SegmentedPills
           label="Measure"

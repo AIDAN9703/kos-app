@@ -5,7 +5,8 @@ import { formatCents } from "@/shared/money";
 import { tripsNeedingWork } from "../queries/trips.reads";
 import { lockTrip } from "../queries/trips.writes";
 import { markTripLost } from "./mark-trip-lost";
-import { adminTripUrl, moneyNow, queueTeamAlert, tripRef } from "./trip-helpers";
+import { adminTripUrl } from "../domain/trip-links";
+import { moneyNow, queueTeamAlert, tripRef } from "./trip-helpers";
 
 /** One trip whose date passed: lost when nothing came in, flagged to the team when money did. */
 async function loseOrFlag(ctx: Ctx, tripId: string): Promise<"lost" | "flagged" | "skipped"> {

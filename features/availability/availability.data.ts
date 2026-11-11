@@ -20,7 +20,7 @@ import type { BoatFeedLink, ExternalCalendarRow } from "@/features/boats/boat-ca
 import type { LocalDate } from "@/shared/domain/local-time";
 import { BLOCK_KINDS } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
-import { verifyFeedToken } from "@/shared/lib/calendar/feed-tokens";
+import { verifyLegacyBoatToken } from "@/shared/lib/calendar/feed-tokens";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan } from "@/shared/lib/utils/auth-utils";
@@ -201,7 +201,7 @@ const FEED_SECRET_ENV = "CALENDAR_FEED_SECRET";
 const FEED_LOOKBACK_DAYS = 60;
 const FEED_LOOKAHEAD_DAYS = 365;
 
-type FeedSubject = { kind: "boat"; id: string; version: number } | { kind: "owner"; id: string };
+type FeedSubject = { kind: "boat"; id: string; version: number };
 
 function feedSecret(): string {
   const secret = process.env[FEED_SECRET_ENV];
@@ -209,9 +209,9 @@ function feedSecret(): string {
   return secret;
 }
 
-/** "b.<boat id>.<feed version>" or "o.<owner account id>". */
+/** "b.<boat id>.<feed version>". */
 function feedMessage(s: FeedSubject): string {
-  return s.kind === "boat" ? `b.${s.id}.${s.version}` : `o.${s.id}`;
+  return `b.${s.id}.${s.version}`;
 }
 
 function feedSignature(message: string): string {
@@ -230,15 +230,10 @@ function signFeedToken(s: FeedSubject): string {
 
 function readFeedToken(token: string): FeedSubject | null {
   const parts = token.split(".");
-  let subject: FeedSubject | null = null;
-  if (parts.length === 4 && parts[0] === "b" && isUuid(parts[1]) && /^\d{1,9}$/.test(parts[2])) {
-    subject = { kind: "boat", id: parts[1], version: Number(parts[2]) };
-  } else if (parts.length === 3 && parts[0] === "o" && isUuid(parts[1])) {
-    subject = { kind: "owner", id: parts[1] };
-  }
-  if (!subject) return null;
+  if (parts.length !== 4 || parts[0] !== "b" || !isUuid(parts[1]) || !/^\d{1,9}$/.test(parts[2])) return null;
+  const subject: FeedSubject = { kind: "boat", id: parts[1], version: Number(parts[2]) };
   const expected = Buffer.from(feedSignature(feedMessage(subject)));
-  const given = Buffer.from(parts[parts.length - 1]);
+  const given = Buffer.from(parts[3]);
   return expected.length === given.length && crypto.timingSafeEqual(expected, given) ? subject : null;
 }
 
@@ -263,14 +258,14 @@ export async function getBoatFeedLink(boatId: string): Promise<BoatFeedLink> {
 }
 
 /**
- * The ICS feed for a signed link: busy times only, each "Busy", for a boat or
- * an owner account. A boat link from before the version was bumped is
- * refused. Links made before feed versions (`?scope=bookings&boatId=…`, the
- * old HMAC) still work while the boat is on version 1.
+ * The ICS feed for a signed boat link: busy times only, each "Busy". A link
+ * from before the version was bumped is refused. Links made before feed
+ * versions (`?scope=bookings&boatId=…`, the old HMAC) still work while the
+ * boat is on version 1.
  */
 export async function getCalendarFeed(
   token: string,
-  legacy?: { scope?: string | null; boatId?: string | null; captainId?: string | null }
+  legacy?: { scope?: string | null; boatId?: string | null }
 ): Promise<{ ics: string; filename: string }> {
   const now = Date.now();
   const range = {
@@ -278,24 +273,18 @@ export async function getCalendarFeed(
     to: new Date(now + FEED_LOOKAHEAD_DAYS * DAY_MS),
   };
   const subject = token ? readFeedToken(token) : null;
-  if (subject?.kind === "boat") {
+  if (subject) {
     const version = await boatService.getFeedTokenVersion(subject.id);
     if (version === null || version !== subject.version) {
       throw new AccessDenied("This calendar link was replaced. Ask KOS Yachts for the new one.", 404);
     }
     return { ics: await availabilityUseCases.buildBusyFeed({ boatId: subject.id }, range), filename: "kos-boat.ics" };
   }
-  if (subject?.kind === "owner") {
-    return {
-      ics: await availabilityUseCases.buildBusyFeed({ ownerAccountId: subject.id }, range),
-      filename: "kos-owner.ics",
-    };
-  }
 
   // A link from before feed versions: the old HMAC over scope and boat.
   const boatId = legacy?.boatId ?? null;
-  if (boatId && isUuid(boatId) && !legacy?.captainId && (legacy?.scope ?? "bookings") === "bookings") {
-    const valid = verifyFeedToken({ scope: "bookings", boatId }, token);
+  if (boatId && isUuid(boatId) && (legacy?.scope ?? "bookings") === "bookings") {
+    const valid = verifyLegacyBoatToken(boatId, token);
     const version = valid ? await boatService.getFeedTokenVersion(boatId) : null;
     if (valid && version === 1) {
       return { ics: await availabilityUseCases.buildBusyFeed({ boatId }, range), filename: "kos-boat.ics" };

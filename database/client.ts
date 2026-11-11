@@ -61,7 +61,7 @@ attachDatabasePool(pool);
  */
 export const db: NodePgDatabase<typeof schema> = drizzle({ client: pool, schema });
 
-export type Db = typeof db;
+type Db = typeof db;
 
 /**
  * An open transaction. It has `rollback()` and `Db` doesn't, so passing `db`

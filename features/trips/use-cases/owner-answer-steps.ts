@@ -36,8 +36,8 @@ import {
 import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getUserName } from "../queries/trips.reads";
 import type { TripBoatRow, TripRow } from "../trip.types";
+import { adminTripUrl } from "../domain/trip-links";
 import {
-  adminTripUrl,
   cancelCheckouts,
   confirmIfReady,
   emailData,

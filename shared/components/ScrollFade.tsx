@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { cn } from "@/shared/lib/utils/general-utils";
 
 /** How far a row fades at an end that has more to scroll to (the top bar's track does the same). */
 const FADE_PX = 24;
@@ -82,12 +81,10 @@ export function useScrollFade<T extends HTMLElement>(selected?: string | null) {
 export function ScrollFade({
   children,
   selected,
-  className,
 }: {
   children: ReactNode;
   /** The picked value: when it changes, its pill is scrolled into view. */
   selected?: string | null;
-  className?: string;
 }) {
   const { ref, style } = useScrollFade<HTMLDivElement>(selected);
   return (
@@ -95,7 +92,7 @@ export function ScrollFade({
       ref={ref}
       style={style}
       // The padding sits inside the scroller, so a focused pill's ring isn't clipped.
-      className={cn("-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]", className)}
+      className="-mx-1 max-w-full overflow-x-auto px-1 [scrollbar-width:none]"
     >
       {children}
     </div>

@@ -26,6 +26,7 @@ import { Textarea } from "@/shared/components/ui/textarea";
 import { TRIP_COST_KINDS, type TripCostKind } from "@/shared/domain/values";
 import { formatCents } from "@/shared/money/cents";
 import { useToast } from "@/shared/lib/hooks/use-toast";
+import { nextKey } from "@/shared/lib/utils/general-utils";
 import {
   setOwnerPayAction,
   setPaymentScheduleAction,
@@ -179,8 +180,6 @@ type CostRow = {
   vendor: string;
   amount: string;
 };
-let seq = 0;
-const nextKey = () => `cost-${seq++}`;
 const WHOLE_TRIP = "trip";
 
 /** Captain and costs: each boat's captain cost and the trip's costs (fuel, dockage, crew), in one save. */
@@ -190,7 +189,7 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
   const boats = trip.boats.filter((b) => b.removedAt === null);
   const [rows, setRows] = useState<CostRow[]>(() =>
     (trip.costs ?? []).map((c) => ({
-      key: nextKey(),
+      key: nextKey("cost"),
       kind: c.kind,
       tripBoatId: c.tripBoatId,
       label: c.label ?? "",
@@ -294,7 +293,7 @@ export function CostsDialog({ trip, onClose }: { trip: TripPageVM; onClose: () =
                     setRows((all) => [
                       ...all,
                       {
-                        key: nextKey(),
+                        key: nextKey("cost"),
                         kind: "FUEL",
                         tripBoatId: null,
                         label: "",

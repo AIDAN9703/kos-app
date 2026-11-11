@@ -17,7 +17,7 @@ import { isUuid } from "@/shared/lib/utils/general-utils";
 // PUBLIC
 // ============================================================================
 
-export function getPublishedBlogPosts(options: { limit?: number; featured?: boolean; category?: BlogCategory } = {}) {
+export function getPublishedBlogPosts(options: { limit?: number; category?: BlogCategory } = {}) {
   return blogService.getPublishedPosts(options);
 }
 

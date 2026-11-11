@@ -16,19 +16,6 @@ const BADGE_TONES: Record<ChipTone, BadgeTone> = {
   destructive: "destructive",
 };
 
-/** className is for layout only. */
-export function Chip({
-  tone,
-  children,
-  className,
-}: {
-  tone: ChipTone;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <Badge tone={BADGE_TONES[tone]} className={className}>
-      {children}
-    </Badge>
-  );
+export function Chip({ tone, children }: { tone: ChipTone; children: ReactNode }) {
+  return <Badge tone={BADGE_TONES[tone]}>{children}</Badge>;
 }

@@ -793,7 +793,8 @@ export async function getGuestTripData(
   };
 }
 
-const OWNER_STAGES: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
+/** The stages an owner sees as charters: booked, and cancelled. */
+export const OWNER_STAGES: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
 /** Not booked yet: an owner sees these once asked or answered (PORTALS 4.1, Requests). */
 const ASK_STAGES: TripStage[] = ["REQUESTED", "QUOTED"];
 

@@ -196,7 +196,7 @@ export default async function OwnerEarningsPage({
             ) : null
           }
         >
-          <EarningsChart monthly={buildMonthly(charters, now, 11, 3)} title="By month" />
+          <EarningsChart monthly={buildMonthly(charters, now, 11, 3)} />
 
           {months.length === 0 ? (
             <EmptyState title="No earnings yet">

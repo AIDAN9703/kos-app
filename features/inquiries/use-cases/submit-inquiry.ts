@@ -27,6 +27,7 @@ import {
 import { actorFields, requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, InvalidFields } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
+import { blankToNull } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money";
 import type { InquiryRow } from "../inquiry.types";
 import { getInquiry } from "../queries/inquiries.reads";
@@ -54,11 +55,6 @@ export interface SubmitInquiryInput {
   staffUserId?: string | null;
   alreadyReplied?: boolean;
   inboundEmailId?: string | null;
-}
-
-function blankToNull(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
 }
 
 /** A positive whole number, or null. Anything else is a form bug, reported per field. */

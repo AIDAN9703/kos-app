@@ -213,15 +213,15 @@ export async function sendMessage<T extends TemplateName>(
 }
 
 /**
- * Auth emails: writes a message row but sends right away, with no dedupe
- * unless a key is given. True when it went out (or a row with the given key
- * already had). Its rows (key `now:…`) are never retried, and an account
- * template's payload isn't stored, since it carries a sign-in code or link.
+ * Auth emails: writes a message row but sends right away, with no dedupe.
+ * True when it went out. Its rows (key `now:…`) are never retried, and an
+ * account template's payload isn't stored, since it carries a sign-in code
+ * or link.
  */
 export async function sendNow<T extends TemplateName>(
-  m: Omit<OutgoingMessage<T>, "dedupeKey"> & { dedupeKey?: string }
+  m: Omit<OutgoingMessage<T>, "dedupeKey">
 ): Promise<boolean> {
-  const message = { ...m, dedupeKey: `now:${m.dedupeKey ?? randomUUID()}` } as OutgoingMessage;
+  const message = { ...m, dedupeKey: `now:${randomUUID()}` } as OutgoingMessage;
   const secret = message.template.startsWith("auth.");
   const result = await attemptSafely(message, storedFor(message, secret ? null : m.data));
   return result === "sent" || result === "redirected" || result === "duplicate";

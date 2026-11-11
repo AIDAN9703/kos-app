@@ -32,7 +32,6 @@ import { ownerMonthStatement } from "@/features/jobs/jobs/statement-rows";
 import type { PayoutLine } from "@/features/owner-payouts/payout.types";
 import { payoutLines } from "@/features/owner-payouts/queries/payouts.reads";
 import { listCalendar, listOwnerTripBoats } from "@/features/trips/queries/trip-views.reads";
-import { BLOCK_KINDS, type BlockKind } from "@/shared/domain/values";
 import { systemActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow, UserFacingError } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
@@ -139,13 +138,7 @@ export async function getMyBoatProblems(): Promise<OwnerBoatProblems[]> {
     .filter((p) => p.ratesWithoutNet.length > 0 || p.brokenCalendars.length > 0);
 }
 
-/** How far ahead the boat page lists blocks. */
-const BLOCKS_AHEAD_MS = 2 * 365 * 86_400_000;
-
-const isBlockKind = (kind: string): kind is BlockKind =>
-  (BLOCK_KINDS as readonly string[]).includes(kind);
-
-/** One of the owner's boats, with its rates and blocks; anyone else's boat id is a miss. */
+/** One of the owner's boats, with its rates; anyone else's boat id is a miss. */
 async function readMyBoat(boatId: string): Promise<OwnerBoatDetail | null> {
   const { current, canSeeMoney } = await getMyOwnerContext();
   if (!isUuid(boatId)) return null;
@@ -153,15 +146,6 @@ async function readMyBoat(boatId: string): Promise<OwnerBoatDetail | null> {
   if (!boat) return null;
   // Turned-off lengths too: the panel shows them as off, and doesn't offer them as new.
   const rates = await getRates(db, boatId, { includeInactive: true });
-  const now = new Date();
-  const busy = await listBusy(db, [boatId], {
-    from: now,
-    to: new Date(now.getTime() + BLOCKS_AHEAD_MS),
-  });
-  // Blocks that haven't ended; createdByOwnerSide says whether the owner side may lift one.
-  const blocks = busy.flatMap((b) =>
-    isBlockKind(b.kind) && b.endsAt.getTime() > now.getTime() ? [{ ...b, kind: b.kind }] : []
-  );
   return {
     ...boat,
     rates: rates.map((r) => ({
@@ -171,14 +155,6 @@ async function readMyBoat(boatId: string): Promise<OwnerBoatDetail | null> {
       label: r.label,
       ownerNetCents: canSeeMoney ? r.ownerNetCents : null,
       isActive: r.isActive,
-    })),
-    blocks: blocks.map((b) => ({
-      id: b.id,
-      kind: b.kind,
-      startsAt: b.startsAt,
-      endsAt: b.endsAt,
-      note: b.note,
-      canRemove: b.createdByOwnerSide,
     })),
   };
 }

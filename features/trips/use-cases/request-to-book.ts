@@ -5,7 +5,8 @@ import { getOwnerAskFact, getTripOwnerAskFacts } from "../queries/owner-asks.rea
 import type { GuestTripInput } from "../trip.types";
 import { createGuestTrip } from "./new-trip";
 import { askOwnerNow } from "./owner-answer-steps";
-import { adminTripUrl, emailData, queueGuestMessage, queueTeamAlert } from "./trip-helpers";
+import { adminTripUrl } from "../domain/trip-links";
+import { emailData, queueGuestMessage, queueTeamAlert } from "./trip-helpers";
 
 /**
  * GUEST. A REQUESTED trip with booked_via REQUEST.

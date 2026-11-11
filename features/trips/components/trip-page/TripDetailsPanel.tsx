@@ -132,7 +132,7 @@ export function TripDetailsPanel({ trip, crew }: { trip: TripPageVM; crew: CrewO
           </div>
         ) : null}
       </GlassPanel>
-      {adding ? <AddBoatDialog trip={trip} open={adding} onOpenChange={setAdding} /> : null}
+      {adding ? <AddBoatDialog trip={trip} onOpenChange={setAdding} /> : null}
     </div>
   );
 }
@@ -398,20 +398,10 @@ function BoatRows({
       </div>
 
       {dialog === "swap" ? (
-        <SwapBoatDialog
-          tripId={trip.tripId}
-          boat={boat}
-          open
-          onOpenChange={() => setDialog(null)}
-        />
+        <SwapBoatDialog tripId={trip.tripId} boat={boat} onOpenChange={() => setDialog(null)} />
       ) : null}
       {dialog === "drop" ? (
-        <DropBoatDialog
-          tripId={trip.tripId}
-          boat={boat}
-          open
-          onOpenChange={() => setDialog(null)}
-        />
+        <DropBoatDialog tripId={trip.tripId} boat={boat} onOpenChange={() => setDialog(null)} />
       ) : null}
     </>
   );

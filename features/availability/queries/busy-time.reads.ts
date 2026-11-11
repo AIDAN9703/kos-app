@@ -354,8 +354,8 @@ export async function monthAvailability(
 }
 
 /**
- * The export feed's rows: busy times only, shown as "Busy" (rule 10.5). By
- * boat, or every boat an owner account owns now. Live rows only. Imported
+ * The export feed's rows: one boat's busy times only, shown as "Busy" (rule
+ * 10.5). Live rows only. Imported
  * events are left out, so a feed never echoes a calendar back to where it
  * came from.
  *
@@ -365,9 +365,8 @@ export async function monthAvailability(
  */
 export async function getFeedBusy(
   q: Queryable,
-  f: { boatId?: string; ownerAccountId?: string; from: Date; to: Date }
+  f: { boatId: string; from: Date; to: Date }
 ): Promise<{ id: string; startsAt: Date; endsAt: Date; busyUntil: Date }[]> {
-  if (!f.boatId && !f.ownerAccountId) return [];
   return q
     .select({
       id: busyTimes.id,
@@ -376,11 +375,9 @@ export async function getFeedBusy(
       busyUntil: busyTimes.busyUntil,
     })
     .from(busyTimes)
-    .innerJoin(boats, eq(boats.id, busyTimes.boatId))
     .where(
       and(
-        f.boatId ? eq(busyTimes.boatId, f.boatId) : undefined,
-        f.ownerAccountId ? eq(boats.ownerAccountId, f.ownerAccountId) : undefined,
+        eq(busyTimes.boatId, f.boatId),
         lt(busyTimes.startsAt, f.to),
         gt(busyTimes.busyUntil, f.from),
         live(sql`now()`)

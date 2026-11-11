@@ -20,6 +20,7 @@ import { PanelCount, PersonTripsList } from "@/features/people/components/Person
 import { AssignedList, NextThirtyDaysList } from "@/features/people/components/PersonWork";
 import { getPersonPage } from "@/features/people/people.data";
 import type { PersonPageVM } from "@/features/people/people.types";
+import { newTripHref } from "@/features/trips/components/composer/composer-href";
 import { ContactLine } from "@/features/trips/components/shared/ContactLine";
 import { UserActionsMenu } from "@/features/users/components/UserActionsMenu";
 import { GlassColumns, GlassHero, GlassPage, RecordTitle } from "@/shared/admin/components/glass";
@@ -286,7 +287,7 @@ export default async function PersonPage({
               <div className="flex items-center justify-end gap-2">
                 {newTrip ? (
                   <Button asChild size="pill" className="h-11 min-w-0 flex-1 sm:flex-none">
-                    <Link href={`/admin/trips/new?customerId=${person.customer!.id}`}>
+                    <Link href={newTripHref({ customerId: person.customer!.id })}>
                       <Plus />
                       <span className="truncate">New trip for {person.firstName}</span>
                     </Link>

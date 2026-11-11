@@ -24,6 +24,16 @@ export function cn(...inputs: ClassValue[]) {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A well-formed UUID? Lets a bad id in a URL mean "not found", not a database error. */
+let keySeq = 0;
+/** A fresh React key for a row added in the browser ("cost-3"). */
+export const nextKey = (prefix: string) => `${prefix}-${keySeq++}`;
+
+/** The text trimmed, or null when it's blank. */
+export function blankToNull(value: string | null | undefined): string | null {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : null;
+}
+
 export function isUuid(value: string): boolean {
   return UUID_PATTERN.test(value);
 }

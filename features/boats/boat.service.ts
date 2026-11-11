@@ -171,12 +171,6 @@ class BoatService {
     }));
   }
 
-  /** Any boat's name (for messages); null when there's no such boat. */
-  async getBoatName(id: string): Promise<string | null> {
-    const [row] = await db.select({ name: boats.name }).from(boats).where(eq(boats.id, id)).limit(1);
-    return row?.name ?? null;
-  }
-
   /** The version in the boat's feed links (bumped to retire them); null when there's no such boat. */
   async getFeedTokenVersion(id: string): Promise<number | null> {
     const [row] = await db

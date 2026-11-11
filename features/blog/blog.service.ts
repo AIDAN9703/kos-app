@@ -139,8 +139,8 @@ export const blogService = {
   // ==========================================================================
 
   /** Published posts, newest first. */
-  async getPublishedPosts(options: { limit?: number; featured?: boolean; category?: BlogCategory } = {}) {
-    const { limit = 10, featured, category } = options;
+  async getPublishedPosts(options: { limit?: number; category?: BlogCategory } = {}) {
+    const { limit = 10, category } = options;
     return db
       .select({
         id: blogPosts.id,
@@ -161,7 +161,6 @@ export const blogService = {
       .where(
         and(
           eq(blogPosts.status, "PUBLISHED"),
-          featured !== undefined ? eq(blogPosts.isFeatured, featured) : undefined,
           category ? eq(blogPosts.category, category) : undefined
         )
       )

@@ -216,18 +216,15 @@ describe("parsing the public availability routes", () => {
 });
 
 describe("bookingHref", () => {
-  it("carries the time, guests and add-ons", () => {
+  it("carries the time and guests", () => {
     const href = bookingHref("b1", {
       startsAt: new Date("2026-11-05T14:00:00Z"),
       endsAt: new Date("2026-11-05T18:00:00Z"),
       guests: 4,
-      addOns: [{ addOnId: "a1", quantity: 2 }],
     });
     const url = new URL(href, "https://kosyachts.com");
     expect(url.pathname).toBe("/bookings/b1/details");
     expect(url.searchParams.get("guests")).toBe("4");
-    expect(JSON.parse(url.searchParams.get("addOns") ?? "[]")).toEqual([
-      { addOnId: "a1", quantity: 2 },
-    ]);
+    expect(url.searchParams.get("start")).toBe("2026-11-05T14:00:00.000Z");
   });
 });

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
 import { isRelayAddress, normalizeEmail } from "@/shared/domain/contact";
 import type { LocalDate } from "@/shared/domain/local-time";
+import { blankToNull } from "@/shared/lib/utils/general-utils";
 
 /**
  * Reads Boatsetter and GetMyBoat notification emails. A template pass with
@@ -239,11 +240,6 @@ async function llmExtract(
 /** Worth an inquiry from the parse alone: at least a name. */
 function isUsable(e: Extracted): boolean {
   return Boolean(e.name && e.name.trim().length >= 2);
-}
-
-function blankToNull(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
 }
 
 /** A real calendar date "YYYY-MM-DD", or null. */

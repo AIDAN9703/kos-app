@@ -97,7 +97,6 @@ export function GlassColumns({
   sideFirst = false,
   sticky = false,
   children,
-  className,
 }: {
   side?: ReactNode;
   /** Makes the side an <aside> with this name ("Money"). */
@@ -106,11 +105,10 @@ export function GlassColumns({
   sideFirst?: boolean;
   sticky?: boolean;
   children: ReactNode;
-  className?: string;
 }) {
   const Side = sideLabel ? "aside" : "div";
   return (
-    <div className={cn("grid grid-cols-1 items-start gap-5 xl:grid-cols-12", className)}>
+    <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
       <div
         className={cn(
           "flex min-w-0 flex-col gap-5",
@@ -287,23 +285,18 @@ export function GlassHero({
   framed = false,
   labelledBy,
   children,
-  className,
 }: {
   photo?: ReactNode;
   framed?: boolean;
   /** The id of the header's title. */
   labelledBy?: string;
   children: ReactNode;
-  className?: string;
 }) {
   if (photo && framed) {
     return (
       <section
         aria-labelledby={labelledBy}
-        className={cn(
-          "glass-panel @container/hero relative isolate overflow-hidden p-0",
-          className
-        )}
+        className="glass-panel @container/hero relative isolate overflow-hidden p-0"
       >
         <div className="flex flex-col @4xl/hero:grid @4xl/hero:grid-cols-[minmax(0,1fr)_42%]">
           {/* Inset 8px, with the panel's radius less the inset, so the corners run parallel. */}
@@ -321,7 +314,7 @@ export function GlassHero({
   return (
     <section
       aria-labelledby={labelledBy}
-      className={cn("glass-panel @container/hero relative isolate overflow-hidden p-0", className)}
+      className="glass-panel @container/hero relative isolate overflow-hidden p-0"
     >
       {photo ? (
         // Beside the words, the masked layer spans the whole panel and the photo sits in its right

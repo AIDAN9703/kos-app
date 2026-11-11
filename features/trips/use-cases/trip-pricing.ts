@@ -4,19 +4,14 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { actorCan, requireActorCan } from "@/shared/lib/auth/actor";
 import { RuleError } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
-import {
-  discountBpsOfBase,
-  formatCents,
-  payoutHold,
-  tripTotalCents,
-  type PayoutHold,
-} from "@/shared/money";
+import { discountBpsOfBase, formatCents, payoutHold, tripTotalCents } from "@/shared/money";
 import {
   DISCOUNT_REFUSED,
   underListPrice,
   type DraftLine,
   type PriceInput,
 } from "../domain/pricing";
+import { DECISION_HOLDS } from "../domain/attention";
 import { getBoatRuleFacts, getTripBoats } from "../queries/trip-boats.reads";
 import { updateTripBoat } from "../queries/trip-boats.writes";
 import { getAddOnPrices, getLines } from "../queries/trip-lines.reads";
@@ -207,13 +202,6 @@ export async function writePricedLines(
   if (totalBeforeCents !== totalAfterCents && !o.keepCheckouts) await cancelCheckouts(ctx, trip);
   return { eventId, totalBeforeCents, totalAfterCents };
 }
-
-/** The holds only a person's decision on owner pay lifts (ARCHITECTURE section 3). */
-const DECISION_HOLDS: readonly PayoutHold[] = [
-  "CANCELLED_AWAITING_DECISION",
-  "DROPPED_AWAITING_DECISION",
-  "REFUNDED_BEFORE_TRIP",
-];
 
 /**
  * Sets a boat's owner pay, logs trip.owner_pay_set, and after commit settles

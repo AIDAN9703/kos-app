@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { zelleContactSchema } from "@/features/owner-accounts/owner-accounts.validation";
 import { parsePercentToBps } from "@/features/people/domain/people";
-import { emailSchema, phoneSchema } from "@/shared/lib/validation/common";
+import { emailSchema, nameSchema, phoneSchema } from "@/shared/lib/validation/common";
 
 /** Brokers as staff add and edit them (Add person, and the broker's person page). */
 
@@ -33,8 +33,6 @@ const percent = z
     }
     return parsed.bps;
   });
-
-const nameSchema = z.string().trim().min(1, "Required").max(60);
 
 /**
  * Add person > Broker: a broker who signs in, with their rate. The rate is

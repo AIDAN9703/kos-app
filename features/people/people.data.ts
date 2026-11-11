@@ -246,7 +246,6 @@ function captainVM(c: CaptainDetailsRow, now: Date): PersonCaptain {
 function brokerVM(b: BrokerRecord): PersonBroker {
   return {
     id: b.id,
-    recordOnly: b.userId === null,
     name: b.name,
     email: b.email,
     phone: b.phone,

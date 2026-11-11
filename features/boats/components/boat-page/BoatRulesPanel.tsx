@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { saveBoatBookingSettingsAction } from "@/features/boats/boat-rates.actions";
-import { minuteToTime, timeToMinute } from "@/features/boats/boat-presentation";
+import { minuteToTime, timeToMinute, wholeOrNull } from "@/features/boats/boat-presentation";
 import { hoursLabel, hoursText, minutesText } from "@/features/boats/domain/boat-page";
 import { pickableRegions, regionNameIn } from "@/features/settings/domain/regions";
 import type { RegionChoice } from "@/features/settings/settings.types";
@@ -31,9 +31,6 @@ interface BoatRulesValues {
   operatingEndMinute: number | null;
   instantBook: boolean;
 }
-
-/** A whole number typed in a row, or null when it's left empty; NaN for the door to refuse. */
-const wholeOrNull = (text: string): number | null => (text.trim() === "" ? null : Number(text));
 
 /**
  * Booking rules (PORTALS 9.8): region, guests, minimum, notice, turnaround,

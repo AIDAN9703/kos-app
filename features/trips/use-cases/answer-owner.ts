@@ -26,8 +26,8 @@ import {
   type AnswerOutcome,
 } from "./owner-answer-steps";
 import { quoteTrip } from "./send-quote";
+import { adminTripUrl } from "../domain/trip-links";
 import {
-  adminTripUrl,
   assertOnTrip,
   assertOpenTrip,
   lockTripOfBoat,

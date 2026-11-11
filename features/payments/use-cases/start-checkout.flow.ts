@@ -11,7 +11,7 @@ import { runUseCase } from "@/shared/lib/use-case";
 import { attachCheckoutSession } from "./attach-checkout-session";
 import { ensureStripeCustomerFlow } from "./ensure-stripe-customer.flow";
 import { expireCheckout } from "./expire-checkout";
-import { adminTripUrl } from "./payment-helpers";
+import { adminTripUrl } from "@/features/trips/domain/trip-links";
 import { prepareCheckout, type PreparedCheckout } from "./prepare-checkout";
 
 /**

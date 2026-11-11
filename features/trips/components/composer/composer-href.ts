@@ -5,7 +5,8 @@ import { formatSlotLength, type SlotLength } from "@/features/availability/domai
  * ?leadId= (a lead to convert; the old ?inquiryId= still works),
  * ?customerId=, and ?boatId=&start= (a boat and the moment it starts), with
  * the slot's length and the group when the caller knows them. Pure, so the
- * Calendar, Free boats and the lead face build the same links.
+ * Calendar, Free boats, the lead face and the person and boat pages build
+ * the same links.
  */
 export function newTripHref(
   o: {

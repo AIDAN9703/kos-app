@@ -350,11 +350,6 @@ describe("sendNow", () => {
     mocks.deliverEmail.mockRejectedValue(new Error("down"));
     expect(await sendNow(code)).toBe(false);
   });
-
-  it("keeps a given key, under the now: prefix", async () => {
-    await sendNow({ ...code, dedupeKey: "reset:user-1:1" });
-    expect(mocks.claimMessage.mock.calls[0][1].dedupeKey).toBe("now:reset:user-1:1");
-  });
 });
 
 describe("retryFailedMessagesFlow", () => {

@@ -59,12 +59,10 @@ function Footer({
 export function SwapBoatDialog({
   tripId,
   boat,
-  open,
   onOpenChange,
 }: {
   tripId: string;
   boat: Boat;
-  open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const run = useTripRunner();
@@ -90,7 +88,7 @@ export function SwapBoatDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
@@ -108,7 +106,6 @@ export function SwapBoatDialog({
                 setBoatId(id);
                 setPicked(next);
               }}
-              placeholder="Pick a boat"
             />
           </Field>
           <label className="flex items-start gap-3 text-sm">
@@ -136,12 +133,10 @@ export function SwapBoatDialog({
 export function DropBoatDialog({
   tripId,
   boat,
-  open,
   onOpenChange,
 }: {
   tripId: string;
   boat: Boat;
-  open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const run = useTripRunner();
@@ -157,7 +152,7 @@ export function DropBoatDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
@@ -193,11 +188,9 @@ export function DropBoatDialog({
 /** Another boat on the same trip, for the same guest (a charter party). */
 export function AddBoatDialog({
   trip,
-  open,
   onOpenChange,
 }: {
   trip: TripPageVM;
-  open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const run = useTripRunner();
@@ -228,7 +221,7 @@ export function AddBoatDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open onOpenChange={onOpenChange}>
       {/* Wide enough for a start and an end side by side, each with its day and time whole. */}
       <DialogContent className="sm:max-w-xl">
         <form onSubmit={submit} className="space-y-5">
@@ -247,7 +240,6 @@ export function AddBoatDialog({
                 setBoatId(id);
                 setPicked(next);
               }}
-              placeholder="Pick a boat"
             />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">

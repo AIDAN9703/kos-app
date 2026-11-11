@@ -2,8 +2,8 @@ import { and, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import { boats, customers, ownerPayouts, tripBoats, trips } from "@/database/schema";
 import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
+import { OWNER_STAGES } from "@/features/trips/queries/trip-views.reads";
 import { formatTripRef } from "@/shared/domain/trip-ref";
-import type { TripStage } from "@/shared/domain/values";
 import type { OwnerTripRow } from "../owner.types";
 
 /**
@@ -11,8 +11,6 @@ import type { OwnerTripRow } from "../owner.types";
  * checks). Not access-checked: owner.data.ts passes an account the signed-in
  * person belongs to. The guest only by name, as the charter list shows it.
  */
-
-const OWNER_STAGES: TripStage[] = ["RESERVED", "CONFIRMED", "COMPLETED", "CANCELLED"];
 
 /**
  * The account's boats that staff dropped from a booked trip (rule 7.5) but

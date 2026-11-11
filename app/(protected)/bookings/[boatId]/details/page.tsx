@@ -21,25 +21,9 @@ function dateOf(value: string | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** ?addOns=[{"addOnId":"…","quantity":2}], read loosely. */
-function addOnsOf(value: string | undefined): { addOnId: string; quantity: number }[] {
-  if (!value) return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map((a) => a as { addOnId?: unknown; quantity?: unknown })
-      .filter((a) => typeof a.addOnId === "string" && Number.isSafeInteger(a.quantity))
-      .map((a) => ({ addOnId: a.addOnId as string, quantity: a.quantity as number }))
-      .filter((a) => a.quantity > 0);
-  } catch {
-    return [];
-  }
-}
-
 /**
  * The booking page: Instant Book, or a request to book, for the time picked on
- * the boat page (?start=&end=&guests=&addOns=). Links from before the rebuild
+ * the boat page (?start=&end=&guests=). Links from before the rebuild
  * carried ?startDateTime=&pricingTierId=&numberOfPassengers=: a tier id is now
  * the rate's id, so they still work. A boat that can't be booked online goes
  * to its page first (asking a question there needs no account, rule 2.2);
@@ -83,12 +67,10 @@ export default async function BookingDetailsPage({
     ),
     Math.max(1, options.capacity)
   );
-  const offered = new Set((boat.boatAddOns ?? []).map((a) => a.addOnId));
-  const picked = addOnsOf(one(query, "addOns")).filter((a) => offered.has(a.addOnId));
 
   let quote: BoatQuote;
   try {
-    quote = await quoteBoatPrice({ boatId, startsAt, endsAt, guestCount: guests, addOns: picked });
+    quote = await quoteBoatPrice({ boatId, startsAt, endsAt, guestCount: guests, addOns: [] });
   } catch {
     redirect(`/boats/${boatId}`);
   }
@@ -109,7 +91,6 @@ export default async function BookingDetailsPage({
         })),
       }}
       initialQuote={quote}
-      initialAddOns={picked}
       user={{ email: session.user.email, emailVerified: session.user.emailVerified }}
     />
   );

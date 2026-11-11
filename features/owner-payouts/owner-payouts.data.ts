@@ -20,7 +20,6 @@ import { staffActor } from "@/shared/lib/auth/actor";
 import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
-import { sumCents } from "@/shared/money";
 import type { OwnerPayoutSetup, PayoutRecord } from "./payout.types";
 import {
   getPayoutAccount,
@@ -110,11 +109,7 @@ const OWNER_VISIBLE: ReadonlySet<PayoutRecord["status"]> = new Set([
   "REVERSED",
 ]);
 
-/**
- * The Owner role's payouts: what's owed now (trips over, nothing holding
- * them), what's waiting in their Stripe balance, and every payout with the
- * trip it was for.
- */
+/** The Owner role's payouts: every payout with the trip it was for. */
 export async function getMyPayouts(): Promise<MyPayoutsVM> {
   const { current } = await assertMyOwnerRole();
   const payouts = await payoutUseCases.listOwnerPayouts(db, current.accountId, new Date());
@@ -139,7 +134,7 @@ export async function getMyPayouts(): Promise<MyPayoutsVM> {
       timezone: ref.timezone,
     });
   }
-  return { owedNowCents: payouts.owedNowCents, heldCents: payouts.heldCents, history };
+  return { history };
 }
 
 // ── Admin: paying owners ────────────────────────────────────────────────────
@@ -148,18 +143,14 @@ export async function getMyPayouts(): Promise<MyPayoutsVM> {
 export async function getOwnerPayouts(accountId: string): Promise<AdminOwnerPayouts> {
   const me = await assertCan({ payout: ["view"] });
   const id = parseOrThrow(accountIdSchema, accountId);
-  const now = new Date();
-  const payouts = await payoutUseCases.listOwnerPayouts(db, id, now);
+  const payouts = await payoutUseCases.listOwnerPayouts(db, id, new Date());
   const tripBoats = await tripBoatRefs([
     ...payouts.lines.map((l) => l.tripBoatId),
     ...payouts.history.map((p) => p.tripBoatId),
   ]);
-  const upcoming = payouts.lines.filter((l) => l.endsAt.getTime() > now.getTime() && !l.hold);
   return {
     ...payouts,
     tripBoats,
-    upcomingUnpaidCents: sumCents(upcoming.map((l) => Math.max(0, l.position.unpaidCents))),
-    upcomingHeldCents: sumCents(upcoming.map((l) => l.position.heldCents)),
     canManage: can(me, { payout: ["manage"] }),
   };
 }

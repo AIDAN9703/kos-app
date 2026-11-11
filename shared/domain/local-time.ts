@@ -48,7 +48,8 @@ function assertInstant(at: Date): void {
   }
 }
 
-function assertWhole(n: number, what: string): void {
+/** Throws RangeError unless n is a safe integer. */
+export function assertWhole(n: number, what: string): void {
   if (!Number.isSafeInteger(n)) throw new RangeError(`${what} must be a whole number, got ${n}`);
 }
 

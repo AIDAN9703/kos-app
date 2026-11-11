@@ -25,27 +25,25 @@ const EMPHASIS: Record<KeyValueEmphasis, { row: string; value: string }> = {
 
 /**
  * One row: the label (with an optional grey line under it) and the value,
- * right-aligned in tabular figures. className is for layout only.
+ * right-aligned in tabular figures.
  */
 function KeyValueRow({
   label,
   value,
   sub,
   emphasis = "value",
-  className,
 }: {
   label: ReactNode;
   value: ReactNode;
   /** A grey line under the label ("Due Nov 5", a boat and its length). */
   sub?: ReactNode;
   emphasis?: KeyValueEmphasis;
-  className?: string;
 }) {
   const style = EMPHASIS[emphasis];
   return (
     <div
       data-slot="key-value-row"
-      className={cn("flex items-baseline justify-between gap-4 text-body", style.row, className)}
+      className={cn("flex items-baseline justify-between gap-4 text-body", style.row)}
     >
       <dt className="min-w-0">
         {label}

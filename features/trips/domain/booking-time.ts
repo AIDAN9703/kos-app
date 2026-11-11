@@ -169,18 +169,12 @@ export function parseDayStatuses(json: unknown): Map<string, "partial" | "busy">
 /** The booking page's address for a picked time. */
 export function bookingHref(
   boatId: string,
-  pick: {
-    startsAt: Date;
-    endsAt: Date;
-    guests: number;
-    addOns?: { addOnId: string; quantity: number }[];
-  }
+  pick: { startsAt: Date; endsAt: Date; guests: number }
 ): string {
   const params = new URLSearchParams({
     start: pick.startsAt.toISOString(),
     end: pick.endsAt.toISOString(),
     guests: String(pick.guests),
   });
-  if (pick.addOns && pick.addOns.length > 0) params.set("addOns", JSON.stringify(pick.addOns));
   return `/bookings/${boatId}/details?${params.toString()}`;
 }

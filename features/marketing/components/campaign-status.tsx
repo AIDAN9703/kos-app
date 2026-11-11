@@ -8,8 +8,8 @@ import { dayWords } from "@/shared/domain/when-words";
  * "Wed, Oct 28", with the year when it isn't this one, in the team's zone
  * (the same on the server and in the browser).
  */
-export function campaignDay(at: Date, now = new Date()): string {
-  return dayWords(at, TEAM_TIMEZONE, now);
+export function campaignDay(at: Date): string {
+  return dayWords(at, TEAM_TIMEZONE, new Date());
 }
 
 /** "Wed, Oct 28, 9:00 AM ET": when a campaign went or goes out. */

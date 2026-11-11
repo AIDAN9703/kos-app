@@ -29,11 +29,8 @@ DrawerOverlay.displayName = DrawerPrimitive.Overlay.displayName;
 
 const DrawerContent = React.forwardRef<
   React.ElementRef<typeof DrawerPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content> & {
-    /** Override the grab-handle styling (e.g. a gradient). Defaults to a muted bar. */
-    handleClassName?: string;
-  }
->(({ className, children, handleClassName, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DrawerPrimitive.Content>
+>(({ className, children, ...props }, ref) => (
   <DrawerPortal>
     <DrawerOverlay />
     <DrawerPrimitive.Content
@@ -44,7 +41,7 @@ const DrawerContent = React.forwardRef<
       )}
       {...props}
     >
-      <div className={cn("mx-auto mt-3 h-1.5 w-12 rounded-full bg-muted", handleClassName)} />
+      <div className="mx-auto mt-3 h-1.5 w-12 rounded-full bg-muted" />
       {children}
     </DrawerPrimitive.Content>
   </DrawerPortal>

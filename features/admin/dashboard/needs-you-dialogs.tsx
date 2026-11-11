@@ -38,12 +38,10 @@ function Footer({
   onCancel,
   busy,
   disabled,
-  label,
 }: {
   onCancel: () => void;
   busy: boolean;
   disabled?: boolean;
-  label: string;
 }) {
   return (
     <DialogFooter className="gap-2">
@@ -51,7 +49,7 @@ function Footer({
         Cancel
       </Button>
       <Button type="submit" size="pill" disabled={busy || disabled}>
-        {busy ? <Loader2 className="size-4 animate-spin" /> : label}
+        {busy ? <Loader2 className="size-4 animate-spin" /> : "Send"}
       </Button>
     </DialogFooter>
   );
@@ -163,7 +161,6 @@ export function NudgeDialog({ action, open, onOpenChange, onDone }: DialogProps<
             onCancel={() => onOpenChange(false)}
             busy={busy}
             disabled={!email && !(sms && action.canText)}
-            label="Send"
           />
         </form>
       </DialogContent>

@@ -11,6 +11,7 @@ import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { requireActorCan } from "@/shared/lib/auth/actor";
 import { AccessDenied, ConflictError, InvalidFields } from "@/shared/lib/errors";
 import type { Ctx, UseCase } from "@/shared/lib/use-case";
+import { blankToNull } from "@/shared/lib/utils/general-utils";
 import type { CustomerRow, NewCustomer } from "../customer.types";
 import * as customerReads from "../queries/customers.reads";
 import * as customerWrites from "../queries/customers.writes";
@@ -19,11 +20,6 @@ import { brokerOf, refuseOthersGuests } from "./broker-clients";
 type DetailsPatch = Partial<
   Pick<CustomerRow, "name" | "email" | "phone" | "company" | "notes" | "socialHandle">
 >;
-
-function blankToNull(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
-}
 
 /** The patch as stored: trimmed, email lowercased, phone in E.164 when it parses. */
 function cleanPatch(patch: DetailsPatch): Partial<NewCustomer> {

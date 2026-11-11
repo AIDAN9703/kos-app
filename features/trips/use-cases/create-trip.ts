@@ -28,14 +28,8 @@ import type { CreateTripInput } from "../trip.types";
 import { priceTrip } from "./price-trip";
 import { sendQuote } from "./send-quote";
 import { boatsForNewTrip } from "./new-trip";
-import {
-  adminTripUrl,
-  emailData,
-  queueTeamAlert,
-  requireStaff,
-  tripEvent,
-  tripRef,
-} from "./trip-helpers";
+import { adminTripUrl } from "../domain/trip-links";
+import { emailData, queueTeamAlert, requireStaff, tripEvent, tripRef } from "./trip-helpers";
 
 /**
  * STAFF. A new trip, REQUESTED, or quoted straight away when send is given.

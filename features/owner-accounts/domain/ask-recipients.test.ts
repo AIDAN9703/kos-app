@@ -60,8 +60,8 @@ describe("who an owner's ask goes to (PORTALS 7.3, 4.3)", () => {
     expect(r.emails.filter((e) => e.address === "sam@bayview.test")).toHaveLength(1);
   });
 
-  it("texts the contact phone only with consent and no STOP; staff can always call it", () => {
-    expect(pickOwnerRecipients([], account)).toMatchObject({ textTo: null, callPhone: "+13055550101" });
+  it("texts the contact phone only with consent and no STOP", () => {
+    expect(pickOwnerRecipients([], account).textTo).toBeNull();
     const agreed = { ...account, smsConsentAt: new Date("2026-10-01") };
     expect(pickOwnerRecipients([], agreed).textTo).toBe("+13055550101");
     expect(pickOwnerRecipients([], { ...agreed, smsOptedOutAt: new Date("2026-10-02") }).textTo).toBeNull();

@@ -19,7 +19,6 @@ import { actorCan, actorFields, requireActorCan } from "@/shared/lib/auth/actor"
 import type { PermissionRequest } from "@/shared/lib/auth/permissions";
 import { AccessDenied, StageError, type RuleViolation } from "@/shared/lib/errors";
 import type { Ctx } from "@/shared/lib/use-case";
-import { getBaseUrl } from "@/shared/lib/utils/base-url";
 import { tripMoney, type TripMoney, type TripMoneyFacts } from "@/shared/money";
 import { confirmationGaps, readyToConfirm } from "../domain/confirmation";
 import { assertMove, isDraftStage } from "../domain/stages";
@@ -300,11 +299,6 @@ export function queueGuestMessage<T extends TemplateName>(
 /** A team alert after commit (alertTeam never throws). */
 export function queueTeamAlert(ctx: Ctx, a: TeamAlert): void {
   ctx.after(() => alertTeam(a));
-}
-
-/** The staff trip page, for alert links. */
-export function adminTripUrl(tripId: string): string {
-  return `${getBaseUrl()}/admin/trips/${tripId}`;
 }
 
 /**

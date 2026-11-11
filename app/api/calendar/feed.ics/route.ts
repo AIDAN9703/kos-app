@@ -24,7 +24,6 @@ export async function GET(request: NextRequest) {
     const feed = await getCalendarFeed(params.get("token") ?? "", {
       scope: params.get("scope"),
       boatId: params.get("boatId"),
-      captainId: params.get("captainId"),
     });
     return new NextResponse(feed.ics, {
       status: 200,

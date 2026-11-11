@@ -88,13 +88,10 @@ export function StartField({
 export function LengthField({
   value,
   onChange,
-  style,
   className,
 }: {
   value: SlotLength;
   onChange: (length: SlotLength) => void;
-  /** "4h" in the calendar's bar, "4 hours" in the composer. */
-  style: "short" | "long";
   className?: string;
 }) {
   const lengths = SLOT_LENGTHS.includes(value) ? SLOT_LENGTHS : [...SLOT_LENGTHS, value];
@@ -111,7 +108,7 @@ export function LengthField({
           }}
           options={lengths.map((l) => ({
             value: formatSlotLength(l),
-            label: slotLengthLabel(l, style),
+            label: slotLengthLabel(l, "long"),
           }))}
         />
       </div>
