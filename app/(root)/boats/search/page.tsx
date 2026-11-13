@@ -1,13 +1,13 @@
 import { Suspense } from "react";
-import { Metadata } from "next";
+import type { Metadata } from "next";
 
 import SearchPageClient from "@/features/search/components/SearchPageClient";
 import SearchSkeleton from "@/features/search/components/SearchSkeleton";
-import { searchBoats } from "@/features/search/search.data";
+import { getSearchCategories, searchBoats } from "@/features/search/search.data";
 import {
+  extractBoundingBox,
   normalizeSearchParams,
   parseNumberParam,
-  extractBoundingBox,
 } from "@/shared/lib/utils/search-params-utils";
 
 export const metadata: Metadata = {
@@ -18,38 +18,41 @@ export const metadata: Metadata = {
   },
 };
 
-export const revalidate = 1800;
-
-export async function generateStaticParams() {
-  return [{}, { category: "yacht" }, { category: "sportfish" }, { category: "sailboat" }];
-}
+const PAGE_SIZE = 12;
 
 type Props = {
-  params: Promise<{ [key: string]: string }>;
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function SearchPage({ searchParams }: Props) {
-  const resolvedSearchParams = await searchParams;
-  const normalizedParams = normalizeSearchParams(resolvedSearchParams);
-  const currentPage = parseNumberParam(normalizedParams.page) || 1;
-  const boundingBox = extractBoundingBox(normalizedParams);
+/** The boat search. Every filter is in the URL, so a search can be linked, shared and gone back to. */
+export default function SearchPage({ searchParams }: Props) {
+  return (
+    <Suspense fallback={<SearchSkeleton />}>
+      <Results searchParams={searchParams} />
+    </Suspense>
+  );
+}
 
-  const data = await searchBoats({
-    searchParams: normalizedParams,
-    limit: 12,
-    page: currentPage,
-  });
+/**
+ * Reads the search and loads its boats. The skeleton stands in while the
+ * page first loads; a later change of filters keeps the boats on screen,
+ * dimmed, until the new ones arrive (SearchURLProvider's transition).
+ */
+async function Results({ searchParams }: Props) {
+  const params = normalizeSearchParams(await searchParams);
+  // A page below 1 (or not a number) is the first page.
+  const page = Math.max(1, Math.floor(parseNumberParam(params.page) ?? 1));
+  const [data, categories] = await Promise.all([
+    searchBoats({ searchParams: params, limit: PAGE_SIZE, page }),
+    getSearchCategories(),
+  ]);
 
   return (
-    <main>
-      <Suspense key="boat-search-results" fallback={<SearchSkeleton />}>
-        <SearchPageClient
-          data={data}
-          currentPage={currentPage}
-          boundingBox={boundingBox}
-        />
-      </Suspense>
-    </main>
+    <SearchPageClient
+      data={data}
+      currentPage={page}
+      boundingBox={extractBoundingBox(params)}
+      categories={categories}
+    />
   );
 }

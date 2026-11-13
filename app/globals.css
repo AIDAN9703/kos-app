@@ -53,6 +53,7 @@
   --color-dark-bg: #0e1b27; /* admin canvas */
   --color-dark-card: #15283a; /* admin surfaces */
   --color-light-main: #eef1f5; /* site secondary fills */
+  --color-cream: #f7f4ee; /* warm paper: owner pages and their bands */
 
   /* Older one-offs that replace Tailwind's default shades of the same name
      (gray-100 here is a slate-300 tone, red-500 an orange). Kept as they are
@@ -304,7 +305,7 @@ html:has([data-owner-theme]) {
   color-scheme: light;
   background-color: var(--background);
 
-  --background: #f7f4ee;
+  --background: var(--color-cream);
   /* The owner portal keeps the site's earlier cool palette until its own
      pass (docs/DESIGN.md, "Not yet on the system"); :root moved to the
      neutral #222 / #6a6a6a / #ebebeb set. */

@@ -41,6 +41,8 @@ export interface TripUpdateFacts {
   stage: TripStage;
   /** An Instant Book trip still in checkout: nothing posts until it's paid. */
   hidden: boolean;
+  /** A trip staff saved and haven't sent: its boat, time and captain are still being worked out. */
+  draft: boolean;
   timezone: string;
   /** The boats still on the trip. */
   boatCount: number;
@@ -70,9 +72,17 @@ function time(value: unknown, key: string): Date | null {
   return at && !Number.isNaN(at.getTime()) ? at : null;
 }
 
+/** What changes on a draft without a line: the guest hears of the trip with its quote. */
+const QUIET_ON_A_DRAFT: ReadonlySet<string> = new Set([
+  EVENT_TYPES.RESCHEDULED,
+  EVENT_TYPES.BOAT_SWAPPED,
+  EVENT_TYPES.CAPTAIN_ASSIGNED,
+]);
+
 /** The line this event posts to the guest, or null for none. */
 export function tripUpdateLine(event: TripUpdateEvent, facts: TripUpdateFacts): string | null {
   if (facts.hidden || event.data?.notifyGuest === false) return null;
+  if (facts.draft && QUIET_ON_A_DRAFT.has(event.type)) return null;
   switch (event.type) {
     case EVENT_TYPES.QUOTE_SENT: {
       const total = cents(event.data, "totalCents");

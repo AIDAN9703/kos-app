@@ -69,8 +69,8 @@ describe("page titles", () => {
   it("finds the titles to check", () => {
     expect(titles.length).toBeGreaterThan(40);
     expect(titles).toContainEqual({
-      file: join("(root)", "(misc)", "contact", "page.tsx"),
-      title: '"Contact"',
+      file: join("(root)", "(misc)", "faq", "page.tsx"),
+      title: '"Help & FAQ"',
     });
   });
 

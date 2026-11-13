@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { SignOutButton } from "@/features/auth/components/SignOutButton";
@@ -7,6 +8,7 @@ import { Chip } from "@/features/profile/components/Chip";
 import { PageHeader } from "@/features/profile/components/PageHeader";
 import { EmailChangeField } from "@/features/profile/components/settings/EmailChangeField";
 import { EditableField } from "@/shared/components/EditableField";
+import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { NotificationPreferencesForm } from "@/features/profile/components/settings/NotificationPreferencesForm";
 import { PasswordSection } from "@/features/profile/components/settings/PasswordSection";
 import { ProfilePhotoField } from "@/features/profile/components/settings/ProfilePhotoField";
@@ -22,15 +24,18 @@ import {
   getMySignIn,
 } from "@/features/profile/profile.data";
 
+export const metadata: Metadata = { title: "Account settings" };
+
 export default async function AccountSettingsPage({
   searchParams,
 }: {
   /** confirm=code: an old email link (confirm, or the old email change's), which now opens the code step. */
-  searchParams: Promise<{ confirm?: string }>;
+  /** error: Google couldn't be connected (Better Auth's code, on its way back from Google). */
+  searchParams: Promise<{ confirm?: string; error?: string }>;
 }) {
   await requireSessionFor("/profile/settings");
   // The account, how this person can sign in, and where they're signed in.
-  const [account, { hasPassword, googleAccountId, deviceCount }, contact, { confirm }] =
+  const [account, { hasPassword, googleAccountId, deviceCount }, contact, { confirm, error }] =
     await Promise.all([getMyAccount(), getMySignIn(), getMyContactPreferences(), searchParams]);
   if (!account) redirect("/sign-in");
 
@@ -90,6 +95,8 @@ export default async function AccountSettingsPage({
               },
             ]}
             values={{ phoneNumber: account.phoneNumber }}
+            // Read as people write it, not as it's stored (+13055550123).
+            displayValue={formatPhoneNumberForDisplay(account.phoneNumber) || null}
             description="Your captain uses this on the day of the trip."
             aside={
               account.phoneNumber && account.phoneVerified ? (
@@ -133,6 +140,12 @@ export default async function AccountSettingsPage({
           title="Sign-in and security"
           description="The ways you can sign in, and where you're signed in."
         >
+          {error ? (
+            <p role="alert" className="py-3 text-meta text-destructive">
+              Google wasn&apos;t connected. Choose the Google account that uses this email, or try
+              again.
+            </p>
+          ) : null}
           <PasswordSection hasPassword={hasPassword} />
           <GoogleConnection googleAccountId={googleAccountId} canDisconnect={hasPassword} />
           <SignedInDevices count={deviceCount} />

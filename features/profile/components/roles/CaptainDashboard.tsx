@@ -74,7 +74,7 @@ export function CaptainDashboard({ summary }: { summary: CaptainSummary }) {
       <p className="text-meta text-muted-foreground">
         Need to update your license or availability?{" "}
         <Button asChild variant="link" size="sm">
-          <Link href="/contact">Contact the team</Link>
+          <Link href="/faq#contact">Contact the team</Link>
         </Button>
       </p>
     </div>

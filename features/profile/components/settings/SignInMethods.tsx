@@ -30,6 +30,8 @@ export function GoogleConnection({
     const { error } = await authClient.linkSocial({
       provider: "google",
       callbackURL: "/profile/settings#security",
+      // Better Auth adds ?error=<code>; the settings page says what went wrong.
+      errorCallbackURL: "/profile/settings",
     });
     if (error) {
       setBusy(false);
@@ -48,9 +50,13 @@ export function GoogleConnection({
     const { error } = await authClient.unlinkAccount({ accountId: googleAccountId });
     setBusy(false);
     if (error) {
+      // Removing a way to sign in needs a recent sign-in (Better Auth's fresh session).
+      const stale = /fresh/i.test(`${error.code ?? ""} ${error.message ?? ""}`);
       toast({
         title: "Couldn't disconnect Google",
-        description: error.message,
+        description: stale
+          ? "For your security, sign out and back in, then disconnect Google."
+          : error.message,
         variant: "destructive",
       });
       return;

@@ -1,5 +1,4 @@
 import Image from "next/image";
-import Link from "next/link";
 import { Button } from "@/shared/components/ui/button";
 
 // Force static generation - this coming soon page has no dynamic content
@@ -53,7 +52,7 @@ export default function KOSYachtClubPage() {
               size="lg"
               className="h-11 rounded-full bg-gold px-7 text-[15px] font-semibold text-dark-bg hover:bg-gold-glow"
             >
-              <Link href="/contact">Get notified</Link>
+              <a href="mailto:contact@kosyachts.com?subject=KOS%20Yacht%20Club">Get notified</a>
             </Button>
             {/* Borderless pill — the site's quiet-button style, dark-surface flavor. */}
             <Button

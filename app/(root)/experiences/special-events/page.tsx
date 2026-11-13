@@ -131,7 +131,7 @@ export default function SpecialEventsPage() {
       heroImage="/images/experiences/night-yacht-event.webp"
       faqs={faqs}
       buttonText="Plan Your Event"
-      buttonLink="/contact"
+      buttonLink="/#request-to-book"
     >
       {/* Special Event Services Section */}
       <section className="py-12 md:py-16 bg-white">
@@ -271,7 +271,7 @@ export default function SpecialEventsPage() {
                     }`}
                     asChild
                   >
-                    <Link href="/contact">Plan Event</Link>
+                    <Link href="/#request-to-book">Plan Event</Link>
                   </Button>
                 </div>
               </div>

@@ -159,10 +159,11 @@ private one, signed in as the test broker.
      the field is read only: "Only a super admin can move a broker's trip."
    - Pick Boatsetter or GetMyBoat as the channel and Assigned to reads "Me": marketplace
      trips stay KOS's.
-7. **A website lead from the client.** In any window, open
-   `http://localhost:3000/contact` → Full name `Trial Client`, Email the client's
-   address, any Phone, tick "I agree to the Terms of Service" → **Send request**. The
-   lead lands in the broker's Trips, under New: the email matched their client.
+7. **A website lead from the client.** In any window, open the home page and scroll to
+   its last section, "Ready for your next adventure?" (the contact page and its form are
+   gone since 2026-11-12) → Full name `Trial Client`, Email the client's address, any
+   Phone, tick "I agree to the Terms of Service" → **Send request**. The lead lands in
+   the broker's Trips, under New: the email matched their client.
 8. **Unlink the client, then link them back** (super admins). Yours: **People** →
    **Guests** → open Trial Client → Details' **Broker** row reads "Client of testbroker
    broker" → its **⋯** → **Unlink** (in red) → **Unlink**. It reads "KOS" now, and their
@@ -317,7 +318,7 @@ code**, then **Send a new code** twice. The next **Send a new code** says "Too m
 tries. Please wait a few minutes, then ask for a new code." Another address still gets
 one.
 
-**13. Tab titles.** The Contact page's tab reads "Contact | KOS Yachts", once.
+**13. Tab titles.** The FAQ page's tab reads "Help & FAQ | KOS Yachts", once.
 
 **Adding brokers, captains and crew; deleting people** (since 2026-11-06)
 

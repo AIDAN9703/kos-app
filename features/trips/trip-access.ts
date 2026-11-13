@@ -9,6 +9,7 @@ import type { SessionUser } from "@/shared/lib/auth/session-user";
 import { AccessDenied } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, assertSignedIn, can } from "@/shared/lib/utils/auth-utils";
+import { isStaffDraft } from "./domain/stages";
 import { getTripAccess } from "./queries/trips.reads";
 import { portalCan, tripsBaseFor, type StaffPortal } from "./staff-portal";
 
@@ -93,8 +94,9 @@ export async function assertTripAccess(
  * user and the same verified email (then they're linked on the spot).
  *
  * A hidden Instant Book trip passes for its own guest: they come back from
- * checkout before Stripe's news has made it visible. Anyone else gets "not
- * found" (404), so trip ids can't be probed.
+ * checkout before Stripe's news has made it visible. A draft the team hasn't
+ * sent is "not found" even for its guest. So is anyone else's trip (404), so
+ * trip ids can't be probed.
  */
 export async function assertMyTrip(
   tripId: string
@@ -102,7 +104,7 @@ export async function assertMyTrip(
   const user = await assertSignedIn("Sign in to see your trip.");
   const trip = await getTripAccess(db, tripId);
   const notFound = () => new AccessDenied("That trip doesn't exist.", 404);
-  if (!trip) throw notFound();
+  if (!trip || isStaffDraft(trip)) throw notFound();
   if (trip.customerUserId === user.id)
     return { user, tripId: trip.id, customerId: trip.customerId };
   const sameEmail =

@@ -367,8 +367,7 @@ build, so nothing is blocked.
       An open dispute's team alert carries "Terms accepted" (time, terms, IP) for the
       reply in the Dashboard. Sending it through the API is a later step if you want it.
     - **Payments staff record** (Zelle, cash) don't ask for the tick.
-  - **Kept on purpose:** `/home-preview` (the landing concept: unlinked, but anyone with
-    the address can open it; say if it should go), the old-URL redirect pages
+  - **Kept on purpose:** the old-URL redirect pages
     (`/admin/customers`, `/admin/bookings`, `/admin/users`, `/profile/bookings` and the
     like, for links in old emails), the history docs, the one-off scripts, and columns
     that are written but never shown (who released, verified or set something).
@@ -1010,6 +1009,21 @@ Left out on purpose (APP-STATE section 14).
   rules.
 
 ---
+
+### Amenities as a fixed list (parked 2026-11-12)
+
+The search's Amenities filter finds boats by the words in their free-text features
+(`features/search/lib/amenities.ts`): 14 amenities, each a short list of words. It works
+on today's data, but it's a stopgap: a boat that words an amenity differently is missed.
+
+The proper build, when it's worth it:
+- a fixed list of amenities, and each boat stores the ones it has (ids, not phrases)
+- the admin boat page and the owner's listing form tick from that list; free-text
+  "highlights" stay beside it for anything else
+- the 173 live boats are re-tagged once (by the same word match, then checked by hand)
+- the search filters on the ids, and the boat page shows them from the list
+
+It needs a schema change, so it waits for a go-ahead.
 
 ## Done by the rebuild (on `redesign`, live at the cutover)
 - **The card fee** is one flat 3.99% Service fee on every trip. The $0.99 and the Zelle

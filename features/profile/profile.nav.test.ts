@@ -74,9 +74,9 @@ describe("the profile frame's routes", () => {
 
   it("names the phone tabs in one short word each", () => {
     expect(PROFILE_NAV_ITEMS.map((item) => item.shortLabel ?? item.label)).toEqual([
-      "Overview",
       "Trips",
       "Messages",
+      "Club",
       "Account",
     ]);
   });

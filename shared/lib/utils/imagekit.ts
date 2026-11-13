@@ -2,7 +2,7 @@
 // components, so it must never touch the private key or the server SDK —
 // the upload client lives in `shared/lib/services/imagekit-server.ts`.
 
-type ImageContext = 'hero' | 'secondary' | 'gallery' | 'card' | 'thumb';
+type ImageContext = 'hero' | 'secondary' | 'gallery' | 'card' | 'thumb' | 'viewer';
 
 export function getImageKitProps(
   url: string,
@@ -19,6 +19,8 @@ export function getImageKitProps(
   let sizes = '100vw';
   let fetchPriority: 'auto' | 'high' | 'low' | undefined = undefined;
   let loading: 'eager' | 'lazy' | undefined = undefined;
+  // Cut to the box's shape (width x height). Off for a photo shown whole.
+  let crop = true;
 
   switch (context) {
     case 'hero':
@@ -35,7 +37,15 @@ export function getImageKitProps(
     case 'gallery':
       width = 1600; height = 900; quality = 75;
       sizes = '(max-width: 768px) 100vw, (max-width: 1280px) 90vw, 1200px';
+      // The eager one is the page's largest image.
+      fetchPriority = options.eager ? 'high' : undefined;
       loading = options.eager ? 'eager' : 'lazy';
+      break;
+    case 'viewer':
+      // The whole photo, whatever its shape: the size here is only the layout's.
+      width = 1600; height = 900; quality = 80; crop = false;
+      sizes = '100vw';
+      loading = 'eager';
       break;
     case 'card':
       width = 622; height = 350; quality = 85;
@@ -50,7 +60,7 @@ export function getImageKitProps(
   }
 
   const transformation = (!hasTransform && (isImageKitHost || (endpoint && url?.includes(endpoint))))
-    ? [{ width, height, quality, format: 'auto' as const }]
+    ? [{ ...(crop ? { width, height } : {}), quality, format: 'auto' as const }]
     : [];
 
   return {

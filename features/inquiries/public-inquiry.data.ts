@@ -17,8 +17,8 @@ import {
 import { submitInquiry, type SubmitInquiryInput } from "./use-cases";
 
 /**
- * The website's question forms (rule 5.1): the home page, the contact page,
- * the term charters page and a question about one boat. An inquiry is a
+ * The website's question forms (rule 5.1): the home page, the term charters
+ * page and a question about one boat. An inquiry is a
  * question, not a booking, so no account is needed. Each one lands as a NEW
  * inquiry, unassigned, with the "we got your question" email and a team alert
  * (submitInquiry). Rate-limited per address and per email, so a form can't be
@@ -91,19 +91,17 @@ function contactFrom(
   };
 }
 
-type GeneralForm = z.output<typeof requestToBookSchema>;
-
-/** The home page and contact page forms share their fields (requestToBookSchema). */
-async function submitDayCharterQuestion(raw: unknown, form: "HOME" | "CONTACT"): Promise<void> {
-  const v: GeneralForm = parseOrThrow(requestToBookSchema, raw);
-  await throttle(form, v.email);
+/** The home page's "Ready for your next adventure?" form: a day charter, roughly planned. */
+export async function submitGeneralInquiry(raw: unknown): Promise<void> {
+  const v = parseOrThrow(requestToBookSchema, raw);
+  await throttle("HOME", v.email);
   const preferredDate = dateOrNull(v.date);
   await runUseCase(
     submitInquiry,
     {
-      contact: contactFrom(v, form),
+      contact: contactFrom(v, "HOME"),
       channel: "WEBSITE",
-      websiteForm: form,
+      websiteForm: "HOME",
       message: messageWith([v.message], v.budget),
       preferredDate,
       dateFlexible: preferredDate === null,
@@ -111,18 +109,8 @@ async function submitDayCharterQuestion(raw: unknown, form: "HOME" | "CONTACT"):
       guestCount: guestCount(v.guests),
       budgetCents: budgetCents(v.budget),
     },
-    websiteActor(form)
+    websiteActor("HOME")
   );
-}
-
-/** The home page's "Ready for your next adventure?" form and the plan sentence. */
-export async function submitGeneralInquiry(raw: unknown): Promise<void> {
-  await submitDayCharterQuestion(raw, "HOME");
-}
-
-/** The contact page's form. */
-export async function submitContactForm(raw: unknown): Promise<void> {
-  await submitDayCharterQuestion(raw, "CONTACT");
 }
 
 /** The term charter form's length buckets, as the fewest days. */

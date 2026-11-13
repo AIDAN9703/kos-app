@@ -115,7 +115,7 @@ export default function WatersportsPage() {
       heroImage="/images/experiences/wakeboarding.jpg"
       faqs={faqs}
       buttonText="Book Now"
-      buttonLink="/contact"
+      buttonLink="/#request-to-book"
     >
       {/* Water Sports Services Section */}
       <section className="py-10 md:py-14 bg-white">

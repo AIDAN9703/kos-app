@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TRIP_STAGES, type TripStage } from "@/shared/domain/values";
 import { StageError } from "@/shared/lib/errors";
-import { STAGE_MOVES, assertMove, holdsDates, isBooked } from "./stages";
+import { STAGE_MOVES, assertMove, holdsDates, isBooked, isStaffDraft } from "./stages";
 
 /** Every allowed move: "any" money, "none" received, or "some" received. */
 const ALLOWED: Record<TripStage, Partial<Record<TripStage, "any" | "none" | "some">>> = {
@@ -72,5 +72,14 @@ describe("isBooked and holdsDates", () => {
     const holding = TRIP_STAGES.filter(holdsDates);
     expect(booked).toEqual(["RESERVED", "CONFIRMED", "COMPLETED"]);
     expect(holding).toEqual(["QUOTED", "RESERVED", "CONFIRMED"]);
+  });
+});
+
+describe("isStaffDraft", () => {
+  it("is a trip staff saved and haven't sent, never a guest's own request", () => {
+    expect(isStaffDraft({ stage: "REQUESTED", bookedVia: "STAFF" })).toBe(true);
+    expect(isStaffDraft({ stage: "REQUESTED", bookedVia: "REQUEST" })).toBe(false);
+    expect(isStaffDraft({ stage: "QUOTED", bookedVia: "STAFF" })).toBe(false);
+    expect(isStaffDraft({ stage: "RESERVED", bookedVia: "STAFF" })).toBe(false);
   });
 });

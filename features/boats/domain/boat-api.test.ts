@@ -62,7 +62,8 @@ function boat(patch: Partial<PublicBoat> = {}): PublicBoat {
     model: "Manhattan",
     regionId: "miami",
     timezone: "America/New_York",
-    rates: [{ id: "r1", unit: "HOUR", quantity: 4, guestPriceCents: 300_000, label: null }],
+    latitude: 25.77,
+    longitude: -80.14,
     fromCents: 363_965,
     boatAddOns: [],
     ...patch,
@@ -81,6 +82,7 @@ function rate(patch: Partial<BookableRate> = {}): BookableRate {
     charterCents: 300_000,
     serviceFeeCents: 38_965,
     allInCents: 363_965,
+    instant: true,
     ...patch,
   };
 }
@@ -88,19 +90,14 @@ function rate(patch: Partial<BookableRate> = {}): BookableRate {
 function options(patch: Partial<BoatBookingOptions> = {}): BoatBookingOptions {
   return {
     boatId: "5d2a3c1e-7b9f-4e6a-8c1d-2f3e4a5b6c7d",
-    name: "Lady Grey",
     timezone: "America/New_York",
     capacity: 13,
-    instantBook: false,
     bookable: true,
     turnaroundMinutes: 30,
-    minRentalHours: 4,
     advanceNoticeHours: 48,
     operatingStartMinute: 480,
     operatingEndMinute: 1200,
     cleaningFeeCents: 25_000,
-    serviceFeeBps: 1_299,
-    depositBps: 3_000,
     rates: [rate(), rate({ rateId: "r2", quantity: 8, label: "8 hours", allInCents: 571_945 })],
     fromCents: 363_965,
     ...patch,

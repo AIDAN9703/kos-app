@@ -3,6 +3,11 @@ import {
   parseNumberParam,
   parseStringParam,
 } from "@/shared/lib/utils/search-params-utils";
+import { searchAmenity } from "./amenities";
+import { CATEGORY_LABELS, type BoatCategory } from "./categories";
+
+/** The URL's place: its name and the box searched. */
+const PLACE_KEYS = ["near", "ne_lat", "ne_lng", "sw_lat", "sw_lng", "zoom_level"];
 
 type ActiveFilterTag = {
   id: string;
@@ -11,32 +16,9 @@ type ActiveFilterTag = {
   keys: string[];
 };
 
-const FEATURE_LABELS: Record<string, string> = {
-  wifi: "WiFi",
-  airConditioning: "Air conditioning",
-  kitchen: "Kitchen",
-  shower: "Shower",
-  bluetooth: "Bluetooth",
-  usb: "USB charging",
-  waterToys: "Water toys",
-  fishingGear: "Fishing gear",
-  snorkelingGear: "Snorkeling gear",
-  paddleBoard: "Paddle board",
-  jetSki: "Jet ski",
-  bbq: "BBQ grill",
-};
-
-const formatCategory = (slug: string) =>
-  slug
-    .split(/[-_]/)
-    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-    .join(" ");
-
 const formatMoney = (n: number) => `$${n.toLocaleString()}`;
 
-export function getActiveFilterTags(
-  searchParams: URLSearchParams,
-): ActiveFilterTag[] {
+export function getActiveFilterTags(searchParams: URLSearchParams): ActiveFilterTag[] {
   const tags: ActiveFilterTag[] = [];
 
   const minPrice = parseNumberParam(searchParams.get("minPrice"));
@@ -84,43 +66,22 @@ export function getActiveFilterTags(
     });
   }
 
-  const cabins = parseNumberParam(searchParams.get("cabins"));
-  if (cabins != null && cabins > 0) {
-    tags.push({
-      id: "cabins",
-      label: cabins === 1 ? "1+ cabin" : `${cabins}+ cabins`,
-      keys: ["cabins"],
-    });
-  }
-
-  const bathrooms = parseNumberParam(searchParams.get("bathrooms"));
-  if (bathrooms != null && bathrooms > 0) {
-    tags.push({
-      id: "bathrooms",
-      label: bathrooms === 1 ? "1+ bathroom" : `${bathrooms}+ bathrooms`,
-      keys: ["bathrooms"],
-    });
-  }
-
   for (const category of parseArrayParam(searchParams.get("category"))) {
-    tags.push({
-      id: `category-${category}`,
-      label: formatCategory(category),
-      keys: ["category"],
-    });
+    const label = CATEGORY_LABELS[category as BoatCategory];
+    if (label) tags.push({ id: `category-${category}`, label, keys: ["category"] });
   }
 
-  for (const feature of parseArrayParam(searchParams.get("features"))) {
-    tags.push({
-      id: `feature-${feature}`,
-      label: FEATURE_LABELS[feature] ?? formatCategory(feature),
-      keys: ["features"],
-    });
+  for (const id of parseArrayParam(searchParams.get("features"))) {
+    const amenity = searchAmenity(id);
+    if (amenity) tags.push({ id: `feature-${id}`, label: amenity.label, keys: ["features"] });
   }
 
+  // The place is its name and the box searched: clearing one without the other
+  // would leave the results limited to a place the page no longer names. A box
+  // with no name is one drawn by moving the map ("Search this area").
   const near = parseStringParam(searchParams.get("near"));
-  if (near) {
-    tags.push({ id: "near", label: near, keys: ["near"] });
+  if (near || searchParams.has("ne_lat")) {
+    tags.push({ id: "place", label: near ?? "Map area", keys: PLACE_KEYS });
   }
 
   return tags;
@@ -129,24 +90,20 @@ export function getActiveFilterTags(
 /** Remove one filter tag from the current URL params (features/categories need special handling). */
 export function removeFilterTag(
   searchParams: URLSearchParams,
-  tag: ActiveFilterTag,
+  tag: ActiveFilterTag
 ): Record<string, string | null> {
   const updates: Record<string, string | null> = { page: "1" };
 
   if (tag.id.startsWith("category-")) {
     const slug = tag.id.replace("category-", "");
-    const remaining = parseArrayParam(searchParams.get("category")).filter(
-      (c) => c !== slug,
-    );
+    const remaining = parseArrayParam(searchParams.get("category")).filter((c) => c !== slug);
     updates.category = remaining.length > 0 ? remaining.join(",") : null;
     return updates;
   }
 
   if (tag.id.startsWith("feature-")) {
     const slug = tag.id.replace("feature-", "");
-    const remaining = parseArrayParam(searchParams.get("features")).filter(
-      (f) => f !== slug,
-    );
+    const remaining = parseArrayParam(searchParams.get("features")).filter((f) => f !== slug);
     updates.features = remaining.length > 0 ? remaining.join(",") : null;
     return updates;
   }
@@ -163,20 +120,7 @@ export function countActiveFilters(searchParams: URLSearchParams): number {
   if (searchParams.has("minPrice") || searchParams.has("maxPrice")) count++;
   if (searchParams.has("minLength") || searchParams.has("maxLength")) count++;
   if (searchParams.has("minYear") || searchParams.has("maxYear")) count++;
-  if (
-    searchParams.has("passengers") &&
-    (parseNumberParam(searchParams.get("passengers")) ?? 1) > 1
-  )
-    count++;
-  if (
-    searchParams.has("cabins") &&
-    (parseNumberParam(searchParams.get("cabins")) ?? 0) > 0
-  )
-    count++;
-  if (
-    searchParams.has("bathrooms") &&
-    (parseNumberParam(searchParams.get("bathrooms")) ?? 0) > 0
-  )
+  if (searchParams.has("passengers") && (parseNumberParam(searchParams.get("passengers")) ?? 1) > 1)
     count++;
   if (searchParams.has("category")) count++;
   if (searchParams.has("features")) count++;

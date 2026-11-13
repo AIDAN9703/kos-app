@@ -7,8 +7,8 @@ const guest = { userId: "guest", isAdmin: false, isBroker: false };
 const otherGuest = { userId: "other", isAdmin: false, isBroker: false };
 
 /** A broker's client's trip, assigned to the broker, with the guest signed up. */
-const trip = { guestUserId: "guest", assigneeUserId: "broker", hidden: false };
-const kosTrip = { guestUserId: "guest", assigneeUserId: "admin", hidden: false };
+const trip = { guestUserId: "guest", assigneeUserId: "broker", hidden: false, draft: false };
+const kosTrip = { guestUserId: "guest", assigneeUserId: "admin", hidden: false, draft: false };
 const NOT_FOUND = { ok: false, status: 404, message: "That trip doesn't exist." };
 
 describe("chatAccess", () => {
@@ -30,6 +30,13 @@ describe("chatAccess", () => {
     expect(chatAccess(guest, "guest", { ...trip, guestUserId: null })).toEqual(NOT_FOUND);
     // An admin is no trip's guest unless it's theirs.
     expect(chatAccess(admin, "guest", trip)).toEqual(NOT_FOUND);
+  });
+
+  it("keeps a draft the team hasn't sent from its guest, not from the team", () => {
+    const draft = { ...trip, draft: true };
+    expect(chatAccess(guest, "guest", draft)).toEqual(NOT_FOUND);
+    expect(chatAccess(admin, "team", draft)).toEqual({ ok: true });
+    expect(chatAccess(broker, "team", draft)).toEqual({ ok: true });
   });
 
   it("keeps guests off the team's side: only the KOS team", () => {

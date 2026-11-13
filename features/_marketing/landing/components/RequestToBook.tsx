@@ -4,10 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  submitContactFormAction,
-  submitGeneralInquiryAction,
-} from "@/features/inquiries/public-inquiry.actions";
+import { submitGeneralInquiryAction } from "@/features/inquiries/public-inquiry.actions";
 import { toast } from "@/shared/lib/hooks/use-toast";
 import {
   requestToBookSchema,
@@ -23,10 +20,9 @@ import {
   FormLabel,
   FormMessage,
 } from "@/shared/components/ui/form";
-import { Textarea } from "@/shared/components/ui/textarea";
 import { Checkbox } from "@/shared/components/ui/checkbox";
 import { Button } from "@/shared/components/ui/button";
-import { Input } from "@/shared/components/ui/input";
+import { FloatingInput, FloatingTextarea } from "@/shared/components/ui/floating-field";
 import {
   Select,
   SelectContent,
@@ -35,14 +31,12 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 
-/* Admin-portal input language, tuned for the navy band: translucent fill,
-   no visible border until focus, then a quiet gold ring. */
-const inputClass =
-  "h-11 rounded-xl border-white/10 bg-white/5 text-white placeholder:text-white/35 shadow-none " +
-  "transition-colors hover:bg-white/[0.08] " +
-  "focus-visible:border-gold/50 focus-visible:bg-white/10 focus-visible:ring-2 focus-visible:ring-gold/25";
-
-const labelClass = "text-[13px] font-medium text-white/70";
+/* The time picker, dressed to match the floating-label fields beside it
+   (FloatingInput, tone "onDark"): no box, one hairline, the same text. */
+const selectClass =
+  "h-auto w-full rounded-none border-0 border-b border-white/25 bg-transparent px-0 pt-6 pb-2 text-body text-white shadow-none " +
+  "hover:border-white/50 focus-visible:border-gold-glow focus-visible:ring-0 " +
+  "data-[placeholder]:text-white/55 [&>span]:line-clamp-1";
 
 /* Checkboxes need their own dark treatment — the default navy fill vanishes
    on this background; checked state goes gold like the admin's primary. */
@@ -56,18 +50,12 @@ const TIME_OF_DAY_OPTIONS = [
   { value: "FLEXIBLE", label: "Flexible" },
 ] as const;
 
-interface RequestToBookProps {
-  /** Which page hosts this form: recorded on the inquiry (its website form). */
-  source?: "HOME_PAGE" | "CONTACT_PAGE";
-}
-
 /**
  * The landing page's closing section: one flat navy band, no card. The form
- * sits directly on the section — soft translucent fields, a single vertical
- * hairline for structure, and one gold CTA. Same surface language as the
- * admin portal.
+ * sits directly on the section: floating-label fields over hairlines, a
+ * single vertical hairline for structure, and one gold CTA.
  */
-export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookProps) {
+export default function RequestToBook() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const form = useForm<RequestToBookFormData>({
     resolver: zodResolver(requestToBookSchema),
@@ -89,9 +77,7 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
     try {
       setIsSubmitting(true);
 
-      const submit =
-        source === "CONTACT_PAGE" ? submitContactFormAction : submitGeneralInquiryAction;
-      const result = await submit({
+      const result = await submitGeneralInquiryAction({
         name: values.name,
         email: values.email,
         phone: values.phone,
@@ -163,105 +149,91 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
           {/* ── The form, directly on the band ── */}
           <div className="lg:col-span-7 lg:border-l lg:border-white/10 lg:pl-16">
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="name"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className={labelClass}>Full name</FormLabel>
-                        <FormControl>
-                          <Input className={inputClass} placeholder="John Smith" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
+                    render={({ field, fieldState }) => (
+                      <FloatingInput
+                        label="Full name"
+                        tone="onDark"
+                        autoComplete="name"
+                        error={fieldState.error?.message}
+                        {...field}
+                      />
                     )}
                   />
                   <FormField
                     control={form.control}
                     name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className={labelClass}>Email</FormLabel>
-                        <FormControl>
-                          <Input
-                            className={inputClass}
-                            type="email"
-                            placeholder="you@example.com"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
+                    render={({ field, fieldState }) => (
+                      <FloatingInput
+                        label="Email"
+                        type="email"
+                        tone="onDark"
+                        autoComplete="email"
+                        error={fieldState.error?.message}
+                        {...field}
+                      />
                     )}
                   />
-                </div>
-
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="phone"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className={labelClass}>Phone</FormLabel>
-                        <FormControl>
-                          <Input
-                            className={inputClass}
-                            placeholder="+1 (555) 000-0000"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
+                    render={({ field, fieldState }) => (
+                      <FloatingInput
+                        label="Phone"
+                        type="tel"
+                        tone="onDark"
+                        autoComplete="tel"
+                        error={fieldState.error?.message}
+                        {...field}
+                      />
                     )}
                   />
                   <FormField
                     control={form.control}
                     name="guests"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className={labelClass}>Guests</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="number"
-                            min={1}
-                            className={inputClass}
-                            placeholder="4"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
+                    render={({ field, fieldState }) => (
+                      <FloatingInput
+                        label="Guests"
+                        type="number"
+                        min={1}
+                        tone="onDark"
+                        error={fieldState.error?.message}
+                        {...field}
+                      />
                     )}
                   />
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-3">
                   <FormField
                     control={form.control}
                     name="date"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className={labelClass}>Preferred date</FormLabel>
-                        <FormControl>
-                          <Input type="date" className={inputClass} {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
+                    render={({ field, fieldState }) => (
+                      <FloatingInput
+                        label="Preferred date"
+                        type="date"
+                        tone="onDark"
+                        error={fieldState.error?.message}
+                        {...field}
+                      />
                     )}
                   />
                   <FormField
                     control={form.control}
                     name="timeOfDay"
                     render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className={labelClass}>Time</FormLabel>
+                      <FormItem className="relative gap-0">
+                        {/* A picker always shows a choice, so its label stays lifted. */}
+                        <FormLabel className="absolute top-0.5 left-0 text-xs font-normal text-white/55">
+                          Time
+                        </FormLabel>
                         <FormControl>
                           <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                            <SelectTrigger
-                              className={`${inputClass} w-full data-[placeholder]:text-white/35 [&>span]:line-clamp-1`}
-                            >
+                            <SelectTrigger className={selectClass}>
                               <SelectValue placeholder="Flexible" />
                             </SelectTrigger>
                             <SelectContent>
@@ -273,21 +245,21 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
                             </SelectContent>
                           </Select>
                         </FormControl>
-                        <FormMessage />
+                        <FormMessage className="text-red-300" />
                       </FormItem>
                     )}
                   />
                   <FormField
                     control={form.control}
                     name="budget"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className={labelClass}>Budget (USD)</FormLabel>
-                        <FormControl>
-                          <Input className={inputClass} placeholder="5,000" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
+                    render={({ field, fieldState }) => (
+                      <FloatingInput
+                        label="Budget (USD)"
+                        inputMode="numeric"
+                        tone="onDark"
+                        error={fieldState.error?.message}
+                        {...field}
+                      />
                     )}
                   />
                 </div>
@@ -295,18 +267,13 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
                 <FormField
                   control={form.control}
                   name="message"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel className={labelClass}>Anything else?</FormLabel>
-                      <FormControl>
-                        <Textarea
-                          className={`${inputClass} min-h-[88px] resize-none pt-3`}
-                          placeholder="Occasion, destination, special requests…"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
+                  render={({ field, fieldState }) => (
+                    <FloatingTextarea
+                      label="Anything else? Occasion, destination, special requests"
+                      tone="onDark"
+                      error={fieldState.error?.message}
+                      {...field}
+                    />
                   )}
                 />
 
@@ -336,7 +303,7 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
                             Privacy Policy
                           </Link>
                         </FormLabel>
-                        <FormMessage />
+                        <FormMessage className="text-red-300" />
                       </FormItem>
                     )}
                   />
@@ -355,7 +322,7 @@ export default function RequestToBook({ source = "HOME_PAGE" }: RequestToBookPro
                         <FormLabel className="cursor-pointer text-xs font-normal leading-relaxed text-white/60">
                           I agree to receive SMS updates. Message &amp; data rates may apply.
                         </FormLabel>
-                        <FormMessage />
+                        <FormMessage className="text-red-300" />
                       </FormItem>
                     )}
                   />

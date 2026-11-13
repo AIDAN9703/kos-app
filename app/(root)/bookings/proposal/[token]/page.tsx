@@ -27,7 +27,7 @@ export default async function OldProposalPage({ params }: { params: Promise<{ to
           <Link href="/profile/trips">My trips</Link>
         </Button>
         <Button asChild variant="secondary" className="rounded-full px-6">
-          <Link href="/contact">Contact us</Link>
+          <Link href="/faq#contact">Contact us</Link>
         </Button>
       </div>
     </main>

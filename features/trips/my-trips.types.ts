@@ -137,26 +137,26 @@ export interface BookableRate {
   serviceFeeCents: number;
   /** Charter + cleaning + the service fee on both: what the guest pays for it. */
   allInCents: number;
+  /**
+   * The guest can pay for this length now: the boat takes Instant Book and
+   * the owner's pay for it is set. Otherwise it's a request (rule 5.4).
+   */
+  instant: boolean;
 }
 
 /** What the boat page's booking form needs about a boat, worked out on the server. */
 export interface BoatBookingOptions {
   boatId: string;
-  name: string;
   /** The region's zone: times are picked and shown in it. */
   timezone: string;
   capacity: number;
-  instantBook: boolean;
   /** Bookable at all: active, in a region, insured, with a rate. */
   bookable: boolean;
   turnaroundMinutes: number;
-  minRentalHours: number | null;
   advanceNoticeHours: number | null;
   operatingStartMinute: number | null;
   operatingEndMinute: number | null;
   cleaningFeeCents: number;
-  serviceFeeBps: number;
-  depositBps: number;
   rates: BookableRate[];
   /** The cheapest rate, all in (the "from" price). */
   fromCents: number | null;

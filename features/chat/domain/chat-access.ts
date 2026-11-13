@@ -9,6 +9,7 @@ import { hasAdminRole } from "@/shared/lib/auth/permissions";
  * - The guest's side: the trip's guest, signed in as the login its customer
  *   is linked to, on their own trip only.
  * - A trip still in checkout (a hidden Instant Book trip) has no messages.
+ * - A draft the team hasn't sent has none for its guest yet.
  *
  * A trip the rule keeps someone from is "not found", so trip ids can't be
  * probed. Asking for the team's side without being on the team is "Only the
@@ -43,6 +44,8 @@ interface ChatTripFacts {
   assigneeUserId: string | null;
   /** An Instant Book trip still in checkout. */
   hidden: boolean;
+  /** A trip staff saved and haven't sent: not the guest's to see yet. */
+  draft: boolean;
 }
 
 export type ChatAccess = { ok: true } | { ok: false; status: 403 | 404; message: string };
@@ -59,7 +62,9 @@ export function chatAccess(
 ): ChatAccess {
   if (side === "team" && !viewer.isAdmin && !viewer.isBroker) return REFUSED;
   if (!trip || trip.hidden) return NOT_FOUND;
-  if (side === "guest") return trip.guestUserId === viewer.userId ? OK : NOT_FOUND;
+  if (side === "guest") {
+    return trip.guestUserId === viewer.userId && !trip.draft ? OK : NOT_FOUND;
+  }
   return viewer.isAdmin || trip.assigneeUserId === viewer.userId ? OK : NOT_FOUND;
 }
 

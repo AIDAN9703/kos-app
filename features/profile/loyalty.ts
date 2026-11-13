@@ -1,7 +1,7 @@
 import type { MyTripCard } from "@/features/trips/my-trips.types";
 
 /**
- * KOS Points — the customer loyalty balance shown on the profile overview.
+ * KOS Points: the guest's balance, shown on the KOS Club page (/profile/club).
  *
  * Points are DERIVED, never stored: 1 point per dollar actually paid on a
  * completed charter, read from each trip's paid amount (payments minus refunds).
@@ -30,7 +30,8 @@ export interface LoyaltySummary {
   progressPercent: number;
 }
 
-function pointsFor(trip: MyTripCard): number {
+/** The points a trip is worth: earned once it's completed, pending while it's booked. */
+export function tripPoints(trip: Pick<MyTripCard, "paidCents">): number {
   return Math.floor((trip.paidCents / 100) * POINTS_PER_DOLLAR);
 }
 
@@ -38,10 +39,10 @@ function pointsFor(trip: MyTripCard): number {
 export function summarizeLoyalty(trips: MyTripCard[]): LoyaltySummary {
   const points = trips
     .filter((t) => t.stage === "COMPLETED")
-    .reduce((sum, t) => sum + pointsFor(t), 0);
+    .reduce((sum, t) => sum + tripPoints(t), 0);
   const pendingPoints = trips
     .filter((t) => t.stage === "RESERVED" || t.stage === "CONFIRMED")
-    .reduce((sum, t) => sum + pointsFor(t), 0);
+    .reduce((sum, t) => sum + tripPoints(t), 0);
   const intoBlock = points % REDEMPTION.points;
 
   return {

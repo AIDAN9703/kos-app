@@ -1,5 +1,6 @@
 import {
   Anchor,
+  Award,
   Banknote,
   Calendar,
   CalendarDays,
@@ -190,7 +191,6 @@ export const navigationData: NavigationData = {
       ],
     },
     { href: "/list-your-boat", label: "List your boat", type: "link" },
-    { href: "/contact", label: "Contact", type: "link" },
   ],
 
   secondary: [
@@ -213,8 +213,14 @@ export const navigationData: NavigationData = {
       icon: MessageSquare,
     },
     {
-      href: "/profile",
-      label: "Your profile",
+      href: "/profile/club",
+      label: "KOS Club",
+      type: "link",
+      icon: Award,
+    },
+    {
+      href: "/profile/settings",
+      label: "Account settings",
       type: "link",
       icon: User,
     },

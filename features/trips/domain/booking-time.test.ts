@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { checkBoatWindow, type BoatRuleFacts } from "@/features/trips/domain/boat-rules";
 import type { BoatBookingOptions, BookableRate } from "../my-trips.types";
+import { formatStartMinute } from "@/features/availability/domain/slot";
 import {
   bookingHref,
   clashes,
   fitsBoatRules,
-  minutesToClock,
   parseBusyWindows,
   parseDayStatuses,
   rateEndsAt,
@@ -24,6 +24,7 @@ const fourHours: BookableRate = {
   charterCents: 100_000,
   serviceFeeCents: 3_990,
   allInCents: 103_990,
+  instant: true,
 };
 const oneDay: BookableRate = {
   ...fourHours,
@@ -38,19 +39,14 @@ const oneDay: BookableRate = {
 function options(patch: Partial<BoatBookingOptions> = {}): BoatBookingOptions {
   return {
     boatId: "b1",
-    name: "Sea Breeze",
     timezone: TZ,
     capacity: 12,
-    instantBook: true,
     bookable: true,
     turnaroundMinutes: 60,
-    minRentalHours: null,
     advanceNoticeHours: null,
     operatingStartMinute: 9 * 60,
     operatingEndMinute: 18 * 60,
     cleaningFeeCents: 0,
-    serviceFeeBps: 399,
-    depositBps: 5000,
     rates: [fourHours, oneDay],
     fromCents: 103_990,
     ...patch,
@@ -61,17 +57,17 @@ function options(patch: Partial<BoatBookingOptions> = {}): BoatBookingOptions {
 function facts(o: BoatBookingOptions): BoatRuleFacts {
   return {
     boatId: o.boatId,
-    name: o.name,
+    name: "Sea Breeze",
     active: true,
     regionId: "miami",
     timezone: o.timezone,
     capacity: o.capacity,
-    minRentalHours: o.minRentalHours,
+    minRentalHours: null,
     advanceNoticeHours: o.advanceNoticeHours,
     operatingStartMinute: o.operatingStartMinute,
     operatingEndMinute: o.operatingEndMinute,
     insuranceExpiry: null,
-    instantBook: o.instantBook,
+    instantBook: true,
     turnaroundMinutes: o.turnaroundMinutes,
     ownerAccountId: "house",
     ownerIsHouse: true,
@@ -158,7 +154,7 @@ describe("startTimesFor", () => {
   it("offers half hours that end by closing, clear of busy time", () => {
     const o = options({ turnaroundMinutes: 0 });
     const clock = (busy: { startsAt: Date; busyUntil: Date }[]) =>
-      startTimesFor("2026-11-05", o, fourHours, busy, NOW).map((t) => minutesToClock(t.minute));
+      startTimesFor("2026-11-05", o, fourHours, busy, NOW).map((t) => formatStartMinute(t.minute));
     // 9 AM to 6 PM EST: a 4-hour trip starts at 2 PM at the latest.
     expect(clock([])).toEqual([
       "09:00",
@@ -186,10 +182,10 @@ describe("startTimesFor", () => {
 });
 
 describe("parsing the public availability routes", () => {
-  it("reads busy windows in either shape", () => {
+  it("reads the busy windows, and skips a row it can't read", () => {
     const parsed = parseBusyWindows({
-      conflicts: [
-        { startTime: "2026-11-05T18:00:00Z", endTime: "2026-11-05T20:00:00Z" },
+      windows: [
+        { startsAt: "2026-11-05T18:00:00Z", busyUntil: "2026-11-05T20:00:00Z" },
         { startsAt: "2026-11-06T18:00:00Z", busyUntil: "2026-11-06T21:00:00Z" },
         { startsAt: "nonsense" },
       ],
@@ -199,16 +195,14 @@ describe("parsing the public availability routes", () => {
     expect(parseBusyWindows(null)).toEqual([]);
   });
 
-  it("reads day statuses, old and new words", () => {
+  it("reads the days that aren't free", () => {
     const days = parseDayStatuses({
       days: [
-        { date: "2026-11-05T00:00:00.000Z", status: "booked" },
         { date: "2026-11-06", status: "busy" },
         { date: "2026-11-07", status: "partial" },
         { date: "2026-11-08", status: "available" },
       ],
     });
-    expect(days.get("2026-11-05")).toBe("busy");
     expect(days.get("2026-11-06")).toBe("busy");
     expect(days.get("2026-11-07")).toBe("partial");
     expect(days.has("2026-11-08")).toBe(false);

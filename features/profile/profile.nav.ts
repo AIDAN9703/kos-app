@@ -15,14 +15,13 @@ export interface ProfileNavItem {
   label: string;
   /** The phone tab's word, so the four tabs fit at 375px; the label otherwise. */
   shortLabel?: string;
-  /** Only highlight on an exact path match (the overview would otherwise match everything). */
-  exact?: boolean;
 }
 
+/** My trips comes first: it's where /profile opens. */
 export const PROFILE_NAV_ITEMS: ProfileNavItem[] = [
-  { href: "/profile", label: "Overview", exact: true },
   { href: "/profile/trips", label: "My trips", shortLabel: "Trips" },
   { href: PROFILE_MESSAGES_HREF, label: "Messages" },
+  { href: "/profile/club", label: "KOS Club", shortLabel: "Club" },
   { href: "/profile/settings", label: "Account settings", shortLabel: "Account" },
 ];
 
@@ -41,7 +40,6 @@ export function roleNavItems(roles: {
 }
 
 export function isProfileNavItemActive(item: ProfileNavItem, pathname: string): boolean {
-  if (item.exact) return pathname === item.href;
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
 

@@ -11,6 +11,7 @@ export const CHANNELS = ["WEBSITE", "PHONE", "TEXT", "EMAIL", "INSTAGRAM", "WHAT
   "BOATSETTER", "GETMYBOAT", "WALK_IN", "OTHER"] as const;
 const MARKETPLACE_CHANNELS = ["BOATSETTER", "GETMYBOAT"] as const;
 export const isMarketplace = (c: Channel): boolean => (MARKETPLACE_CHANNELS as readonly Channel[]).includes(c);
+// CONTACT: the contact page's form, removed 2026-11. Kept for the leads it made.
 export const WEBSITE_FORMS = ["HOME", "CONTACT", "TERM_CHARTER", "BOAT_PAGE"] as const;
 export const LOST_REASONS = ["PRICE", "WENT_ELSEWHERE", "DATE_NOT_AVAILABLE", "NO_ANSWER", "OTHER"] as const;   // rule 6.7
 export const CANCEL_REASONS = ["GUEST", "WEATHER", "BOAT", "KOS", "OTHER"] as const;                           // rule 6.7

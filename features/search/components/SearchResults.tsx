@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
-import { Check, ChevronDown, Loader2 } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 
+import BoatListingCard from "@/features/boats/components/BoatListingCard";
+import type { BoatCard } from "@/features/boats/boat.types";
+import { useSearchURL } from "@/features/search/hooks/useSearchURL";
+import { Button } from "@/shared/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,249 +15,182 @@ import {
 import {
   Pagination,
   PaginationContent,
+  PaginationEllipsis,
   PaginationItem,
   PaginationLink,
   PaginationNext,
   PaginationPrevious,
-  PaginationEllipsis,
 } from "@/shared/components/ui/pagination";
-import BoatListingCard from "@/features/boats/components/BoatListingCard";
-import SearchResultsFallback from "./SearchResultsFallback";
-import { useSearchURL } from "@/features/search/hooks/useSearchURL";
-import { usePagination } from "@/shared/lib/hooks/usePagination";
 import { parseStringParam } from "@/shared/lib/utils/search-params-utils";
 import { cn } from "@/shared/lib/utils/general-utils";
-import type { BoatCard } from "@/features/boats/boat.types";
+import SearchResultsFallback from "./SearchResultsFallback";
 
 interface SearchResultsProps {
-  initialResults: BoatCard[];
+  boats: BoatCard[];
   totalCount: number;
   currentPage: number;
   totalPages: number;
-  showMap?: boolean;
+  /** The map is beside the list, so the list has half the room. */
+  showMap: boolean;
 }
 
+/** The orders the search offers (`?sort=`, read by the query builder). The first is the default. */
 const SORT_OPTIONS = [
   { value: "featured", label: "Recommended" },
-  { value: "price_asc", label: "Price: Low to High" },
-  { value: "price_desc", label: "Price: High to Low" },
-  { value: "length_asc", label: "Length: Small to Large" },
-  { value: "length_desc", label: "Length: Large to Small" },
-  { value: "newest", label: "Newest First" },
+  { value: "price_asc", label: "Price: low to high" },
+  { value: "price_desc", label: "Price: high to low" },
+  { value: "length_asc", label: "Length: short to long" },
+  { value: "length_desc", label: "Length: long to short" },
+  { value: "newest", label: "Newest" },
 ] as const;
 
-function SortDropdown({
-  sortLabel,
-  currentSort,
-  onSort,
-}: {
-  sortLabel: string;
-  currentSort: string;
-  onSort: (sort: string) => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex h-9 w-auto shrink-0 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-sm font-medium text-foreground transition hover:border-gray-300 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/15 data-[state=open]:border-gray-300 data-[state=open]:bg-gray-50 sm:h-10 sm:gap-2 sm:px-4"
-          aria-label="Sort results"
-        >
-          <span className="max-w-[7.5rem] truncate sm:max-w-none">{sortLabel}</span>
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        sideOffset={8}
-        className="w-52 rounded-2xl border border-gray-200 bg-white p-1.5 shadow-lg"
-      >
-        {SORT_OPTIONS.map((option) => (
-          <DropdownMenuItem
-            key={option.value}
-            onSelect={() => onSort(option.value)}
-            className={cn(
-              "cursor-pointer justify-between gap-2 rounded-xl px-3 py-2.5 text-sm outline-none focus:bg-gray-50",
-              currentSort === option.value
-                ? "font-medium text-primary"
-                : "text-foreground",
-            )}
-          >
-            {option.label}
-            {currentSort === option.value ? (
-              <Check className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-            ) : null}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+/** The pages to link: the first, the last and the ones around this one, with "gap" where pages are skipped. */
+function pageLinks(current: number, total: number): (number | "gap")[] {
+  const shown = new Set([1, total, current - 1, current, current + 1]);
+  const links: (number | "gap")[] = [];
+  let last = 0;
+  for (let page = 1; page <= total; page++) {
+    if (!shown.has(page)) continue;
+    if (page - last > 1) links.push("gap");
+    links.push(page);
+    last = page;
+  }
+  return links;
 }
 
+/** A plain left click, with no key held: anything else is the browser's (a new tab, a new window). */
+const isPlainClick = (event: React.MouseEvent) =>
+  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+
 export default function SearchResults({
-  initialResults,
+  boats,
   totalCount,
   currentPage,
   totalPages,
-  showMap = false,
+  showMap,
 }: SearchResultsProps) {
   const { searchParams, isPending, updateSearchParams } = useSearchURL();
 
-  const currentSort = useMemo(
-    () => parseStringParam(searchParams.get("sort")) || "featured",
-    [searchParams],
-  );
+  // No place searched: the whole fleet, so the heading names no place.
+  const near = parseStringParam(searchParams.get("near"));
+  const sort =
+    SORT_OPTIONS.find((option) => option.value === searchParams.get("sort")) ?? SORT_OPTIONS[0];
 
-  const locationLabel =
-    parseStringParam(searchParams.get("near")) || "this location";
-
-  const sortLabel =
-    SORT_OPTIONS.find((o) => o.value === currentSort)?.label ?? "Recommended";
-
-  const handleSort = useCallback(
-    (sort: string) => updateSearchParams({ sort, page: 1 }),
-    [updateSearchParams],
-  );
-
-  const handlePageChange = useCallback(
-    (page: number) => updateSearchParams({ page }),
-    [updateSearchParams],
-  );
-
-  const { pages, hasNextPage, hasPreviousPage } = usePagination({
-    currentPage,
-    totalPages,
-  });
-
-  const gridCols = showMap
-    ? "grid-cols-1 sm:grid-cols-2"
-    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4";
+  /** A page's own address, filters and all: what its link opens in a new tab, and what a crawler follows. */
+  const pageHref = (page: number) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("page", String(page));
+    return `/boats/search?${params.toString()}`;
+  };
+  /** In this tab the page changes in place, like every other control here. */
+  const goToPage = (page: number) => (event: React.MouseEvent) => {
+    if (!isPlainClick(event)) return;
+    event.preventDefault();
+    updateSearchParams({ page });
+  };
 
   return (
     <div className="space-y-6">
-      {/* Page header */}
-      <div className="space-y-3 sm:flex sm:items-start sm:justify-between sm:gap-4">
-        <div className="min-w-0 flex-1 space-y-3 sm:space-y-1">
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
           <h1 className="text-xl font-bold tracking-tight text-primary sm:text-2xl">
-            Boat rentals &amp; charters in {locationLabel}
+            Boat rentals &amp; charters{near ? ` in ${near}` : ""}
           </h1>
-
-          <div className="flex items-center justify-between gap-3">
-            {totalCount > 0 ? (
-              <p className="min-w-0 text-sm text-muted-foreground">
-                Page {currentPage} of {totalPages} · {totalCount} listing
-                {totalCount !== 1 ? "s" : ""}
-              </p>
-            ) : (
-              <span className="flex-1 sm:hidden" />
-            )}
-            <div className="shrink-0 sm:hidden">
-              <SortDropdown
-                sortLabel={sortLabel}
-                currentSort={currentSort}
-                onSort={handleSort}
-              />
-            </div>
-          </div>
+          {totalCount > 0 ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              {totalCount} boat{totalCount === 1 ? "" : "s"}
+              {totalPages > 1 ? ` · Page ${currentPage} of ${totalPages}` : ""}
+            </p>
+          ) : null}
         </div>
 
-        <div className="hidden shrink-0 sm:block">
-          <SortDropdown
-            sortLabel={sortLabel}
-            currentSort={currentSort}
-            onSort={handleSort}
-          />
-        </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="secondary" size="chip" className="ml-auto shrink-0">
+              <span className="sr-only">Sort by: </span>
+              {sort.label}
+              <ChevronDown className="text-muted-foreground" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-56 p-1.5">
+            {SORT_OPTIONS.map((option) => (
+              <DropdownMenuItem
+                key={option.value}
+                onSelect={() => updateSearchParams({ sort: option.value, page: 1 })}
+                className={cn(
+                  "cursor-pointer justify-between py-2.5",
+                  option.value === sort.value && "font-semibold"
+                )}
+              >
+                {option.label}
+                {option.value === sort.value ? <Check aria-hidden /> : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      {/* Results */}
-      {initialResults.length > 0 ? (
-        <div className={cn("relative grid gap-x-5 gap-y-8", gridCols)}>
-          {isPending && (
-            <div className="absolute inset-0 z-10 flex items-start justify-center bg-white/60 pt-16">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
+      {boats.length > 0 ? (
+        <div
+          aria-busy={isPending}
+          className={cn(
+            "grid gap-x-5 gap-y-8 transition-opacity duration-200",
+            showMap
+              ? "grid-cols-1 sm:grid-cols-2"
+              : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4",
+            // The boats on screen are about to be replaced.
+            isPending && "opacity-50"
           )}
-          {initialResults.map((boat, index) => (
-            <BoatListingCard
-              key={boat.id}
-              boat={boat}
-              index={index}
-              size="sm"
-            />
+        >
+          {boats.map((boat, index) => (
+            <BoatListingCard key={boat.id} boat={boat} index={index} size="sm" />
           ))}
         </div>
       ) : (
         <SearchResultsFallback />
       )}
 
-      {totalPages > 1 && (
+      {totalPages > 1 ? (
         <Pagination className="pt-4">
           <PaginationContent>
-            <PaginationItem>
-              <PaginationPrevious
-                href={`/boats/search?page=${currentPage - 1}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (hasPreviousPage) handlePageChange(currentPage - 1);
-                }}
-                aria-disabled={!hasPreviousPage}
-                className={
-                  !hasPreviousPage ? "pointer-events-none opacity-50" : ""
-                }
-              />
-            </PaginationItem>
+            {currentPage > 1 ? (
+              <PaginationItem>
+                <PaginationPrevious
+                  href={pageHref(currentPage - 1)}
+                  onClick={goToPage(currentPage - 1)}
+                />
+              </PaginationItem>
+            ) : null}
 
-            {pages.map((page) => {
-              if (
-                page === 1 ||
-                page === totalPages ||
-                (page >= currentPage - 1 && page <= currentPage + 1)
-              ) {
-                return (
-                  <PaginationItem key={page}>
-                    <PaginationLink
-                      href={`/boats/search?page=${page}`}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        handlePageChange(page);
-                      }}
-                      isActive={page === currentPage}
-                    >
-                      {page}
-                    </PaginationLink>
-                  </PaginationItem>
-                );
-              }
+            {pageLinks(currentPage, totalPages).map((page, index) =>
+              page === "gap" ? (
+                <PaginationItem key={`gap-${index}`}>
+                  <PaginationEllipsis />
+                </PaginationItem>
+              ) : (
+                <PaginationItem key={page}>
+                  <PaginationLink
+                    href={pageHref(page)}
+                    onClick={goToPage(page)}
+                    isActive={page === currentPage}
+                  >
+                    {page}
+                  </PaginationLink>
+                </PaginationItem>
+              )
+            )}
 
-              if (
-                (page === 2 && currentPage > 3) ||
-                (page === totalPages - 1 && currentPage < totalPages - 2)
-              ) {
-                return (
-                  <PaginationItem key={page}>
-                    <PaginationEllipsis />
-                  </PaginationItem>
-                );
-              }
-
-              return null;
-            })}
-
-            <PaginationItem>
-              <PaginationNext
-                href={`/boats/search?page=${currentPage + 1}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (hasNextPage) handlePageChange(currentPage + 1);
-                }}
-                aria-disabled={!hasNextPage}
-                className={!hasNextPage ? "pointer-events-none opacity-50" : ""}
-              />
-            </PaginationItem>
+            {currentPage < totalPages ? (
+              <PaginationItem>
+                <PaginationNext
+                  href={pageHref(currentPage + 1)}
+                  onClick={goToPage(currentPage + 1)}
+                />
+              </PaginationItem>
+            ) : null}
           </PaginationContent>
         </Pagination>
-      )}
+      ) : null}
     </div>
   );
 }

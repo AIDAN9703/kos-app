@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Map, SlidersHorizontal, X } from "lucide-react";
+import { useState } from "react";
+import { List, Map, SlidersHorizontal, X } from "lucide-react";
 
 import FilterModal from "./FilterModal";
 import { useSearchURL } from "@/features/search/hooks/useSearchURL";
@@ -10,71 +10,89 @@ import {
   getActiveFilterTags,
   removeFilterTag,
 } from "@/features/search/lib/active-filters";
-import { Switch } from "@/shared/components/ui/switch";
+import type { CategoryOption } from "@/features/search/lib/categories";
+import { Button } from "@/shared/components/ui/button";
 
 interface SearchFilterBarProps {
+  categories: CategoryOption[];
   showMap: boolean;
-  onMapToggle: (enabled: boolean) => void;
+  onMapToggle: (on: boolean) => void;
 }
 
-export default function SearchFilterBar({ showMap, onMapToggle }: SearchFilterBarProps) {
+/**
+ * The bar under the site's top bar: Filters, a chip for each filter that's
+ * on (tap one to drop it), and the map switch. One line, always: the chips
+ * scroll sideways instead of wrapping, so the bar's height never changes
+ * under the map.
+ */
+export default function SearchFilterBar({
+  categories,
+  showMap,
+  onMapToggle,
+}: SearchFilterBarProps) {
   const { searchParams, updateSearchParams } = useSearchURL();
-  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const filterCount = useMemo(() => countActiveFilters(searchParams), [searchParams]);
-
-  const activeTags = useMemo(() => getActiveFilterTags(searchParams), [searchParams]);
-
-  const handleRemoveTag = (tagId: string) => {
-    const tag = activeTags.find((t) => t.id === tagId);
-    if (!tag) return;
-    updateSearchParams(removeFilterTag(searchParams, tag));
-  };
+  const filterCount = countActiveFilters(searchParams);
+  const tags = getActiveFilterTags(searchParams);
 
   return (
     <>
-      <div className="relative border-b border-gray-200 bg-white md:sticky md:top-[var(--header-h)] md:z-40">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-2 px-4 py-3 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={() => setIsFilterOpen(true)}
-            className="inline-flex shrink-0 items-center gap-2 rounded-full border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-foreground transition hover:border-gray-300 hover:bg-gray-50"
+      <div className="border-b border-gray-200 bg-white md:sticky md:top-[var(--header-h)] md:z-40">
+        <div className="mx-auto flex h-[var(--filters-h)] max-w-[1600px] items-center gap-2 px-4 sm:px-6 lg:px-8">
+          <Button
+            variant="secondary"
+            size="chip"
+            onClick={() => setFiltersOpen(true)}
+            className="shrink-0"
           >
-            <SlidersHorizontal className="h-4 w-4" />
+            <SlidersHorizontal aria-hidden />
             Filters
-            {filterCount > 0 && (
-              <span className="flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-white">
+            {filterCount > 0 ? (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-semibold text-white">
                 {filterCount}
               </span>
-            )}
-          </button>
+            ) : null}
+          </Button>
 
-          {activeTags.length > 0 && (
-            <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-2 md:flex">
-              {activeTags.map((tag) => (
-                <button
-                  key={tag.id}
-                  type="button"
-                  onClick={() => handleRemoveTag(tag.id)}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm text-foreground transition hover:border-gray-300 hover:bg-gray-100"
+          <ul className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {tags.map((tag) => (
+              <li key={tag.id} className="shrink-0">
+                <Button
+                  variant="secondary"
+                  size="chip"
+                  onClick={() => updateSearchParams(removeFilterTag(searchParams, tag))}
                   aria-label={`Remove filter: ${tag.label}`}
+                  className="max-w-60 font-medium"
                 >
                   <span className="truncate">{tag.label}</span>
-                  <X className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                </button>
-              ))}
-            </div>
-          )}
+                  <X className="text-muted-foreground" aria-hidden />
+                </Button>
+              </li>
+            ))}
+          </ul>
 
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            <Map className="h-4 w-4 text-muted-foreground" />
-            <span className="text-sm font-medium text-foreground">Map view</span>
-            <Switch checked={showMap} onCheckedChange={onMapToggle} aria-label="Toggle map view" />
-          </div>
+          <Button
+            variant={showMap ? "default" : "secondary"}
+            size="chip"
+            onClick={() => onMapToggle(!showMap)}
+            aria-pressed={showMap}
+            className="shrink-0"
+          >
+            {/* On a phone the map takes the list's place, so the button offers the list back. */}
+            {showMap ? <List className="md:hidden" aria-hidden /> : null}
+            <Map className={showMap ? "max-md:hidden" : undefined} aria-hidden />
+            <span className="md:hidden">{showMap ? "List" : "Map"}</span>
+            <span className="max-md:hidden">{showMap ? "Hide map" : "Show map"}</span>
+          </Button>
         </div>
       </div>
 
-      <FilterModal isOpen={isFilterOpen} onClose={() => setIsFilterOpen(false)} />
+      <FilterModal
+        categories={categories}
+        isOpen={filtersOpen}
+        onClose={() => setFiltersOpen(false)}
+      />
     </>
   );
 }

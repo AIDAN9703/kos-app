@@ -13,6 +13,8 @@ const Drawer = ({
 );
 Drawer.displayName = "Drawer";
 
+const DrawerTrigger = DrawerPrimitive.Trigger;
+
 const DrawerPortal = DrawerPrimitive.Portal;
 
 const DrawerOverlay = React.forwardRef<
@@ -77,4 +79,4 @@ const DrawerDescription = React.forwardRef<
 ));
 DrawerDescription.displayName = DrawerPrimitive.Description.displayName;
 
-export { Drawer, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription };
+export { Drawer, DrawerTrigger, DrawerContent, DrawerHeader, DrawerTitle, DrawerDescription };

@@ -1,81 +1,38 @@
-"use client";
-
 import Image from "next/image";
-import { TypeAnimation } from "react-type-animation";
 
-// Pre-compute the sequence once outside component
-const TYPE_SEQUENCE = [
-  "Yacht",
-  5000,
-  "Boat",
-  5000,
-  "Luxury",
-  5000,
-  "Family",
-  5000,
-  "Corporate",
-  5000,
-  "Birthday",
-  3000,
-] as (string | number)[];
-
-// Hero photo crop: lowering the object-position Y% slides the visible
-// content DOWN in the frame — tuned so the boat rides between the headline
-// and the search bar at the Boatsetter-short hero height.
-const FRAME_CLASS = "object-cover object-[center_38%]";
-
+/**
+ * The home page's opener: one photo in a rounded frame, flush under the
+ * nav (which has no line of its own on this page), with the headline over
+ * it. The search pill (HeroSearchDock) is pulled up over the photo's lower
+ * part, which is why the words sit above the middle.
+ */
 export default function HeroSection() {
   return (
-    /* Full-bleed hero, Boatsetter-scale height — well under a viewport so the
-       content below peeks in. */
-    <section
-      className="relative h-[470px] w-full overflow-hidden sm:h-[620px] lg:h-[690px]"
-      aria-label="Hero Section"
-    >
-      {/* Background photo */}
-      <div className="absolute inset-0 z-0">
+    <section className="bg-white px-2.5 sm:px-4" aria-label="Find a boat">
+      <div className="relative isolate h-[540px] overflow-hidden rounded-[1.75rem] bg-primary sm:h-[640px] sm:rounded-[2.25rem] lg:h-[720px]">
         <Image
           src="/images/hero-bg.jpg"
-          alt="Luxury yacht cruising past the Miami skyline"
+          alt="A motor yacht cruising past the Miami skyline"
           fill
-          className={FRAME_CLASS}
           priority
           sizes="100vw"
           quality={85}
+          className="-z-20 object-cover object-[center_38%]"
         />
-        {/* Very subtle darkening at the top and bottom only — keeps the water
-            and boat bright while helping the text read a little better. */}
-        <div className="absolute inset-0 bg-linear-to-b from-black/8 via-transparent to-black/12" />
-      </div>
+        {/* A touch of shade behind the words only; the photo stays bright. */}
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_50%_36%,rgba(4,18,32,0.14),transparent_60%)]"
+        />
 
-      {/* Eyebrow + Headline, centered & lifted above the boat in the photo. */}
-      <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
-        <div className="-translate-y-26 text-center sm:-translate-y-36">
-          {/* Gold eyebrow */}
-          <div className="animate-fade-in-up mb-3 sm:mb-2 flex items-center justify-center gap-3">
-            <span className="text-[0.7rem] font-semibold uppercase tracking-[0.28em] text-white sm:text-xs [text-shadow:0_1px_3px_rgba(0,0,0,0.65),0_2px_14px_rgba(0,0,0,0.8)]">
-              KOS Yachts
-            </span>
-          </div>
-
-          <h1 className="animate-fade-in-up [animation-delay:200ms] font-black leading-[1.02] tracking-tight text-white text-3xl sm:text-5xl md:text-6xl xl:text-7xl [text-shadow:0_2px_12px_rgba(0,0,0,0.4)]">
-            Find Your Perfect
-            <br />
-            <span className="mt-2 inline-block min-h-[1.1em] align-top">
-              <span className="text-white">
-                <TypeAnimation
-                  sequence={TYPE_SEQUENCE}
-                  wrapper="span"
-                  speed={20}
-                  deletionSpeed={30}
-                  repeat={Infinity}
-                  cursor={false}
-                  preRenderFirstString={true}
-                />
-              </span>
-              <span className="text-white"> Experience</span>
-            </span>
+        {/* Bottom padding keeps the words clear of the search pulled up below. */}
+        <div className="flex h-full flex-col items-center justify-center px-5 pb-[10rem] text-center text-white sm:pb-[12rem]">
+          <h1 className="animate-fade-in-up max-w-4xl font-display text-[clamp(2.5rem,7vw,5.75rem)] leading-[1] font-black tracking-[-0.03em] text-balance [text-shadow:0_2px_30px_rgba(0,12,28,0.55),0_1px_4px_rgba(0,12,28,0.35)]">
+            Your day on the water starts here.
           </h1>
+          <p className="animate-fade-in-up mt-4 text-base font-medium text-white/90 [animation-delay:150ms] [text-shadow:0_1px_12px_rgba(0,12,28,0.6)] sm:mt-5 sm:text-xl">
+            Private yacht charters in Miami and beyond.
+          </p>
         </div>
       </div>
     </section>

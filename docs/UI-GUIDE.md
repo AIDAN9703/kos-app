@@ -200,6 +200,13 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   "optional"; `required` a red star. Never a bare `Label` + `space-y-*` div.
   With `htmlFor`, the hint or error has the id `${htmlFor}-message`: point
   the control's `aria-describedby` at it.
+- **The one exception is the floating-label field**, `FloatingInput` and
+  `FloatingTextarea` (`shared/components/ui/floating-field.tsx`): the label
+  rests inside the field and slides up once it is focused or filled, over a
+  single hairline instead of a box. It carries its own label and error, so
+  it takes no `Field`. Use it on open, roomy forms (an inquiry, a sign-up);
+  dense product forms stay with `Field` + `Input`, whose label never moves.
+  `tone="onDark"` is for a navy or photo band.
 - **Group fields with `FieldGroup`** (a title and a hairline above). Two
   fields side by side: `grid gap-4 sm:grid-cols-2`.
 - **A form in a side sheet is `FormSheet`** (`shared/components/FormSheet.tsx`):

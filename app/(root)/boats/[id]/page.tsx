@@ -1,200 +1,166 @@
-import { getPublicBoat, getPublicBoatIds } from "@/features/boats/boat.data";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import BoatDetails from "@/features/listing/components/BoatDetails";
-import { BookingForm } from "@/features/listing/components/booking-form/BookingForm";
-import { MobileBookingDrawer } from "@/features/listing/components/booking-form/MobileBookingDrawer";
-import { ImageGallery } from "@/features/listing/components/sub-components/ImageGallery";
-import { Metadata } from "next";
+
+import BoatDetails, { BOAT_KIND } from "@/features/boat-page/components/BoatDetails";
+import { BoatGallery } from "@/features/boat-page/components/BoatGallery";
+import { BoatQuestionForm } from "@/features/boat-page/components/BoatQuestionForm";
+import { BookingCard } from "@/features/boat-page/components/BookingCard";
+import { MobileBookingBar } from "@/features/boat-page/components/MobileBookingBar";
+import { getPublicBoat, getPublicBoatIds } from "@/features/boats/boat.data";
+import { boatPhotos } from "@/features/boats/domain/boat-api";
+import { getBoatBookingOptions } from "@/features/payments/checkout.data";
 import { formatCents } from "@/shared/money";
 
-// ================================
-// ISR CONFIGURATION
-// ================================
+// Cached for 6 hours. A change to the boat, its rates or its calendar
+// refreshes the page right away (boat.actions.ts).
+export const revalidate = 21600;
 
-// Static generation with ISR - revalidate every 6 hours. Boat edits refresh
-// the page right away (boat.actions.ts).
-export const revalidate = 21600; // 6 hours
-
-// Pre-render featured boats at build time; the rest render on first visit.
+/** The featured boats are built ahead of time; the rest on their first visit. */
 export async function generateStaticParams() {
   try {
     const ids = await getPublicBoatIds({ featuredOnly: true });
     return ids.slice(0, 50).map((id) => ({ id }));
   } catch (error) {
-    console.error("❌ Error generating static params for boats:", error);
-    // Pages will still be generated on-demand via ISR
+    console.error("Couldn't list the boats to build ahead of time:", error);
     return [];
   }
 }
-
-// ================================
-// METADATA GENERATION
-// ================================
-
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}): Promise<Metadata> {
-  try {
-    const { id } = await params;
-    const boat = await getPublicBoat(id);
-
-    if (!boat) {
-      return {
-        title: "Boat Not Found",
-        description: "The requested yacht could not be found.",
-      };
-    }
-
-    // The all-in "from" price (rule 4.1): the cheapest rate with cleaning and the service fee.
-    const priceRange =
-      boat.fromCents !== null ? `From ${formatCents(boat.fromCents, { showZeroCents: false })}` : "Ask for a price";
-
-    const description = `Charter the ${boat.name}, a ${boat.lengthFt}ft ${boat.category}${boat.locationLabel ? ` in ${boat.locationLabel}` : ""}. ${priceRange}. ${boat.description?.substring(0, 100) || ""} Book your luxury yacht experience today.`;
-
-    return {
-      title: `${boat.name} - ${boat.lengthFt}ft ${boat.category} Charter`,
-      description,
-      keywords: [
-        boat.name,
-        boat.category,
-        "yacht charter",
-        "boat rental",
-        boat.locationLabel,
-        "luxury yacht",
-        "Miami yacht charter",
-      ]
-        .filter(Boolean)
-        .join(", "),
-      openGraph: {
-        title: `${boat.name} - Luxury Yacht Charter`,
-        description,
-        images: boat.mainImage
-          ? [
-              {
-                url: boat.mainImage,
-                width: 1200,
-                height: 630,
-                alt: `${boat.name} yacht charter`,
-              },
-            ]
-          : [],
-        type: "website",
-      },
-      twitter: {
-        card: "summary_large_image",
-        title: `${boat.name} - Luxury Yacht Charter`,
-        description,
-        images: boat.mainImage ? [boat.mainImage] : [],
-      },
-      alternates: {
-        canonical: `https://www.kosyachts.com/boats/${boat.id}`,
-      },
-    };
-  } catch (error) {
-    console.error("Error generating metadata for boat:", error);
-    return {
-      title: "Luxury Yacht Charter",
-      description: "Discover luxury yacht charters in Miami with KOS Yachts.",
-    };
-  }
-}
-
-// ================================
-// PAGE COMPONENT
-// ================================
 
 interface BoatPageProps {
   params: Promise<{ id: string }>;
 }
 
-// ================================
+/**
+ * The boat as the page shows it, and what a guest can book on it: read once
+ * for the page and its metadata (both reads are cached per request). The
+ * "from" price is the cheapest length a guest can really book, all in.
+ */
+async function loadBoat(id: string) {
+  const [boat, options] = await Promise.all([getPublicBoat(id), getBoatBookingOptions(id)]);
+  if (!boat) return null;
+  return {
+    boat,
+    booking: options?.bookable ? options : null,
+    title: boat.displayTitle || boat.name,
+    photos: boatPhotos(boat.mainImage, boat.galleryImages),
+  };
+}
+
+export async function generateMetadata({ params }: BoatPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const loaded = await loadBoat(id);
+  if (!loaded) return { title: "Boat not found" };
+  const { boat, booking, title, photos } = loaded;
+
+  const kind = BOAT_KIND[boat.category].toLowerCase();
+  const price =
+    booking?.fromCents != null
+      ? `From ${formatCents(booking.fromCents, { showZeroCents: false })}, service fee included.`
+      : "";
+  const description = [
+    `Charter the ${title}, a ${boat.lengthFt} ft ${kind}${boat.locationLabel ? ` in ${boat.locationLabel}` : ""}.`,
+    price,
+    boat.description?.trim().slice(0, 110) ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const images = photos.slice(0, 1);
+
+  return {
+    title: `${title}: ${boat.lengthFt} ft ${kind} charter`,
+    description,
+    openGraph: { title: `${title} | KOS Yachts`, description, images, type: "website" },
+    twitter: { card: "summary_large_image", title: `${title} | KOS Yachts`, description, images },
+    alternates: { canonical: `https://www.kosyachts.com/boats/${boat.id}` },
+  };
+}
+
 export default async function BoatPage({ params }: BoatPageProps) {
   const { id } = await params;
-  const boat = await getPublicBoat(id);
-  if (!boat) notFound();
+  const loaded = await loadBoat(id);
+  if (!loaded) notFound();
+  const { boat, booking, title, photos } = loaded;
+
+  // What search engines read about the boat (schema.org Product).
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: title,
+    description: boat.description,
+    image: photos[0],
+    brand: { "@type": "Brand", name: "KOS Yachts" },
+    category: BOAT_KIND[boat.category],
+    offers:
+      booking?.fromCents != null
+        ? {
+            "@type": "AggregateOffer",
+            lowPrice: booking.fromCents / 100,
+            priceCurrency: "USD",
+            availability: "https://schema.org/InStock",
+            url: `https://www.kosyachts.com/boats/${boat.id}`,
+          }
+        : undefined,
+    additionalProperty: [
+      { "@type": "PropertyValue", name: "Length", value: `${boat.lengthFt} feet` },
+      { "@type": "PropertyValue", name: "Capacity", value: `${boat.capacity} passengers` },
+      ...(boat.locationLabel
+        ? [{ "@type": "PropertyValue", name: "Location", value: boat.locationLabel }]
+        : []),
+    ],
+  };
 
   return (
     <>
-      {/* JSON-LD Structured Data for SEO */}
       <script
         type="application/ld+json"
+        // The description is written by owners: "<" is escaped so it can't close the script tag.
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "Product",
-            name: boat.name,
-            description: boat.description,
-            image: boat.mainImage,
-            brand: {
-              "@type": "Brand",
-              name: "KOS Yachts",
-            },
-            category: boat.category,
-            // The all-in "from" price the page shows (rule 4.1), not the bare rate.
-            offers:
-              boat.fromCents !== null
-              ? {
-                  "@type": "AggregateOffer",
-                  lowPrice: boat.fromCents / 100,
-                  priceCurrency: "USD",
-                  availability: "https://schema.org/InStock",
-                  url: `https://www.kosyachts.com/boats/${boat.id}`,
-                }
-              : undefined,
-            additionalProperty: [
-              {
-                "@type": "PropertyValue",
-                name: "Length",
-                value: `${boat.lengthFt} feet`,
-              },
-              {
-                "@type": "PropertyValue",
-                name: "Capacity",
-                value: `${boat.capacity} passengers`,
-              },
-              {
-                "@type": "PropertyValue",
-                name: "Location",
-                value: boat.locationLabel || "Contact for details",
-              },
-            ],
-          }),
+          __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
         }}
       />
 
-      <main className="min-h-screen bg-white pb-28 pt-0 sm:pt-6 md:pb-16 lg:pb-0">
-        {/* Full-width image gallery on mobile, constrained on desktop */}
-        <div className="sm:pl-4">
-          <ImageGallery
-            mainImage={boat.mainImage || ""}
-            galleryImages={boat.galleryImages || []}
-            alt={boat.name}
-          />
-        </div>
-
-        {/* Content section */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 sm:py-8 py-4">
-          <div className="grid grid-cols-1 lg:grid-cols-[5fr_3fr] gap-8 xl:gap-10">
-            <div>
-              <BoatDetails boat={boat} />
-            </div>
-
-            {/* Desktop booking form - hidden on mobile, shown on md+ screens */}
-            <aside className="hidden md:block lg:-mt-16 xl:-mt-24 relative z-20">
-              <div className="sticky top-24">
-                <BookingForm boat={boat} />
-              </div>
-            </aside>
+      <div className="bg-background lg:pb-16">
+        <div className="mx-auto flex max-w-[1200px] flex-col md:px-8 md:pt-6">
+          {/* The name sits over the photos on desktop, under them on a phone. */}
+          <h1 className="order-2 px-4 pt-5 text-[26px] leading-8 font-semibold tracking-tight text-foreground md:order-1 md:px-0 md:pt-0 md:pb-5">
+            {title}
+          </h1>
+          <div className="order-1 md:order-2">
+            <BoatGallery images={photos} name={title} />
           </div>
         </div>
 
-        {/* Mobile booking bar - shown on mobile, hidden on md+ screens */}
-        <div className="md:hidden">
-          <MobileBookingDrawer boat={boat} />
+        <div className="mx-auto grid max-w-[1200px] grid-cols-1 gap-x-16 px-4 pt-6 md:px-8 md:pt-10 lg:grid-cols-[minmax(0,1fr)_23.5rem]">
+          <BoatDetails
+            boat={boat}
+            title={title}
+            booking={
+              !booking ? "ask" : booking.rates.every((rate) => rate.instant) ? "instant" : "request"
+            }
+          />
+
+          {/* The booking card rides along beside the details. On a phone it's the bar below. */}
+          <aside className="hidden lg:block">
+            <div className="sticky top-[calc(var(--header-h)+1.5rem)]">
+              {booking ? (
+                <BookingCard options={booking} />
+              ) : (
+                <div className="rounded-card border border-border bg-background p-6 shadow-raised">
+                  <h2 className="text-lg font-semibold text-foreground">Ask about this boat</h2>
+                  <p className="mt-1 mb-5 text-sm leading-6 text-muted-foreground">
+                    {title} isn&apos;t bookable online yet. Tell us what you have in mind and
+                    we&apos;ll reply within 24 hours.
+                  </p>
+                  <BoatQuestionForm boatId={boat.id} boatName={title} />
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
-      </main>
+
+        {/* On a phone the booking card is a bar at the bottom of the screen. */}
+        <MobileBookingBar boatId={boat.id} boatName={title} options={booking} />
+      </div>
     </>
   );
 }

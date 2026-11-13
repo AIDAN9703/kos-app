@@ -1,6 +1,19 @@
 import "server-only";
 
-import { and, asc, count, desc, eq, getTableColumns, ilike, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  getTableColumns,
+  ilike,
+  inArray,
+  isNotNull,
+  or,
+  sql,
+  type SQL,
+} from "drizzle-orm";
 
 import { db, type Tx } from "@/database/client";
 import {
@@ -25,7 +38,6 @@ import {
   type PaginatedBoatsResponse,
   type PublicBoat,
   type PublicBoatAddOn,
-  type PublicBoatRate,
 } from "@/features/boats/boat.types";
 import {
   type BoatAddOnAssignmentInput,
@@ -97,7 +109,9 @@ type ActiveRate = RateFact & { boatId: string; label: string | null };
  * The cheapest active, priced rate's guest price for the boat, in cents (SQL,
  * for filters and sorting). A rate of 0 is no rate (SCHEMA 10), as in allInFromCents.
  */
-const cheapestRateSql = sql<number | null>`(select min(${boatRates.guestPriceCents}) from ${boatRates} where ${boatRates.boatId} = ${boats.id} and ${boatRates.isActive} and ${boatRates.guestPriceCents} > 0)`;
+const cheapestRateSql = sql<
+  number | null
+>`(select min(${boatRates.guestPriceCents}) from ${boatRates} where ${boatRates.boatId} = ${boats.id} and ${boatRates.isActive} and ${boatRates.guestPriceCents} > 0)`;
 
 /**
  * The all-in "from" price in SQL, as allInFromCents works it out: base =
@@ -105,7 +119,9 @@ const cheapestRateSql = sql<number | null>`(select min(${boatRates.guestPriceCen
  * (floor((base × (10000 + bps) + 5000) / 10000) on integers).
  */
 export function fromPriceSql(serviceFeeBps: number): SQL<number | null> {
-  return sql<number | null>`((${cheapestRateSql} + coalesce(${boats.cleaningFeeCents}, 0)) * ${10000 + serviceFeeBps} + 5000) / 10000`;
+  return sql<
+    number | null
+  >`((${cheapestRateSql} + coalesce(${boats.cleaningFeeCents}, 0)) * ${10000 + serviceFeeBps} + 5000) / 10000`;
 }
 
 class BoatService {
@@ -114,9 +130,7 @@ class BoatService {
   // ========================================
 
   /** An active boat's public columns and clock, or null. */
-  async getActiveBoat(
-    id: string
-  ): Promise<Omit<PublicBoat, "rates" | "fromCents" | "boatAddOns"> | null> {
+  async getActiveBoat(id: string): Promise<Omit<PublicBoat, "fromCents" | "boatAddOns"> | null> {
     const [boat] = await db
       .select({
         ...publicBoatColumns,
@@ -124,6 +138,9 @@ class BoatService {
         timezone: regions.timezone,
         make: boatMakes.name,
         model: boatModels.name,
+        // Where the boat is kept, for the page's map; null when no pin is set.
+        latitude: sql<number | null>`ST_Y(${boats.location}::geometry)`.mapWith(Number),
+        longitude: sql<number | null>`ST_X(${boats.location}::geometry)`.mapWith(Number),
       })
       .from(boats)
       .leftJoin(regions, eq(regions.id, boats.regionId))
@@ -151,24 +168,20 @@ class BoatService {
         label: boatRates.label,
       })
       .from(boatRates)
-      .where(and(eq(boatRates.isActive, true), boatIds ? inArray(boatRates.boatId, boatIds) : undefined))
-      .orderBy(asc(boatRates.boatId), asc(boatRates.sortOrder), asc(boatRates.unit), asc(boatRates.quantity));
+      .where(
+        and(eq(boatRates.isActive, true), boatIds ? inArray(boatRates.boatId, boatIds) : undefined)
+      )
+      .orderBy(
+        asc(boatRates.boatId),
+        asc(boatRates.sortOrder),
+        asc(boatRates.unit),
+        asc(boatRates.quantity)
+      );
   }
 
   /** The service fee the "from" prices include (the policy's, rule 4.1). */
   async serviceFeeBps(): Promise<number> {
     return (await getPolicy(db)).serviceFeeBps;
-  }
-
-  /** Rates as guests see them. */
-  publicRates(rates: readonly ActiveRate[]): PublicBoatRate[] {
-    return rates.map((r) => ({
-      id: r.id,
-      unit: r.unit,
-      quantity: r.quantity,
-      guestPriceCents: r.guestPriceCents,
-      label: r.label,
-    }));
   }
 
   /** The version in the boat's feed links (bumped to retire them); null when there's no such boat. */
@@ -234,7 +247,13 @@ class BoatService {
     const conditions = and(eq(boats.active, true), where);
     const [rows, [{ value }]] = await Promise.all([
       // The id breaks ties, so a page never repeats or skips a boat.
-      db.select(cardColumns).from(boats).where(conditions).orderBy(...orderBy, asc(boats.id)).limit(limit).offset(offset),
+      db
+        .select(cardColumns)
+        .from(boats)
+        .where(conditions)
+        .orderBy(...orderBy, asc(boats.id))
+        .limit(limit)
+        .offset(offset),
       db.select({ value: count() }).from(boats).where(conditions),
     ]);
     return { cards: await this.withPrices(rows), totalCount: value };
@@ -253,7 +272,15 @@ class BoatService {
         longitude: sql<number>`ST_X(${boats.location}::geometry)`.mapWith(Number),
       })
       .from(boats)
-      .where(and(inArray(boats.id, cards.map((card) => card.id)), isNotNull(boats.location)));
+      .where(
+        and(
+          inArray(
+            boats.id,
+            cards.map((card) => card.id)
+          ),
+          isNotNull(boats.location)
+        )
+      );
 
     const fromById = new Map(cards.map((card) => [card.id, card.fromCents]));
     return rows.map((row) => ({
@@ -268,7 +295,9 @@ class BoatService {
   }
 
   /** How many active boats each category has, most first. */
-  async getActiveCategoryCounts(): Promise<{ category: (typeof boats.$inferSelect)["category"]; count: number }[]> {
+  async getActiveCategoryCounts(): Promise<
+    { category: (typeof boats.$inferSelect)["category"]; count: number }[]
+  > {
     return db
       .select({ category: boats.category, count: count() })
       .from(boats)
@@ -341,7 +370,12 @@ class BoatService {
     if (filters?.search) {
       const term = `%${filters.search}%`;
       where.push(
-        or(ilike(boats.name, term), makeOrModelLike(term), ilike(boats.locationLabel, term), ilike(boats.description, term))
+        or(
+          ilike(boats.name, term),
+          makeOrModelLike(term),
+          ilike(boats.locationLabel, term),
+          ilike(boats.description, term)
+        )
       );
     }
     if (filters?.active !== undefined) where.push(eq(boats.active, filters.active));
@@ -367,7 +401,9 @@ class BoatService {
           ownerName: ownerAccounts.name,
           ownerIsHouse: ownerAccounts.isHouse,
           listingStatus: boats.listingStatus,
-          fromCents: sql<number | null>`${cheapestRateSql}`.mapWith((v: unknown) => (v == null ? null : Number(v))),
+          fromCents: sql<number | null>`${cheapestRateSql}`.mapWith((v: unknown) =>
+            v == null ? null : Number(v)
+          ),
         })
         .from(boats)
         .leftJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
@@ -379,7 +415,9 @@ class BoatService {
         .select({
           value: count(),
           owners: sql<number>`count(distinct ${boats.ownerAccountId})`.mapWith(Number),
-          fleetOnly: sql<boolean>`coalesce(bool_and(${ownerAccounts.isHouse}), true)`.mapWith(Boolean),
+          fleetOnly: sql<boolean>`coalesce(bool_and(${ownerAccounts.isHouse}), true)`.mapWith(
+            Boolean
+          ),
         })
         .from(boats)
         .leftJoin(ownerAccounts, eq(ownerAccounts.id, boats.ownerAccountId))
@@ -434,7 +472,8 @@ class BoatService {
       ownerIsHouse: boat.ownerIsHouse ?? false,
       rates,
       boatAddOns: offeredAddOns,
-      locationCoordinates: latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null,
+      locationCoordinates:
+        latitude != null && longitude != null ? { lat: latitude, lng: longitude } : null,
     };
   }
 
@@ -472,14 +511,17 @@ class BoatService {
   async updateBoat(id: string, input: UpdateBoatInput): Promise<void> {
     const { boatAddOns: addOnAssignments, locationCoordinates, make, model, ...values } = input;
     // The form always sends both; resolve them only when it does.
-    const catalog = make !== undefined ? await resolveMakeAndModel({ make, model }, { canAdd: true }) : undefined;
+    const catalog =
+      make !== undefined ? await resolveMakeAndModel({ make, model }, { canAdd: true }) : undefined;
     await inTransaction(async (tx) => {
       await tx
         .update(boats)
         .set({
           ...values,
           ...(catalog ? { makeId: catalog.makeId, modelId: catalog.modelId } : {}),
-          ...(locationCoordinates !== undefined ? { location: locationSql(locationCoordinates) } : {}),
+          ...(locationCoordinates !== undefined
+            ? { location: locationSql(locationCoordinates) }
+            : {}),
           updatedAt: new Date(),
         })
         .where(eq(boats.id, id));
@@ -496,7 +538,10 @@ class BoatService {
       await db.delete(boats).where(eq(boats.id, id));
     } catch (error) {
       if (pgErrorCode(error) === "23503") {
-        throw new UserFacingError("This boat has trips, so it can't be deleted. Turn it off instead.", 409);
+        throw new UserFacingError(
+          "This boat has trips, so it can't be deleted. Turn it off instead.",
+          409
+        );
       }
       throw error;
     }
@@ -509,12 +554,17 @@ class BoatService {
   /** Each card's all-in "from" price and its lowest hourly price. */
   private async withPrices(rows: CardRow[]): Promise<BoatCard[]> {
     if (rows.length === 0) return [];
-    const [rates, serviceFeeBps] = [await this.getActiveRates(rows.map((r) => r.id)), await this.serviceFeeBps()];
+    const [rates, serviceFeeBps] = [
+      await this.getActiveRates(rows.map((r) => r.id)),
+      await this.serviceFeeBps(),
+    ];
     const byBoat = new Map<string, ActiveRate[]>();
     for (const rate of rates) byBoat.set(rate.boatId, [...(byBoat.get(rate.boatId) ?? []), rate]);
     return rows.map(({ cleaningFeeCents, ...card }) => {
       const boatRatesList = byBoat.get(card.id) ?? [];
-      const hourly = boatRatesList.filter((r) => r.unit === "HOUR").map((r) => r.guestPriceCents / r.quantity);
+      const hourly = boatRatesList
+        .filter((r) => r.unit === "HOUR")
+        .map((r) => r.guestPriceCents / r.quantity);
       return {
         ...card,
         // region_id_valid (a CHECK on REGION_IDS) makes the column a RegionId.
@@ -564,8 +614,15 @@ class BoatService {
    * Upserts a boat's offered add-ons inside the boat's transaction: updates
    * rows with ids, inserts new ones, deletes those no longer present.
    */
-  private async updateBoatAddOns(tx: Tx, boatId: string, assignments: BoatAddOnAssignmentInput[]): Promise<void> {
-    const existing = await tx.select({ id: boatAddOns.id }).from(boatAddOns).where(eq(boatAddOns.boatId, boatId));
+  private async updateBoatAddOns(
+    tx: Tx,
+    boatId: string,
+    assignments: BoatAddOnAssignmentInput[]
+  ): Promise<void> {
+    const existing = await tx
+      .select({ id: boatAddOns.id })
+      .from(boatAddOns)
+      .where(eq(boatAddOns.boatId, boatId));
     const incomingIds = new Set(assignments.map((a) => a.id).filter(Boolean));
 
     for (const [index, a] of assignments.entries()) {
@@ -583,13 +640,17 @@ class BoatService {
           .set(values)
           .where(and(eq(boatAddOns.id, a.id), eq(boatAddOns.boatId, boatId)));
       } else {
-        await tx.insert(boatAddOns).values({ ...values, boatId, addOnId: a.addOnId, createdAt: new Date() });
+        await tx
+          .insert(boatAddOns)
+          .values({ ...values, boatId, addOnId: a.addOnId, createdAt: new Date() });
       }
     }
 
     const idsToDelete = existing.filter((e) => !incomingIds.has(e.id)).map((e) => e.id);
     if (idsToDelete.length > 0) {
-      await tx.delete(boatAddOns).where(and(eq(boatAddOns.boatId, boatId), inArray(boatAddOns.id, idsToDelete)));
+      await tx
+        .delete(boatAddOns)
+        .where(and(eq(boatAddOns.boatId, boatId), inArray(boatAddOns.id, idsToDelete)));
     }
   }
 }

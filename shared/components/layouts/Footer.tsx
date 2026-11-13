@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import { Instagram, Mail, Phone, MapPin } from "lucide-react";
+import { Instagram } from "lucide-react";
 import { FaYoutube, FaTiktok } from "react-icons/fa";
 import { navigationData } from "@/shared/lib/constants/navigation-data";
 import { CookieSettingsButton } from "@/shared/components/CookieSettingsButton";
@@ -12,6 +12,9 @@ const topLocations =
     .find((i) => i.label === "Explore")
     ?.sections?.find((s) => s.title === "Locations")?.items ?? [];
 
+/** How many destinations the footer lists. */
+const LOCATIONS_SHOWN = 8;
+
 const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   {
     title: "Company",
@@ -21,17 +24,19 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
       { label: "Careers", href: "/careers" },
       { label: "News & blog", href: "/news" },
       { label: "FAQ", href: "/faq" },
-      { label: "Contact", href: "/contact" },
+      { label: "Store", href: "https://kosyachts.myshopify.com/" },
     ],
   },
   {
-    title: "Explore",
+    title: "Charters",
     links: [
       { label: "Search boats", href: "/boats/search" },
       { label: "All experiences", href: "/experiences" },
-      { label: "Term charters", href: "/experiences/term-charters" },
+      { label: "Sandbar days", href: "/experiences/sand-bar" },
+      { label: "Watersports", href: "/experiences/watersports" },
+      { label: "Fishing charters", href: "/experiences/fishing" },
       { label: "Special events", href: "/experiences/special-events" },
-      { label: "Store", href: "https://kosyachts.myshopify.com/" },
+      { label: "Term charters", href: "/experiences/term-charters" },
     ],
   },
   {
@@ -46,7 +51,7 @@ const COLUMNS: { title: string; links: { label: string; href: string }[] }[] = [
   },
   {
     title: "Top locations",
-    links: topLocations.slice(0, 6).map((l) => ({ label: l.label, href: l.href })),
+    links: topLocations.slice(0, LOCATIONS_SHOWN).map((l) => ({ label: l.label, href: l.href })),
   },
 ];
 
@@ -63,102 +68,106 @@ const SOCIALS = [
   { href: "https://www.youtube.com/@Kosyachts", label: "YouTube", icon: FaYoutube },
 ];
 
+/* The footer's three kinds of text: a column's heading, a link, and the small print. */
+const heading = "text-xs font-bold tracking-[0.14em] text-primary uppercase";
+const link = "text-sm text-primary/85 transition-colors hover:text-primary hover:underline";
+const smallPrint = "text-xs text-slate-500 transition-colors hover:text-primary";
+
+/**
+ * The site's footer: four columns of links and a "Connect with us" column,
+ * all in the page's navy on white with room between the lines, then one
+ * quiet row of small print.
+ */
 export default function Footer() {
   return (
-    <footer className="border-t border-gray-200">
-      <div className="mx-auto max-w-[1200px] px-4 py-12 sm:px-8 lg:py-14">
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[260px_1fr] lg:gap-14">
-          {/* Brand + contact */}
-          <div>
-            <Link href="/" className="inline-block rounded-full transition-transform hover:scale-105">
-              <Image
-                src="/icons/transparent-logo.png"
-                alt="KOS Yachts"
-                width={48}
-                height={48}
-                className="rounded-full"
-              />
-            </Link>
-            <div className="mt-5 space-y-2.5">
-              <a
-                href="tel:+13055218877"
-                className="flex items-center gap-2.5 text-sm text-gray-600 transition-colors hover:text-primary"
-              >
-                <Phone className="h-4 w-4 shrink-0 text-primary" />
-                (305) 521-8877
-              </a>
-              <a
-                href="mailto:contact@kosyachts.com"
-                className="flex items-center gap-2.5 text-sm text-gray-600 transition-colors hover:text-primary"
-              >
-                <Mail className="h-4 w-4 shrink-0 text-primary" />
-                contact@kosyachts.com
-              </a>
-              <div className="flex items-center gap-2.5 text-sm text-gray-600">
-                <MapPin className="h-4 w-4 shrink-0 text-primary" />
-                Miami, FL
-              </div>
-            </div>
-          </div>
+    <footer className="border-t border-gray-200 bg-white">
+      <div className="mx-auto max-w-[1200px] px-4 pt-14 pb-8 sm:px-8 lg:pt-20 lg:pb-10">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-12 sm:grid-cols-3 lg:grid-cols-[repeat(4,minmax(0,1fr))_minmax(0,1.3fr)] lg:gap-x-8">
+          {COLUMNS.map((column) => (
+            <nav key={column.title} aria-label={column.title}>
+              <h3 className={heading}>{column.title}</h3>
+              <ul className="mt-5 space-y-3.5">
+                {column.links.map((item) => {
+                  const external = item.href.startsWith("http");
+                  return (
+                    <li key={`${item.label}-${item.href}`}>
+                      <Link
+                        href={item.href}
+                        target={external ? "_blank" : undefined}
+                        rel={external ? "noopener noreferrer" : undefined}
+                        className={link}
+                      >
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          ))}
 
-          {/* Link columns */}
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4 lg:gap-6">
-            {COLUMNS.map((col) => (
-              <div key={col.title}>
-                <h3 className="mb-3.5 text-xs font-semibold uppercase tracking-wider text-primary">{col.title}</h3>
-                <div className="space-y-2.5">
-                  {col.links.map((link) => (
-                    <Link
-                      key={`${link.label}-${link.href}`}
-                      href={link.href}
-                      target={link.href.startsWith("http") ? "_blank" : undefined}
-                      rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}
-                      className="block text-sm text-gray-600 transition-colors hover:text-primary"
-                    >
-                      {link.label}
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            ))}
+          <div className="col-span-2 sm:col-span-1">
+            <h3 className={heading}>Connect with us</h3>
+            <ul className="mt-5 flex gap-2.5">
+              {SOCIALS.map((social) => (
+                <li key={social.label}>
+                  <a
+                    href={social.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={social.label}
+                    className="flex size-10 items-center justify-center rounded-full bg-primary/[0.07] text-primary transition-colors hover:bg-primary hover:text-white"
+                  >
+                    <social.icon className="size-[18px]" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <ul className="mt-7 space-y-3.5">
+              <li>
+                <a href="tel:+13055218877" className={link}>
+                  (305) 521-8877
+                </a>
+              </li>
+              <li>
+                <a href="mailto:contact@kosyachts.com" className={link}>
+                  contact@kosyachts.com
+                </a>
+              </li>
+            </ul>
           </div>
         </div>
 
-        {/* Bottom rail: © + legal on the left, socials on the right. */}
-        <div className="mt-12 border-t border-gray-200 pt-6">
-          <div className="flex flex-col-reverse items-center gap-5 md:flex-row md:justify-between">
-            <div className="flex flex-col items-center gap-2 md:flex-row md:gap-6">
-              <p className="text-sm text-gray-600">
-                &copy; {new Date().getFullYear()} Kings of the Sea Management LLC. All rights reserved.
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-4">
-                {LEGAL_LINKS.map((link) => (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    className="text-sm text-gray-500 transition-colors hover:text-primary"
-                  >
-                    {link.label}
-                  </Link>
-                ))}
-                <CookieSettingsButton className="text-sm text-gray-500 transition-colors hover:text-primary" />
-              </div>
-            </div>
-            <div className="flex items-center gap-2.5">
-              {SOCIALS.map((social) => (
-                <a
-                  key={social.label}
-                  href={social.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 text-gray-600 transition-all hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
-                  aria-label={social.label}
-                >
-                  <social.icon className="h-4 w-4" />
-                </a>
-              ))}
-            </div>
+        {/* Small print: who we are on the left, the legal links on the right. */}
+        <div className="mt-14 flex flex-col gap-6 border-t border-gray-200 pt-7 lg:mt-20 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-3.5">
+            <Link href="/" aria-label="KOS Yachts, home" className="shrink-0 rounded-full">
+              <Image
+                src="/icons/transparent-logo.png"
+                alt=""
+                width={40}
+                height={40}
+                className="size-10 rounded-full"
+              />
+            </Link>
+            <p className="text-xs leading-5 text-slate-500">
+              &copy; {new Date().getFullYear()} Kings of the Sea Management LLC. All rights
+              reserved. <br className="hidden sm:block" />
+              Miami, Florida
+            </p>
           </div>
+          <ul className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            {LEGAL_LINKS.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className={smallPrint}>
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+            <li>
+              <CookieSettingsButton className={smallPrint} />
+            </li>
+          </ul>
         </div>
       </div>
     </footer>

@@ -45,7 +45,7 @@ export function TripAccessHelp({
         <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3">
           <SignOutButton />
           <Button asChild variant="link">
-            <Link href="/contact">Contact us</Link>
+            <Link href="/faq#contact">Contact us</Link>
           </Button>
         </div>
       ) : (

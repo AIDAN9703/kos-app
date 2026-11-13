@@ -47,6 +47,14 @@ export const firstStartSql: SQL<Date | null> = sql<Date | null>`(
   v === null ? null : new Date(v)
 );
 
+/**
+ * isStaffDraft (domain/stages.ts) in SQL: a trip staff saved and haven't sent,
+ * which its guest doesn't see yet. Use it in a query that reads `trip` (not
+ * aliased).
+ */
+export const staffDraftSql: SQL<boolean> = sql<boolean>`(
+  "trip"."stage" = 'REQUESTED' and "trip"."booked_via" = 'STAFF')`;
+
 /** `%text%` for ILIKE, with the wildcards in it taken literally. */
 export function likePattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;

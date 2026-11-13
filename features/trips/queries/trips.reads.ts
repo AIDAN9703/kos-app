@@ -30,7 +30,7 @@ import type { StaffScope } from "@/features/inquiries/inquiry.types";
 import { addDays, localDate, minutesAfterLocalMidnight } from "@/shared/domain/local-time";
 import { RULES, type Policy } from "@/shared/domain/policy";
 import { parseTripRef } from "@/shared/domain/trip-ref";
-import type { TripStage } from "@/shared/domain/values";
+import type { BookedVia, TripStage } from "@/shared/domain/values";
 import { isUuid } from "@/shared/lib/utils/general-utils";
 import { reminderDates, tripMoney } from "@/shared/money";
 import type { TripListFilters, TripRow } from "../trip.types";
@@ -102,6 +102,7 @@ export async function getTripAccess(
 ): Promise<{
   id: string;
   stage: TripStage;
+  bookedVia: BookedVia;
   staffUserId: string | null;
   hiddenUntilPaid: boolean;
   customerId: string;
@@ -113,6 +114,7 @@ export async function getTripAccess(
     .select({
       id: trips.id,
       stage: trips.stage,
+      bookedVia: trips.bookedVia,
       staffUserId: trips.staffUserId,
       hiddenUntilPaid: trips.hiddenUntilPaid,
       customerId: trips.customerId,

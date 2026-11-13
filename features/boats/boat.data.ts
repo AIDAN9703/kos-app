@@ -53,7 +53,6 @@ export const getPublicBoat = cache(async (id: string): Promise<PublicBoat | null
   ];
   return {
     ...boat,
-    rates: boatService.publicRates(rates),
     fromCents: allInFromCents({ rates, cleaningFeeCents: boat.cleaningFeeCents, serviceFeeBps }),
     boatAddOns,
   };

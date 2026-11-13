@@ -8,6 +8,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  not,
   or,
   sql,
   type SQL,
@@ -67,7 +68,7 @@ import type { TripEmailData } from "../trip-email.types";
 import { BUSY_KIND_LABELS, formatBoatWhen } from "../trip-presentation";
 import type { TripBoatRow, TripCostRow, TripLineRow, TripRow } from "../trip.types";
 import { loadTripMoneyFacts, payoutHoldFactsFrom } from "./trip-money.reads";
-import { tripTimezoneSql, uniqueIds } from "./trip-sql";
+import { staffDraftSql, tripTimezoneSql, uniqueIds } from "./trip-sql";
 
 /**
  * Everything getTripPage needs, read in one place. The door turns it into a
@@ -674,13 +675,22 @@ export async function listCalendar(
   return items.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
 }
 
-/** The guest's trips, newest first. Hidden Instant Book trips (still in checkout) are left out. */
+/**
+ * The guest's trips, newest first. Left out: hidden Instant Book trips (still
+ * in checkout) and the team's unsent drafts.
+ */
 export async function listGuestTrips(q: Queryable, customerId: string): Promise<MyTripSummary[]> {
   if (!isUuid(customerId)) return [];
   const tripRows = await q
     .select({ id: trips.id, number: trips.number, stage: trips.stage, timezone: tripTimezoneSql })
     .from(trips)
-    .where(and(eq(trips.customerId, customerId), eq(trips.hiddenUntilPaid, false)));
+    .where(
+      and(
+        eq(trips.customerId, customerId),
+        eq(trips.hiddenUntilPaid, false),
+        not(staffDraftSql)
+      )
+    );
   if (tripRows.length === 0) return [];
   const ids = tripRows.map((t) => t.id);
   const boatRows = await q

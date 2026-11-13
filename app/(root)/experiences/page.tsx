@@ -223,7 +223,7 @@ export default function ExperiencesPage() {
                 className="border-primary text-primary hover:bg-primary hover:text-white font-medium px-8 py-3"
                 asChild
               >
-                <Link href="/contact">Contact Our Team</Link>
+                <Link href="/#request-to-book">Contact Our Team</Link>
               </Button>
             </div>
           </div>

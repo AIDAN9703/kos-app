@@ -10,7 +10,7 @@
 import type { boats } from "@/database/schema";
 import type { ResolvedBoatAddOn } from "@/features/add-ons/add-on.types";
 import type { BoatRateRow } from "@/features/boats/boat-rates.types";
-import type { RateUnit, RegionId } from "@/shared/domain/values";
+import type { RegionId } from "@/shared/domain/values";
 
 type BoatRow = typeof boats.$inferSelect;
 
@@ -51,19 +51,17 @@ export const PUBLIC_BOAT_FIELDS = [
   "turnaroundMinutes",
 ] as const satisfies readonly (keyof BoatRow)[];
 
-/** An active rate as guests see it: a length and its price, never the owner's net. */
-export interface PublicBoatRate {
-  id: string;
-  unit: RateUnit;
-  quantity: number;
-  guestPriceCents: number;
-  label: string | null;
-}
-
 /** An add-on the boat currently offers, at its effective price. */
 export type PublicBoatAddOn = Pick<
   ResolvedBoatAddOn,
-  "id" | "addOnId" | "name" | "description" | "category" | "priceCents" | "isComplimentary" | "imageUrl"
+  | "id"
+  | "addOnId"
+  | "name"
+  | "description"
+  | "category"
+  | "priceCents"
+  | "isComplimentary"
+  | "imageUrl"
 >;
 
 /** A boat's make and model names, from the boat_make / boat_model catalog. */
@@ -78,7 +76,9 @@ export type PublicBoat = Pick<BoatRow, (typeof PUBLIC_BOAT_FIELDS)[number]> &
     regionId: RegionId | null;
     /** The region's time zone: the boat's clock. */
     timezone: string;
-    rates: PublicBoatRate[];
+    /** Where the boat is kept (its pin on the map); null when none is set. */
+    latitude: number | null;
+    longitude: number | null;
     /** The all-in "from" price (rule 4.1); null without a rate. */
     fromCents: number | null;
     boatAddOns: PublicBoatAddOn[];
@@ -87,7 +87,15 @@ export type PublicBoat = Pick<BoatRow, (typeof PUBLIC_BOAT_FIELDS)[number]> &
 /** A listing card: search results, the featured fleet, term charters. */
 export type BoatCard = Pick<
   BoatRow,
-  "id" | "name" | "displayTitle" | "mainImage" | "galleryImages" | "locationLabel" | "capacity" | "lengthFt" | "instantBook"
+  | "id"
+  | "name"
+  | "displayTitle"
+  | "mainImage"
+  | "galleryImages"
+  | "locationLabel"
+  | "capacity"
+  | "lengthFt"
+  | "instantBook"
 > & {
   regionId: RegionId | null;
   /** The all-in "from" price (rule 4.1), in cents; null when the boat has no rate. */
@@ -133,7 +141,16 @@ export interface BoatForAdminSelect {
 /** A row in the admin boats table. */
 export type BoatListItem = Pick<
   BoatRow,
-  "id" | "name" | "category" | "capacity" | "lengthFt" | "active" | "featured" | "mainImage" | "createdAt" | "ownerAccountId"
+  | "id"
+  | "name"
+  | "category"
+  | "capacity"
+  | "lengthFt"
+  | "active"
+  | "featured"
+  | "mainImage"
+  | "createdAt"
+  | "ownerAccountId"
 > & {
   regionId: RegionId | null;
   ownerName: string | null;

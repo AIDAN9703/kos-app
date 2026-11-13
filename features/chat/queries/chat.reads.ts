@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, not, sql, type SQL } from "drizzle-orm";
 import type { Queryable } from "@/database/client";
 import {
   boats,
@@ -9,7 +9,7 @@ import {
   trips,
   users,
 } from "@/database/schema";
-import { tripTimezoneSql } from "@/features/trips/queries/trip-sql";
+import { staffDraftSql, tripTimezoneSql } from "@/features/trips/queries/trip-sql";
 import type { ChatSender, TripStage } from "@/shared/domain/values";
 import { inboxSide, type ChatInbox, type ChatSide } from "../domain/chat-access";
 import { unreadSenders } from "../domain/unread";
@@ -70,6 +70,7 @@ export async function chatTrip(
   guestUserId: string | null;
   assigneeUserId: string | null;
   hidden: boolean;
+  draft: boolean;
   guestName: string;
   timezone: string;
   guestReadAt: Date | null;
@@ -80,6 +81,7 @@ export async function chatTrip(
       guestUserId: customers.userId,
       assigneeUserId: trips.staffUserId,
       hidden: trips.hiddenUntilPaid,
+      draft: staffDraftSql,
       guestName: customers.name,
       timezone: tripTimezoneSql,
       guestReadAt: chatConversations.guest_read_at,
@@ -139,7 +141,8 @@ export function threadQuery(q: Queryable, tripId: string, brokerId: string | nul
 
 /** Whose trips an inbox covers: the guest's own, every trip, or the ones assigned to `userId`. */
 function inboxTrips(inbox: ChatInbox, userId: string): SQL | undefined {
-  if (inbox === "guest") return eq(customers.userId, userId);
+  // The guest's own trips, without the drafts the team hasn't sent them.
+  if (inbox === "guest") return and(eq(customers.userId, userId), not(staffDraftSql));
   return inbox === "assigned" ? eq(trips.staffUserId, userId) : undefined;
 }
 
@@ -259,6 +262,7 @@ export async function tripUpdateFacts(
 ): Promise<{
   stage: TripStage;
   hidden: boolean;
+  draft: boolean;
   timezone: string;
   boatCount: number;
   boatName: string | null;
@@ -268,6 +272,7 @@ export async function tripUpdateFacts(
     .select({
       stage: trips.stage,
       hidden: trips.hiddenUntilPaid,
+      draft: staffDraftSql,
       timezone: tripTimezoneSql,
       // One table selected: the subquery names the trip in full (trip-sql.ts).
       boatCount: sql<number>`(
@@ -300,8 +305,9 @@ export async function tripUpdateFacts(
  * The conversations where one side has lines it hasn't seen, posted since
  * it was last emailed and since `since` (the job's lookback), with what the
  * email needs: the trip, the guest's name and email, and the email of the
- * person the trip is assigned to. A trip still in checkout has none. The job
- * decides with nudgeDue (domain/unread.ts) which are due.
+ * person the trip is assigned to. A trip still in checkout has none, and a
+ * guest is never nudged about a draft the team hasn't sent. The job decides
+ * with nudgeDue (domain/unread.ts) which are due.
  */
 export async function nudgeCandidates(q: Queryable, side: ChatSide, since: Date) {
   // GREATEST skips the marks that are null.
@@ -328,5 +334,11 @@ export async function nudgeCandidates(q: Queryable, side: ChatSide, since: Date)
     .innerJoin(trips, eq(trips.id, chatConversations.trip_id))
     .innerJoin(customers, eq(customers.id, trips.customerId))
     .leftJoin(users, eq(users.id, trips.staffUserId))
-    .where(and(eq(trips.hiddenUntilPaid, false), sql`${oldestUnseen} IS NOT NULL`));
+    .where(
+      and(
+        eq(trips.hiddenUntilPaid, false),
+        side === "guest" ? not(staffDraftSql) : undefined,
+        sql`${oldestUnseen} IS NOT NULL`
+      )
+    );
 }

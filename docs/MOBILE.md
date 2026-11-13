@@ -113,7 +113,7 @@ Busy time only: no names, kinds or notes (ARCHITECTURE 5.6).
 
 ### 2.3a Signed in: `GET` and `PATCH /api/v1/me`
 
-The person the session belongs to, as the website's `/profile` overview and settings show
+The person the session belongs to, as the website's profile (My trips, KOS Club, settings) shows
 them. It's built from the same doors and helpers (`getMyAccount`, `listMyTrips`,
 `summarizeLoyalty`, `buildOverview`, `profileCompletion`), so the app and the site always
 agree. Signed out is a 401.

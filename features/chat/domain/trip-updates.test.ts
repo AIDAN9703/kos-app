@@ -5,6 +5,7 @@ import { TRIP_UPDATE_TYPES, tripUpdateLine, type TripUpdateFacts } from "./trip-
 const facts: TripUpdateFacts = {
   stage: "QUOTED",
   hidden: false,
+  draft: false,
   timezone: "America/New_York",
   boatCount: 1,
   boatName: "Azimut 60",
@@ -143,6 +144,20 @@ describe("tripUpdateLine", () => {
       expect(TRIP_UPDATE_TYPES.has(type), type).toBe(false);
       expect(line({ type, after: { stage: "CONFIRMED", amountCents: 100 } }), type).toBeNull();
     }
+  });
+
+  it("keeps a draft's boat and captain to the team, but not a payment on it", () => {
+    const draft = { stage: "REQUESTED", draft: true } as const;
+    expect(line({ type: EVENT_TYPES.BOAT_SWAPPED }, draft)).toBeNull();
+    expect(
+      line(
+        { type: EVENT_TYPES.CAPTAIN_ASSIGNED, before: {}, after: { captainUserId: "c1" } },
+        draft
+      )
+    ).toBeNull();
+    expect(
+      line({ type: EVENT_TYPES.PAYMENT_RECORDED, after: { amountCents: 50_000 } }, draft)
+    ).toBe("Payment received: $500.00");
   });
 
   it("posts nothing while the trip is still in checkout", () => {

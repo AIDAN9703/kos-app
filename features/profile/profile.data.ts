@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { APIError } from "better-auth/api";
 import { z } from "zod";
 
@@ -40,10 +41,11 @@ import { passwordSchema } from "@/shared/lib/validation/common";
 // READS
 // ============================================================================
 
-export async function getMyAccount(): Promise<AccountUser | null> {
+/** The signed-in person's account. Read once per request: the layout and the page both ask. */
+export const getMyAccount = cache(async (): Promise<AccountUser | null> => {
   const me = await assertSignedIn();
   return profileService.getAccount(me.id);
-}
+});
 
 /**
  * How the person hears from KOS, from their customer record: texts about
@@ -52,7 +54,7 @@ export async function getMyAccount(): Promise<AccountUser | null> {
 export async function getMyContactPreferences(): Promise<ContactPreferences> {
   const me = await assertSignedIn();
   const customer = await findCustomerByUser(db, me.id);
-  if (!customer) return { texts: false, textsStopped: false, marketing: false, hasCustomer: false };
+  if (!customer) return { texts: false, textsStopped: false, marketing: false };
   const marketing =
     customer.marketingConsentAt !== null &&
     (customer.marketingUnsubscribedAt === null ||
@@ -61,7 +63,6 @@ export async function getMyContactPreferences(): Promise<ContactPreferences> {
     texts: customer.smsConsentAt !== null && customer.smsOptedOutAt === null,
     textsStopped: customer.smsOptedOutAt !== null,
     marketing,
-    hasCustomer: true,
   };
 }
 

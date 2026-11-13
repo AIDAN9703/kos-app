@@ -34,7 +34,7 @@ export default function CTASection() {
             </Button>
             {/* Borderless pill — soft grey fill, the site's quiet-button style. */}
             <Button asChild variant="secondary" size="lg" className="h-11 rounded-full px-7">
-              <Link href="/contact">Contact our team</Link>
+              <Link href="/faq#contact">Contact our team</Link>
             </Button>
           </div>
         </div>

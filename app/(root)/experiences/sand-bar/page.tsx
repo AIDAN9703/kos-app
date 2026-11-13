@@ -118,7 +118,7 @@ export default function SandBarPage() {
       heroImage="/images/experiences/whaleharbor.jpg"
       faqs={faqs}
       buttonText="Book Now"
-      buttonLink="/contact"
+      buttonLink="/#request-to-book"
     >
       {/* Sand Bar Services Section */}
       <section className="py-10 md:py-14 bg-white">

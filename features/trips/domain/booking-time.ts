@@ -100,11 +100,6 @@ export function clashes(
   );
 }
 
-/** "14:30" for 870 minutes after midnight. */
-export function minutesToClock(minutes: number): string {
-  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
-}
-
 /** The start times a guest can book on this date for this length, on the boat's clock. */
 export function startTimesFor(
   date: LocalDate,
@@ -129,20 +124,15 @@ export function startTimesFor(
   return out;
 }
 
-/**
- * Busy windows from /api/boats/[id]/availability. Read loosely: the route's
- * rows carry startTime/endTime or startsAt/busyUntil.
- */
+/** The busy windows /api/boats/[id]/availability answers with ({ windows: [{ startsAt, busyUntil }] }). */
 export function parseBusyWindows(json: unknown): BusyWindow[] {
-  const body = (json ?? {}) as Record<string, unknown>;
-  const rows = [body.conflicts, body.windows, body.busy].find(Array.isArray) as
-    | unknown[]
-    | undefined;
+  const rows = (json as { windows?: unknown } | null)?.windows;
+  if (!Array.isArray(rows)) return [];
   const out: BusyWindow[] = [];
-  for (const row of rows ?? []) {
-    const r = (row ?? {}) as Record<string, unknown>;
-    const start = new Date(String(r.startsAt ?? r.startTime ?? ""));
-    const end = new Date(String(r.busyUntil ?? r.endTime ?? r.endsAt ?? ""));
+  for (const row of rows) {
+    const { startsAt, busyUntil } = (row ?? {}) as Record<string, unknown>;
+    const start = new Date(String(startsAt ?? ""));
+    const end = new Date(String(busyUntil ?? ""));
     if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime())) {
       out.push({ startsAt: start, busyUntil: end });
     }
@@ -150,18 +140,20 @@ export function parseBusyWindows(json: unknown): BusyWindow[] {
   return out;
 }
 
-/** Day statuses from /api/boats/[id]/calendar, keyed "YYYY-MM-DD": "busy" days can't be picked. */
+/**
+ * The day statuses /api/boats/[id]/calendar answers with ({ days: [{ date,
+ * status }] }), keyed "YYYY-MM-DD". Only the days that aren't free: a "busy"
+ * day can't be picked, a "partial" one still has room.
+ */
 export function parseDayStatuses(json: unknown): Map<string, "partial" | "busy"> {
-  const body = (json ?? {}) as Record<string, unknown>;
-  const days = Array.isArray(body.days) ? (body.days as unknown[]) : [];
+  const days = (json as { days?: unknown } | null)?.days;
   const out = new Map<string, "partial" | "busy">();
+  if (!Array.isArray(days)) return out;
   for (const day of days) {
-    const d = (day ?? {}) as Record<string, unknown>;
-    const key = String(d.date ?? "").slice(0, 10);
-    const status = String(d.status ?? "");
+    const { date, status } = (day ?? {}) as Record<string, unknown>;
+    const key = String(date ?? "").slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
-    if (status === "busy" || status === "booked" || status === "blocked") out.set(key, "busy");
-    else if (status === "partial") out.set(key, "partial");
+    if (status === "busy" || status === "partial") out.set(key, status);
   }
   return out;
 }

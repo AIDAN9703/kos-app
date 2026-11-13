@@ -26,7 +26,8 @@ levels) is a placeholder until Aidan and Luke sign off (section 8). The app itse
   or a texted code while booking. Everyone KOS deals with is a `customer`. Signing up links
   that record to the login (`customer.user_id`), so someone who booked before joining keeps
   their trips.
-- **KOS Points on `/profile`** (`features/profile/loyalty.ts`). They're worked out from
+- **KOS Points on the KOS Club page, `/profile/club`** (since 2026-11-12; it took the
+  place of the profile's overview). `features/profile/loyalty.ts` works them out from
   trips, never stored: 1 point per dollar paid on completed charters, and 1,000 points =
   $50 credit, redeemed by asking the team. Placeholder terms.
 - **The app** browses boats only (`docs/MOBILE.md`).

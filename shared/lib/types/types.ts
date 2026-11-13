@@ -1,28 +1,6 @@
 import type { BoatCard, BoatLocation } from "@/features/boats/boat.types";
 export type { BoatLocation } from "@/features/boats/boat.types";
 
-export interface LocationData {
-  formatted_address: string;
-  coordinates: {
-    lat: number;
-    lng: number;
-  };
-  viewport?: {
-    ne: { lat: number; lng: number };
-    sw: { lat: number; lng: number };
-  };
-  bounds?: {
-    ne_lat: number;
-    ne_lng: number;
-    sw_lat: number;
-    sw_lng: number;
-  };
-  place_id: string;
-  name: string;
-  raw: google.maps.places.PlaceResult;
-  isValid: boolean;
-}
-
 // Search params type for filtering boats
 export type SearchParamsType = {
   [key: string]: string | string[] | undefined;

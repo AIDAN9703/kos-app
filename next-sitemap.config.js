@@ -18,8 +18,6 @@ module.exports = {
     '/brokers/*',
     // The listing flow (the /list-your-boat landing page itself stays in)
     '/list-your-boat/*',
-    // Landing page redesign mockup (also noindex)
-    '/home-preview',
     // Owner portal invite links
     '/owner-invite/*',
     
@@ -53,7 +51,6 @@ module.exports = {
           '/owner',
           '/brokers',
           '/list-your-boat/',
-          '/home-preview',
           '/owner-invite/',
           '/bookings/',
           '/api/',
@@ -75,7 +72,6 @@ module.exports = {
           '/owner',
           '/brokers',
           '/list-your-boat/',
-          '/home-preview',
           '/owner-invite/',
           '/bookings/',
           '/api/',
@@ -90,7 +86,6 @@ module.exports = {
           '/owner',
           '/brokers',
           '/list-your-boat/',
-          '/home-preview',
           '/owner-invite/',
           '/bookings/',
           '/api/',
@@ -133,7 +128,6 @@ module.exports = {
       
       // Company pages
       '/about-us': { priority: 0.7, changefreq: 'monthly' },
-      '/contact': { priority: 0.8, changefreq: 'monthly' },
       '/kos-yacht-club': { priority: 0.6, changefreq: 'monthly' },
       '/careers': { priority: 0.5, changefreq: 'monthly' },
       

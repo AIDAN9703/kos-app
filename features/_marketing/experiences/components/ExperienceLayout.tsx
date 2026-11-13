@@ -113,7 +113,7 @@ export default function ExperienceLayout({
             
             <div className="mt-8 lg:mt-10 text-left animate-fade-in-up [animation-delay:600ms]">
               <p className="text-gray-600 mb-3 lg:mb-4 font-light text-sm lg:text-base">Still have questions?</p>
-              <Link href="/contact">
+              <Link href="/#request-to-book">
                 <Button variant="secondary" className="group border-primary text-primary hover:bg-primary hover:text-white px-4 lg:px-6 py-2 lg:py-3 font-medium text-sm lg:text-base">
                   Contact Our Support Team
                   <ArrowRight className="ml-2 h-3 w-3 lg:h-4 lg:w-4 transition-transform group-hover:translate-x-1" />

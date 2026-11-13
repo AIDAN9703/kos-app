@@ -46,6 +46,8 @@ export async function updateContactPreferences(
 export async function changePassword(input: profile.ChangePasswordInput): Promise<ActionResult> {
   try {
     await profile.changeMyPassword(input);
+    // A first password changes what the page says about Google, too.
+    revalidatePath("/profile/settings");
     return { success: true, data: null };
   } catch (error) {
     return actionError(error, "We couldn't update your password. Please try again.");

@@ -214,24 +214,21 @@ export const getBoatBookingOptions = cache(
         charterCents,
         serviceFeeCents: feeCents,
         allInCents: base + feeCents,
+        // As checkBoatWindow decides it: Instant Book needs the owner's pay for the length.
+        instant: facts.instantBook && (facts.ownerIsHouse || charter.ownerNetPerUnitCents !== null),
       });
     }
     const insured = facts.insuranceExpiry === null || facts.insuranceExpiry.getTime() > Date.now();
     return {
       boatId: facts.boatId,
-      name: facts.name,
       timezone: facts.timezone,
       capacity: facts.capacity,
-      instantBook: facts.instantBook,
       bookable: facts.regionId !== null && insured && bookable.length > 0,
       turnaroundMinutes: facts.turnaroundMinutes,
-      minRentalHours: facts.minRentalHours,
       advanceNoticeHours: facts.advanceNoticeHours,
       operatingStartMinute: facts.operatingStartMinute,
       operatingEndMinute: facts.operatingEndMinute,
       cleaningFeeCents,
-      serviceFeeBps: policy.serviceFeeBps,
-      depositBps: policy.depositBps,
       rates: bookable,
       fromCents: bookable.length > 0 ? Math.min(...bookable.map((r) => r.allInCents)) : null,
     };

@@ -7,9 +7,9 @@ import type { ApiBoatList } from "@/features/boats/boat-api.types";
 import { liveBoatsQuerySchema } from "@/features/boats/boat-api.validation";
 import { boatService, fromPriceSql } from "@/features/boats/boat.service";
 import { apiRegions, regionNames, toApiBoatList } from "@/features/boats/domain/boat-api";
+import { CATEGORY_LABELS, type CategoryOption } from "@/features/search/lib/categories";
 import { SearchQueryBuilder } from "@/features/search/services/query-builder";
 import { listRegions } from "@/features/settings/queries/regions.reads";
-import type { boats } from "@/database/schema";
 import { parseOrThrow } from "@/shared/lib/errors";
 import type { SearchParamsType, SearchResults } from "@/shared/lib/types/types";
 
@@ -78,21 +78,8 @@ export async function listLiveBoats(raw: unknown): Promise<ApiBoatList> {
   });
 }
 
-const CATEGORY_LABELS: Record<(typeof boats.$inferSelect)["category"], string> = {
-  YACHT: "Yachts",
-  SAILBOAT: "Sailboats",
-  PONTOON: "Pontoon Boats",
-  FISHING: "Fishing Boats",
-  SPEEDBOAT: "Speedboats",
-  HOUSEBOAT: "Houseboats",
-  JET_SKI: "Jet Skis",
-  OTHER: "Other",
-};
-
-/** Categories with active boats, for the search filters. */
-export async function getSearchCategories(): Promise<
-  { category: string; count: number; displayName: string }[]
-> {
+/** The boat types that have live boats, most boats first, for the search filters. */
+export async function getSearchCategories(): Promise<CategoryOption[]> {
   const counts = await boatService.getActiveCategoryCounts();
-  return counts.map((c) => ({ ...c, displayName: CATEGORY_LABELS[c.category] }));
+  return counts.map((c) => ({ ...c, label: CATEGORY_LABELS[c.category] }));
 }

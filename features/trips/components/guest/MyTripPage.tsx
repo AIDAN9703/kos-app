@@ -57,7 +57,7 @@ export function MyTripPage({
   const closed = trip.stage === "LOST" || trip.stage === "CANCELLED";
   const done = closed || trip.stage === "COMPLETED";
   const countdown = done ? null : relativeDeparture(trip, now);
-  const messagesHref = trip.inCheckout ? "/contact" : `/profile/messages/${trip.tripId}`;
+  const messagesHref = trip.inCheckout ? "/faq#contact" : `/profile/messages/${trip.tripId}`;
   const bar = tripBar(trip, { emailVerified: viewer.emailVerified, countdown });
   const captained = trip.boats.some((b) => b.captain !== null);
 

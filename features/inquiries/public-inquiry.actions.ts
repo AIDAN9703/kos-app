@@ -21,15 +21,6 @@ export async function submitGeneralInquiryAction(raw: unknown): Promise<ActionRe
   }
 }
 
-export async function submitContactFormAction(raw: unknown): Promise<ActionResponse<null>> {
-  try {
-    await inquiry.submitContactForm(raw);
-    return { success: true, data: null, message: RECEIVED };
-  } catch (error) {
-    return actionError(error, FALLBACK);
-  }
-}
-
 export async function submitTermCharterInquiryAction(raw: unknown): Promise<ActionResponse<null>> {
   try {
     await inquiry.submitTermCharterInquiry(raw);

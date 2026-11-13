@@ -7,6 +7,7 @@ import HeroSection from "@/features/_marketing/landing/components/HeroSection";
 import LocationsSection from "@/features/_marketing/landing/components/LocationsSection";
 import RequestToBook from "@/features/_marketing/landing/components/RequestToBook";
 import TestimonialsSection from "@/features/_marketing/landing/components/TestimonialsSection";
+import HeroGallery from "@/features/_marketing/landing/components/HeroGallery";
 import HeroSearchDock from "@/features/_marketing/landing/components/HeroSearchDock";
 import { getTestimonials } from "@/features/_marketing/landing/actions/testimonials";
 import { getFeaturedBoats } from "@/features/boats/boat.data";
@@ -45,9 +46,10 @@ async function HomeContent() {
     <>
       <HeroSection />
       <HeroSearchDock />
+      <HeroGallery />
 
-      {/* pt separates the first section from the hero's chip row. */}
-      <div className="w-full max-w-[1200px] mx-auto px-4 pt-16 sm:px-8 sm:pt-14">
+      {/* pt separates the first section from the hero's photo strip. */}
+      <div className="w-full max-w-[1200px] mx-auto px-4 pt-14 sm:px-8 sm:pt-16">
         {featuredBoats.length > 0 && <FeaturedFleet boats={featuredBoats} />}
 
         <ClientsShowcase />

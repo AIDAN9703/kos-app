@@ -72,7 +72,7 @@ export default function ServicesPage() {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button asChild className="rounded-full px-7">
-                <Link href="/contact">Talk to our team</Link>
+                <Link href="/faq#contact">Talk to our team</Link>
               </Button>
               <Button asChild variant="secondary" className="rounded-full px-7">
                 <Link href="/list-your-boat">List your boat</Link>
@@ -169,7 +169,7 @@ export default function ServicesPage() {
             asChild
             className="shrink-0 rounded-full bg-gold px-7 text-dark-bg hover:bg-gold-glow"
           >
-            <Link href="/contact">Talk to our team</Link>
+            <Link href="/faq#contact">Talk to our team</Link>
           </Button>
         </div>
       </section>

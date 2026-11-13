@@ -17,7 +17,7 @@ interface ProfileIdentityProps {
   roles: ProfileRoles;
 }
 
-/** Who's signed in, at the top of the desktop rail: photo or initials, the name, and their roles. */
+/** Who's signed in, at the top of the desktop rail: photo or initials, the name, the email they sign in with, and their roles. */
 export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
   const name = displayName(account.firstName, account.lastName, account.email);
   const roleChips = [
@@ -32,7 +32,12 @@ export function ProfileIdentity({ account, roles }: ProfileIdentityProps) {
     <div className="px-3">
       <div className="flex items-center gap-3">
         <Monogram name={name} src={account.profileImage} />
-        <p className="min-w-0 truncate text-body font-semibold">{name}</p>
+        <div className="min-w-0">
+          <p className="truncate text-body font-semibold">{name}</p>
+          {name === account.email ? null : (
+            <p className="truncate text-meta text-muted-foreground">{account.email}</p>
+          )}
+        </div>
       </div>
       {roleChips.length > 0 ? (
         <ul className="mt-3 flex flex-wrap gap-1.5">

@@ -7,7 +7,7 @@ import { ArrowLink } from "@/features/profile/components/ArrowLink";
 
 /**
  * Help with this trip, under the price card with no box: message the team
- * (the contact form during checkout), call, the Help Center, then how to
+ * (the team's email and phone during checkout), call, the Help Center, then how to
  * change or cancel.
  */
 export function HelpCard({

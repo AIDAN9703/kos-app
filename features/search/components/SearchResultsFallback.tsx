@@ -1,63 +1,40 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 
-import { Button } from "@/shared/components/ui/button";
 import { useSearchURL } from "@/features/search/hooks/useSearchURL";
+import { Button } from "@/shared/components/ui/button";
+import { navigationData } from "@/shared/lib/constants/navigation-data";
 
-const POPULAR_DESTINATIONS = [
-  {
-    name: "Miami",
-    params:
-      "near=Miami%2C%20FL%2C%20USA&ne_lat=25.8550&ne_lng=-80.1200&sw_lat=25.7090&sw_lng=-80.3200",
-  },
-  {
-    name: "Fort Lauderdale",
-    params: "near=Fort%20Lauderdale%2C%20FL%2C%20USA",
-  },
-  {
-    name: "Naples",
-    params: "near=Naples%2C%20FL%2C%20USA",
-  },
-] as const;
+/* The same destinations the site's menu and footer link, each with its
+   area, so a place offered here searches that place. */
+const PLACES = (
+  navigationData.main
+    .find((item) => item.label === "Explore")
+    ?.sections?.find((section) => section.title === "Locations")?.items ?? []
+).slice(0, 4);
 
+/** The search found nothing: a way back to every boat, and a few places to try. */
 export default function SearchResultsFallback() {
-  const { clearSearchParams } = useSearchURL();
-  const router = useRouter();
+  const { searchParams, clearSearchParams } = useSearchURL();
+  const filtered = [...searchParams.keys()].some((key) => !["page", "map", "sort"].includes(key));
 
   return (
     <div className="py-16 text-center">
-      <h3 className="mb-2 text-xl font-semibold text-foreground">
-        No boats match your search
-      </h3>
-      <p className="mx-auto mb-8 max-w-md text-sm text-muted-foreground">
-        Try adjusting your filters or exploring a popular destination.
+      <h2 className="text-xl font-semibold text-primary">No boats match that search</h2>
+      <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+        Try fewer filters, or one of these places.
       </p>
-
-      <div className="mb-10 flex flex-col justify-center gap-3 sm:flex-row">
-        <Button onClick={clearSearchParams} className="rounded-full">
-          Clear all filters
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => window.history.back()}
-          className="rounded-full"
-        >
-          Go back
-        </Button>
-      </div>
-
-      <p className="mb-3 text-sm text-muted-foreground">Popular destinations</p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {POPULAR_DESTINATIONS.map((dest) => (
-          <button
-            key={dest.name}
-            type="button"
-            onClick={() => router.push(`/boats/search?${dest.params}`)}
-            className="rounded-full border border-gray-200 px-4 py-2 text-sm font-medium text-foreground transition hover:border-gray-300 hover:bg-gray-50"
-          >
-            {dest.name}
-          </button>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        {filtered ? (
+          <Button size="chip" onClick={clearSearchParams}>
+            Clear all filters
+          </Button>
+        ) : null}
+        {PLACES.map((place) => (
+          <Button key={place.href} asChild variant="secondary" size="chip">
+            <Link href={place.href}>{place.label}</Link>
+          </Button>
         ))}
       </div>
     </div>

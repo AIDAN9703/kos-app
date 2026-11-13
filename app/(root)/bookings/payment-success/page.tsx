@@ -37,7 +37,7 @@ export default async function OldPaymentSuccessPage({
           <Link href="/profile/trips">My trips</Link>
         </Button>
         <Button asChild variant="secondary" className="rounded-full px-6">
-          <Link href="/contact">Contact us</Link>
+          <Link href="/faq#contact">Contact us</Link>
         </Button>
       </div>
     </main>

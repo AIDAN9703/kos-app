@@ -13,7 +13,7 @@ import { boatCategoryEnum } from "@/database/schema/enums";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { Button } from "@/shared/components/ui/button";
-import { CustomPlacesAutocomplete } from "@/shared/components/ui/custom-places-autocomplete";
+import { PlacesAutocomplete } from "@/shared/components/ui/places-autocomplete";
 import {
   Dialog,
   DialogContent,
@@ -624,7 +624,6 @@ function LocationRow({
   onSave: (patch: Record<string, unknown>) => Promise<ActionResponse<unknown>>;
   readOnly: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   return (
     <EditRow
       readOnly={readOnly}
@@ -647,23 +646,9 @@ function LocationRow({
             />
           </RowField>
           <RowField label="Map point">
-            <CustomPlacesAutocomplete
-              onPlaceSelected={(place) => {
-                set({
-                  label: d.label || place.formatted_address,
-                  point: { lat: place.coordinates.lat, lng: place.coordinates.lng },
-                });
-                setOpen(false);
-              }}
+            <PlacesAutocomplete
+              onPick={(place) => set({ label: d.label || place.label, point: place.location })}
               placeholder="Search for the marina"
-              defaultValue=""
-              types={["establishment", "geocode"]}
-              isOpen={open}
-              onFocus={() => setOpen(true)}
-              onBlur={() => setTimeout(() => setOpen(false), 150)}
-              className="w-full"
-              // The suggestions list is placed against this box, so it opens under the input.
-              containerClassName="relative w-full"
             />
             <span className="text-xs text-muted-foreground tabular-nums">
               {d.point

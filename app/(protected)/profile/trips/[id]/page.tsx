@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { getThread } from "@/features/chat/chat.data";
 import { MyTripPage } from "@/features/trips/components/guest/MyTripPage";
@@ -5,6 +6,8 @@ import { TripAccessHelp } from "@/features/trips/components/guest/TripAccessHelp
 import { getMyTrip, returnFromCheckout } from "@/features/trips/my-trips.data";
 import type { CheckoutReturn, MyTripVM } from "@/features/trips/my-trips.types";
 import { AccessDenied } from "@/shared/lib/errors";
+
+export const metadata: Metadata = { title: "Your trip" };
 
 /** The trip and, back from Stripe, what the return found; null when it isn't the guest's. */
 async function load(

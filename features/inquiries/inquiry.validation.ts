@@ -3,8 +3,8 @@ import { emailSchema, phoneRequiredSchema } from "@/shared/lib/validation/common
 
 /**
  * Shared inquiry validation schemas
- * Single source of truth for all inquiry forms (Request to Book, Term Charter,
- * boat page). Consumed by features/inquiries/public-inquiry.data.ts.
+ * Single source of truth for the website's inquiry forms (Request to Book,
+ * Term Charter). Consumed by features/inquiries/public-inquiry.data.ts.
  */
 
 /** Base contact fields - shared across all inquiry types */

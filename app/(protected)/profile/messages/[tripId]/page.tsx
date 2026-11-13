@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { getInbox, getThread } from "@/features/chat/chat.data";
@@ -6,6 +7,8 @@ import { GuestInboxList } from "@/features/chat/components/GuestInboxList";
 import { myTripHref } from "@/features/profile/trip-presentation";
 import { getMyTrip } from "@/features/trips/my-trips.data";
 import { AccessDenied } from "@/shared/lib/errors";
+
+export const metadata: Metadata = { title: "Messages" };
 
 /**
  * One trip's conversation with the KOS team, beside the guest's other

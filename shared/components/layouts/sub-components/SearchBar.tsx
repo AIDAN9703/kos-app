@@ -1,148 +1,237 @@
 "use client";
 
-import { useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { Search, MapPin } from "lucide-react";
-import { useSearchStore } from "@/features/search/store/useSearchStore";
-import { CustomPlacesAutocomplete } from "@/shared/components/ui/custom-places-autocomplete";
-import { LocationData } from "@/shared/lib/types/types";
-import { useRouter } from "next/navigation";
-import { useToast } from "@/shared/lib/hooks/use-toast";
-import { parseStringParam } from "@/shared/lib/utils/search-params-utils";
+import { useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Minus, Plus, Search } from "lucide-react";
+import {
+  PlacesAutocomplete,
+  type PickedPlace,
+  type PlacesAutocompleteHandle,
+} from "@/shared/components/ui/places-autocomplete";
+import { Popover, PopoverContent, PopoverTrigger } from "@/shared/components/ui/popover";
+import { parseNumberParam, parseStringParam } from "@/shared/lib/utils/search-params-utils";
 import { cn } from "@/shared/lib/utils/general-utils";
 
 interface SearchBarProps {
-  variant?: "default" | "compact";
-  /** "slim" tightens the default variant (docked navbar state) — heights
-      animate, so flipping size mid-scroll reads as a smooth shrink. */
-  size?: "default" | "slim";
+  /**
+   * "hero" is the big pill on the home page's photo. "bar" is the same pill
+   * at the top bar's height: in the site's top bar, and on the home page once
+   * the hero's search has docked.
+   */
+  size?: "hero" | "bar";
 }
 
-export default function SearchBar({ variant = "default", size = "default" }: SearchBarProps) {
-  const [isFocused, setIsFocused] = useState(false);
-  const searchParams = useSearchParams();
+const RESULTS_PATH = "/boats/search";
+/** The URL's place: its name and the box searched. */
+const PLACE_KEYS = ["near", "ne_lat", "ne_lng", "sw_lat", "sw_lng", "zoom_level"] as const;
+/** The most guests the stepper goes to; past it, people filter on the results page. */
+const MAX_GUESTS = 30;
 
-  // Only use Zustand for temporary autocomplete state (selectedPlace)
-  // URL params are the source of truth for the actual search value
-  const { setSelectedPlace } = useSearchStore();
+/** The location input with no box of its own: the pill around it is the box. */
+const bareInput =
+  "w-full border-0 bg-transparent p-0 text-black outline-none placeholder:text-slate-500";
+const stepper =
+  "flex size-9 items-center justify-center rounded-full bg-secondary text-secondary-foreground transition-colors hover:bg-secondary-hover disabled:opacity-40";
 
+/**
+ * The search as the results page has it now (its place's name, its group
+ * size), and how to open the results for a new one. On the results page a
+ * new search keeps the other filters; from anywhere else it starts clean.
+ */
+function useBoatSearch() {
   const router = useRouter();
-  const { toast } = useToast();
+  const searchParams = useSearchParams();
+  const onResults = usePathname() === RESULTS_PATH;
 
-  // Read current location directly from URL params (single source of truth)
-  const currentLocation = parseStringParam(searchParams.get("near")) || "";
+  const near = (onResults && parseStringParam(searchParams.get("near"))) || "";
+  const guests = (onResults && parseNumberParam(searchParams.get("passengers"))) || 0;
 
-  // Extract navigation logic to reusable function
-  const navigateToSearch = (place: google.maps.places.PlaceResult) => {
-    if (place.geometry?.viewport) {
-      const viewport = place.geometry.viewport;
-      const currentParams = new URLSearchParams(searchParams.toString());
-
-      // Update location params
-      currentParams.set("near", place.formatted_address || "");
-      currentParams.set("ne_lat", viewport.getNorthEast().lat().toString());
-      currentParams.set("ne_lng", viewport.getNorthEast().lng().toString());
-      currentParams.set("sw_lat", viewport.getSouthWest().lat().toString());
-      currentParams.set("sw_lng", viewport.getSouthWest().lng().toString());
-      currentParams.set("zoom_level", "13");
-      // Reset to page 1 when location changes
-      currentParams.set("page", "1");
-
-      router.push(`/boats/search?${currentParams.toString()}`);
+  /** `place`: a new one, "none" to search everywhere, or "same" to leave it as it is. */
+  function search(place: PickedPlace | "none" | "same", group: number) {
+    const params = new URLSearchParams(onResults ? searchParams.toString() : "");
+    if (place !== "same") PLACE_KEYS.forEach((key) => params.delete(key));
+    if (typeof place === "object") {
+      params.set("near", place.label);
+      params.set("ne_lat", String(place.bounds.ne_lat));
+      params.set("ne_lng", String(place.bounds.ne_lng));
+      params.set("sw_lat", String(place.bounds.sw_lat));
+      params.set("sw_lng", String(place.bounds.sw_lng));
+      params.set("zoom_level", "13");
     }
-  };
+    if (group > 0) params.set("passengers", String(group));
+    else params.delete("passengers");
+    params.set("page", "1");
+    router.push(`${RESULTS_PATH}?${params.toString()}`);
+  }
 
-  const handlePlaceSelected = (locationData: LocationData) => {
-    if (locationData.raw) {
-      setSelectedPlace(locationData.raw);
-      navigateToSearch(locationData.raw);
-    }
-  };
+  return { near, guests, search };
+}
 
-  const handleLocationError = (errorMessage: string) => {
-    toast({
-      title: "Location Error",
-      description: errorMessage,
-      variant: "destructive",
-    });
-  };
+/**
+ * The site's one search: a pill in two parts, where and who, then a Search
+ * button. It waits for its button, so the group can be set after the place,
+ * and searching with nothing filled in opens the whole fleet. On the results
+ * page it starts from the search already made.
+ */
+export default function SearchBar({ size = "hero" }: SearchBarProps) {
+  const current = useBoatSearch();
+  const bar = size === "bar";
+  const field = useRef<PlacesAutocompleteHandle>(null);
+  /** The place picked since the last search. */
+  const [place, setPlace] = useState<PickedPlace | null>(null);
+  /** What's been typed in Where since the last search; null while it's untouched. */
+  const [typed, setTyped] = useState<string | null>(null);
+  /** 0 is any size of group. */
+  const [guests, setGuests] = useState(current.guests);
+  /** Search was pressed on typed text: the suggestion being picked runs the search when it lands. */
+  const searchOnPick = useRef(false);
 
-  // Handler for manual form submission (search button click)
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
+  // The results changed under the bar (a new search, a chip removed): start from them again.
+  const made = `${current.near}|${current.guests}`;
+  const [seen, setSeen] = useState(made);
+  if (made !== seen) {
+    setSeen(made);
+    setPlace(null);
+    setTyped(null);
+    setGuests(current.guests);
+  }
 
-    // Get selected place from Zustand (temporary autocomplete state)
-    const { selectedPlace } = useSearchStore.getState();
-
-    if (!selectedPlace) {
-      toast({
-        title: "Invalid Location",
-        description: "Please select a valid location from the suggestions",
-        variant: "destructive",
-      });
+  function submit() {
+    if (place) return current.search(place, guests);
+    if (typed === null) return current.search("same", guests);
+    // Typed but not picked: take the suggestion on offer rather than drop the text.
+    if (field.current?.pickSuggested()) {
+      searchOnPick.current = true;
       return;
     }
+    // Emptied: everywhere. Text no place matches: the place stays as it was.
+    current.search(typed.trim() === "" ? "none" : "same", guests);
+  }
 
-    navigateToSearch(selectedPlace);
-  };
-
-  const isCompact = variant === "compact";
-  const isSlim = size === "slim" && !isCompact;
+  const partName = cn(
+    "block text-xs leading-4 font-bold text-primary transition-all duration-300",
+    bar && "h-0 overflow-hidden opacity-0"
+  );
 
   return (
-    <div
+    <form
+      role="search"
       className={cn(
-        "w-full max-w-full"
+        "relative flex w-full items-center rounded-full border bg-white transition-[height,box-shadow] duration-300",
+        bar
+          ? "h-12 border-gray-300"
+          : "h-[60px] border-gray-200 shadow-[0_8px_28px_-10px_rgba(15,30,45,0.3)] sm:h-[68px]"
       )}
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
     >
-      <form
+      {/* The whole part is the click target; the list hangs from the pill, not from the input. */}
+      <div
         className={cn(
-          "relative flex items-center rounded-full border border-gray-200",
-          isCompact ? "bg-gray-50" : isSlim ? "border-gray-300 bg-white" : "bg-white shadow-md"
+          "flex h-full min-w-0 flex-1 cursor-text flex-col justify-center rounded-full pr-3 transition-colors hover:bg-primary/[0.04]",
+          bar ? "pl-5" : "pl-6 sm:pl-8"
         )}
-        onSubmit={handleSubmit}
+        onClick={() => field.current?.focus()}
       >
-        <div className="flex-shrink-0 pl-3.5">
-          <MapPin size={isCompact ? 18 : 22} className="text-slate-500" />
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <CustomPlacesAutocomplete
-            onPlaceSelected={handlePlaceSelected}
-            onError={handleLocationError}
-            placeholder={isCompact ? "Search location..." : "Where can we take you?"}
-            className={cn(
-              "w-full border-0 bg-transparent px-2 font-normal text-black placeholder:text-slate-500 shadow-none outline-none ring-0 ring-offset-0 focus:border-0 focus:outline-none focus:ring-0 focus-visible:border-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:ring-offset-0",
-              isCompact
-                ? "h-10 min-h-10 text-sm leading-normal"
-                : isSlim
-                  ? "h-12 text-base transition-[height] duration-300"
-                  : "h-10 text-base transition-none sm:h-14 md:text-lg"
-            )}
-            containerClassName="w-full"
-            defaultValue={currentLocation}
-            isOpen={isFocused}
-            onFocus={() => setIsFocused(true)}
-            onBlur={() => setTimeout(() => setIsFocused(false), 200)}
-          />
-        </div>
-
-        <button
-          type="submit"
-          className={cn(
-            "flex flex-shrink-0 items-center justify-center rounded-full bg-primary text-white transition-colors hover:bg-primary/90",
-            isCompact
-              ? "m-1.5 h-8 w-8"
-              : isSlim
-                ? "m-1.5 h-10 gap-1.5 px-4 text-sm font-semibold transition-all duration-300 sm:px-5"
-                : "m-1.5 h-10 gap-2 px-4 text-sm font-semibold transition-none sm:m-2 sm:h-14 sm:px-7 sm:text-base"
+        <span className={partName}>Where</span>
+        <PlacesAutocomplete
+          handle={field}
+          areasOnly
+          value={current.near}
+          onPick={(picked) => {
+            setPlace(picked);
+            if (!searchOnPick.current) return;
+            searchOnPick.current = false;
+            current.search(picked, guests);
+          }}
+          onEdit={(text) => {
+            searchOnPick.current = false;
+            setPlace(null);
+            setTyped(text);
+          }}
+          placeholder="Search destinations"
+          ariaLabel="Where"
+          className="w-full"
+          inputClassName={cn(
+            bareInput,
+            "h-6",
+            bar ? "text-sm sm:text-[15px]" : "text-[15px] sm:text-base"
           )}
-          aria-label="Search"
-        >
-          <Search size={isCompact ? 18 : 20} />
-          {!isCompact && <span className="hidden sm:inline">Search</span>}
-        </button>
-      </form>
-    </div>
+          listClassName="right-auto mt-3 w-[26rem] max-w-[calc(100vw-2rem)] rounded-3xl p-2"
+        />
+      </div>
+
+      <span aria-hidden className="hidden h-8 w-px shrink-0 bg-gray-200 sm:block" />
+
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            className={cn(
+              "hidden h-full shrink-0 flex-col justify-center rounded-full text-left transition-colors hover:bg-primary/[0.04] sm:flex",
+              bar ? "w-32 px-5" : "w-40 px-6 lg:w-44"
+            )}
+          >
+            <span className={partName}>Who</span>
+            <span
+              className={cn(
+                "block h-6 leading-6",
+                bar ? "text-sm sm:text-[15px]" : "text-[15px] sm:text-base",
+                guests > 0 ? "text-black" : "text-slate-500"
+              )}
+            >
+              {guests > 0 ? `${guests} guest${guests === 1 ? "" : "s"}` : "Add guests"}
+            </span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" sideOffset={12} className="w-64 rounded-3xl p-5">
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-[15px] font-semibold text-primary">Guests</span>
+            <span className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setGuests((n) => Math.max(n - 1, 0))}
+                disabled={guests === 0}
+                aria-label="Fewer guests"
+                className={stepper}
+              >
+                <Minus className="size-4" aria-hidden />
+              </button>
+              <span
+                className="w-6 text-center text-base font-semibold tabular-nums"
+                aria-live="polite"
+              >
+                {guests}
+              </span>
+              <button
+                type="button"
+                onClick={() => setGuests((n) => Math.min(n + 1, MAX_GUESTS))}
+                disabled={guests === MAX_GUESTS}
+                aria-label="More guests"
+                className={stepper}
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
+            </span>
+          </div>
+        </PopoverContent>
+      </Popover>
+
+      <button
+        type="submit"
+        className={cn(
+          "flex shrink-0 items-center justify-center gap-2 rounded-full bg-primary font-semibold text-white transition-all duration-300 hover:bg-primary-hover",
+          bar
+            ? "m-1.5 h-9 px-4 text-sm sm:px-5"
+            : "m-2 size-11 text-base sm:h-[52px] sm:w-auto sm:px-7"
+        )}
+        aria-label="Search"
+      >
+        <Search size={bar ? 18 : 20} aria-hidden />
+        <span className="hidden sm:inline">Search</span>
+      </button>
+    </form>
   );
 }

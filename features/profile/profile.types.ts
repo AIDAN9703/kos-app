@@ -36,8 +36,6 @@ export interface ContactPreferences {
   textsStopped: boolean;
   /** Marketing email: consent newer than any unsubscribe. */
   marketing: boolean;
-  /** They have a customer record (a trip, an inquiry, or a verified email). */
-  hasCustomer: boolean;
 }
 
 export interface ProfileOverview {

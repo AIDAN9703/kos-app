@@ -1,5 +1,10 @@
 import { StageError } from "@/shared/lib/errors";
-import { BOOKED_STAGES, DATE_HOLDING_STAGES, type TripStage } from "@/shared/domain/values";
+import {
+  BOOKED_STAGES,
+  DATE_HOLDING_STAGES,
+  type BookedVia,
+  type TripStage,
+} from "@/shared/domain/values";
 import type { Cents } from "@/shared/money/types";
 
 /**
@@ -65,4 +70,14 @@ export function holdsDates(stage: TripStage): boolean {
 /** Requested or Quoted: open, not booked yet. A broker may still change their own (trip:draft). */
 export function isDraftStage(stage: TripStage): boolean {
   return stage === "REQUESTED" || stage === "QUOTED";
+}
+
+/**
+ * A trip staff saved and haven't sent yet. It's the team's working copy: its
+ * guest sees nothing of it (their trips, its page, its messages) until the
+ * quote goes. A guest's own request is Requested too, and theirs to see.
+ * staffDraftSql (queries/trip-sql.ts) is the same rule in SQL.
+ */
+export function isStaffDraft(trip: { stage: TripStage; bookedVia: BookedVia }): boolean {
+  return trip.stage === "REQUESTED" && trip.bookedVia === "STAFF";
 }

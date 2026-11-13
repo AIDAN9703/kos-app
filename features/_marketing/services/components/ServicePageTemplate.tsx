@@ -78,7 +78,7 @@ export function ServicePageTemplate({
             </p>
             <div className="mt-8">
               <Button asChild className="w-full rounded-full px-7 sm:w-auto">
-                <Link href="/contact">Talk to our team</Link>
+                <Link href="/faq#contact">Talk to our team</Link>
               </Button>
             </div>
           </div>
@@ -137,7 +137,7 @@ export function ServicePageTemplate({
                   </a>{" "}
                   or{" "}
                   <Link
-                    href="/contact"
+                    href="/faq#contact"
                     className="font-semibold text-primary underline-offset-4 hover:underline"
                   >
                     send us a message
@@ -193,7 +193,7 @@ export function ServicePageTemplate({
           </div>
           <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
             <Button asChild className="rounded-full bg-gold px-7 text-dark-bg hover:bg-gold-glow">
-              <Link href="/contact">Talk to our team</Link>
+              <Link href="/faq#contact">Talk to our team</Link>
             </Button>
             <Button
               asChild

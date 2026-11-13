@@ -9,6 +9,9 @@ const Popover = PopoverPrimitive.Root;
 
 const PopoverTrigger = PopoverPrimitive.Trigger;
 
+/** What the popover hangs from, when that isn't the thing that opens it (a group of fields). */
+const PopoverAnchor = PopoverPrimitive.Anchor;
+
 function PopoverContent({
   className,
   align = "center",
@@ -34,4 +37,4 @@ function PopoverContent({
   );
 }
 
-export { Popover, PopoverTrigger, PopoverContent };
+export { Popover, PopoverAnchor, PopoverTrigger, PopoverContent };
