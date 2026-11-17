@@ -8,13 +8,15 @@ describe("toggleAssignableRole", () => {
   });
 
   it("unticks Super admin with Admin, and leaves Admin when only Super admin goes", () => {
-    expect(toggleAssignableRole(["admin", "superadmin", "broker"], "admin")).toEqual(["broker"]);
+    expect(toggleAssignableRole(["admin", "superadmin"], "admin")).toEqual([]);
     expect(toggleAssignableRole(["admin", "superadmin"], "superadmin")).toEqual(["admin"]);
   });
 
-  it("switches Broker on its own", () => {
-    expect(toggleAssignableRole(["admin"], "broker")).toEqual(["admin", "broker"]);
-    expect(toggleAssignableRole(["admin", "broker"], "broker")).toEqual(["admin"]);
+  it("never leaves Admin and Broker ticked together, as the server refuses that", () => {
+    expect(toggleAssignableRole(["admin", "superadmin"], "broker")).toEqual(["broker"]);
+    expect(toggleAssignableRole(["broker"], "admin")).toEqual(["admin"]);
+    expect(toggleAssignableRole(["broker"], "superadmin")).toEqual(["admin", "superadmin"]);
+    expect(toggleAssignableRole(["broker"], "broker")).toEqual([]);
   });
 });
 

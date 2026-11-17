@@ -147,6 +147,7 @@ const {
   updateCustomerDetails,
 } = await import("./index");
 const { customerForGuest } = await import("./customer-for-guest");
+const { nameCustomerFromAccount } = await import("./name-customer-from-account");
 const { setStripeCustomerId } = await import("./set-stripe-customer-id");
 
 const now = new Date("2026-10-22T15:00:00.000Z");
@@ -1127,5 +1128,33 @@ describe("setStripeCustomerId", () => {
     await expect(
       setStripeCustomerId(ctx(), { customerId: "c-1", stripeCustomerId: "nope" })
     ).rejects.toBeInstanceOf(InvalidFields);
+  });
+});
+
+describe("nameCustomerFromAccount", () => {
+  const guest = { kind: "GUEST", userId: "u-1" } as const;
+  const said = { userId: "u-1", name: "Jane Smith", email: "jsmith88@example.com" };
+
+  it("names a customer still called by the start of their email", async () => {
+    seed({ id: "c-1", name: "jsmith88", email: said.email, userId: "u-1" });
+    expect(await nameCustomerFromAccount(ctx(guest), said)).toBe(true);
+    expect(store.customers[0].name).toBe("Jane Smith");
+    expect(store.events).toHaveLength(1);
+  });
+
+  it("leaves a name the team typed, and a guest with no customer yet", async () => {
+    expect(await nameCustomerFromAccount(ctx(guest), said)).toBe(false);
+    seed({ id: "c-1", name: "Jane S. (VIP)", email: said.email, userId: "u-1" });
+    expect(await nameCustomerFromAccount(ctx(guest), said)).toBe(false);
+    expect(store.customers[0].name).toBe("Jane S. (VIP)");
+  });
+
+  it("takes no stand-in for a name, and no other guest's word", async () => {
+    seed({ id: "c-1", name: "jsmith88", email: said.email, userId: "u-1" });
+    expect(await nameCustomerFromAccount(ctx(guest), { ...said, name: "JSmith88" })).toBe(false);
+    await expect(
+      nameCustomerFromAccount(ctx({ kind: "GUEST", userId: "u-2" }), said)
+    ).rejects.toBeInstanceOf(AccessDenied);
+    expect(store.customers[0].name).toBe("jsmith88");
   });
 });

@@ -2,17 +2,18 @@
 
 import { updateCaptainDetailsAction } from "@/features/profiles/profiles.actions";
 import type { CaptainDetailsInput } from "@/features/profiles/captain-details.validation";
+import { centsToInput, inputToCents } from "@/features/trips/components/trip-page/money-input";
 import { GlassPanel } from "@/shared/admin/components/glass";
 import { EditRow, InfoRow, RowField } from "@/shared/components/EditRow";
 import { DatePicker } from "@/shared/components/ui/date-picker";
 import { Input } from "@/shared/components/ui/input";
 import { MoneyInput } from "@/shared/components/ui/money-input";
 import { Textarea } from "@/shared/components/ui/textarea";
+import { localDayWords } from "@/shared/domain/when-words";
 import { formatCents } from "@/shared/money/cents";
 import type { ActionResponse } from "@/shared/lib/types/types";
 import { cn } from "@/shared/lib/utils/general-utils";
 import type { PersonCaptain } from "../people.types";
-import { calendarDayWords } from "./people-presentation";
 
 const STATUS_WORDS: Record<PersonCaptain["status"], string> = {
   ACTIVE: "Active",
@@ -24,18 +25,6 @@ const STATUS_WORDS: Record<PersonCaptain["status"], string> = {
 
 function Muted({ children }: { children: React.ReactNode }) {
   return <span className="font-normal text-muted-foreground">{children}</span>;
-}
-
-/** "$350" → 35000 cents; empty → null; anything else → NaN (the row says so). */
-function centsFrom(text: string): number | null {
-  const clean = text.replace(/[$,\s]/g, "");
-  if (clean === "") return null;
-  return /^\d+(\.\d{1,2})?$/.test(clean) ? Math.round(Number(clean) * 100) : Number.NaN;
-}
-
-function centsText(cents: number | null): string {
-  if (cents === null) return "";
-  return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
 }
 
 /** A row's own check, before anything is sent: the field's message, as a failed save. */
@@ -50,7 +39,7 @@ function ExpiryValue({ captain, now }: { captain: PersonCaptain; now: Date }) {
   if (!captain.licenseExpiry) {
     return <span className="text-warning">Not on file</span>;
   }
-  const day = calendarDayWords(captain.licenseExpiry, now);
+  const day = localDayWords(captain.licenseExpiry, now);
   if (captain.license === "expired") return <span className="text-destructive">Ran out {day}</span>;
   return <span className={cn(captain.license === "soon" && "text-warning")}>{day}</span>;
 }
@@ -61,17 +50,15 @@ function ExpiryValue({ captain, now }: { captain: PersonCaptain; now: Date }) {
  * they take, what KOS usually pays them for a trip (a new trip boat's
  * captain cost starts here) and staff notes. A captain with no expiry on
  * file, or one that has run out, can't be put on a trip; the panel says so
- * on its title row. Read-only for staff who can't edit people.
+ * on its title row. Every admin edits them (user:update).
  */
 export function CaptainDetails({
   userId,
   captain,
-  canEdit,
   now,
 }: {
   userId: string;
   captain: PersonCaptain;
-  canEdit: boolean;
   now: Date;
 }) {
   const save = (patch: CaptainDetailsInput) => updateCaptainDetailsAction(userId, patch);
@@ -96,7 +83,6 @@ export function CaptainDetails({
       ) : null}
       <EditRow
         label="License type"
-        readOnly={!canEdit}
         value={
           captain.licenseType ??
           (captain.uscg ? "USCG, type not on file" : <Muted>Not on file</Muted>)
@@ -118,7 +104,6 @@ export function CaptainDetails({
       />
       <EditRow
         label="License number"
-        readOnly={!canEdit}
         value={
           captain.licenseNumber ? (
             <span className="tabular-nums">{captain.licenseNumber}</span>
@@ -144,7 +129,6 @@ export function CaptainDetails({
       <EditRow
         label="License runs out"
         editLabel="Edit license expiry"
-        readOnly={!canEdit}
         value={<ExpiryValue captain={captain} now={now} />}
         // "" while none is picked: EditRow keeps null for "not editing".
         initial={captain.licenseExpiry ?? ""}
@@ -170,7 +154,6 @@ export function CaptainDetails({
       />
       <EditRow
         label="Guests"
-        readOnly={!canEdit}
         value={
           captain.maxPassengers === null ? (
             <Muted>No limit set</Muted>
@@ -207,7 +190,6 @@ export function CaptainDetails({
       <EditRow
         label="Usual trip pay"
         editLabel="Edit usual trip pay"
-        readOnly={!canEdit}
         value={
           captain.defaultTripCostCents === null ? (
             <Muted>Not set</Muted>
@@ -215,10 +197,11 @@ export function CaptainDetails({
             <span className="tabular-nums">{formatCents(captain.defaultTripCostCents)}</span>
           )
         }
-        initial={centsText(captain.defaultTripCostCents)}
+        initial={centsToInput(captain.defaultTripCostCents)}
         onSave={(text) => {
-          const cents = centsFrom(text);
-          if (Number.isNaN(cents)) {
+          // Empty clears it; anything else that isn't an amount is said on the row.
+          const cents = inputToCents(text);
+          if (cents === null && text.trim() !== "") {
             return Promise.resolve(fail("defaultTripCostCents", "Enter an amount, like 350."));
           }
           return save({ defaultTripCostCents: cents });
@@ -242,7 +225,6 @@ export function CaptainDetails({
       <EditRow
         label="Notes"
         stacked
-        readOnly={!canEdit}
         value={
           captain.notes ? (
             <p className="whitespace-pre-line">{captain.notes}</p>

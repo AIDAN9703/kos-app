@@ -88,25 +88,8 @@ function CustomerRows({ person }: { person: PersonPageVM }) {
   const c = person.customer!;
   const save = (values: Record<string, string | null>) => updateCustomerAction(c.id, values);
   const same = sameLoginEmail(person);
-  const firstContact = (
-    <ReadOnlyRow label="First contact">{firstContactWords(c.source)}</ReadOnlyRow>
-  );
   const followsLogin = person.emailFollowsLogin && person.account !== null;
 
-  if (!person.can.editCustomer) {
-    return (
-      <>
-        {followsLogin ? (
-          <LoginEmailRow person={person} />
-        ) : (
-          <ReadOnlyRow label="Email">{c.email ?? "Not provided"}</ReadOnlyRow>
-        )}
-        <ReadOnlyRow label="Phone">{phoneText(c.phone) ?? "Not provided"}</ReadOnlyRow>
-        <ClientBrokerRow person={person} />
-        {firstContact}
-      </>
-    );
-  }
   return (
     <>
       <EditableField
@@ -142,7 +125,7 @@ function CustomerRows({ person }: { person: PersonPageVM }) {
       />
       <OptionalRows person={person} />
       <ClientBrokerRow person={person} />
-      {firstContact}
+      <ReadOnlyRow label="First contact">{firstContactWords(c.source)}</ReadOnlyRow>
       {c.relayEmail ? (
         <ReadOnlyRow label="Marketplace relay email">{c.relayEmail}</ReadOnlyRow>
       ) : null}
@@ -311,10 +294,10 @@ function BrokerRows({ person }: { person: PersonPageVM }) {
 }
 
 /**
- * The person's details, each row edited in place: a guest's customer record,
- * else their login, else a broker record with no login. The name is the
- * page's title, so its row here is there for its pencil: a viewer who can't
- * edit gets none.
+ * The person's details, each row edited in place: a guest's customer record
+ * (every admin edits it), else their login, else a broker record with no
+ * login. The name is the page's title, so its row here is there for its
+ * pencil: a viewer who can't edit a login or a broker record gets none.
  */
 export function PersonDetails({ person }: { person: PersonPageVM }) {
   return (

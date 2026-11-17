@@ -2,7 +2,6 @@ import { z } from "zod";
 import {
   CANCEL_REASONS,
   CHANNELS,
-  CHECKOUT_OPTIONS,
   CONTACT_METHODS,
   LOST_REASONS,
   OWNER_DECLINE_REASONS,
@@ -330,8 +329,6 @@ export const guestTripSchema = z.object({
     errorMap: () => ({ message: "Agree to the Terms of Service to book." }),
   }),
 });
-
-export const instantBookSchema = guestTripSchema.extend({ option: z.enum(CHECKOUT_OPTIONS) });
 
 // Each schema's output fits its use case's input (a mismatch fails typecheck).
 type Fits<T, U> = T extends U ? true : false;

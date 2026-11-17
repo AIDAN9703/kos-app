@@ -28,15 +28,11 @@ function codeOnly(account: AdminUserAccount): string {
  * row's pencil), and how they sign in ("Not signed in yet" for a login an
  * admin made that hasn't, sign-in-state.ts). When they joined is in the
  * header; password emails, captain and crew, and deactivating are in the ⋯
- * menu.
+ * menu. Nothing for someone with no login.
  */
-export function PersonLogin({
-  person,
-  account,
-}: {
-  person: PersonPageVM;
-  account: AdminUserAccount;
-}) {
+export function PersonLogin({ person }: { person: PersonPageVM }) {
+  const account = person.account;
+  if (!account) return null;
   const save = (values: Record<string, string | null>) => updateUserDetails(account.id, values);
   const same = sameLoginEmail(person);
   const ownEmail = person.customer !== null && !same;

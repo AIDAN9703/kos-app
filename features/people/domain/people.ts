@@ -1,4 +1,4 @@
-import { initials } from "@/shared/lib/utils/people-display";
+import { mailableEmail, personInitials } from "@/shared/lib/utils/people-display";
 
 /**
  * People (PORTALS 9.6): one directory over everyone KOS deals with. The union
@@ -95,7 +95,6 @@ export interface PersonFacts {
   email: string | null;
   phone: string | null;
   image: string | null;
-  hasLogin: boolean;
   deactivated: boolean;
   superadmin: boolean;
   /** The admin role, without super admin. */
@@ -119,6 +118,7 @@ export interface PersonListRow {
   href: string;
   name: string;
   initials: string;
+  /** Null for a stand-in login address too, which mails nowhere. */
   email: string | null;
   phone: string | null;
   image: string | null;
@@ -128,7 +128,6 @@ export interface PersonListRow {
   noLogin: boolean;
   /** KOS fleet: the owner whose money KOS keeps. */
   keptByKos: boolean;
-  hasLogin: boolean;
   /** The ids behind the row, for the per-pill numbers. */
   customerId: string | null;
   userId: string | null;
@@ -173,62 +172,32 @@ export function rolesOfPerson(f: PersonRoleFacts): PersonRole[] {
   return personRoles({ superadmin, admin, broker, owner, captain, crew, guest });
 }
 
-/** Where a row opens: owner records on the owner face, everyone else on their person page. */
-function personHref(kind: PersonKind, id: string): string {
-  return kind === "owner" ? `/admin/people/owners/${id}` : `/admin/people/${id}`;
-}
-
-/** The union read's row, as the list shows it. A blank name falls back to the email, then "No name". */
+/**
+ * The union read's row, as the list shows it. A blank name falls back to the
+ * email, then "No name"; a stand-in login address is no email, here or in
+ * the Email column.
+ */
 export function toPersonListRow(f: PersonFacts): PersonListRow {
-  const name = f.name.trim() || f.email?.trim() || "No name";
+  const email = mailableEmail(f.email);
+  const name = f.name.trim() || email?.trim() || "No name";
   return {
     kind: f.kind,
     id: f.id,
-    href: personHref(f.kind, f.id),
+    href: canonicalHref(f),
     name,
-    initials: initials(name),
-    email: f.email,
+    initials: personInitials(name),
+    email,
     phone: f.phone,
     image: f.image,
     roles: personRoles(f),
     deactivated: f.deactivated,
     noLogin: f.kind === "broker",
     keptByKos: f.kind === "owner" && f.isHouse,
-    hasLogin: f.hasLogin,
     customerId: f.customerId,
     userId: f.userId,
     brokerId: f.brokerId,
     lastActivityAt: f.lastActivityAt,
   };
-}
-
-/**
- * The one number a phone-width row shows beside the name, per pill (PORTALS
- * 9.6 Mobile): Owed now for owners, Next trip for crew, Trips for guests.
- */
-export type PillKeyNumber =
-  | "owedNow"
-  | "nextTrip"
-  | "trips"
-  | "commission"
-  | "openWork"
-  | "lastActivity";
-
-export function pillKeyNumber(pill: PeoplePill | null): PillKeyNumber {
-  switch (pill) {
-    case "owner":
-      return "owedNow";
-    case "crew":
-      return "nextTrip";
-    case "guest":
-      return "trips";
-    case "broker":
-      return "commission";
-    case "staff":
-      return "openWork";
-    default:
-      return "lastActivity";
-  }
 }
 
 // ── The canonical person (PORTALS 3.4) ──────────────────────────────────────
@@ -241,7 +210,7 @@ export interface PersonIdLookup {
   owner: { id: string } | null;
 }
 
-export type CanonicalPerson =
+type CanonicalPerson =
   | { kind: "customer" | "user" | "broker"; id: string; redirect: boolean }
   | { kind: "owner"; id: string; redirect: true };
 
@@ -270,8 +239,11 @@ export function resolveCanonicalPerson(id: string, found: PersonIdLookup): Canon
   return null;
 }
 
-/** Where a canonical person lives. */
-export function canonicalHref(p: CanonicalPerson): string {
+/**
+ * Where a canonical person lives, and where their row of the list opens:
+ * owner records on the owner face, everyone else on their person page.
+ */
+export function canonicalHref(p: { kind: PersonKind | CanonicalPerson["kind"]; id: string }): string {
   return p.kind === "owner" ? `/admin/people/owners/${p.id}` : `/admin/people/${p.id}`;
 }
 
@@ -285,24 +257,6 @@ export function monthOf(today: string): { first: string; next: string } {
     first: `${y}-${pad(m)}-01`,
     next: m === 12 ? `${y + 1}-01-01` : `${y}-${pad(m + 1)}-01`,
   };
-}
-
-// ── Broker commission ───────────────────────────────────────────────────────
-
-/**
- * "12.5", "12.5%" or " 10 " → basis points (1250, 1000); blank → null
- * (no default rate). Anything else, or outside 0–100%, is an error message.
- */
-export function parsePercentToBps(
-  raw: string | null | undefined
-): { ok: true; bps: number | null } | { ok: false; message: string } {
-  const text = (raw ?? "").trim().replace(/%$/, "").trim();
-  if (text === "") return { ok: true, bps: null };
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text))
-    return { ok: false, message: "Enter a percent, like 10 or 12.5" };
-  const bps = Math.round(Number(text) * 100);
-  if (bps > 10_000) return { ok: false, message: "A commission can't be over 100%" };
-  return { ok: true, bps };
 }
 
 // ── A guest's trip email ────────────────────────────────────────────────────

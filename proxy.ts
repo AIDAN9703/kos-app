@@ -30,14 +30,13 @@ function callbackUrlFromRequest(req: NextRequest): string {
  *   links (legacy_quote_link → the trip).
  * - /bookings/payment-success?session_id=…: the old Stripe return address,
  *   for checkouts started before the trip page took over (?paid= there).
- * - /bookings/<boatId>/details and /bookings/<boatId>/inquiry: the boat's
- *   booking and question pages, which sign the guest in on the page itself.
- *   Drop these two once those pages are gone.
+ * - /bookings/<boatId>/details: the boat's booking page, which signs the
+ *   guest up (or in) on the page itself, as its last step.
  * Every other /bookings path needs a session.
  */
 const PUBLIC_BOOKING_PATHS = ["/bookings/proposal/", "/bookings/draft/"];
 const PUBLIC_BOOKING_PAGES = ["/bookings/payment-success"];
-const PUBLIC_BOAT_BOOKING_PAGE = /^\/bookings\/[^/]+\/(details|inquiry)\/?$/;
+const PUBLIC_BOAT_BOOKING_PAGE = /^\/bookings\/[^/]+\/details\/?$/;
 
 function isPublicGuestBookingPath(pathname: string): boolean {
   return (

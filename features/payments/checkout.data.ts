@@ -17,9 +17,8 @@ import { getBoatRuleFacts } from "@/features/trips/queries/trip-boats.reads";
 import { getAddOnPrices } from "@/features/trips/queries/trip-lines.reads";
 import { assertMyTrip } from "@/features/trips/trip-access";
 import type { TermsAgreed } from "@/features/trips/trip.types";
-import { guestTripSchema, instantBookSchema } from "@/features/trips/trip.validation";
+import { guestTripSchema } from "@/features/trips/trip.validation";
 import * as tripUseCases from "@/features/trips/use-cases";
-import { localDate } from "@/shared/domain/local-time";
 import { CHECKOUT_OPTIONS, type RateUnit } from "@/shared/domain/values";
 import { guestActor } from "@/shared/lib/auth/actor";
 import type { SessionUser } from "@/shared/lib/auth/session-user";
@@ -27,14 +26,7 @@ import { AccessDenied, parseOrThrow, RuleError, type RuleViolation } from "@/sha
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertSignedIn } from "@/shared/lib/utils/auth-utils";
 import { getClientIp } from "@/shared/lib/utils/rate-limit";
-import {
-  balanceDueDate,
-  charterFromRates,
-  checkoutOptions,
-  depositCents,
-  serviceFeeCents,
-  tripTotalCents,
-} from "@/shared/money";
+import { charterFromRates, serviceFeeCents, tripTotalCents } from "@/shared/money";
 import { getPayment } from "./queries/payments.reads";
 import {
   fulfillCheckoutFlow,
@@ -126,14 +118,18 @@ export async function startMyCheckout(
 
 /**
  * Instant Book (4.4): a hidden trip holds the time while the guest is at
- * Stripe, and becomes a Reserved trip once they've paid. Returns Stripe's page
- * and the trip, whose page the guest comes back to.
+ * Stripe, and becomes a Reserved trip once they've paid. It's paid in full
+ * (rule 8.2): the guest isn't offered a deposit. Returns Stripe's page and the
+ * trip, whose page the guest comes back to.
  */
 export async function startInstantBook(raw: unknown): Promise<{ url: string; tripId: string }> {
   const user = await assertSignedIn("Sign in to book.");
   requireVerifiedEmail(user);
-  const { termsAgreed: _, ...input } = parseOrThrow(instantBookSchema, raw);
-  return startInstantBookFlow({ ...input, terms: await termsAgreed() }, guestActor(user));
+  const { termsAgreed: _, ...input } = parseOrThrow(guestTripSchema, raw);
+  return startInstantBookFlow(
+    { ...input, option: "FULL", terms: await termsAgreed() },
+    guestActor(user)
+  );
 }
 
 /** Request to book (rule 5): a Requested trip that staff check with the owner, then quote. */
@@ -315,10 +311,6 @@ export async function quoteBoatPrice(raw: unknown): Promise<BoatQuote> {
       priced: false,
       lines: [],
       totalCents: 0,
-      serviceFeeCents: 0,
-      depositCents: 0,
-      dueDate: null,
-      options: [],
     };
   }
 
@@ -368,31 +360,7 @@ export async function quoteBoatPrice(raw: unknown): Promise<BoatQuote> {
     tax: [],
     serviceFeeBps: policy.serviceFeeBps,
   }).map((l) => ({ kind: l.kind, label: l.label, amountCents: l.unitCents * l.quantity }));
-  const totalCents = tripTotalCents(lines);
-  const dueDate = balanceDueDate({
-    depositBps: policy.depositBps,
-    balanceDueDays: policy.balanceDueDays,
-    balanceDueOn: null,
-    firstStartLocalDate: localDate(startsAt, timezone),
-    payLater: false,
-  });
-  return {
-    ...base,
-    priced: true,
-    lines,
-    totalCents,
-    serviceFeeCents: lines.find((l) => l.kind === "SERVICE_FEE")?.amountCents ?? 0,
-    depositCents: depositCents(totalCents, policy.depositBps),
-    dueDate,
-    options: checkoutOptions({
-      stage: "QUOTED",
-      totalCents,
-      paidCents: 0,
-      depositBps: policy.depositBps,
-      dueDate,
-      today: localDate(now, timezone),
-    }),
-  };
+  return { ...base, priced: true, lines, totalCents: tripTotalCents(lines) };
 }
 
 // ============================================================================

@@ -2,10 +2,12 @@ import { Minus, Plus } from "lucide-react";
 
 import type { BookableRate } from "@/features/trips/my-trips.types";
 import { Button } from "@/shared/components/ui/button";
+import type { PriceLine } from "@/shared/components/ui/price-lines";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
+import { SERVICE_FEE_NOTE } from "@/shared/money/lines";
 
-/** The booking card's pieces: the price, the cells of its one field group, the price lines. */
+/** The booking card's pieces: the price, the cells of its one field group, what its price is made of. */
 
 const cellName = "block text-xs leading-4 font-semibold text-foreground";
 
@@ -107,35 +109,22 @@ export function GuestsRow({
   );
 }
 
-/** The picked length's price, line by line: the charter, cleaning, the one service fee, the total. */
-export function PriceLines({
-  rate,
-  cleaningFeeCents,
-}: {
-  rate: BookableRate;
-  cleaningFeeCents: number;
-}) {
-  const lines = [
+/** The picked length's price, line by line: the charter, the crew, cleaning, the one service fee. */
+export function rateLines(rate: BookableRate, cleaningFeeCents: number): PriceLine[] {
+  return [
     { name: `Charter, ${rate.label}`, amount: formatCents(rate.charterCents) },
-    { name: "Captain and crew", amount: "Included" },
-    cleaningFeeCents > 0 ? { name: "Cleaning fee", amount: formatCents(cleaningFeeCents) } : null,
-    rate.serviceFeeCents > 0
-      ? { name: "Service fee", amount: formatCents(rate.serviceFeeCents) }
-      : null,
-  ].filter((line) => line !== null);
-
-  return (
-    <dl className="space-y-2 text-[15px]">
-      {lines.map((line) => (
-        <div key={line.name} className="flex justify-between gap-3">
-          <dt className="text-muted-foreground">{line.name}</dt>
-          <dd className="text-foreground tabular-nums">{line.amount}</dd>
-        </div>
-      ))}
-      <div className="flex justify-between gap-3 border-t border-border pt-3 text-base font-semibold text-foreground">
-        <dt>Total</dt>
-        <dd className="tabular-nums">{formatCents(rate.allInCents)}</dd>
-      </div>
-    </dl>
-  );
+    { name: "Captain and crew", amount: "Included", included: true },
+    ...(cleaningFeeCents > 0
+      ? [{ name: "Cleaning fee", amount: formatCents(cleaningFeeCents) }]
+      : []),
+    ...(rate.serviceFeeCents > 0
+      ? [
+          {
+            name: "Service fee",
+            amount: formatCents(rate.serviceFeeCents),
+            hint: SERVICE_FEE_NOTE,
+          },
+        ]
+      : []),
+  ];
 }

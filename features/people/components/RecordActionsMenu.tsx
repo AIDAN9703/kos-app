@@ -154,7 +154,7 @@ export function RecordActionsMenu(props: RecordActionsMenuProps) {
         open={confirming !== null}
         onOpenChange={(open) => !open && !pending && setConfirming(null)}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {confirming === "deactivate" ? `Deactivate ${props.name}?` : `Delete ${props.name}?`}

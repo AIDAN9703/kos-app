@@ -67,3 +67,14 @@ export function phoneDigits(raw: string | null | undefined): string | null {
 export function greetingName(fullName: string): string {
   return fullName.trim().split(/\s+/)[0] || "there";
 }
+
+/**
+ * A name that only stands in for one: blank, "Guest", or the start of the
+ * person's email ("jsmith88"), which is what an account made by an emailed
+ * code is called until its owner says who they are.
+ */
+export function isStandInName(name: string, email: string | null | undefined): boolean {
+  const clean = name.replace(/\s+/g, " ").trim().toLowerCase();
+  const local = email?.split("@")[0]?.toLowerCase() ?? "";
+  return !clean || clean === "guest" || clean === local;
+}

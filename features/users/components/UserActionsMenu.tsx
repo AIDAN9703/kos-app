@@ -262,7 +262,7 @@ export function UserActionsMenu({
         open={confirming !== null}
         onOpenChange={(open) => !open && !busy && setConfirming(null)}
       >
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {confirming === "delete" ? `Delete ${name}?` : `Deactivate ${name}?`}

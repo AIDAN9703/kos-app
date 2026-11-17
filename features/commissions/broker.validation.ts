@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { zelleContactSchema } from "@/features/owner-accounts/owner-accounts.validation";
-import { parsePercentToBps } from "@/features/people/domain/people";
 import { emailSchema, nameSchema, phoneSchema } from "@/shared/lib/validation/common";
+import { parsePercentToBps } from "./domain/broker-rates";
 
 /** Brokers as staff add and edit them (Add person, and the broker's person page). */
 

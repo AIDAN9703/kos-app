@@ -24,6 +24,14 @@ export function feeBaseCents(lines: readonly Line[]): Cents {
   );
 }
 
+/**
+ * What the service fee is, in words a guest reads beside it. Never a card or
+ * processing fee (rule 4.2): it's the same however the guest pays, and a fee
+ * that reads like a card surcharge falls under the surcharge rules.
+ */
+export const SERVICE_FEE_NOTE =
+  "One fee on every charter, the same however you pay. It covers the KOS Yachts booking platform and our team's support before and during your trip.";
+
 /** The one SERVICE_FEE line: round(fee base × bps / 10000), half up. */
 export function serviceFeeCents(feeBase: Cents, bps: Bps): Cents {
   return mulBps(Math.max(0, assertCents(feeBase, "feeBase")), bps);

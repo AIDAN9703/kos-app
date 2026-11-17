@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { earningsRate, notEarning, RATE_HINT, rateLine, zelleLine } from "./broker-rates";
+import {
+  earningsRate,
+  notEarning,
+  parsePercentToBps,
+  RATE_HINT,
+  rateLine,
+  zelleLine,
+} from "./broker-rates";
 
 describe("notEarning", () => {
   it("lets only an outside broker who signs in, and isn't an admin, earn", () => {
@@ -9,6 +16,24 @@ describe("notEarning", () => {
     expect(notEarning({ ...broker, isTeam: true, loginIsAdmin: true })).toBe("team");
     expect(notEarning({ ...broker, userId: null })).toBe("no-login");
     expect(notEarning({ ...broker, loginIsAdmin: true })).toBe("admin");
+  });
+});
+
+describe("parsePercentToBps", () => {
+  it("reads a percent, with or without the sign", () => {
+    expect(parsePercentToBps("10")).toEqual({ ok: true, bps: 1000 });
+    expect(parsePercentToBps(" 12.5% ")).toEqual({ ok: true, bps: 1250 });
+    expect(parsePercentToBps("0.25")).toEqual({ ok: true, bps: 25 });
+  });
+  it("takes blank as no default rate", () => {
+    expect(parsePercentToBps("")).toEqual({ ok: true, bps: null });
+    expect(parsePercentToBps(null)).toEqual({ ok: true, bps: null });
+  });
+  it("refuses text, too many decimals and over 100%", () => {
+    expect(parsePercentToBps("ten").ok).toBe(false);
+    expect(parsePercentToBps("12.555").ok).toBe(false);
+    expect(parsePercentToBps("101").ok).toBe(false);
+    expect(parsePercentToBps("-5").ok).toBe(false);
   });
 });
 

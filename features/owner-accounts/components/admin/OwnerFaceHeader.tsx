@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { OpenAsOwnerButton } from "@/features/owner-dashboard/components/OpenAsOwnerButton";
-import { PersonTag } from "@/features/people/components/PersonRoleChips";
 import { ContactLine } from "@/features/trips/components/shared/ContactLine";
 import { GlassHero, RecordTitle } from "@/shared/admin/components/glass";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
 import { zelleLabel } from "../../owner-accounts.constants";
@@ -95,8 +95,8 @@ export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
           title={account.name}
           titleAside={
             <>
-              <PersonTag>Owner account</PersonTag>
-              {account.isHouse ? <PersonTag>Kept by KOS</PersonTag> : null}
+              <Badge>Owner account</Badge>
+              {account.isHouse ? <Badge>Kept by KOS</Badge> : null}
             </>
           }
           meta={
@@ -128,7 +128,7 @@ export function OwnerFaceHeader({ account }: { account: OwnerAccountDetail }) {
         />
       ) : null}
       {noContact ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass-border px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-glass-border px-5 py-3">
           <span className="min-w-0 flex-1 basis-56 text-sm font-medium text-warning">
             Add an email or phone so the app can ask them for OKs.
           </span>

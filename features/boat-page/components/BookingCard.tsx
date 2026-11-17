@@ -11,11 +11,12 @@ import { atLocalMinutes, type LocalDate } from "@/shared/domain/local-time";
 import { Button } from "@/shared/components/ui/button";
 import { ChoiceChips } from "@/shared/components/ui/choice-chips";
 import { Popover, PopoverAnchor, PopoverContent } from "@/shared/components/ui/popover";
+import { PriceLines } from "@/shared/components/ui/price-lines";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 import { BookingCalendar } from "./BookingCalendar";
 import { BookingTimeList } from "./BookingTimeList";
-import { GuestsRow, PickerCell, PriceHeader, PriceLines } from "./booking-fields";
+import { GuestsRow, PickerCell, PriceHeader, rateLines } from "./booking-fields";
 
 /**
  * What the guest has picked so far: a length, a day, a start minute and the
@@ -96,12 +97,7 @@ export function BookingCard({
     );
 
   return (
-    <div
-      className={cn(
-        "space-y-4",
-        !inDrawer && "rounded-card border border-border bg-background p-5 shadow-raised"
-      )}
-    >
+    <div className={cn("space-y-4", !inDrawer && "rounded-card bg-background p-5 shadow-raised")}>
       <PriceHeader rate={rate} />
 
       {options.rates.length > 1 ? (
@@ -197,7 +193,12 @@ export function BookingCard({
         </p>
       </div>
 
-      {startsAt ? <PriceLines rate={rate} cleaningFeeCents={options.cleaningFeeCents} /> : null}
+      {startsAt ? (
+        <PriceLines
+          lines={rateLines(rate, options.cleaningFeeCents)}
+          total={formatCents(rate.allInCents)}
+        />
+      ) : null}
     </div>
   );
 }

@@ -24,7 +24,7 @@ import {
   type TripStage,
 } from "@/shared/domain/values";
 import { tripTotalCents } from "@/shared/money";
-import { ownerDateTakenAtSql } from "@/features/trips/queries/trip-sql";
+import { likePattern, ownerDateTakenAtSql } from "@/features/trips/queries/trip-sql";
 import type {
   PeopleFilter,
   PeoplePill,
@@ -58,15 +58,10 @@ interface PeopleListFilters {
   pageSize: number;
 }
 
-/** `%text%` for ILIKE, with the user's own % and _ taken literally. */
-function likeContains(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-}
-
 function textCondition(text: string | undefined): SQL | null {
   const t = text?.trim();
   if (!t) return null;
-  const pattern = likeContains(t);
+  const pattern = likePattern(t);
   const digits = t.replace(/\D/g, "");
   const phone =
     digits.length >= 3
@@ -189,7 +184,6 @@ interface PeopleRow extends Record<string, unknown> {
   email: string | null;
   phone: string | null;
   image: string | null;
-  has_login: boolean;
   deactivated: boolean;
   superadmin: boolean;
   admin: boolean;
@@ -208,14 +202,14 @@ const toDate = (v: Date | string | null): Date | null =>
 
 /**
  * One page of the People list, most recent activity first (the Owners pill
- * puts KOS fleet first). `page` starts at 1.
+ * puts KOS fleet first). `page` starts at 1; the door has checked it and the
+ * page size (peopleListSchema).
  */
 export async function listPeople(
   q: Queryable,
   f: PeopleListFilters
 ): Promise<{ rows: PersonFacts[]; total: number }> {
-  const pageSize = Math.max(1, Math.min(f.pageSize, 200));
-  const offset = (Math.max(1, f.page) - 1) * pageSize;
+  const offset = (f.page - 1) * f.pageSize;
   const conditions = [
     textCondition(f.text),
     pillCondition(f.pill),
@@ -233,7 +227,7 @@ export async function listPeople(
     FROM listed
     ${where}
     ${order}
-    LIMIT ${pageSize} OFFSET ${offset}`);
+    LIMIT ${f.pageSize} OFFSET ${offset}`);
 
   let total = rows[0]?.total ?? 0;
   // Past the last page: no rows to read the count from.
@@ -257,7 +251,6 @@ export async function listPeople(
         email: r.email,
         phone: r.phone,
         image: r.image,
-        hasLogin: r.has_login,
         deactivated: r.deactivated,
         superadmin: r.superadmin,
         admin: r.admin,
@@ -335,12 +328,10 @@ export async function guestNumbers(
   return out;
 }
 
-export interface OwnerNumbers {
+interface OwnerNumbers {
   boats: number;
   payoutMethod: "STRIPE" | "ZELLE" | null;
   stripeReady: boolean;
-  zelleContact: string | null;
-  members: number;
   openInvites: number;
   /** The people on its team, owners before managers, then by when they joined. */
   people: string[];
@@ -358,7 +349,6 @@ export async function ownerNumbers(
     .select({
       id: ownerAccounts.id,
       payoutMethod: ownerAccounts.payoutMethod,
-      zelleContact: ownerAccounts.zelleContact,
       stripeAccountId: ownerAccounts.stripeAccountId,
       stripePayoutsEnabled: ownerAccounts.stripePayoutsEnabled,
     })
@@ -402,15 +392,12 @@ export async function ownerNumbers(
   const peopleBy = new Map<string, string[]>();
   for (const m of members) peopleBy.set(m.id, [...(peopleBy.get(m.id) ?? []), m.name]);
   for (const a of accounts) {
-    const people = peopleBy.get(a.id) ?? [];
     out.set(a.id, {
       boats: boatsBy.get(a.id) ?? 0,
       payoutMethod: a.payoutMethod,
       stripeReady: Boolean(a.stripeAccountId) && a.stripePayoutsEnabled,
-      zelleContact: a.zelleContact,
-      members: people.length,
       openInvites: invitesBy.get(a.id) ?? 0,
-      people,
+      people: peopleBy.get(a.id) ?? [],
     });
   }
   return out;
@@ -468,7 +455,7 @@ export async function crewNumbers(
   return out;
 }
 
-export interface BrokerNumbers {
+interface BrokerNumbers {
   isTeam: boolean;
   defaultCommissionBps: number | null;
 }
@@ -566,6 +553,7 @@ export async function findPersonIds(q: Queryable, id: string): Promise<PersonIdL
   };
 }
 
+/** A lead on a person's page: one that hasn't become a trip is a row of their Trips. */
 export interface PersonLead {
   id: string;
   status: InquiryStatus;
@@ -599,7 +587,7 @@ export async function listCustomerLeads(
     .limit(limit);
 }
 
-export interface CrewWorkRow {
+interface CrewWorkRow {
   tripId: string;
   tripNumber: number;
   stage: TripStage;
@@ -698,7 +686,8 @@ export async function getCrewNotes(
   return row ?? null;
 }
 
-export interface OwnerWaitingRow {
+/** A boat waiting on its owner, as the read returns it; the owner face shows an OwnerWaitingRow. */
+interface OwnerWaitingFacts {
   tripId: string;
   tripNumber: number;
   tripBoatId: string;
@@ -729,7 +718,7 @@ export async function listOwnerWaiting(
   q: Queryable,
   ownerAccountId: string,
   now: Date
-): Promise<OwnerWaitingRow[]> {
+): Promise<OwnerWaitingFacts[]> {
   const rows = await q
     .select({
       tripId: trips.id,

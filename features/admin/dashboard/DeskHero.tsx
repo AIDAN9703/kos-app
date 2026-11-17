@@ -127,11 +127,11 @@ export function DeskHero({
           />
           {/* Beside the words but below lg, the chips run under the photo: darken its foot so their
               labels stay readable. As a band above the words (GlassHero) it already fades out. */}
-          <div className="absolute inset-0 hidden bg-linear-to-t from-background/85 via-background/40 to-transparent @4xl/hero:block lg:hidden" />
+          <div className="absolute inset-0 hidden bg-linear-to-t from-background/85 via-background/40 to-transparent @3xl/hero:block lg:hidden" />
         </>
       }
     >
-      <div className="flex flex-col justify-end gap-5 p-5 @4xl/hero:min-h-[300px] md:gap-7">
+      <div className="flex flex-col justify-end gap-5 p-5 @3xl/hero:min-h-[300px] md:gap-7">
         <div>
           <h1 id="desk-booked" className="text-sm font-medium text-muted-foreground">
             Booked in {name}

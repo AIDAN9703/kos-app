@@ -13,7 +13,8 @@ import { formatCents } from "@/shared/money/cents";
  * 4.1), a hairline, the total. The full receipt (the trip page's price card)
  * goes on to each payment and refund, adding up to what's paid, then the
  * balance. `compact` (the messages rail) says what's paid as one line. A
- * closed trip has no balance. Its due date is said in grey; the trip's status
+ * closed trip has no balance, and neither has one nothing was paid on yet
+ * (it would only repeat the total). Its due date is said in grey; the trip's status
  * is where an overdue balance shows in red.
  */
 export function TripPriceLines({ trip, compact = false }: { trip: MyTripVM; compact?: boolean }) {
@@ -31,19 +32,20 @@ export function TripPriceLines({ trip, compact = false }: { trip: MyTripVM; comp
   const closed = trip.stage === "CANCELLED" || trip.stage === "LOST";
   const paid = trip.payments.length > 0 || trip.refunds.length > 0;
   const due = money.balanceCents > 0 && money.dueDate ? dueDateLabel(money.dueDate) : null;
-  const balance = closed ? null : (
-    <KeyValueRow
-      label="Balance"
-      sub={due ? (trip.overdue ? `Was due ${due}` : `Due ${due}`) : null}
-      value={
-        money.balanceCents > 0 ? (
-          formatCents(money.balanceCents)
-        ) : (
-          <span className="text-success">Paid in full</span>
-        )
-      }
-    />
-  );
+  const balance =
+    closed || !paid ? null : (
+      <KeyValueRow
+        label="Balance"
+        sub={due ? (trip.overdue ? `Was due ${due}` : `Due ${due}`) : null}
+        value={
+          money.balanceCents > 0 ? (
+            formatCents(money.balanceCents)
+          ) : (
+            <span className="text-success">Paid in full</span>
+          )
+        }
+      />
+    );
 
   return (
     <div>

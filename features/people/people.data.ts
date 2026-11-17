@@ -24,7 +24,7 @@ import {
   guestHistory,
   listWorkingBrokers,
 } from "@/features/customers/queries/customers.reads";
-import { homeToday, licenseExpiryDay } from "@/features/profiles/captain-license";
+import { licenseExpiryDay } from "@/features/profiles/captain-license";
 import type { Job } from "@/features/profiles/end-job.validation";
 import { upcomingJobsFrom } from "@/features/profiles/upcoming-jobs";
 import { findOrCreateCustomer } from "@/features/customers/use-cases";
@@ -38,7 +38,13 @@ import { isTeamLogin } from "@/features/users/user-roles.constants";
 import { userService } from "@/features/users/user.service";
 import type { AdminUserAccount } from "@/features/users/user.types";
 import { isFollowableAddress, normalizeEmail } from "@/shared/domain/contact";
-import { DEFAULT_TIMEZONE, diffDays, localDate, startOfLocalDay } from "@/shared/domain/local-time";
+import {
+  DEFAULT_TIMEZONE,
+  diffDays,
+  localDate,
+  startOfLocalDay,
+  teamToday,
+} from "@/shared/domain/local-time";
 import { formatTripRef } from "@/shared/domain/trip-ref";
 import { OPEN_STAGES } from "@/shared/domain/values";
 import { staffActor } from "@/shared/lib/auth/actor";
@@ -49,7 +55,7 @@ import { AccessDenied, parseOrThrow } from "@/shared/lib/errors";
 import { runUseCase } from "@/shared/lib/use-case";
 import { assertCan, can } from "@/shared/lib/utils/auth-utils";
 import { isUuid } from "@/shared/lib/utils/general-utils";
-import { initials } from "@/shared/lib/utils/people-display";
+import { personInitials } from "@/shared/lib/utils/people-display";
 import {
   canonicalHref,
   monthOf,
@@ -67,7 +73,6 @@ import type {
   PersonCaptain,
   PersonPageResult,
   PersonPageVM,
-  PortalUse,
 } from "./people.types";
 import { newGuestSchema, peopleListSchema } from "./people.validation";
 import {
@@ -111,9 +116,31 @@ function paidBy(n: { payoutMethod: "STRIPE" | "ZELLE" | null; stripeReady: boole
   return "NOT_SET";
 }
 
-function portalUse(n: { members: number; openInvites: number }): PortalUse {
-  if (n.members > 0) return "USING";
-  return n.openInvites > 0 ? "INVITED" : "NONE";
+/** A license running out within this many days reads amber. */
+const LICENSE_SOON_DAYS = 60;
+
+/**
+ * A captain's license as the list and their page say it: the day it runs
+ * out, on KOS's home clock, and whether trips can use it. It's good through
+ * its last day.
+ */
+function licenseOf(
+  expiresAt: Date | null,
+  now: Date
+): Pick<PersonCaptain, "licenseExpiry" | "license"> {
+  const licenseExpiry = expiresAt ? licenseExpiryDay(expiresAt) : null;
+  const today = teamToday(now);
+  return {
+    licenseExpiry,
+    license:
+      licenseExpiry === null
+        ? "missing"
+        : licenseExpiry < today
+          ? "expired"
+          : diffDays(licenseExpiry, today) <= LICENSE_SOON_DAYS
+            ? "soon"
+            : "ok",
+  };
 }
 
 /** One page of the People list, with the numbers its pill shows. */
@@ -161,7 +188,7 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
         paidBy: r.keptByKos ? "NOT_SET" : paidBy(n),
         // KOS fleet isn't paid out, so it never owes itself anything.
         owedNowCents: r.keptByKos ? 0 : (owed.get(r.id) ?? 0),
-        portal: portalUse(n),
+        invited: n.openInvites > 0,
         people: n.people,
       };
     }
@@ -179,7 +206,12 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
     for (const r of items) {
       const n = r.userId ? numbers.get(r.userId) : undefined;
       if (!n) continue;
-      r.crewInfo = { captain: r.roles.includes("captain"), crew: r.roles.includes("crew"), ...n };
+      r.crewInfo = {
+        captain: r.roles.includes("captain"),
+        nextTripAt: n.nextTripAt,
+        tripsThisMonth: n.tripsThisMonth,
+        ...licenseOf(n.licenseExpiresAt, now),
+      };
     }
   } else if (f.pill === "broker") {
     const numbers = await brokerNumbers(
@@ -217,25 +249,12 @@ export async function listPeoplePage(raw: unknown): Promise<PeopleListVM> {
   return { pill: f.pill, rows: items, total, page: f.page, pageSize: f.pageSize, now };
 }
 
-/** A license running out within this many days reads amber. */
-const LICENSE_SOON_DAYS = 60;
-
 function captainVM(c: CaptainDetailsRow, now: Date): PersonCaptain {
-  const expiry = c.licenseExpiry ? licenseExpiryDay(c.licenseExpiry) : null;
-  const today = homeToday(now);
   return {
     status: c.status,
     licenseType: c.licenseType,
     licenseNumber: c.licenseNumber,
-    licenseExpiry: expiry,
-    license:
-      expiry === null
-        ? "missing"
-        : expiry < today
-          ? "expired"
-          : diffDays(expiry, today) <= LICENSE_SOON_DAYS
-            ? "soon"
-            : "ok",
+    ...licenseOf(c.licenseExpiry, now),
     uscg: c.uscg,
     maxPassengers: c.maxPassengers,
     defaultTripCostCents: c.defaultTripCostCents,
@@ -447,7 +466,7 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     kind: person.kind,
     name,
     firstName: account?.firstName?.trim() || name.split(/\s+/)[0],
-    initials: initials(name),
+    initials: personInitials(name),
     image: account?.profileImage ?? null,
     roles,
     deactivated: account?.deactivated ?? (brokerRow ? !brokerRow.isActive : false),
@@ -465,7 +484,6 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
           socialHandle: customer.socialHandle,
           notes: customer.notes,
           source: customer.source,
-          stripeCustomerId: customer.stripeCustomerId,
           marketingConsentAt: customer.marketingConsentAt,
           marketingConsentSource: customer.marketingConsentSource,
           marketingUnsubscribedAt: customer.marketingUnsubscribedAt,
@@ -495,10 +513,8 @@ async function readPersonPage(rawId: string): Promise<PersonPageResult> {
     stripeHref: stripeCustomerHref(customer?.stripeCustomerId ?? account?.stripeCustomerId ?? null),
     brokerChoices,
     can: {
-      editCustomer: can(me, { customer: ["edit"] }),
       moveClient,
       editLogin: can(me, { user: ["update"] }) && !teamLoginLocked,
-      editCaptain: can(me, { user: ["update"] }),
       setRoles: can(me, { team: ["manage"] }),
       editCommission: can(me, { commission: ["manage"] }),
       isSelf: userId === me.id,

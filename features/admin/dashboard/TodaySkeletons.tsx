@@ -10,8 +10,8 @@ export function HeroSkeleton() {
     // Laid out like GlassHero: until the hero is wide enough for the photo beside the words, the
     // real one starts with the photo band (pt-32), so keep its height.
     <section aria-busy className="glass-panel @container/hero">
-      <div className="pt-32 @4xl/hero:pt-0">
-        <div className="flex flex-col justify-end gap-5 p-5 @4xl/hero:min-h-[300px] md:gap-7">
+      <div className="pt-32 @3xl/hero:pt-0">
+        <div className="flex flex-col justify-end gap-5 p-5 @3xl/hero:min-h-[300px] md:gap-7">
           <div className="space-y-3">
             <div className={cn(bar, "h-4 w-36")} />
             <div className={cn(bar, "h-12 w-56")} />

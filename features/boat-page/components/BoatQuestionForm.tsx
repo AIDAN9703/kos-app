@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 
 import { submitBoatQuestionAction } from "@/features/inquiries/public-inquiry.actions";
@@ -14,9 +14,31 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/shared/components/ui/dialog";
-import { FloatingInput, FloatingTextarea } from "@/shared/components/ui/floating-field";
+import { Field } from "@/shared/components/ui/field";
+import { Input } from "@/shared/components/ui/input";
+import { Textarea } from "@/shared/components/ui/textarea";
 
 const EMPTY = { name: "", email: "", phone: "", date: "", guests: "", message: "" };
+
+/** One labelled box of the form, with its error under it. */
+function TextField({
+  label,
+  optional,
+  error,
+  ...props
+}: { label: string; optional?: boolean; error?: string } & React.ComponentProps<"input">) {
+  const id = useId();
+  return (
+    <Field label={label} htmlFor={id} optional={optional} error={error}>
+      <Input
+        id={id}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-message` : undefined}
+        {...props}
+      />
+    </Field>
+  );
+}
 
 /**
  * A question to the team about one boat. No account needed (rule 5.1); it
@@ -30,6 +52,7 @@ export function BoatQuestionForm({ boatId, boatName }: { boatId: string; boatNam
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
+  const questionId = useId();
 
   const field = (key: keyof typeof EMPTY) => ({
     value: values[key],
@@ -66,20 +89,28 @@ export function BoatQuestionForm({ boatId, boatName }: { boatId: string; boatNam
   return (
     <form
       noValidate
-      className="space-y-5"
+      className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <FloatingInput label="Name" autoComplete="name" {...field("name")} />
-      <div className="grid grid-cols-1 gap-x-6 gap-y-5 sm:grid-cols-2">
-        <FloatingInput label="Email" type="email" autoComplete="email" {...field("email")} />
-        <FloatingInput label="Phone (optional)" type="tel" autoComplete="tel" {...field("phone")} />
-        <FloatingInput label="Date (optional)" type="date" {...field("date")} />
-        <FloatingInput label="Guests (optional)" type="number" min={1} {...field("guests")} />
+      <TextField label="Name" autoComplete="name" {...field("name")} />
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <TextField label="Email" type="email" autoComplete="email" {...field("email")} />
+        <TextField label="Phone" optional type="tel" autoComplete="tel" {...field("phone")} />
+        <TextField label="Date" optional type="date" {...field("date")} />
+        <TextField label="Guests" optional type="number" min={1} {...field("guests")} />
       </div>
-      <FloatingTextarea label="Your question" {...field("message")} />
+      <Field label="Your question" htmlFor={questionId} error={fieldErrors.message?.[0]}>
+        <Textarea
+          id={questionId}
+          value={values.message}
+          onChange={(event) => setValues((v) => ({ ...v, message: event.target.value }))}
+          aria-invalid={fieldErrors.message ? true : undefined}
+          aria-describedby={fieldErrors.message ? `${questionId}-message` : undefined}
+        />
+      </Field>
 
       <label className="flex items-start gap-2.5 text-xs leading-5 text-muted-foreground">
         <Checkbox

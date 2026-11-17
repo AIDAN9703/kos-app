@@ -5,15 +5,20 @@ import { BoatTimes } from "@/features/trips/components/shared/BoatTimes";
 import { Money } from "@/features/trips/components/shared/Money";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { TripRef } from "@/features/trips/components/shared/TripRef";
-import { CHANNEL_LABELS } from "@/features/trips/trip-presentation";
+import { CHANNEL_LABELS, formatBoatWhen } from "@/features/trips/trip-presentation";
 import { EmptyLine } from "@/shared/admin/components/EmptyState";
+import { Badge } from "@/shared/components/ui/badge";
+import { teamToday } from "@/shared/domain/local-time";
 import type { Channel } from "@/shared/domain/values";
+import { localDayWords } from "@/shared/domain/when-words";
 import { cn } from "@/shared/lib/utils/general-utils";
-import type { PersonLeadRow } from "../people.types";
-import { calendarDayWords, dayWords, teamYear } from "./people-presentation";
+import type { PersonPageVM } from "../people.types";
+import type { PersonLead } from "../queries/people.reads";
+import { dayWords } from "./people-presentation";
 
+/** A row of these lists, a link that opens its record; each adds how its two sides line up. */
 const ROW =
-  "flex items-start justify-between gap-4 rounded-xl px-2 py-2.5 transition-colors hover:bg-glass-inset";
+  "flex justify-between gap-4 rounded-xl px-2 py-2.5 transition-colors hover:bg-glass-inset";
 
 /**
  * A panel's count on the right of its title or pills, muted: "All 4" when it opens
@@ -44,8 +49,10 @@ export function PanelCount({
 
 /**
  * Trips as rows that open the trip page; `showGuest` for trips someone works,
- * not theirs. The year shows only on a trip in another year. A lost or
- * cancelled trip's amount is muted: it isn't money anyone owes.
+ * not theirs (the person page's Assigned pill: the open trips assigned to
+ * staff, less their own, which are in Trips). The year shows only on a trip
+ * in another year. A lost or cancelled trip's amount is muted: it isn't money
+ * anyone owes.
  */
 export function TripRows({
   trips,
@@ -56,7 +63,7 @@ export function TripRows({
   now: Date;
   showGuest?: boolean;
 }) {
-  const thisYear = teamYear(now);
+  const thisYear = teamToday(now).slice(0, 4);
   return (
     <ul className="-mx-2">
       {trips.map((t) => {
@@ -64,7 +71,7 @@ export function TripRows({
         const closed = t.stage === "LOST" || t.stage === "CANCELLED";
         return (
           <li key={t.tripId}>
-            <Link href={`/admin/trips/${t.tripId}`} className={ROW}>
+            <Link href={`/admin/trips/${t.tripId}`} className={cn(ROW, "items-start")}>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <TripRef tripRef={t.tripRef} className="text-sm text-foreground" />
@@ -110,22 +117,15 @@ export function TripRows({
 }
 
 /** A lead that hasn't become a trip, as a row of their Trips: what they asked about, where, and when. */
-function LeadRow({ lead, now }: { lead: PersonLeadRow; now: Date }) {
+function LeadRow({ lead, now }: { lead: PersonLead; now: Date }) {
   const open = lead.status !== "CLOSED";
   const message = lead.message?.trim() || null;
   return (
     <li>
-      <Link href={`/admin/trips/leads/${lead.id}`} className={ROW}>
+      <Link href={`/admin/trips/leads/${lead.id}`} className={cn(ROW, "items-start")}>
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-1.5">
-            <span
-              className={cn(
-                "inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ring-glass-border",
-                open ? "bg-glass-strong text-foreground" : "text-muted-foreground"
-              )}
-            >
-              {open ? "Lead" : "Closed lead"}
-            </span>
+            <Badge>{open ? "Lead" : "Closed lead"}</Badge>
             <span className="truncate text-sm font-medium text-foreground">
               {lead.boatName ?? "No boat picked"}
             </span>
@@ -133,7 +133,7 @@ function LeadRow({ lead, now }: { lead: PersonLeadRow; now: Date }) {
           <p className="mt-1 text-[13px] text-muted-foreground">
             {[
               CHANNEL_LABELS[lead.channel as Channel] ?? lead.channel,
-              lead.preferredDate ? `for ${calendarDayWords(lead.preferredDate, now)}` : null,
+              lead.preferredDate ? `for ${localDayWords(lead.preferredDate, now)}` : null,
               `asked ${dayWords(lead.createdAt, now)}`,
             ]
               .filter(Boolean)
@@ -162,7 +162,7 @@ export function PersonTripsList({
   emptyText = "No trips yet.",
 }: {
   trips: BoardRow[];
-  leads: PersonLeadRow[];
+  leads: PersonLead[];
   now: Date;
   emptyText?: string;
 }) {
@@ -187,5 +187,36 @@ export function PersonTripsList({
         </ul>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Captains and crew (PORTALS 9.7): the trips they're on in the next 30 days,
+ * the person page's Next 30 days pill. The page shows it only when there
+ * are some.
+ */
+export function NextThirtyDaysList({ work }: { work: NonNullable<PersonPageVM["crewWork"]> }) {
+  return (
+    <ul className="-mx-2">
+      {work.trips.map((t) => (
+        <li key={`${t.tripId}-${t.startsAt.getTime()}`}>
+          <Link href={`/admin/trips/${t.tripId}`} className={cn(ROW, "items-center")}>
+            <div className="min-w-0">
+              <p className="flex min-w-0 items-center gap-1.5 text-sm text-foreground">
+                <TripRef tripRef={t.tripRef} />
+                <span className="truncate">· {t.boatName}</span>
+                {t.as === "crew" ? (
+                  <span className="shrink-0 text-muted-foreground">· as crew</span>
+                ) : null}
+              </p>
+              <p className="mt-1 truncate text-[13px] text-muted-foreground">
+                {formatBoatWhen(t.startsAt, t.endsAt, t.timezone, { tight: true })}
+              </p>
+            </div>
+            <StageBadge stage={t.stage} className="shrink-0" />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

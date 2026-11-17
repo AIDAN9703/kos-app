@@ -37,7 +37,9 @@ export function isTeamLogin(roles: readonly Role[]): boolean {
 
 /**
  * The picked roles with one switched on or off. A super admin is always an
- * admin too: Super admin brings Admin with it, and Admin takes it away.
+ * admin too: Super admin brings Admin with it, and Admin takes it away. An
+ * admin is never a broker (admins don't earn commission): ticking one
+ * unticks the other.
  */
 export function toggleAssignableRole(
   picked: readonly AssignableRole[],
@@ -46,7 +48,11 @@ export function toggleAssignableRole(
   if (picked.includes(role)) {
     return picked.filter((r) => r !== role && !(role === "admin" && r === "superadmin"));
   }
-  return role === "superadmin" && !picked.includes("admin")
-    ? [...picked, "admin", role]
-    : [...picked, role];
+  const kept: AssignableRole[] =
+    role === "broker"
+      ? picked.filter((r) => r !== "admin" && r !== "superadmin")
+      : picked.filter((r) => r !== "broker");
+  return role === "superadmin" && !kept.includes("admin")
+    ? [...kept, "admin", role]
+    : [...kept, role];
 }

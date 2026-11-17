@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { BoatActions } from "@/features/boat-page/components/BoatActions";
 import BoatDetails, { BOAT_KIND } from "@/features/boat-page/components/BoatDetails";
 import { BoatGallery } from "@/features/boat-page/components/BoatGallery";
 import { BoatQuestionForm } from "@/features/boat-page/components/BoatQuestionForm";
@@ -120,11 +121,12 @@ export default async function BoatPage({ params }: BoatPageProps) {
       />
 
       <div className="bg-background lg:pb-16">
-        <div className="mx-auto flex max-w-[1200px] flex-col md:px-8 md:pt-6">
+        <div className="mx-auto flex max-w-[1200px] flex-col md:px-8 md:pt-10">
           {/* The name sits over the photos on desktop, under them on a phone. */}
-          <h1 className="order-2 px-4 pt-5 text-[26px] leading-8 font-semibold tracking-tight text-foreground md:order-1 md:px-0 md:pt-0 md:pb-5">
-            {title}
-          </h1>
+          <div className="order-2 flex items-start justify-between gap-4 px-4 pt-5 md:order-1 md:px-0 md:pt-0 md:pb-6">
+            <h1 className="text-display font-semibold text-foreground">{title}</h1>
+            <BoatActions />
+          </div>
           <div className="order-1 md:order-2">
             <BoatGallery images={photos} name={title} />
           </div>
@@ -145,7 +147,7 @@ export default async function BoatPage({ params }: BoatPageProps) {
               {booking ? (
                 <BookingCard options={booking} />
               ) : (
-                <div className="rounded-card border border-border bg-background p-6 shadow-raised">
+                <div className="rounded-card bg-background p-6 shadow-raised">
                   <h2 className="text-lg font-semibold text-foreground">Ask about this boat</h2>
                   <p className="mt-1 mb-5 text-sm leading-6 text-muted-foreground">
                     {title} isn&apos;t bookable online yet. Tell us what you have in mind and

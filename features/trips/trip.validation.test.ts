@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guestTripSchema, instantBookSchema } from "./trip.validation";
+import { guestTripSchema } from "./trip.validation";
 
 /**
  * A guest's booking needs the "I agree to the Terms" tick (rule 8.7): request
@@ -14,15 +14,10 @@ const BOAT = {
   guestCount: 6,
 };
 
-const schemas = [
-  ["request to book", guestTripSchema, {}],
-  ["Instant Book", instantBookSchema, { option: "DEPOSIT" }],
-] as const;
-
-describe.each(schemas)("%s", (_, schema, extra) => {
+describe("a guest's booking (request to book and Instant Book)", () => {
   it("refuses a booking without the tick", () => {
     for (const termsAgreed of [undefined, false, "true", 1]) {
-      const result = schema.safeParse({ boat: BOAT, ...extra, termsAgreed });
+      const result = guestTripSchema.safeParse({ boat: BOAT, termsAgreed });
       expect(result.success).toBe(false);
       expect(result.error?.issues).toEqual([
         expect.objectContaining({
@@ -34,9 +29,8 @@ describe.each(schemas)("%s", (_, schema, extra) => {
   });
 
   it("takes the tick, and drops a terms record the browser sends", () => {
-    const result = schema.parse({
+    const result = guestTripSchema.parse({
       boat: BOAT,
-      ...extra,
       termsAgreed: true,
       terms: { ip: "1.2.3.4", userAgent: "forged" },
     });

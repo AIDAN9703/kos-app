@@ -173,11 +173,6 @@ export interface BoatQuote {
   priced: boolean;
   lines: { kind: LineKind; label: string; amountCents: number }[];
   totalCents: number;
-  serviceFeeCents: number;
-  depositCents: number;
-  dueDate: LocalDate | null;
-  /** How the guest could pay today if they book it instantly. */
-  options: { option: CheckoutOption; amountCents: number }[];
   /** Nothing else holds the boat then (trips, holds, blocks, imported calendars). */
   available: boolean;
   /** It can be booked instantly: the boat takes Instant Book and has what it needs. */

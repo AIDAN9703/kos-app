@@ -5,6 +5,8 @@
  * campaign goes to everyone subscribed, or to one list. Pure.
  */
 
+import { isStandInName } from "@/shared/domain/contact";
+
 /** A campaign's audience meaning every subscribed customer. */
 export const AUDIENCE_ALL = "ALL";
 
@@ -66,8 +68,8 @@ export const MAX_CONSENT_WHEN = 60;
 
 /** Names an import can't take: they would share a built-in list's segment, or its name on screen. */
 const RESERVED_LIST_NAMES = new Set(
-  ["ALL", "Everyone", ...Object.values(BUILT_IN_SEGMENTS), ...Object.values(BUILT_IN_LABELS)].map((n) =>
-    n.toLowerCase()
+  ["ALL", "Everyone", ...Object.values(BUILT_IN_SEGMENTS), ...Object.values(BUILT_IN_LABELS)].map(
+    (n) => n.toLowerCase()
   )
 );
 
@@ -137,10 +139,7 @@ export function resendNameParts(
   email: string
 ): { firstName: string | null; lastName: string | null } {
   const clean = name.replace(/\s+/g, " ").trim();
-  const local = email.split("@")[0]?.toLowerCase() ?? "";
-  if (!clean || clean.toLowerCase() === local || clean.toLowerCase() === "guest") {
-    return { firstName: null, lastName: null };
-  }
+  if (isStandInName(clean, email)) return { firstName: null, lastName: null };
   const [first, ...rest] = clean.split(" ");
   return { firstName: first.slice(0, 80), lastName: rest.join(" ").slice(0, 80) || null };
 }

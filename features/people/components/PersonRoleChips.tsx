@@ -1,4 +1,5 @@
 import { Children } from "react";
+import { Badge } from "@/shared/components/ui/badge";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { PERSON_ROLE_LABELS, type PersonRole } from "../domain/people";
 
@@ -26,18 +27,10 @@ export function PersonRoleChip({ role, className }: { role: PersonRole; classNam
   return <span className={cn(CHIP, ROLE_COLORS[role], className)}>{PERSON_ROLE_LABELS[role]}</span>;
 }
 
-/** A neutral fact beside the roles: "No login", "Kept by KOS". */
-export function PersonTag({ children }: { children: React.ReactNode }) {
-  return (
-    <span className={cn(CHIP, "bg-glass-inset text-foreground/80 ring-glass-border")}>
-      {children}
-    </span>
-  );
-}
-
 /**
- * A person's roles as chips, with Deactivated first when it applies. `hide`
- * leaves out a role every row already has (the Owners pill's "Owner").
+ * A person's roles as chips, with Deactivated (a red Badge) first when it
+ * applies. `hide` leaves out a role every row already has (the Owners pill's
+ * "Owner").
  */
 export function PersonRoleChips({
   roles,
@@ -48,18 +41,15 @@ export function PersonRoleChips({
   roles: readonly PersonRole[];
   deactivated?: boolean;
   hide?: PersonRole | null;
-  /** Neutral tags after the roles. */
+  /** Neutral facts after the roles, each a Badge: "No login", "Kept by KOS". */
   children?: React.ReactNode;
 }) {
   const shown = hide ? roles.filter((role) => role !== hide) : roles;
   const chips = [
     deactivated ? (
-      <span
-        key="deactivated"
-        className={cn(CHIP, "bg-destructive/15 text-destructive ring-destructive/30")}
-      >
+      <Badge key="deactivated" tone="destructive">
         Deactivated
-      </span>
+      </Badge>
     ) : null,
     ...shown.map((role) => <PersonRoleChip key={role} role={role} />),
     ...Children.toArray(children),

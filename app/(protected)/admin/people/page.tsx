@@ -16,6 +16,7 @@ import { getAddPersonChoices, listPeoplePage } from "@/features/people/people.da
 import { peopleSearchParamsCache } from "@/features/people/searchParams";
 import { AdminListShell } from "@/shared/admin/components/AdminListShell";
 import { GlassPage } from "@/shared/admin/components/glass";
+import { resolveAdminListPagination } from "@/shared/admin/list-pagination";
 
 export const metadata: Metadata = { title: "People · Admin" };
 
@@ -31,20 +32,21 @@ export default async function PeoplePage({
   searchParams: Promise<SearchParams>;
 }) {
   const params = await peopleSearchParamsCache.parse(searchParams);
-  const addable = await getAddPersonChoices();
 
   if (params.list === "email") {
     const contacts = await contactSearchParamsCache.parse(searchParams);
-    const pageSize = Math.min(100, Math.max(1, contacts.limit));
-    const [summary, result] = await Promise.all([
+    // A ?page= or ?limit= out of range is brought back in rather than failing the page.
+    const { page, limit } = resolveAdminListPagination(contacts);
+    const [addable, summary, result] = await Promise.all([
+      getAddPersonChoices(),
       getContactSummary(),
       // A longer ?search= or ?source= is cut rather than failing the page.
       listMarketingContacts({
         search: contacts.search.trim().slice(0, 200) || undefined,
         list: contacts.source?.slice(0, 120) || null,
         filter: contacts.filter,
-        page: Math.max(1, contacts.page),
-        limit: pageSize,
+        page,
+        limit,
       }),
     ]);
     return (
@@ -67,9 +69,9 @@ export default async function PeoplePage({
           pagination={
             <ContactsPagination
               totalCount={result.totalCount}
-              totalPages={Math.max(1, Math.ceil(result.totalCount / pageSize))}
-              page={Math.max(1, contacts.page)}
-              limit={pageSize}
+              totalPages={Math.max(1, Math.ceil(result.totalCount / limit))}
+              page={page}
+              limit={limit}
             />
           }
         >
@@ -82,15 +84,12 @@ export default async function PeoplePage({
 
   // Only the filters the pill uses (the toolbar shows no others), so nothing hidden narrows the list.
   const only = peopleFiltersFor(params.role).filter((key) => params[key]);
-  const pageSize = Math.min(100, Math.max(1, params.limit));
+  const { page, limit } = resolveAdminListPagination(params);
   const text = params.search.trim().slice(0, 200) || undefined;
-  const list = await listPeoplePage({
-    text,
-    pill: params.role,
-    only,
-    page: Math.max(1, params.page),
-    pageSize,
-  });
+  const [addable, list] = await Promise.all([
+    getAddPersonChoices(),
+    listPeoplePage({ text, pill: params.role, only, page, pageSize: limit }),
+  ]);
 
   return (
     <GlassPage fill>

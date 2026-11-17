@@ -22,7 +22,7 @@ export function FoldedText({ text }: { text: string }) {
     <div>
       <p
         className={cn(
-          "text-base leading-7 whitespace-pre-line text-foreground/85",
+          "text-body whitespace-pre-line text-foreground",
           long && !open && "line-clamp-5"
         )}
       >
@@ -53,7 +53,7 @@ export function OfferList({ items }: { items: string[] }) {
       <ul className="grid grid-cols-1 gap-x-10 gap-y-3 sm:grid-cols-2">
         {shown.map((item, i) => (
           // Owners type these, so two can read the same: the place in the list is the key.
-          <li key={i} className="flex items-start gap-3 text-base leading-6 text-foreground/85">
+          <li key={i} className="flex items-start gap-3 text-body text-foreground">
             <Check className="mt-0.5 size-5 shrink-0 text-primary" strokeWidth={2} aria-hidden />
             {item}
           </li>

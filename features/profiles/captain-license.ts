@@ -17,13 +17,8 @@ export function licenseExpiryAt(day: LocalDate): Date {
 /**
  * The stored expiry as its day ("2027-03-31"), on KOS's home clock: the day
  * staff picked, and for an expiry saved the old way, the day Miami's trip
- * checks hold it to.
+ * checks hold it to. Compare it with teamToday.
  */
 export function licenseExpiryDay(at: Date): LocalDate {
   return localDate(at, TEAM_TIMEZONE);
-}
-
-/** Today on KOS's home clock, to compare an expiry day with. */
-export function homeToday(now: Date): LocalDate {
-  return localDate(now, TEAM_TIMEZONE);
 }

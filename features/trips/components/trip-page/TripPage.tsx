@@ -14,14 +14,14 @@ import { TripRunnerProvider } from "./TripRunner";
 import { TripTimeline } from "./TripTimeline";
 
 /**
- * The staff trip page (PORTALS 9.3): one booking in one reading order. The
- * header across the top (the guest, the trip's stage and summary, the gold
- * next step); below it, Messages with the guest, Trip details and the
- * Timeline on the left (8 of 12 columns) and the money card on the right,
- * staying in place as you scroll when it fits (TripColumns). Below 1280px it's one column, the money card
- * first. Facts are edited a row at a time in Trip details; the pencil on
- * Guest pays opens the price editor at the top of the left column. Nothing
- * is shown twice.
+ * The staff trip page (PORTALS 9.3): one booking in one reading order. On
+ * the left (8 of 12 columns): the header (the guest, the trip's stage and
+ * summary, the gold next step), then Messages with the guest, Trip details
+ * and the Timeline. On the right, from the very top: the money card, staying
+ * in place as you scroll when it fits (TripColumns). Below 1280px it's one
+ * column: the header, the money card, then the rest. Facts are edited a row
+ * at a time in Trip details; the pencil on Guest pays opens the price editor
+ * under the header. Nothing is shown twice.
  */
 export function TripPage({
   trip,
@@ -42,22 +42,22 @@ export function TripPage({
       <TripEditingProvider>
         <TripDialogsProvider trip={trip}>
           <GlassPage>
-            <div className="flex flex-col gap-5">
-              <TripHeader trip={trip} assign={assign} />
-              <TripColumns side={<MoneyCard trip={trip} />}>
-                <PriceEditor trip={trip} />
-                <TripMessagesPanel
-                  thread={messages}
-                  messagesBase={
-                    trip.viewer.basePath === "/brokers/trips"
-                      ? "/brokers/messages"
-                      : "/admin/messages"
-                  }
-                />
-                <TripDetailsPanel trip={trip} crew={crew} />
-                <TripTimeline trip={trip} />
-              </TripColumns>
-            </div>
+            <TripColumns
+              header={<TripHeader trip={trip} assign={assign} />}
+              side={<MoneyCard trip={trip} />}
+            >
+              <PriceEditor trip={trip} />
+              <TripMessagesPanel
+                thread={messages}
+                messagesBase={
+                  trip.viewer.basePath === "/brokers/trips"
+                    ? "/brokers/messages"
+                    : "/admin/messages"
+                }
+              />
+              <TripDetailsPanel trip={trip} crew={crew} />
+              <TripTimeline trip={trip} />
+            </TripColumns>
           </GlassPage>
         </TripDialogsProvider>
       </TripEditingProvider>

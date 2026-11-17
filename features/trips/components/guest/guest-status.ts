@@ -155,8 +155,8 @@ export function guestStatus(trip: Trip, now: Date): { headline: string; body: st
       }
       if (trip.stage === "RESERVED") {
         return {
-          headline: "Paid in full",
-          body: "We'll confirm your boat and captain before the trip.",
+          headline: "Your date is reserved",
+          body: "It's paid in full. We'll confirm your boat and captain before the trip.",
         };
       }
       return {

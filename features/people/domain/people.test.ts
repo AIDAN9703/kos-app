@@ -3,10 +3,8 @@ import {
   canonicalHref,
   clientBrokerWords,
   monthOf,
-  parsePercentToBps,
   peopleFiltersFor,
   personRoles,
-  pillKeyNumber,
   resolveCanonicalPerson,
   rolesOfPerson,
   toPersonListRow,
@@ -33,7 +31,6 @@ function facts(over: Partial<PersonFacts> = {}): PersonFacts {
     email: "maria@example.com",
     phone: "+13055550118",
     image: null,
-    hasLogin: false,
     deactivated: false,
     superadmin: false,
     admin: false,
@@ -119,7 +116,7 @@ describe("rolesOfPerson", () => {
 
 describe("toPersonListRow (the union mapping)", () => {
   it("opens a customer on their person page by the customer id", () => {
-    const row = toPersonListRow(facts({ userId: U, hasLogin: true }));
+    const row = toPersonListRow(facts({ userId: U }));
     expect(row.href).toBe(`/admin/people/${C}`);
     expect(row.roles).toEqual(["guest"]);
     expect(row.noLogin).toBe(false);
@@ -135,7 +132,6 @@ describe("toPersonListRow (the union mapping)", () => {
         userId: U,
         admin: true,
         guest: false,
-        hasLogin: true,
       })
     );
     expect(row.href).toBe(`/admin/people/${U}`);
@@ -171,21 +167,20 @@ describe("toPersonListRow (the union mapping)", () => {
     expect(toPersonListRow(facts({ name: "", email: null })).name).toBe("No name");
   });
 
+  it("reads a stand-in login address as no email", () => {
+    const row = toPersonListRow(facts({ name: "", email: "leo.captain@kos.placeholder" }));
+    expect(row.email).toBeNull();
+    expect(row.name).toBe("No name");
+  });
+
+  it("gives one name alone a one-letter monogram", () => {
+    expect(toPersonListRow(facts({ name: "jsmith88" })).initials).toBe("J");
+  });
+
   it("keeps the deactivated flag and the ids", () => {
     const row = toPersonListRow(facts({ deactivated: true, userId: U, brokerId: B }));
     expect(row.deactivated).toBe(true);
     expect([row.customerId, row.userId, row.brokerId]).toEqual([C, U, B]);
-  });
-});
-
-describe("pillKeyNumber", () => {
-  it("picks the phone-width number per pill", () => {
-    expect(pillKeyNumber("owner")).toBe("owedNow");
-    expect(pillKeyNumber("crew")).toBe("nextTrip");
-    expect(pillKeyNumber("guest")).toBe("trips");
-    expect(pillKeyNumber("broker")).toBe("commission");
-    expect(pillKeyNumber("staff")).toBe("openWork");
-    expect(pillKeyNumber(null)).toBe("lastActivity");
   });
 });
 
@@ -256,24 +251,6 @@ describe("monthOf", () => {
     expect(monthOf("2026-11-05")).toEqual({ first: "2026-11-01", next: "2026-12-01" });
     expect(monthOf("2026-12-31")).toEqual({ first: "2026-12-01", next: "2027-01-01" });
     expect(monthOf("2026-01-01")).toEqual({ first: "2026-01-01", next: "2026-02-01" });
-  });
-});
-
-describe("parsePercentToBps", () => {
-  it("reads a percent, with or without the sign", () => {
-    expect(parsePercentToBps("10")).toEqual({ ok: true, bps: 1000 });
-    expect(parsePercentToBps(" 12.5% ")).toEqual({ ok: true, bps: 1250 });
-    expect(parsePercentToBps("0.25")).toEqual({ ok: true, bps: 25 });
-  });
-  it("takes blank as no default rate", () => {
-    expect(parsePercentToBps("")).toEqual({ ok: true, bps: null });
-    expect(parsePercentToBps(null)).toEqual({ ok: true, bps: null });
-  });
-  it("refuses text, too many decimals and over 100%", () => {
-    expect(parsePercentToBps("ten").ok).toBe(false);
-    expect(parsePercentToBps("12.555").ok).toBe(false);
-    expect(parsePercentToBps("101").ok).toBe(false);
-    expect(parsePercentToBps("-5").ok).toBe(false);
   });
 });
 

@@ -5,14 +5,15 @@ import { STAGE_LABELS } from "../../trip-presentation";
 /**
  * Each stage in its own tone, from the theme's semantic colors, so the tag
  * reads in the admin theme and on the guest's pages alike: Requested waits on
- * staff (warning), Quoted on the guest (info), Confirmed is ready (success),
- * Cancelled is red, and Reserved and the finished ones are neutral. Never
- * gold.
+ * staff (warning), Quoted on the guest (info), a booked trip is green
+ * (success: Reserved is paid for, Confirmed is ready; the tag's word and the
+ * Next step tell them apart), Cancelled is red, and the finished ones are
+ * neutral. Never gold.
  */
 const STAGE_TONES: Record<TripStage, BadgeTone> = {
   REQUESTED: "warning",
   QUOTED: "info",
-  RESERVED: "neutral",
+  RESERVED: "success",
   CONFIRMED: "success",
   COMPLETED: "neutral",
   LOST: "neutral",
@@ -31,15 +32,14 @@ export function StageBadge({ stage, className }: { stage: TripStage; className?:
 /**
  * A Trips row washed in its stage's tone: the chip's color family, about 10%
  * at rest and 16% on hover or while something in the row has focus, so the
- * list and the trip page agree. Reserved's white wash is a little lighter
- * (white reads stronger on the dark theme); Completed and Lost share the
- * grey of their chips. Rows that use it lift their muted words (see
+ * list and the trip page agree. Reserved and Confirmed share the green of
+ * a booked trip; Completed and Lost share the grey of their chips. Rows that use it lift their muted words (see
  * TripsList) so they keep 4.5:1 on every wash.
  */
 export const STAGE_ROW_TONES: Record<TripStage, string> = {
   REQUESTED: "bg-warning/10 hover:bg-warning/16 focus-within:bg-warning/16",
   QUOTED: "bg-info/10 hover:bg-info/16 focus-within:bg-info/16",
-  RESERVED: "bg-foreground/8 hover:bg-foreground/12 focus-within:bg-foreground/12",
+  RESERVED: "bg-success/10 hover:bg-success/16 focus-within:bg-success/16",
   CONFIRMED: "bg-success/10 hover:bg-success/16 focus-within:bg-success/16",
   COMPLETED:
     "bg-muted-foreground/10 hover:bg-muted-foreground/16 focus-within:bg-muted-foreground/16",

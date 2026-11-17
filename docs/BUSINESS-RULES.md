@@ -260,7 +260,9 @@ There are three ways, and all three make the same kind of record: a **trip**.
   - **Overdue:** staff are alerted and decide whether to remind, extend or cancel.
   - **Later, optional:** charge the guest's saved card on the due date, if they agreed
     at checkout.
-- **8.2** Instant Book follows the same schedule. (Today it takes 100%.)
+- **8.2** **Instant Book is paid in full when it's booked**: no deposit, so the time is
+  locked in and nothing is left to collect (Aidan, 2026-11-12, as Boatsetter does). A
+  request to book keeps the schedule above.
 - **8.3** Ways to pay:
   - through Stripe: card, Apple Pay, Google Pay and US bank debit
   - recorded by staff: Zelle, cash, check or wire

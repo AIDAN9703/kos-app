@@ -256,6 +256,12 @@ export function TripsList({
             emptyTrips()
           ) : (
             <>
+              {lane === "open" ? (
+                <p className="shrink-0 px-1 text-xs text-muted-foreground">
+                  Listed by what needs doing first: anything overdue, then the nearest deadline,
+                  then the soonest trip.
+                </p>
+              ) : null}
               {/* Phones: one panel, a block per trip. */}
               <GlassPanel flush className="shrink-0 md:hidden">
                 <ul className={ROW_MUTED_SOURCE}>

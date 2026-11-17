@@ -1,26 +1,14 @@
-import { format, parseISO } from "date-fns";
-import { formatInTimeZone } from "date-fns-tz";
 import type { PersonPageVM } from "../people.types";
 import { TEAM_TIMEZONE } from "@/shared/domain/local-time";
 import { dayWords as zoneDayWords } from "@/shared/domain/when-words";
 
 /**
  * "Wed, Oct 28" this year, "Fri, May 15, 2025" otherwise, in the team's zone
- * (the same on the server and in the browser).
+ * (the same on the server and in the browser). A calendar day ("2027-03-31")
+ * reads the same way with localDayWords.
  */
 export function dayWords(at: Date | null, now: Date): string | null {
   return at ? zoneDayWords(at, TEAM_TIMEZONE, now) : null;
-}
-
-/** A calendar day ("2027-03-31") the same way: "Wed, Mar 31, 2027", the year only when it isn't this one. */
-export function calendarDayWords(day: string, now: Date): string {
-  const sameYear = day.slice(0, 4) === formatInTimeZone(now, TEAM_TIMEZONE, "yyyy");
-  return format(parseISO(day), sameYear ? "EEE, MMM d" : "EEE, MMM d, yyyy");
-}
-
-/** The year of a moment in the team's zone, to decide whether a date shows its year. */
-export function teamYear(at: Date): string {
-  return formatInTimeZone(at, TEAM_TIMEZONE, "yyyy");
 }
 
 /** A phone number as a tel: link (digits and a leading +). */

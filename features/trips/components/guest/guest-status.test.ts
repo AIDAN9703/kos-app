@@ -195,7 +195,7 @@ describe("guestStatus", () => {
   });
 
   it("tells a paid trip what comes next", () => {
-    expect(guestStatus(paidInFull(), NOW).headline).toBe("Paid in full");
+    expect(guestStatus(paidInFull(), NOW).headline).toBe("Your date is reserved");
     expect(guestStatus(paidInFull({ stage: "CONFIRMED" }), NOW)).toEqual({
       headline: "You're all set",
       body: "We'll send your dock and captain details by Wed, Nov 25.",

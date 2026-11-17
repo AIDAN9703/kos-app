@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ClientRow } from "@/features/customers/customer.types";
 import { zelleLabel } from "@/features/owner-accounts/owner-accounts.constants";
-import { parsePercentToBps } from "@/features/people/domain/people";
+import { parsePercentToBps } from "@/features/commissions/domain/broker-rates";
 import { ReadOnlyRow } from "@/features/people/components/PersonRows";
 import { StageBadge } from "@/features/trips/components/shared/StageBadge";
 import { TripRef } from "@/features/trips/components/shared/TripRef";

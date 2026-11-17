@@ -2,20 +2,21 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { format, parseISO } from "date-fns";
 import { Loader2 } from "lucide-react";
 
 import { checkCheckoutReturnAction } from "@/features/trips/my-trips.actions";
 import type { CheckoutReturn } from "@/features/trips/my-trips.types";
 import { Notice } from "@/shared/components/blocks/notice";
 import { Button } from "@/shared/components/ui/button";
+import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money/cents";
 
 /**
- * The trip page's ?paid= notice, after Stripe sends the guest back: the
- * receipt once the payment has landed (rule 8.6: paid today, paid in total,
- * what's left and when it's due), a bank payment still clearing, a checkout
- * still finishing (check again), or one that didn't go through.
+ * The trip page's ?paid= line, under the trip's status, after Stripe sends
+ * the guest back: what was just paid once the payment has landed (the status
+ * says what's left and the price card lists every payment, rule 8.6), a bank
+ * payment still clearing, a checkout still finishing (check again), or one
+ * that didn't go through.
  */
 export function CheckoutReturnBanner({
   tripId,
@@ -46,25 +47,13 @@ export function CheckoutReturnBanner({
   if (result.state === "unknown") return null;
 
   if (result.state === "paid") {
-    const r = result.receipt;
+    // One sentence: the trip's status and its price card say the rest.
+    const paid = result.receipt ? ` of ${formatCents(result.receipt.paidTodayCents)}` : "";
     return (
-      <Notice role="status" tone="success" title="Payment received" className={className}>
-        {r ? (
-          <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-3">
-            <Figure label="Paid today" cents={r.paidTodayCents} />
-            <Figure label="Paid in total" cents={r.paidTotalCents} />
-            <Figure
-              label={
-                r.leftCents > 0 && r.dueDate
-                  ? `Left, due ${format(parseISO(r.dueDate), "MMM d")}`
-                  : "Left to pay"
-              }
-              cents={r.leftCents}
-            />
-          </dl>
-        ) : null}
-        <p className="mt-3 text-muted-foreground">A receipt is on its way to your inbox.</p>
-      </Notice>
+      <p role="status" className={cn("text-body", className)}>
+        <span className="font-semibold">Payment{paid} received.</span> A receipt is on its way to
+        your inbox.
+      </p>
     );
   }
   if (result.state === "clearing") {
@@ -101,14 +90,5 @@ export function CheckoutReturnBanner({
     <Notice role="status" title="That payment didn't go through" className={className}>
       <p className="mt-1 text-muted-foreground">Nothing was charged. You can pay again below.</p>
     </Notice>
-  );
-}
-
-function Figure({ label, cents }: { label: string; cents: number }) {
-  return (
-    <div className="flex flex-col-reverse">
-      <dt className="text-meta text-muted-foreground">{label}</dt>
-      <dd className="text-lead font-semibold tabular-nums">{formatCents(cents)}</dd>
-    </div>
   );
 }

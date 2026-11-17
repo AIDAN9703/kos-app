@@ -120,7 +120,7 @@ describe("request to book and Instant Book", () => {
   it("refuse a booking without the tick", async () => {
     const unticked = { ...BOOKING, termsAgreed: false };
     await expect(requestToBook(unticked)).rejects.toThrow();
-    await expect(startInstantBook({ ...unticked, option: "DEPOSIT" })).rejects.toThrow();
+    await expect(startInstantBook(unticked)).rejects.toThrow();
     expect(mocks.runUseCase).not.toHaveBeenCalled();
     expect(mocks.startInstantBookFlow).not.toHaveBeenCalled();
   });
@@ -133,8 +133,10 @@ describe("request to book and Instant Book", () => {
     expect(requested.terms).toEqual(fromRequest);
     expect(requested).not.toHaveProperty("termsAgreed");
 
+    // Instant Book is paid in full (rule 8.2), whatever the browser asks for.
     await startInstantBook({ ...BOOKING, option: "DEPOSIT" });
     const instant = inputOf(mocks.startInstantBookFlow);
+    expect(instant.option).toBe("FULL");
     expect(instant.terms).toEqual(fromRequest);
     expect(instant).not.toHaveProperty("termsAgreed");
   });

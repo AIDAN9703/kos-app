@@ -38,11 +38,21 @@ export async function sendSignInCode(email: string): Promise<string | null> {
   return error ? codeErrorMessage(error, "We couldn't send a code. Please try again.") : null;
 }
 
-/** Signs in with the code from the email. */
-export async function signInWithCode(email: string, code: string): Promise<string | null> {
+/**
+ * Signs in with the code from the email. `name` is who they said they are,
+ * kept only when the code makes a new account: the account is created with
+ * it, so the customer made for that account (auth.ts, user.create) carries
+ * the name too, never the start of the email.
+ */
+export async function signInWithCode(
+  email: string,
+  code: string,
+  name?: { firstName: string; lastName: string }
+): Promise<string | null> {
   const { error } = await authClient.signIn.emailOtp({
     email: email.trim().toLowerCase(),
     otp: code.trim(),
+    ...(name ? { ...name, name: `${name.firstName} ${name.lastName}`.trim() } : {}),
   });
   return error ? codeErrorMessage(error, "We couldn't sign you in. Please try again.") : null;
 }

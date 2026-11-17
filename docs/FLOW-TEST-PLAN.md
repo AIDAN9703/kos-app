@@ -43,8 +43,10 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 9).
 - [ ] Private window, signed out: home → search a place → open the boat → pick a length,
       a date, a start time and guests. The total is the charter plus the 3.99% service
       fee.
-- [ ] **Request to book** → you're sent to sign in → sign in as a new guest → you land
-      back on the booking page with the same date and time.
+- [ ] **Request to book** → the booking page opens straight away, signed out. Tick the
+      terms → **Send request** → a **Your details** pop-up (a drawer on a phone) takes a
+      name and email → **Continue** → type the emailed code (it prints in the terminal) →
+      **Confirm**. The request is sent without pressing the button again.
 - [ ] The booking page reads **Request to book**: the boat, your trip, any add-ons, and
       the price card. Tick the terms → **Send request**. You land on the trip page:
       **Request sent**.
@@ -68,8 +70,12 @@ whether it's broken, wrong or taste (TRIAL-GUIDE section 9).
 
 **A3. Instant Book**
 - [ ] On the Instant book boat, as a new guest: pick a time → **Reserve** → the booking
-      page reads **Complete your charter** → tick the terms → pay (try **Pay the
-      deposit** on one booking and **Pay in full** on another).
+      page reads **Complete your charter** → tick the terms → **Pay** → the **Your
+      details** pop-up (name, email, the emailed code) → Stripe opens for the total.
+      Instant Book is paid in full (rule 8.2): there is no deposit choice.
+- [ ] Across from the title a green badge reads **Reserved for** with a ten-minute
+      countdown. It is not a hold yet: the time is held only once the guest presses Pay.
+      At zero the page checks the time again and the countdown starts over.
 - [ ] The trip page reads **Your date is reserved**. Admin: the trip is **Reserved** and
       the owner was asked after the payment ("The guest has paid…").
 - [ ] Start one more and close the Stripe page without paying. Nothing shows in the

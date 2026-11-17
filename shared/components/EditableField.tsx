@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { Loader2, Pencil } from "lucide-react";
 import { Button } from "@/shared/components/ui/button";
 import { Field } from "@/shared/components/ui/field";
@@ -73,6 +73,8 @@ export function EditableField({
   onSave,
 }: EditableFieldProps) {
   const { toast } = useToast();
+  /** This row's own ids: two rows can edit a field of the same name on one page. */
+  const rowId = useId();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -192,7 +194,7 @@ export function EditableField({
             className={cn(row.length > 1 && "grid gap-4 sm:grid-cols-2")}
           >
             {row.map((field) => {
-              const id = `field-${field.key}`;
+              const id = `${rowId}-${field.key}`;
               const fieldError = fieldErrors[field.key]?.[0];
               const shared = {
                 id,

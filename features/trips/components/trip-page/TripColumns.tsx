@@ -11,13 +11,22 @@ const SHADOW_ROOM = 20;
 const TOP_BAR = 73;
 
 /**
- * The trip page's two columns (PORTALS 9.3): Trip details and the Timeline,
- * and the money card on the side (first on a phone). The money card stays
- * in view while you scroll only when all of it fits on the screen; taller
- * (an admin's Where it goes on a laptop) it scrolls with the page, so no
- * line of it is ever out of reach.
+ * The trip page's two columns (PORTALS 9.3): the header over Messages, Trip
+ * details and the Timeline, and the money card on the side, level with the
+ * header's top (after the header on a phone). The money card stays in view
+ * while you scroll only when all of it fits on the screen; taller (an
+ * admin's Where it goes on a laptop) it scrolls with the page, so no line of
+ * it is ever out of reach.
  */
-export function TripColumns({ side, children }: { side: ReactNode; children: ReactNode }) {
+export function TripColumns({
+  header,
+  side,
+  children,
+}: {
+  header: ReactNode;
+  side: ReactNode;
+  children: ReactNode;
+}) {
   const sideRef = useRef<HTMLDivElement>(null);
   const [fits, setFits] = useState(false);
 
@@ -43,6 +52,7 @@ export function TripColumns({ side, children }: { side: ReactNode; children: Rea
 
   return (
     <GlassColumns
+      header={header}
       side={
         <div ref={sideRef} className="flex min-w-0 flex-col gap-5">
           {side}

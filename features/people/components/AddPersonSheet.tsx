@@ -77,7 +77,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   const [roles, setRoles] = useState<AssignableRole[]>([]);
   const [saving, setSaving] = useState(false);
   // The person whose login already has the email typed (Add person > Broker refused it).
-  const [hasLogin, setHasLogin] = useState<string | null>(null);
+  const [existingPersonId, setExistingPersonId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [ownerOpen, setOwnerOpen] = useState(false);
@@ -89,7 +89,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
     setWhat("guest");
     setValues(EMPTY);
     setRoles([]);
-    setHasLogin(null);
+    setExistingPersonId(null);
     setError(null);
     setFieldErrors({});
   };
@@ -115,7 +115,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
   async function submit() {
     setError(null);
     setFieldErrors({});
-    setHasLogin(null);
+    setExistingPersonId(null);
     if (what === "owner") {
       // The sheet steps aside for the New owner sheet (the name typed carries over).
       void setOpen(null);
@@ -142,7 +142,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
         phoneNumber: values.phone.trim() || null,
         commissionPercent: values.commissionPercent,
       });
-      if (!result.success && result.data) setHasLogin(result.data.userId);
+      if (!result.success && result.data) setExistingPersonId(result.data.userId);
       done(result, (d) => `/admin/people/${d.userId}`);
     } else {
       const result = await createUser({
@@ -185,6 +185,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
           value={values[key]}
           onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
           aria-invalid={message ? true : undefined}
+          aria-describedby={message || hint ? `${id}-message` : undefined}
           disabled={saving}
           autoComplete="off"
           {...props}
@@ -214,7 +215,7 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
             value={what}
             onChange={(next) => {
               setWhat(next);
-              setHasLogin(null);
+              setExistingPersonId(null);
               setError(null);
               setFieldErrors({});
             }}
@@ -239,9 +240,9 @@ export function AddPersonSheet({ can }: { can: AddPersonChoices }) {
                 ? "They'll get an email to sign in with a code. A password is optional."
                 : "They'll get an email to sign in once their profile is saved.",
             })}
-            {hasLogin ? (
+            {existingPersonId ? (
               <Link
-                href={`/admin/people/${hasLogin}`}
+                href={`/admin/people/${existingPersonId}`}
                 className="self-start text-sm font-medium text-foreground underline-offset-4 hover:underline"
               >
                 Open their page

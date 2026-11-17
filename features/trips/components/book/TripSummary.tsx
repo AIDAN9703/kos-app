@@ -1,14 +1,14 @@
-import Link from "next/link";
+import { formatInTimeZone } from "date-fns-tz";
 
 import { BoatPhoto } from "@/features/profile/components/BoatPhoto";
 import { formatBoatWhen } from "@/features/trips/trip-presentation";
-import { Button } from "@/shared/components/ui/button";
-import { BookingSection } from "./BookingSection";
+import { localDate } from "@/shared/domain/local-time";
+import { Section } from "@/shared/components/ui/section";
 
 /**
  * What's being booked, at the top of the booking page: the boat, then the
- * time and guests picked on its page, with the way back there to change them.
- * The time is the boat's own (its region's clock).
+ * day, time and guests picked on its page (the page's back arrow goes there
+ * to change them). The time is the boat's own (its region's clock).
  */
 export function TripSummary({
   boat,
@@ -18,7 +18,7 @@ export function TripSummary({
   length,
   guests,
 }: {
-  boat: { href: string; title: string; image: string | null; location: string | null };
+  boat: { title: string; image: string | null; location: string | null };
   startsAt: Date;
   endsAt: Date;
   timezone: string;
@@ -26,48 +26,49 @@ export function TripSummary({
   length: string | undefined;
   guests: number;
 }) {
+  const time = (at: Date) => formatInTimeZone(at, timezone, "h:mm a");
+  // A trip within one day reads as a day and a time; a longer one as its start and end.
+  const oneDay = localDate(startsAt, timezone) === localDate(endsAt, timezone);
+  const rows = [
+    {
+      name: "Date",
+      value: oneDay
+        ? formatInTimeZone(startsAt, timezone, "EEEE, MMMM d, yyyy")
+        : formatBoatWhen(startsAt, endsAt, timezone, { year: true }),
+    },
+    oneDay ? { name: "Time", value: `${time(startsAt)} – ${time(endsAt)}` } : null,
+    length ? { name: "Length", value: length } : null,
+    { name: "Guests", value: `${guests} ${guests === 1 ? "guest" : "guests"}` },
+  ].filter((row) => row !== null);
+
   return (
     <>
-      <div className="flex items-center gap-4 pb-8">
+      <div className="flex items-center gap-5 pb-8">
         <BoatPhoto
           src={boat.image}
           alt=""
-          sizes="144px"
+          sizes="160px"
           priority
-          className="aspect-[4/3] w-28 shrink-0 rounded-control sm:w-36"
+          className="aspect-[4/3] w-32 shrink-0 rounded-card sm:w-40"
         />
         <div className="min-w-0">
-          <p className="text-lead font-semibold text-foreground">{boat.title}</p>
+          <p className="text-heading font-semibold text-foreground">{boat.title}</p>
           {boat.location ? (
-            <p className="mt-0.5 text-meta text-muted-foreground">{boat.location}</p>
+            <p className="mt-1 text-body text-muted-foreground">{boat.location}</p>
           ) : null}
         </div>
       </div>
 
-      <BookingSection
-        title="Your trip"
-        action={
-          <Button asChild variant="link" size="sm">
-            <Link href={boat.href}>Change</Link>
-          </Button>
-        }
-      >
-        <dl className="space-y-4 text-body">
-          <div>
-            <dt className="font-semibold text-foreground">Date and time</dt>
-            <dd className="text-muted-foreground">
-              {formatBoatWhen(startsAt, endsAt, timezone, { year: true })}
-              {length ? ` (${length})` : null}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-semibold text-foreground">Guests</dt>
-            <dd className="text-muted-foreground">
-              {guests} {guests === 1 ? "guest" : "guests"}
-            </dd>
-          </div>
+      <Section title="Your trip">
+        <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-4 gap-y-3 text-body">
+          {rows.map((row) => (
+            <div key={row.name} className="contents">
+              <dt className="text-muted-foreground">{row.name}</dt>
+              <dd className="text-foreground">{row.value}</dd>
+            </div>
+          ))}
         </dl>
-      </BookingSection>
+      </Section>
     </>
   );
 }

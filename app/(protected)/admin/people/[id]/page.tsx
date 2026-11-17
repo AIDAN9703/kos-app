@@ -13,11 +13,15 @@ import { dayWords, joinedAt } from "@/features/people/components/people-presenta
 import { PersonConsent } from "@/features/people/components/PersonConsent";
 import { PersonDetails } from "@/features/people/components/PersonDetails";
 import { PersonLogin } from "@/features/people/components/PersonLogin";
-import { PersonRoleChips, PersonTag } from "@/features/people/components/PersonRoleChips";
+import { PersonRoleChips } from "@/features/people/components/PersonRoleChips";
 import { PersonStory, type PersonStoryTab } from "@/features/people/components/PersonStory";
 import { RecordActionsMenu } from "@/features/people/components/RecordActionsMenu";
-import { PanelCount, PersonTripsList } from "@/features/people/components/PersonTrips";
-import { AssignedList, NextThirtyDaysList } from "@/features/people/components/PersonWork";
+import {
+  NextThirtyDaysList,
+  PanelCount,
+  PersonTripsList,
+  TripRows,
+} from "@/features/people/components/PersonTrips";
 import { getPersonPage } from "@/features/people/people.data";
 import type { PersonPageVM } from "@/features/people/people.types";
 import { newTripHref } from "@/features/trips/components/composer/composer-href";
@@ -25,6 +29,7 @@ import { ContactLine } from "@/features/trips/components/shared/ContactLine";
 import { UserActionsMenu } from "@/features/users/components/UserActionsMenu";
 import { GlassColumns, GlassHero, GlassPage, RecordTitle } from "@/shared/admin/components/glass";
 import { Avatar, AvatarFallback, AvatarImage } from "@/shared/components/ui/avatar";
+import { Badge } from "@/shared/components/ui/badge";
 import { Button } from "@/shared/components/ui/button";
 import { AccessDenied } from "@/shared/lib/errors";
 import { formatPhoneNumberForDisplay } from "@/shared/lib/utils/general-utils";
@@ -173,7 +178,7 @@ function storyTabs(person: PersonPageVM, now: Date): PersonStoryTab[] {
       ),
       content: (
         <PanelScroll>
-          <AssignedList assigned={person.assigned} now={now} />
+          <TripRows trips={person.assigned.rows} now={now} showGuest />
         </PanelScroll>
       ),
     });
@@ -254,11 +259,9 @@ export default async function PersonPage({
               back="/admin/people"
               leading={
                 // Not on a phone, where the name needs the room.
-                <Avatar className="hidden size-14 shrink-0 ring-2 ring-glass-border sm:flex md:size-16">
+                <Avatar size="xl" className="hidden sm:flex">
                   {person.image ? <AvatarImage src={person.image} alt="" /> : null}
-                  <AvatarFallback className="bg-glass-inset text-base font-semibold text-foreground/85 md:text-lg">
-                    {person.initials}
-                  </AvatarFallback>
+                  <AvatarFallback>{person.initials}</AvatarFallback>
                 </Avatar>
               }
               title={person.name}
@@ -266,7 +269,8 @@ export default async function PersonPage({
               // crew the ⋯ menu, an owner's team the owner page.
               titleAside={
                 <PersonRoleChips roles={person.roles} deactivated={person.deactivated}>
-                  {person.hasLogin ? null : <PersonTag>No login</PersonTag>}
+                  {/* As on the list: only a broker record nobody signs in with. */}
+                  {person.kind === "broker" ? <Badge>No login</Badge> : null}
                 </PersonRoleChips>
               }
               meta={
@@ -337,17 +341,10 @@ export default async function PersonPage({
           {mailableEmail(person.email) || phone ? (
             <ContactLine email={person.email} phone={phone} assignee={null} />
           ) : null}
-          {person.deactivated && person.account ? (
-            <p className="border-t border-glass-border px-5 py-3.5 text-sm text-muted-foreground">
-              They can&apos;t sign in.{" "}
-              {person.can.editLogin
-                ? "Reactivate them from the ⋯ menu."
-                : "A super admin can reactivate them."}
-            </p>
-          ) : person.deactivated && person.kind === "broker" ? (
-            <p className="border-t border-glass-border px-5 py-3.5 text-sm text-muted-foreground">
-              Deactivated.{" "}
-              {person.can.deactivateRecord
+          {person.deactivated && (person.account || person.kind === "broker") ? (
+            <p className="border-t border-glass-border px-5 py-3 text-sm text-muted-foreground">
+              {person.account ? "They can't sign in." : "Deactivated."}{" "}
+              {(person.account ? person.can.editLogin : person.can.deactivateRecord)
                 ? "Reactivate them from the ⋯ menu."
                 : "A super admin can reactivate them."}
             </p>
@@ -362,7 +359,7 @@ export default async function PersonPage({
           sideLabel="Activity"
         >
           <PersonDetails person={person} />
-          {person.account ? <PersonLogin person={person} account={person.account} /> : null}
+          <PersonLogin person={person} />
           {person.brokerPanel ? (
             <PersonBrokerPanel
               personId={person.id}
@@ -375,7 +372,6 @@ export default async function PersonPage({
             <CaptainDetails
               userId={person.account.id}
               captain={person.captain}
-              canEdit={person.can.editCaptain}
               now={now}
             />
           ) : null}

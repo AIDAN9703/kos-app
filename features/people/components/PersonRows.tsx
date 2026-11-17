@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@/shared/lib/utils/general-utils";
+import { Badge } from "@/shared/components/ui/badge";
 
 /**
  * A read-only row in the person page's row style (EditableField's look, with
@@ -29,14 +29,7 @@ export function ReadOnlyRow({
 /** "Verified" or "Not verified", beside an email or phone. */
 export function VerifiedChip({ verified }: { verified: boolean }) {
   return (
-    <span
-      className={cn(
-        "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium",
-        verified ? "bg-success-soft text-success" : "bg-warning-soft text-warning"
-      )}
-    >
-      {verified ? "Verified" : "Not verified"}
-    </span>
+    <Badge tone={verified ? "success" : "warning"}>{verified ? "Verified" : "Not verified"}</Badge>
   );
 }
 

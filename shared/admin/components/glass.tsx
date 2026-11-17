@@ -82,6 +82,10 @@ export function GlassPage({
  * main stack first, or the side's with `sideFirst` (a trip's money on a
  * phone). Without a `side` the main stack takes the full width.
  *
+ * `header` is a block over the main column only (a trip's header): it is as
+ * wide as the main stack, and the side starts level with its top. Below xl
+ * it stays first, ahead of a `sideFirst` side.
+ *
  * `sticky` keeps the side in view while the main column scrolls, at the
  * page's top line (top-0: a sticky box already stops at the scroller's
  * padding, the page area's 24px). It never runs past the screen: at most
@@ -91,6 +95,7 @@ export function GlassPage({
  * scrollbar sits in the gutter.
  */
 export function GlassColumns({
+  header,
   side,
   sideLabel,
   split = "8/4",
@@ -98,6 +103,7 @@ export function GlassColumns({
   sticky = false,
   children,
 }: {
+  header?: ReactNode;
   side?: ReactNode;
   /** Makes the side an <aside> with this name ("Money"). */
   sideLabel?: string;
@@ -107,14 +113,19 @@ export function GlassColumns({
   children: ReactNode;
 }) {
   const Side = sideLabel ? "aside" : "div";
+  const main = !side ? "xl:col-span-12" : split === "7/5" ? "xl:col-span-7" : "xl:col-span-8";
   return (
-    <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-12">
-      <div
-        className={cn(
-          "flex min-w-0 flex-col gap-5",
-          !side ? "xl:col-span-12" : split === "7/5" ? "xl:col-span-7" : "xl:col-span-8"
-        )}
-      >
+    <div
+      className={cn(
+        "grid grid-cols-1 items-start gap-5 xl:grid-cols-12",
+        // The header's row takes its own height; the main stack's row takes the rest of a tall side.
+        header && "xl:grid-rows-[auto_1fr]"
+      )}
+    >
+      {header ? (
+        <div className={cn("min-w-0", main, sideFirst && "max-xl:order-first")}>{header}</div>
+      ) : null}
+      <div className={cn("flex min-w-0 flex-col gap-5", main, header && "xl:row-start-2")}>
         {children}
       </div>
       {side ? (
@@ -123,6 +134,9 @@ export function GlassColumns({
           className={cn(
             "flex min-w-0 flex-col gap-5",
             split === "7/5" ? "xl:col-span-5" : "xl:col-span-4",
+            // Beside the header and the main stack both, from the header's top line.
+            header && "xl:row-span-2 xl:row-start-1",
+            header && (split === "7/5" ? "xl:col-start-8" : "xl:col-start-9"),
             sideFirst && "max-xl:order-first",
             sticky &&
               "xl:sticky xl:top-0 xl:-mx-5 xl:max-h-[calc(100svh-var(--top-bar-h,73px)-3rem)] xl:overflow-y-auto xl:px-5 xl:pb-5 xl:[scrollbar-width:thin]"
@@ -266,18 +280,18 @@ export function GlassPanel({
  * A record's header panel (a trip, a boat, an owner): the same glass as
  * every other panel, with the record's photo on the right fading into it, so
  * the words on the left sit on glass, not on a flat fill. The switch goes by
- * the hero's own width, not the screen's: below 56rem (a phone, a tablet,
+ * the hero's own width, not the screen's: below 48rem (a phone, a tablet,
  * the owner's one-column pages) the photo is a band across the top instead,
  * fading out above the words, so no text sits on a bright hull. Classes
- * inside that follow the same switch use the `@4xl/hero:` variant. Pass the
+ * inside that follow the same switch use the `@3xl/hero:` variant. Pass the
  * photo element (an <Image fill> or an ImageKit image sized to its box,
  * sizes={GLASS_HERO_SIZES}); without one it's a plain glass panel. The
  * title block is RecordTitle.
  *
  * `framed` shows the photo as a picture with hard, rounded edges, inset in
  * the panel, instead of fading it in: on the owner's light theme a fade
- * turns the hull milky. Below 56rem it's a band across the top (144px
- * tall on a phone, 176px from sm), above the words; from 56rem it's the
+ * turns the hull milky. Below 48rem it's a band across the top (144px
+ * tall on a phone, 176px from sm), above the words; from 48rem it's the
  * right 42%, as tall as the words, which keep the rest.
  */
 export function GlassHero({
@@ -298,11 +312,11 @@ export function GlassHero({
         aria-labelledby={labelledBy}
         className="glass-panel @container/hero relative isolate overflow-hidden p-0"
       >
-        <div className="flex flex-col @4xl/hero:grid @4xl/hero:grid-cols-[minmax(0,1fr)_42%]">
+        <div className="flex flex-col @3xl/hero:grid @3xl/hero:grid-cols-[minmax(0,1fr)_42%]">
           {/* Inset 8px, with the panel's radius less the inset, so the corners run parallel. */}
           <div
             aria-hidden
-            className="relative m-2 mb-0 h-36 overflow-hidden rounded-[calc(var(--panel-radius,1.5rem)_-_0.5rem)] sm:h-44 @4xl/hero:order-last @4xl/hero:mb-2 @4xl/hero:ml-0 @4xl/hero:h-auto @4xl/hero:min-h-56"
+            className="relative m-2 mb-0 h-36 overflow-hidden rounded-[calc(var(--panel-radius,1.5rem)_-_0.5rem)] sm:h-44 @3xl/hero:order-last @3xl/hero:mb-2 @3xl/hero:ml-0 @3xl/hero:h-auto @3xl/hero:min-h-56"
           >
             {photo}
           </div>
@@ -322,12 +336,12 @@ export function GlassHero({
         // As a band, the fade is clear before the first line of text (pt-32 + the header's padding).
         <div
           aria-hidden
-          className="absolute inset-x-0 top-0 -z-10 h-44 [mask-image:linear-gradient(to_bottom,black_35%,transparent_85%)] @4xl/hero:inset-y-0 @4xl/hero:h-auto @4xl/hero:[mask-composite:intersect] @4xl/hero:[mask-image:linear-gradient(to_right,transparent_45%,rgb(0_0_0/0.35)_60%,rgb(0_0_0/0.9)_82%),linear-gradient(to_top,transparent,black_50%)]"
+          className="absolute inset-x-0 top-0 -z-10 h-44 [mask-image:linear-gradient(to_bottom,black_35%,transparent_85%)] @3xl/hero:inset-y-0 @3xl/hero:h-auto @3xl/hero:[mask-composite:intersect] @3xl/hero:[mask-image:linear-gradient(to_right,transparent_45%,rgb(0_0_0/0.35)_60%,rgb(0_0_0/0.9)_82%),linear-gradient(to_top,transparent,black_50%)]"
         >
-          <div className="absolute inset-0 @4xl/hero:left-[42%]">{photo}</div>
+          <div className="absolute inset-0 @3xl/hero:left-[42%]">{photo}</div>
         </div>
       ) : null}
-      <div className={photo ? "pt-32 @4xl/hero:pt-0" : undefined}>{children}</div>
+      <div className={photo ? "pt-32 @3xl/hero:pt-0" : undefined}>{children}</div>
     </section>
   );
 }

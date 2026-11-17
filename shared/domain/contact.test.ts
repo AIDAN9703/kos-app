@@ -4,6 +4,7 @@ import {
   greetingName,
   isFollowableAddress,
   isRelayAddress,
+  isStandInName,
   loginEmailToFollow,
   normalizeEmail,
   normalizePhone,
@@ -135,5 +136,18 @@ describe("loginEmailToFollow", () => {
     expect(
       loginEmailToFollow({ email: "leo.captain@kos.placeholder", emailVerified: true })
     ).toBeNull();
+  });
+});
+
+describe("isStandInName", () => {
+  it('is a blank, "Guest", or the start of the email, in any case', () => {
+    for (const name of ["", "  ", "Guest", "jsmith88", "JSmith88 "]) {
+      expect(isStandInName(name, "jsmith88@example.com")).toBe(true);
+    }
+  });
+
+  it("is not a name someone gave", () => {
+    expect(isStandInName("Jane Smith", "jsmith88@example.com")).toBe(false);
+    expect(isStandInName("Jsmith", null)).toBe(false);
   });
 });

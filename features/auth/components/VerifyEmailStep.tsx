@@ -13,10 +13,12 @@ import { authPrimaryButtonClass } from "./auth-ui";
 import { OtpInput } from "./OtpInput";
 
 /**
- * "Verify your email" before booking or paying (rule 2.2): a trip links to an
- * account only through a proven email. Sends a 6-digit code to the account's
- * email and checks it, then refreshes the page so the server sees the
- * verified account. `onVerified` runs after that, to carry on (pay, book).
+ * "Verify your email" before paying or seeing a trip (rule 2.2): a trip links
+ * to an account only through a proven email. Sends a 6-digit code to the
+ * account's email and checks it, then refreshes the page so the server sees
+ * the verified account. `onVerified` runs after that, to carry on (pay).
+ * The booking page has its own step for this (AccountStep), which also signs
+ * a visitor up.
  *
  * An email is confirmed only this way, signed in as the account: a code, never
  * a link (the server refuses the code from anyone else). Reason "confirm" is
@@ -25,7 +27,7 @@ import { OtpInput } from "./OtpInput";
  */
 export function VerifyEmailStep({
   email,
-  reason = "book",
+  reason,
   onVerified,
   onLater,
   laterLabel = "Later",
@@ -33,8 +35,8 @@ export function VerifyEmailStep({
   className,
 }: {
   email: string;
-  /** What it unlocks, for the sentence: "to book", "to pay", "to see this trip"; "confirm" just confirms. */
-  reason?: "book" | "pay" | "see" | "confirm";
+  /** What it unlocks, for the sentence: "to pay", "to see this trip"; "confirm" just confirms. */
+  reason: "pay" | "see" | "confirm";
   onVerified?: () => void;
   /** A quiet button under the step that leaves it without confirming. */
   onLater?: () => void;
@@ -56,7 +58,7 @@ export function VerifyEmailStep({
   const confirming = reason === "confirm";
   const title = confirming
     ? "Confirm your email"
-    : `Verify your email ${reason === "pay" ? "to pay" : reason === "see" ? "to see this trip" : "to book"}`;
+    : `Verify your email ${reason === "pay" ? "to pay" : "to see this trip"}`;
 
   const send = async () => {
     setBusy(true);

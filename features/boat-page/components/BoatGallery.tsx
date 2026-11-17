@@ -24,20 +24,25 @@ const GRID_SPANS: Record<number, string[]> = {
 function Photo({
   src,
   alt,
-  size,
+  size = "gallery",
+  sizes,
   eager = false,
   className,
 }: {
   src: string;
   alt: string;
-  /** "gallery" for a large photo, "card" for a small tile, "viewer" for one shown whole, "thumb" for the viewer's strip. */
-  size: "gallery" | "card" | "viewer" | "thumb";
+  /** "gallery" for a photo of the boat, "thumb" for the viewer's strip. */
+  size?: "gallery" | "thumb";
+  /** How wide it shows, when that isn't most of the page. */
+  sizes?: string;
   eager?: boolean;
   className?: string;
 }) {
+  const props = getImageKitProps(src, size, { eager });
   return (
     <IKImage
-      {...getImageKitProps(src, size, { eager })}
+      {...props}
+      sizes={sizes ?? props.sizes}
       alt={alt}
       className={cn("size-full object-cover", className)}
     />
@@ -76,7 +81,7 @@ export function BoatGallery({ images, name }: { images: string[]; name: string }
     <>
       {/* Desktop: the grid. */}
       <div className="relative hidden md:block">
-        <div className="grid h-[26rem] grid-cols-4 grid-rows-2 gap-2 overflow-hidden rounded-card lg:h-[30rem]">
+        <div className="grid aspect-[21/10] grid-cols-4 grid-rows-2 gap-2 overflow-hidden rounded-card">
           {grid.map((src, index) => (
             <button
               key={src}
@@ -88,7 +93,8 @@ export function BoatGallery({ images, name }: { images: string[]; name: string }
               <Photo
                 src={src}
                 alt={index === 0 ? name : ""}
-                size={index === 0 ? "gallery" : "card"}
+                // A single cell is a quarter of the grid's width.
+                sizes={spans[index] === "" ? "25vw" : undefined}
                 eager={index === 0}
                 className="transition-[filter] duration-200 group-hover:brightness-90"
               />
@@ -125,7 +131,7 @@ export function BoatGallery({ images, name }: { images: string[]; name: string }
               aria-label={`Open photo ${index + 1} of ${images.length}`}
               className="aspect-[4/3] w-full shrink-0 snap-center bg-secondary"
             >
-              <Photo src={src} alt={index === 0 ? name : ""} size="gallery" eager={index === 0} />
+              <Photo src={src} alt={index === 0 ? name : ""} eager={index === 0} />
             </button>
           ))}
         </div>
@@ -196,7 +202,8 @@ function PhotoViewer({
                 key={images[index]}
                 src={images[index]}
                 alt={`${name}, photo ${index + 1}`}
-                size="viewer"
+                sizes="100vw"
+                eager
                 className="object-contain px-2 py-12 sm:px-16"
               />
               {images.length > 1 ? (

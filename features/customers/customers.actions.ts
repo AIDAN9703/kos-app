@@ -16,9 +16,9 @@ export async function updateCustomerAction(
     await customerDoor.updateCustomer({ customerId, patch });
     revalidatePath("/admin/people");
     revalidatePath(`/admin/people/${customerId}`);
-    return { success: true, data: null, message: "Customer updated." };
+    return { success: true, data: null, message: "Guest updated." };
   } catch (error) {
-    return actionError(error, "Couldn't save the customer.");
+    return actionError(error, "Couldn't save the guest.");
   }
 }
 

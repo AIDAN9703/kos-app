@@ -1,16 +1,13 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronLeft } from "lucide-react";
 
-import { requireSessionFor } from "@/features/auth/sign-in-redirect";
 import { getPublicBoat } from "@/features/boats/boat.data";
 import { getBoatBookingOptions, quoteBoatPrice } from "@/features/payments/checkout.data";
 import { BookingNavbar } from "@/features/trips/components/book/BookingNavbar";
 import { BookTripClient } from "@/features/trips/components/book/BookTripClient";
 import { TripSummary } from "@/features/trips/components/book/TripSummary";
-import { bookingHref, rateEndsAt } from "@/features/trips/domain/booking-time";
-import { Button } from "@/shared/components/ui/button";
+import { rateEndsAt } from "@/features/trips/domain/booking-time";
+import { getSession } from "@/shared/lib/utils/auth-utils";
 
 export const metadata: Metadata = { title: "Book your charter" };
 
@@ -26,7 +23,9 @@ function dateOf(value: Query[keyof Query]): Date | null {
  * The booking page: Instant Book, or a request to book, for the time picked
  * on the boat page (?start=&end=&guests=). Without a time, or for a boat that
  * can't be booked online, it's back to the boat page (asking a question there
- * needs no account, rule 2.2). A signed-out visitor signs in and comes back.
+ * needs no account, rule 2.2). A visitor who isn't signed in sees the page all
+ * the same: its last step takes their name and email and signs them up there
+ * (proxy.ts lets this one page through).
  */
 export default async function BookingDetailsPage({
   params,
@@ -48,15 +47,12 @@ export default async function BookingDetailsPage({
     Math.max(1, options.capacity)
   );
 
-  const { user } = await requireSessionFor(bookingHref(boat.id, { startsAt, endsAt, guests }));
-
-  // The price, and whether the time is free and fits the boat's rules.
-  const quote = await quoteBoatPrice({
-    boatId: boat.id,
-    startsAt,
-    endsAt,
-    guestCount: guests,
-  }).catch(() => null);
+  // Who's booking (nobody yet, for a visitor), and the price with whether the
+  // time is free and fits the boat's rules.
+  const [session, quote] = await Promise.all([
+    getSession(),
+    quoteBoatPrice({ boatId: boat.id, startsAt, endsAt, guestCount: guests }).catch(() => null),
+  ]);
   if (!quote) redirect(boatHref);
 
   const title = boat.displayTitle || boat.name;
@@ -69,17 +65,6 @@ export default async function BookingDetailsPage({
     <>
       <BookingNavbar />
       <main className="mx-auto max-w-[1120px] px-4 pt-6 pb-16 md:px-8 md:pt-10">
-        <div className="flex items-center gap-1">
-          <Button asChild variant="ghost" size="icon" className="-ml-3">
-            <Link href={boatHref} aria-label={`Back to ${title}`}>
-              <ChevronLeft aria-hidden />
-            </Link>
-          </Button>
-          <h1 className="text-display font-semibold text-foreground">
-            {quote.instantBook ? "Complete your charter" : "Request to book"}
-          </h1>
-        </div>
-
         <BookTripClient
           boat={{
             id: boat.id,
@@ -92,11 +77,18 @@ export default async function BookingDetailsPage({
             })),
           }}
           initialQuote={quote}
-          user={{ email: user.email, emailVerified: user.emailVerified }}
+          user={
+            session
+              ? {
+                  email: session.user.email,
+                  emailVerified: session.user.emailVerified,
+                  named: Boolean(session.user.firstName?.trim()),
+                }
+              : null
+          }
         >
           <TripSummary
             boat={{
-              href: boatHref,
               title,
               image: boat.mainImage,
               location: boat.locationLabel,

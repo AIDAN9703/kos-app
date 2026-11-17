@@ -5,16 +5,20 @@ import type { TimelineItem } from "@/features/history/queries/events.reads";
 import type { UpcomingJob } from "@/features/profiles/upcoming-jobs";
 import type { BoardRow } from "@/features/trips/board.types";
 import type { AdminUserAccount } from "@/features/users/user.types";
-import type { InquiryStatus, TripStage } from "@/shared/domain/values";
+import type { TripStage } from "@/shared/domain/values";
 import type { PeoplePill, PersonListRow, PersonRole, TripEmailLag } from "./domain/people";
+import type { PersonLead } from "./queries/people.reads";
 
 /** View models for the People pages (client-safe). */
 
 /** How an owner is paid, as the Owners pill says it. */
 export type PaidBy = "DIRECT_DEPOSIT" | "ZELLE" | "NOT_SET";
 
-/** Whether anyone uses the owner portal: joined, invited, or nobody yet. */
-export type PortalUse = "USING" | "INVITED" | "NONE";
+/**
+ * Whether trips can use a captain's license: no expiry on file and a run-out
+ * license both block assigning them (captain-checks.ts); `soon` is within 60 days.
+ */
+export type LicenseStatus = "missing" | "expired" | "soon" | "ok";
 
 /** A row of the list, with the numbers its pill shows. */
 export interface PeopleListItem extends PersonListRow {
@@ -23,16 +27,18 @@ export interface PeopleListItem extends PersonListRow {
     boats: number;
     paidBy: PaidBy;
     owedNowCents: number;
-    portal: PortalUse;
+    /** An invite to its team is open: what the People column says while nobody has joined. */
+    invited: boolean;
     /** The people on its team by name, owners before managers (the People column). */
     people: string[];
   };
   crewInfo?: {
     captain: boolean;
-    crew: boolean;
     nextTripAt: Date | null;
     tripsThisMonth: number;
-    licenseExpiresAt: Date | null;
+    /** A captain's license: the day it runs out ("2027-03-31"), and whether trips can use it. */
+    licenseExpiry: string | null;
+    license: LicenseStatus;
   };
   brokerInfo?: {
     commissionBps: number | null;
@@ -67,7 +73,6 @@ export interface PersonCustomer {
   socialHandle: string | null;
   notes: string | null;
   source: string;
-  stripeCustomerId: string | null;
   marketingConsentAt: Date | null;
   marketingConsentSource: string | null;
   marketingUnsubscribedAt: Date | null;
@@ -94,17 +99,6 @@ export interface PersonBroker {
   email: string | null;
   phone: string | null;
   notes: string | null;
-  createdAt: Date;
-}
-
-/** A lead on a person's page that hasn't become a trip: it's a row of their Trips. */
-export interface PersonLeadRow {
-  id: string;
-  status: InquiryStatus;
-  channel: string;
-  message: string | null;
-  preferredDate: string | null;
-  boatName: string | null;
   createdAt: Date;
 }
 
@@ -136,11 +130,7 @@ export interface PersonCaptain {
   licenseNumber: string | null;
   /** The day it runs out ("2027-03-31"), on KOS's home clock. */
   licenseExpiry: string | null;
-  /**
-   * Whether trips can use them: no expiry on file and a run-out license both
-   * block assigning them (captain-checks.ts); `soon` is within 60 days.
-   */
-  license: "missing" | "expired" | "soon" | "ok";
+  license: LicenseStatus;
   /** The old yes/no box, for a captain whose license type isn't written down. */
   uscg: boolean;
   maxPassengers: number | null;
@@ -183,7 +173,7 @@ export interface PersonPageVM {
   trips: BoardRow[];
   tripsTotal: number;
   /** Their leads that didn't become a trip (a converted one is its trip, already listed). */
-  leads: PersonLeadRow[];
+  leads: PersonLead[];
   /**
    * Staff: open trips assigned to them that aren't their own trips (those
    * are in Trips already), soonest first, and how many are assigned in all.
@@ -212,7 +202,6 @@ export interface PersonPageVM {
   /** The brokers a super admin may move a guest to (moveClient), by name; empty for anyone else. */
   brokerChoices: { id: string; name: string }[];
   can: {
-    editCustomer: boolean;
     /** Move a guest to another broker, or unlink them (commission:manage, super admins). */
     moveClient: boolean;
     /**
@@ -220,8 +209,6 @@ export interface PersonPageVM {
      * deleting: someone else's staff or broker login only for a super admin.
      */
     editLogin: boolean;
-    /** A captain's details (user:update), a staff member's too: they don't change the login. */
-    editCaptain: boolean;
     /** Their Access row (team:manage). */
     setRoles: boolean;
     editCommission: boolean;

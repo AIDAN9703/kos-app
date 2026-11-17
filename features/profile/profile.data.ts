@@ -7,7 +7,11 @@ import { z } from "zod";
 import { db } from "@/database/client";
 import { profileUpdateSchema, type ProfileFormValues } from "@/features/profile/profile.validation";
 import { findCustomerByUser } from "@/features/customers/queries/customers.reads";
-import { linkCustomerToUser, recordConsent } from "@/features/customers/use-cases";
+import {
+  linkCustomerToUser,
+  nameCustomerFromAccount,
+  recordConsent,
+} from "@/features/customers/use-cases";
 import * as profileService from "@/features/profile/profile.service";
 import type {
   AccountUser,
@@ -165,6 +169,16 @@ export async function updateMyAccount(input: Partial<ProfileFormValues>): Promis
     );
   }
   await profileService.updateAccount(me.id, patch);
+
+  // Their customer record was named when the account was made, perhaps only
+  // from the start of their email: it takes the name they've now given.
+  if (typeof patch.name === "string") {
+    await runUseCase(
+      nameCustomerFromAccount,
+      { userId: me.id, name: patch.name, email: current.email },
+      guestActor(me)
+    );
+  }
 }
 
 const contactPreferencesSchema = z

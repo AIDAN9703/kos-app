@@ -71,7 +71,8 @@ is `docs/DESIGN.md`; it applies here too wherever this guide is silent.
   page's rows or its ⋯ menu (a person's admin and broker access is the Access
   row in Login details). The hero is the same glass as the other panels, with the
   record's photo fading in on the right. The photo goes beside the words
-  only when the hero itself is at least 56rem wide; narrower (a phone, a
+  only when the hero itself is at least 48rem wide (so a header that is only
+  as wide as a page's main column still does); narrower (a phone, a
   tablet) it's a band across the top that fades out before the first line
   of text. On the owner's light pages pass `framed`: the photo is a picture
   with hard, rounded edges inset in the card (a band on top, or the right

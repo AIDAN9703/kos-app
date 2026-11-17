@@ -1,6 +1,7 @@
 import { Anchor, CalendarCheck, Fuel, MessageCircle, Zap, type LucideIcon } from "lucide-react";
 
 import type { PublicBoat } from "@/features/boats/boat.types";
+import { Section } from "@/shared/components/ui/section";
 import { cn } from "@/shared/lib/utils/general-utils";
 import { formatCents } from "@/shared/money";
 import { BoatLocationMap } from "./BoatLocationMap";
@@ -51,21 +52,12 @@ function noticeLabel(hours: number): string {
   return `${hours} hour${hours === 1 ? "" : "s"}`;
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="border-t border-border py-8">
-      <h2 className="mb-5 text-heading font-semibold text-foreground">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 /** A titled paragraph in "Things to know". */
 function Note({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <h3 className="text-[15px] font-semibold text-foreground">{title}</h3>
-      <div className="mt-2 space-y-1.5 text-sm leading-6 whitespace-pre-line text-foreground/70">
+      <h3 className="text-body font-semibold text-foreground">{title}</h3>
+      <div className="mt-2 space-y-1.5 text-meta leading-6 whitespace-pre-line text-foreground">
         {children}
       </div>
     </div>
@@ -145,21 +137,19 @@ export default function BoatDetails({
           {BOAT_KIND[boat.category]} charter{boat.locationLabel ? ` in ${boat.locationLabel}` : ""}
         </h2>
         {facts.length > 0 ? (
-          <p className="mt-1 text-base text-foreground/70">{facts.join(" · ")}</p>
+          <p className="mt-1 text-body text-foreground">{facts.join(" · ")}</p>
         ) : null}
       </header>
 
-      <ul className="space-y-5 border-t border-border py-6">
+      <ul className="space-y-6 border-t border-border py-8">
         {highlights.map(({ icon: Icon, title, body }) => (
-          <li key={title} className="flex gap-5">
-            <Icon
-              className="mt-0.5 size-6 shrink-0 text-foreground"
-              strokeWidth={1.5}
-              aria-hidden
-            />
+          <li key={title} className="flex items-center gap-4">
+            <span className="grid size-12 shrink-0 place-items-center rounded-control bg-primary-soft text-primary">
+              <Icon className="size-6" strokeWidth={1.75} aria-hidden />
+            </span>
             <div>
-              <p className="text-base font-semibold text-foreground">{title}</p>
-              <p className="text-sm leading-6 text-foreground/65">{body}</p>
+              <p className="text-body font-semibold text-foreground">{title}</p>
+              <p className="text-meta text-muted-foreground">{body}</p>
             </div>
           </li>
         ))}
@@ -176,7 +166,7 @@ export default function BoatDetails({
           {features.length > 0 ? <OfferList items={features} /> : null}
           {safety.length > 0 ? (
             <div className={features.length > 0 ? "mt-8" : undefined}>
-              <h3 className="mb-3 text-[15px] font-semibold text-foreground">Safety equipment</h3>
+              <h3 className="mb-3 text-body font-semibold text-foreground">Safety equipment</h3>
               <OfferList items={safety} />
             </div>
           ) : null}
@@ -189,9 +179,9 @@ export default function BoatDetails({
             {specs.map((spec) => (
               <div
                 key={spec.label}
-                className="flex items-baseline justify-between gap-4 border-b border-border py-3 text-[15px]"
+                className="flex items-baseline justify-between gap-4 border-b border-border py-3 text-body"
               >
-                <dt className="text-foreground/65">{spec.label}</dt>
+                <dt className="text-foreground">{spec.label}</dt>
                 <dd className="text-right font-semibold text-foreground">{spec.value}</dd>
               </div>
             ))}
@@ -225,7 +215,7 @@ export default function BoatDetails({
       {boat.latitude !== null && boat.longitude !== null ? (
         <Section title="Where you'll board">
           <BoatLocationMap latitude={boat.latitude} longitude={boat.longitude} />
-          <p className="mt-4 text-[15px] leading-6 text-foreground/70">
+          <p className="mt-4 text-body text-foreground">
             We send the exact dock and where to park before your trip.
           </p>
         </Section>
@@ -234,7 +224,7 @@ export default function BoatDetails({
       {/* A boat that isn't bookable online already has the question form in place of the booking card. */}
       {booking === "ask" ? null : (
         <Section title="Have a question?">
-          <p className="mb-4 text-[15px] leading-6 text-foreground/70">
+          <p className="mb-4 text-body text-foreground">
             Ask about the boat, a date, or something special you have in mind. We reply within 24
             hours.
           </p>

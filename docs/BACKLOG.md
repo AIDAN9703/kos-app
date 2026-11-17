@@ -14,6 +14,23 @@ asking the owner on branch `redesign`. Items the rebuild finished are listed at 
 Decisions only you (with Luke, where it says) can make. Each has a default or an interim
 build, so nothing is blocked.
 
+- **The "Reserved for" badge isn't a hold yet (2026-11-12).** On an Instant Book boat the
+  booking page shows a green "Reserved for 9:59" countdown, as you asked. Nothing is held
+  while it runs: the time is held only once the guest presses Pay (rule 5.3), so two
+  guests on the same time both see "Reserved", and one of them is refused when they pay.
+  At zero the page checks the time again and starts over. Before this is live, either
+  build a real ten-minute hold for a signed-in guest (a booking-rules change: who may
+  hold, how the guest's own hold lets them through, how it's cleaned up), or change the
+  badge's words. Your call.
+- **"Text me updates" on the booking page does nothing for a new guest (2026-11-12).** The
+  tick records consent, but a guest who signed up on the booking page has no phone number
+  on their account, and only a verified phone reaches their customer record. Decide
+  whether the booking page should ask for a phone number.
+- **The service fee's (i) note (2026-11-12).** It reads "One fee on every charter, the
+  same however you pay. It covers the KOS Yachts booking platform and our team's support
+  before and during your trip." It leaves out "processing" on purpose (rule 4.2: a fee
+  that reads like a card fee falls under the surcharge rules). The lawyer who signs off
+  the fee's name should see this wording too.
 - **The trip reference (asked 2026-10-28).** Today a trip shows as `KOS-1005`: the
   `trip.number` column counts up from 1001. Proposed instead: a short random code like
   `K7HQ2M` (6 letters and digits, no look-alikes such as 0/O or 1/I), stored as

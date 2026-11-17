@@ -89,7 +89,7 @@ export function BoatHero({
       <div
         className={
           boat.photo
-            ? "flex flex-col justify-between gap-6 p-5 @4xl/hero:min-h-64"
+            ? "flex flex-col justify-between gap-6 p-5 @3xl/hero:min-h-64"
             : "flex flex-col gap-6 p-5"
         }
       >

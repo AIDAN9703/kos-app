@@ -23,6 +23,22 @@ export function notEarning(b: {
   return b.loginIsAdmin ? "admin" : null;
 }
 
+/**
+ * "12.5", "12.5%" or " 10 " → basis points (1250, 1000); blank → null
+ * (no default rate). Anything else, or outside 0–100%, is an error message.
+ */
+export function parsePercentToBps(
+  raw: string | null | undefined
+): { ok: true; bps: number | null } | { ok: false; message: string } {
+  const text = (raw ?? "").trim().replace(/%$/, "").trim();
+  if (text === "") return { ok: true, bps: null };
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(text))
+    return { ok: false, message: "Enter a percent, like 10 or 12.5" };
+  const bps = Math.round(Number(text) * 100);
+  if (bps > 10_000) return { ok: false, message: "A commission can't be over 100%" };
+  return { ok: true, bps };
+}
+
 /** "of the trip price" → "Of the trip price", to start a line. */
 const opening = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 

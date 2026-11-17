@@ -1,4 +1,4 @@
-/** Shared "app-like" chrome for the sign-in panels: the sign-in page, the booking page and the trip page. */
+/** Shared "app-like" chrome for the sign-in panels: the sign-in page and the trip page. */
 export const authInputClass =
   "h-[3.25rem] rounded-2xl border-0 bg-slate-100 px-4 text-lg font-medium shadow-none transition-colors placeholder:text-muted-foreground/60 focus-visible:bg-white focus-visible:ring-2 focus-visible:ring-slate-200 md:text-lg";
 

@@ -158,7 +158,7 @@ describe("listPeople", () => {
       expect.objectContaining({ kind: "owner", id: ownerId, name: named("Harbor Line"), keptByKos: false, roles: ["owner"] }),
     ]);
     const numbers = (await ownerNumbers(db, [ownerId], new Date())).get(ownerId);
-    expect(numbers).toMatchObject({ members: 2, people: [named("owner-only"), named("member-guest")] });
+    expect(numbers).toMatchObject({ people: [named("owner-only"), named("member-guest")] });
   });
 });
 
