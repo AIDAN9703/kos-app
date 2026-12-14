@@ -28,8 +28,14 @@ describe("createBoatSchema", () => {
   });
 
   it("needs one of KOS's regions", () => {
-    const result = createBoatSchema.safeParse({ ...newBoat, ownerAccountId: OWNER, regionId: "paris" });
-    expect(!result.success && result.error.flatten().fieldErrors.regionId).toEqual(["Pick the region"]);
+    const result = createBoatSchema.safeParse({
+      ...newBoat,
+      ownerAccountId: OWNER,
+      regionId: "paris",
+    });
+    expect(!result.success && result.error.flatten().fieldErrors.regionId).toEqual([
+      "Pick the region",
+    ]);
   });
 });
 

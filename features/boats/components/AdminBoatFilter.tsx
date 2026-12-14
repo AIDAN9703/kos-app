@@ -64,8 +64,7 @@ export function AdminBoatFilter({
   if (filters.noRate)
     chips.push({ key: "noRate", label: "No rate", onRemove: () => update({ noRate: null }) });
 
-  const clearAll = () =>
-    update({ search: "", region: null, owner: null, noRate: null });
+  const clearAll = () => update({ search: "", region: null, owner: null, noRate: null });
 
   return (
     <div className="flex flex-col gap-3 pb-5">

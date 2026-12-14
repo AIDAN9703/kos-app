@@ -73,7 +73,8 @@ export function boatMonthWeeks(
   const cells: (MonthCell | null)[] = days.map((date, i) => {
     const there = [...onDay[i]].sort(
       (a, b) =>
-        RANK[a.item.kind] - RANK[b.item.kind] || a.item.startsAt.getTime() - b.item.startsAt.getTime()
+        RANK[a.item.kind] - RANK[b.item.kind] ||
+        a.item.startsAt.getTime() - b.item.startsAt.getTime()
     );
     const first = there[0];
     return {
@@ -108,6 +109,7 @@ export function formatBlockRange(startsAt: Date, endsAt: Date, timezone: string)
     return from === to ? `${from}, all day` : `${from} – ${to}`;
   }
   const sameDay =
-    formatInTimeZone(startsAt, timezone, "yyyy-MM-dd") === formatInTimeZone(endsAt, timezone, "yyyy-MM-dd");
+    formatInTimeZone(startsAt, timezone, "yyyy-MM-dd") ===
+    formatInTimeZone(endsAt, timezone, "yyyy-MM-dd");
   return `${formatInTimeZone(startsAt, timezone, "MMM d, h:mm a")} – ${formatInTimeZone(endsAt, timezone, sameDay ? "h:mm a" : "MMM d, h:mm a")}`;
 }

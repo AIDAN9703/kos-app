@@ -106,10 +106,7 @@ export default function BoatListingCard({
 
   const images = [boat.mainImage, ...(boat.galleryImages || [])].filter(Boolean);
   const imageUrl = images[imageIndex] ?? null;
-  const location =
-    boat.locationLabel && boat.locationLabel !== "N/A"
-      ? boat.locationLabel
-      : null;
+  const location = boat.locationLabel && boat.locationLabel !== "N/A" ? boat.locationLabel : null;
 
   const metaParts: string[] = [];
   if (location) metaParts.push(location);
@@ -128,7 +125,7 @@ export default function BoatListingCard({
         className={cn(
           "relative aspect-[3/2] overflow-hidden bg-slate-100",
           styles.imageMb,
-          styles.imageRadius,
+          styles.imageRadius
         )}
       >
         {imageUrl ? (
@@ -175,7 +172,7 @@ export default function BoatListingCard({
               }}
               className={cn(
                 "absolute left-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/95 shadow-md transition hover:bg-white",
-                styles.navBtn,
+                styles.navBtn
               )}
               aria-label="Previous photo"
             >
@@ -190,7 +187,7 @@ export default function BoatListingCard({
               }}
               className={cn(
                 "absolute right-2 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/95 shadow-md transition hover:bg-white",
-                styles.navBtn,
+                styles.navBtn
               )}
               aria-label="Next photo"
             >
@@ -207,7 +204,7 @@ export default function BoatListingCard({
                 className={cn(
                   "rounded-full transition-colors",
                   styles.dot,
-                  i === imageIndex ? "bg-white" : "bg-white/50",
+                  i === imageIndex ? "bg-white" : "bg-white/50"
                 )}
               />
             ))}
@@ -219,12 +216,7 @@ export default function BoatListingCard({
         {/* Row 1: location · guests + wishlist heart */}
         <div className="flex items-center justify-between gap-2">
           {metaParts.length > 0 ? (
-            <p
-              className={cn(
-                "min-w-0 flex-1 truncate text-muted-foreground",
-                styles.meta,
-              )}
-            >
+            <p className={cn("min-w-0 flex-1 truncate text-muted-foreground", styles.meta)}>
               {metaParts.join(" · ")}
             </p>
           ) : (
@@ -245,9 +237,7 @@ export default function BoatListingCard({
               className={cn(
                 styles.heart,
                 "transition-colors",
-                liked
-                  ? "fill-red-500 text-red-500"
-                  : "fill-none stroke-[1.75]",
+                liked ? "fill-red-500 text-red-500" : "fill-none stroke-[1.75]"
               )}
             />
           </button>
@@ -258,7 +248,7 @@ export default function BoatListingCard({
           <h3
             className={cn(
               "min-w-0 flex-1 truncate font-semibold leading-tight text-foreground group-hover:underline",
-              styles.title,
+              styles.title
             )}
           >
             {boat.displayTitle || boat.name}
@@ -267,10 +257,12 @@ export default function BoatListingCard({
             <p
               className={cn(
                 "shrink-0 whitespace-nowrap font-semibold text-foreground",
-                styles.price,
+                styles.price
               )}
             >
-              {boat.fromCents !== null ? `From ${formatCents(boat.fromCents, { showZeroCents: false })}` : "Ask for a price"}
+              {boat.fromCents !== null
+                ? `From ${formatCents(boat.fromCents, { showZeroCents: false })}`
+                : "Ask for a price"}
             </p>
           )}
         </div>
@@ -281,7 +273,7 @@ export default function BoatListingCard({
             <span
               className={cn(
                 "inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500 font-semibold text-white",
-                styles.badge,
+                styles.badge
               )}
             >
               <Zap className={cn(styles.badgeIcon, "fill-current")} />

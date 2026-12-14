@@ -34,17 +34,27 @@ export const ownerUpdateListing: UseCase<
   { changed: boolean }
 > = async (ctx, input) => {
   const actor = ctx.actor;
-  if (actor.kind !== "OWNER") throw new AccessDenied("Only the boat's owner can edit its listing here.");
+  if (actor.kind !== "OWNER")
+    throw new AccessDenied("Only the boat's owner can edit its listing here.");
   const boat = await lockBoat(ctx.tx, input.boatId);
-  if (boat.ownerAccountId !== actor.ownerAccountId) throw new AccessDenied("That boat isn't yours.", 404);
+  if (boat.ownerAccountId !== actor.ownerAccountId)
+    throw new AccessDenied("That boat isn't yours.", 404);
 
   const { insuranceExpiry, ...listing } = input.patch;
-  if (listing.lengthFt !== undefined && (!Number.isInteger(listing.lengthFt) || listing.lengthFt < 1)) {
+  if (
+    listing.lengthFt !== undefined &&
+    (!Number.isInteger(listing.lengthFt) || listing.lengthFt < 1)
+  ) {
     throw new InvalidFields({ lengthFt: ["Enter the length in whole feet."] });
   }
   // The photos dialog sends the cover and the gallery together.
   const photosAfter = [listing.mainImage, ...(listing.galleryImages ?? [])].filter(Boolean);
-  if (boat.active && listing.mainImage !== undefined && listing.galleryImages !== undefined && photosAfter.length === 0) {
+  if (
+    boat.active &&
+    listing.mainImage !== undefined &&
+    listing.galleryImages !== undefined &&
+    photosAfter.length === 0
+  ) {
     throw new InvalidFields({ photos: ["A live boat keeps at least one photo."] });
   }
 

@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest";
 import type { GridItem } from "@/features/availability/domain/fleet-calendar";
 import { gridDays } from "@/features/availability/domain/fleet-calendar";
 import { boatMonthWeeks, formatBlockRange } from "./boat-month";
-import { boatCalendarHref, boatPageMonth, clockLabel, goLiveSteps, hoursLabel, insuranceState, minutesText, monthParam } from "./boat-page";
+import {
+  boatCalendarHref,
+  boatPageMonth,
+  clockLabel,
+  goLiveSteps,
+  hoursLabel,
+  insuranceState,
+  minutesText,
+  monthParam,
+} from "./boat-page";
 import { fillNets, rateViews, ratesToSave, type SavedRate } from "./rate-rows";
 
 const NY = "America/New_York";
@@ -19,7 +28,17 @@ describe("boatPageMonth (?month=)", () => {
   });
 
   it("falls back to this month for anything else", () => {
-    for (const raw of [undefined, "", "2026-13", "2026-00", "2026-1", "nov", "2026-11-05", 202611, "2040-01"]) {
+    for (const raw of [
+      undefined,
+      "",
+      "2026-13",
+      "2026-00",
+      "2026-1",
+      "nov",
+      "2026-11-05",
+      202611,
+      "2040-01",
+    ]) {
       expect(boatPageMonth(raw, today)).toBe("2026-11-01");
     }
   });
@@ -41,18 +60,35 @@ describe("goLiveSteps (To go live)", () => {
 
   it("names what's missing", () => {
     const steps = goLiveSteps(
-      { photoCount: 2, ownerIsHouse: false, rates: [{ isActive: true, ownerNetCents: null }], regionId: null, insuranceExpiry: new Date("2026-11-01T00:00:00Z") },
+      {
+        photoCount: 2,
+        ownerIsHouse: false,
+        rates: [{ isActive: true, ownerNetCents: null }],
+        regionId: null,
+        insuranceExpiry: new Date("2026-11-01T00:00:00Z"),
+      },
       now
     );
-    expect(steps.filter((s) => !s.done).map((s) => s.step)).toEqual(["photos", "rate", "region", "insurance"]);
+    expect(steps.filter((s) => !s.done).map((s) => s.step)).toEqual([
+      "photos",
+      "rate",
+      "region",
+      "insurance",
+    ]);
     expect(steps[0].label).toBe("At least 5 photos (2 now)");
   });
 
   it("needs a bookable rate, and a net only on an owner's boat", () => {
     const off = goLiveSteps({ ...ready, rates: [{ isActive: false, ownerNetCents: 100 }] }, now);
     expect(off.find((s) => s.step === "rate")?.done).toBe(false);
-    const fleet = goLiveSteps({ ...ready, ownerIsHouse: true, rates: [{ isActive: true, ownerNetCents: null }] }, now);
-    expect(fleet.find((s) => s.step === "rate")).toMatchObject({ done: true, label: "A rate guests can book" });
+    const fleet = goLiveSteps(
+      { ...ready, ownerIsHouse: true, rates: [{ isActive: true, ownerNetCents: null }] },
+      now
+    );
+    expect(fleet.find((s) => s.step === "rate")).toMatchObject({
+      done: true,
+      label: "A rate guests can book",
+    });
   });
 });
 
@@ -134,36 +170,94 @@ describe("rates on the boat page", () => {
   const o = { markupPercent: 15, roundToCents: 500, ownerIsHouse: false };
 
   it("shows a net, its guest price and the margin, and moves a following price with a new margin", () => {
-    expect(rateViews([rate({})], o)[0]).toMatchObject({ netCents: 130_000, guestCents: 149_500, marginCents: 19_500, setByHand: false });
+    expect(rateViews([rate({})], o)[0]).toMatchObject({
+      netCents: 130_000,
+      guestCents: 149_500,
+      marginCents: 19_500,
+      setByHand: false,
+    });
     expect(rateViews([rate({})], { ...o, markupPercent: 20 })[0].guestCents).toBe(156_000);
   });
 
   it("keeps a price set by hand, and flags an owner's rate with no net", () => {
-    const byHand = rateViews([rate({ ownerNetCents: null, guestPriceCents: 575_000, guestPriceSetByStaff: true })], { ...o, markupPercent: 20 })[0];
-    expect(byHand).toMatchObject({ guestCents: 575_000, setByHand: true, marginCents: null, cantQuote: true });
-    expect(rateViews([rate({ ownerNetCents: null, guestPriceSetByStaff: true })], { ...o, ownerIsHouse: true })[0].cantQuote).toBe(false);
+    const byHand = rateViews(
+      [rate({ ownerNetCents: null, guestPriceCents: 575_000, guestPriceSetByStaff: true })],
+      { ...o, markupPercent: 20 }
+    )[0];
+    expect(byHand).toMatchObject({
+      guestCents: 575_000,
+      setByHand: true,
+      marginCents: null,
+      cantQuote: true,
+    });
+    expect(
+      rateViews([rate({ ownerNetCents: null, guestPriceSetByStaff: true })], {
+        ...o,
+        ownerIsHouse: true,
+      })[0].cantQuote
+    ).toBe(false);
   });
 
   it("fills missing nets from guest prices, rounded down to the step", () => {
-    const rates = [rate({}), rate({ id: "r2", ownerNetCents: null, guestPriceCents: 575_000, guestPriceSetByStaff: true })];
+    const rates = [
+      rate({}),
+      rate({ id: "r2", ownerNetCents: null, guestPriceCents: 575_000, guestPriceSetByStaff: true }),
+    ];
     // $5,750 ÷ 1.15 = $5,000
     expect(fillNets(rates, o)).toEqual([{ id: "r2", netCents: 500_000 }]);
     // $1,000 ÷ 1.15 = $869.56…, down to $865
-    expect(fillNets([rate({ ownerNetCents: null, guestPriceCents: 100_000, guestPriceSetByStaff: true })], o)[0].netCents).toBe(86_500);
+    expect(
+      fillNets(
+        [rate({ ownerNetCents: null, guestPriceCents: 100_000, guestPriceSetByStaff: true })],
+        o
+      )[0].netCents
+    ).toBe(86_500);
     expect(fillNets(rates, { ...o, ownerIsHouse: true })).toEqual([]);
   });
 
   it("saves every rate, keeping guest prices as they were", () => {
-    const rates = [rate({}), rate({ id: "r2", quantity: 10, ownerNetCents: null, guestPriceCents: 575_000, guestPriceSetByStaff: true })];
+    const rates = [
+      rate({}),
+      rate({
+        id: "r2",
+        quantity: 10,
+        ownerNetCents: null,
+        guestPriceCents: 575_000,
+        guestPriceSetByStaff: true,
+      }),
+    ];
     expect(ratesToSave(rates, new Map([["r2", 500_000]]))).toEqual([
-      { id: "r1", unit: "HOUR", quantity: 2, label: null, ownerNetCents: 130_000, guestPriceCents: null, isActive: true },
-      { id: "r2", unit: "HOUR", quantity: 10, label: null, ownerNetCents: 500_000, guestPriceCents: 575_000, isActive: true },
+      {
+        id: "r1",
+        unit: "HOUR",
+        quantity: 2,
+        label: null,
+        ownerNetCents: 130_000,
+        guestPriceCents: null,
+        isActive: true,
+      },
+      {
+        id: "r2",
+        unit: "HOUR",
+        quantity: 10,
+        label: null,
+        ownerNetCents: 500_000,
+        guestPriceCents: 575_000,
+        isActive: true,
+      },
     ]);
   });
 
   it("keeps today's guest price on a rate getting its first net, even one not flagged as set by hand", () => {
-    const old = rate({ ownerNetCents: null, guestPriceCents: 100_000, guestPriceSetByStaff: false });
-    expect(ratesToSave([old], new Map([["r1", 86_500]]))[0]).toMatchObject({ ownerNetCents: 86_500, guestPriceCents: 100_000 });
+    const old = rate({
+      ownerNetCents: null,
+      guestPriceCents: 100_000,
+      guestPriceSetByStaff: false,
+    });
+    expect(ratesToSave([old], new Map([["r1", 86_500]]))[0]).toMatchObject({
+      ownerNetCents: 86_500,
+      guestPriceCents: 100_000,
+    });
   });
 });
 
@@ -187,8 +281,14 @@ describe("booking rule words", () => {
 
 describe("formatBlockRange", () => {
   it("says whole days, one day, or times on the boat's clock", () => {
-    expect(formatBlockRange(new Date("2026-11-20T05:00:00Z"), new Date("2026-11-21T05:00:00Z"), NY)).toBe("Nov 20, all day");
-    expect(formatBlockRange(new Date("2026-11-20T05:00:00Z"), new Date("2026-11-23T05:00:00Z"), NY)).toBe("Nov 20 – Nov 22");
-    expect(formatBlockRange(new Date("2026-11-20T14:00:00Z"), new Date("2026-11-20T18:00:00Z"), NY)).toBe("Nov 20, 9:00 AM – 1:00 PM");
+    expect(
+      formatBlockRange(new Date("2026-11-20T05:00:00Z"), new Date("2026-11-21T05:00:00Z"), NY)
+    ).toBe("Nov 20, all day");
+    expect(
+      formatBlockRange(new Date("2026-11-20T05:00:00Z"), new Date("2026-11-23T05:00:00Z"), NY)
+    ).toBe("Nov 20 – Nov 22");
+    expect(
+      formatBlockRange(new Date("2026-11-20T14:00:00Z"), new Date("2026-11-20T18:00:00Z"), NY)
+    ).toBe("Nov 20, 9:00 AM – 1:00 PM");
   });
 });

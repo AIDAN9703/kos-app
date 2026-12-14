@@ -3,9 +3,9 @@
  * Handles data fetching via API routes for the staff boat pickers
  */
 
-import superjson from 'superjson';
-import { type ApiResponse } from '@/shared/lib/types/api.types';
-import type { BoatForAdminSelect } from '@/features/boats/boat.types';
+import superjson from "superjson";
+import { type ApiResponse } from "@/shared/lib/types/api.types";
+import type { BoatForAdminSelect } from "@/features/boats/boat.types";
 
 export const boatsApi = {
   /**
@@ -14,9 +14,9 @@ export const boatsApi = {
    */
   async getBoatsForAdminSelect(search?: string): Promise<BoatForAdminSelect[]> {
     const params = new URLSearchParams();
-    if (search && search.length >= 2) params.set('search', search);
+    if (search && search.length >= 2) params.set("search", search);
 
-    const url = `/api/admin/boats/list${params.toString() ? `?${params.toString()}` : ''}`;
+    const url = `/api/admin/boats/list${params.toString() ? `?${params.toString()}` : ""}`;
     const response = await fetch(url);
 
     if (!response.ok) {
@@ -55,4 +55,3 @@ export const boatsApi = {
     return parsed.data;
   },
 };
-

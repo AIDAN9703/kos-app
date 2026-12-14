@@ -81,7 +81,9 @@ export function AdminBoatsTable({
           return boat.ownerIsHouse ? (
             <span className="line-clamp-1 text-sm text-muted-foreground">{boat.ownerName}</span>
           ) : (
-            <span className="line-clamp-1 text-sm text-foreground/85">{boat.ownerName || "No owner"}</span>
+            <span className="line-clamp-1 text-sm text-foreground/85">
+              {boat.ownerName || "No owner"}
+            </span>
           );
         },
       }),

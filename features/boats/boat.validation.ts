@@ -96,7 +96,11 @@ const boatBaseSchema = z.object({
  * The owner has no default (7.1).
  */
 export const createBoatSchema = z.object({
-  name: z.string().trim().min(2, "Give the boat a name").max(120, "Keep the name under 120 characters"),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Give the boat a name")
+    .max(120, "Keep the name under 120 characters"),
   make: boatBaseSchema.shape.make,
   model: boatBaseSchema.shape.model,
   category: z.enum(boatCategoryEnum.enumValues, { errorMap: () => ({ message: "Pick the type" }) }),
@@ -106,7 +110,10 @@ export const createBoatSchema = z.object({
     .min(1, "Length must be at least 1 ft")
     .max(1000, "Check the length"),
   capacity: z
-    .number({ required_error: "Enter the guest limit", invalid_type_error: "Enter the guest limit" })
+    .number({
+      required_error: "Enter the guest limit",
+      invalid_type_error: "Enter the guest limit",
+    })
     .int("The guest limit is a whole number")
     .min(1, "The guest limit is at least 1")
     .max(1000, "Check the guest limit"),
@@ -119,7 +126,9 @@ export const createBoatSchema = z.object({
  * booking settings, and the owner to the owner's page (changeBoatOwner and
  * correctBoatOwner own boat.owner_account_id).
  */
-export const updateBoatSchema = boatBaseSchema.omit({ capacity: true, ownerAccountId: true }).partial();
+export const updateBoatSchema = boatBaseSchema
+  .omit({ capacity: true, ownerAccountId: true })
+  .partial();
 
 /** The Boats list's ops filters (searchParams.ts). */
 export interface BoatFilterInput {

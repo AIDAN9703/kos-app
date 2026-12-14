@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { boatsApi } from "../boat.api";
 
-
 /**
  * Fetch boats for admin select (searchable combobox).
  * Only fetches when search is 2+ chars, or when no search (initial load).

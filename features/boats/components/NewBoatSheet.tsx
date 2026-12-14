@@ -217,7 +217,11 @@ export function NewBoatSheet({
         <Field
           label="Owner"
           error={fieldError("ownerAccountId")}
-          hint={owner?.isHouse ? "The team calls a KOS fleet boat's owner to confirm each booking." : null}
+          hint={
+            owner?.isHouse
+              ? "The team calls a KOS fleet boat's owner to confirm each booking."
+              : null
+          }
         >
           <OwnerAccountPicker
             owners={owners}
