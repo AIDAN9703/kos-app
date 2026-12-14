@@ -1,5 +1,7 @@
 import { getSession } from "@/shared/lib/utils/auth-utils";
 import { getBoatCatalog } from "@/features/boat-catalog/boat-catalog.data";
+import { FlowShell } from "@/features/owner-listing/components/flow/FlowShell";
+import { flowStateFrom } from "@/features/owner-listing/components/flow/flow-state";
 import { StepFrame } from "@/features/owner-listing/components/StepFrame";
 import { basicsValuesFrom } from "@/features/owner-listing/basics-values";
 import { StartListing } from "@/features/owner-listing/components/steps/StartListing";
@@ -30,13 +32,15 @@ export default async function StartListingPage({
   });
 
   return (
-    <StepFrame draft={null} step="basics" start={initial}>
-      <StartListing
-        catalog={catalog}
-        signedIn={Boolean(session)}
-        resume={one("resume") === "1"}
-        initial={initial}
-      />
-    </StepFrame>
+    <FlowShell initial={flowStateFrom(null, initial)} step="basics">
+      <StepFrame draft={null} step="basics" start={initial}>
+        <StartListing
+          catalog={catalog}
+          signedIn={Boolean(session)}
+          resume={one("resume") === "1"}
+          initial={initial}
+        />
+      </StepFrame>
+    </FlowShell>
   );
 }

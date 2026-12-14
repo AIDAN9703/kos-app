@@ -1,0 +1,148 @@
+/*
+ * The listing flow's voyage scene: sizes shared by the scene and the column
+ * beside it, and the loops that keep the water moving. Everything here is a
+ * transform or an opacity, so it stays on the compositor.
+ *
+ * The scene is one short strip, the same height whether or not the page has
+ * scrolled: tall enough for the boat (its drawing is 0.42 of its width, and
+ * 0.35 of its width stands above the water) and a line of names below it.
+ */
+
+.flow {
+  --scene-h: 88px;
+  --water: 36px;
+  --boat-w: 64px;
+}
+
+@media (min-width: 768px) {
+  .flow {
+    --scene-h: 96px;
+    --water: 40px;
+    --boat-w: 88px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .flow {
+    --scene-h: 104px;
+    --water: 46px;
+    --boat-w: 112px;
+  }
+
+  /* The strip is pinned from here up: tabbing to a field never lands it underneath. */
+  :global(html):has(.flow) {
+    scroll-padding-top: calc(var(--flow-header, 57px) + 128px);
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.waveBack {
+  animation: drift 30s linear infinite;
+}
+
+.waveFront {
+  animation: drift 17s linear infinite;
+}
+
+@keyframes bob {
+  from {
+    transform: translateY(1.5px) rotate(-0.9deg);
+  }
+  to {
+    transform: translateY(-2px) rotate(1.1deg);
+  }
+}
+
+.bob {
+  transform-origin: 50% 84%;
+  animation: bob 3.4s ease-in-out infinite alternate;
+}
+
+@keyframes buoy {
+  from {
+    transform: translateY(1px) rotate(-5deg);
+  }
+  to {
+    transform: translateY(-1.5px) rotate(6deg);
+  }
+}
+
+.buoy {
+  transform-origin: 50% 100%;
+  animation: buoy 2.6s ease-in-out infinite alternate;
+}
+
+@keyframes cloud {
+  from {
+    transform: translateX(-30vw);
+  }
+  to {
+    transform: translateX(110vw);
+  }
+}
+
+.cloud {
+  animation: cloud 120s linear infinite;
+}
+
+@keyframes foam {
+  from {
+    opacity: 0.55;
+    transform: scaleX(0.85);
+  }
+  to {
+    opacity: 0.9;
+    transform: scaleX(1.1);
+  }
+}
+
+.foam {
+  transform-origin: 100% 50%;
+  animation: foam 1.3s ease-in-out infinite alternate;
+}
+
+@keyframes float {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-7px);
+  }
+}
+
+.float {
+  animation: float 4.6s ease-in-out infinite alternate;
+}
+
+@keyframes shadow {
+  from {
+    transform: scaleX(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scaleX(0.9);
+    opacity: 0.32;
+  }
+}
+
+.floatShadow {
+  animation: shadow 4.6s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waveBack,
+  .waveFront,
+  .bob,
+  .buoy,
+  .cloud,
+  .foam,
+  .float,
+  .floatShadow {
+    animation: none;
+  }
+}

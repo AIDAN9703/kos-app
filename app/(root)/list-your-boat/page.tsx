@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { BadgeCheck, CalendarCheck, ClipboardList, Globe } from "lucide-react";
-import { ListingHero, goldButton } from "@/features/owner-listing/components/landing/ListingHero";
+import { ListingHero } from "@/features/owner-listing/components/landing/ListingHero";
+import {
+  CLOSING_CTA_ID,
+  goldButton,
+} from "@/features/owner-listing/components/landing/landing.constants";
+import { Reveal } from "@/features/owner-listing/components/landing/Reveal";
 import {
   CharterPreview,
   DotField,
@@ -13,6 +17,7 @@ import {
 import { getComparableBoats } from "@/features/owner-listing/estimate.data";
 import { getBoatCatalog } from "@/features/boat-catalog/boat-catalog.data";
 import { MIN_PHOTOS } from "@/features/owner-listing/listing.constants";
+import { cn } from "@/shared/lib/utils/general-utils";
 
 // DRAFT (2026-10-08): owner economics are TBD, so copy here avoids promising
 // fees, payout timing or insurance. Product cards use illustrative numbers.
@@ -28,22 +33,18 @@ export const revalidate = 3600;
 
 const STEPS = [
   {
-    icon: ClipboardList,
     title: "List",
     body: "Details, photos and your price for each trip. About 15 minutes.",
   },
   {
-    icon: BadgeCheck,
     title: "Review",
     body: "The KOS team checks every listing before it goes live.",
   },
   {
-    icon: Globe,
     title: "Go live",
     body: "Your boat joins the fleet guests already book every week.",
   },
   {
-    icon: CalendarCheck,
     title: "Get booked",
     body: "Charters come in through KOS. Follow each one in your portal.",
   },
@@ -90,13 +91,13 @@ function FeatureRow({
 }) {
   return (
     <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-20">
-      <div className={flip ? "lg:order-2" : undefined}>
+      <Reveal className={flip ? "lg:order-2" : undefined}>
         <h3 className="text-2xl font-black tracking-tight text-primary sm:text-3xl">{title}</h3>
         <p className="mt-4 max-w-md text-[17px] leading-8 text-slate-600">{body}</p>
-      </div>
-      <div className={`relative pb-16 sm:pb-10 ${flip ? "lg:order-1" : ""}`}>
+      </Reveal>
+      <div className={cn("relative pb-16 sm:pb-10", flip && "lg:order-1")}>
         <DotField className={flip ? "-top-6 -left-6 h-40 w-40" : "-right-6 -bottom-2 h-40 w-48"} />
-        <div className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-slate-200 shadow-[0_30px_60px_-30px_rgba(15,30,45,0.5)]">
+        <Reveal className="relative aspect-[4/3] overflow-hidden rounded-3xl bg-slate-200 shadow-[0_30px_60px_-30px_rgba(15,30,45,0.5)]">
           <Image
             src={image}
             alt={alt}
@@ -104,7 +105,7 @@ function FeatureRow({
             sizes="(max-width: 1024px) 100vw, 560px"
             className="object-cover"
           />
-        </div>
+        </Reveal>
         {children}
       </div>
     </div>
@@ -131,11 +132,21 @@ export default async function ListYourBoatPage() {
               </h2>
             </div>
             <ol className="relative -mt-24 grid gap-8 rounded-3xl bg-white p-6 shadow-[0_30px_80px_-30px_rgba(15,30,45,0.45)] ring-1 ring-black/5 sm:grid-cols-2 sm:p-10 lg:absolute lg:top-16 lg:right-0 lg:mt-0 lg:w-[66%] lg:grid-cols-4">
-              {STEPS.map(({ icon: Icon, title, body }) => (
+              {STEPS.map(({ title, body }, i) => (
                 <li key={title}>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#f7f4ee] text-primary">
-                    <Icon className="h-5 w-5" aria-hidden />
-                  </span>
+                  {/* The step's number, on a course line that runs on to the next one. */}
+                  <div className="flex items-center gap-3">
+                    <span className="text-[13px] font-bold tracking-[0.14em] text-gold-deep tabular-nums">
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "h-px flex-1 border-t border-dashed border-gold-accent/70",
+                        i === STEPS.length - 1 && "lg:border-transparent"
+                      )}
+                    />
+                  </div>
                   <h3 className="mt-4 text-lg font-bold text-primary">{title}</h3>
                   <p className="mt-1.5 text-sm leading-6 text-slate-600">{body}</p>
                 </li>
@@ -146,7 +157,7 @@ export default async function ListYourBoatPage() {
       </section>
 
       {/* The walk-through: photos with the real screens floating on them. */}
-      <section className="overflow-hidden bg-[#f7f4ee] py-16 sm:py-24">
+      <section className="overflow-hidden bg-cream py-16 sm:py-24">
         <div className="mx-auto w-full max-w-[1200px] space-y-20 px-4 sm:px-8 sm:space-y-28">
           <h2 className="max-w-2xl text-3xl font-black tracking-tight text-primary sm:text-5xl">
             Everything an owner needs, nothing they don&apos;t.
@@ -158,7 +169,9 @@ export default async function ListYourBoatPage() {
             image="/clients/niceyacht.jpg"
             alt="A yacht's main salon looking out over Biscayne Bay"
           >
-            <PricingPreview className="absolute -bottom-2 left-4 sm:-left-8" />
+            <Reveal from="left" delay={0.15} className="absolute -bottom-2 left-4 sm:-left-8">
+              <PricingPreview />
+            </Reveal>
           </FeatureRow>
 
           <FeatureRow
@@ -168,7 +181,9 @@ export default async function ListYourBoatPage() {
             image="/images/services/dock-management.jpg"
             alt="Yachts tied up along a marina dock, seen from above"
           >
-            <ReviewPreview className="absolute right-4 -bottom-2 sm:-right-8" />
+            <Reveal from="right" delay={0.15} className="absolute right-4 -bottom-2 sm:-right-8">
+              <ReviewPreview />
+            </Reveal>
           </FeatureRow>
 
           <FeatureRow
@@ -177,8 +192,16 @@ export default async function ListYourBoatPage() {
             image="/images/services/yacht-management.jpg"
             alt="A motor yacht cruising over turquoise water"
           >
-            <CharterPreview className="absolute -bottom-4 left-4 sm:-left-8" />
-            <EarningsPreview className="absolute -top-6 right-4 hidden sm:-right-6 sm:block" />
+            <Reveal from="left" delay={0.15} className="absolute -bottom-4 left-4 sm:-left-8">
+              <CharterPreview />
+            </Reveal>
+            <Reveal
+              from="right"
+              delay={0.3}
+              className="absolute -top-6 right-4 hidden sm:-right-6 sm:block"
+            >
+              <EarningsPreview />
+            </Reveal>
           </FeatureRow>
         </div>
       </section>
@@ -240,14 +263,14 @@ export default async function ListYourBoatPage() {
         </div>
       </section>
 
-      {/* Closing band over the skyline. */}
-      <section id="list-cta-end" className="relative isolate overflow-hidden bg-primary">
+      {/* Closing band over the sandbar. */}
+      <section id={CLOSING_CTA_ID} className="relative isolate overflow-hidden bg-primary">
         <Image
-          src="/images/herooption22.jpg"
+          src="/images/koshero.jpg"
           alt=""
           fill
           sizes="100vw"
-          className="-z-20 object-cover object-[50%_35%]"
+          className="-z-20 object-cover object-[50%_58%]"
         />
         <div aria-hidden className="absolute inset-0 -z-10 bg-primary/70" />
         <div className="mx-auto flex w-full max-w-[1200px] flex-col items-start gap-8 px-4 py-20 sm:px-8 sm:py-28 md:flex-row md:items-center md:justify-between">
@@ -264,7 +287,7 @@ export default async function ListYourBoatPage() {
               Start your listing
             </Link>
             <Link
-              href="/contact"
+              href="/faq#contact"
               className="inline-flex h-12 items-center justify-center rounded-full border border-white/40 px-7 text-[15px] font-semibold text-white transition-colors hover:bg-white/10"
             >
               Talk to our team

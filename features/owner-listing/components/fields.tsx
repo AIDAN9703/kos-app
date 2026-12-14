@@ -38,34 +38,42 @@ export function Field({
   );
 }
 
-/** A big tappable radio option: title, a line of detail, a check when picked. */
+/**
+ * A big tappable radio option: an optional picture, a title, a line of
+ * detail, and a check when picked.
+ */
 export function ChoiceCard({
   selected,
   onSelect,
   title,
   detail,
   name,
+  art,
 }: {
   selected: boolean;
   onSelect: () => void;
   title: string;
   detail?: string;
   name: string;
+  /** A small picture shown before the title. */
+  art?: ReactNode;
 }) {
   return (
     <label
       className={cn(
-        "relative flex cursor-pointer flex-col rounded-xl border bg-white px-4 py-3.5 transition-colors",
+        "relative flex cursor-pointer items-center gap-3 rounded-xl border bg-white py-3.5 pr-11 transition-[border-color,box-shadow,scale] duration-150 active:scale-[0.985] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/40",
+        art ? "pl-3" : "pl-4",
         selected ? "border-primary ring-1 ring-primary" : "border-gray-200 hover:border-gray-300"
       )}
     >
       <input type="radio" name={name} checked={selected} onChange={onSelect} className="sr-only" />
-      <span className="pr-7 text-[15px] font-semibold text-primary">{title}</span>
-      {detail ? (
-        <span className="mt-0.5 pr-7 text-sm leading-6 text-slate-500">{detail}</span>
-      ) : null}
+      {art}
+      <span className="flex min-w-0 flex-col">
+        <span className="text-[15px] leading-snug font-semibold text-primary">{title}</span>
+        {detail ? <span className="mt-0.5 text-sm leading-6 text-slate-500">{detail}</span> : null}
+      </span>
       {selected ? (
-        <span className="absolute top-3.5 right-3.5 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-white">
+        <span className="absolute top-3.5 right-3.5 flex h-5 w-5 animate-in items-center justify-center rounded-full bg-primary text-white duration-200 zoom-in-50 motion-reduce:animate-none">
           <Check className="h-3 w-3" strokeWidth={3} aria-hidden />
         </span>
       ) : null}

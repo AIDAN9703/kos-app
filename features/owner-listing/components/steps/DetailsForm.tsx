@@ -11,7 +11,7 @@ import type { ListingDraft } from "../../listing.types";
 import { Counter, Field, fieldError } from "../fields";
 import { StepFooter } from "../StepFooter";
 import { useStepSave } from "../useStepSave";
-import { usePreviewPatch } from "../preview/ListingPreview";
+import { usePreviewPatch } from "../flow/FlowProvider";
 
 const KNOWN = new Set<string>(AMENITIES);
 

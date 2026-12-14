@@ -18,23 +18,24 @@ export default async function ListingFlowLayout({ children }: { children: ReactN
   const exitHref = session?.user.isOwner ? "/owner/boats" : "/list-your-boat";
 
   return (
-    <div className="min-h-svh bg-[#f7f4ee]">
-      <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-4 px-4 py-3 sm:px-8">
+    // --flow-header: the header's height, which the flow's pinned pieces sit under.
+    <div className="min-h-svh bg-cream [--flow-header:57px]">
+      <header className="sticky top-0 z-30 h-(--flow-header) border-b border-gray-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-full max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-8">
           <Link href="/" className="flex items-center gap-3">
             <Image
               src="/icons/transparent-logo.png"
               alt="KOS Yachts"
               width={40}
               height={40}
-              className="filter-blue h-9 w-9 rounded-full sm:h-10 sm:w-10"
+              className="filter-blue h-9 w-9 rounded-full"
               priority
             />
             <span className="text-base font-bold text-primary">List your boat</span>
           </Link>
           <Link
             href={exitHref}
-            className="inline-flex h-10 items-center rounded-full bg-foreground/[0.06] px-5 text-sm font-semibold text-primary transition-colors hover:bg-foreground/10"
+            className="inline-flex h-9 items-center rounded-full bg-foreground/[0.06] px-5 text-sm font-semibold text-primary transition-colors hover:bg-foreground/10"
           >
             {session ? "Save and exit" : "Exit"}
           </Link>

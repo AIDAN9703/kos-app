@@ -16,7 +16,7 @@ import type { ListingDraft, ListingPricing } from "../../listing.types";
 import { ChoiceCard, fieldError } from "../fields";
 import { StepFooter } from "../StepFooter";
 import { useStepSave } from "../useStepSave";
-import { usePreviewPatch } from "../preview/ListingPreview";
+import { usePreviewPatch } from "../flow/FlowProvider";
 
 const usd = (n: number) =>
   new Intl.NumberFormat("en-US", {

@@ -12,7 +12,8 @@ import type { CatalogMake } from "@/features/boat-catalog/boat-catalog.types";
 import type { BasicsValues } from "../../basics-values";
 import { ChoiceCard, Field, fieldError } from "../fields";
 import { StepFooter } from "../StepFooter";
-import { usePreviewPatch } from "../preview/ListingPreview";
+import { BoatTile } from "../flow/BoatSilhouette";
+import { usePreviewPatch } from "../flow/FlowProvider";
 
 export type { BasicsValues };
 
@@ -61,6 +62,7 @@ export function BasicsForm({
               key={type.value}
               name="category"
               title={type.label}
+              art={<BoatTile category={type.value} />}
               selected={values.category === type.value}
               onSelect={() => setValues((v) => ({ ...v, category: type.value }))}
             />

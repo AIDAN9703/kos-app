@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { db } from "@/database/client";
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { resolveMakeAndModel } from "@/features/boat-catalog/boat-catalog.service";
@@ -81,7 +82,7 @@ export async function startListing(input: unknown): Promise<string> {
   );
 }
 
-export async function getMyListing(boatId: string): Promise<ListingDraft | null> {
+export const getMyListing = cache(async (boatId: string): Promise<ListingDraft | null> => {
   const me = await assertSignedIn();
   if (!isUuid(boatId)) return null;
   const [owner, record] = await Promise.all([
@@ -90,7 +91,7 @@ export async function getMyListing(boatId: string): Promise<ListingDraft | null>
   ]);
   if (!owner || !record) return null;
   return listingView(record, owner.role === "OWNER");
-}
+});
 
 /** Saves one step of the owner's own listing; only that step's fields. */
 export async function saveListingStep(boatId: string, step: EditableStep, input: unknown) {

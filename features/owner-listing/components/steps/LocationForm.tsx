@@ -10,7 +10,7 @@ import type { ListingDraft } from "../../listing.types";
 import { Field, fieldError } from "../fields";
 import { StepFooter } from "../StepFooter";
 import { useStepSave } from "../useStepSave";
-import { usePreviewPatch } from "../preview/ListingPreview";
+import { usePreviewPatch } from "../flow/FlowProvider";
 
 export function LocationForm({
   draft,

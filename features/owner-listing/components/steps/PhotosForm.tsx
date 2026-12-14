@@ -10,7 +10,7 @@ import { saveListingStepAction } from "../../listing.actions";
 import { MIN_PHOTOS, listingStepHref } from "../../listing.constants";
 import type { ListingDraft } from "../../listing.types";
 import { StepFooter } from "../StepFooter";
-import { usePreviewPatch } from "../preview/ListingPreview";
+import { usePreviewPatch } from "../flow/FlowProvider";
 
 const TIPS = [
   "Shoot in daylight, landscape, with the whole boat in frame",
