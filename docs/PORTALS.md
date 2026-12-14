@@ -2057,6 +2057,10 @@ locally, so someone has to:
   inbox.
 
 ### 13.2 Before wave 3: how a migration after 0088 reaches prod
+> **Settled 2026-12-13: there is no release B.** The cutover is one night: prod goes
+> through 0087, then on to 0107 in the same window (APP-STATE section 16, SCHEMA
+> section 13). What follows is the question as it stood in October, kept for the record.
+
 Wave 3 adds a migration (0091, 12.1). Today's runner can't ship it before release B, the
 run that applies 0088 and drops the old tables (APP-STATE section 16).
 
@@ -2370,6 +2374,9 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
   - **Right:** the live price and, for admins, where the money goes, with the amber line.
   - **One gold button:** "Save lead" while no boat is picked, "Send the quote" once one
     is. Save draft (glass) saves a Requested trip without sending it.
+  - **Send to {guest} by:** Email and Text. Text is off unless the guest is on file and
+    agreed to texts (rule 14.1), with "They haven't agreed to texts." or "No phone on
+    file." under it. A guest typed in new can't be texted, so their quote needs an email.
   - It takes `?leadId=`, `?boatId=&start=`, `?date=`, `?length=` and `?guests=`. A bad
     parameter starts a blank trip instead of failing.
 - **Reply (6.1 b, 10.1 row 4)**, on the lead face and the trip page: Email, Text (only
@@ -2420,6 +2427,10 @@ One thing hasn't happened yet, and BACKLOG section 1 lists it:
     `LOW_MARGIN_BPS` = 800).
   - **Send to the guest,** at the bottom: the quote, the quote again, or the balance
     link, by email and, with consent, text. Copy link copies the trip page.
+    - Without consent (or after a STOP) Text is off. The send checks again
+      (`guestChannelProblems`): a text that can't reach the guest is refused with the
+      reason, before the trip moves or the timeline says "sent". The same goes for the
+      composer and the balance link.
 - **Send the balance link (10.1 row 27).** The guest's trip link to pay what's left, sent
   now, by email and, with their consent, by text. It's the gold verb inside the reminder
   window or once overdue: on Trips, on the trip page and on Needs you's overdue row.

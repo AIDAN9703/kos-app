@@ -452,6 +452,12 @@ There are three ways, and all three make the same kind of record: a **trip**.
 | Cancellation; refund | When it happens | New |
 
 - **14.1** Texts go only to guests who agreed to texts, and replying STOP stops them ⚖️.
+  - Staff can't send a quote or a balance link by text to a guest who hasn't agreed, or
+    who replied STOP: the app refuses and says so ("Maya hasn't agreed to texts, so a text
+    won't reach them. Send it by email instead."), and nothing on the trip changes.
+  - A guest agrees themselves, by ticking the texts box on a booking or inquiry form. A
+    guest that staff type in starts without it. There is no way yet for staff to record
+    a guest's OK ❓.
 - **14.2** Marketing email goes only to people who agreed, recorded with when and how.
   Every email has an unsubscribe link ⚖️.
 - **14.3** Analytics load only after the visitor accepts cookies ⚖️.

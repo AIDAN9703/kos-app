@@ -6,7 +6,6 @@ Disallow: /profile/
 Disallow: /owner
 Disallow: /brokers
 Disallow: /list-your-boat/
-Disallow: /home-preview
 Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/
@@ -29,7 +28,6 @@ Disallow: /profile/
 Disallow: /owner
 Disallow: /brokers
 Disallow: /list-your-boat/
-Disallow: /home-preview
 Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/
@@ -43,7 +41,6 @@ Disallow: /profile/
 Disallow: /owner
 Disallow: /brokers
 Disallow: /list-your-boat/
-Disallow: /home-preview
 Disallow: /owner-invite/
 Disallow: /bookings/
 Disallow: /api/

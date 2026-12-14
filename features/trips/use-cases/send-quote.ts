@@ -1,5 +1,6 @@
 import { getPolicy } from "@/features/app-settings/queries/policy.reads";
 import { getTripHold } from "@/features/availability/queries/busy-time.reads";
+import { getCustomer } from "@/features/customers/queries/customers.reads";
 import { holdTripDates } from "@/features/availability/use-cases/hold-trip-dates";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import type { RegionId, StaffAnswerVia } from "@/shared/domain/values";
@@ -13,6 +14,7 @@ import { getTripOwnerAskFacts } from "../queries/owner-asks.reads";
 import { askOwnerNow, recordStaffYes } from "./owner-answer-steps";
 import { formatCents } from "@/shared/money";
 import { checkBoatWindow } from "../domain/boat-rules";
+import { canTextGuest, guestChannelProblems } from "../domain/guest-channels";
 import { assertMove } from "../domain/stages";
 import { getLines } from "../queries/trip-lines.reads";
 import { lockTripBoats } from "../queries/trip-boats.writes";
@@ -55,10 +57,16 @@ interface QuoteInput {
  * the dates are held until it clears and the guest can't pay twice. Each
  * send is deliberate, so each one is its own message (trip_link:<trip>:<event>).
  *
+ * A channel that can't reach the guest is refused before anything changes
+ * (guestChannelProblems): no email address, no phone, or a text to a guest
+ * who hasn't agreed to texts or replied STOP (rule 14.1). The delivery would
+ * skip that text, so the trip must not go Quoted with "sent by text" on its
+ * timeline.
+ *
  * The quote itself, for sendQuote and for an owner's yes that sends it on its
  * own (PORTALS 7.6). `auto`: the owner's yes sent it, so the guest gets it by
- * email and by text when they have a number (consent is checked when it
- * sends), warnings are taken as accepted (the owner just said the date is
+ * email, and by text only when a text can reach them (a phone, agreed, no
+ * STOP), warnings are taken as accepted (the owner just said the date is
  * free), and the hold never runs past the start.
  */
 export async function quoteTrip(
@@ -77,7 +85,15 @@ export async function quoteTrip(
   const hold = await getTripHold(ctx.tx, trip.id);
   const to = await emailData(ctx, trip.id);
   const auto = input.auto ?? false;
-  const sms = auto ? Boolean(to.customerPhone) : input.sms;
+  const customer = await getCustomer(ctx.tx, trip.customerId);
+  const reach = {
+    name: to.customerName,
+    email: to.customerEmail,
+    phone: to.customerPhone,
+    smsConsentAt: customer?.smsConsentAt ?? null,
+    smsOptedOutAt: customer?.smsOptedOutAt ?? null,
+  };
+  const sms = auto ? canTextGuest(reach) : input.sms;
   const acknowledged = auto || (input.acknowledgeWarnings ?? false);
 
   const v: RuleViolation[] = [];
@@ -126,12 +142,7 @@ export async function quoteTrip(
   if (trip.stage === "REQUESTED") {
     for (const c of await captainClashesOnTrip(ctx, trip.id)) v.push(c.violation);
   }
-  if (input.email && !to.customerEmail) {
-    v.push({ code: "NO_EMAIL", message: "The guest has no email address.", hard: true });
-  }
-  if (sms && !to.customerPhone) {
-    v.push({ code: "NO_PHONE", message: "The guest has no phone number.", hard: true });
-  }
+  v.push(...guestChannelProblems({ email: input.email, sms }, reach));
   assertNoHardViolations(v, acknowledged);
 
   const firstStart = Math.min(...boats.map((b) => b.row.startsAt.getTime()));

@@ -329,6 +329,11 @@ export async function searchCustomers(
       name: customers.name,
       email: customers.email,
       phone: customers.phone,
+      canText: sql<boolean>`(
+        ${customers.phone} IS NOT NULL
+        AND ${customers.smsConsentAt} IS NOT NULL
+        AND ${customers.smsOptedOutAt} IS NULL
+      )`,
     })
     .from(customers)
     .where(where)

@@ -71,6 +71,7 @@ import { refundablePayments } from "@/shared/money/refund-split";
 import { attentionFlags, attentionFlagsFor, DECISION_HOLDS } from "./domain/attention";
 import { checkBoatWindow } from "./domain/boat-rules";
 import { confirmationGaps } from "./domain/confirmation";
+import { canTextGuest } from "./domain/guest-channels";
 import { hideOtherBrokers } from "./domain/hide-brokers";
 import { hideOwnerNames } from "./domain/hide-owners";
 import { ownerJob, ownerLineWords } from "./domain/owner-job";
@@ -806,6 +807,7 @@ export async function getComposerData(
       name: row.customerName,
       email: row.customerEmail,
       phone: row.customerPhone,
+      canText: Boolean(row.customerPhone) && row.customerCanText,
     };
     inquiryBoatId = row.boatId;
     guestCount = row.guestCount;
@@ -815,7 +817,13 @@ export async function getComposerData(
   } else if (input.customerId) {
     const row = await getCustomer(db, input.customerId);
     if (row && (await reachesCustomer(db, staffActor(user), row.id))) {
-      customer = { id: row.id, name: row.name, email: row.email, phone: row.phone };
+      customer = {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        phone: row.phone,
+        canText: canTextGuest(row),
+      };
     }
   }
   // The team's composer names the guest's broker (Assigned to, the commission estimate);

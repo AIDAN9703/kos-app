@@ -23,6 +23,8 @@ module.exports = {
     
     // Only redirects (noindex)
     '/after-sign-in',
+    // The contact page is gone: /contact redirects to the FAQ
+    '/contact',
 
     // "You don't have access to that page" (noindex)
     '/403',

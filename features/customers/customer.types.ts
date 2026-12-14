@@ -27,6 +27,8 @@ export interface CustomerOption {
   name: string;
   email: string | null;
   phone: string | null;
+  /** A text can reach them: a phone, agreed to texts, no STOP since (rule 14.1). */
+  canText?: boolean;
   /** The team's picker only: their broker, whom their new trips go to (null: KOS's guest). */
   broker?: ClientBrokerOption | null;
 }

@@ -1,3 +1,4 @@
+import { getCustomer } from "@/features/customers/queries/customers.reads";
 import { firstName } from "@/features/reports/domain/needs-you";
 import { EVENT_TYPES } from "@/shared/domain/event-types";
 import { diffDays } from "@/shared/domain/local-time";
@@ -5,6 +6,7 @@ import { BOOKED_STAGES } from "@/shared/domain/values";
 import { RuleError, StageError, type RuleViolation } from "@/shared/lib/errors";
 import type { UseCase } from "@/shared/lib/use-case";
 import { formatCents } from "@/shared/money";
+import { guestChannelProblems } from "../domain/guest-channels";
 import { lockTrip } from "../queries/trips.writes";
 import {
   assertVisible,
@@ -24,7 +26,9 @@ import {
  * (balance_link:<trip>:<event>) and a trip.balance_link_sent event.
  *
  * Needs trip:send. Only a booked trip with something left to pay that isn't
- * already covered by a bank payment still clearing.
+ * already covered by a bank payment still clearing. A channel that can't
+ * reach the guest is refused (guestChannelProblems): a text to a guest who
+ * hasn't agreed to texts would be skipped when it sends.
  */
 export const sendBalanceLink: UseCase<
   { tripId: string; email: boolean; sms: boolean },
@@ -52,12 +56,17 @@ export const sendBalanceLink: UseCase<
   if (!input.email && !input.sms) {
     v.push({ code: "NO_CHANNEL", message: "Pick email or text.", hard: true });
   }
-  if (input.email && !to.customerEmail) {
-    v.push({ code: "NO_EMAIL", message: "The guest has no email address.", hard: true });
-  }
-  if (input.sms && !to.customerPhone) {
-    v.push({ code: "NO_PHONE", message: "The guest has no phone number.", hard: true });
-  }
+  // A text that can't reach them (no consent, or a STOP) is refused, not logged as sent (14.1).
+  const customer = await getCustomer(ctx.tx, trip.customerId);
+  v.push(
+    ...guestChannelProblems(input, {
+      name: to.customerName,
+      email: to.customerEmail,
+      phone: to.customerPhone,
+      smsConsentAt: customer?.smsConsentAt ?? null,
+      smsOptedOutAt: customer?.smsOptedOutAt ?? null,
+    })
+  );
   if (v.length > 0) throw new RuleError(v);
 
   const channels = [input.email ? "email" : null, input.sms ? "text" : null].filter(Boolean);

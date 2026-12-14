@@ -284,8 +284,14 @@ function ComposerForm({
   const hasEmail = knownCustomer
     ? Boolean(knownCustomer.email)
     : draft.customer.kind === "new" && draft.customer.email.trim() !== "";
+  // A text goes only to a guest on file who agreed to texts (rule 14.1): the send refuses any other.
+  const canText = knownCustomer?.canText === true;
+  const hasPhone = knownCustomer
+    ? Boolean(knownCustomer.phone)
+    : draft.customer.kind === "new" && draft.customer.phone.trim() !== "";
+  const sendSms = send.sms && canText;
   const canSend =
-    canSave && !unpriced && (shown?.totalCents ?? 0) > 0 && ((send.email && hasEmail) || send.sms);
+    canSave && !unpriced && (shown?.totalCents ?? 0) > 0 && ((send.email && hasEmail) || sendSms);
   const firstName = draft.customer.name.trim().split(/\s+/)[0] || "the guest";
   /** The owners asked with the quote (every owner's boat, not KOS fleet). */
   const asks = ownersToAsk(shown);
@@ -309,7 +315,7 @@ function ComposerForm({
         canSetOwnerPay: v.canSetOwnerPay,
         priced: !unpriced,
         send: andSend
-          ? { email: send.email && hasEmail, sms: send.sms, holdHours: send.holdHours }
+          ? { email: send.email && hasEmail, sms: sendSms, holdHours: send.holdHours }
           : null,
         ownerOk: ownerOk.on && needsOk ? { via: ownerOk.via, note: ownerOk.note } : null,
         acknowledgeWarnings: ack,
@@ -381,8 +387,12 @@ function ComposerForm({
       }.`
     : kind === "none"
       ? "Pick a boat to send the quote."
-      : kind === "quote" && canSave && !((send.email && hasEmail) || send.sms)
-        ? "Pick Email or Text to send it."
+      : kind === "quote" && canSave && !((send.email && hasEmail) || sendSms)
+        ? canText
+          ? "Pick Email or Text to send it."
+          : hasEmail
+            ? "Pick Email to send it."
+            : `Add ${firstName}'s email to send it: they haven't agreed to texts.`
         : null;
 
   const price = (
@@ -402,7 +412,9 @@ function ComposerForm({
         <>
           <Field
             label={`Send to ${firstName} by`}
-            hint={send.sms ? "A text goes only if they agreed to texts." : undefined}
+            hint={
+              canText ? undefined : hasPhone ? "They haven't agreed to texts." : "No phone on file."
+            }
           >
             <div
               role="group"
@@ -416,7 +428,11 @@ function ComposerForm({
               >
                 Email
               </TogglePill>
-              <TogglePill on={send.sms} onClick={() => setSend((s) => ({ ...s, sms: !s.sms }))}>
+              <TogglePill
+                on={sendSms}
+                disabled={!canText}
+                onClick={() => setSend((s) => ({ ...s, sms: !s.sms }))}
+              >
                 Text
               </TogglePill>
             </div>
