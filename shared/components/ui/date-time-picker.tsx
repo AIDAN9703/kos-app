@@ -17,9 +17,12 @@ import {
   SelectValue,
 } from "@/shared/components/ui/select";
 
-const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) => {
-  const h = Math.floor(i / 2);
-  const m = (i % 2) * 30;
+/** The times offered: every quarter hour. */
+const STEP_MINUTES = 15;
+
+const TIME_OPTIONS = Array.from({ length: (24 * 60) / STEP_MINUTES }, (_, i) => {
+  const h = Math.floor((i * STEP_MINUTES) / 60);
+  const m = (i * STEP_MINUTES) % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 });
 
@@ -65,7 +68,7 @@ export function DateTimePicker({
   const boatDay = boatDateStr ? new Date(`${boatDateStr}T00:00:00`) : undefined;
   const zoneLabel = formatBoatLocal(date ?? new Date(), timeZone, "zzz");
   // The stored minute exactly, from the first render: picking only a new day
-  // keeps it, and the list offers a minute off the half hour (14:59) as-is.
+  // keeps it, and the list offers a minute off the quarter hour (14:59) as-is.
   const time = boatTimeStr || pickedTime;
   const timeOptions = TIME_OPTIONS.includes(time) ? TIME_OPTIONS : [...TIME_OPTIONS, time].sort();
 
